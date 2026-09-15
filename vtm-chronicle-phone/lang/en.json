@@ -12,7 +12,8 @@
       "InvalidPin": "PIN must be exactly 4 digits."
     },
     "info": {
-      "PinSaved": "Lock screen PIN saved."
+      "PinSaved": "Lock screen PIN saved.",
+      "LayoutReset": "Icon positions reset — reopen the phone to see them packed from the top-left."
     }
   }
 }

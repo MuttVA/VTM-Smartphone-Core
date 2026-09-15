@@ -133,6 +133,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         await renderCustomizeApp(contentEl)
       })
     })
+
+    contentEl.querySelector('[data-action="reset-layout"]')?.addEventListener('click', async () => {
+      await phone.resetIconLayout()
+      ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.LayoutReset`))
+    })
   }
 
   phone.registerApp({

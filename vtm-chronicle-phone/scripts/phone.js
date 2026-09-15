@@ -452,6 +452,11 @@ class ChroniclePhone {
     await game.user.setFlag(MODULE_ID, 'iconSlots', slots)
   }
 
+  /** Clears all saved icon positions, packing every app back from the top-left. */
+  async resetIconLayout () {
+    await game.user.unsetFlag(MODULE_ID, 'iconSlots')
+  }
+
   /**
    * Grid (non-dock) apps laid out into pages of APPS_PER_PAGE slots each,
    * respecting the player's saved positions. Apps without a saved slot yet
