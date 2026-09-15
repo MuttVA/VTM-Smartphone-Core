@@ -133,6 +133,21 @@ The home screen's big hero clock also has a subtitle pill under it —
 `phone.registerDateProvider(() => 'a short string')` supplies that (it
 defaults to the world's title if nothing registers one).
 
+### Supplying the lock screen weather widget
+
+```js
+phone.registerWeatherProvider(() => ({
+  icon: 'fa-solid fa-cloud-rain', // Font Awesome class
+  temp: 78,
+  condition: 'Rain',
+  high: 84,
+  low: 71
+}))
+```
+
+No default — if nothing registers a weather provider, the lock screen just
+doesn't show a weather widget.
+
 ### Sending a notification
 
 Any app can put something on the viewing player's own lock screen:

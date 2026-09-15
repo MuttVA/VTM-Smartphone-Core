@@ -1,0 +1,51 @@
+<div class="vtm-weather-app">
+  <div class="vtm-weather-display">
+    <div class="vtm-weather-icon"><i class="{{icon}}"></i></div>
+    <div class="vtm-weather-temp">{{temp}}°</div>
+    <div class="vtm-weather-condition">{{conditionLabel}}</div>
+    <div class="vtm-weather-hilo">H:{{high}}° L:{{low}}°</div>
+  </div>
+
+  {{#if isGM}}
+  <form class="vtm-phone-compose vtm-weather-temp-form">
+    <input type="number" name="temp" value="{{temp}}" placeholder="Temperature °F">
+    <button type="submit" title="Set"><i class="fa-solid fa-check"></i></button>
+  </form>
+
+  <div class="vtm-weather-quick">
+    <button type="button" data-temp-adjust="-5">−5°</button>
+    <button type="button" data-temp-adjust="-1">−1°</button>
+    <button type="button" data-temp-adjust="1">+1°</button>
+    <button type="button" data-temp-adjust="5">+5°</button>
+  </div>
+
+  <div class="vtm-weather-conditions">
+    {{#each conditions}}
+    <button type="button" class="vtm-weather-condition-btn {{#if this.isActive}}is-active{{/if}}" data-condition="{{this.key}}">
+      <i class="{{this.icon}}"></i>
+      <span>{{this.label}}</span>
+    </button>
+    {{/each}}
+  </div>
+
+  <details class="vtm-calendar-set-details">
+    <summary>Ambient sound per condition</summary>
+    <div class="vtm-weather-sound-list">
+      {{#each soundRows}}
+      <label class="vtm-weather-sound-row">
+        <span>{{this.label}}</span>
+        <select data-sound-condition="{{this.key}}">
+          <option value="">None</option>
+          {{#each this.playlists}}
+          <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+          {{/each}}
+        </select>
+      </label>
+      {{/each}}
+    </div>
+    <p class="vtm-phone-empty">Links a condition to one of your Foundry Playlists — set up the sounds you want in the Playlists sidebar first, then link them here.</p>
+  </details>
+  {{else}}
+  <p class="vtm-phone-empty">Only the GM can change the weather.</p>
+  {{/if}}
+</div>

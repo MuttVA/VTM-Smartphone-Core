@@ -8,6 +8,17 @@
     <div class="vtm-lock-time">{{timeLabel}}</div>
   </div>
 
+  {{#if weather}}
+  <div class="vtm-lock-weather">
+    <div class="vtm-lock-weather-icon"><i class="{{weather.icon}}"></i></div>
+    <div class="vtm-lock-weather-info">
+      <div class="vtm-lock-weather-temp">{{weather.temp}}°</div>
+      <div class="vtm-lock-weather-condition">{{weather.condition}}</div>
+      <div class="vtm-lock-weather-hilo">H:{{weather.high}}° L:{{weather.low}}°</div>
+    </div>
+  </div>
+  {{/if}}
+
   <div class="vtm-lock-notifications">
     {{#each notifications}}
     <div class="vtm-lock-notification">

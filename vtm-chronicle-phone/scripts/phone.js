@@ -49,6 +49,10 @@ function darken (hex, amount) {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
 }
 
+function realTimeNoAmPm () {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
+}
+
 /**
  * Renders the lock screen / home screen / an app's content into a given
  * frame element. Used for both the docked phone and any popped-out window
@@ -125,7 +129,8 @@ class PhoneView {
           timeLabel: this._clockText(),
           dateLabel: this._dateText(),
           notifications,
-          requiresPin: !!pin
+          requiresPin: !!pin,
+          weather: this.phone.weatherProvider?.() ?? null
         }
       )
       this.frameEl.innerHTML = html
@@ -344,9 +349,7 @@ class PhoneView {
   // --------------------------------------------------------------- clock
 
   _clockText () {
-    return this.phone.clockProvider
-      ? this.phone.clockProvider()
-      : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return this.phone.clockProvider ? this.phone.clockProvider() : realTimeNoAmPm()
   }
 
   _dateText () {
@@ -361,7 +364,7 @@ class PhoneView {
     } catch (err) {
       // A broken clock/date provider from some app must never break the rest of the phone.
       console.error(`${MODULE_ID} | A clock/date provider threw — falling back to real time`, err)
-      timeText = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      timeText = realTimeNoAmPm()
       dateText = game.world.title
     }
 
@@ -546,6 +549,16 @@ class ChroniclePhone {
   registerDateProvider (fn) {
     this.dateProvider = fn
     this.refreshClock()
+  }
+
+  /**
+   * Let a sibling module (e.g. a weather app) supply what the lock screen's
+   * weather widget shows. `fn` takes no arguments and returns
+   * { icon, temp, condition, high, low } (all strings/numbers already
+   * formatted for display), or null/undefined to show nothing.
+   */
+  registerWeatherProvider (fn) {
+    this.weatherProvider = fn
   }
 
   /** Force every currently-visible view's clock/date text to update immediately. */

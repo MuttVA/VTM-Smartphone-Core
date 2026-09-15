@@ -927,6 +927,47 @@
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4));
 }
 
+.vtm-lock-weather {
+  position: relative;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 4px;
+}
+
+.vtm-lock-weather-icon {
+  flex: 0 0 auto;
+  font-size: 20px;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.vtm-lock-weather-info {
+  line-height: 1.15;
+}
+
+.vtm-lock-weather-temp {
+  font-family: 'VTM Phone Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.vtm-lock-weather-condition {
+  font-size: 13px;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.vtm-lock-weather-hilo {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
 .vtm-lock-notifications {
   position: relative;
   width: 100%;
@@ -1113,6 +1154,126 @@
   background: rgba(15, 13, 13, 0.9);
   padding: 2px;
   cursor: pointer;
+}
+
+/* ---------- Weather app ---------- */
+
+.vtm-weather-app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vtm-weather-display {
+  text-align: center;
+  padding: 20px 10px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(var(--vtm-phone-accent-rgb), 0.35), rgba(15, 13, 13, 0.6));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vtm-weather-icon {
+  font-size: 30px;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.vtm-weather-temp {
+  font-family: 'VTM Phone Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 34px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+}
+
+.vtm-weather-condition {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 4px;
+}
+
+.vtm-weather-hilo {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 2px;
+}
+
+.vtm-weather-quick {
+  display: flex;
+  gap: 6px;
+}
+
+.vtm-weather-quick button {
+  flex: 1 1 auto;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+  border-radius: 8px;
+  padding: 6px 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vtm-weather-quick button:hover {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  border-color: transparent;
+}
+
+.vtm-weather-conditions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.vtm-weather-condition-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vtm-weather-condition-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.vtm-weather-condition-btn.is-active {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  border-color: transparent;
+  color: #fff;
+}
+
+.vtm-weather-sound-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.vtm-weather-sound-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.75);
+}
+
+.vtm-weather-sound-row select {
+  flex: 1 1 auto;
+  max-width: 60%;
+  background: rgba(26, 20, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #f1e8e8;
+  padding: 4px 6px;
+  font-size: 11px;
 }
 
 /* ---------- Customize app ---------- */

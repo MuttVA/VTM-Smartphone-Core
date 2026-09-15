@@ -14,6 +14,7 @@ before it.
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | done | Contacts app for the phone |
 | [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | done | Notes app for the phone |
 | [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | done | In-character chronicle date/time (GM-controlled), drives the phone's clock |
+| [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | done | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
 | vtm-chronicle-phone-messages | planned | In-character text messages, GM can send as any NPC |
 | vtm-chronicle-phone-map | planned | Live Google Maps embed (needs your own Google Maps API key) |
 | vtm-chronicle-phone-relationships | planned | Relationship tracker app |

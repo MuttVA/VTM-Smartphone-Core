@@ -93,7 +93,7 @@ async function toggleRunning () {
 }
 
 function formatTime (date) {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
 }
 
 function formatDateFull (date) {
@@ -326,6 +326,10 @@ Hooks.once('init', () => {
       refreshOpenCalendarNow()
     }
   })
+
+  // Exposed so other suite modules (e.g. Weather, for seasonal defaults) can
+  // read the chronicle's current date without depending on internals.
+  game.modules.get(MODULE_ID).api = { getCurrentDate }
 })
 
 Hooks.on('updateJournalEntry', (journal) => {
