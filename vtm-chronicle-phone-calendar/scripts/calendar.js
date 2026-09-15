@@ -101,7 +101,11 @@ function formatDateFull (date) {
 }
 
 function formatDateShort (date) {
-  return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+  // Built manually (not toLocaleDateString's combined options) so it's
+  // always "Tue Sep 15" with no comma, regardless of locale formatting.
+  const weekday = date.toLocaleDateString([], { weekday: 'short' })
+  const month = date.toLocaleDateString([], { month: 'short' })
+  return `${weekday} ${month} ${date.getDate()}`
 }
 
 // ----------------------------------------------------------------- events
