@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone",
   "title": "VtM Chronicle Suite — Phone",
   "description": "A persistent, draggable in-character smartphone HUD with a lock screen (optional PIN, notifications), a drag-to-reorder multi-page home screen, and its own pop-out browser window — customizable per player (accent color, wallpapers). Provides the shell and an app-registry API; install add-on 'app' modules — Contacts, Notes, and more to come — to fill it with features. Requires vtm-chronicle-core.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

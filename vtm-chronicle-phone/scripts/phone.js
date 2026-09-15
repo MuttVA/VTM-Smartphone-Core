@@ -59,7 +59,7 @@ function realTimeNoAmPm () {
  * — identical behavior, just a different target element and close callback.
  */
 class PhoneView {
-  constructor (phone, frameEl, { onClose, viewingUserId = null } = {}) {
+  constructor (phone, frameEl, { onClose, viewingUserId = null, draggableFrame = false } = {}) {
     this.phone = phone
     this.frameEl = frameEl
     this.activeAppId = null
@@ -70,6 +70,9 @@ class PhoneView {
     // case). Set only for a GM's "View Player Phone" window, where this
     // view shows a specific player's data instead of the GM's own.
     this.viewingUserId = viewingUserId
+    // True for secondary floating frames (pop-out, View Player Phone) so
+    // their status bar can be used as a drag handle to reposition them.
+    this.draggableFrame = draggableFrame
   }
 
   /** The user whose data this view should read/write — usually game.user, except a GM's "View Player Phone" window. */
@@ -212,20 +215,25 @@ class PhoneView {
         .map(app => this.phone.withIconOverride(app, viewingUser))
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
 
-      const pages = this.phone.getLayout(viewingUser).map(page => page.map(app => {
-        if (!app) return null
-        const withOverride = this.phone.withIconOverride(app, viewingUser)
-        return { ...withOverride, label: game.i18n.localize(withOverride.label) }
+      const pages = this.phone.getLayout(viewingUser).map(page => ({
+        showWidget: page.showWidget,
+        slots: page.slots.map(({ slot, app }) => {
+          if (!app) return { slot, app: null }
+          const withOverride = this.phone.withIconOverride(app, viewingUser)
+          return { slot, app: { ...withOverride, label: game.i18n.localize(withOverride.label) } }
+        })
       }))
       this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
+      const currentPage = pages[this.currentPage]
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/phone-home.hbs`,
         {
-          slots: pages[this.currentPage],
+          slots: currentPage.slots,
+          showWidget: currentPage.showWidget,
           dockApps,
           pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : [],
-          homeWeather: this.phone.weatherProvider?.(viewingUser) ?? null
+          homeWeather: currentPage.showWidget ? (this.phone.weatherProvider?.(viewingUser) ?? null) : null
         }
       )
       this.frameEl.innerHTML = html
@@ -372,6 +380,41 @@ class PhoneView {
       ?.addEventListener('click', () => this.goHome())
     this.frameEl.querySelector('[data-action="phone-popout"]')
       ?.addEventListener('click', () => this.phone.popOut())
+
+    if (this.draggableFrame) {
+      const handle = this.frameEl.querySelector('.vtm-phone-statusbar')
+      if (handle) this._wireFrameDrag(handle)
+    }
+  }
+
+  /** Lets a secondary floating frame (pop-out or "View Player Phone") be repositioned by dragging its status bar. */
+  _wireFrameDrag (handle) {
+    handle.classList.add('vtm-phone-drag-handle')
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button')) return
+      const pointerId = event.pointerId
+      handle.setPointerCapture(pointerId)
+      const startX = event.clientX
+      const startY = event.clientY
+      const rect = this.frameEl.getBoundingClientRect()
+      const originLeft = rect.left
+      const originTop = rect.top
+      this.frameEl.style.transform = 'none'
+      this.frameEl.style.left = `${originLeft}px`
+      this.frameEl.style.top = `${originTop}px`
+
+      const onMove = (moveEvent) => {
+        this.frameEl.style.left = `${originLeft + (moveEvent.clientX - startX)}px`
+        this.frameEl.style.top = `${originTop + (moveEvent.clientY - startY)}px`
+      }
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        handle.releasePointerCapture(pointerId)
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    })
   }
 
   // --------------------------------------------------------------- clock
@@ -436,10 +479,9 @@ class ChroniclePhone {
     this.weatherProvider = null
     this.weatherAppId = null
     this._position = null
-    this._popoutWindow = null
-    this._popoutFrameEl = null
-    this._popoutView = null
-    this._playerViews = new Map()
+    // Keyed by 'popout' (your own second view) or `player-${userId}`
+    // (a GM's "View Player Phone" window). Each entry is { frameEl, view }.
+    this._secondaryFrames = new Map()
   }
 
   /**
@@ -496,17 +538,28 @@ class ChroniclePhone {
    * respecting the player's saved positions. Apps without a saved slot yet
    * (newly installed, or first run) are auto-assigned the next free slot,
    * in their registration `order`, without disturbing anyone else's spot.
+   *
+   * If a weather provider is registered, slots 0/1/4/5 of page 0 (the
+   * top-left 2x2 block) are permanently reserved for the weather widget —
+   * never assigned to an app, never a valid drop target. Each page is
+   * returned as { slots: [{slot, app}], showWidget } rather than a flat
+   * array, since reserved slots are skipped entirely (not even rendered
+   * as empty placeholders) and the real slot index has to travel with
+   * each entry once the array is no longer densely 0..19.
    */
   getLayout (user = game.user) {
     const allApps = [...this.apps.values()]
       .filter(app => !app.dock)
       .sort((a, b) => a.order - b.order)
 
+    const hasWidget = !!this.weatherProvider
+    const reservedSlots = hasWidget ? [0, 1, 4, 5] : []
+
     const saved = this.getIconSlots(user)
     const finalSlots = {}
-    const usedSlots = new Set()
+    const usedSlots = new Set(reservedSlots)
     for (const app of allApps) {
-      if (typeof saved[app.id] === 'number') {
+      if (typeof saved[app.id] === 'number' && !reservedSlots.includes(saved[app.id])) {
         finalSlots[app.id] = saved[app.id]
         usedSlots.add(saved[app.id])
       }
@@ -528,8 +581,12 @@ class ChroniclePhone {
     const pages = []
     for (let page = 0; page < pageCount; page++) {
       const slots = []
-      for (let i = 0; i < APPS_PER_PAGE; i++) slots.push(bySlot.get((page * APPS_PER_PAGE) + i) ?? null)
-      pages.push(slots)
+      for (let i = 0; i < APPS_PER_PAGE; i++) {
+        if (page === 0 && reservedSlots.includes(i)) continue
+        const globalSlot = (page * APPS_PER_PAGE) + i
+        slots.push({ slot: i, app: bySlot.get(globalSlot) ?? null })
+      }
+      pages.push({ slots, showWidget: page === 0 && hasWidget })
     }
     return pages
   }
@@ -596,7 +653,7 @@ class ChroniclePhone {
   /** Force every currently-visible view's clock/date text to update immediately. */
   refreshClock () {
     this.mainView?.updateClockNow()
-    this._popoutView?.updateClockNow()
+    for (const { view } of this._secondaryFrames.values()) view.updateClockNow()
   }
 
   // --------------------------------------------------------- notifications
@@ -762,64 +819,74 @@ class ChroniclePhone {
     this.frameEl.style.top = `${Math.max(top, 8)}px`
   }
 
-  // ------------------------------------------------------------- pop out
+  // --------------------------------------------------- secondary frames
 
   /**
-   * Opens the phone in a separate browser window (mirrors the same apps
-   * and data — it's a second view onto the same data, not a moved copy).
-   * Requires pop-ups to be allowed for this site.
+   * Creates (or refocuses) an independent floating phone frame docked in
+   * THIS window — not a browser pop-up. window.open() doesn't work inside
+   * Foundry's Electron desktop app, so both "pop out" and "View Player
+   * Phone" render as a second draggable frame appended to the same
+   * document instead of a separate OS window.
    */
-  async popOut () {
-    if (this._popoutWindow && !this._popoutWindow.closed) {
-      this._popoutWindow.focus()
-      return
+  _openSecondaryFrame (key, { viewingUserId = null, themeUser = null } = {}) {
+    const existing = this._secondaryFrames.get(key)
+    if (existing) {
+      existing.frameEl.classList.remove('hidden')
+      existing.frameEl.style.zIndex = '65'
+      return existing.view
     }
 
-    const popup = window.open('', 'vtm-chronicle-phone', 'popup=yes,width=340,height=640')
-    if (!popup) {
-      ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.errors.PopupBlocked`))
-      return
+    const frameEl = document.createElement('div')
+    frameEl.id = 'vtm-phone-frame'
+    frameEl.classList.add('vtm-phone-frame-secondary')
+    document.body.appendChild(frameEl)
+    Object.assign(frameEl.style, {
+      left: '50%',
+      top: '50%',
+      transform: 'translate(-50%, -50%)',
+      width: '300px',
+      height: '540px',
+      zIndex: '65'
+    })
+
+    const view = new PhoneView(this, frameEl, {
+      onClose: () => {
+        frameEl.remove()
+        this._secondaryFrames.delete(key)
+      },
+      viewingUserId,
+      draggableFrame: true
+    })
+    this._secondaryFrames.set(key, { frameEl, view })
+
+    // Theme with the relevant player's own colors/wallpaper — deliberately
+    // not routed through applyCustomization(), which only touches the
+    // GM's own toggle/main frame.
+    if (themeUser) {
+      const { accentColor, wallpaper } = this.getCustomization(themeUser)
+      const { r, g, b } = hexToRgb(accentColor)
+      frameEl.style.setProperty('--vtm-phone-accent', accentColor)
+      frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
+      frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
+      frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
+      frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
     }
 
-    popup.document.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
-    for (const el of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
-      popup.document.head.appendChild(el.cloneNode(true))
-    }
-    Object.assign(popup.document.body.style, {
-      margin: '0',
-      height: '100vh',
-      overflow: 'hidden',
-      background: '#0f0d0d'
-    })
-
-    const popFrame = popup.document.createElement('div')
-    popFrame.id = 'vtm-phone-frame'
-    Object.assign(popFrame.style, {
-      position: 'static',
-      width: '100%',
-      height: '100%',
-      borderRadius: '0',
-      border: 'none',
-      boxShadow: 'none'
-    })
-    popup.document.body.appendChild(popFrame)
-
-    this._popoutWindow = popup
-    this._popoutFrameEl = popFrame
-    this._popoutView = new PhoneView(this, popFrame, { onClose: () => popup.close() })
-
-    popup.addEventListener('unload', () => {
-      this._popoutView = null
-      this._popoutFrameEl = null
-      this._popoutWindow = null
-    })
-
-    this.applyCustomization()
-    await this._popoutView.renderLockScreen()
+    return view
   }
 
   /**
-   * GM-only: opens a separate window showing a specific player's phone —
+   * Opens a second, independent floating view of your own phone — the
+   * same data, not a copy — so you can keep it visible somewhere else on
+   * screen alongside the docked one.
+   */
+  async popOut () {
+    const view = this._openSecondaryFrame('popout', { themeUser: game.user })
+    await view.renderLockScreen()
+  }
+
+  /**
+   * GM-only: opens a floating window showing a specific player's phone —
    * their contacts, notes, home screen layout, wallpaper — as a second,
    * independent view (not the GM's own phone re-skinned). Skips the lock
    * screen entirely, since gating the GM's own diagnostic/support access
@@ -831,60 +898,7 @@ class ChroniclePhone {
     const targetUser = game.users.get(userId)
     if (!targetUser) return
 
-    const existing = this._playerViews.get(userId)
-    if (existing && !existing.window.closed) {
-      existing.window.focus()
-      return
-    }
-
-    const popup = window.open('', `vtm-chronicle-phone-view-${userId}`, 'popup=yes,width=340,height=640')
-    if (!popup) {
-      ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.errors.PopupBlocked`))
-      return
-    }
-
-    popup.document.title = game.i18n.format(`${MODULE_ID}.ViewingTitle`, { name: targetUser.name })
-    for (const el of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
-      popup.document.head.appendChild(el.cloneNode(true))
-    }
-    Object.assign(popup.document.body.style, {
-      margin: '0',
-      height: '100vh',
-      overflow: 'hidden',
-      background: '#0f0d0d'
-    })
-
-    const popFrame = popup.document.createElement('div')
-    popFrame.id = 'vtm-phone-frame'
-    Object.assign(popFrame.style, {
-      position: 'static',
-      width: '100%',
-      height: '100%',
-      borderRadius: '0',
-      border: 'none',
-      boxShadow: 'none'
-    })
-    popup.document.body.appendChild(popFrame)
-
-    const view = new PhoneView(this, popFrame, {
-      onClose: () => popup.close(),
-      viewingUserId: userId
-    })
-    this._playerViews.set(userId, { window: popup, frameEl: popFrame, view })
-
-    popup.addEventListener('unload', () => this._playerViews.delete(userId))
-
-    // Theme this window with the TARGET player's own colors/wallpaper —
-    // deliberately not routed through applyCustomization(), which only
-    // touches the GM's own toggle/frame/pop-out.
-    const { accentColor, wallpaper } = this.getCustomization(targetUser)
-    const { r, g, b } = hexToRgb(accentColor)
-    popFrame.style.setProperty('--vtm-phone-accent', accentColor)
-    popFrame.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
-    popFrame.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
-    popFrame.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
-    popFrame.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
-
+    const view = this._openSecondaryFrame(`player-${userId}`, { viewingUserId: userId, themeUser: targetUser })
     await view.goHome()
   }
 
@@ -913,8 +927,14 @@ class ChroniclePhone {
     if (user.id === game.user.id) this.applyCustomization()
   }
 
+  /**
+   * Elements that should reflect YOUR OWN customization: the toggle, the
+   * main frame, and your own "popout" second view — but never a
+   * "View Player Phone" frame, which is themed with the target player's
+   * colors instead and must not be overwritten when you change your own.
+   */
   _themedElements () {
-    return [this.toggleEl, this.frameEl, this._popoutFrameEl].filter(Boolean)
+    return [this.toggleEl, this.frameEl, this._secondaryFrames.get('popout')?.frameEl].filter(Boolean)
   }
 
   /** Apply the saved customization to every visible view (docked + popped-out). */
@@ -939,8 +959,9 @@ class ChroniclePhone {
 
   _applyWallpaper (wallpaper) {
     const safe = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
-    if (this.frameEl) this.frameEl.style.backgroundImage = safe
-    if (this._popoutFrameEl) this._popoutFrameEl.style.backgroundImage = safe
+    for (const el of [this.frameEl, this._secondaryFrames.get('popout')?.frameEl]) {
+      if (el) el.style.backgroundImage = safe
+    }
   }
 }
 

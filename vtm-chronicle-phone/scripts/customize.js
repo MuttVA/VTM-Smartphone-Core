@@ -32,7 +32,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // already inside a player's phone (no nested switching).
     const isOwnGmView = game.user.isGM && isOwnPhone
     const players = isOwnGmView
-      ? game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.name, initial: u.name.charAt(0).toUpperCase() }))
+      ? game.users.filter(u => !u.isGM).map(u => {
+        const character = u.character
+        const name = character?.name ?? u.name
+        return { id: u.id, name, img: character?.img ?? null, initial: name.charAt(0).toUpperCase() }
+      })
       : []
 
     const data = {

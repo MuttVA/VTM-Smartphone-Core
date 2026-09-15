@@ -21,13 +21,14 @@ exactly this kind of bundling.
 
 ## GM: viewing a player's phone
 
-In Customize, GMs get a **Player Phones** list — clicking a player opens
-their actual phone (contacts, notes, home screen layout, wallpaper, all of
-it) in its own window. It's a live second view onto that player's real
-data, not a snapshot or a copy — editing something there edits their
-actual phone. It skips their lock screen entirely, since gating a GM's own
-access behind a player's PIN wouldn't serve any purpose. Multiple players'
-windows can be open at once.
+In Customize, GMs get a **Player Phones** list (showing each player's
+character, not their Foundry username) — clicking one opens their actual
+phone (contacts, notes, home screen layout, wallpaper, all of it) as a
+floating frame in the same window, draggable by its status bar. It's a
+live second view onto that player's real data, not a snapshot or a copy —
+editing something there edits their actual phone. It skips their lock
+screen entirely, since gating a GM's own access behind a player's PIN
+wouldn't serve any purpose. Multiple players' frames can be open at once.
 
 App developers: this is why `render(contentEl, { user, actor })`'s `user`
 matters — use it (not `game.user`) for anything personal to the viewing
@@ -68,15 +69,16 @@ not your account), since it's a screen-layout thing rather than a
 character thing. If it ever ends up somewhere awkward or off-screen after
 resizing your window, open the phone → **Customize** → **Reset Position**.
 
-## Popping out to another window
+## A second floating view of your phone
 
-Tap the pop-out icon (next to Close) in the phone's status bar to open it in
-a separate browser window — handy for a second monitor. It's a second view
-onto the same data (contacts, notes, etc.), not a copy: changes made in
-either window are saved the same way and will show up next time the other
-view is opened, but the two windows don't live-refresh each other while
-both are open at once. Requires pop-ups to be allowed for this site — if
-your browser blocks it, allow pop-ups and try again.
+Tap the icon next to Close in the status bar to open a second, independent
+floating copy of the phone in the same window — drag it by its status bar
+to reposition. It's a second view onto the same data (contacts, notes,
+etc.), not a copy: changes in either one are saved the same way and show up
+next time the other is opened, but the two don't live-refresh each other
+while both are open at once. (Earlier versions of this opened a real
+browser pop-up window; that doesn't work inside Foundry's Electron desktop
+app, so it's an in-window floating frame instead.)
 
 ## Customizing the phone
 

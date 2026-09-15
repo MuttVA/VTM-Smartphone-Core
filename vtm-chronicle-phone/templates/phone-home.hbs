@@ -6,7 +6,7 @@
       <i class="fa-solid fa-wifi"></i>
       <i class="fa-solid fa-battery-three-quarters"></i>
     </span>
-    <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Pop out to a new window">
+    <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Open as a floating window">
       <i class="fa-solid fa-up-right-from-square"></i>
     </button>
     <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
@@ -20,24 +20,23 @@
   <div class="vtm-phone-hero-date-pill"><span class="vtm-phone-hero-date"></span></div>
 </div>
 
-{{#if homeWeather}}
-<div class="vtm-phone-weather-widget">
-  <div class="vtm-phone-weather-widget-location">{{homeWeather.location}} <i class="fa-solid fa-location-arrow"></i></div>
-  <div class="vtm-phone-weather-widget-temp">{{homeWeather.temp}}°</div>
-  <div class="vtm-phone-weather-widget-icon"><i class="{{homeWeather.icon}}"></i></div>
-  <div class="vtm-phone-weather-widget-condition">{{homeWeather.condition}}</div>
-</div>
-{{/if}}
-
 <div class="vtm-phone-screen vtm-phone-home">
+  {{#if showWidget}}
+  <div class="vtm-phone-weather-widget">
+    <div class="vtm-phone-weather-widget-location">{{homeWeather.location}} <i class="fa-solid fa-location-arrow"></i></div>
+    <div class="vtm-phone-weather-widget-temp">{{homeWeather.temp}}°</div>
+    <div class="vtm-phone-weather-widget-icon"><i class="{{homeWeather.icon}}"></i></div>
+    <div class="vtm-phone-weather-widget-condition">{{homeWeather.condition}}</div>
+  </div>
+  {{/if}}
   {{#each slots}}
-    {{#if this}}
-    <button type="button" class="vtm-phone-app" data-app-id="{{this.id}}" data-slot="{{@index}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
-      <span class="vtm-phone-app-icon"><i class="{{this.icon}}"></i></span>
-      <span class="vtm-phone-app-label">{{this.label}}</span>
+    {{#if this.app}}
+    <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" {{#if this.app.color}}style="--vtm-app-color:{{this.app.color}};"{{/if}}>
+      <span class="vtm-phone-app-icon"><i class="{{this.app.icon}}"></i></span>
+      <span class="vtm-phone-app-label">{{this.app.label}}</span>
     </button>
     {{else}}
-    <div class="vtm-phone-app-slot-empty" data-slot="{{@index}}"></div>
+    <div class="vtm-phone-app-slot-empty" data-slot="{{this.slot}}"></div>
     {{/if}}
   {{/each}}
 </div>

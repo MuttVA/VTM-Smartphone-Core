@@ -88,7 +88,11 @@
   <div class="vtm-phone-list">
     {{#each players}}
     <div class="vtm-phone-list-item">
+      {{#if this.img}}
+      <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+      {{else}}
       <div class="vtm-phone-item-avatar">{{this.initial}}</div>
+      {{/if}}
       <div class="vtm-phone-item-body">
         <div class="vtm-phone-item-title">{{this.name}}</div>
       </div>
