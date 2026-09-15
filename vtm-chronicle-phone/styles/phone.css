@@ -287,9 +287,12 @@
   gap: 12px 8px;
   align-content: start;
   /* Clear breathing room below the date pill so the first icon row
-     doesn't sit crowded right up against it. */
-  margin-top: 10px;
-  padding-top: 2px;
+     doesn't sit crowded right up against it. This is the same element
+     as .vtm-phone-screen (padding: 14px already applies) — margin
+     here ADDS to that instead of using padding-top, which would
+     override .vtm-phone-screen's padding-top since this rule comes
+     later in the cascade. */
+  margin-top: 18px;
 }
 
 .vtm-phone-app {
