@@ -4,7 +4,9 @@ Adds a **Notes** app to the phone (see
 [vtm-chronicle-phone](../vtm-chronicle-phone/README.md)) — a private,
 per-player list of rich-text notes, newest-edited first. Stored on the
 player's own Foundry user account, not visible to other players, and
-persists permanently until the player deletes it.
+persists permanently until the player deletes it. Inside a GM's NPC Phone,
+Notes belongs to that NPC specifically instead — each NPC with a phone
+keeps its own independent list, not the GM's personal one.
 
 **New Note** opens an editor with a small toolbar — bold, italic, heading,
 bulleted list, numbered list — sized to actually fit the phone screen (an

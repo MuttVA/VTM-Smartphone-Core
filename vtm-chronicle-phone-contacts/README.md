@@ -3,6 +3,9 @@
 Adds a **Contacts** app to the phone (see
 [vtm-chronicle-phone](../vtm-chronicle-phone/README.md)). Stored privately
 on each player's own Foundry user account — not visible to other players.
+Inside a GM's NPC Phone, Contacts belongs to that NPC specifically instead —
+each NPC with a phone keeps its own independent contact list, not the GM's
+personal one and not another NPC's.
 
 ## How it works
 

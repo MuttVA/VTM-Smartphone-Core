@@ -135,7 +135,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-note-sticky',
     order: 20,
     color: '#e8b923',
-    render: (contentEl, context) => renderNotesApp(contentEl, context.user)
+    // Inside a GM's NPC Phone, context.user is still the GM's own account
+    // (NPCs have no User of their own) — scope to the NPC's own Actor
+    // instead, so every NPC phone doesn't share one Notes list: the GM's
+    // personal one. Actor documents support getFlag/setFlag exactly like
+    // User does.
+    render: (contentEl, context) => renderNotesApp(contentEl, context.isNpcPhone ? context.actor : context.user)
   })
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Notes' })

@@ -26,6 +26,8 @@ const TERMINAL_STATUSES = ['ended', 'declined', 'cancelled', 'missed']
 
 let phoneRef = null
 let audioCtx = null
+let masterGainNode = null
+let activeRingAudio = null
 let ringLoopHandle = null
 let ringingForCallId = null
 let ringbackLoopHandle = null
@@ -104,6 +106,18 @@ function resolveMyActorId (context) {
   if (context.actor) return context.actor.id
   if (context.user.isGM) return getGmSpeakingAsActorId()
   return null
+}
+
+/**
+ * Whose Contacts nicknames and favorites a screen should read for the
+ * current viewer — normally the viewing player's own User account, but
+ * inside a GM's NPC Phone, context.user is still the GM's own account
+ * (NPCs have no User of their own), so every NPC phone would otherwise
+ * share the GM's own personal Contacts nicknames and Favorites list.
+ * Actor documents support getFlag/setFlag exactly like User does.
+ */
+function resolveViewerIdentity (context) {
+  return context.isNpcPhone ? context.actor : context.user
 }
 
 function buildGmActorOptions (selectedId) {
@@ -209,10 +223,25 @@ async function hangUp (callId) {
 
 // -------------------------------------------------------------------- audio
 
+/**
+ * Every synthesized tone routes through this single master gain node
+ * instead of straight to ctx.destination, so all of them respect
+ * Foundry's own "Interface Volume" slider (Configure Settings > Audio/
+ * Video) — re-read on every call in case the player changes it mid-game.
+ */
 function ensureAudioCtx () {
   audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
   if (audioCtx.state === 'suspended') audioCtx.resume()
+  if (!masterGainNode) {
+    masterGainNode = audioCtx.createGain()
+    masterGainNode.connect(audioCtx.destination)
+  }
+  masterGainNode.gain.value = phoneRef?.getInterfaceVolume?.() ?? 1
   return audioCtx
+}
+
+function masterDestination () {
+  return masterGainNode
 }
 
 function playRingTone () {
@@ -231,7 +260,7 @@ function playRingTone () {
       gain.gain.setValueAtTime(0.16, start + 0.38)
       gain.gain.linearRampToValueAtTime(0, start + 0.42)
       osc.connect(gain)
-      gain.connect(ctx.destination)
+      gain.connect(masterDestination())
       osc.start(start)
       osc.stop(start + 0.45)
     }
@@ -252,7 +281,7 @@ function playVibrateBuzz () {
     gain.gain.setValueAtTime(0.05, now + 0.9)
     gain.gain.linearRampToValueAtTime(0, now + 1.0)
     osc.connect(gain)
-    gain.connect(ctx.destination)
+    gain.connect(masterDestination())
     osc.start(now)
     osc.stop(now + 1.0)
   } catch (err) {
@@ -266,17 +295,41 @@ function ringCycle () {
   ringLoopHandle = setTimeout(ringCycle, 2200)
 }
 
-function startRinging (callId) {
+/** Who this client should ring "as" — an NPC's own Actor on a GM's client (NPCs have no User of their own), or the real player's own account otherwise. Determines whose Customize ringtone upload (if any) plays. */
+function resolveRingIdentity (call) {
+  if (game.user.isGM) return game.actors.get(call.calleeActorId) ?? null
+  return game.user
+}
+
+/**
+ * Rings as `identity` — their own uploaded ringtone (Customize), looped for
+ * as long as the call keeps ringing, or the built-in synthesized ring/
+ * vibrate cycle if they haven't set one.
+ */
+function startRinging (callId, identity = null) {
   if (ringingForCallId === callId) return
   stopRinging()
   ringingForCallId = callId
-  ringCycle()
+  const customUrl = identity ? phoneRef?.getCustomization(identity)?.ringtone : null
+  if (customUrl) {
+    activeRingAudio = new Audio(customUrl)
+    activeRingAudio.loop = true
+    activeRingAudio.volume = phoneRef?.getInterfaceVolume?.() ?? 1
+    activeRingAudio.play().catch(err => console.warn(`${MODULE_ID} | Could not play custom ringtone`, err))
+  } else {
+    ringCycle()
+  }
 }
 
 function stopRinging () {
   if (ringLoopHandle) {
     clearTimeout(ringLoopHandle)
     ringLoopHandle = null
+  }
+  if (activeRingAudio) {
+    activeRingAudio.pause()
+    activeRingAudio.currentTime = 0
+    activeRingAudio = null
   }
   ringingForCallId = null
 }
@@ -295,7 +348,7 @@ function playRingbackTone () {
     gain.gain.setValueAtTime(0.12, now + 1.75)
     gain.gain.linearRampToValueAtTime(0, now + 2.0)
     osc.connect(gain)
-    gain.connect(ctx.destination)
+    gain.connect(masterDestination())
     osc.start(now)
     osc.stop(now + 2.0)
   } catch (err) {
@@ -340,7 +393,7 @@ function playHangupTone () {
       gain.gain.setValueAtTime(0.15, start + 0.14)
       gain.gain.linearRampToValueAtTime(0, start + 0.18)
       osc.connect(gain)
-      gain.connect(ctx.destination)
+      gain.connect(masterDestination())
       osc.start(start)
       osc.stop(start + 0.2)
     })
@@ -449,9 +502,10 @@ async function renderCallsApp (contentEl, context) {
 
 async function renderCallScreen (contentEl, context, call) {
   const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
   const isCallee = call.calleeActorId === myActorId
   const otherActorId = isCallee ? call.callerActorId : call.calleeActorId
-  const otherDisplay = isCallee ? getCallerDisplay(otherActorId, context.user) : getContactDisplay(otherActorId, context.user)
+  const otherDisplay = isCallee ? getCallerDisplay(otherActorId, identity) : getContactDisplay(otherActorId, identity)
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/call-screen.hbs`,
@@ -473,7 +527,7 @@ async function renderCallScreen (contentEl, context, call) {
   } else if (call.status === 'ringing' && isCallee) {
     stopCallTimer(contentEl)
     stopRingback()
-    startRinging(call.id)
+    startRinging(call.id, identity)
   } else if (call.status === 'ringing' && !isCallee) {
     stopCallTimer(contentEl)
     stopRinging()
@@ -516,6 +570,7 @@ function wireCallScreenListeners (contentEl, context, call) {
 async function renderPhoneTabs (contentEl, context) {
   const tab = tabState.get(contentEl) ?? 'keypad'
   const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
   const isGM = context.user.isGM
   const showSpeakAsPicker = isGM && !context.actor
   const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
@@ -530,13 +585,13 @@ async function renderPhoneTabs (contentEl, context) {
     hasMyActor: !!myActorId
   }
 
-  const favoriteIds = new Set(context.user.getFlag(MODULE_ID, 'favorites') ?? [])
+  const favoriteIds = new Set(identity.getFlag(MODULE_ID, 'favorites') ?? [])
 
   if (tab === 'favorites') {
     data.favorites = [...favoriteIds]
       .map(actorId => {
         if (!game.actors.get(actorId)) return null
-        const { name, img } = getContactDisplay(actorId, context.user)
+        const { name, img } = getContactDisplay(actorId, identity)
         return { actorId, name, img }
       })
       .filter(Boolean)
@@ -551,8 +606,8 @@ async function renderPhoneTabs (contentEl, context) {
           const outgoing = c.callerActorId === myActorId
           const otherActorId = outgoing ? c.calleeActorId : c.callerActorId
           const { name, img } = outgoing
-            ? getContactDisplay(otherActorId, context.user)
-            : getCallerDisplay(otherActorId, context.user)
+            ? getContactDisplay(otherActorId, identity)
+            : getCallerDisplay(otherActorId, identity)
           return {
             actorId: otherActorId,
             name,
@@ -567,11 +622,11 @@ async function renderPhoneTabs (contentEl, context) {
   } else {
     const selectedActorId = dialSelection.get(contentEl) ?? null
     data.selectedActorId = selectedActorId
-    data.selectedName = selectedActorId ? getContactDisplay(selectedActorId, context.user).name : null
+    data.selectedName = selectedActorId ? getContactDisplay(selectedActorId, identity).name : null
     data.availableActors = myActorId
       ? game.actors
         .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
-        .map(a => ({ ...getContactDisplay(a.id, context.user), id: a.id, isFavorite: favoriteIds.has(a.id) }))
+        .map(a => ({ ...getContactDisplay(a.id, identity), id: a.id, isFavorite: favoriteIds.has(a.id) }))
         .sort((a, b) => a.name.localeCompare(b.name))
       : []
   }
@@ -616,9 +671,10 @@ function wirePhoneTabsListeners (contentEl, context) {
     button.addEventListener('click', async (event) => {
       event.stopPropagation()
       const actorId = button.dataset.actorId
-      const favorites = context.user.getFlag(MODULE_ID, 'favorites') ?? []
+      const identity = resolveViewerIdentity(context)
+      const favorites = identity.getFlag(MODULE_ID, 'favorites') ?? []
       const updated = favorites.includes(actorId) ? favorites.filter(id => id !== actorId) : [...favorites, actorId]
-      await context.user.setFlag(MODULE_ID, 'favorites', updated)
+      await identity.setFlag(MODULE_ID, 'favorites', updated)
       await renderPhoneTabs(contentEl, context)
     })
   })
@@ -685,7 +741,7 @@ function checkForCallUpdates () {
         // that NPC's phone — if a second GM/Assistant-GM account is ever
         // online too, it should stay silent rather than double up.
         const shouldReactAsGm = !game.user.isGM || game.user.id === game.users.activeGM?.id
-        if (shouldReactAsGm) startRinging(call.id)
+        if (shouldReactAsGm) startRinging(call.id, resolveRingIdentity(call))
         if (game.user.isGM) {
           // The GM voices NPCs — open/minimize that NPC's own phone with
           // an alert bubble instead of pushing a notification to the GM's

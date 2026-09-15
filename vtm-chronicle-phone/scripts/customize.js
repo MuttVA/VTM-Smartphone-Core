@@ -11,6 +11,11 @@
 const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
 
+function fileName (path) {
+  if (!path) return ''
+  return decodeURIComponent(path.split('/').pop())
+}
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   async function renderCustomizeApp (contentEl, context) {
     const { user, actor, isNpcPhone } = context
@@ -23,15 +28,17 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // scoping to the NPC itself keeps every NPC phone's look independent.
     const identity = isNpcPhone ? actor : user
 
+    const pinnedActor = isNpcPhone ? actor : null
     const apps = [...phone.apps.values()]
       .sort((a, b) => a.order - b.order)
       .map(app => {
         const override = phone.getIconOverride(app.id, identity)
+        const resolved = phone.resolveAppDisplay(app, user, pinnedActor)
         return {
           id: app.id,
-          label: game.i18n.localize(app.label),
-          icon: override?.icon || app.icon,
-          color: override?.color || app.color,
+          label: resolved.label,
+          icon: override?.icon || resolved.icon,
+          color: override?.color || resolved.color,
           overrideIcon: override?.icon || ''
         }
       })
@@ -43,8 +50,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // through Customize at all (see the GM Panel in phone.js instead).
     const isOwnPhone = !isNpcPhone && user.id === game.user.id && !game.user.isGM
 
+    const customization = phone.getCustomization(identity)
     const data = {
-      ...phone.getCustomization(identity),
+      ...customization,
+      ringtoneName: fileName(customization.ringtone),
+      textToneName: fileName(customization.textTone),
+      showRingtone: !!game.modules.get('vtm-chronicle-phone-calls')?.active,
+      showTextTone: !!game.modules.get('vtm-chronicle-phone-messages')?.active,
       lockPin: identity.getFlag(MODULE_ID, 'lockPin') ?? '',
       apps,
       isOwnPhone,
@@ -116,6 +128,56 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     contentEl.querySelector('[data-action="clear-lock-wallpaper"]')?.addEventListener('click', async () => {
       await phone.setCustomization({ lockWallpaper: '' }, identity)
       await renderCustomizeApp(contentEl, context)
+    })
+
+    contentEl.querySelector('[data-action="browse-ringtone"]')?.addEventListener('click', () => {
+      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+      const picker = new FilePickerImpl({
+        type: 'audio',
+        current: customization.ringtone ?? '',
+        callback: async (path) => {
+          await phone.setCustomization({ ringtone: path }, identity)
+          await renderCustomizeApp(contentEl, context)
+        }
+      })
+      picker.render(true)
+    })
+
+    contentEl.querySelector('[data-action="clear-ringtone"]')?.addEventListener('click', async () => {
+      await phone.setCustomization({ ringtone: '' }, identity)
+      await renderCustomizeApp(contentEl, context)
+    })
+
+    contentEl.querySelector('[data-action="preview-ringtone"]')?.addEventListener('click', () => {
+      if (!customization.ringtone) return
+      const audio = new Audio(customization.ringtone)
+      audio.volume = phone.getInterfaceVolume()
+      audio.play().catch(err => console.warn(`${MODULE_ID} | Could not preview ringtone`, err))
+    })
+
+    contentEl.querySelector('[data-action="browse-text-tone"]')?.addEventListener('click', () => {
+      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+      const picker = new FilePickerImpl({
+        type: 'audio',
+        current: customization.textTone ?? '',
+        callback: async (path) => {
+          await phone.setCustomization({ textTone: path }, identity)
+          await renderCustomizeApp(contentEl, context)
+        }
+      })
+      picker.render(true)
+    })
+
+    contentEl.querySelector('[data-action="clear-text-tone"]')?.addEventListener('click', async () => {
+      await phone.setCustomization({ textTone: '' }, identity)
+      await renderCustomizeApp(contentEl, context)
+    })
+
+    contentEl.querySelector('[data-action="preview-text-tone"]')?.addEventListener('click', () => {
+      if (!customization.textTone) return
+      const audio = new Audio(customization.textTone)
+      audio.volume = phone.getInterfaceVolume()
+      audio.play().catch(err => console.warn(`${MODULE_ID} | Could not preview text tone`, err))
     })
 
     contentEl.querySelector('[data-action="reset-customization"]')?.addEventListener('click', async () => {

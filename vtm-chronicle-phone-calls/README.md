@@ -18,14 +18,18 @@ Suite — Phone: Contacts** (≥0.7.0).
   Recents; picking someone from the Keypad's own contact list (people
   you have permission to see) always shows who they really are, since
   there you're the one choosing.
-- Placing a call rings the other side live — a synthesized ringtone plus a
-  buzzy "vibrate" layered under it, a lock-screen/badge notification, and
-  **the recipient's phone opens itself automatically** to the incoming-call
-  screen, the same way a real phone interrupts whatever you were doing —
-  including straight through the lock screen. Tap the green button to
-  answer, red to decline. While it's ringing, the caller hears their own
-  distinct ringback tone; either side hangs up to a short "call ended"
-  chime.
+- Placing a call rings the other side live — by default a synthesized
+  ringtone plus a buzzy "vibrate" layered under it, or the recipient's own
+  uploaded **Ringtone** if they've set one from the phone's Customize app
+  (see [vtm-chronicle-phone](../vtm-chronicle-phone/README.md)) — including
+  a GM giving each NPC's own phone a different ring. Either way it plays
+  at Foundry's own Interface Volume setting. Along with the ring comes a
+  lock-screen/badge notification, and **the recipient's phone opens itself
+  automatically** to the incoming-call screen, the same way a real phone
+  interrupts whatever you were doing — including straight through the lock
+  screen. Tap the green button to answer, red to decline. While it's
+  ringing, the caller hears their own distinct (always synthesized)
+  ringback tone; either side hangs up to a short "call ended" chime.
 - Once answered, both sides see the connected-call screen: the other
   person's Contacts photo/nickname and a timer counting up from 0:00, live
   and in sync (it's computed from the moment the call actually connected,

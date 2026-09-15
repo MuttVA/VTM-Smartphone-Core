@@ -34,8 +34,32 @@
   <div class="vtm-customize-preview" style="background-image:url('{{lockWallpaper}}')"></div>
   {{/if}}
 
+  {{#if showRingtone}}
+  <label class="vtm-customize-field">
+    <span>Ringtone</span>
+    <div class="vtm-customize-wallpaper-row">
+      <input type="text" name="ringtone" value="{{ringtoneName}}" placeholder="Default ringtone" readonly>
+      <button type="button" data-action="preview-ringtone" title="Preview"><i class="fa-solid fa-play"></i></button>
+      <button type="button" data-action="browse-ringtone" title="Upload an mp3"><i class="fa-solid fa-upload"></i></button>
+      <button type="button" data-action="clear-ringtone" title="Use default ringtone"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </label>
+  {{/if}}
+
+  {{#if showTextTone}}
+  <label class="vtm-customize-field">
+    <span>Text Tone</span>
+    <div class="vtm-customize-wallpaper-row">
+      <input type="text" name="textTone" value="{{textToneName}}" placeholder="Default text tone" readonly>
+      <button type="button" data-action="preview-text-tone" title="Preview"><i class="fa-solid fa-play"></i></button>
+      <button type="button" data-action="browse-text-tone" title="Upload an mp3"><i class="fa-solid fa-upload"></i></button>
+      <button type="button" data-action="clear-text-tone" title="Use default text tone"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </label>
+  {{/if}}
+
   <button type="button" class="vtm-phone-new-btn" data-action="reset-customization">
-    <i class="fa-solid fa-rotate-left"></i> Reset Colors &amp; Wallpapers
+    <i class="fa-solid fa-rotate-left"></i> Reset Colors, Wallpapers &amp; Sounds
   </button>
 
   <label class="vtm-customize-field">

@@ -42,6 +42,28 @@ const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏', '🔥
 
 let phoneRef = null
 let audioCtx = null
+let masterGainNode = null
+
+/**
+ * The chime routes through this master gain node instead of straight to
+ * ctx.destination, so it respects Foundry's own "Interface Volume" slider
+ * (Configure Settings > Audio/Video) — re-read every time in case the
+ * player changes it mid-game.
+ */
+function ensureAudioCtx () {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+  if (audioCtx.state === 'suspended') audioCtx.resume()
+  if (!masterGainNode) {
+    masterGainNode = audioCtx.createGain()
+    masterGainNode.connect(audioCtx.destination)
+  }
+  masterGainNode.gain.value = phoneRef?.getInterfaceVolume?.() ?? 1
+  return audioCtx
+}
+
+function masterDestination () {
+  return masterGainNode
+}
 
 /** contentEl -> { context, otherActorId } for every currently-rendered list/thread screen, so live updates can refresh them. */
 const openScreens = new Map()
@@ -496,6 +518,18 @@ function resolveMyActorId (context) {
   return null
 }
 
+/**
+ * Whose Contacts nicknames a screen should read when showing names/photos
+ * to the current viewer — normally the viewing player's own User account,
+ * but inside a GM's NPC Phone, context.user is still the GM's own account
+ * (NPCs have no User of their own), so every NPC phone would otherwise
+ * show the GM's personal Contacts nicknames instead of that NPC's own.
+ * Actor documents support getFlag/setFlag exactly like User does.
+ */
+function resolveViewerIdentity (context) {
+  return context.isNpcPhone ? context.actor : context.user
+}
+
 function buildGmActorOptions (selectedId) {
   return game.actors.contents
     .slice()
@@ -505,15 +539,28 @@ function buildGmActorOptions (selectedId) {
 
 // -------------------------------------------------------------------- audio
 
-function playNotificationChime () {
+/**
+ * Plays whoever's phone this is (identity)'s own custom text-tone upload
+ * if they've set one in Customize, else the built-in synthesized chime.
+ * identity is a User for a real player's own phone, or an NPC's own Actor
+ * for a GM's NPC Phone — pass whoever's actually receiving the text, not
+ * always the logged-in Foundry user, so each phone can sound different.
+ */
+function playNotificationChime (identity = null) {
+  const customUrl = identity ? phoneRef?.getCustomization(identity)?.textTone : null
+  if (customUrl) {
+    const audio = new Audio(customUrl)
+    audio.volume = phoneRef?.getInterfaceVolume?.() ?? 1
+    audio.play().catch(err => console.warn(`${MODULE_ID} | Could not play custom text tone`, err))
+    return
+  }
   try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
-    if (audioCtx.state === 'suspended') audioCtx.resume()
-    const now = audioCtx.currentTime
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
     const notes = [1318.51, 1567.98] // a light two-tone "ding", E6 then G6
     notes.forEach((freq, i) => {
-      const osc = audioCtx.createOscillator()
-      const gain = audioCtx.createGain()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
       osc.type = 'sine'
       osc.frequency.value = freq
       const start = now + i * 0.09
@@ -521,7 +568,7 @@ function playNotificationChime () {
       gain.gain.linearRampToValueAtTime(0.18, start + 0.015)
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28)
       osc.connect(gain)
-      gain.connect(audioCtx.destination)
+      gain.connect(masterDestination())
       osc.start(start)
       osc.stop(start + 0.3)
     })
@@ -645,6 +692,7 @@ async function renderList (contentEl, context) {
   trackScreen(contentEl, context, null)
 
   const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
   const isGM = context.user.isGM
   const showSpeakAsPicker = isGM && !context.actor
   const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
@@ -655,7 +703,7 @@ async function renderList (contentEl, context) {
       .filter(c => c.participants.includes(myActorId))
       .map(c => {
         const otherId = c.participants.find(id => id !== myActorId) ?? c.participants[0]
-        const { name, img } = getContactDisplay(otherId, context.user)
+        const { name, img } = getContactDisplay(otherId, identity)
         const lastMessage = c.messages[c.messages.length - 1] ?? null
         return {
           otherActorId: otherId,
@@ -682,7 +730,7 @@ async function renderList (contentEl, context) {
           name: g.name,
           icon: g.icon,
           memberCount: g.memberActorIds.length,
-          preview: lastMessage ? formatGroupPreview(lastMessage, context.user) : '',
+          preview: lastMessage ? formatGroupPreview(lastMessage, identity) : '',
           timestamp: lastMessage?.timestamp ?? g.createdAt,
           unread: getGroupUnreadCount(g, myActorId)
         }
@@ -777,7 +825,8 @@ async function renderThread (contentEl, context, otherActorId) {
   trackScreen(contentEl, context, otherActorId)
 
   const myActorId = resolveMyActorId(context)
-  const otherDisplay = getContactDisplay(otherActorId, context.user)
+  const identity = resolveViewerIdentity(context)
+  const otherDisplay = getContactDisplay(otherActorId, identity)
   const isGM = context.user.isGM
 
   if (!myActorId) {
@@ -1099,6 +1148,7 @@ async function renderGroupThread (contentEl, context, groupId) {
   trackGroupScreen(contentEl, context, groupId)
 
   const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
   const group = getGroup(groupId)
 
   if (!group || !myActorId || !isGroupMember(group, myActorId)) {
@@ -1117,7 +1167,7 @@ async function renderGroupThread (contentEl, context, groupId) {
     const isSystem = m.kind === 'system'
     const gapMs = prev ? m.timestamp - prev.timestamp : Infinity
     const prevSameSender = !!prev && prev.senderActorId === m.senderActorId && gapMs < CLUSTER_GAP_MS && prev.kind !== 'system'
-    const senderDisplay = getContactDisplay(m.senderActorId, context.user)
+    const senderDisplay = getContactDisplay(m.senderActorId, identity)
 
     const reactionPills = Object.entries(m.reactions ?? {})
       .filter(([, actorIds]) => actorIds.length > 0)
@@ -1127,7 +1177,7 @@ async function renderGroupThread (contentEl, context, groupId) {
       ...m,
       isMine,
       isSystem,
-      systemText: isSystem ? formatSystemMessage(m, context.user) : null,
+      systemText: isSystem ? formatSystemMessage(m, identity) : null,
       tight: prevSameSender,
       showDivider: !isSystem && gapMs >= CLUSTER_GAP_MS,
       dividerLabel: gapMs >= CLUSTER_GAP_MS ? formatDividerTimestamp(m.timestamp) : null,
@@ -1343,6 +1393,7 @@ async function renderGroupInfo (contentEl, context, groupId) {
   trackGroupScreen(contentEl, context, groupId, { info: true })
 
   const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
   const group = getGroup(groupId)
   if (!group || !myActorId || !isGroupMember(group, myActorId)) {
     await renderList(contentEl, context)
@@ -1353,7 +1404,7 @@ async function renderGroupInfo (contentEl, context, groupId) {
   const isCreator = group.creatorActorId === myActorId
 
   const members = group.memberActorIds.map(actorId => {
-    const display = getContactDisplay(actorId, context.user)
+    const display = getContactDisplay(actorId, identity)
     return {
       actorId,
       name: display.name,
@@ -1494,7 +1545,7 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
 // ----------------------------------------------------------- notifications
 
 function notifyIncoming (message) {
-  playNotificationChime()
+  playNotificationChime(game.user)
   const { name } = getContactDisplay(message.senderActorId, game.user)
   phoneRef?.pushNotification({
     title: name,
@@ -1556,7 +1607,7 @@ function checkForNewMessages () {
       if (game.user.isGM && game.user.id === game.users.activeGM?.id) {
         const recipientId = conv.participants.find(id => id !== message.senderActorId)
         if (recipientId && recipientId !== myActorId && !isPlayerCharacterActor(recipientId)) {
-          playNotificationChime()
+          playNotificationChime(game.actors.get(recipientId))
           phoneRef?.notifyNpcActivity(recipientId, { appId: MODULE_ID, params: { actorId: message.senderActorId } })
         }
       }
@@ -1575,7 +1626,7 @@ function primeMessageTracking () {
 }
 
 function notifyGroupIncoming (group, message) {
-  playNotificationChime()
+  playNotificationChime(game.user)
   const body = message.kind === 'system'
     ? formatSystemMessage(message, game.user)
     : (message.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : `${getContactDisplay(message.senderActorId, game.user).name}: ${message.text}`)
@@ -1617,7 +1668,7 @@ function checkForNewGroupMessages () {
         for (const memberId of group.memberActorIds) {
           if (memberId === message.senderActorId || memberId === myActorId) continue
           if (isPlayerCharacterActor(memberId)) continue
-          playNotificationChime()
+          playNotificationChime(game.actors.get(memberId))
           phoneRef?.notifyNpcActivity(memberId, { appId: MODULE_ID, params: { groupId: group.id } })
         }
       }

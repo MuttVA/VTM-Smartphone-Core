@@ -27,7 +27,13 @@ const SWIPE_THRESHOLD = 40
 const DEFAULT_CUSTOMIZATION = {
   accentColor: '#8a2a3a',
   wallpaper: '',
-  lockWallpaper: ''
+  lockWallpaper: '',
+  // Empty means "use the built-in synthesized tone" — set by uploading an
+  // mp3 in Customize. Read by vtm-chronicle-phone-messages/-calls via
+  // phone.getCustomization(identity), same identity-scoping (own account,
+  // or an NPC's own Actor inside a GM's NPC Phone) as everything else here.
+  ringtone: '',
+  textTone: ''
 }
 
 function hexToRgb (hex) {
@@ -383,15 +389,7 @@ class PhoneView {
    * icon override (Customize) still wins over either, via withIconOverride().
    */
   _resolveAppDisplay (app, user, pinnedActor) {
-    try {
-      const label = typeof app.label === 'function' ? (app.label(user, pinnedActor) ?? '') : game.i18n.localize(app.label)
-      const icon = typeof app.icon === 'function' ? (app.icon(user, pinnedActor) ?? 'fa-solid fa-mobile-screen') : app.icon
-      const color = typeof app.color === 'function' ? app.color(user, pinnedActor) : app.color
-      return { label, icon, color }
-    } catch (err) {
-      console.error(`${MODULE_ID} | "${app.id}" app's dynamic label/icon/color threw`, err)
-      return { label: app.id, icon: 'fa-solid fa-mobile-screen', color: null }
-    }
+    return this.phone.resolveAppDisplay(app, user, pinnedActor)
   }
 
   async _renderHome () {
@@ -851,6 +849,26 @@ class ChroniclePhone {
     const override = this.getIconOverride(app.id, user)
     if (!override) return app
     return { ...app, icon: override.icon || app.icon, color: override.color || app.color }
+  }
+
+  /**
+   * Resolves an app's label/icon/color to real display values — each of
+   * the three can be either a static value (label goes through
+   * i18n.localize) or a function of (user, pinnedActor) for an app that
+   * looks different depending on who's looking, e.g. Messages renaming
+   * itself for a Coterie member's own phone. Shared by the home screen,
+   * the app-shell title, and the Customize app so all three agree.
+   */
+  resolveAppDisplay (app, user, pinnedActor) {
+    try {
+      const label = typeof app.label === 'function' ? (app.label(user, pinnedActor) ?? '') : game.i18n.localize(app.label)
+      const icon = typeof app.icon === 'function' ? (app.icon(user, pinnedActor) ?? 'fa-solid fa-mobile-screen') : app.icon
+      const color = typeof app.color === 'function' ? app.color(user, pinnedActor) : app.color
+      return { label, icon, color }
+    } catch (err) {
+      console.error(`${MODULE_ID} | "${app.id}" app's dynamic label/icon/color threw`, err)
+      return { label: app.id, icon: 'fa-solid fa-mobile-screen', color: null }
+    }
   }
 
   /**
@@ -1420,6 +1438,16 @@ class ChroniclePhone {
       bubble.style.top = `${anchor.y + i * 56}px`
       i++
     }
+  }
+
+  /**
+   * Foundry's own "Interface Volume" slider (Configure Settings > Audio/
+   * Video) — sibling modules (Messages, Calls) multiply their ring/chime
+   * volume by this so notification sounds obey the same slider as every
+   * other UI sound in Foundry, instead of always playing at a fixed level.
+   */
+  getInterfaceVolume () {
+    return game.settings.get('core', 'globalInterfaceVolume') ?? 1
   }
 
   // -------------------------------------------------------- customization

@@ -116,6 +116,17 @@ regardless of which device you log in from. Nobody else's phone changes when
 you customize yours. The accent color drives the toggle button, app icons,
 status bar tint, and every "primary" button in the suite's apps.
 
+If Messages and/or Calls are installed, Customize also lets you upload your
+own **Ringtone** and **Text Tone** (any audio file, mp3 included) — tap the
+upload button to pick a file already on the server or add a new one, the
+play button to preview it, or the **X** to go back to the default built-in
+tone. Every ring/chime, built-in or uploaded, plays at Foundry's own
+**Interface Volume** (Configure Settings → Audio/Video), so muting or
+turning down that one slider quiets the phone too. Inside a GM's NPC Phone,
+this all belongs to that NPC specifically — Contacts, Notes, Favorites,
+ringtone, and text tone are independent per NPC, not shared with the GM's
+own personal phone or with each other.
+
 ## Installing it
 
 Same as `vtm-chronicle-core`: copy this whole `vtm-chronicle-phone` folder

@@ -110,8 +110,13 @@ want them sending pictures.
 
 ## Scope notes
 
-- No sound file is bundled — the notification chime is synthesized in the
-  browser (Web Audio), so there's nothing to license or attribute.
+- No sound file is bundled by default — the notification chime is
+  synthesized in the browser (Web Audio), so there's nothing to license or
+  attribute. Anyone can upload their own **Text Tone** instead from the
+  phone's Customize app (see
+  [vtm-chronicle-phone](../vtm-chronicle-phone/README.md)) — including a
+  GM setting a different one for each NPC's own phone. Either way, it
+  plays at Foundry's own Interface Volume setting.
 - Group chats are text/image only — there's no group *calling* yet
   (`vtm-chronicle-phone-calls` is 1:1 only). That's a natural next step,
   just a big enough one on its own that it didn't ride along with group
