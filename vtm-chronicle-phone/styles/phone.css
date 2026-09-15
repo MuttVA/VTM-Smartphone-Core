@@ -170,8 +170,23 @@
   color: #fff;
 }
 
+.vtm-phone-app {
+  touch-action: none;
+}
+
 .vtm-phone-app.is-dragging {
-  opacity: 0.4;
+  opacity: 0.7;
+  z-index: 5;
+  cursor: grabbing;
+}
+
+.vtm-phone-app.is-dragging .vtm-phone-app-icon {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.vtm-phone-app.drop-target .vtm-phone-app-icon {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 /* ---------- Page dots ---------- */
@@ -818,8 +833,8 @@
 
 .vtm-lock-close {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 20px;
+  right: 20px;
   z-index: 1;
 }
 

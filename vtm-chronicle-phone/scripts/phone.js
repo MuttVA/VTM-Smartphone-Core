@@ -62,7 +62,6 @@ class PhoneView {
     this.currentPage = 0
     this._clockInterval = null
     this._onClose = onClose
-    this._justDragged = false
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -215,11 +214,9 @@ class PhoneView {
   }
 
   _wireHomeInteractions (pageCount) {
-    this.frameEl.querySelectorAll('[data-app-id]').forEach(el => {
-      el.addEventListener('click', () => {
-        if (this._justDragged) return
-        this.openApp(el.dataset.appId)
-      })
+    // Dock icons aren't reorderable — plain click-to-open.
+    this.frameEl.querySelectorAll('.vtm-phone-dock-app').forEach(el => {
+      el.addEventListener('click', () => this.openApp(el.dataset.appId))
     })
 
     this._wireDragReorder()
@@ -227,50 +224,85 @@ class PhoneView {
     this._wireSwipe(pageCount)
   }
 
+  /**
+   * Grid icons use pointer-events (not native HTML5 drag-and-drop) — the
+   * same technique the toggle button uses — since Foundry's own extensive
+   * use of native drag-and-drop (actors, items, macros) interferes with it.
+   * A short press-and-hold with no movement opens the app; movement past
+   * the threshold picks the icon up and drops it on whichever icon is
+   * under the cursor on release.
+   */
   _wireDragReorder () {
     const gridEl = this.frameEl.querySelector('.vtm-phone-home')
     if (!gridEl) return
 
-    let draggedId = null
+    const icons = [...gridEl.querySelectorAll('.vtm-phone-app')]
 
-    gridEl.querySelectorAll('.vtm-phone-app').forEach(el => {
-      el.draggable = true
-
-      el.addEventListener('dragstart', (event) => {
-        draggedId = el.dataset.appId
-        event.dataTransfer.effectAllowed = 'move'
-        el.classList.add('is-dragging')
-      })
-
-      el.addEventListener('dragend', () => {
-        draggedId = null
-        el.classList.remove('is-dragging')
-        // HTML5 drag-and-drop can fire a click right after a drop in some
-        // browsers — swallow the next click so it doesn't reopen the app.
-        this._justDragged = true
-        setTimeout(() => { this._justDragged = false }, 50)
-      })
-
-      el.addEventListener('dragover', (event) => {
+    icons.forEach(el => {
+      el.addEventListener('pointerdown', (event) => {
         event.preventDefault()
-        event.dataTransfer.dropEffect = 'move'
-      })
+        const pointerId = event.pointerId
+        const draggedId = el.dataset.appId
+        const startX = event.clientX
+        const startY = event.clientY
+        let moved = false
 
-      el.addEventListener('drop', async (event) => {
-        event.preventDefault()
-        const targetId = el.dataset.appId
-        if (!draggedId || draggedId === targetId) return
+        el.setPointerCapture(pointerId)
 
-        const order = this.phone.getOrderedGridApps().map(app => app.id)
-        const fromIndex = order.indexOf(draggedId)
-        const toIndex = order.indexOf(targetId)
-        if (fromIndex === -1 || toIndex === -1) return
+        const clearDropTargets = () => icons.forEach(i => i.classList.remove('drop-target'))
 
-        order.splice(fromIndex, 1)
-        order.splice(toIndex, 0, draggedId)
+        const onMove = (moveEvent) => {
+          const dx = moveEvent.clientX - startX
+          const dy = moveEvent.clientY - startY
+          if (!moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+            moved = true
+            el.classList.add('is-dragging')
+            // The dragged icon now renders right under the cursor, so it
+            // would otherwise be its own hit-test result below — take it
+            // out of hit-testing so elementFromPoint finds what's under it.
+            el.style.pointerEvents = 'none'
+          }
+          if (!moved) return
 
-        await this.phone.setIconOrder(order)
-        await this._renderHome()
+          el.style.transform = `translate(${dx}px, ${dy}px)`
+          clearDropTargets()
+          const under = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('.vtm-phone-app')
+          if (under) under.classList.add('drop-target')
+        }
+
+        const onUp = async (upEvent) => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', onUp)
+          el.releasePointerCapture(pointerId)
+          el.classList.remove('is-dragging')
+          el.style.transform = ''
+          clearDropTargets()
+
+          if (!moved) {
+            el.style.pointerEvents = ''
+            this.openApp(draggedId)
+            return
+          }
+
+          const targetId = document.elementFromPoint(upEvent.clientX, upEvent.clientY)
+            ?.closest('.vtm-phone-app')?.dataset.appId
+          el.style.pointerEvents = ''
+          if (!targetId || targetId === draggedId) return
+
+          const order = this.phone.getOrderedGridApps().map(app => app.id)
+          const fromIndex = order.indexOf(draggedId)
+          const toIndex = order.indexOf(targetId)
+          if (fromIndex === -1 || toIndex === -1) return
+
+          order.splice(fromIndex, 1)
+          order.splice(toIndex, 0, draggedId)
+
+          await this.phone.setIconOrder(order)
+          await this._renderHome()
+        }
+
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
       })
     })
   }
