@@ -85,7 +85,9 @@ When an NPC gets texted, you don't have to already be looking at their
 phone — it opens itself straight into that conversation, then minimizes to
 a small floating portrait bubble with a red alert dot so you notice it
 without a window popping over whatever else you're doing. Click the bubble
-to pop it back open, already on the right conversation.
+to pop it back open, already on the right conversation — or drag it
+anywhere on screen; the whole stack of bubbles moves together and
+remembers where you put it.
 
 Your own main phone still has a quick "Speaking as" picker in Messages
 itself, for one-off NPC lines without opening a dedicated NPC phone.

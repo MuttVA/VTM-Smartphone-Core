@@ -1329,6 +1329,7 @@ class ChroniclePhone {
     bubble.title = actor.name
     bubble.innerHTML = `<img src="${actor.img}" alt=""><span class="vtm-phone-npc-bubble-badge"></span>`
     bubble.addEventListener('click', () => this.restoreNpcPhone(actorId))
+    this._makeBubbleDraggable(bubble, actorId)
     document.body.appendChild(bubble)
     this._npcBubbles.set(actorId, bubble)
     this._layoutAlertBubbles()
@@ -1342,11 +1343,81 @@ class ChroniclePhone {
     this._layoutAlertBubbles()
   }
 
+  /** Default top-left corner for the whole stack — mirrors the old fixed right:16/top:16 spot. */
+  _defaultBubbleAnchor () {
+    return { x: window.innerWidth - 16 - 48, y: 16 }
+  }
+
+  _bubbleAnchor () {
+    return game.settings.get(MODULE_ID, 'npcBubbleAnchor') ?? this._defaultBubbleAnchor()
+  }
+
+  _clampBubbleAnchor (x, y) {
+    const maxX = window.innerWidth - 48 - 8
+    const maxY = window.innerHeight - 48 - 8
+    return { x: Math.min(Math.max(x, 8), Math.max(8, maxX)), y: Math.min(Math.max(y, 8), Math.max(8, maxY)) }
+  }
+
+  /**
+   * Dragging any one bubble moves the whole stack together — they're
+   * always laid out as a single column anchored at one point, so there's
+   * no reason to track a separate position per NPC. A plain click (no
+   * real movement) still opens that NPC's phone, same as before.
+   */
+  _makeBubbleDraggable (bubble, actorId) {
+    let startX, startY, originX, originY, moved, pointerId
+
+    bubble.addEventListener('pointerdown', (event) => {
+      event.preventDefault()
+      pointerId = event.pointerId
+      bubble.setPointerCapture(pointerId)
+      startX = event.clientX
+      startY = event.clientY
+      const anchor = this._bubbleAnchor()
+      originX = anchor.x
+      originY = anchor.y
+      moved = false
+
+      const onMove = (moveEvent) => {
+        const dx = moveEvent.clientX - startX
+        const dy = moveEvent.clientY - startY
+        if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+          moved = true
+          bubble.classList.add('dragging')
+        }
+        if (moved) this._setBubbleAnchor(originX + dx, originY + dy)
+      }
+
+      const onUp = async () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        bubble.releasePointerCapture(pointerId)
+        bubble.classList.remove('dragging')
+        if (moved) {
+          await game.settings.set(MODULE_ID, 'npcBubbleAnchor', this._bubbleAnchor())
+        } else {
+          this.restoreNpcPhone(actorId)
+        }
+      }
+
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    })
+  }
+
+  _setBubbleAnchor (x, y) {
+    const clamped = this._clampBubbleAnchor(x, y)
+    this._bubbleAnchorCache = clamped
+    this._layoutAlertBubbles()
+  }
+
   _layoutAlertBubbles () {
     if (!this._npcBubbles) return
+    const anchor = this._bubbleAnchorCache ?? this._bubbleAnchor()
     let i = 0
     for (const bubble of this._npcBubbles.values()) {
-      bubble.style.top = `${16 + i * 56}px`
+      bubble.style.left = `${anchor.x}px`
+      bubble.style.top = `${anchor.y + i * 56}px`
       i++
     }
   }
@@ -1441,6 +1512,14 @@ Hooks.once('init', () => {
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', {
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: null
+  })
+
+  // Hidden — managed by dragging any NPC alert bubble, not a settings menu.
+  game.settings.register(MODULE_ID, 'npcBubbleAnchor', {
     scope: 'client',
     config: false,
     type: Object,

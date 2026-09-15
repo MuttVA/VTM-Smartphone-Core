@@ -1503,7 +1503,16 @@ function notifyIncoming (message) {
   }, game.user)
 }
 
+/**
+ * Whether actorId should be treated as a real player's PC (routes
+ * notifications straight to them) rather than an NPC (routes to the GM).
+ * The GM's own curated NPC roster is the authoritative signal — it wins
+ * even if some user account happens to have this Actor set as their
+ * default "character" (a stray/leftover assignment shouldn't silently
+ * stop an NPC's phone from alerting the GM).
+ */
 function isPlayerCharacterActor (actorId) {
+  if (phoneRef?.getNpcRoster?.().includes(actorId)) return false
   return game.users.some(u => !u.isGM && u.character?.id === actorId)
 }
 
@@ -1539,8 +1548,12 @@ function checkForNewMessages () {
       // The GM voices every NPC — surface it even if this client has no
       // character of its own, or the recipient isn't who the GM happens
       // to be "speaking as" right now. Excludes the GM's own character
-      // (if they play one) since notifyIncoming() above already covers that.
-      if (game.user.isGM) {
+      // (if they play one) since notifyIncoming() above already covers
+      // that. Gated to the single elected "active GM" client (Foundry's
+      // own concept for exactly this situation) so that if more than one
+      // account has GM/Assistant-GM permissions online at once, only one
+      // of them chimes/opens the NPC's phone — not every GM-level client.
+      if (game.user.isGM && game.user.id === game.users.activeGM?.id) {
         const recipientId = conv.participants.find(id => id !== message.senderActorId)
         if (recipientId && recipientId !== myActorId && !isPlayerCharacterActor(recipientId)) {
           playNotificationChime()
@@ -1598,7 +1611,9 @@ function checkForNewGroupMessages () {
         notifyGroupIncoming(group, message)
       }
 
-      if (game.user.isGM) {
+      // Gated to the active GM only — see the identical note in
+      // checkForNewMessages() above.
+      if (game.user.isGM && game.user.id === game.users.activeGM?.id) {
         for (const memberId of group.memberActorIds) {
           if (memberId === message.senderActorId || memberId === myActorId) continue
           if (isPlayerCharacterActor(memberId)) continue

@@ -78,7 +78,16 @@ async function writeCall (call) {
 
 // --------------------------------------------------------------- identity
 
+/**
+ * Whether actorId should be treated as a real player's PC (rings straight
+ * to them) rather than an NPC (rings the GM instead). The GM's own curated
+ * NPC roster is the authoritative signal — it wins even if some user
+ * account happens to have this Actor set as their default "character" (a
+ * stray/leftover assignment shouldn't silently stop an NPC's phone from
+ * ringing the GM).
+ */
 function isPlayerCharacterActor (actorId) {
+  if (phoneRef?.getNpcRoster?.().includes(actorId)) return false
   return game.users.some(u => !u.isGM && u.character?.id === actorId)
 }
 
@@ -671,14 +680,21 @@ function checkForCallUpdates () {
       // a fresh incoming ring, not a call already mid-flight from before
       // we connected (e.g. a page reload).
       if (call.status === 'ringing' && forMe) {
-        startRinging(call.id)
+        // For an NPC-bound call, only the single elected "active GM"
+        // client (Foundry's own concept for exactly this) rings/opens
+        // that NPC's phone — if a second GM/Assistant-GM account is ever
+        // online too, it should stay silent rather than double up.
+        const shouldReactAsGm = !game.user.isGM || game.user.id === game.users.activeGM?.id
+        if (shouldReactAsGm) startRinging(call.id)
         if (game.user.isGM) {
           // The GM voices NPCs — open/minimize that NPC's own phone with
           // an alert bubble instead of pushing a notification to the GM's
           // own account (which would show on the GM's own phone, not the
           // NPC's) and force-showing the GM's own main phone, which might
           // be "speaking as" someone else entirely.
-          phoneRef?.notifyNpcActivity(call.calleeActorId, { appId: MODULE_ID, params: { callId: call.id } })
+          if (shouldReactAsGm) {
+            phoneRef?.notifyNpcActivity(call.calleeActorId, { appId: MODULE_ID, params: { callId: call.id } })
+          }
         } else {
           notifyIncomingCall(call)
           phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })

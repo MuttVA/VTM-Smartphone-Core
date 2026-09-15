@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-calls",
   "title": "VtM Chronicle Suite — Phone: Calls",
   "description": "A live Phone/Calls app for the Chronicle phone. Players can call each other's characters and NPCs — the phone rings, auto-opens to accept/decline, and shows a connected-call screen with a live timer. Adds Favorites, Recents (real call history), and a keypad-style dialer, and wires up the Call button on each Contact. Requires vtm-chronicle-phone and vtm-chronicle-phone-contacts.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -22,7 +22,7 @@
         "id": "vtm-chronicle-phone",
         "type": "module",
         "compatibility": {
-          "minimum": "0.16.0"
+          "minimum": "0.18.0"
         }
       },
       {
