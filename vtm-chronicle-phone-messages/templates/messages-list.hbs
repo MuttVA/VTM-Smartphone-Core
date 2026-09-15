@@ -1,4 +1,4 @@
-{{#if isGM}}
+{{#if showSpeakAsPicker}}
 <div class="vtm-messages-gm-bar">
   <label>Speaking as</label>
   <select data-action="gm-speaking-as">
@@ -7,6 +7,10 @@
     <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
     {{/each}}
   </select>
+</div>
+{{else if pinnedLabel}}
+<div class="vtm-messages-gm-bar vtm-messages-gm-bar--pinned">
+  <i class="fa-solid fa-user-secret"></i> Speaking as {{pinnedLabel}}
 </div>
 {{/if}}
 

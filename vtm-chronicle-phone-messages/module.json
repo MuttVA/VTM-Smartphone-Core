@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-messages",
   "title": "VtM Chronicle Suite — Phone: Messages",
   "description": "A live, dynamic Messages app for the Chronicle phone. Players can text each other and NPCs — text, images (upload or paste), and emotes — with notification sounds, unread badges on the app icon, and lock-screen notifications. Requires vtm-chronicle-phone and vtm-chronicle-phone-contacts.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -22,7 +22,7 @@
         "id": "vtm-chronicle-phone",
         "type": "module",
         "compatibility": {
-          "minimum": "0.12.0"
+          "minimum": "0.13.0"
         }
       },
       {

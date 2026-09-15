@@ -1,10 +1,11 @@
 # VtM Chronicle Suite — Phone: Messages
 
 A live, dynamic Messages app for the Chronicle phone — text, send pictures
-(upload or paste), drop in an emoji, and get a notification sound plus a
-lock-screen/app-badge notification when someone texts you back.
+(upload or paste), drop in an emoji, edit or delete your own messages, and
+get "Delivered"/"Read" receipts, a notification chime, and a lock-screen/
+app-badge notification when someone texts you back.
 
-Requires **VtM Chronicle Suite — Phone** (≥0.12.0) and **VtM Chronicle Suite
+Requires **VtM Chronicle Suite — Phone** (≥0.13.0) and **VtM Chronicle Suite
 — Phone: Contacts** (≥0.6.0).
 
 ## How it works
@@ -15,19 +16,33 @@ Requires **VtM Chronicle Suite — Phone** (≥0.12.0) and **VtM Chronicle Suite
   straight into that conversation, or open the Messages app itself for the
   full conversation list and a "new message" composer.
 - All messages are stored on a single shared Journal Entry ("Chronicle
-  Messages"), created automatically the first time anyone opens the app.
-  Its permissions are opened so every player can write to it directly — no
-  GM relay needed, same approach as the Calendar app's shared events.
-- As the **GM**, use the "Speaking as" picker at the top of your own
-  Messages app to choose which character (including any NPC) you're
-  texting as. This is how NPCs actually text players back. When you open a
-  player's phone via Player Phones in Customize, Messages there behaves
-  exactly as it does for that player — it always speaks as their assigned
-  character, not as an NPC.
-- Notifications, the unread badge on the Messages icon, and the chime only
-  fire for messages sent *to* your own assigned character
-  (`User#character`), matching how the rest of the suite resolves "your"
-  character.
+  Messages"), created automatically the first time the GM's client loads
+  the module. Its permissions are opened so every player can write to it
+  directly — no GM relay needed, same approach as the Calendar app's shared
+  events.
+- Press **Enter** for a new line, same as the real iPhone keyboard — only
+  the send button (or Ctrl/Cmd+Enter) actually sends. Long messages wrap
+  into a real, readable paragraph instead of one run-on line.
+- Hover a message to **copy** its text; hover your own to also **edit** or
+  **delete** it (an edited message is marked "Edited").
+- Plain URLs in a message become real clickable links that open in your
+  system browser.
+- Your last sent message in a thread shows **Delivered**, switching to
+  **Read** once the other participant has opened the conversation.
+
+## NPC phones (GM)
+
+As the **GM**, open **Customize → NPC Phones** to launch a full separate
+phone "as" any NPC Actor — same apps, same GM-level access as your own main
+phone, just permanently speaking as that NPC in Messages (and anywhere else
+that cares who "you" are). Open as many at once as you like, side by side,
+so you're not juggling one shared "speaking as" dropdown between every NPC.
+
+Your own main phone still has a quick "Speaking as" picker in Messages
+itself, for one-off NPC lines without opening a dedicated NPC phone.
+Opening a player's phone via **Customize → Player Phones** always behaves
+exactly as it does for that player — it speaks as their own character, not
+as an NPC.
 
 ## Sending images
 
@@ -36,16 +51,16 @@ server, or simply **paste an image directly into the message box**
 (copy an image, click the text field, Ctrl+V / Cmd+V).
 
 Pasted/uploaded images are saved to `data/messages/<world id>/` on your
-Foundry server. **Players need Foundry's "Upload New Files" permission**
-(Game Settings → Configure Permissions) for this to work — it's off by
-default, so as GM you'll likely want to enable it for your players if you
+Foundry server. The GM's client creates that folder automatically the
+first time it loads the module. **Players still need Foundry's "Upload New
+Files" permission** (Game Settings → Configure Permissions) to actually
+upload into it — it's off by default, so enable it for your players if you
 want them sending pictures.
 
 ## Scope notes
 
 - No sound file is bundled — the notification chime is synthesized in the
   browser (Web Audio), so there's nothing to license or attribute.
-- "Emotes" are handled as a quick emoji picker in the compose bar for now,
-  not iMessage-style tapback reactions on existing messages — that's a
-  reasonable follow-up if you want it later.
+- "Emotes" are handled as an emoji picker in the compose bar, not
+  iMessage-style tapback reactions on existing messages.
 - Conversations are one-on-one only; there's no group messaging yet.

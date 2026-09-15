@@ -13,20 +13,41 @@
  * whole conversations object, so two players messaging different people at
  * the same time don't clobber each other.
  *
- * Read state (unread badges) is tracked per-user, since "have I read this"
- * is a viewer concern, not shared data.
+ * Read state ("Delivered"/"Read") lives on the conversation itself
+ * (`readUpTo: { [actorId]: timestamp }`) rather than per-user flags, since
+ * the sender needs to see whether the *other* participant — who may be a
+ * different Foundry user, or an NPC with no user at all — has read up to
+ * their last message. That only works if it's shared data everyone can see.
+ *
+ * A GM's own phone can speak as any Actor (to voice NPCs); a GM "NPC Phone"
+ * (see vtm-chronicle-phone's openNpcPhone) pins that permanently by setting
+ * context.actor, which this module always prefers over the "speaking as"
+ * picker — see resolveMyActorId().
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-messages'
 const STORE_MARKER = 'isMessageStore'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
-const EMOJI = ['❤️', '😂', '😮', '😢', '😡', '👍', '🙏', '🩸', '🦇', '🌙', '🔥', '💀']
+const CLUSTER_GAP_MS = 5 * 60 * 1000 // messages within this gap of each other group together, no divider
+const EMOJI = [
+  '❤️', '🧡', '💛', '💚', '💙', '🖤', '🤍', '💔',
+  '😂', '😍', '😘', '😊', '😉', '😭', '😱', '😡',
+  '🤔', '😴', '😈', '👻', '💀', '🩸', '🦇', '🌙',
+  '⭐', '🔥', '⚡', '🌹', '🕯️', '🐺', '🍷', '🥂',
+  '⚔️', '🗡️', '🙏', '🙌', '🤝', '👍', '👎', '👀',
+  '💯', '✅', '❌', '💋'
+]
+const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,:;!?'")\]])/gi
 
 let phoneRef = null
 let audioCtx = null
 
 /** contentEl -> { context, otherActorId } for every currently-rendered list/thread screen, so live updates can refresh them. */
 const openScreens = new Map()
+/** contentEl -> id of the message currently being edited in that thread, if any. */
+const editingState = new Map()
+/** conversationId -> message count we've already processed, so we notify exactly once per genuinely new message regardless of how a given update's diff happens to be shaped. Count (not last-message-id) so a batch of several new messages between two hook firings all still get notified, and an edit/delete (which doesn't grow the array) never misfires one. */
+const lastKnownMessageCount = new Map()
 
 // ------------------------------------------------------------------ store
 
@@ -48,6 +69,23 @@ async function ensureStoreJournal () {
   return journal
 }
 
+/** GM-only: makes sure the folder players will upload images into already exists, since players generally can't create folders themselves even with upload permission. */
+async function ensureUploadDirectory () {
+  if (!game.user.isGM) return
+  const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+  const targetDir = `messages/${game.world.id}`
+  try {
+    await FilePickerImpl.browse('data', targetDir)
+  } catch (err) {
+    try {
+      await FilePickerImpl.createDirectory('data', targetDir)
+      console.log(`${MODULE_ID} | Created upload directory ${targetDir}`)
+    } catch (mkErr) {
+      console.warn(`${MODULE_ID} | Could not create the messages upload directory — players may not be able to send images`, mkErr)
+    }
+  }
+}
+
 function conversationId (actorIdA, actorIdB) {
   return [actorIdA, actorIdB].sort().join('::')
 }
@@ -59,7 +97,7 @@ function getAllConversations () {
 function getConversation (myActorId, otherActorId) {
   const id = conversationId(myActorId, otherActorId)
   const conversations = getAllConversations()
-  return conversations[id] ?? { id, participants: [myActorId, otherActorId].sort(), messages: [] }
+  return conversations[id] ?? { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
 }
 
 async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, kind = 'text' } = {}) {
@@ -71,7 +109,7 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
 
   const id = conversationId(myActorId, otherActorId)
   const existing = journal.getFlag(MODULE_ID, `conversations.${id}`) ??
-    { id, participants: [myActorId, otherActorId].sort(), messages: [] }
+    { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
 
   const message = {
     id: foundry.utils.randomID(),
@@ -80,33 +118,74 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
     text: text.trim(),
     imageUrl: imageUrl || null,
     kind,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    editedAt: null
   }
 
-  const updated = { ...existing, messages: [...existing.messages, message] }
+  const updated = {
+    ...existing,
+    messages: [...existing.messages, message],
+    readUpTo: { ...(existing.readUpTo ?? {}), [myActorId]: message.timestamp }
+  }
   await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: updated })
   return message
 }
 
+async function editMessage (myActorId, otherActorId, messageId, newText) {
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  const id = conversationId(myActorId, otherActorId)
+  const existing = journal.getFlag(MODULE_ID, `conversations.${id}`)
+  if (!existing) return
+  const message = existing.messages.find(m => m.id === messageId)
+  if (!message || message.senderActorId !== myActorId) return
+  const text = newText.trim()
+  if (!text) return
+  const messages = existing.messages.map(m => m.id === messageId ? { ...m, text, editedAt: Date.now() } : m)
+  await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: { ...existing, messages } })
+}
+
+async function deleteMessage (myActorId, otherActorId, messageId) {
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  const id = conversationId(myActorId, otherActorId)
+  const existing = journal.getFlag(MODULE_ID, `conversations.${id}`)
+  if (!existing) return
+  const message = existing.messages.find(m => m.id === messageId)
+  if (!message || message.senderActorId !== myActorId) return
+  const messages = existing.messages.filter(m => m.id !== messageId)
+  await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: { ...existing, messages } })
+}
+
 // -------------------------------------------------------------- read state
 
-function getUnreadCount (user, myActorId, otherActorId) {
-  const conv = getConversation(myActorId, otherActorId)
-  const lastRead = user.getFlag(MODULE_ID, `readState.${conv.id}`) ?? 0
-  return conv.messages.filter(m => m.timestamp > lastRead && m.senderUserId !== user.id).length
+function getUnreadCountForConv (conv, myActorId) {
+  const lastRead = conv.readUpTo?.[myActorId] ?? 0
+  return conv.messages.filter(m => m.timestamp > lastRead && m.senderActorId !== myActorId).length
 }
 
-function getTotalUnread (user, myActorId) {
+function getUnreadCount (myActorId, otherActorId) {
+  return getUnreadCountForConv(getConversation(myActorId, otherActorId), myActorId)
+}
+
+function getTotalUnread (myActorId) {
   if (!myActorId) return 0
-  const conversations = Object.values(getAllConversations()).filter(c => c.participants.includes(myActorId))
-  return conversations.reduce((sum, conv) => {
-    const lastRead = user.getFlag(MODULE_ID, `readState.${conv.id}`) ?? 0
-    return sum + conv.messages.filter(m => m.timestamp > lastRead && m.senderUserId !== user.id).length
-  }, 0)
+  return Object.values(getAllConversations())
+    .filter(c => c.participants.includes(myActorId))
+    .reduce((sum, conv) => sum + getUnreadCountForConv(conv, myActorId), 0)
 }
 
-async function markConversationRead (user, convId) {
-  await user.setFlag(MODULE_ID, `readState.${convId}`, Date.now())
+/** Shared, not per-user, so the other participant can see it too (for "Read" receipts). Skips the write entirely if nothing would change, to avoid a document update — and the live-refresh it triggers for everyone — every time a thread is merely opened. */
+async function markConversationRead (myActorId, otherActorId) {
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  const id = conversationId(myActorId, otherActorId)
+  const existing = journal.getFlag(MODULE_ID, `conversations.${id}`)
+  if (!existing?.messages?.length) return
+  const lastTimestamp = existing.messages[existing.messages.length - 1].timestamp
+  if ((existing.readUpTo?.[myActorId] ?? 0) >= lastTimestamp) return
+  const readUpTo = { ...(existing.readUpTo ?? {}), [myActorId]: lastTimestamp }
+  await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: { ...existing, readUpTo } })
 }
 
 // --------------------------------------------------------- GM "speak as"
@@ -121,14 +200,16 @@ async function setGmSpeakingAsActorId (actorId) {
 
 /**
  * The Actor identity the current viewer sends/reads messages as.
- * A player's own phone (or a GM's "View Player Phone" frame, where
- * context.user is the player being viewed) always speaks as that user's
- * assigned character. Only the GM's own phone lets them pick any Actor,
- * so they can voice NPCs in conversations with players.
+ * context.actor is already resolved by the phone shell to "the right"
+ * identity for this view: a player's (or a GM's "View Player Phone" frame,
+ * where context.user is the player) own assigned character, or — for a
+ * GM's "NPC Phone" — the NPC it's pinned to. Only the GM's own default
+ * phone has no such actor, which is when the "speaking as" picker applies.
  */
 function resolveMyActorId (context) {
+  if (context.actor) return context.actor.id
   if (context.user.isGM) return getGmSpeakingAsActorId()
-  return context.actor?.id ?? null
+  return null
 }
 
 function buildGmActorOptions (selectedId) {
@@ -143,6 +224,7 @@ function buildGmActorOptions (selectedId) {
 function playNotificationChime () {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
     const now = audioCtx.currentTime
     const notes = [1318.51, 1567.98] // a light two-tone "ding", E6 then G6
     notes.forEach((freq, i) => {
@@ -169,18 +251,8 @@ function playNotificationChime () {
 async function uploadImage (file) {
   const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
   const targetDir = `messages/${game.world.id}`
-  try {
-    await FilePickerImpl.browse('data', targetDir)
-  } catch (err) {
-    try {
-      await FilePickerImpl.createDirectory('data', targetDir)
-    } catch (mkErr) {
-      // Directory may already exist, or the user lacks upload permission —
-      // the upload call below will surface a clear error either way.
-    }
-  }
-
-  const filename = `${foundry.utils.randomID()}-${file.name || 'image.png'}`
+  const safeName = (file.name || 'image.png').replace(/[^a-zA-Z0-9_.-]/g, '_')
+  const filename = `${foundry.utils.randomID()}-${safeName}`
   const renamed = new File([file], filename, { type: file.type })
   try {
     const response = await FilePickerImpl.upload('data', targetDir, renamed)
@@ -193,6 +265,41 @@ async function uploadImage (file) {
   }
 }
 
+// -------------------------------------------------------------------- text
+
+function escapeHtml (text) {
+  const div = document.createElement('div')
+  div.textContent = text
+  return div.innerHTML
+}
+
+/** Escapes HTML, then turns bare URLs into real, clickable, new-tab links — Foundry's desktop app hands external link clicks off to the system browser. */
+function formatMessageText (text) {
+  const escaped = escapeHtml(text)
+  return escaped.replace(URL_PATTERN, (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`)
+}
+
+function formatBubbleTime (timestamp) {
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
+}
+
+function formatDividerTimestamp (timestamp) {
+  const date = new Date(timestamp)
+  const now = new Date()
+  const time = formatBubbleTime(timestamp)
+  if (date.toDateString() === now.toDateString()) return `Today ${time}`
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday ${time}`
+  return `${date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`
+}
+
+function autoResizeTextarea (textarea) {
+  if (!textarea) return
+  textarea.style.height = 'auto'
+  textarea.style.height = `${Math.min(textarea.scrollHeight, 100)}px`
+}
+
 // ------------------------------------------------------------------ render
 
 function trackScreen (contentEl, context, otherActorId) {
@@ -203,6 +310,7 @@ function refreshOpenViews () {
   for (const [contentEl, { context, otherActorId }] of [...openScreens.entries()]) {
     if (!contentEl.isConnected) {
       openScreens.delete(contentEl)
+      editingState.delete(contentEl)
       continue
     }
     if (otherActorId) renderThread(contentEl, context, otherActorId)
@@ -224,9 +332,10 @@ async function renderMessagesApp (contentEl, context) {
 async function renderList (contentEl, context) {
   trackScreen(contentEl, context, null)
 
-  const { user } = context
   const myActorId = resolveMyActorId(context)
   const isGM = context.user.isGM
+  const showSpeakAsPicker = isGM && !context.actor
+  const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
 
   let conversations = []
   if (myActorId) {
@@ -244,14 +353,14 @@ async function renderList (contentEl, context) {
             ? (lastMessage.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : lastMessage.text)
             : '',
           timestamp: lastMessage?.timestamp ?? 0,
-          unread: getUnreadCount(user, myActorId, otherId)
+          unread: getUnreadCountForConv(c, myActorId)
         }
       })
       .sort((a, b) => b.timestamp - a.timestamp)
   }
 
   const availableActors = game.actors
-    .filter(a => a.testUserPermission(user, 'LIMITED') && a.id !== myActorId)
+    .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const html = await foundry.applications.handlebars.renderTemplate(
@@ -259,8 +368,9 @@ async function renderList (contentEl, context) {
     {
       conversations,
       availableActors,
-      isGM,
-      gmActorOptions: isGM ? buildGmActorOptions(myActorId) : [],
+      showSpeakAsPicker,
+      pinnedLabel,
+      gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
       hasMyActor: !!myActorId
     }
   )
@@ -291,9 +401,19 @@ function wireListListeners (contentEl, context) {
 }
 
 async function renderThread (contentEl, context, otherActorId) {
+  const prevTracked = openScreens.get(contentEl)
+  const isSameConversation = prevTracked?.otherActorId === otherActorId
+  const prevInput = isSameConversation ? contentEl.querySelector('.vtm-messages-compose-input') : null
+  const draftText = prevInput?.value ?? ''
+  const hadFocus = isSameConversation && document.activeElement === prevInput
+  const selectionStart = prevInput?.selectionStart ?? draftText.length
+  const prevList = isSameConversation ? contentEl.querySelector('.vtm-messages-thread-list') : null
+  const wasNearBottom = !prevList || (prevList.scrollHeight - prevList.scrollTop - prevList.clientHeight < 60)
+  const editingMessageId = isSameConversation ? (editingState.get(contentEl) ?? null) : null
+  if (!isSameConversation) editingState.delete(contentEl)
+
   trackScreen(contentEl, context, otherActorId)
 
-  const { user } = context
   const myActorId = resolveMyActorId(context)
   const otherActor = game.actors.get(otherActorId)
   const isGM = context.user.isGM
@@ -314,14 +434,38 @@ async function renderThread (contentEl, context, otherActorId) {
   }
 
   const conv = getConversation(myActorId, otherActorId)
-  await markConversationRead(user, conv.id)
+  await markConversationRead(myActorId, otherActorId)
   phoneRef?.refreshHomeScreens()
 
-  const messages = conv.messages.map(m => ({
-    ...m,
-    isMine: m.senderActorId === myActorId,
-    timeLabel: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
-  }))
+  const messages = conv.messages.map((m, idx) => {
+    const prev = conv.messages[idx - 1]
+    const isMine = m.senderActorId === myActorId
+    const gapMs = prev ? m.timestamp - prev.timestamp : Infinity
+    const prevSameSender = !!prev && prev.senderActorId === m.senderActorId && gapMs < CLUSTER_GAP_MS
+    const isLast = idx === conv.messages.length - 1
+    let receiptLabel = null
+    if (isLast && isMine) {
+      const otherReadUpTo = conv.readUpTo?.[otherActorId] ?? 0
+      receiptLabel = otherReadUpTo >= m.timestamp
+        ? game.i18n.localize(`${MODULE_ID}.Read`)
+        : game.i18n.localize(`${MODULE_ID}.Delivered`)
+    }
+    return {
+      ...m,
+      isMine,
+      tight: prevSameSender,
+      showDivider: gapMs >= CLUSTER_GAP_MS,
+      dividerLabel: gapMs >= CLUSTER_GAP_MS ? formatDividerTimestamp(m.timestamp) : null,
+      showSenderName: !isMine && !prevSameSender,
+      senderName: otherActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+      formattedText: m.kind === 'image' ? null : formatMessageText(m.text),
+      editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
+      receiptLabel
+    }
+  })
+
+  const showSpeakAsPicker = isGM && !context.actor
+  const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/messages-thread.hbs`,
@@ -330,13 +474,61 @@ async function renderThread (contentEl, context, otherActorId) {
       otherImg: otherActor?.img || DEFAULT_IMG,
       messages,
       isGM,
-      gmActorOptions: isGM ? buildGmActorOptions(myActorId) : [],
+      showSpeakAsPicker,
+      pinnedLabel,
+      gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
       emoji: EMOJI
     }
   )
   contentEl.innerHTML = html
   wireThreadListeners(contentEl, context, otherActorId)
-  scrollThreadToBottom(contentEl)
+
+  const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+  if (textInput) {
+    if (draftText) {
+      textInput.value = draftText
+      autoResizeTextarea(textInput)
+      if (hadFocus) {
+        textInput.focus()
+        textInput.setSelectionRange(selectionStart, selectionStart)
+      }
+    } else {
+      autoResizeTextarea(textInput)
+    }
+  }
+
+  if (editingMessageId && conv.messages.some(m => m.id === editingMessageId)) {
+    editingState.set(contentEl, editingMessageId)
+    contentEl.querySelector('.vtm-messages-edit-banner')?.classList.remove('hidden')
+  } else {
+    editingState.delete(contentEl)
+  }
+
+  if (wasNearBottom) scrollThreadToBottom(contentEl)
+}
+
+function startEditing (contentEl, messageId, currentText) {
+  editingState.set(contentEl, messageId)
+  const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+  const banner = contentEl.querySelector('.vtm-messages-edit-banner')
+  if (textInput) {
+    textInput.value = currentText
+    autoResizeTextarea(textInput)
+    textInput.focus()
+    textInput.setSelectionRange(textInput.value.length, textInput.value.length)
+  }
+  banner?.classList.remove('hidden')
+}
+
+function cancelEditing (contentEl) {
+  editingState.delete(contentEl)
+  const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+  const banner = contentEl.querySelector('.vtm-messages-edit-banner')
+  if (textInput) {
+    textInput.value = ''
+    autoResizeTextarea(textInput)
+  }
+  banner?.classList.add('hidden')
 }
 
 function wireThreadListeners (contentEl, context, otherActorId) {
@@ -353,8 +545,54 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     await renderThread(contentEl, context, otherActorId)
   })
 
+  // ---- copy any message's text ----
+  contentEl.querySelectorAll('[data-action="copy-message"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.messageText ?? '')
+        ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.Copied`))
+      } catch (err) {
+        console.warn(`${MODULE_ID} | Clipboard copy failed`, err)
+      }
+    })
+  })
+
+  // ---- edit / delete my own messages ----
+  contentEl.querySelectorAll('[data-action="edit-message"]').forEach(button => {
+    button.addEventListener('click', () => {
+      startEditing(contentEl, button.dataset.messageId, button.dataset.messageText ?? '')
+    })
+  })
+
+  contentEl.querySelector('[data-action="cancel-edit"]')?.addEventListener('click', () => cancelEditing(contentEl))
+
+  contentEl.querySelectorAll('[data-action="delete-message"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDelete`))) return
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      const messageId = button.dataset.messageId
+      if (editingState.get(contentEl) === messageId) cancelEditing(contentEl)
+      await deleteMessage(myActorId, otherActorId, messageId)
+      await renderThread(contentEl, context, otherActorId)
+    })
+  })
+
+  // ---- compose / send / edit-submit ----
   const form = contentEl.querySelector('.vtm-messages-compose-form')
   const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+
+  textInput?.addEventListener('input', () => autoResizeTextarea(textInput))
+
+  // Return/Enter inserts a newline by default (a <textarea> in a <form>
+  // doesn't submit on Enter) — matching how the real iPhone keyboard
+  // behaves. Ctrl/Cmd+Enter is a quick-send shortcut for a physical keyboard.
+  textInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      form?.requestSubmit()
+    }
+  })
 
   form?.addEventListener('submit', async (event) => {
     event.preventDefault()
@@ -362,22 +600,32 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     if (!myActorId) return
     const text = textInput.value.trim()
     if (!text) return
+    const editingId = editingState.get(contentEl)
     textInput.value = ''
-    await sendMessage(myActorId, otherActorId, { text, kind: 'text' })
+    autoResizeTextarea(textInput)
+    if (editingId) {
+      cancelEditing(contentEl)
+      await editMessage(myActorId, otherActorId, editingId, text)
+    } else {
+      await sendMessage(myActorId, otherActorId, { text, kind: 'text' })
+    }
     await renderThread(contentEl, context, otherActorId)
   })
 
+  // ---- emoji picker ----
   const emojiButton = contentEl.querySelector('[data-action="toggle-emoji"]')
   const emojiPanel = contentEl.querySelector('.vtm-messages-emoji-panel')
   emojiButton?.addEventListener('click', () => emojiPanel?.classList.toggle('hidden'))
   emojiPanel?.querySelectorAll('[data-emoji]').forEach(button => {
     button.addEventListener('click', () => {
       textInput.value += button.dataset.emoji
+      autoResizeTextarea(textInput)
       textInput.focus()
       emojiPanel.classList.add('hidden')
     })
   })
 
+  // ---- attach an image ----
   contentEl.querySelector('[data-action="attach-image"]')?.addEventListener('click', () => {
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const picker = new FilePickerImpl({
@@ -392,6 +640,7 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     picker.render(true)
   })
 
+  // ---- paste an image directly into the compose box ----
   textInput?.addEventListener('paste', async (event) => {
     const items = event.clipboardData?.items ?? []
     for (const item of items) {
@@ -413,7 +662,7 @@ function wireThreadListeners (contentEl, context, otherActorId) {
 
 // ----------------------------------------------------------- notifications
 
-function notifyIncoming (conv, message, myActorId) {
+function notifyIncoming (message) {
   playNotificationChime()
   const senderActor = game.actors.get(message.senderActorId)
   phoneRef?.pushNotification({
@@ -423,26 +672,49 @@ function notifyIncoming (conv, message, myActorId) {
   }, game.user)
 }
 
+/**
+ * Figures out which conversations got genuinely new messages since we last
+ * checked, by comparing each conversation's message count against what we
+ * saw last time — rather than trying to read the new message out of the
+ * update hook's own diff payload. That diff is only reliable for the very
+ * first write to a brand new flag path; once "conversations" already
+ * exists, Foundry's diffing doesn't reliably include the full updated
+ * message data, so notifications worked once and then silently stopped.
+ * Re-reading the document directly here sidesteps that entirely.
+ */
+function checkForNewMessages () {
+  const myActorId = game.user.character?.id
+  const conversations = getAllConversations()
+
+  for (const conv of Object.values(conversations)) {
+    const prevCount = lastKnownMessageCount.get(conv.id)
+    const newCount = conv.messages.length
+    lastKnownMessageCount.set(conv.id, newCount)
+
+    if (prevCount === undefined) continue // first time we've seen this conversation this session — don't fire a backlog notification for old history
+    if (newCount <= prevCount) continue // no new messages (an edit, a delete, or just a read-state touch)
+    if (!myActorId || !conv.participants.includes(myActorId)) continue // not relevant to us
+
+    for (const message of conv.messages.slice(prevCount)) {
+      if (message.senderUserId === game.user.id) continue // our own message
+      notifyIncoming(message)
+    }
+  }
+}
+
+/** Primes the "have we seen this many messages" tracker on load, without notifying, so the very next real update is compared against a known baseline. */
+function primeMessageTracking () {
+  for (const conv of Object.values(getAllConversations())) {
+    lastKnownMessageCount.set(conv.id, conv.messages.length)
+  }
+}
+
 // ------------------------------------------------------------------ hooks
 
-Hooks.on('updateJournalEntry', (journal, changes, options, triggeringUserId) => {
+Hooks.on('updateJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
-
   refreshOpenViews()
-
-  if (triggeringUserId === game.user.id) return
-
-  const convChanges = foundry.utils.getProperty(changes, `flags.${MODULE_ID}.conversations`) ?? {}
-  const myActorId = game.user.character?.id
-  if (!myActorId) return
-
-  for (const conv of Object.values(convChanges)) {
-    if (!conv?.messages?.length || !conv.participants?.includes(myActorId)) continue
-    const lastMessage = conv.messages[conv.messages.length - 1]
-    if (lastMessage.senderUserId === game.user.id) continue
-    notifyIncoming(conv, lastMessage, myActorId)
-  }
-
+  checkForNewMessages()
   phoneRef?.refreshHomeScreens()
 })
 
@@ -457,12 +729,17 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     color: '#34c759',
     badge: (user) => {
       const actorId = user.character?.id
-      return actorId ? getTotalUnread(user, actorId) : 0
+      return actorId ? getTotalUnread(actorId) : 0
     },
     render: renderMessagesApp
   })
 
-  if (game.user.isGM) ensureStoreJournal()
+  primeMessageTracking()
+
+  if (game.user.isGM) {
+    ensureStoreJournal()
+    ensureUploadDirectory()
+  }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Messages' })
   console.log(`${MODULE_ID} | Registered with the phone`)

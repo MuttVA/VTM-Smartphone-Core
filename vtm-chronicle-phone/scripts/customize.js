@@ -25,11 +25,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       })
 
     // True only when this is literally the device you're using right now —
-    // false inside a GM's "View Player Phone" window, where there's no
-    // draggable toggle button to reposition.
+    // false inside a GM's "View Player Phone" or "NPC Phone" window, where
+    // there's no draggable toggle button to reposition.
     const isOwnPhone = user.id === game.user.id
-    // The GM's own "Player Phones" list — not shown while the GM is
-    // already inside a player's phone (no nested switching).
+    // The GM's own "Player Phones"/"NPC Phones" lists — not shown while the
+    // GM is already inside one of those windows (no nested switching).
     const isOwnGmView = game.user.isGM && isOwnPhone
     const players = isOwnGmView
       ? game.users.filter(u => !u.isGM).map(u => {
@@ -38,6 +38,15 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         return { id: u.id, name, img: character?.img ?? null, initial: name.charAt(0).toUpperCase() }
       })
       : []
+    // Any Actor not already claimed as a player's own character — the GM
+    // can open a full phone "as" any of these to text players as that NPC.
+    const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
+    const npcs = isOwnGmView
+      ? game.actors
+        .filter(a => !playerActorIds.has(a.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(a => ({ id: a.id, name: a.name, img: a.img, initial: a.name.charAt(0).toUpperCase() }))
+      : []
 
     const data = {
       ...phone.getCustomization(user),
@@ -45,7 +54,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       apps,
       isOwnPhone,
       isOwnGmView,
-      players
+      players,
+      npcs
     }
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/customize-app.hbs`,
@@ -164,6 +174,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     contentEl.querySelectorAll('[data-action="view-player-phone"]').forEach(button => {
       button.addEventListener('click', () => {
         phone.viewPlayerPhone(button.dataset.userId)
+      })
+    })
+
+    contentEl.querySelectorAll('[data-action="open-npc-phone"]').forEach(button => {
+      button.addEventListener('click', () => {
+        phone.openNpcPhone(button.dataset.actorId)
       })
     })
   }

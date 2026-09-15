@@ -1551,6 +1551,10 @@
   font-size: 11px;
 }
 
+.vtm-messages-gm-bar--pinned {
+  color: rgba(241, 232, 232, 0.5);
+}
+
 .vtm-messages-new-form {
   margin-top: 0;
   margin-bottom: 10px;
@@ -1603,15 +1607,35 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   overflow-y: auto;
-  padding-bottom: 6px;
+  overflow-x: hidden;
+  padding: 2px 4px 6px;
+}
+
+.vtm-messages-divider {
+  align-self: center;
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.45);
+  margin: 14px 0 6px;
+}
+
+.vtm-messages-sender-name {
+  align-self: flex-start;
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.5);
+  margin: 8px 0 2px 6px;
 }
 
 .vtm-messages-bubble-row {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-width: 78%;
+  margin-top: 8px;
+}
+
+.vtm-messages-bubble-row.is-tight {
+  margin-top: 2px;
 }
 
 .vtm-messages-bubble-row.is-mine {
@@ -1625,24 +1649,34 @@
 }
 
 .vtm-messages-bubble {
-  padding: 7px 11px;
-  border-radius: 16px;
+  padding: 7px 12px;
+  border-radius: 17px;
   font-size: 12.5px;
-  line-height: 1.35;
+  line-height: 1.4;
   overflow-wrap: break-word;
   white-space: pre-wrap;
+}
+
+.vtm-messages-bubble a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .vtm-messages-bubble-row.is-mine .vtm-messages-bubble {
   background: linear-gradient(160deg, #0a84ff, #0060df);
   color: #fff;
-  border-bottom-right-radius: 4px;
+  border-bottom-right-radius: 5px;
 }
 
 .vtm-messages-bubble-row.is-theirs .vtm-messages-bubble {
   background: rgba(58, 58, 60, 0.9);
   color: #f1e8e8;
-  border-bottom-left-radius: 4px;
+  border-bottom-left-radius: 5px;
+}
+
+.vtm-messages-bubble-row.is-mine.is-tight .vtm-messages-bubble,
+.vtm-messages-bubble-row.is-theirs.is-tight .vtm-messages-bubble {
+  border-radius: 17px;
 }
 
 .vtm-messages-bubble--image {
@@ -1652,18 +1686,99 @@
 
 .vtm-messages-bubble--image img {
   max-width: 100%;
-  border-radius: 13px;
+  border-radius: 14px;
   display: block;
 }
 
-.vtm-messages-bubble-time {
+.vtm-messages-bubble-actions {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.vtm-messages-bubble-row:hover .vtm-messages-bubble-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.vtm-messages-bubble-row.is-mine .vtm-messages-bubble-actions {
+  right: 100%;
+  margin-right: 5px;
+}
+
+.vtm-messages-bubble-row.is-theirs .vtm-messages-bubble-actions {
+  left: 100%;
+  margin-left: 5px;
+}
+
+.vtm-messages-bubble-action {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 16, 16, 0.92);
+  color: rgba(241, 232, 232, 0.8);
+  font-size: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.vtm-messages-bubble-action:hover {
+  color: #fff;
+  background: rgba(45, 36, 36, 0.98);
+}
+
+.vtm-messages-edited-label {
+  font-size: 9px;
+  color: rgba(241, 232, 232, 0.35);
+  margin: 2px 4px 0;
+}
+
+.vtm-messages-receipt {
+  align-self: flex-end;
   font-size: 9px;
   color: rgba(241, 232, 232, 0.4);
   margin: 2px 4px 0;
 }
 
-.vtm-messages-compose-form {
+.vtm-messages-edit-banner {
+  flex: 0 0 auto;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  background: rgba(var(--vtm-phone-accent-rgb), 0.25);
+  border: 1px solid rgba(var(--vtm-phone-accent-rgb), 0.4);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: #f1e8e8;
+  margin-top: 8px;
+}
+
+.vtm-messages-edit-banner button {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: rgba(241, 232, 232, 0.7);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.vtm-messages-edit-banner button:hover {
+  color: #fff;
+}
+
+.vtm-messages-compose-form {
+  align-items: flex-end;
   margin-top: 8px;
 }
 
@@ -1673,13 +1788,19 @@
 }
 
 .vtm-messages-compose-input {
+  display: block;
   width: 100%;
+  resize: none;
+  overflow-y: auto;
+  max-height: 100px;
   background: rgba(26, 20, 20, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #f1e8e8;
   border-radius: 16px;
   padding: 7px 12px;
+  font-family: inherit;
   font-size: 12.5px;
+  line-height: 1.35;
 }
 
 .vtm-messages-compose-input:focus {
@@ -1706,10 +1827,13 @@
   bottom: calc(100% + 6px);
   left: 0;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   gap: 4px;
-  padding: 6px;
-  background: rgba(20, 16, 16, 0.95);
+  padding: 8px;
+  width: 220px;
+  max-height: 160px;
+  overflow-y: auto;
+  background: rgba(20, 16, 16, 0.97);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);

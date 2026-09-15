@@ -105,5 +105,29 @@
     {{/each}}
   </div>
   <p class="vtm-phone-empty">Opens that player's phone in its own window — their real contacts, notes, layout, and settings, not a copy. Skips their lock screen.</p>
+
+  <label class="vtm-customize-field">
+    <span>NPC Phones</span>
+  </label>
+  <div class="vtm-phone-list">
+    {{#each npcs}}
+    <div class="vtm-phone-list-item">
+      {{#if this.img}}
+      <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+      {{else}}
+      <div class="vtm-phone-item-avatar">{{this.initial}}</div>
+      {{/if}}
+      <div class="vtm-phone-item-body">
+        <div class="vtm-phone-item-title">{{this.name}}</div>
+      </div>
+      <button type="button" class="vtm-phone-item-action" data-action="open-npc-phone" data-actor-id="{{this.id}}" title="Open as this NPC">
+        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      </button>
+    </div>
+    {{else}}
+    <p class="vtm-phone-empty">No NPCs available.</p>
+    {{/each}}
+  </div>
+  <p class="vtm-phone-empty">Opens a full phone — same apps, same GM access — that texts and acts as that NPC. Open as many at once as you like.</p>
   {{/if}}
 </div>

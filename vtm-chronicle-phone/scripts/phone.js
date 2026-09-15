@@ -59,7 +59,7 @@ function realTimeNoAmPm () {
  * — identical behavior, just a different target element and close callback.
  */
 class PhoneView {
-  constructor (phone, frameEl, { onClose, viewingUserId = null, draggableFrame = false } = {}) {
+  constructor (phone, frameEl, { onClose, viewingUserId = null, npcActorId = null, draggableFrame = false } = {}) {
     this.phone = phone
     this.frameEl = frameEl
     this.activeAppId = null
@@ -71,8 +71,14 @@ class PhoneView {
     // case). Set only for a GM's "View Player Phone" window, where this
     // view shows a specific player's data instead of the GM's own.
     this.viewingUserId = viewingUserId
-    // True for secondary floating frames (pop-out, View Player Phone) so
-    // their status bar can be used as a drag handle to reposition them.
+    // Set only for a GM's "NPC Phone" window — pins context.actor (see
+    // openApp() below) to this Actor instead of the viewing user's own
+    // character, so apps like Messages act as this NPC. Everything else
+    // (contacts, notes, wallpaper, etc.) still belongs to the GM's own
+    // account, same as the GM's main phone.
+    this.npcActorId = npcActorId
+    // True for secondary floating frames (pop-out, View Player Phone, NPC
+    // Phone) so their status bar can be used as a drag handle to reposition them.
     this.draggableFrame = draggableFrame
   }
 
@@ -80,6 +86,11 @@ class PhoneView {
   get viewingUser () {
     if (!this.viewingUserId) return game.user
     return game.users.get(this.viewingUserId) ?? game.user
+  }
+
+  /** The Actor a GM's "NPC Phone" window is pinned to, or null everywhere else. */
+  get pinnedActor () {
+    return this.npcActorId ? (game.actors.get(this.npcActorId) ?? null) : null
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -117,7 +128,7 @@ class PhoneView {
       const viewingUser = this.viewingUser
       const context = {
         user: viewingUser,
-        actor: viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null,
+        actor: this.pinnedActor ?? viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null,
         params: params ?? {},
         // Bound to THIS view, not necessarily the main phone — an app
         // rendered inside a pop-out or "View Player Phone" frame should
@@ -868,7 +879,7 @@ class ChroniclePhone {
    * Phone" render as a second draggable frame appended to the same
    * document instead of a separate OS window.
    */
-  _openSecondaryFrame (key, { viewingUserId = null, themeUser = null } = {}) {
+  _openSecondaryFrame (key, { viewingUserId = null, npcActorId = null, themeUser = null, label = null } = {}) {
     const existing = this._secondaryFrames.get(key)
     if (existing) {
       existing.frameEl.classList.remove('hidden')
@@ -879,6 +890,7 @@ class ChroniclePhone {
     const frameEl = document.createElement('div')
     frameEl.id = 'vtm-phone-frame'
     frameEl.classList.add('vtm-phone-frame-secondary')
+    if (label) frameEl.title = label
     document.body.appendChild(frameEl)
     Object.assign(frameEl.style, {
       left: '50%',
@@ -895,6 +907,7 @@ class ChroniclePhone {
         this._secondaryFrames.delete(key)
       },
       viewingUserId,
+      npcActorId,
       draggableFrame: true
     })
     this._secondaryFrames.set(key, { frameEl, view })
@@ -938,7 +951,23 @@ class ChroniclePhone {
     const targetUser = game.users.get(userId)
     if (!targetUser) return
 
-    const view = this._openSecondaryFrame(`player-${userId}`, { viewingUserId: userId, themeUser: targetUser })
+    const view = this._openSecondaryFrame(`player-${userId}`, { viewingUserId: userId, themeUser: targetUser, label: targetUser.character?.name ?? targetUser.name })
+    await view.goHome()
+  }
+
+  /**
+   * GM-only: opens a floating phone "as" a given NPC Actor — same shell,
+   * same apps, same GM-level data (contacts, notes, wallpaper) as the GM's
+   * own phone, except Messages (and anything else that reads context.actor)
+   * acts as this Actor instead. Lets the GM keep several NPCs' phones open
+   * side by side without fighting over a single "speaking as" picker.
+   */
+  async openNpcPhone (actorId) {
+    if (!game.user.isGM) return
+    const actor = game.actors.get(actorId)
+    if (!actor) return
+
+    const view = this._openSecondaryFrame(`npc-${actorId}`, { npcActorId: actorId, themeUser: game.user, label: actor.name })
     await view.goHome()
   }
 

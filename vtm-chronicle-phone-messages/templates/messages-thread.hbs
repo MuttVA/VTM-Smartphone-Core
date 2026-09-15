@@ -25,7 +25,7 @@
   {{/if}}
 {{else}}
 
-{{#if isGM}}
+{{#if showSpeakAsPicker}}
 <div class="vtm-messages-gm-bar">
   <label>Speaking as</label>
   <select data-action="gm-speaking-as">
@@ -34,23 +34,56 @@
     {{/each}}
   </select>
 </div>
+{{else if pinnedLabel}}
+<div class="vtm-messages-gm-bar vtm-messages-gm-bar--pinned">
+  <i class="fa-solid fa-user-secret"></i> Speaking as {{pinnedLabel}}
+</div>
 {{/if}}
 
 <div class="vtm-messages-thread-list">
   {{#each messages}}
-  <div class="vtm-messages-bubble-row {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}}">
+  {{#if this.showDivider}}
+  <div class="vtm-messages-divider">{{this.dividerLabel}}</div>
+  {{/if}}
+  {{#if this.showSenderName}}
+  <div class="vtm-messages-sender-name">{{this.senderName}}</div>
+  {{/if}}
+  <div class="vtm-messages-bubble-row {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}}" data-message-id="{{this.id}}">
+    <div class="vtm-messages-bubble-actions">
+      <button type="button" class="vtm-messages-bubble-action" data-action="copy-message" data-message-text="{{this.text}}" title="Copy">
+        <i class="fa-solid fa-copy"></i>
+      </button>
+      {{#if this.isMine}}
+      {{#unless this.imageUrl}}
+      <button type="button" class="vtm-messages-bubble-action" data-action="edit-message" data-message-id="{{this.id}}" data-message-text="{{this.text}}" title="Edit">
+        <i class="fa-solid fa-pen"></i>
+      </button>
+      {{/unless}}
+      <button type="button" class="vtm-messages-bubble-action" data-action="delete-message" data-message-id="{{this.id}}" title="Delete">
+        <i class="fa-solid fa-trash"></i>
+      </button>
+      {{/if}}
+    </div>
     <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">
       {{#if this.imageUrl}}
       <img src="{{this.imageUrl}}" alt="">
       {{else}}
-      <span>{{this.text}}</span>
+      <span>{{{this.formattedText}}}</span>
       {{/if}}
     </div>
-    <span class="vtm-messages-bubble-time">{{this.timeLabel}}</span>
+    {{#if this.editedLabel}}<span class="vtm-messages-edited-label">{{this.editedLabel}}</span>{{/if}}
   </div>
+  {{#if this.receiptLabel}}
+  <div class="vtm-messages-receipt">{{this.receiptLabel}}</div>
+  {{/if}}
   {{else}}
   <p class="vtm-phone-empty">No messages yet. Say hello!</p>
   {{/each}}
+</div>
+
+<div class="vtm-messages-edit-banner hidden">
+  <span><i class="fa-solid fa-pen"></i> Editing message</span>
+  <button type="button" data-action="cancel-edit" title="Cancel edit"><i class="fa-solid fa-xmark"></i></button>
 </div>
 
 <form class="vtm-phone-compose vtm-messages-compose-form">
@@ -58,7 +91,7 @@
     <i class="fa-solid fa-image"></i>
   </button>
   <div class="vtm-messages-compose-input-wrap">
-    <input type="text" class="vtm-messages-compose-input" placeholder="Text Message" autocomplete="off">
+    <textarea class="vtm-messages-compose-input" placeholder="Text Message" rows="1"></textarea>
     <div class="vtm-messages-emoji-panel hidden">
       {{#each emoji}}
       <button type="button" data-emoji="{{this}}">{{this}}</button>
