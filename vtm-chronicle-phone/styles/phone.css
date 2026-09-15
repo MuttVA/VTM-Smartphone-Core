@@ -142,11 +142,11 @@
 .vtm-phone-hero {
   flex: 0 0 auto;
   text-align: center;
-  padding: 18px 10px 10px;
+  padding: 12px 10px 14px;
 }
 
 .vtm-phone-hero-time {
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 800;
   color: #fff;
   letter-spacing: 0.5px;
@@ -185,7 +185,7 @@
 }
 
 .vtm-phone-app-slot-empty {
-  min-height: 68px;
+  min-height: 64px;
 }
 
 [data-slot].drop-target .vtm-phone-app-icon,
@@ -283,8 +283,13 @@
   background: transparent;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px 10px;
+  grid-auto-rows: min-content;
+  gap: 12px 8px;
   align-content: start;
+  /* Clear breathing room below the date pill so the first icon row
+     doesn't sit crowded right up against it. */
+  margin-top: 10px;
+  padding-top: 2px;
 }
 
 .vtm-phone-app {

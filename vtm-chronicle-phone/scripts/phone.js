@@ -21,7 +21,7 @@ const MODULE_ID = 'vtm-chronicle-phone'
 const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
-const APPS_PER_PAGE = 8
+const APPS_PER_PAGE = 20 // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
 const SWIPE_THRESHOLD = 40
 
 const DEFAULT_CUSTOMIZATION = {
