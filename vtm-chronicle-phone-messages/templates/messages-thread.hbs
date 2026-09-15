@@ -50,13 +50,7 @@
     <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{../otherImg}}" alt="">{{/if}}</div>
     {{/unless}}
     <div class="vtm-messages-bubble-col">
-      <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">
-        {{#if this.imageUrl}}
-        <img src="{{this.imageUrl}}" alt="">
-        {{else}}
-        <span>{{{this.formattedText}}}</span>
-        {{/if}}
-      </div>
+      <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">{{#if this.imageUrl}}<img src="{{this.imageUrl}}" alt="">{{else}}<span>{{{this.formattedText}}}</span>{{/if}}</div>
       {{#if this.editedLabel}}<span class="vtm-messages-edited-label">{{this.editedLabel}}</span>{{/if}}
     </div>
     {{#if this.isMine}}
