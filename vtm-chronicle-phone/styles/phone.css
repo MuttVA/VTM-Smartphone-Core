@@ -99,6 +99,36 @@
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(var(--vtm-phone-accent-rgb), 0.5);
 }
 
+/* A real OS pop-up window (players — window.open() works fine for them,
+   they're usually on a plain browser tab, not Foundry's Electron desktop
+   app) filling its own window instead of floating over the canvas. */
+.vtm-phone-frame-popup {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.vtm-phone-frame-labeled::before {
+  content: attr(data-label);
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 3px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
 .vtm-phone-drag-handle {
   cursor: grab;
   touch-action: none;
@@ -1008,6 +1038,13 @@
   z-index: 1;
 }
 
+.vtm-lock-minimize {
+  position: absolute;
+  top: 20px;
+  right: 54px;
+  z-index: 1;
+}
+
 .vtm-lock-passive {
   position: relative;
   width: 100%;
@@ -1619,41 +1656,84 @@
   margin: 14px 0 6px;
 }
 
-.vtm-messages-sender-name {
-  align-self: flex-start;
-  font-size: 10px;
-  color: rgba(241, 232, 232, 0.5);
-  margin: 8px 0 2px 6px;
-}
-
-.vtm-messages-bubble-row {
+.vtm-messages-row-wrap {
   position: relative;
   display: flex;
-  flex-direction: column;
-  max-width: 78%;
-  margin-top: 8px;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 96%;
+  margin-top: 10px;
 }
 
-.vtm-messages-bubble-row.is-tight {
+.vtm-messages-row-wrap.is-tight {
   margin-top: 2px;
 }
 
-.vtm-messages-bubble-row.is-mine {
+.vtm-messages-row-wrap.is-mine {
   align-self: flex-end;
+}
+
+.vtm-messages-row-wrap.is-theirs {
+  align-self: flex-start;
+}
+
+/* DOM order is [bubble, avatar, menu-btn] for "mine" rows — reorder so the
+   menu sits inward (toward the bubble) and the avatar stays at the true
+   outer edge, mirroring how "theirs" rows already read left-to-right. */
+.vtm-messages-row-wrap.is-mine .vtm-messages-menu-btn {
+  order: 0;
+}
+
+.vtm-messages-row-wrap.is-mine .vtm-messages-bubble-col {
+  order: 1;
+}
+
+.vtm-messages-row-wrap.is-mine .vtm-messages-avatar-slot {
+  order: 2;
+}
+
+.vtm-messages-avatar-slot {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+}
+
+.vtm-messages-msg-avatar {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+}
+
+.vtm-messages-bubble-col {
+  display: flex;
+  flex-direction: column;
+  /* The classic flexbox trap: a flex item's default min-width is its
+     content's min-content size, which for one long unbroken run of
+     characters is the FULL rendered width of that run — it silently
+     overrides max-width and the text never wraps. min-width: 0 lets the
+     column actually shrink to max-width so overflow-wrap can kick in. */
+  min-width: 0;
+  max-width: 200px;
+}
+
+.vtm-messages-row-wrap.is-mine .vtm-messages-bubble-col {
   align-items: flex-end;
 }
 
-.vtm-messages-bubble-row.is-theirs {
-  align-self: flex-start;
+.vtm-messages-row-wrap.is-theirs .vtm-messages-bubble-col {
   align-items: flex-start;
 }
 
 .vtm-messages-bubble {
   padding: 7px 12px;
-  border-radius: 17px;
+  border-radius: 18px;
   font-size: 12.5px;
   line-height: 1.4;
   overflow-wrap: break-word;
+  word-break: break-word;
   white-space: pre-wrap;
 }
 
@@ -1662,21 +1742,14 @@
   text-decoration: underline;
 }
 
-.vtm-messages-bubble-row.is-mine .vtm-messages-bubble {
+.vtm-messages-row-wrap.is-mine .vtm-messages-bubble {
   background: linear-gradient(160deg, #0a84ff, #0060df);
   color: #fff;
-  border-bottom-right-radius: 5px;
 }
 
-.vtm-messages-bubble-row.is-theirs .vtm-messages-bubble {
+.vtm-messages-row-wrap.is-theirs .vtm-messages-bubble {
   background: rgba(58, 58, 60, 0.9);
   color: #f1e8e8;
-  border-bottom-left-radius: 5px;
-}
-
-.vtm-messages-bubble-row.is-mine.is-tight .vtm-messages-bubble,
-.vtm-messages-bubble-row.is-theirs.is-tight .vtm-messages-bubble {
-  border-radius: 17px;
 }
 
 .vtm-messages-bubble--image {
@@ -1690,51 +1763,68 @@
   display: block;
 }
 
-.vtm-messages-bubble-actions {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  gap: 3px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-
-.vtm-messages-bubble-row:hover .vtm-messages-bubble-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.vtm-messages-bubble-row.is-mine .vtm-messages-bubble-actions {
-  right: 100%;
-  margin-right: 5px;
-}
-
-.vtm-messages-bubble-row.is-theirs .vtm-messages-bubble-actions {
-  left: 100%;
-  margin-left: 5px;
-}
-
-.vtm-messages-bubble-action {
+.vtm-messages-menu-btn {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  align-self: flex-end;
+  width: 18px;
+  height: 18px;
+  margin-bottom: 4px;
   border-radius: 50%;
   border: none;
-  background: rgba(20, 16, 16, 0.92);
-  color: rgba(241, 232, 232, 0.8);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(241, 232, 232, 0.45);
   font-size: 10px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-.vtm-messages-bubble-action:hover {
+.vtm-messages-menu-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
   color: #fff;
-  background: rgba(45, 36, 36, 0.98);
+}
+
+.vtm-messages-bubble-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 96px;
+  padding: 4px;
+  background: rgba(20, 16, 16, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  z-index: 6;
+}
+
+.vtm-messages-row-wrap.is-mine .vtm-messages-bubble-menu {
+  right: 0;
+}
+
+.vtm-messages-row-wrap.is-theirs .vtm-messages-bubble-menu {
+  left: 0;
+}
+
+.vtm-messages-bubble-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: rgba(241, 232, 232, 0.85);
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vtm-messages-bubble-menu button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }
 
 .vtm-messages-edited-label {

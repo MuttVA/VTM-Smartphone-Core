@@ -19,7 +19,7 @@ prohibits redistribution. M PLUS Rounded 1c is released under the SIL
 Open Font License 1.1 (see `fonts/OFL.txt`), which explicitly permits
 exactly this kind of bundling.
 
-## GM: viewing a player's phone
+## GM: viewing a player's phone, and NPC Phones
 
 In Customize, GMs get a **Player Phones** list (showing each player's
 character, not their Foundry username) — clicking one opens their actual
@@ -30,10 +30,21 @@ editing something there edits their actual phone. It skips their lock
 screen entirely, since gating a GM's own access behind a player's PIN
 wouldn't serve any purpose. Multiple players' frames can be open at once.
 
+Right below it is an **NPC Phones** list — every Actor not already claimed
+as a player's character. Clicking one opens a full phone with the GM's own
+account-level access (same contacts/notes as the GM's main phone) but
+permanently acting as that NPC anywhere an app cares who "you" are (see
+Messages). Each NPC phone is independently labeled and minimizable, and its
+own wallpaper/accent color/icon layout/lock PIN never affect any other NPC
+phone or the GM's own main phone.
+
 App developers: this is why `render(contentEl, { user, actor })`'s `user`
-matters — use it (not `game.user`) for anything personal to the viewing
-player, or your app won't work correctly inside a GM's player-viewing
-window. See Contacts/Notes for the pattern.
+and `actor` matter — use `user` (not `game.user`) for anything personal to
+the viewing player, and prefer `actor` over `user.character` for anything
+that should track "who I'm acting as" (texting, speaking, etc.), since
+inside an NPC Phone `actor` is the NPC while `user` stays the GM's own
+account. See Contacts/Notes for the `user` pattern and Messages for the
+`actor` one.
 
 ## Lock screen
 
@@ -69,16 +80,23 @@ not your account), since it's a screen-layout thing rather than a
 character thing. If it ever ends up somewhere awkward or off-screen after
 resizing your window, open the phone → **Customize** → **Reset Position**.
 
-## A second floating view of your phone
+## A second view of your phone
 
 Tap the icon next to Close in the status bar to open a second, independent
-floating copy of the phone in the same window — drag it by its status bar
-to reposition. It's a second view onto the same data (contacts, notes,
-etc.), not a copy: changes in either one are saved the same way and show up
-next time the other is opened, but the two don't live-refresh each other
-while both are open at once. (Earlier versions of this opened a real
-browser pop-up window; that doesn't work inside Foundry's Electron desktop
-app, so it's an in-window floating frame instead.)
+view of your phone alongside the docked one — same data (contacts, notes,
+etc.), not a copy. What kind of window it opens depends on who you are:
+
+- **Players** get a genuine separate OS pop-up window (`window.open()`),
+  since they're normally on a plain browser tab where that works fine.
+- The **GM** gets an in-window floating frame instead, draggable by its
+  status bar — the GM is confirmed to be on Foundry's Electron desktop app,
+  where `window.open()` doesn't produce a real window. If a player's pop-up
+  gets blocked (or they also happen to be on Electron), they transparently
+  fall back to the same in-window frame.
+
+Either way it's a live second view, not a snapshot: changes in either one
+are saved the same way and show up next time the other is opened, but the
+two don't live-refresh each other while both are open at once.
 
 ## Customizing the phone
 
@@ -177,8 +195,27 @@ phone.pushNotification({
 })
 ```
 
-Nothing currently produces notifications — this is infrastructure for the
-planned Messages app — but any app module can use it today.
+`vtm-chronicle-phone-messages` uses this for incoming texts; any app module
+can use it too.
+
+### Showing a badge on your app's icon
+
+```js
+phone.registerApp({
+  // ...
+  badge: (user, pinnedActor) => {
+    // pinnedActor is set only inside a GM's NPC Phone — prefer it over
+    // user.character when your app's identity is actor-based (like
+    // Messages'), so the badge reflects the NPC, not the GM's own account.
+    const actorId = pinnedActor?.id ?? user.character?.id
+    return actorId ? myUnreadCountFor(actorId) : 0
+  }
+})
+```
+
+Returns 0/falsy for no badge. Recomputed on every home screen render — call
+`phone.refreshHomeScreens()` after something changes it so it updates
+immediately instead of waiting for the next natural re-render.
 
 ### Where to store your app's data
 
@@ -189,13 +226,22 @@ its own module id, the normal Foundry convention:
   `game.user.getFlag('your-module-id', 'key')` /
   `game.user.setFlag('your-module-id', 'key', value)`. This is what
   Contacts and Notes both do.
-- **Shared/world data that only the GM should write** (e.g. a shared map's
-  pins): a `game.settings.register(..., { scope: 'world' })` setting — but
-  note only GMs can call `game.settings.set` on a world-scope setting.
-  A player-editable shared app (Messages, the shared Map) needs the change
-  relayed through a GM client instead — `socketlib` is already installed in
-  this Foundry instance and is the standard way to do that. Not needed for
-  Contacts or Notes, which are both per-player.
+- **Shared, GM-only-write data** (e.g. the chronicle's current date/time):
+  a `game.settings.register(..., { scope: 'world' })` setting — only GMs
+  can call `game.settings.set` on a world-scope setting, so this isn't for
+  anything players need to write.
+- **Shared, player-writable data** (Messages' conversations, Calendar's
+  events): a single `JournalEntry` created once by a GM with
+  `ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }`, storing
+  your data as a flag on it. Journal (and other Document) permissions can
+  be opened up per-document, unlike world Settings, so players can write
+  straight to it — no GM relay or socket library needed. Target a specific
+  nested flag path in the update (e.g.
+  `journal.update({ 'flags.your-module-id.someKey.someId': value })`)
+  rather than replacing the whole flag object, so two players writing
+  different things at the same time don't clobber each other. See
+  `vtm-chronicle-phone-messages/scripts/messages.js` or
+  `vtm-chronicle-phone-calendar/scripts/calendar.js` for a full example.
 
 ### Shared CSS classes
 
@@ -220,6 +266,6 @@ example.
 
 ## Planned apps
 
-Messages, a shared Map (Google Maps embed — needs your own Google Cloud API
-key), Relationships, and a Calendar are planned as separate modules on top
-of this shell.
+A shared Map (Google Maps embed — needs your own Google Cloud API key) and
+Relationships are planned as separate modules on top of this shell.
+Messages, Contacts, Weather, and Calendar already ship.

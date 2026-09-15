@@ -86,6 +86,16 @@ async function ensureUploadDirectory () {
   }
 }
 
+/** How `user` should see actorId displayed — their own Contacts nickname/picture if they've set one, else the Actor's own name/portrait. */
+function getContactDisplay (actorId, user) {
+  const actor = game.actors.get(actorId)
+  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
+  return {
+    name: override?.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    img: override?.img || actor?.img || DEFAULT_IMG
+  }
+}
+
 function conversationId (actorIdA, actorIdB) {
   return [actorIdA, actorIdB].sort().join('::')
 }
@@ -254,9 +264,26 @@ async function uploadImage (file) {
   const safeName = (file.name || 'image.png').replace(/[^a-zA-Z0-9_.-]/g, '_')
   const filename = `${foundry.utils.randomID()}-${safeName}`
   const renamed = new File([file], filename, { type: file.type })
+
   try {
-    const response = await FilePickerImpl.upload('data', targetDir, renamed)
-    if (!response?.path) throw new Error('No path returned')
+    let response = await FilePickerImpl.upload('data', targetDir, renamed, {}, { notify: false })
+    if (!response?.path) {
+      // Most likely cause: the upload folder doesn't exist yet because the
+      // GM's client hasn't loaded this version of the module to create it.
+      // Try to create it ourselves and retry once before giving up — this
+      // will itself fail silently for most players (they typically can't
+      // create folders even with upload permission), which is fine, since
+      // the first attempt already ran.
+      console.warn(`${MODULE_ID} | First upload attempt returned no path, retrying after creating the folder`, response)
+      try {
+        await FilePickerImpl.createDirectory('data', targetDir)
+      } catch (mkErr) { /* expected for most players — ignore */ }
+      response = await FilePickerImpl.upload('data', targetDir, renamed, {}, { notify: false })
+    }
+    if (!response?.path) {
+      console.error(`${MODULE_ID} | Image upload failed — server response:`, response)
+      throw new Error(response?.message || response?.error || 'No path returned')
+    }
     return response.path
   } catch (err) {
     console.error(`${MODULE_ID} | Image upload failed`, err)
@@ -343,12 +370,12 @@ async function renderList (contentEl, context) {
       .filter(c => c.participants.includes(myActorId))
       .map(c => {
         const otherId = c.participants.find(id => id !== myActorId) ?? c.participants[0]
-        const otherActor = game.actors.get(otherId)
+        const { name, img } = getContactDisplay(otherId, context.user)
         const lastMessage = c.messages[c.messages.length - 1] ?? null
         return {
           otherActorId: otherId,
-          name: otherActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-          img: otherActor?.img || DEFAULT_IMG,
+          name,
+          img,
           preview: lastMessage
             ? (lastMessage.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : lastMessage.text)
             : '',
@@ -405,7 +432,7 @@ async function renderThread (contentEl, context, otherActorId) {
   const isSameConversation = prevTracked?.otherActorId === otherActorId
   const prevInput = isSameConversation ? contentEl.querySelector('.vtm-messages-compose-input') : null
   const draftText = prevInput?.value ?? ''
-  const hadFocus = isSameConversation && document.activeElement === prevInput
+  const hadFocus = isSameConversation && contentEl.ownerDocument.activeElement === prevInput
   const selectionStart = prevInput?.selectionStart ?? draftText.length
   const prevList = isSameConversation ? contentEl.querySelector('.vtm-messages-thread-list') : null
   const wasNearBottom = !prevList || (prevList.scrollHeight - prevList.scrollTop - prevList.clientHeight < 60)
@@ -415,7 +442,7 @@ async function renderThread (contentEl, context, otherActorId) {
   trackScreen(contentEl, context, otherActorId)
 
   const myActorId = resolveMyActorId(context)
-  const otherActor = game.actors.get(otherActorId)
+  const otherDisplay = getContactDisplay(otherActorId, context.user)
   const isGM = context.user.isGM
 
   if (!myActorId) {
@@ -424,7 +451,7 @@ async function renderThread (contentEl, context, otherActorId) {
       {
         noActor: true,
         isGM,
-        otherName: otherActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+        otherName: otherDisplay.name,
         gmActorOptions: isGM ? buildGmActorOptions(null) : []
       }
     )
@@ -436,6 +463,8 @@ async function renderThread (contentEl, context, otherActorId) {
   const conv = getConversation(myActorId, otherActorId)
   await markConversationRead(myActorId, otherActorId)
   phoneRef?.refreshHomeScreens()
+
+  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
 
   const messages = conv.messages.map((m, idx) => {
     const prev = conv.messages[idx - 1]
@@ -456,8 +485,7 @@ async function renderThread (contentEl, context, otherActorId) {
       tight: prevSameSender,
       showDivider: gapMs >= CLUSTER_GAP_MS,
       dividerLabel: gapMs >= CLUSTER_GAP_MS ? formatDividerTimestamp(m.timestamp) : null,
-      showSenderName: !isMine && !prevSameSender,
-      senderName: otherActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+      showAvatar: !prevSameSender,
       formattedText: m.kind === 'image' ? null : formatMessageText(m.text),
       editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
       receiptLabel
@@ -470,8 +498,9 @@ async function renderThread (contentEl, context, otherActorId) {
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/messages-thread.hbs`,
     {
-      otherName: otherActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-      otherImg: otherActor?.img || DEFAULT_IMG,
+      otherName: otherDisplay.name,
+      otherImg: otherDisplay.img,
+      myImg,
       messages,
       isGM,
       showSpeakAsPicker,
@@ -545,6 +574,21 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     await renderThread(contentEl, context, otherActorId)
   })
 
+  // ---- per-message "..." menu (copy / edit / delete) — click to open, not hover, so it doesn't vanish while you're moving toward it ----
+  contentEl.querySelectorAll('[data-action="toggle-bubble-menu"]').forEach(button => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const menu = button.closest('.vtm-messages-row-wrap')?.querySelector('.vtm-messages-bubble-menu')
+      contentEl.querySelectorAll('.vtm-messages-bubble-menu').forEach(m => { if (m !== menu) m.classList.add('hidden') })
+      menu?.classList.toggle('hidden')
+    })
+  })
+
+  contentEl.addEventListener('click', (event) => {
+    if (event.target.closest('.vtm-messages-menu-btn') || event.target.closest('.vtm-messages-bubble-menu')) return
+    contentEl.querySelectorAll('.vtm-messages-bubble-menu').forEach(m => m.classList.add('hidden'))
+  })
+
   // ---- copy any message's text ----
   contentEl.querySelectorAll('[data-action="copy-message"]').forEach(button => {
     button.addEventListener('click', async () => {
@@ -554,6 +598,7 @@ function wireThreadListeners (contentEl, context, otherActorId) {
       } catch (err) {
         console.warn(`${MODULE_ID} | Clipboard copy failed`, err)
       }
+      button.closest('.vtm-messages-bubble-menu')?.classList.add('hidden')
     })
   })
 
@@ -664,9 +709,9 @@ function wireThreadListeners (contentEl, context, otherActorId) {
 
 function notifyIncoming (message) {
   playNotificationChime()
-  const senderActor = game.actors.get(message.senderActorId)
+  const { name } = getContactDisplay(message.senderActorId, game.user)
   phoneRef?.pushNotification({
-    title: senderActor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    title: name,
     body: message.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : message.text,
     icon: 'fa-solid fa-comment'
   }, game.user)
@@ -727,8 +772,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-comment',
     order: 20,
     color: '#34c759',
-    badge: (user) => {
-      const actorId = user.character?.id
+    badge: (user, pinnedActor) => {
+      const actorId = pinnedActor?.id ?? user.character?.id
       return actorId ? getTotalUnread(actorId) : 0
     },
     render: renderMessagesApp

@@ -5,8 +5,8 @@ A live, dynamic Messages app for the Chronicle phone — text, send pictures
 get "Delivered"/"Read" receipts, a notification chime, and a lock-screen/
 app-badge notification when someone texts you back.
 
-Requires **VtM Chronicle Suite — Phone** (≥0.13.0) and **VtM Chronicle Suite
-— Phone: Contacts** (≥0.6.0).
+Requires **VtM Chronicle Suite — Phone** (≥0.14.0) and **VtM Chronicle Suite
+— Phone: Contacts** (≥0.7.0).
 
 ## How it works
 
@@ -15,6 +15,9 @@ Requires **VtM Chronicle Suite — Phone** (≥0.13.0) and **VtM Chronicle Suite
   Contacts links to Actors. Tap the green message icon on a Contact to jump
   straight into that conversation, or open the Messages app itself for the
   full conversation list and a "new message" composer.
+- Whoever you've renamed or given a custom picture to in **Contacts** shows
+  up that way in Messages too — your own nickname/photo for them, not their
+  raw character name/portrait. Each viewer sees their own labels.
 - All messages are stored on a single shared Journal Entry ("Chronicle
   Messages"), created automatically the first time the GM's client loads
   the module. Its permissions are opened so every player can write to it
@@ -23,8 +26,10 @@ Requires **VtM Chronicle Suite — Phone** (≥0.13.0) and **VtM Chronicle Suite
 - Press **Enter** for a new line, same as the real iPhone keyboard — only
   the send button (or Ctrl/Cmd+Enter) actually sends. Long messages wrap
   into a real, readable paragraph instead of one run-on line.
-- Hover a message to **copy** its text; hover your own to also **edit** or
-  **delete** it (an edited message is marked "Edited").
+- Tap the **•••** button on any message to copy it; on your own messages it
+  also offers **Edit** and **Delete** (an edited message is marked
+  "Edited"). It's a tap, not a hover, so it doesn't vanish while you're
+  moving the mouse toward it.
 - Plain URLs in a message become real clickable links that open in your
   system browser.
 - Your last sent message in a thread shows **Delivered**, switching to
@@ -35,8 +40,10 @@ Requires **VtM Chronicle Suite — Phone** (≥0.13.0) and **VtM Chronicle Suite
 As the **GM**, open **Customize → NPC Phones** to launch a full separate
 phone "as" any NPC Actor — same apps, same GM-level access as your own main
 phone, just permanently speaking as that NPC in Messages (and anywhere else
-that cares who "you" are). Open as many at once as you like, side by side,
-so you're not juggling one shared "speaking as" dropdown between every NPC.
+that cares who "you" are). Open as many at once as you like, side by side —
+each one is minimizable and labeled with the NPC's name, and each NPC's
+wallpaper, accent color, icon layout and lock PIN are independent of every
+other NPC's and of your own main phone.
 
 Your own main phone still has a quick "Speaking as" picker in Messages
 itself, for one-off NPC lines without opening a dedicated NPC phone.

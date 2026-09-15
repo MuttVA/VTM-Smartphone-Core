@@ -1,4 +1,8 @@
 <div class="vtm-customize-app">
+  {{#if isNpcPhone}}
+  <p class="vtm-messages-gm-bar vtm-messages-gm-bar--pinned"><i class="fa-solid fa-user-secret"></i> Customizing {{npcName}}'s phone only</p>
+  {{/if}}
+
   <label class="vtm-customize-field">
     <span>Accent Color</span>
     <input type="color" name="accentColor" value="{{accentColor}}">

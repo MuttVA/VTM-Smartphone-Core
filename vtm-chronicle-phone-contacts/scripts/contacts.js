@@ -20,6 +20,19 @@ async function setContacts (contacts, user) {
   return user.setFlag(MODULE_ID, 'contacts', contacts)
 }
 
+/**
+ * Looks up how `user` has personalized their contact for `actorId` — a
+ * custom nickname and/or picture — for other modules (e.g. Messages) that
+ * want to show "what this viewer calls them" instead of the Actor's own
+ * raw name/portrait. Returns null if this user has no contact entry for
+ * that Actor at all.
+ */
+function getContactOverride (actorId, user) {
+  const contact = getContacts(user).find(c => c.actorId === actorId)
+  if (!contact) return null
+  return { name: contact.name || null, img: contact.img || null }
+}
+
 function getAvailableActors (user) {
   return game.actors
     .filter(actor => actor.testUserPermission(user, 'LIMITED'))
@@ -164,6 +177,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     color: '#3a7bd5',
     render: renderContactsApp
   })
+
+  game.modules.get(MODULE_ID).api = { getContactOverride }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Contacts' })
   console.log(`${MODULE_ID} | Registered with the phone`)

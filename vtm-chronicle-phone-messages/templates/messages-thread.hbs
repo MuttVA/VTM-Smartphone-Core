@@ -45,33 +45,35 @@
   {{#if this.showDivider}}
   <div class="vtm-messages-divider">{{this.dividerLabel}}</div>
   {{/if}}
-  {{#if this.showSenderName}}
-  <div class="vtm-messages-sender-name">{{this.senderName}}</div>
-  {{/if}}
-  <div class="vtm-messages-bubble-row {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}}" data-message-id="{{this.id}}">
-    <div class="vtm-messages-bubble-actions">
-      <button type="button" class="vtm-messages-bubble-action" data-action="copy-message" data-message-text="{{this.text}}" title="Copy">
-        <i class="fa-solid fa-copy"></i>
-      </button>
+  <div class="vtm-messages-row-wrap {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}}" data-message-id="{{this.id}}">
+    {{#unless this.isMine}}
+    <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{../otherImg}}" alt="">{{/if}}</div>
+    {{/unless}}
+    <div class="vtm-messages-bubble-col">
+      <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">
+        {{#if this.imageUrl}}
+        <img src="{{this.imageUrl}}" alt="">
+        {{else}}
+        <span>{{{this.formattedText}}}</span>
+        {{/if}}
+      </div>
+      {{#if this.editedLabel}}<span class="vtm-messages-edited-label">{{this.editedLabel}}</span>{{/if}}
+    </div>
+    {{#if this.isMine}}
+    <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{../myImg}}" alt="">{{/if}}</div>
+    {{/if}}
+    <button type="button" class="vtm-messages-menu-btn" data-action="toggle-bubble-menu" title="More">
+      <i class="fa-solid fa-ellipsis"></i>
+    </button>
+    <div class="vtm-messages-bubble-menu hidden">
+      <button type="button" data-action="copy-message" data-message-text="{{this.text}}"><i class="fa-solid fa-copy"></i> Copy</button>
       {{#if this.isMine}}
       {{#unless this.imageUrl}}
-      <button type="button" class="vtm-messages-bubble-action" data-action="edit-message" data-message-id="{{this.id}}" data-message-text="{{this.text}}" title="Edit">
-        <i class="fa-solid fa-pen"></i>
-      </button>
+      <button type="button" data-action="edit-message" data-message-id="{{this.id}}" data-message-text="{{this.text}}"><i class="fa-solid fa-pen"></i> Edit</button>
       {{/unless}}
-      <button type="button" class="vtm-messages-bubble-action" data-action="delete-message" data-message-id="{{this.id}}" title="Delete">
-        <i class="fa-solid fa-trash"></i>
-      </button>
+      <button type="button" data-action="delete-message" data-message-id="{{this.id}}"><i class="fa-solid fa-trash"></i> Delete</button>
       {{/if}}
     </div>
-    <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">
-      {{#if this.imageUrl}}
-      <img src="{{this.imageUrl}}" alt="">
-      {{else}}
-      <span>{{{this.formattedText}}}</span>
-      {{/if}}
-    </div>
-    {{#if this.editedLabel}}<span class="vtm-messages-edited-label">{{this.editedLabel}}</span>{{/if}}
   </div>
   {{#if this.receiptLabel}}
   <div class="vtm-messages-receipt">{{this.receiptLabel}}</div>

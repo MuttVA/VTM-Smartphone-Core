@@ -80,6 +80,14 @@ class PhoneView {
     // True for secondary floating frames (pop-out, View Player Phone, NPC
     // Phone) so their status bar can be used as a drag handle to reposition them.
     this.draggableFrame = draggableFrame
+    // Every phone starts locked (see open()/_openSecondaryFrame(), which
+    // always render the lock screen first). activeAppId === null is NOT a
+    // safe proxy for "showing the home screen" — it's also true while
+    // sitting on the lock screen, before unlockAndShow() has ever run — so
+    // anything that force-refreshes the home screen (e.g. a badge update
+    // from an incoming message) must check this too, or it'll render
+    // straight through the PIN.
+    this.isLocked = true
   }
 
   /** The user whose data this view should read/write — usually game.user, except a GM's "View Player Phone" window. */
@@ -93,9 +101,25 @@ class PhoneView {
     return this.npcActorId ? (game.actors.get(this.npcActorId) ?? null) : null
   }
 
+  /**
+   * Who this view's personalization (wallpaper/accent color, icon layout
+   * and overrides, lock PIN) belongs to. Normally the viewing user — but
+   * for an NPC Phone it's the pinned NPC Actor instead, so customizing one
+   * NPC's phone never bleeds into another NPC's, a player's, or the GM's
+   * own main phone. Actor and User are both plain Documents with
+   * getFlag/setFlag, so callers can treat this like a user without caring
+   * which one it actually is. Deliberately NOT used for context.user (real
+   * account/permissions) or the weather/notifications providers, which
+   * stay tied to the actual viewing user.
+   */
+  get customizationIdentity () {
+    return this.pinnedActor ?? this.viewingUser
+  }
+
   // ------------------------------------------------------------ lifecycle
 
   async unlockAndShow () {
+    this.isLocked = false
     if (this.activeAppId) await this.openApp(this.activeAppId, this.activeAppParams)
     else await this.goHome()
   }
@@ -129,6 +153,11 @@ class PhoneView {
       const context = {
         user: viewingUser,
         actor: this.pinnedActor ?? viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null,
+        // Distinct from "actor" being merely set — an app needs to tell a
+        // real NPC Phone apart from the GM's own main phone just happening
+        // to have a token selected on canvas, since only the former should
+        // treat that actor as its customization/personalization identity.
+        isNpcPhone: !!this.pinnedActor,
         params: params ?? {},
         // Bound to THIS view, not necessarily the main phone — an app
         // rendered inside a pop-out or "View Player Phone" frame should
@@ -149,13 +178,27 @@ class PhoneView {
     this._onClose?.()
   }
 
+  /** Secondary frames only (pop-out, View Player Phone, NPC Phone) — hides without discarding state, so reopening it (e.g. from the NPC Phones list) shows it exactly as it was left. */
+  minimize () {
+    this._stopClock()
+    this.frameEl.classList.add('hidden')
+  }
+
+  _wireMinimize () {
+    const button = this.frameEl.querySelector('[data-action="phone-minimize"]')
+    if (!button) return
+    if (this.draggableFrame) button.addEventListener('click', () => this.minimize())
+    else button.classList.add('hidden')
+  }
+
   // ------------------------------------------------------------ lock screen
 
   async renderLockScreen () {
+    this.isLocked = true
     try {
       const viewingUser = this.viewingUser
-      const { wallpaper, lockWallpaper } = this.phone.getCustomization(viewingUser)
-      const pin = viewingUser.getFlag(MODULE_ID, 'lockPin')
+      const { wallpaper, lockWallpaper } = this.phone.getCustomization(this.customizationIdentity)
+      const pin = this.customizationIdentity.getFlag(MODULE_ID, 'lockPin')
       const notifications = this.phone.getNotifications(viewingUser).map(n => ({
         ...n,
         timeLabel: new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -182,6 +225,7 @@ class PhoneView {
 
   _wireLockScreen (pin) {
     this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
+    this._wireMinimize()
     this.frameEl.querySelector('[data-action="clear-notifications"]')?.addEventListener('click', async () => {
       await this.phone.clearNotifications(this.viewingUser)
       await this.renderLockScreen()
@@ -229,10 +273,10 @@ class PhoneView {
 
   // --------------------------------------------------------------- home
 
-  _badgeCount (app, user) {
+  _badgeCount (app, user, pinnedActor) {
     if (!app.badge) return 0
     try {
-      return Number(app.badge(user)) || 0
+      return Number(app.badge(user, pinnedActor)) || 0
     } catch (err) {
       console.error(`${MODULE_ID} | "${app.id}" app's badge() threw`, err)
       return 0
@@ -242,21 +286,23 @@ class PhoneView {
   async _renderHome () {
     try {
       const viewingUser = this.viewingUser
+      const identity = this.customizationIdentity
+      const pinnedActor = this.pinnedActor
 
       const dockApps = [...this.phone.apps.values()]
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
-        .map(app => this.phone.withIconOverride(app, viewingUser))
-        .map(app => ({ ...app, label: game.i18n.localize(app.label), badgeCount: this._badgeCount(app, viewingUser) }))
+        .map(app => this.phone.withIconOverride(app, identity))
+        .map(app => ({ ...app, label: game.i18n.localize(app.label), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }))
 
-      const pages = this.phone.getLayout(viewingUser).map(page => ({
+      const pages = this.phone.getLayout(identity).map(page => ({
         showWidget: page.showWidget,
         slots: page.slots.map(({ slot, app }) => {
           if (!app) return { slot, app: null }
-          const withOverride = this.phone.withIconOverride(app, viewingUser)
+          const withOverride = this.phone.withIconOverride(app, identity)
           return {
             slot,
-            app: { ...withOverride, label: game.i18n.localize(withOverride.label), badgeCount: this._badgeCount(app, viewingUser) }
+            app: { ...withOverride, label: game.i18n.localize(withOverride.label), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }
           }
         })
       }))
@@ -342,13 +388,19 @@ class PhoneView {
 
           el.style.transform = `translate(${dx}px, ${dy}px)`
           clearDropTargets()
-          const under = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-slot]')
+          const under = el.ownerDocument.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-slot]')
           if (under) under.classList.add('drop-target')
         }
 
+        // el.ownerDocument.defaultView instead of the bare `window` global —
+        // when this phone is rendered inside a genuine pop-up window (see
+        // popOut()), `el` lives in that window's own document, and events
+        // dispatched there never reach a listener on the main window.
+        const ownerWindow = el.ownerDocument.defaultView ?? window
+
         const onUp = async (upEvent) => {
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onUp)
+          ownerWindow.removeEventListener('pointermove', onMove)
+          ownerWindow.removeEventListener('pointerup', onUp)
           el.releasePointerCapture(pointerId)
           el.classList.remove('is-dragging')
           el.style.transform = ''
@@ -360,17 +412,17 @@ class PhoneView {
             return
           }
 
-          const targetSlotEl = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-slot]')
+          const targetSlotEl = el.ownerDocument.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-slot]')
           el.style.pointerEvents = ''
           if (!targetSlotEl) return
 
           const targetSlot = (this.currentPage * APPS_PER_PAGE) + Number(targetSlotEl.dataset.slot)
-          await this.phone.setIconSlot(draggedId, targetSlot, this.viewingUser)
+          await this.phone.setIconSlot(draggedId, targetSlot, this.customizationIdentity)
           await this._renderHome()
         }
 
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
+        ownerWindow.addEventListener('pointermove', onMove)
+        ownerWindow.addEventListener('pointerup', onUp)
       })
     })
   }
@@ -417,6 +469,7 @@ class PhoneView {
       ?.addEventListener('click', () => this.goHome())
     this.frameEl.querySelector('[data-action="phone-popout"]')
       ?.addEventListener('click', () => this.phone.popOut())
+    this._wireMinimize()
 
     if (this.draggableFrame) {
       const handle = this.frameEl.querySelector('.vtm-phone-statusbar')
@@ -526,9 +579,12 @@ class ChroniclePhone {
    *   icon (e.g. '#3a7bd5'). Omit to use the shared accent color/gradient.
    * @param {boolean} [appData.dock] - true to pin this app in the bottom
    *   dock instead of the main icon grid.
-   * @param {(user: User) => number} [appData.badge] - returns an unread-style
-   *   count to show on this app's icon for the given (viewing) user; 0/falsy
-   *   shows no badge. Recomputed on every home screen render — call
+   * @param {(user: User, pinnedActor: Actor|null) => number} [appData.badge] -
+   *   returns an unread-style count to show on this app's icon; 0/falsy
+   *   shows no badge. `user` is the viewing user; `pinnedActor` is set only
+   *   inside a GM's NPC Phone, where it's the NPC being acted as — apps
+   *   whose identity is actor-based (like Messages) should prefer it over
+   *   user.character when present. Recomputed on every home screen render — call
    *   phone.refreshHomeScreens() after something changes it so it updates
    *   immediately instead of waiting for the next natural re-render.
    */
@@ -552,10 +608,16 @@ class ChroniclePhone {
 
   /** Re-renders the home screen (badges, etc.) on every view currently showing it — main, pop-out, and any "View Player Phone" frames. */
   refreshHomeScreens () {
-    if (this.mainView && this.mainView.activeAppId === null && this.isOpen) this.mainView._renderHome()
-    for (const { view } of this._secondaryFrames.values()) {
-      if (view.activeAppId === null) view._renderHome()
+    if (this.mainView && this.mainView.activeAppId === null && this.isOpen && !this.mainView.isLocked) this.mainView._renderHome()
+    for (const view of this._secondaryViews()) {
+      if (view.activeAppId === null && !view.isLocked) view._renderHome()
     }
+  }
+
+  /** Every secondary PhoneView currently open — in-window frames plus the real pop-up window, if any (the latter is tracked separately since it doesn't share the frames' hide/show reuse semantics). */
+  * _secondaryViews () {
+    for (const { view } of this._secondaryFrames.values()) yield view
+    if (this._popupView) yield this._popupView
   }
 
   /** The viewing player's saved app-id -> absolute grid-slot-index map. */
@@ -704,7 +766,7 @@ class ChroniclePhone {
   /** Force every currently-visible view's clock/date text to update immediately. */
   refreshClock () {
     this.mainView?.updateClockNow()
-    for (const { view } of this._secondaryFrames.values()) view.updateClockNow()
+    for (const view of this._secondaryViews()) view.updateClockNow()
   }
 
   // --------------------------------------------------------- notifications
@@ -890,7 +952,14 @@ class ChroniclePhone {
     const frameEl = document.createElement('div')
     frameEl.id = 'vtm-phone-frame'
     frameEl.classList.add('vtm-phone-frame-secondary')
-    if (label) frameEl.title = label
+    if (label) {
+      // A CSS ::before (driven by this data attribute) rather than a real
+      // child element, since every render does frameEl.innerHTML = ... —
+      // a real child label would just get wiped out on the first render.
+      frameEl.title = label
+      frameEl.dataset.label = label
+      frameEl.classList.add('vtm-phone-frame-labeled')
+    }
     document.body.appendChild(frameEl)
     Object.assign(frameEl.style, {
       left: '50%',
@@ -933,8 +1002,74 @@ class ChroniclePhone {
    * same data, not a copy — so you can keep it visible somewhere else on
    * screen alongside the docked one.
    */
+  /**
+   * The GM is confirmed to be on Foundry's Electron desktop app, where
+   * window.open() doesn't produce a real window — so the GM's own pop-out
+   * stays the in-window floating frame. Players are usually on a plain
+   * browser tab, where a genuine OS pop-up window works fine and is
+   * strictly better (a real separate window, not an overlay); try that
+   * first and only fall back to the in-window frame if it's blocked (or
+   * this player also happens to be on Electron).
+   */
   async popOut () {
-    const view = this._openSecondaryFrame('popout', { themeUser: game.user })
+    if (game.user.isGM) {
+      const view = this._openSecondaryFrame('popout', { themeUser: game.user })
+      await view.renderLockScreen()
+      return
+    }
+
+    if (this._popupWin && !this._popupWin.closed) {
+      this._popupWin.focus()
+      return
+    }
+
+    const popupWin = window.open('', 'vtm-chronicle-phone-popout', 'width=320,height=640,resizable=yes')
+    if (!popupWin) {
+      const view = this._openSecondaryFrame('popout', { themeUser: game.user })
+      await view.renderLockScreen()
+      return
+    }
+
+    await this._setupPopupWindow(popupWin)
+  }
+
+  /** Builds the phone's shell inside a genuine separate browser window, copying over the stylesheets it needs since the popup starts with a blank document. */
+  async _setupPopupWindow (popupWin) {
+    this._popupWin = popupWin
+    popupWin.document.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
+    popupWin.document.head.innerHTML = [...document.querySelectorAll('link[rel="stylesheet"], style')]
+      .map(el => el.outerHTML)
+      .join('\n')
+    Object.assign(popupWin.document.body.style, { margin: '0', background: '#0f0d0d', overflow: 'hidden' })
+
+    const frameEl = popupWin.document.createElement('div')
+    frameEl.id = 'vtm-phone-frame'
+    frameEl.classList.add('vtm-phone-frame-popup')
+    popupWin.document.body.appendChild(frameEl)
+
+    // Theme with your own saved colors/wallpaper — the base stylesheet
+    // only defines the default accent as a fallback.
+    const { accentColor, wallpaper } = this.getCustomization(game.user)
+    const { r, g, b } = hexToRgb(accentColor)
+    frameEl.style.setProperty('--vtm-phone-accent', accentColor)
+    frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
+    frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
+    frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
+    frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+
+    const view = new PhoneView(this, frameEl, {
+      onClose: () => {
+        this._popupWin = null
+        this._popupView = null
+        if (!popupWin.closed) popupWin.close()
+      }
+    })
+    this._popupView = view
+    popupWin.addEventListener('beforeunload', () => {
+      this._popupWin = null
+      this._popupView = null
+    })
+
     await view.renderLockScreen()
   }
 
@@ -1003,7 +1138,7 @@ class ChroniclePhone {
    * colors instead and must not be overwritten when you change your own.
    */
   _themedElements () {
-    return [this.toggleEl, this.frameEl, this._secondaryFrames.get('popout')?.frameEl].filter(Boolean)
+    return [this.toggleEl, this.frameEl, this._secondaryFrames.get('popout')?.frameEl, this._popupView?.frameEl].filter(Boolean)
   }
 
   /** Apply the saved customization to every visible view (docked + popped-out). */
@@ -1028,7 +1163,7 @@ class ChroniclePhone {
 
   _applyWallpaper (wallpaper) {
     const safe = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
-    for (const el of [this.frameEl, this._secondaryFrames.get('popout')?.frameEl]) {
+    for (const el of [this.frameEl, this._secondaryFrames.get('popout')?.frameEl, this._popupView?.frameEl]) {
       if (el) el.style.backgroundImage = safe
     }
   }

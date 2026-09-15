@@ -10,11 +10,21 @@ const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
-  async function renderCustomizeApp (contentEl, { user }) {
+  async function renderCustomizeApp (contentEl, context) {
+    const { user, actor, isNpcPhone } = context
+    // Whose flags customization (wallpaper, accent color, icon layout/
+    // overrides, lock PIN) reads and writes. Normally the viewing user —
+    // but inside a GM's NPC Phone, context.user is still the GM's own
+    // account (npc phones don't have their own User), so editing colors
+    // there would otherwise silently re-theme the GM's own main phone.
+    // Actor documents support getFlag/setFlag exactly like User does, so
+    // scoping to the NPC itself keeps every NPC phone's look independent.
+    const identity = isNpcPhone ? actor : user
+
     const apps = [...phone.apps.values()]
       .sort((a, b) => a.order - b.order)
       .map(app => {
-        const override = phone.getIconOverride(app.id, user)
+        const override = phone.getIconOverride(app.id, identity)
         return {
           id: app.id,
           label: game.i18n.localize(app.label),
@@ -27,7 +37,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // True only when this is literally the device you're using right now —
     // false inside a GM's "View Player Phone" or "NPC Phone" window, where
     // there's no draggable toggle button to reposition.
-    const isOwnPhone = user.id === game.user.id
+    const isOwnPhone = !isNpcPhone && user.id === game.user.id
     // The GM's own "Player Phones"/"NPC Phones" lists — not shown while the
     // GM is already inside one of those windows (no nested switching).
     const isOwnGmView = game.user.isGM && isOwnPhone
@@ -49,11 +59,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       : []
 
     const data = {
-      ...phone.getCustomization(user),
-      lockPin: user.getFlag(MODULE_ID, 'lockPin') ?? '',
+      ...phone.getCustomization(identity),
+      lockPin: identity.getFlag(MODULE_ID, 'lockPin') ?? '',
       apps,
       isOwnPhone,
       isOwnGmView,
+      isNpcPhone,
+      npcName: isNpcPhone ? actor?.name : null,
       players,
       npcs
     }
@@ -65,13 +77,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     const colorInput = contentEl.querySelector('[name="accentColor"]')
     colorInput?.addEventListener('input', (event) => {
-      // Only live-preview on the DOM if this is the viewer's own phone —
-      // previewing here would otherwise touch the GM's own toggle/frame
-      // while editing a player's colors.
-      if (user.id === game.user.id) phone.previewAccentColor(event.target.value)
+      // Only live-preview on the DOM if this is the viewer's own actual
+      // phone — previewing here would otherwise touch the GM's own toggle/
+      // frame while editing a player's or an NPC's colors instead.
+      if (!isNpcPhone && user.id === game.user.id) phone.previewAccentColor(event.target.value)
     })
     colorInput?.addEventListener('change', (event) => {
-      phone.setCustomization({ accentColor: event.target.value }, user)
+      phone.setCustomization({ accentColor: event.target.value }, identity)
     })
 
     const wallpaperInput = contentEl.querySelector('[name="wallpaper"]')
@@ -82,16 +94,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: wallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ wallpaper: path }, user)
-          await renderCustomizeApp(contentEl, { user })
+          await phone.setCustomization({ wallpaper: path }, identity)
+          await renderCustomizeApp(contentEl, context)
         }
       })
       picker.render(true)
     })
 
     contentEl.querySelector('[data-action="clear-wallpaper"]')?.addEventListener('click', async () => {
-      await phone.setCustomization({ wallpaper: '' }, user)
-      await renderCustomizeApp(contentEl, { user })
+      await phone.setCustomization({ wallpaper: '' }, identity)
+      await renderCustomizeApp(contentEl, context)
     })
 
     const lockWallpaperInput = contentEl.querySelector('[name="lockWallpaper"]')
@@ -102,21 +114,21 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: lockWallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ lockWallpaper: path }, user)
-          await renderCustomizeApp(contentEl, { user })
+          await phone.setCustomization({ lockWallpaper: path }, identity)
+          await renderCustomizeApp(contentEl, context)
         }
       })
       picker.render(true)
     })
 
     contentEl.querySelector('[data-action="clear-lock-wallpaper"]')?.addEventListener('click', async () => {
-      await phone.setCustomization({ lockWallpaper: '' }, user)
-      await renderCustomizeApp(contentEl, { user })
+      await phone.setCustomization({ lockWallpaper: '' }, identity)
+      await renderCustomizeApp(contentEl, context)
     })
 
     contentEl.querySelector('[data-action="reset-customization"]')?.addEventListener('click', async () => {
-      await phone.resetCustomization(user)
-      await renderCustomizeApp(contentEl, { user })
+      await phone.resetCustomization(identity)
+      await renderCustomizeApp(contentEl, context)
     })
 
     contentEl.querySelector('[data-action="save-pin"]')?.addEventListener('click', async () => {
@@ -125,13 +137,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.InvalidPin`))
         return
       }
-      await user.setFlag(MODULE_ID, 'lockPin', value)
+      await identity.setFlag(MODULE_ID, 'lockPin', value)
       ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.PinSaved`))
     })
 
     contentEl.querySelector('[data-action="clear-pin"]')?.addEventListener('click', async () => {
-      await user.unsetFlag(MODULE_ID, 'lockPin')
-      await renderCustomizeApp(contentEl, { user })
+      await identity.unsetFlag(MODULE_ID, 'lockPin')
+      await renderCustomizeApp(contentEl, context)
     })
 
     contentEl.querySelector('[data-action="reset-position"]')?.addEventListener('click', async () => {
@@ -154,20 +166,20 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         await phone.setIconOverride(appId, {
           ...(iconClass ? { icon: iconClass } : {}),
           ...(color ? { color } : {})
-        }, user)
-        await renderCustomizeApp(contentEl, { user })
+        }, identity)
+        await renderCustomizeApp(contentEl, context)
       })
     })
 
     contentEl.querySelectorAll('[data-action="reset-icon"]').forEach(button => {
       button.addEventListener('click', async (event) => {
-        await phone.resetIconOverride(event.currentTarget.dataset.appId, user)
-        await renderCustomizeApp(contentEl, { user })
+        await phone.resetIconOverride(event.currentTarget.dataset.appId, identity)
+        await renderCustomizeApp(contentEl, context)
       })
     })
 
     contentEl.querySelector('[data-action="reset-layout"]')?.addEventListener('click', async () => {
-      await phone.resetIconLayout(user)
+      await phone.resetIconLayout(identity)
       ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.LayoutReset`))
     })
 
