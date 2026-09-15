@@ -6,9 +6,12 @@
   {{#each notes}}
     {{#if this.isEditing}}
     <div class="vtm-note-editor" data-id="{{this.id}}">
-      <div class="editor">
-        <div class="editor-content"></div>
+      <div class="vtm-note-toolbar">
+        {{#each ../toolbar}}
+        <button type="button" data-cmd="{{this.cmd}}" title="{{this.title}}"><i class="{{this.icon}}"></i></button>
+        {{/each}}
       </div>
+      <div class="vtm-note-editable" contenteditable="true"></div>
       <div class="vtm-note-editor-actions">
         <button type="button" data-action="save-note">Save</button>
         <button type="button" data-action="cancel-note">Cancel</button>

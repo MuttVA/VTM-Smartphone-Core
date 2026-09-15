@@ -1,21 +1,24 @@
 /**
  * VtM Chronicle Suite — Phone
  *
- * The phone shell: a toggle button docked to a screen corner, and a frame
- * that shows either a home-screen grid of registered apps or one app's
- * content. Sibling "app" modules call registerApp() to add themselves —
- * see the README for the contract.
+ * The phone shell: a draggable toggle button and a frame that shows either
+ * a home-screen grid of registered apps or one app's content. Sibling "app"
+ * modules call registerApp() to add themselves — see the README.
  *
  * Also ships a built-in "Customize" app (registered from scripts/customize.js)
  * that lets each player set their own accent color and wallpaper, stored on
- * their own user account.
+ * their own user account. The toggle button's on-screen position is stored
+ * per device (client setting), since it's a screen-layout concern, not an
+ * identity one.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const CORE_ID = 'vtm-chronicle-core'
+const TOGGLE_SIZE = 56
+const DRAG_THRESHOLD = 6
 
 const DEFAULT_CUSTOMIZATION = {
-  accentColor: '#7a1f2b',
+  accentColor: '#8a2a3a',
   wallpaper: ''
 }
 
@@ -32,6 +35,12 @@ function lighten (hex, amount) {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
 }
 
+function darken (hex, amount) {
+  const { r, g, b } = hexToRgb(hex)
+  const mix = (channel) => Math.round(channel * (1 - amount))
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
+}
+
 class ChroniclePhone {
   constructor () {
     this.apps = new Map()
@@ -40,6 +49,7 @@ class ChroniclePhone {
     this.toggleEl = null
     this.frameEl = null
     this._clockInterval = null
+    this._position = null
   }
 
   /**
@@ -75,28 +85,91 @@ class ChroniclePhone {
     this.toggleEl = document.createElement('button')
     this.toggleEl.type = 'button'
     this.toggleEl.id = 'vtm-phone-toggle'
-    this.toggleEl.className = 'vtm-phone-toggle'
     this.toggleEl.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
     this.toggleEl.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i>'
-    this.toggleEl.addEventListener('click', () => this.toggle())
 
     this.frameEl = document.createElement('div')
     this.frameEl.id = 'vtm-phone-frame'
-    this.frameEl.className = 'vtm-phone-frame hidden'
+    this.frameEl.className = 'hidden'
 
     document.body.append(this.toggleEl, this.frameEl)
-    this._applyPosition()
+
+    this._makeDraggable(this.toggleEl)
+    window.addEventListener('resize', () => {
+      if (this._position) this._setTogglePosition(this._position.x, this._position.y)
+    })
+
+    this._restorePosition()
     this.applyCustomization()
   }
 
-  _applyPosition () {
-    const corner = game.settings.get(MODULE_ID, 'hudCorner')
-    const offset = game.settings.get(MODULE_ID, 'hudOffset')
-    for (const el of [this.toggleEl, this.frameEl]) {
-      if (!el) continue
-      el.dataset.corner = corner
-      el.style.setProperty('--vtm-phone-offset', `${offset}px`)
-    }
+  _defaultPosition () {
+    return { x: 24, y: window.innerHeight - TOGGLE_SIZE - 24 }
+  }
+
+  _restorePosition () {
+    const saved = game.settings.get(MODULE_ID, 'togglePosition')
+    const { x, y } = saved ?? this._defaultPosition()
+    this._setTogglePosition(x, y)
+  }
+
+  async resetPosition () {
+    await game.settings.set(MODULE_ID, 'togglePosition', null)
+    this._restorePosition()
+  }
+
+  _clampPosition (x, y) {
+    const maxX = window.innerWidth - TOGGLE_SIZE - 8
+    const maxY = window.innerHeight - TOGGLE_SIZE - 8
+    return { x: Math.min(Math.max(x, 8), Math.max(8, maxX)), y: Math.min(Math.max(y, 8), Math.max(8, maxY)) }
+  }
+
+  _setTogglePosition (x, y) {
+    const clamped = this._clampPosition(x, y)
+    this._position = clamped
+    this.toggleEl.style.left = `${clamped.x}px`
+    this.toggleEl.style.top = `${clamped.y}px`
+    if (this.isOpen) this._positionFrame()
+  }
+
+  _makeDraggable (el) {
+    let startX, startY, originX, originY, moved, pointerId
+
+    el.addEventListener('pointerdown', (event) => {
+      event.preventDefault()
+      pointerId = event.pointerId
+      el.setPointerCapture(pointerId)
+      startX = event.clientX
+      startY = event.clientY
+      originX = this._position?.x ?? 24
+      originY = this._position?.y ?? 24
+      moved = false
+
+      const onMove = (moveEvent) => {
+        const dx = moveEvent.clientX - startX
+        const dy = moveEvent.clientY - startY
+        if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+          moved = true
+          el.classList.add('dragging')
+        }
+        if (moved) this._setTogglePosition(originX + dx, originY + dy)
+      }
+
+      const onUp = async () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        el.releasePointerCapture(pointerId)
+        el.classList.remove('dragging')
+        if (moved) {
+          await game.settings.set(MODULE_ID, 'togglePosition', this._position)
+        } else {
+          this.toggle()
+        }
+      }
+
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+    })
   }
 
   toggle () {
@@ -107,6 +180,7 @@ class ChroniclePhone {
   async open () {
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
+    this._positionFrame()
     if (this.activeAppId) await this.openApp(this.activeAppId)
     else await this._renderHome()
   }
@@ -115,6 +189,24 @@ class ChroniclePhone {
     this.isOpen = false
     this.frameEl.classList.add('hidden')
     this._stopClock()
+  }
+
+  _positionFrame () {
+    const toggleRect = this.toggleEl.getBoundingClientRect()
+    const width = Math.min(300, window.innerWidth - 16)
+    const height = Math.min(540, window.innerHeight - 40)
+    const gap = 14
+
+    let top = toggleRect.top - height - gap
+    if (top < 8) top = Math.min(toggleRect.bottom + gap, window.innerHeight - height - 8)
+
+    let left = toggleRect.left + (TOGGLE_SIZE / 2) - (width / 2)
+    left = Math.min(Math.max(left, 8), window.innerWidth - width - 8)
+
+    this.frameEl.style.width = `${width}px`
+    this.frameEl.style.height = `${height}px`
+    this.frameEl.style.left = `${left}px`
+    this.frameEl.style.top = `${Math.max(top, 8)}px`
   }
 
   async goHome () {
@@ -203,7 +295,7 @@ class ChroniclePhone {
     this.applyCustomization()
   }
 
-  /** Apply the saved customization to the DOM. Safe to call before login-persisted data changes. */
+  /** Apply the saved customization to the DOM. */
   applyCustomization () {
     const { accentColor, wallpaper } = this.getCustomization()
     this.previewAccentColor(accentColor)
@@ -212,18 +304,23 @@ class ChroniclePhone {
 
   /** Live-preview an accent color without saving it (used while dragging the color picker). */
   previewAccentColor (accentColor) {
+    const { r, g, b } = hexToRgb(accentColor)
     const soft = lighten(accentColor, 0.55)
+    const dark = darken(accentColor, 0.35)
     for (const el of [this.toggleEl, this.frameEl]) {
       if (!el) continue
       el.style.setProperty('--vtm-phone-accent', accentColor)
+      el.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
       el.style.setProperty('--vtm-phone-accent-soft', soft)
+      el.style.setProperty('--vtm-phone-accent-dark', dark)
     }
   }
 
   _applyWallpaper (wallpaper) {
     if (!this.frameEl) return
-    const safePath = wallpaper ? wallpaper.replace(/"/g, '%22') : ''
-    this.frameEl.style.setProperty('--vtm-phone-wallpaper', safePath ? `url("${safePath}")` : 'none')
+    // Set the real CSS property directly (not a custom-property indirection)
+    // so there's no ambiguity about whether it's taking effect.
+    this.frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
   }
 }
 
@@ -232,30 +329,12 @@ const phone = new ChroniclePhone()
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
 
-  game.settings.register(MODULE_ID, 'hudCorner', {
-    name: `${MODULE_ID}.settings.HudCorner.Name`,
-    hint: `${MODULE_ID}.settings.HudCorner.Hint`,
+  // Hidden — managed by dragging the toggle button, not a settings menu.
+  game.settings.register(MODULE_ID, 'togglePosition', {
     scope: 'client',
-    config: true,
-    type: String,
-    choices: {
-      'bottom-left': `${MODULE_ID}.settings.HudCorner.BottomLeft`,
-      'bottom-right': `${MODULE_ID}.settings.HudCorner.BottomRight`,
-      'top-left': `${MODULE_ID}.settings.HudCorner.TopLeft`,
-      'top-right': `${MODULE_ID}.settings.HudCorner.TopRight`
-    },
-    default: 'bottom-left',
-    onChange: () => phone._applyPosition()
-  })
-
-  game.settings.register(MODULE_ID, 'hudOffset', {
-    name: `${MODULE_ID}.settings.HudOffset.Name`,
-    hint: `${MODULE_ID}.settings.HudOffset.Hint`,
-    scope: 'client',
-    config: true,
-    type: Number,
-    default: 20,
-    onChange: () => phone._applyPosition()
+    config: false,
+    type: Object,
+    default: null
   })
 
   game.modules.get(MODULE_ID).api = phone

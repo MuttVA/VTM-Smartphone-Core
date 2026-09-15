@@ -4,20 +4,6 @@
     "CustomizeLabel": "Customize",
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Phone requires vtm-chronicle-core to be installed and enabled. The phone HUD has not been activated."
-    },
-    "settings": {
-      "HudCorner": {
-        "Name": "Phone Position",
-        "Hint": "Which corner of the screen the phone docks to.",
-        "BottomLeft": "Bottom Left",
-        "BottomRight": "Bottom Right",
-        "TopLeft": "Top Left",
-        "TopRight": "Top Right"
-      },
-      "HudOffset": {
-        "Name": "Phone Offset (pixels)",
-        "Hint": "Nudge the phone away from the screen edge — increase this if it overlaps the Players list, hotbar, or another module's HUD."
-      }
     }
   }
 }

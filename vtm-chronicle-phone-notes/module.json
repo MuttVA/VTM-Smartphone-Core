@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-notes",
   "title": "VtM Chronicle Suite — Phone: Notes",
-  "description": "Adds a Notes app to the VtM Chronicle Phone with full rich-text editing (bold, italic, headers, lists) via Foundry's own ProseMirror editor. Each player keeps their own private, editable notes, stored permanently on their user account until deleted. Requires vtm-chronicle-phone.",
-  "version": "0.2.0",
+  "description": "Adds a Notes app to the VtM Chronicle Phone with rich-text editing (bold, italic, headers, lists) via a compact built-in toolbar sized for the phone screen. Each player keeps their own private, editable notes, stored permanently on their user account until deleted. Requires vtm-chronicle-phone.",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

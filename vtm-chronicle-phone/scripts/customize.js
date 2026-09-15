@@ -49,6 +49,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       await phone.resetCustomization()
       await renderCustomizeApp(contentEl)
     })
+
+    contentEl.querySelector('[data-action="reset-position"]')?.addEventListener('click', async () => {
+      await phone.resetPosition()
+    })
   }
 
   phone.registerApp({

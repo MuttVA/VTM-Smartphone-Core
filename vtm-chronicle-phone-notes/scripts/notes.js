@@ -2,13 +2,22 @@
  * VtM Chronicle Suite — Phone: Notes
  *
  * Each player keeps their own private list of rich-text notes, stored on
- * their own user account (persists until deleted). Uses Foundry's own
- * ProseMirror editor — the same one Journal Entries use — for formatting
- * (bold, italic, headers, bullet/numbered lists, etc), rather than a
- * hand-built text editor.
+ * their own user account (persists until deleted). Formatting uses a small,
+ * purpose-built toolbar (bold, italic, heading, bullet/numbered list) over a
+ * plain contenteditable div — not Foundry's ProseMirror editor, whose
+ * toolbar is built for full-page document editing and doesn't fit a
+ * 280px-wide phone screen.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-notes'
+
+const TOOLBAR_BUTTONS = [
+  { cmd: 'bold', icon: 'fa-solid fa-bold', title: 'Bold' },
+  { cmd: 'italic', icon: 'fa-solid fa-italic', title: 'Italic' },
+  { cmd: 'heading', icon: 'fa-solid fa-heading', title: 'Heading' },
+  { cmd: 'insertUnorderedList', icon: 'fa-solid fa-list-ul', title: 'Bullet List' },
+  { cmd: 'insertOrderedList', icon: 'fa-solid fa-list-ol', title: 'Numbered List' }
+]
 
 function getNotes () {
   return game.user.getFlag(MODULE_ID, 'notes') ?? []
@@ -20,6 +29,16 @@ async function setNotes (notes) {
 
 function isBlank (html) {
   return !html || !html.replace(/<[^>]*>/g, '').trim()
+}
+
+function runCommand (editable, cmd) {
+  editable.focus()
+  if (cmd === 'heading') {
+    const current = document.queryCommandValue('formatBlock')
+    document.execCommand('formatBlock', false, current?.toLowerCase() === 'h3' ? 'p' : 'h3')
+  } else {
+    document.execCommand(cmd, false, null)
+  }
 }
 
 async function renderNotesApp (contentEl, editingId = null) {
@@ -34,7 +53,7 @@ async function renderNotesApp (contentEl, editingId = null) {
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/notes-app.hbs`,
-    { notes }
+    { notes, toolbar: TOOLBAR_BUTTONS }
   )
   contentEl.innerHTML = html
 
@@ -63,17 +82,22 @@ async function renderNotesApp (contentEl, editingId = null) {
     })
   })
 
-  // ---- mount the rich-text editor for the note currently being edited ----
+  // ---- wire up the editor for the note currently being edited ----
   if (editingId) {
     const wrapper = contentEl.querySelector(`.vtm-note-editor[data-id="${editingId}"]`)
-    const editorRoot = wrapper?.querySelector('.editor')
-    if (editorRoot) {
+    const editable = wrapper?.querySelector('.vtm-note-editable')
+    if (editable) {
       const note = getNotes().find(n => n.id === editingId)
-      const instance = await foundry.applications.ux.ProseMirrorEditor.create(editorRoot, note?.text ?? '', {})
+      editable.innerHTML = note?.text ?? ''
+
+      wrapper.querySelectorAll('[data-cmd]').forEach(button => {
+        // Prevent the button from stealing focus/selection away from the editable area.
+        button.addEventListener('mousedown', (event) => event.preventDefault())
+        button.addEventListener('click', () => runCommand(editable, button.dataset.cmd))
+      })
 
       wrapper.querySelector('[data-action="save-note"]')?.addEventListener('click', async () => {
-        const contentHtml = instance.view.dom.innerHTML
-        instance.destroy()
+        const contentHtml = editable.innerHTML
 
         const notes = getNotes()
         if (isBlank(contentHtml)) {
@@ -90,7 +114,6 @@ async function renderNotesApp (contentEl, editingId = null) {
       })
 
       wrapper.querySelector('[data-action="cancel-note"]')?.addEventListener('click', async () => {
-        instance.destroy()
         const notes = getNotes()
         const note = notes.find(n => n.id === editingId)
         if (note && isBlank(note.text)) {
@@ -98,6 +121,8 @@ async function renderNotesApp (contentEl, editingId = null) {
         }
         await renderNotesApp(contentEl, null)
       })
+
+      editable.focus()
     }
   }
 }

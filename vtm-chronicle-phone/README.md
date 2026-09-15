@@ -1,19 +1,28 @@
 # VtM Chronicle Suite — Phone
 
-A persistent in-character smartphone, docked to a corner of the screen. A
-round toggle button is always visible; clicking it opens a phone-shaped
-frame showing a home screen of app icons. By itself this module has no apps
-— install `vtm-chronicle-phone-contacts` and `vtm-chronicle-phone-notes`
-alongside it to see it do something, or build your own app (see below).
+A persistent in-character smartphone. A round toggle button is always
+visible — **drag it anywhere on screen** — and clicking (not dragging) it
+opens a phone-shaped frame near wherever you left it, showing a home screen
+of app icons. By itself this module has no apps — install
+`vtm-chronicle-phone-contacts` and `vtm-chronicle-phone-notes` alongside it
+to see it do something, or build your own app (see below).
 
 Requires [vtm-chronicle-core](../vtm-chronicle-core/README.md).
+
+## Moving the phone
+
+The toggle button's position is per-device (it's stored in your browser,
+not your account), since it's a screen-layout thing rather than a
+character thing. If it ever ends up somewhere awkward or off-screen after
+resizing your window, open the phone → **Customize** → **Reset Position**.
 
 ## Customizing the phone
 
 Open the phone and tap the gear icon (**Customize**) to set your own accent
 color and wallpaper image — stored on your own user account, so it's yours
 regardless of which device you log in from. Nobody else's phone changes when
-you customize yours.
+you customize yours. The accent color drives the toggle button, app icons,
+status bar tint, and every "primary" button in the suite's apps.
 
 ## Installing it
 
@@ -22,9 +31,9 @@ into `<your Foundry data folder>\Data\modules\`, restart Foundry, then
 enable **VtM Chronicle Suite — Phone** (and vtm-chronicle-core) under
 **Game Settings → Manage Modules**.
 
-If the toggle button overlaps your Players list, hotbar, or another
-module's HUD, open **Game Settings → Configure Settings → Module Settings**
-and adjust **Phone Position** / **Phone Offset**.
+If the toggle button lands somewhere awkward (overlapping your Players
+list, hotbar, or another module's HUD), just drag it — see "Moving the
+phone" below.
 
 ## Building an app for the phone
 
