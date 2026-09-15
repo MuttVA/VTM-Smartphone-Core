@@ -28,6 +28,8 @@ let phoneRef = null
 let audioCtx = null
 let ringLoopHandle = null
 let ringingForCallId = null
+let ringbackLoopHandle = null
+let ringbackForCallId = null
 
 /** contentEl -> context, for every open Phone app screen (tabs or call screen), so live call updates can re-render them. */
 const openScreens = new Map()
@@ -102,13 +104,31 @@ function buildGmActorOptions (selectedId) {
     .map(a => ({ id: a.id, name: a.name, isSelected: a.id === selectedId }))
 }
 
-/** How `user` should see actorId displayed — their own Contacts nickname/picture if set, else the Actor's own name/portrait. Same helper as Messages, kept local since these are independent modules. */
+/** How `user` should see actorId displayed — their own Contacts nickname/picture if set, else the Actor's own name/portrait. Same helper as Messages, kept local since these are independent modules. Used wherever the viewer is the one choosing who to call (the dial picker, Favorites, outgoing Recents) — they should see who's actually on the list. */
 function getContactDisplay (actorId, user) {
   const actor = game.actors.get(actorId)
   const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
   return {
     name: override?.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
     img: override?.img || actor?.img || DEFAULT_IMG
+  }
+}
+
+/**
+ * How `user` should see the *caller's* identity on an incoming/received
+ * call specifically. Unlike the dial picker (where you're choosing from
+ * people you already have permission to see), an incoming call can come
+ * from anyone — so if `user` hasn't added this Actor as a Contact at all,
+ * this deliberately shows "Unknown Caller" instead of leaking their real
+ * name/portrait, the way an unsaved number does on a real phone.
+ */
+function getCallerDisplay (actorId, user) {
+  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
+  if (!override) return { name: game.i18n.localize(`${MODULE_ID}.UnknownCaller`), img: DEFAULT_IMG }
+  const actor = game.actors.get(actorId)
+  return {
+    name: override.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    img: override.img || actor?.img || DEFAULT_IMG
   }
 }
 
@@ -250,6 +270,74 @@ function stopRinging () {
   ringingForCallId = null
 }
 
+/** The tone the caller hears while waiting — distinct cadence from the callee's ring (one long tone instead of a double-burst), matching a real ringback. */
+function playRingbackTone () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = 425
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.05)
+    gain.gain.setValueAtTime(0.12, now + 1.75)
+    gain.gain.linearRampToValueAtTime(0, now + 2.0)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 2.0)
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play ringback tone`, err)
+  }
+}
+
+function ringbackCycle () {
+  playRingbackTone()
+  ringbackLoopHandle = setTimeout(ringbackCycle, 4000)
+}
+
+function startRingback (callId) {
+  if (ringbackForCallId === callId) return
+  stopRingback()
+  ringbackForCallId = callId
+  ringbackCycle()
+}
+
+function stopRingback () {
+  if (ringbackLoopHandle) {
+    clearTimeout(ringbackLoopHandle)
+    ringbackLoopHandle = null
+  }
+  ringbackForCallId = null
+}
+
+/** A short descending two-tone "call ended" beep, played once whenever a call I'm part of ends, on either side. */
+function playHangupTone () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    const notes = [480, 320]
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = freq
+      const start = now + i * 0.16
+      gain.gain.setValueAtTime(0, start)
+      gain.gain.linearRampToValueAtTime(0.15, start + 0.02)
+      gain.gain.setValueAtTime(0.15, start + 0.14)
+      gain.gain.linearRampToValueAtTime(0, start + 0.18)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + 0.2)
+    })
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play hang-up tone`, err)
+  }
+}
+
 // -------------------------------------------------------------------- text
 
 function formatDuration (ms) {
@@ -352,7 +440,7 @@ async function renderCallScreen (contentEl, context, call) {
   const myActorId = resolveMyActorId(context)
   const isCallee = call.calleeActorId === myActorId
   const otherActorId = isCallee ? call.callerActorId : call.calleeActorId
-  const otherDisplay = getContactDisplay(otherActorId, context.user)
+  const otherDisplay = isCallee ? getCallerDisplay(otherActorId, context.user) : getContactDisplay(otherActorId, context.user)
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/call-screen.hbs`,
@@ -369,13 +457,20 @@ async function renderCallScreen (contentEl, context, call) {
 
   if (call.status === 'active') {
     stopRinging()
+    stopRingback()
     startCallTimer(contentEl, call.connectedAt)
   } else if (call.status === 'ringing' && isCallee) {
     stopCallTimer(contentEl)
+    stopRingback()
     startRinging(call.id)
+  } else if (call.status === 'ringing' && !isCallee) {
+    stopCallTimer(contentEl)
+    stopRinging()
+    startRingback(call.id)
   } else {
     stopCallTimer(contentEl)
     stopRinging()
+    stopRingback()
   }
 }
 
@@ -444,7 +539,9 @@ async function renderPhoneTabs (contentEl, context) {
         .map(c => {
           const outgoing = c.callerActorId === myActorId
           const otherActorId = outgoing ? c.calleeActorId : c.callerActorId
-          const { name, img } = getContactDisplay(otherActorId, context.user)
+          const { name, img } = outgoing
+            ? getContactDisplay(otherActorId, context.user)
+            : getCallerDisplay(otherActorId, context.user)
           return {
             actorId: otherActorId,
             name,
@@ -548,7 +645,7 @@ function wirePhoneTabsListeners (contentEl, context) {
 // ----------------------------------------------------------- notifications
 
 function notifyIncomingCall (call) {
-  const { name } = getContactDisplay(call.callerActorId, game.user)
+  const { name } = getCallerDisplay(call.callerActorId, game.user)
   phoneRef?.pushNotification({
     title: game.i18n.format(`${MODULE_ID}.IncomingCallFrom`, { name }),
     icon: 'fa-solid fa-phone'
@@ -574,13 +671,27 @@ function checkForCallUpdates () {
       if (call.status === 'ringing' && forMe) {
         startRinging(call.id)
         notifyIncomingCall(call)
-        phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
+        if (game.user.isGM) {
+          // The GM voices NPCs — open/minimize that NPC's own phone with
+          // an alert bubble instead of force-showing the GM's own main
+          // phone, which might be "speaking as" someone else entirely.
+          phoneRef?.notifyNpcActivity(call.calleeActorId, { appId: MODULE_ID, params: { callId: call.id } })
+        } else {
+          phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
+        }
       }
       continue
     }
 
-    if (call.status === 'active' && ringingForCallId === call.id) stopRinging()
-    if (TERMINAL_STATUSES.includes(call.status) && ringingForCallId === call.id) stopRinging()
+    if (call.status === 'active') {
+      if (ringingForCallId === call.id) stopRinging()
+      if (ringbackForCallId === call.id) stopRingback()
+    }
+    if (TERMINAL_STATUSES.includes(call.status)) {
+      if (ringingForCallId === call.id) stopRinging()
+      if (ringbackForCallId === call.id) stopRingback()
+      playHangupTone()
+    }
   }
 
   refreshOpenScreens()

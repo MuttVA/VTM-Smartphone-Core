@@ -2,6 +2,7 @@
   "vtm-chronicle-phone-calls": {
     "AppLabel": "Phone",
     "UnknownCharacter": "Unknown Character",
+    "UnknownCaller": "Unknown Caller",
     "IncomingCallFrom": "Incoming call from {name}",
     "NoAnswer": "No Answer",
     "Missed": "Missed",

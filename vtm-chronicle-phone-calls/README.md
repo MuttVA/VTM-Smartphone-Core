@@ -12,12 +12,20 @@ Suite — Phone: Contacts** (≥0.7.0).
 - Calls are tied to **Actors**, not Foundry user accounts — same as
   Messages, so PCs can call each other's characters and NPCs uniformly.
   Tap the green call icon on a Contact, or open the Phone app itself.
+- If you haven't added the caller to your **Contacts**, an incoming call
+  shows as **"Unknown Caller"** instead of their real name/portrait — same
+  as an unsaved number on a real phone. You can still call them back from
+  Recents; picking someone from the Keypad's own contact list (people
+  you have permission to see) always shows who they really are, since
+  there you're the one choosing.
 - Placing a call rings the other side live — a synthesized ringtone plus a
   buzzy "vibrate" layered under it, a lock-screen/badge notification, and
   **the recipient's phone opens itself automatically** to the incoming-call
   screen, the same way a real phone interrupts whatever you were doing —
   including straight through the lock screen. Tap the green button to
-  answer, red to decline.
+  answer, red to decline. While it's ringing, the caller hears their own
+  distinct ringback tone; either side hangs up to a short "call ended"
+  chime.
 - Once answered, both sides see the connected-call screen: the other
   person's Contacts photo/nickname and a timer counting up from 0:00, live
   and in sync (it's computed from the moment the call actually connected,
@@ -46,11 +54,12 @@ Suite — Phone: Contacts** (≥0.7.0).
 As the GM, your own phone gets the same "Speaking as" picker Messages has,
 for answering as whichever NPC is being called. A GM "NPC Phone" (see
 `vtm-chronicle-phone`'s Customize → NPC Phones) is automatically pinned to
-that NPC instead. An incoming call for an NPC rings and notifies on your
-client either way; it only auto-opens on your own main phone, not inside an
-NPC Phone window you don't currently have open, to avoid popping open
-random windows over whatever else you're doing — open (or already have
-open) that NPC's phone to actually answer.
+that NPC instead. When an NPC gets a call or a text, that NPC's phone opens
+itself (already on the right screen), then immediately minimizes — instead
+of popping a window over whatever you were doing, it shows as a small
+floating portrait bubble with a red alert dot near the top of the screen.
+Click the bubble to pop the phone back open, still on the same screen; it
+disappears the moment you open that NPC's phone through any means.
 
 ## Scope notes
 

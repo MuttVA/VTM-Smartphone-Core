@@ -45,6 +45,12 @@ each one is minimizable and labeled with the NPC's name, and each NPC's
 wallpaper, accent color, icon layout and lock PIN are independent of every
 other NPC's and of your own main phone.
 
+When an NPC gets texted, you don't have to already be looking at their
+phone — it opens itself straight into that conversation, then minimizes to
+a small floating portrait bubble with a red alert dot so you notice it
+without a window popping over whatever else you're doing. Click the bubble
+to pop it back open, already on the right conversation.
+
 Your own main phone still has a quick "Speaking as" picker in Messages
 itself, for one-off NPC lines without opening a dedicated NPC phone.
 Opening a player's phone via **Customize → Player Phones** always behaves

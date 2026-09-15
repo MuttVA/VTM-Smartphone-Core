@@ -1125,8 +1125,82 @@ class ChroniclePhone {
     const actor = game.actors.get(actorId)
     if (!actor) return
 
+    this._dismissAlertBubble(actorId)
     const view = this._openSecondaryFrame(`npc-${actorId}`, { npcActorId: actorId, themeUser: game.user, label: actor.name })
     await view.goHome()
+  }
+
+  /**
+   * GM-only: called by app modules (Messages, Calls) when an NPC gets
+   * activity — texted or called — so the GM notices it without having to
+   * be already looking at that specific NPC's phone. Opens (or reuses)
+   * that NPC's phone, navigates it straight to the relevant app, then
+   * minimizes it and shows a small floating "alert bubble" (the NPC's
+   * portrait + a red dot) near the corner of the screen — click it to pop
+   * the phone back open, already on the right screen. If that NPC's phone
+   * is already open and visible, does nothing beyond the navigation, since
+   * the GM is presumably already looking at it.
+   */
+  async notifyNpcActivity (actorId, { appId = null, params = null } = {}) {
+    if (!game.user.isGM) return
+    const key = `npc-${actorId}`
+    const existing = this._secondaryFrames.get(key)
+
+    if (existing) {
+      if (appId) await existing.view.openApp(appId, params)
+      if (existing.frameEl.classList.contains('hidden')) this._showAlertBubble(actorId)
+      return
+    }
+
+    const actor = game.actors.get(actorId)
+    if (!actor) return
+    const view = this._openSecondaryFrame(key, { npcActorId: actorId, themeUser: game.user, label: actor.name })
+    if (appId) await view.openApp(appId, params)
+    else await view.goHome()
+    view.minimize()
+    this._showAlertBubble(actorId)
+  }
+
+  restoreNpcPhone (actorId) {
+    this._dismissAlertBubble(actorId)
+    const existing = this._secondaryFrames.get(`npc-${actorId}`)
+    if (!existing) return
+    existing.frameEl.classList.remove('hidden')
+    existing.frameEl.style.zIndex = '65'
+  }
+
+  _showAlertBubble (actorId) {
+    const actor = game.actors.get(actorId)
+    if (!actor) return
+    if (!this._npcBubbles) this._npcBubbles = new Map()
+    if (this._npcBubbles.has(actorId)) return
+
+    const bubble = document.createElement('button')
+    bubble.type = 'button'
+    bubble.className = 'vtm-phone-npc-bubble'
+    bubble.title = actor.name
+    bubble.innerHTML = `<img src="${actor.img}" alt=""><span class="vtm-phone-npc-bubble-badge"></span>`
+    bubble.addEventListener('click', () => this.restoreNpcPhone(actorId))
+    document.body.appendChild(bubble)
+    this._npcBubbles.set(actorId, bubble)
+    this._layoutAlertBubbles()
+  }
+
+  _dismissAlertBubble (actorId) {
+    const bubble = this._npcBubbles?.get(actorId)
+    if (!bubble) return
+    bubble.remove()
+    this._npcBubbles.delete(actorId)
+    this._layoutAlertBubbles()
+  }
+
+  _layoutAlertBubbles () {
+    if (!this._npcBubbles) return
+    let i = 0
+    for (const bubble of this._npcBubbles.values()) {
+      bubble.style.top = `${16 + i * 56}px`
+      i++
+    }
   }
 
   // -------------------------------------------------------- customization

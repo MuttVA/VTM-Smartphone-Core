@@ -717,6 +717,10 @@ function notifyIncoming (message) {
   }, game.user)
 }
 
+function isPlayerCharacterActor (actorId) {
+  return game.users.some(u => !u.isGM && u.character?.id === actorId)
+}
+
 /**
  * Figures out which conversations got genuinely new messages since we last
  * checked, by comparing each conversation's message count against what we
@@ -738,11 +742,25 @@ function checkForNewMessages () {
 
     if (prevCount === undefined) continue // first time we've seen this conversation this session — don't fire a backlog notification for old history
     if (newCount <= prevCount) continue // no new messages (an edit, a delete, or just a read-state touch)
-    if (!myActorId || !conv.participants.includes(myActorId)) continue // not relevant to us
 
     for (const message of conv.messages.slice(prevCount)) {
       if (message.senderUserId === game.user.id) continue // our own message
-      notifyIncoming(message)
+
+      if (myActorId && conv.participants.includes(myActorId) && message.senderActorId !== myActorId) {
+        notifyIncoming(message)
+      }
+
+      // The GM voices every NPC — surface it even if this client has no
+      // character of its own, or the recipient isn't who the GM happens
+      // to be "speaking as" right now. Excludes the GM's own character
+      // (if they play one) since notifyIncoming() above already covers that.
+      if (game.user.isGM) {
+        const recipientId = conv.participants.find(id => id !== message.senderActorId)
+        if (recipientId && recipientId !== myActorId && !isPlayerCharacterActor(recipientId)) {
+          playNotificationChime()
+          phoneRef?.notifyNpcActivity(recipientId, { appId: MODULE_ID, params: { actorId: message.senderActorId } })
+        }
+      }
     }
   }
 }
