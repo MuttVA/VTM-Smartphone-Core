@@ -1089,12 +1089,17 @@ class ChroniclePhone {
       frameEl.classList.add('vtm-phone-frame-labeled')
     }
     document.body.appendChild(frameEl)
+    // Match the main phone's own sizing (_positionFrame()) — this used to
+    // be hardcoded to the smaller 300x540 the main frame had before that
+    // was extended to fit the icon grid without cropping, so every
+    // secondary frame (pop-out, View Player Phone, NPC Phone) was quietly
+    // stuck at the old, smaller size.
     Object.assign(frameEl.style, {
       left: '50%',
       top: '50%',
       transform: 'translate(-50%, -50%)',
-      width: '300px',
-      height: '540px',
+      width: `${Math.min(300, window.innerWidth - 16)}px`,
+      height: `${Math.min(640, window.innerHeight - 40)}px`,
       zIndex: '65'
     })
 
