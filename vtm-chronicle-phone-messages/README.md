@@ -15,6 +15,9 @@ Requires **VtM Chronicle Suite — Phone** (≥0.14.0) and **VtM Chronicle Suite
   Contacts links to Actors. Tap the green message icon on a Contact to jump
   straight into that conversation, or open the Messages app itself for the
   full conversation list and a "new message" composer.
+- A conversation's header has its own green **call** icon (when
+  `vtm-chronicle-phone-calls` is installed) — jumps straight into calling
+  that same contact without leaving to find them in Contacts first.
 - Whoever you've renamed or given a custom picture to in **Contacts** shows
   up that way in Messages too — your own nickname/photo for them, not their
   raw character name/portrait. Each viewer sees their own labels.

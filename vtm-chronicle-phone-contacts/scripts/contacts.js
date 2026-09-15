@@ -7,10 +7,32 @@
  * linked Actor's current portrait unless the player picks a custom image.
  * Stored on the viewing player's own user account — "viewing" being either
  * the actual logged-in player, or the GM using "View Player Phone".
+ *
+ * Tapping a contact's picture opens a private Relationship screen instead
+ * of their character sheet — titles, a Blood Bond tracker, Boons, and
+ * Notes, all stored on the same contact record and visible only to the
+ * viewer who wrote them (never the contact themselves, and never other
+ * players looking at the same Actor through their own Contacts).
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-contacts'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
+
+const RELATIONSHIP_TITLES = [
+  'Ally', 'Friend', 'Rival', 'Enemy', 'Sworn Enemy',
+  'Partner', 'Lover', 'Married',
+  'Coterie Member', 'Sire', 'Childe', 'Broodmate',
+  'Ghoul', 'Retainer', 'Herd',
+  'Bloodbound', 'Mentor', 'Confidant', 'Informant', 'Business Contact'
+]
+
+const BOND_LABELS = ['None', 'Faint Tie', 'Tie', 'Bond', 'Strong Bond', 'Thrall', 'Blood Bound']
+const BOON_LEVELS = ['Trivial', 'Minor', 'Major']
+
+/** contentEl -> which Relationship tab it's currently showing. */
+const relationshipTab = new Map()
+
+// ------------------------------------------------------------------ store
 
 function getContacts (user) {
   return user.getFlag(MODULE_ID, 'contacts') ?? []
@@ -18,6 +40,18 @@ function getContacts (user) {
 
 async function setContacts (contacts, user) {
   return user.setFlag(MODULE_ID, 'contacts', contacts)
+}
+
+function getContact (user, contactId) {
+  return getContacts(user).find(c => c.id === contactId) ?? null
+}
+
+async function updateContact (user, contactId, patch) {
+  const contacts = getContacts(user)
+  const contact = contacts.find(c => c.id === contactId)
+  if (!contact) return
+  Object.assign(contact, patch)
+  await setContacts(contacts, user)
 }
 
 /**
@@ -39,7 +73,19 @@ function getAvailableActors (user) {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-async function renderContactsApp (contentEl, { user, openApp }) {
+// ------------------------------------------------------------------ render
+
+async function renderContactsApp (contentEl, context) {
+  const contactId = context.params?.contactId
+  if (contactId) {
+    await renderRelationshipScreen(contentEl, context, contactId)
+    return
+  }
+  await renderContactsListScreen(contentEl, context)
+}
+
+async function renderContactsListScreen (contentEl, context) {
+  const { user, openApp } = context
   const actors = getAvailableActors(user)
 
   const messagesActive = !!game.modules.get('vtm-chronicle-phone-messages')?.active
@@ -70,19 +116,14 @@ async function renderContactsApp (contentEl, { user, openApp }) {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
       await setContacts(getContacts(user).filter(contact => contact.id !== id), user)
-      await renderContactsApp(contentEl, { user, openApp })
+      await renderContactsListScreen(contentEl, context)
     })
   })
 
-  // ---- open the linked character's sheet ----
-  contentEl.querySelectorAll('[data-action="open-sheet"]').forEach(img => {
+  // ---- open the relationship screen ----
+  contentEl.querySelectorAll('[data-action="open-relationship"]').forEach(img => {
     img.addEventListener('click', () => {
-      const actor = game.actors.get(img.dataset.actorId)
-      if (!actor) {
-        ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.UnknownCharacter`))
-        return
-      }
-      actor.sheet?.render(true)
+      openApp(MODULE_ID, { contactId: img.dataset.contactId })
     })
   })
 
@@ -121,7 +162,7 @@ async function renderContactsApp (contentEl, { user, openApp }) {
           if (!contact) return
           contact.img = path
           await setContacts(contacts, user)
-          await renderContactsApp(contentEl, { user, openApp })
+          await renderContactsListScreen(contentEl, context)
         }
       })
       picker.render(true)
@@ -137,7 +178,7 @@ async function renderContactsApp (contentEl, { user, openApp }) {
       if (!contact) return
       contact.img = ''
       await setContacts(contacts, user)
-      await renderContactsApp(contentEl, { user, openApp })
+      await renderContactsListScreen(contentEl, context)
     })
   })
 
@@ -153,7 +194,7 @@ async function renderContactsApp (contentEl, { user, openApp }) {
       if (!contact) return
       contact.name = name
       await setContacts(contacts, user)
-      await renderContactsApp(contentEl, { user, openApp })
+      await renderContactsListScreen(contentEl, context)
     })
   })
 
@@ -173,7 +214,161 @@ async function renderContactsApp (contentEl, { user, openApp }) {
       img: ''
     }], user)
     form.reset()
-    await renderContactsApp(contentEl, { user, openApp })
+    await renderContactsListScreen(contentEl, context)
+  })
+}
+
+// ------------------------------------------------------- relationship screen
+
+async function renderRelationshipScreen (contentEl, context, contactId) {
+  const { user } = context
+  const contact = getContact(user, contactId)
+  if (!contact) {
+    await renderContactsListScreen(contentEl, context)
+    return
+  }
+
+  const actor = game.actors.get(contact.actorId)
+  const tab = relationshipTab.get(contentEl) ?? 'relationship'
+
+  const titles = contact.titles ?? [null, null, null]
+  const myBond = contact.myBond ?? 0
+  const theirBond = contact.theirBond ?? 0
+
+  const data = {
+    name: contact.name,
+    img: contact.img || actor?.img || DEFAULT_IMG,
+    actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    isRelationship: tab === 'relationship',
+    isBond: tab === 'bond',
+    isBoons: tab === 'boons',
+    isNotes: tab === 'notes',
+    titleSlots: [0, 1, 2].map(i => ({
+      index: i,
+      displayIndex: i + 1,
+      options: RELATIONSHIP_TITLES.map(t => ({ value: t, label: t, isSelected: titles[i] === t }))
+    })),
+    myDroplets: [1, 2, 3, 4, 5, 6].map(n => ({ level: n, filled: n <= myBond })),
+    theirDroplets: [1, 2, 3, 4, 5, 6].map(n => ({ level: n, filled: n <= theirBond })),
+    myBondLabel: BOND_LABELS[myBond],
+    theirBondLabel: BOND_LABELS[theirBond],
+    boonsOwed: (contact.boonsOwed ?? []).map(b => ({ ...b, levelClass: (b.level || '').toLowerCase() })),
+    boonsOwing: (contact.boonsOwing ?? []).map(b => ({ ...b, levelClass: (b.level || '').toLowerCase() })),
+    boonLevels: BOON_LEVELS,
+    notes: contact.notes ?? ''
+  }
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/relationship-app.hbs`,
+    data
+  )
+  contentEl.innerHTML = html
+  wireRelationshipListeners(contentEl, context, contactId)
+}
+
+function wireRelationshipListeners (contentEl, context, contactId) {
+  const { user, openApp } = context
+
+  contentEl.querySelector('[data-action="back-to-contacts"]')?.addEventListener('click', () => {
+    openApp(MODULE_ID, null)
+  })
+
+  contentEl.querySelectorAll('[data-action="switch-relationship-tab"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      relationshipTab.set(contentEl, button.dataset.tab)
+      await renderRelationshipScreen(contentEl, context, contactId)
+    })
+  })
+
+  // ---- titles ----
+  contentEl.querySelectorAll('[data-action="set-title"]').forEach(select => {
+    select.addEventListener('change', async () => {
+      const index = Number(select.dataset.index)
+      const contact = getContact(user, contactId)
+      if (!contact) return
+      const titles = [...(contact.titles ?? [null, null, null])]
+      titles[index] = select.value || null
+      await updateContact(user, contactId, { titles })
+    })
+  })
+
+  // ---- blood bond droplets — click the currently-set level to clear it back to 0 ----
+  contentEl.querySelectorAll('[data-action="set-my-bond"]').forEach(droplet => {
+    droplet.addEventListener('click', async () => {
+      const level = Number(droplet.dataset.level)
+      const contact = getContact(user, contactId)
+      if (!contact) return
+      const current = contact.myBond ?? 0
+      await updateContact(user, contactId, { myBond: current === level ? level - 1 : level })
+      await renderRelationshipScreen(contentEl, context, contactId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="set-their-bond"]').forEach(droplet => {
+    droplet.addEventListener('click', async () => {
+      const level = Number(droplet.dataset.level)
+      const contact = getContact(user, contactId)
+      if (!contact) return
+      const current = contact.theirBond ?? 0
+      await updateContact(user, contactId, { theirBond: current === level ? level - 1 : level })
+      await renderRelationshipScreen(contentEl, context, contactId)
+    })
+  })
+
+  // ---- boons ----
+  const addOwedForm = contentEl.querySelector('.vtm-relationship-add-boon-owed')
+  addOwedForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const data = new FormData(addOwedForm)
+    const level = (data.get('level') ?? '').toString()
+    const text = (data.get('text') ?? '').toString().trim()
+    if (!level || !text) return
+    const contact = getContact(user, contactId)
+    if (!contact) return
+    const boonsOwed = [...(contact.boonsOwed ?? []), { id: foundry.utils.randomID(), level, text }]
+    await updateContact(user, contactId, { boonsOwed })
+    await renderRelationshipScreen(contentEl, context, contactId)
+  })
+
+  const addOwingForm = contentEl.querySelector('.vtm-relationship-add-boon-owing')
+  addOwingForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const data = new FormData(addOwingForm)
+    const level = (data.get('level') ?? '').toString()
+    const text = (data.get('text') ?? '').toString().trim()
+    if (!level || !text) return
+    const contact = getContact(user, contactId)
+    if (!contact) return
+    const boonsOwing = [...(contact.boonsOwing ?? []), { id: foundry.utils.randomID(), level, text }]
+    await updateContact(user, contactId, { boonsOwing })
+    await renderRelationshipScreen(contentEl, context, contactId)
+  })
+
+  contentEl.querySelectorAll('[data-action="remove-boon-owed"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const contact = getContact(user, contactId)
+      if (!contact) return
+      const boonsOwed = (contact.boonsOwed ?? []).filter(b => b.id !== button.dataset.boonId)
+      await updateContact(user, contactId, { boonsOwed })
+      await renderRelationshipScreen(contentEl, context, contactId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="remove-boon-owing"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const contact = getContact(user, contactId)
+      if (!contact) return
+      const boonsOwing = (contact.boonsOwing ?? []).filter(b => b.id !== button.dataset.boonId)
+      await updateContact(user, contactId, { boonsOwing })
+      await renderRelationshipScreen(contentEl, context, contactId)
+    })
+  })
+
+  // ---- notes ----
+  contentEl.querySelector('[data-action="save-relationship-notes"]')?.addEventListener('click', async () => {
+    const value = contentEl.querySelector('.vtm-relationship-notes-input')?.value ?? ''
+    await updateContact(user, contactId, { notes: value })
+    ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.NotesSaved`))
   })
 }
 

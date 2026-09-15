@@ -506,7 +506,8 @@ async function renderThread (contentEl, context, otherActorId) {
       showSpeakAsPicker,
       pinnedLabel,
       gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
-      emoji: EMOJI
+      emoji: EMOJI,
+      canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active
     }
   )
   contentEl.innerHTML = html
@@ -567,6 +568,10 @@ function wireThreadListeners (contentEl, context, otherActorId) {
 
   contentEl.querySelector('[data-action="open-sheet"]')?.addEventListener('click', () => {
     game.actors.get(otherActorId)?.sheet?.render(true)
+  })
+
+  contentEl.querySelector('[data-action="call-contact"]')?.addEventListener('click', () => {
+    context.openApp('vtm-chronicle-phone-calls', { callActorId: otherActorId })
   })
 
   contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {

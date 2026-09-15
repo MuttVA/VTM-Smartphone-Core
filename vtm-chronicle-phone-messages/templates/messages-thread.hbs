@@ -6,6 +6,11 @@
   <img class="vtm-messages-thread-avatar" src="{{otherImg}}" alt="" data-action="open-sheet" title="Open {{otherName}}'s character sheet">
   {{/if}}
   <span class="vtm-messages-thread-name">{{otherName}}</span>
+  {{#if canCall}}
+  <button type="button" class="vtm-phone-icon-btn vtm-messages-call-btn" data-action="call-contact" title="Call {{otherName}}">
+    <i class="fa-solid fa-phone"></i>
+  </button>
+  {{/if}}
 </div>
 
 {{#if noActor}}

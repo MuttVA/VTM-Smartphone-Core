@@ -1,0 +1,130 @@
+<div class="vtm-relationship-header">
+  <button type="button" class="vtm-phone-icon-btn" data-action="back-to-contacts" title="Back">
+    <i class="fa-solid fa-chevron-left"></i>
+  </button>
+  <img class="vtm-relationship-avatar" src="{{img}}" alt="">
+  <div class="vtm-relationship-header-body">
+    <div class="vtm-relationship-name">{{name}}</div>
+    <div class="vtm-relationship-actor-name">{{actorName}}</div>
+  </div>
+</div>
+
+<div class="vtm-relationship-tabs">
+  <button type="button" class="vtm-relationship-tab {{#if isRelationship}}is-active{{/if}}" data-action="switch-relationship-tab" data-tab="relationship">Relationship</button>
+  <button type="button" class="vtm-relationship-tab {{#if isBond}}is-active{{/if}}" data-action="switch-relationship-tab" data-tab="bond">Blood Bond</button>
+  <button type="button" class="vtm-relationship-tab {{#if isBoons}}is-active{{/if}}" data-action="switch-relationship-tab" data-tab="boons">Boons</button>
+  <button type="button" class="vtm-relationship-tab {{#if isNotes}}is-active{{/if}}" data-action="switch-relationship-tab" data-tab="notes">Notes</button>
+</div>
+
+<div class="vtm-relationship-body">
+  {{#if isRelationship}}
+  <p class="vtm-phone-empty">Choose up to three titles that describe your relationship with them. Private to you — they'll never see this.</p>
+  {{#each titleSlots}}
+  <label class="vtm-customize-field">
+    <span>Title {{this.displayIndex}}</span>
+    <select data-action="set-title" data-index="{{this.index}}">
+      <option value="">— None —</option>
+      {{#each this.options}}
+      <option value="{{this.value}}" {{#if this.isSelected}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </label>
+  {{/each}}
+  {{/if}}
+
+  {{#if isBond}}
+  <p class="vtm-phone-empty">Tap a droplet to set the bond level. Tap the last filled droplet again to clear it.</p>
+  <div class="vtm-relationship-bond-row">
+    <div class="vtm-relationship-bond-col">
+      <div class="vtm-relationship-bond-title">Your Bond to Them</div>
+      <div class="vtm-relationship-droplets">
+        {{#each myDroplets}}
+        <button type="button" class="vtm-relationship-droplet {{#if this.filled}}is-filled{{/if}}" data-action="set-my-bond" data-level="{{this.level}}" title="Level {{this.level}}">
+          <i class="fa-solid fa-droplet"></i>
+        </button>
+        {{/each}}
+      </div>
+      <div class="vtm-relationship-bond-label">{{myBondLabel}}</div>
+    </div>
+    <div class="vtm-relationship-bond-col">
+      <div class="vtm-relationship-bond-title">Their Bond to You</div>
+      <div class="vtm-relationship-droplets">
+        {{#each theirDroplets}}
+        <button type="button" class="vtm-relationship-droplet {{#if this.filled}}is-filled{{/if}}" data-action="set-their-bond" data-level="{{this.level}}" title="Level {{this.level}}">
+          <i class="fa-solid fa-droplet"></i>
+        </button>
+        {{/each}}
+      </div>
+      <div class="vtm-relationship-bond-label">{{theirBondLabel}}</div>
+    </div>
+  </div>
+  {{/if}}
+
+  {{#if isBoons}}
+  <label class="vtm-customize-field"><span>Boons Owed to Them</span></label>
+  <div class="vtm-phone-list">
+    {{#each boonsOwed}}
+    <div class="vtm-phone-list-item">
+      <div class="vtm-relationship-boon-level vtm-relationship-boon-level--{{this.levelClass}}">{{this.level}}</div>
+      <div class="vtm-phone-item-body">
+        <div class="vtm-phone-item-title">{{this.text}}</div>
+      </div>
+      <button type="button" class="vtm-phone-item-action" data-action="remove-boon-owed" data-boon-id="{{this.id}}" title="Remove">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    {{else}}
+    <p class="vtm-phone-empty">You don't owe them anything — yet.</p>
+    {{/each}}
+  </div>
+  <form class="vtm-phone-compose vtm-phone-compose--stacked vtm-relationship-add-boon-owed">
+    <input type="text" name="text" placeholder="What do you owe them?" required>
+    <div class="vtm-phone-compose-row">
+      <select name="level" required>
+        <option value="" disabled selected>Boon level…</option>
+        {{#each boonLevels}}
+        <option value="{{this}}">{{this}}</option>
+        {{/each}}
+      </select>
+      <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+    </div>
+  </form>
+
+  <label class="vtm-customize-field"><span>Boons Owed to You</span></label>
+  <div class="vtm-phone-list">
+    {{#each boonsOwing}}
+    <div class="vtm-phone-list-item">
+      <div class="vtm-relationship-boon-level vtm-relationship-boon-level--{{this.levelClass}}">{{this.level}}</div>
+      <div class="vtm-phone-item-body">
+        <div class="vtm-phone-item-title">{{this.text}}</div>
+      </div>
+      <button type="button" class="vtm-phone-item-action" data-action="remove-boon-owing" data-boon-id="{{this.id}}" title="Remove">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    {{else}}
+    <p class="vtm-phone-empty">They don't owe you anything — yet.</p>
+    {{/each}}
+  </div>
+  <form class="vtm-phone-compose vtm-phone-compose--stacked vtm-relationship-add-boon-owing">
+    <input type="text" name="text" placeholder="What do they owe you?" required>
+    <div class="vtm-phone-compose-row">
+      <select name="level" required>
+        <option value="" disabled selected>Boon level…</option>
+        {{#each boonLevels}}
+        <option value="{{this}}">{{this}}</option>
+        {{/each}}
+      </select>
+      <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+    </div>
+  </form>
+  {{/if}}
+
+  {{#if isNotes}}
+  <p class="vtm-phone-empty">Private notes about this contact — only you can see these.</p>
+  <textarea class="vtm-relationship-notes-input" placeholder="Anything you want to remember about them…">{{notes}}</textarea>
+  <button type="button" class="vtm-phone-new-btn" data-action="save-relationship-notes">
+    <i class="fa-solid fa-check"></i> Save Notes
+  </button>
+  {{/if}}
+</div>

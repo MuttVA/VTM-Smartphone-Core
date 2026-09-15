@@ -17,8 +17,23 @@ on each player's own Foundry user account — not visible to other players.
   they hit "Use Portrait" to go back to following the Actor.
 - **The nickname** can be edited any time via the pencil/edit button, right
   from the contact list.
-- **Clicking a contact's picture** opens that character's sheet (respecting
-  whatever permission the player already has on it).
+- **Clicking a contact's picture** opens a private **Relationship** screen
+  for that contact — not their character sheet. Four tabs:
+  - **Relationship** — up to three titles (Ally, Rival, Sire, Ghoul,
+    Coterie Member, Lover, Bloodbound, and more) describing how you see
+    them.
+  - **Blood Bond** — two six-droplet trackers side by side, your bond to
+    them and their bond to you. Tap a droplet to set the level; tap the
+    last filled one again to clear it.
+  - **Boons** — separate lists for what you owe them and what they owe
+    you, each entry tagged Trivial/Minor/Major.
+  - **Notes** — a free-text space for anything else worth remembering
+    about them.
+
+  All of it is private to you — the contact (and anyone else's Contacts
+  entry for the same Actor) never sees it. If a message thread or the Call
+  button needs the Actor's sheet, that's still reachable from there or
+  from the token/actors directory as normal.
 - If a player has no Actors visible to them yet, the app tells them to ask
   their GM for access rather than showing an empty dropdown.
 

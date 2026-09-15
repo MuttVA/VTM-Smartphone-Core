@@ -1679,9 +1679,19 @@
 }
 
 .vtm-messages-thread-name {
+  flex: 1 1 auto;
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: break-word;
+}
+
+.vtm-messages-call-btn {
+  flex: 0 0 auto;
+  color: #34c759;
+}
+
+.vtm-messages-call-btn:hover {
+  color: #5fe085;
 }
 
 .vtm-messages-thread-list {
@@ -2383,4 +2393,173 @@
 
 .vtm-gm-panel-add-npc-form {
   margin-top: 8px;
+}
+
+/* ---------- Contacts: Relationship screen ---------- */
+
+.vtm-relationship-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vtm-relationship-avatar {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+}
+
+.vtm-relationship-header-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vtm-relationship-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.vtm-relationship-actor-name {
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.55);
+}
+
+.vtm-relationship-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vtm-relationship-tab {
+  flex: 1 1 0;
+  background: none;
+  border: none;
+  color: rgba(241, 232, 232, 0.5);
+  font-size: 10.5px;
+  padding: 6px 2px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.vtm-relationship-tab.is-active {
+  color: var(--vtm-phone-accent-soft);
+  border-bottom-color: var(--vtm-phone-accent-soft);
+}
+
+.vtm-relationship-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.vtm-relationship-bond-row {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 12px;
+}
+
+.vtm-relationship-bond-col {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: rgba(26, 20, 20, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 12px 8px;
+}
+
+.vtm-relationship-bond-title {
+  font-size: 10.5px;
+  color: rgba(241, 232, 232, 0.6);
+  text-align: center;
+}
+
+.vtm-relationship-droplets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 90px;
+}
+
+.vtm-relationship-droplet {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(241, 232, 232, 0.25);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-relationship-droplet:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.vtm-relationship-droplet.is-filled {
+  background: linear-gradient(160deg, #b71c2b, #6e0f1a);
+  color: #ff8a94;
+  box-shadow: 0 0 0 1px rgba(183, 28, 43, 0.5);
+}
+
+.vtm-relationship-bond-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f1e8e8;
+}
+
+.vtm-relationship-boon-level {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.vtm-relationship-boon-level--trivial {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(241, 232, 232, 0.7);
+}
+
+.vtm-relationship-boon-level--minor {
+  background: rgba(255, 165, 0, 0.2);
+  color: #ffb84d;
+}
+
+.vtm-relationship-boon-level--major {
+  background: rgba(255, 59, 48, 0.2);
+  color: #ff6961;
+}
+
+.vtm-relationship-notes-input {
+  flex: 1 1 auto;
+  min-height: 140px;
+  resize: none;
+  background: rgba(26, 20, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f1e8e8;
+  border-radius: 12px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 8px;
 }
