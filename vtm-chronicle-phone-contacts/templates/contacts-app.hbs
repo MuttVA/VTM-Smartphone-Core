@@ -1,0 +1,21 @@
+<div class="vtm-phone-list">
+  {{#each contacts}}
+  <div class="vtm-phone-list-item">
+    <div class="vtm-phone-item-avatar">{{this.initials}}</div>
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">{{this.name}}</div>
+      {{#if this.handle}}<div class="vtm-phone-item-subtitle">{{this.handle}}</div>{{/if}}
+    </div>
+    <button type="button" class="vtm-phone-item-action" data-action="delete-contact" data-id="{{this.id}}" title="Delete">
+      <i class="fa-solid fa-trash"></i>
+    </button>
+  </div>
+  {{else}}
+  <p class="vtm-phone-empty">No contacts yet.</p>
+  {{/each}}
+</div>
+<form class="vtm-phone-compose vtm-contact-form">
+  <input type="text" name="name" placeholder="Name" required>
+  <input type="text" name="handle" placeholder="Number / handle">
+  <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+</form>

@@ -1,0 +1,48 @@
+{
+  "id": "vtm-chronicle-phone",
+  "title": "VtM Chronicle Suite — Phone",
+  "description": "A persistent in-character smartphone HUD docked to a corner of the screen. Provides the shell (open/close, app grid) and an app-registry API; install add-on 'app' modules — Contacts, Notes, and more to come — to fill it with features. Requires vtm-chronicle-core.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-core",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.1.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/phone.js"
+  ],
+  "styles": [
+    "styles/phone.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

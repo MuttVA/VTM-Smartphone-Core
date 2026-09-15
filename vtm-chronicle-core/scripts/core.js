@@ -1,0 +1,106 @@
+/**
+ * VtM Chronicle Suite — Core
+ *
+ * This module has no user-facing features by itself. It is the "spine" the
+ * rest of the suite attaches to: a shared API at
+ * game.modules.get('vtm-chronicle-core').api, a registry so sibling modules
+ * can announce themselves, and shared world settings.
+ *
+ * Sibling modules should wait for the `vtm-chronicle-core.ready` hook before
+ * touching the API, since module load order across a world isn't guaranteed.
+ */
+
+const SUITE_ID = 'vtm-chronicle-core'
+const REQUIRED_SYSTEM = 'wod5e'
+
+const ChronicleSuite = {
+  id: SUITE_ID,
+  modules: new Map(),
+
+  /**
+   * Sibling suite modules call this during their own `init` so the suite
+   * knows what's installed (used later for a suite-wide settings/status UI).
+   */
+  registerModule (id, info = {}) {
+    this.modules.set(id, { id, ...info })
+    console.log(`${SUITE_ID} | Registered suite module: ${id}`)
+  },
+
+  isSystemActive () {
+    return game.system.id === REQUIRED_SYSTEM
+  },
+
+  getChronicleName () {
+    return game.settings.get(SUITE_ID, 'chronicleName')
+  },
+
+  getHunger (actor) {
+    return actor?.system?.hunger?.value ?? null
+  },
+
+  async setHunger (actor, value) {
+    if (!actor) return
+    const max = actor.system?.hunger?.max ?? 5
+    return actor.update({ 'system.hunger.value': Math.clamp(value, 0, max) })
+  },
+
+  /**
+   * A Rouse Check (VtM 5e core rule): roll a single d10. 6-10 costs nothing;
+   * 1-5 costs 1 Hunger (capped at the actor's max). Not the same as a
+   * dice-pool roll, so it doesn't go through the system's normal Roll API.
+   */
+  async rouseCheck (actor, { flavor = 'Rouse the Blood' } = {}) {
+    if (!actor) {
+      ui.notifications.warn(game.i18n.localize(`${SUITE_ID}.warnings.NoActor`))
+      return null
+    }
+
+    const roll = await new Roll('1d10').evaluate()
+    const die = roll.terms[0].results[0].result
+    const success = die >= 6
+
+    if (!success) {
+      const hunger = actor.system.hunger
+      if (hunger && hunger.value < hunger.max) {
+        await actor.update({ 'system.hunger.value': hunger.value + 1 })
+      }
+    }
+
+    await roll.toMessage({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      flavor: `${flavor} — ${success
+        ? game.i18n.localize(`${SUITE_ID}.rouse.Success`)
+        : game.i18n.localize(`${SUITE_ID}.rouse.Failure`)}`
+    })
+
+    return { success, die }
+  }
+}
+
+Hooks.once('init', () => {
+  console.log(`${SUITE_ID} | Initializing`)
+
+  game.settings.register(SUITE_ID, 'chronicleName', {
+    name: `${SUITE_ID}.settings.ChronicleName.Name`,
+    hint: `${SUITE_ID}.settings.ChronicleName.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    default: ''
+  })
+
+  game.modules.get(SUITE_ID).api = ChronicleSuite
+})
+
+Hooks.once('ready', () => {
+  if (!ChronicleSuite.isSystemActive()) {
+    ui.notifications.error(game.i18n.format(`${SUITE_ID}.errors.WrongSystem`, {
+      required: REQUIRED_SYSTEM,
+      actual: game.system.id
+    }))
+    return
+  }
+
+  console.log(`${SUITE_ID} | Ready — API available at game.modules.get('${SUITE_ID}').api`)
+  Hooks.callAll(`${SUITE_ID}.ready`, ChronicleSuite)
+})

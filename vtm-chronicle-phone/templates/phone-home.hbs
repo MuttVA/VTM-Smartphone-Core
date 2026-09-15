@@ -1,0 +1,16 @@
+<div class="vtm-phone-statusbar">
+  <span class="vtm-phone-time"></span>
+  <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
+    <i class="fa-solid fa-xmark"></i>
+  </button>
+</div>
+<div class="vtm-phone-screen vtm-phone-home">
+  {{#each apps}}
+  <button type="button" class="vtm-phone-app" data-app-id="{{this.id}}">
+    <span class="vtm-phone-app-icon"><i class="{{this.icon}}"></i></span>
+    <span class="vtm-phone-app-label">{{this.label}}</span>
+  </button>
+  {{else}}
+  <p class="vtm-phone-empty">No apps installed yet.</p>
+  {{/each}}
+</div>

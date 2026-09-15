@@ -1,0 +1,20 @@
+{
+  "vtm-chronicle-core": {
+    "settings": {
+      "ChronicleName": {
+        "Name": "Chronicle Name",
+        "Hint": "Shown by other VtM Chronicle Suite modules (chat cards, dashboards, etc). Purely cosmetic."
+      }
+    },
+    "warnings": {
+      "NoActor": "Select or target a character before making a Rouse Check."
+    },
+    "errors": {
+      "WrongSystem": "VtM Chronicle Suite requires the WoD5e game system, but this world is running '{actual}'. The suite's features have not been activated."
+    },
+    "rouse": {
+      "Success": "no Hunger gained",
+      "Failure": "Hunger increases by 1"
+    }
+  }
+}

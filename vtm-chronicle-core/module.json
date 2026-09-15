@@ -1,0 +1,36 @@
+{
+  "id": "vtm-chronicle-core",
+  "title": "VtM Chronicle Suite — Core",
+  "description": "Shared foundation for the VtM Chronicle Suite. Exposes a stable API, a module registry, and shared settings that the rest of the suite (compendium packs, mechanics automation, sheet tweaks, GM tools) builds on top of. Does nothing visible on its own — install it, then install the other suite modules.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/core.js"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

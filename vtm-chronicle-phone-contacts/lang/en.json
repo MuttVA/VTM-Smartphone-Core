@@ -1,0 +1,8 @@
+{
+  "vtm-chronicle-phone-contacts": {
+    "AppLabel": "Contacts",
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Contacts requires the vtm-chronicle-phone module to be installed and enabled."
+    }
+  }
+}

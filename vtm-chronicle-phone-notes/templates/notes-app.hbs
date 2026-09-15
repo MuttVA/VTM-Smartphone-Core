@@ -1,0 +1,19 @@
+<div class="vtm-phone-list">
+  {{#each notes}}
+  <div class="vtm-phone-list-item vtm-phone-list-item--note">
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">{{this.text}}</div>
+      <div class="vtm-phone-item-subtitle">{{this.date}}</div>
+    </div>
+    <button type="button" class="vtm-phone-item-action" data-action="delete-note" data-id="{{this.id}}" title="Delete">
+      <i class="fa-solid fa-trash"></i>
+    </button>
+  </div>
+  {{else}}
+  <p class="vtm-phone-empty">No notes yet.</p>
+  {{/each}}
+</div>
+<form class="vtm-phone-compose vtm-note-form">
+  <textarea name="text" rows="2" placeholder="Write a note..." required></textarea>
+  <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+</form>
