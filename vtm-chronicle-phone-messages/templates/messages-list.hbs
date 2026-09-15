@@ -26,6 +26,45 @@
     <button type="submit" title="Start"><i class="fa-solid fa-square-pen"></i></button>
   </div>
 </form>
+
+<button type="button" class="vtm-phone-new-btn" data-action="toggle-new-group">
+  <i class="fa-solid fa-users"></i> New Group
+</button>
+<div class="vtm-messages-new-group-panel hidden">
+  <form class="vtm-phone-compose vtm-phone-compose--stacked vtm-messages-new-group-form">
+    <input type="text" name="groupName" placeholder="Group name (optional)" maxlength="60">
+    <div class="vtm-messages-new-group-members">
+      {{#each availableActors}}
+      <label class="vtm-messages-new-group-member">
+        <input type="checkbox" name="member" value="{{this.id}}">
+        {{this.name}}
+      </label>
+      {{else}}
+      <p class="vtm-phone-empty">No one else available to add yet.</p>
+      {{/each}}
+    </div>
+    <button type="submit" class="vtm-phone-new-btn"><i class="fa-solid fa-check"></i> Create Group</button>
+  </form>
+</div>
+{{/if}}
+
+{{#if groups.length}}
+<div class="vtm-phone-list">
+  {{#each groups}}
+  <div class="vtm-phone-list-item vtm-messages-row" data-action="open-group" data-group-id="{{this.groupId}}">
+    {{#if this.icon}}
+    <img class="vtm-phone-item-avatar" src="{{this.icon}}" alt="">
+    {{else}}
+    <div class="vtm-phone-item-avatar"><i class="fa-solid fa-users"></i></div>
+    {{/if}}
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">{{this.name}}</div>
+      <div class="vtm-phone-item-subtitle">{{this.preview}}</div>
+    </div>
+    {{#if this.unread}}<span class="vtm-messages-unread-dot"></span>{{/if}}
+  </div>
+  {{/each}}
+</div>
 {{/if}}
 
 <div class="vtm-phone-list">

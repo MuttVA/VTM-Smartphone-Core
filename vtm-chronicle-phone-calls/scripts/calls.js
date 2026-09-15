@@ -107,9 +107,11 @@ function buildGmActorOptions (selectedId) {
 /** How `user` should see actorId displayed — their own Contacts nickname/picture if set, else the Actor's own name/portrait. Same helper as Messages, kept local since these are independent modules. Used wherever the viewer is the one choosing who to call (the dial picker, Favorites, outgoing Recents) — they should see who's actually on the list. */
 function getContactDisplay (actorId, user) {
   const actor = game.actors.get(actorId)
-  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
+  const contactsApi = game.modules.get('vtm-chronicle-phone-contacts')?.api
+  const override = contactsApi?.getContactOverride?.(actorId, user)
+  const selfNickname = contactsApi?.getSelfNickname?.(actorId)
   return {
-    name: override?.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    name: override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
     img: override?.img || actor?.img || DEFAULT_IMG
   }
 }

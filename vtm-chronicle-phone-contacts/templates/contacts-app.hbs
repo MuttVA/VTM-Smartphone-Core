@@ -1,3 +1,12 @@
+{{#if hasMyActor}}
+<form class="vtm-phone-compose vtm-contacts-self-nickname-form">
+  <div class="vtm-phone-compose-row">
+    <input type="text" name="nickname" value="{{myNickname}}" placeholder="Your nickname — how others see you by default" maxlength="40">
+    <button type="submit" title="Save"><i class="fa-solid fa-check"></i></button>
+  </div>
+</form>
+{{/if}}
+
 <div class="vtm-phone-list">
   {{#each contacts}}
   <div class="vtm-phone-list-item" data-id="{{this.id}}">

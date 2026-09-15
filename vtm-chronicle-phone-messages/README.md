@@ -1,12 +1,12 @@
 # VtM Chronicle Suite — Phone: Messages
 
 A live, dynamic Messages app for the Chronicle phone — text, send pictures
-(upload or paste), drop in an emoji, edit or delete your own messages, and
+(upload or paste), react with emoji, edit or delete your own messages, and
 get "Delivered"/"Read" receipts, a notification chime, and a lock-screen/
-app-badge notification when someone texts you back.
+app-badge notification when someone texts you back. Group chats too.
 
-Requires **VtM Chronicle Suite — Phone** (≥0.14.0) and **VtM Chronicle Suite
-— Phone: Contacts** (≥0.7.0).
+Requires **VtM Chronicle Suite — Phone** (≥0.18.0) and **VtM Chronicle Suite
+— Phone: Contacts** (≥0.10.0).
 
 ## How it works
 
@@ -20,7 +20,10 @@ Requires **VtM Chronicle Suite — Phone** (≥0.14.0) and **VtM Chronicle Suite
   that same contact without leaving to find them in Contacts first.
 - Whoever you've renamed or given a custom picture to in **Contacts** shows
   up that way in Messages too — your own nickname/photo for them, not their
-  raw character name/portrait. Each viewer sees their own labels.
+  raw character name/portrait. Each viewer sees their own labels. If
+  *they've* set their own **Nickname** on their own phone (in Contacts —
+  visible to anyone who hasn't already picked their own label for them),
+  that's the fallback before their raw character name.
 - All messages are stored on a single shared Journal Entry ("Chronicle
   Messages"), created automatically the first time the GM's client loads
   the module. Its permissions are opened so every player can write to it
@@ -29,24 +32,54 @@ Requires **VtM Chronicle Suite — Phone** (≥0.14.0) and **VtM Chronicle Suite
 - Press **Enter** for a new line, same as the real iPhone keyboard — only
   the send button (or Ctrl/Cmd+Enter) actually sends. Long messages wrap
   into a real, readable paragraph instead of one run-on line.
-- Tap the **•••** button on any message to copy it; on your own messages it
-  also offers **Edit** and **Delete** (an edited message is marked
-  "Edited"). It's a tap, not a hover, so it doesn't vanish while you're
-  moving the mouse toward it.
+- Tap the **•••** button on any message to copy it, or **React** with an
+  emoji; on your own messages it also offers **Edit** and **Delete** (an
+  edited message is marked "Edited"). It's a tap, not a hover, so it
+  doesn't vanish while you're moving the mouse toward it. Tap an existing
+  reaction pill to toggle your own reaction on/off directly.
 - Plain URLs in a message become real clickable links that open in your
   system browser.
 - Your last sent message in a thread shows **Delivered**, switching to
   **Read** once the other participant has opened the conversation.
 
-## NPC phones (GM)
+## Group chats
 
-As the **GM**, open **Customize → NPC Phones** to launch a full separate
-phone "as" any NPC Actor — same apps, same GM-level access as your own main
-phone, just permanently speaking as that NPC in Messages (and anywhere else
-that cares who "you" are). Open as many at once as you like, side by side —
-each one is minimizable and labeled with the NPC's name, and each NPC's
-wallpaper, accent color, icon layout and lock PIN are independent of every
-other NPC's and of your own main phone.
+Tap **New Group** in the Messages list, name it (or don't — it'll say "New
+Group"), and check off who's in it. From there it works like any 1:1
+thread — text, images, edit/delete your own messages, reactions — plus:
+
+- **Anyone in the group** can add new members, rename the group, change its
+  icon (an uploaded image) or its background (also an uploaded image, shown
+  behind the message thread). Every one of those changes posts an activity
+  line into the thread itself ("X renamed the group to...", "X added Y...")
+  and pings every member, the same as a real group chat.
+- **Removing a member** is restricted to the group's creator and anyone
+  they've made an **admin** — set that from the group's info screen (tap
+  the group name at the top of the thread). Only the creator can
+  promote/demote admins.
+- Anyone can **leave** a group themselves at any time from that same info
+  screen.
+- Each member sees every other member through their own Contacts
+  nickname/photo (or that person's own self-set Nickname, same fallback
+  order as everywhere else) — not a single shared label.
+
+## TORPOR — the Coterie's encrypted app
+
+On a player's own phone (or a GM's "View Player Phone" window onto one),
+Messages presents itself as **TORPOR** — a lock icon and a different color,
+in-fiction "encrypted, untraceable" messaging for the Coterie. A GM's NPC
+Phone always sees the ordinary Messages branding instead, since an NPC
+isn't assumed to be a Coterie member. This is purely cosmetic (name/icon/
+color) — there's no different encryption happening, same shared store
+either way.
+
+## NPCs (GM)
+
+Give an NPC a phone from the **GM Panel** (your own toggle button) →
+**NPC Phones** — an explicit roster you build, not every Actor in the
+world. Opening one gives that NPC a full phone with your own GM-level
+access, permanently speaking as that NPC in Messages (and anywhere else an
+app cares who "you" are).
 
 When an NPC gets texted, you don't have to already be looking at their
 phone — it opens itself straight into that conversation, then minimizes to
@@ -56,9 +89,9 @@ to pop it back open, already on the right conversation.
 
 Your own main phone still has a quick "Speaking as" picker in Messages
 itself, for one-off NPC lines without opening a dedicated NPC phone.
-Opening a player's phone via **Customize → Player Phones** always behaves
-exactly as it does for that player — it speaks as their own character, not
-as an NPC.
+Opening a player's phone via the GM Panel's **Player Phones** always
+behaves exactly as it does for that player — it speaks as their own
+character, not as an NPC.
 
 ## Sending images
 
@@ -77,6 +110,9 @@ want them sending pictures.
 
 - No sound file is bundled — the notification chime is synthesized in the
   browser (Web Audio), so there's nothing to license or attribute.
-- "Emotes" are handled as an emoji picker in the compose bar, not
-  iMessage-style tapback reactions on existing messages.
-- Conversations are one-on-one only; there's no group messaging yet.
+- Group chats are text/image only — there's no group *calling* yet
+  (`vtm-chronicle-phone-calls` is 1:1 only). That's a natural next step,
+  just a big enough one on its own that it didn't ride along with group
+  texting.
+- A group's icon/background need an uploaded image, same as a wallpaper —
+  no emoji-only shortcut.

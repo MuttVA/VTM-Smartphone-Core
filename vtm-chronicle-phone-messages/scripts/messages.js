@@ -38,6 +38,7 @@ const EMOJI = [
   '💯', '✅', '❌', '💋'
 ]
 const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,:;!?'")\]])/gi
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏', '🔥', '💀']
 
 let phoneRef = null
 let audioCtx = null
@@ -48,6 +49,8 @@ const openScreens = new Map()
 const editingState = new Map()
 /** conversationId -> message count we've already processed, so we notify exactly once per genuinely new message regardless of how a given update's diff happens to be shaped. Count (not last-message-id) so a batch of several new messages between two hook firings all still get notified, and an edit/delete (which doesn't grow the array) never misfires one. */
 const lastKnownMessageCount = new Map()
+/** Same idea as lastKnownMessageCount, for group chats. */
+const lastKnownGroupMessageCount = new Map()
 
 // ------------------------------------------------------------------ store
 
@@ -89,9 +92,13 @@ async function ensureUploadDirectory () {
 /** How `user` should see actorId displayed — their own Contacts nickname/picture if they've set one, else the Actor's own name/portrait. */
 function getContactDisplay (actorId, user) {
   const actor = game.actors.get(actorId)
-  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
+  const contactsApi = game.modules.get('vtm-chronicle-phone-contacts')?.api
+  const override = contactsApi?.getContactOverride?.(actorId, user)
+  // Priority: the viewer's own nickname for them, then what they've
+  // declared for themselves on their own phone, then their raw Actor name.
+  const selfNickname = contactsApi?.getSelfNickname?.(actorId)
   return {
-    name: override?.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    name: override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
     img: override?.img || actor?.img || DEFAULT_IMG
   }
 }
@@ -129,7 +136,8 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
     imageUrl: imageUrl || null,
     kind,
     timestamp: Date.now(),
-    editedAt: null
+    editedAt: null,
+    reactions: {}
   }
 
   const updated = {
@@ -167,6 +175,268 @@ async function deleteMessage (myActorId, otherActorId, messageId) {
   await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: { ...existing, messages } })
 }
 
+/** Toggles myActorId's reaction with `emoji` on a message — adds it if not already there, removes it if it is. Anyone in the conversation can react to any message, not just their own. */
+async function toggleReaction (myActorId, otherActorId, messageId, emoji) {
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  const id = conversationId(myActorId, otherActorId)
+  const existing = journal.getFlag(MODULE_ID, `conversations.${id}`)
+  if (!existing) return
+  const messages = existing.messages.map(m => {
+    if (m.id !== messageId) return m
+    const reactors = m.reactions?.[emoji] ?? []
+    const reactions = { ...(m.reactions ?? {}) }
+    if (reactors.includes(myActorId)) {
+      const remaining = reactors.filter(a => a !== myActorId)
+      if (remaining.length) reactions[emoji] = remaining
+      else delete reactions[emoji]
+    } else {
+      reactions[emoji] = [...reactors, myActorId]
+    }
+    return { ...m, reactions }
+  })
+  await journal.update({ [`flags.${MODULE_ID}.conversations.${id}`]: { ...existing, messages } })
+}
+
+// ------------------------------------------------------------------ groups
+//
+// Group chats live on the same shared journal, under their own `groups`
+// flag key, as a parallel structure to `conversations` rather than
+// stretching the 1:1 shape to N participants — most of 1:1's code assumes
+// exactly two people. A group is its own record: name/icon/background,
+// memberActorIds, adminActorIds, a creatorActorId who can always manage
+// membership, and a messages array using the *same* message shape 1:1
+// conversations use (so bubbles/reactions/edit/delete all just work),
+// plus a `kind: 'system'` message type for join/leave/rename/etc. activity
+// — stored as structured data (who did what to whom), not baked-in text,
+// so every viewer's own Contacts nicknames apply when it's rendered.
+
+function getAllGroups () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'groups') ?? {}
+}
+
+function getGroup (groupId) {
+  return getAllGroups()[groupId] ?? null
+}
+
+async function writeGroup (group) {
+  const journal = await ensureStoreJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  await journal.update({ [`flags.${MODULE_ID}.groups.${group.id}`]: group })
+  return group
+}
+
+function isGroupMember (group, actorId) {
+  return !!group && group.memberActorIds.includes(actorId)
+}
+
+function canManageGroup (group, myActorId) {
+  return !!group && (group.creatorActorId === myActorId || group.adminActorIds.includes(myActorId))
+}
+
+function systemMessage (systemType, actorId, { targetActorId = null, value = null } = {}) {
+  return {
+    id: foundry.utils.randomID(),
+    kind: 'system',
+    systemType,
+    actorId,
+    targetActorId,
+    value,
+    senderActorId: actorId,
+    senderUserId: game.user.id,
+    timestamp: Date.now()
+  }
+}
+
+/** Renders a system message's activity text using `user`'s own Contacts nicknames for whoever's involved. */
+function formatSystemMessage (msg, user) {
+  const who = getContactDisplay(msg.actorId, user).name
+  const target = msg.targetActorId ? getContactDisplay(msg.targetActorId, user).name : null
+  switch (msg.systemType) {
+    case 'created': return `${who} created the group.`
+    case 'added': return `${who} added ${target}.`
+    case 'removed': return `${who} removed ${target}.`
+    case 'left': return `${who} left the group.`
+    case 'renamed': return `${who} renamed the group to "${msg.value}".`
+    case 'icon-changed': return `${who} changed the group icon.`
+    case 'background-changed': return `${who} changed the group background.`
+    case 'promoted': return `${who} made ${target} an admin.`
+    case 'demoted': return `${who} removed ${target} as an admin.`
+    default: return ''
+  }
+}
+
+async function createGroup (myActorId, name, memberActorIds) {
+  const id = foundry.utils.randomID()
+  const memberSet = [...new Set([myActorId, ...memberActorIds])]
+  const group = {
+    id,
+    name: (name || '').trim() || 'New Group',
+    icon: null,
+    background: null,
+    memberActorIds: memberSet,
+    adminActorIds: [],
+    creatorActorId: myActorId,
+    messages: [systemMessage('created', myActorId)],
+    readUpTo: { [myActorId]: Date.now() },
+    createdAt: Date.now()
+  }
+  const written = await writeGroup(group)
+  return written
+}
+
+async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = null, kind = 'text' } = {}) {
+  const group = getGroup(groupId)
+  if (!group || !isGroupMember(group, myActorId)) return null
+  const message = {
+    id: foundry.utils.randomID(),
+    senderActorId: myActorId,
+    senderUserId: game.user.id,
+    text: text.trim(),
+    imageUrl: imageUrl || null,
+    kind,
+    timestamp: Date.now(),
+    editedAt: null,
+    reactions: {}
+  }
+  await writeGroup({
+    ...group,
+    messages: [...group.messages, message],
+    readUpTo: { ...(group.readUpTo ?? {}), [myActorId]: message.timestamp }
+  })
+  return message
+}
+
+async function editGroupMessage (groupId, myActorId, messageId, newText) {
+  const group = getGroup(groupId)
+  if (!group) return
+  const message = group.messages.find(m => m.id === messageId)
+  if (!message || message.senderActorId !== myActorId) return
+  const text = newText.trim()
+  if (!text) return
+  const messages = group.messages.map(m => m.id === messageId ? { ...m, text, editedAt: Date.now() } : m)
+  await writeGroup({ ...group, messages })
+}
+
+async function deleteGroupMessage (groupId, myActorId, messageId) {
+  const group = getGroup(groupId)
+  if (!group) return
+  const message = group.messages.find(m => m.id === messageId)
+  if (!message || message.senderActorId !== myActorId) return
+  await writeGroup({ ...group, messages: group.messages.filter(m => m.id !== messageId) })
+}
+
+async function toggleGroupReaction (groupId, myActorId, messageId, emoji) {
+  const group = getGroup(groupId)
+  if (!group) return
+  const messages = group.messages.map(m => {
+    if (m.id !== messageId) return m
+    const reactors = m.reactions?.[emoji] ?? []
+    const reactions = { ...(m.reactions ?? {}) }
+    if (reactors.includes(myActorId)) {
+      const remaining = reactors.filter(a => a !== myActorId)
+      if (remaining.length) reactions[emoji] = remaining
+      else delete reactions[emoji]
+    } else {
+      reactions[emoji] = [...reactors, myActorId]
+    }
+    return { ...m, reactions }
+  })
+  await writeGroup({ ...group, messages })
+}
+
+async function addGroupMember (groupId, myActorId, newActorId) {
+  const group = getGroup(groupId)
+  if (!group || isGroupMember(group, newActorId)) return
+  await writeGroup({
+    ...group,
+    memberActorIds: [...group.memberActorIds, newActorId],
+    messages: [...group.messages, systemMessage('added', myActorId, { targetActorId: newActorId })]
+  })
+}
+
+async function removeGroupMember (groupId, myActorId, targetActorId) {
+  const group = getGroup(groupId)
+  if (!group || !canManageGroup(group, myActorId)) return
+  await writeGroup({
+    ...group,
+    memberActorIds: group.memberActorIds.filter(id => id !== targetActorId),
+    adminActorIds: group.adminActorIds.filter(id => id !== targetActorId),
+    messages: [...group.messages, systemMessage('removed', myActorId, { targetActorId })]
+  })
+}
+
+async function leaveGroup (groupId, myActorId) {
+  const group = getGroup(groupId)
+  if (!group || !isGroupMember(group, myActorId)) return
+  await writeGroup({
+    ...group,
+    memberActorIds: group.memberActorIds.filter(id => id !== myActorId),
+    adminActorIds: group.adminActorIds.filter(id => id !== myActorId),
+    messages: [...group.messages, systemMessage('left', myActorId)]
+  })
+}
+
+async function setGroupAdmin (groupId, myActorId, targetActorId, isAdmin) {
+  const group = getGroup(groupId)
+  if (!group || group.creatorActorId !== myActorId) return
+  const adminActorIds = isAdmin
+    ? [...new Set([...group.adminActorIds, targetActorId])]
+    : group.adminActorIds.filter(id => id !== targetActorId)
+  await writeGroup({
+    ...group,
+    adminActorIds,
+    messages: [...group.messages, systemMessage(isAdmin ? 'promoted' : 'demoted', myActorId, { targetActorId })]
+  })
+}
+
+async function renameGroup (groupId, myActorId, name) {
+  const group = getGroup(groupId)
+  const trimmed = (name || '').trim()
+  if (!group || !trimmed || trimmed === group.name) return
+  await writeGroup({
+    ...group,
+    name: trimmed,
+    messages: [...group.messages, systemMessage('renamed', myActorId, { value: trimmed })]
+  })
+}
+
+async function setGroupIcon (groupId, myActorId, icon) {
+  const group = getGroup(groupId)
+  if (!group) return
+  await writeGroup({
+    ...group,
+    icon,
+    messages: [...group.messages, systemMessage('icon-changed', myActorId)]
+  })
+}
+
+async function setGroupBackground (groupId, myActorId, background) {
+  const group = getGroup(groupId)
+  if (!group) return
+  await writeGroup({
+    ...group,
+    background,
+    messages: [...group.messages, systemMessage('background-changed', myActorId)]
+  })
+}
+
+function getGroupUnreadCount (group, myActorId) {
+  const lastRead = group.readUpTo?.[myActorId] ?? 0
+  return group.messages.filter(m => m.timestamp > lastRead && m.senderActorId !== myActorId).length
+}
+
+async function markGroupRead (groupId, myActorId) {
+  const group = getGroup(groupId)
+  if (!group?.messages?.length) return
+  const lastTimestamp = group.messages[group.messages.length - 1].timestamp
+  if ((group.readUpTo?.[myActorId] ?? 0) >= lastTimestamp) return
+  await writeGroup({ ...group, readUpTo: { ...(group.readUpTo ?? {}), [myActorId]: lastTimestamp } })
+}
+
 // -------------------------------------------------------------- read state
 
 function getUnreadCountForConv (conv, myActorId) {
@@ -180,9 +450,13 @@ function getUnreadCount (myActorId, otherActorId) {
 
 function getTotalUnread (myActorId) {
   if (!myActorId) return 0
-  return Object.values(getAllConversations())
+  const direct = Object.values(getAllConversations())
     .filter(c => c.participants.includes(myActorId))
     .reduce((sum, conv) => sum + getUnreadCountForConv(conv, myActorId), 0)
+  const groups = Object.values(getAllGroups())
+    .filter(g => isGroupMember(g, myActorId))
+    .reduce((sum, g) => sum + getGroupUnreadCount(g, myActorId), 0)
+  return direct + groups
 }
 
 /** Shared, not per-user, so the other participant can see it too (for "Read" receipts). Skips the write entirely if nothing would change, to avoid a document update — and the live-refresh it triggers for everyone — every time a thread is merely opened. */
@@ -333,14 +607,21 @@ function trackScreen (contentEl, context, otherActorId) {
   openScreens.set(contentEl, { context, otherActorId })
 }
 
+function trackGroupScreen (contentEl, context, groupId, { info = false } = {}) {
+  openScreens.set(contentEl, { context, groupId, groupInfo: info })
+}
+
 function refreshOpenViews () {
-  for (const [contentEl, { context, otherActorId }] of [...openScreens.entries()]) {
+  for (const [contentEl, screen] of [...openScreens.entries()]) {
     if (!contentEl.isConnected) {
       openScreens.delete(contentEl)
       editingState.delete(contentEl)
       continue
     }
-    if (otherActorId) renderThread(contentEl, context, otherActorId)
+    const { context, otherActorId, groupId, groupInfo } = screen
+    if (groupId && groupInfo) renderGroupInfo(contentEl, context, groupId)
+    else if (groupId) renderGroupThread(contentEl, context, groupId)
+    else if (otherActorId) renderThread(contentEl, context, otherActorId)
     else renderList(contentEl, context)
   }
 }
@@ -351,8 +632,12 @@ function scrollThreadToBottom (contentEl) {
 }
 
 async function renderMessagesApp (contentEl, context) {
+  const groupInfoId = context.params?.groupInfoId ?? null
+  const groupId = context.params?.groupId ?? null
   const otherActorId = context.params?.actorId ?? null
-  if (otherActorId) await renderThread(contentEl, context, otherActorId)
+  if (groupInfoId) await renderGroupInfo(contentEl, context, groupInfoId)
+  else if (groupId) await renderGroupThread(contentEl, context, groupId)
+  else if (otherActorId) await renderThread(contentEl, context, otherActorId)
   else await renderList(contentEl, context)
 }
 
@@ -386,6 +671,25 @@ async function renderList (contentEl, context) {
       .sort((a, b) => b.timestamp - a.timestamp)
   }
 
+  let groups = []
+  if (myActorId) {
+    groups = Object.values(getAllGroups())
+      .filter(g => isGroupMember(g, myActorId))
+      .map(g => {
+        const lastMessage = g.messages[g.messages.length - 1] ?? null
+        return {
+          groupId: g.id,
+          name: g.name,
+          icon: g.icon,
+          memberCount: g.memberActorIds.length,
+          preview: lastMessage ? formatGroupPreview(lastMessage, context.user) : '',
+          timestamp: lastMessage?.timestamp ?? g.createdAt,
+          unread: getGroupUnreadCount(g, myActorId)
+        }
+      })
+      .sort((a, b) => b.timestamp - a.timestamp)
+  }
+
   const availableActors = game.actors
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -394,6 +698,7 @@ async function renderList (contentEl, context) {
     `modules/${MODULE_ID}/templates/messages-list.hbs`,
     {
       conversations,
+      groups,
       availableActors,
       showSpeakAsPicker,
       pinnedLabel,
@@ -403,6 +708,12 @@ async function renderList (contentEl, context) {
   )
   contentEl.innerHTML = html
   wireListListeners(contentEl, context)
+}
+
+function formatGroupPreview (message, user) {
+  if (message.kind === 'system') return formatSystemMessage(message, user)
+  if (message.kind === 'image') return game.i18n.localize(`${MODULE_ID}.PhotoPreview`)
+  return message.text
 }
 
 function wireListListeners (contentEl, context) {
@@ -424,6 +735,30 @@ function wireListListeners (contentEl, context) {
   contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {
     await setGmSpeakingAsActorId(event.currentTarget.value)
     await renderList(contentEl, context)
+  })
+
+  // ---- group chats ----
+  contentEl.querySelectorAll('[data-action="open-group"]').forEach(row => {
+    row.addEventListener('click', () => openApp(MODULE_ID, { groupId: row.dataset.groupId }))
+  })
+
+  contentEl.querySelector('[data-action="toggle-new-group"]')?.addEventListener('click', () => {
+    contentEl.querySelector('.vtm-messages-new-group-panel')?.classList.toggle('hidden')
+  })
+
+  const newGroupForm = contentEl.querySelector('.vtm-messages-new-group-form')
+  newGroupForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    const name = (newGroupForm.querySelector('[name="groupName"]')?.value ?? '').toString().trim()
+    const memberActorIds = [...newGroupForm.querySelectorAll('input[name="member"]:checked')].map(cb => cb.value)
+    if (!memberActorIds.length) {
+      ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NeedGroupMember`))
+      return
+    }
+    const group = await createGroup(myActorId, name, memberActorIds)
+    if (group) openApp(MODULE_ID, { groupId: group.id })
   })
 }
 
@@ -479,6 +814,10 @@ async function renderThread (contentEl, context, otherActorId) {
         ? game.i18n.localize(`${MODULE_ID}.Read`)
         : game.i18n.localize(`${MODULE_ID}.Delivered`)
     }
+    const reactionPills = Object.entries(m.reactions ?? {})
+      .filter(([, actorIds]) => actorIds.length > 0)
+      .map(([emoji, actorIds]) => ({ emoji, count: actorIds.length, isMine: actorIds.includes(myActorId) }))
+
     return {
       ...m,
       isMine,
@@ -488,7 +827,9 @@ async function renderThread (contentEl, context, otherActorId) {
       showAvatar: !prevSameSender,
       formattedText: m.kind === 'image' ? null : formatMessageText(m.text),
       editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
-      receiptLabel
+      receiptLabel,
+      reactionPills,
+      hasReactions: reactionPills.length > 0
     }
   })
 
@@ -507,6 +848,7 @@ async function renderThread (contentEl, context, otherActorId) {
       pinnedLabel,
       gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
       emoji: EMOJI,
+      quickReactions: QUICK_REACTIONS,
       canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active
     }
   )
@@ -584,14 +926,44 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     button.addEventListener('click', (event) => {
       event.stopPropagation()
       const menu = button.closest('.vtm-messages-row-wrap')?.querySelector('.vtm-messages-bubble-menu')
-      contentEl.querySelectorAll('.vtm-messages-bubble-menu').forEach(m => { if (m !== menu) m.classList.add('hidden') })
+      contentEl.querySelectorAll('.vtm-messages-bubble-menu, .vtm-messages-reaction-picker').forEach(m => { if (m !== menu) m.classList.add('hidden') })
       menu?.classList.toggle('hidden')
     })
   })
 
   contentEl.addEventListener('click', (event) => {
-    if (event.target.closest('.vtm-messages-menu-btn') || event.target.closest('.vtm-messages-bubble-menu')) return
-    contentEl.querySelectorAll('.vtm-messages-bubble-menu').forEach(m => m.classList.add('hidden'))
+    if (event.target.closest('.vtm-messages-menu-btn') || event.target.closest('.vtm-messages-bubble-menu') || event.target.closest('.vtm-messages-reaction-picker')) return
+    contentEl.querySelectorAll('.vtm-messages-bubble-menu, .vtm-messages-reaction-picker').forEach(m => m.classList.add('hidden'))
+  })
+
+  // ---- reactions ----
+  contentEl.querySelectorAll('[data-action="toggle-reaction-picker"]').forEach(button => {
+    button.addEventListener('click', () => {
+      const row = button.closest('.vtm-messages-row-wrap')
+      row?.querySelector('.vtm-messages-bubble-menu')?.classList.add('hidden')
+      const picker = row?.querySelector('.vtm-messages-reaction-picker')
+      contentEl.querySelectorAll('.vtm-messages-reaction-picker').forEach(p => { if (p !== picker) p.classList.add('hidden') })
+      picker?.classList.toggle('hidden')
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="pick-reaction"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      button.closest('.vtm-messages-reaction-picker')?.classList.add('hidden')
+      await toggleReaction(myActorId, otherActorId, button.dataset.messageId, button.dataset.emoji)
+      await renderThread(contentEl, context, otherActorId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="toggle-reaction"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      await toggleReaction(myActorId, otherActorId, button.dataset.messageId, button.dataset.emoji)
+      await renderThread(contentEl, context, otherActorId)
+    })
   })
 
   // ---- copy any message's text ----
@@ -710,6 +1082,415 @@ function wireThreadListeners (contentEl, context, otherActorId) {
   })
 }
 
+// ------------------------------------------------------------ group thread
+
+async function renderGroupThread (contentEl, context, groupId) {
+  const prevTracked = openScreens.get(contentEl)
+  const isSameGroup = prevTracked?.groupId === groupId && !prevTracked?.groupInfo
+  const prevInput = isSameGroup ? contentEl.querySelector('.vtm-messages-compose-input') : null
+  const draftText = prevInput?.value ?? ''
+  const hadFocus = isSameGroup && contentEl.ownerDocument.activeElement === prevInput
+  const selectionStart = prevInput?.selectionStart ?? draftText.length
+  const prevList = isSameGroup ? contentEl.querySelector('.vtm-messages-thread-list') : null
+  const wasNearBottom = !prevList || (prevList.scrollHeight - prevList.scrollTop - prevList.clientHeight < 60)
+  const editingMessageId = isSameGroup ? (editingState.get(contentEl) ?? null) : null
+  if (!isSameGroup) editingState.delete(contentEl)
+
+  trackGroupScreen(contentEl, context, groupId)
+
+  const myActorId = resolveMyActorId(context)
+  const group = getGroup(groupId)
+
+  if (!group || !myActorId || !isGroupMember(group, myActorId)) {
+    await renderList(contentEl, context)
+    return
+  }
+
+  await markGroupRead(groupId, myActorId)
+  phoneRef?.refreshHomeScreens()
+
+  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
+
+  const messages = group.messages.map((m, idx) => {
+    const prev = group.messages[idx - 1]
+    const isMine = m.senderActorId === myActorId
+    const isSystem = m.kind === 'system'
+    const gapMs = prev ? m.timestamp - prev.timestamp : Infinity
+    const prevSameSender = !!prev && prev.senderActorId === m.senderActorId && gapMs < CLUSTER_GAP_MS && prev.kind !== 'system'
+    const senderDisplay = getContactDisplay(m.senderActorId, context.user)
+
+    const reactionPills = Object.entries(m.reactions ?? {})
+      .filter(([, actorIds]) => actorIds.length > 0)
+      .map(([emoji, actorIds]) => ({ emoji, count: actorIds.length, isMine: actorIds.includes(myActorId) }))
+
+    return {
+      ...m,
+      isMine,
+      isSystem,
+      systemText: isSystem ? formatSystemMessage(m, context.user) : null,
+      tight: prevSameSender,
+      showDivider: !isSystem && gapMs >= CLUSTER_GAP_MS,
+      dividerLabel: gapMs >= CLUSTER_GAP_MS ? formatDividerTimestamp(m.timestamp) : null,
+      showAvatar: !isSystem && !isMine && !prevSameSender,
+      senderName: senderDisplay.name,
+      senderImg: senderDisplay.img,
+      formattedText: (!isSystem && m.kind !== 'image') ? formatMessageText(m.text) : null,
+      editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
+      reactionPills,
+      hasReactions: reactionPills.length > 0
+    }
+  })
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/group-thread.hbs`,
+    {
+      groupId,
+      name: group.name,
+      icon: group.icon,
+      background: group.background,
+      memberCount: group.memberActorIds.length,
+      myImg,
+      messages,
+      emoji: EMOJI,
+      quickReactions: QUICK_REACTIONS
+    }
+  )
+  contentEl.innerHTML = html
+  wireGroupThreadListeners(contentEl, context, groupId)
+
+  const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+  if (textInput) {
+    if (draftText) {
+      textInput.value = draftText
+      autoResizeTextarea(textInput)
+      if (hadFocus) {
+        textInput.focus()
+        textInput.setSelectionRange(selectionStart, selectionStart)
+      }
+    } else {
+      autoResizeTextarea(textInput)
+    }
+  }
+
+  if (editingMessageId && group.messages.some(m => m.id === editingMessageId)) {
+    editingState.set(contentEl, editingMessageId)
+    contentEl.querySelector('.vtm-messages-edit-banner')?.classList.remove('hidden')
+  } else {
+    editingState.delete(contentEl)
+  }
+
+  if (wasNearBottom) scrollThreadToBottom(contentEl)
+}
+
+function wireGroupThreadListeners (contentEl, context, groupId) {
+  const { openApp } = context
+
+  contentEl.querySelector('[data-action="back-to-list"]')?.addEventListener('click', () => openApp(MODULE_ID, null))
+  contentEl.querySelector('[data-action="open-group-info"]')?.addEventListener('click', () => openApp(MODULE_ID, { groupInfoId: groupId }))
+
+  contentEl.querySelectorAll('[data-action="toggle-bubble-menu"]').forEach(button => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const menu = button.closest('.vtm-messages-row-wrap')?.querySelector('.vtm-messages-bubble-menu')
+      contentEl.querySelectorAll('.vtm-messages-bubble-menu, .vtm-messages-reaction-picker').forEach(m => { if (m !== menu) m.classList.add('hidden') })
+      menu?.classList.toggle('hidden')
+    })
+  })
+
+  contentEl.addEventListener('click', (event) => {
+    if (event.target.closest('.vtm-messages-menu-btn') || event.target.closest('.vtm-messages-bubble-menu') || event.target.closest('.vtm-messages-reaction-picker')) return
+    contentEl.querySelectorAll('.vtm-messages-bubble-menu, .vtm-messages-reaction-picker').forEach(m => m.classList.add('hidden'))
+  })
+
+  contentEl.querySelectorAll('[data-action="copy-message"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.messageText ?? '')
+        ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.Copied`))
+      } catch (err) {
+        console.warn(`${MODULE_ID} | Clipboard copy failed`, err)
+      }
+      button.closest('.vtm-messages-bubble-menu')?.classList.add('hidden')
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="toggle-reaction-picker"]').forEach(button => {
+    button.addEventListener('click', () => {
+      const row = button.closest('.vtm-messages-row-wrap')
+      row?.querySelector('.vtm-messages-bubble-menu')?.classList.add('hidden')
+      const picker = row?.querySelector('.vtm-messages-reaction-picker')
+      contentEl.querySelectorAll('.vtm-messages-reaction-picker').forEach(p => { if (p !== picker) p.classList.add('hidden') })
+      picker?.classList.toggle('hidden')
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="pick-reaction"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      button.closest('.vtm-messages-reaction-picker')?.classList.add('hidden')
+      await toggleGroupReaction(groupId, myActorId, button.dataset.messageId, button.dataset.emoji)
+      await renderGroupThread(contentEl, context, groupId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="toggle-reaction"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      await toggleGroupReaction(groupId, myActorId, button.dataset.messageId, button.dataset.emoji)
+      await renderGroupThread(contentEl, context, groupId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="edit-message"]').forEach(button => {
+    button.addEventListener('click', () => {
+      startEditing(contentEl, button.dataset.messageId, button.dataset.messageText ?? '')
+    })
+  })
+
+  contentEl.querySelector('[data-action="cancel-edit"]')?.addEventListener('click', () => cancelEditing(contentEl))
+
+  contentEl.querySelectorAll('[data-action="delete-message"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDelete`))) return
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      const messageId = button.dataset.messageId
+      if (editingState.get(contentEl) === messageId) cancelEditing(contentEl)
+      await deleteGroupMessage(groupId, myActorId, messageId)
+      await renderGroupThread(contentEl, context, groupId)
+    })
+  })
+
+  const form = contentEl.querySelector('.vtm-messages-compose-form')
+  const textInput = contentEl.querySelector('.vtm-messages-compose-input')
+
+  textInput?.addEventListener('input', () => autoResizeTextarea(textInput))
+  textInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      form?.requestSubmit()
+    }
+  })
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    const text = textInput.value.trim()
+    if (!text) return
+    const editingId = editingState.get(contentEl)
+    textInput.value = ''
+    autoResizeTextarea(textInput)
+    if (editingId) {
+      cancelEditing(contentEl)
+      await editGroupMessage(groupId, myActorId, editingId, text)
+    } else {
+      await sendGroupMessage(groupId, myActorId, { text, kind: 'text' })
+    }
+    await renderGroupThread(contentEl, context, groupId)
+  })
+
+  const emojiButton = contentEl.querySelector('[data-action="toggle-emoji"]')
+  const emojiPanel = contentEl.querySelector('.vtm-messages-emoji-panel')
+  emojiButton?.addEventListener('click', () => emojiPanel?.classList.toggle('hidden'))
+  emojiPanel?.querySelectorAll('[data-emoji]').forEach(button => {
+    button.addEventListener('click', () => {
+      textInput.value += button.dataset.emoji
+      autoResizeTextarea(textInput)
+      textInput.focus()
+      emojiPanel.classList.add('hidden')
+    })
+  })
+
+  contentEl.querySelector('[data-action="attach-image"]')?.addEventListener('click', () => {
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    const picker = new FilePickerImpl({
+      type: 'image',
+      callback: async (path) => {
+        const myActorId = resolveMyActorId(context)
+        if (!myActorId) return
+        await sendGroupMessage(groupId, myActorId, { imageUrl: path, kind: 'image' })
+        await renderGroupThread(contentEl, context, groupId)
+      }
+    })
+    picker.render(true)
+  })
+
+  textInput?.addEventListener('paste', async (event) => {
+    const items = event.clipboardData?.items ?? []
+    for (const item of items) {
+      if (!item.type.startsWith('image/')) continue
+      event.preventDefault()
+      const file = item.getAsFile()
+      if (!file) continue
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      const path = await uploadImage(file)
+      if (path) {
+        await sendGroupMessage(groupId, myActorId, { imageUrl: path, kind: 'image' })
+        await renderGroupThread(contentEl, context, groupId)
+      }
+      break
+    }
+  })
+}
+
+// -------------------------------------------------------------- group info
+
+async function renderGroupInfo (contentEl, context, groupId) {
+  trackGroupScreen(contentEl, context, groupId, { info: true })
+
+  const myActorId = resolveMyActorId(context)
+  const group = getGroup(groupId)
+  if (!group || !myActorId || !isGroupMember(group, myActorId)) {
+    await renderList(contentEl, context)
+    return
+  }
+
+  const canManage = canManageGroup(group, myActorId)
+  const isCreator = group.creatorActorId === myActorId
+
+  const members = group.memberActorIds.map(actorId => {
+    const display = getContactDisplay(actorId, context.user)
+    return {
+      actorId,
+      name: display.name,
+      img: display.img,
+      isCreator: actorId === group.creatorActorId,
+      isAdmin: group.adminActorIds.includes(actorId),
+      canRemove: canManage && actorId !== myActorId && actorId !== group.creatorActorId,
+      canPromote: isCreator && actorId !== myActorId && !group.adminActorIds.includes(actorId),
+      canDemote: isCreator && group.adminActorIds.includes(actorId)
+    }
+  })
+
+  const availableToAdd = game.actors
+    .filter(a => a.testUserPermission(context.user, 'LIMITED') && !group.memberActorIds.includes(a.id))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/group-info.hbs`,
+    {
+      groupId,
+      name: group.name,
+      icon: group.icon,
+      background: group.background,
+      members,
+      availableToAdd,
+      canLeave: true
+    }
+  )
+  contentEl.innerHTML = html
+  wireGroupInfoListeners(contentEl, context, groupId)
+}
+
+function wireGroupInfoListeners (contentEl, context, groupId) {
+  const { openApp } = context
+
+  contentEl.querySelector('[data-action="back-to-group"]')?.addEventListener('click', () => openApp(MODULE_ID, { groupId }))
+
+  const nameForm = contentEl.querySelector('.vtm-group-info-name-form')
+  nameForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    const name = (new FormData(nameForm).get('name') ?? '').toString()
+    await renameGroup(groupId, myActorId, name)
+    await renderGroupInfo(contentEl, context, groupId)
+  })
+
+  contentEl.querySelector('[data-action="choose-group-icon"]')?.addEventListener('click', () => {
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    const picker = new FilePickerImpl({
+      type: 'image',
+      callback: async (path) => {
+        const myActorId = resolveMyActorId(context)
+        if (!myActorId) return
+        await setGroupIcon(groupId, myActorId, path)
+        await renderGroupInfo(contentEl, context, groupId)
+      }
+    })
+    picker.render(true)
+  })
+
+  contentEl.querySelector('[data-action="clear-group-icon"]')?.addEventListener('click', async () => {
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    await setGroupIcon(groupId, myActorId, null)
+    await renderGroupInfo(contentEl, context, groupId)
+  })
+
+  contentEl.querySelector('[data-action="choose-group-background"]')?.addEventListener('click', () => {
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    const picker = new FilePickerImpl({
+      type: 'image',
+      callback: async (path) => {
+        const myActorId = resolveMyActorId(context)
+        if (!myActorId) return
+        await setGroupBackground(groupId, myActorId, path)
+        await renderGroupInfo(contentEl, context, groupId)
+      }
+    })
+    picker.render(true)
+  })
+
+  contentEl.querySelector('[data-action="clear-group-background"]')?.addEventListener('click', async () => {
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    await setGroupBackground(groupId, myActorId, null)
+    await renderGroupInfo(contentEl, context, groupId)
+  })
+
+  contentEl.querySelectorAll('[data-action="remove-member"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmRemoveMember`))) return
+      await removeGroupMember(groupId, myActorId, button.dataset.actorId)
+      await renderGroupInfo(contentEl, context, groupId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="promote-member"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      await setGroupAdmin(groupId, myActorId, button.dataset.actorId, true)
+      await renderGroupInfo(contentEl, context, groupId)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="demote-member"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      await setGroupAdmin(groupId, myActorId, button.dataset.actorId, false)
+      await renderGroupInfo(contentEl, context, groupId)
+    })
+  })
+
+  const addForm = contentEl.querySelector('.vtm-group-info-add-form')
+  addForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    const actorId = (new FormData(addForm).get('actorId') ?? '').toString()
+    if (!actorId) return
+    await addGroupMember(groupId, myActorId, actorId)
+    await renderGroupInfo(contentEl, context, groupId)
+  })
+
+  contentEl.querySelector('[data-action="leave-group"]')?.addEventListener('click', async () => {
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmLeaveGroup`))) return
+    await leaveGroup(groupId, myActorId)
+    openApp(MODULE_ID, null)
+  })
+}
+
 // ----------------------------------------------------------- notifications
 
 function notifyIncoming (message) {
@@ -775,6 +1556,58 @@ function primeMessageTracking () {
   for (const conv of Object.values(getAllConversations())) {
     lastKnownMessageCount.set(conv.id, conv.messages.length)
   }
+  for (const group of Object.values(getAllGroups())) {
+    lastKnownGroupMessageCount.set(group.id, group.messages.length)
+  }
+}
+
+function notifyGroupIncoming (group, message) {
+  playNotificationChime()
+  const body = message.kind === 'system'
+    ? formatSystemMessage(message, game.user)
+    : (message.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : `${getContactDisplay(message.senderActorId, game.user).name}: ${message.text}`)
+  phoneRef?.pushNotification({
+    title: group.name,
+    body,
+    icon: 'fa-solid fa-users'
+  }, game.user)
+}
+
+/**
+ * Same idea as checkForNewMessages(), but for group chats — every member
+ * (not just one recipient) should hear about a new message, and system
+ * messages (added/removed/renamed/etc.) go through the exact same "did
+ * this grow?" detection since they live in the same messages array.
+ */
+function checkForNewGroupMessages () {
+  const myActorId = game.user.character?.id
+  const groups = getAllGroups()
+
+  for (const group of Object.values(groups)) {
+    const prevCount = lastKnownGroupMessageCount.get(group.id)
+    const newCount = group.messages.length
+    lastKnownGroupMessageCount.set(group.id, newCount)
+
+    if (prevCount === undefined) continue
+    if (newCount <= prevCount) continue
+
+    for (const message of group.messages.slice(prevCount)) {
+      if (message.senderUserId === game.user.id) continue // our own action
+
+      if (myActorId && group.memberActorIds.includes(myActorId) && message.senderActorId !== myActorId) {
+        notifyGroupIncoming(group, message)
+      }
+
+      if (game.user.isGM) {
+        for (const memberId of group.memberActorIds) {
+          if (memberId === message.senderActorId || memberId === myActorId) continue
+          if (isPlayerCharacterActor(memberId)) continue
+          playNotificationChime()
+          phoneRef?.notifyNpcActivity(memberId, { appId: MODULE_ID, params: { groupId: group.id } })
+        }
+      }
+    }
+  }
 }
 
 // ------------------------------------------------------------------ hooks
@@ -783,6 +1616,7 @@ Hooks.on('updateJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
   refreshOpenViews()
   checkForNewMessages()
+  checkForNewGroupMessages()
   phoneRef?.refreshHomeScreens()
 })
 
@@ -791,10 +1625,14 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   phone.registerApp({
     id: MODULE_ID,
-    label: `${MODULE_ID}.AppLabel`,
-    icon: 'fa-solid fa-comment',
+    // A player's own phone (or a GM "View Player Phone" of one) shows the
+    // Coterie's encrypted messaging app, TORPOR, instead of plain
+    // Messages — an NPC Phone (pinnedActor set) always sees the ordinary
+    // app, since an NPC isn't assumed to be a Coterie member.
+    label: (user, pinnedActor) => (!pinnedActor && user.character) ? 'TORPOR' : game.i18n.localize(`${MODULE_ID}.AppLabel`),
+    icon: (user, pinnedActor) => (!pinnedActor && user.character) ? 'fa-solid fa-lock' : 'fa-solid fa-comment',
+    color: (user, pinnedActor) => (!pinnedActor && user.character) ? '#6c3fa8' : '#34c759',
     order: 20,
-    color: '#34c759',
     badge: (user, pinnedActor) => {
       const actorId = pinnedActor?.id ?? user.character?.id
       return actorId ? getTotalUnread(actorId) : 0

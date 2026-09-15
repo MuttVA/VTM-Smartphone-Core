@@ -6,7 +6,8 @@
       "PhoneMissing": "VtM Chronicle Suite — Phone: Contacts requires the vtm-chronicle-phone module to be installed and enabled."
     },
     "info": {
-      "NotesSaved": "Notes saved."
+      "NotesSaved": "Notes saved.",
+      "NicknameSaved": "Nickname saved."
     }
   }
 }

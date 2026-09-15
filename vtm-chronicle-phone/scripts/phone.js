@@ -148,14 +148,15 @@ class PhoneView {
     this.activeAppId = id
     this.activeAppParams = params
     try {
+      const viewingUser = this.viewingUser
+      const { label } = this._resolveAppDisplay(app, viewingUser, this.pinnedActor)
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/app-shell.hbs`,
-        { label: game.i18n.localize(app.label) }
+        { label }
       )
       this.frameEl.innerHTML = html
       this._wireChrome()
 
-      const viewingUser = this.viewingUser
       const context = {
         user: viewingUser,
         actor: this.pinnedActor ?? viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null,
@@ -374,6 +375,25 @@ class PhoneView {
     }
   }
 
+  /**
+   * label/icon/color can each be a plain value (the common case, run
+   * through i18n.localize for label) or a function of (user, pinnedActor)
+   * for an app that looks different depending on who's looking — e.g.
+   * Messages renaming itself for a Coterie member's own phone. A per-user
+   * icon override (Customize) still wins over either, via withIconOverride().
+   */
+  _resolveAppDisplay (app, user, pinnedActor) {
+    try {
+      const label = typeof app.label === 'function' ? (app.label(user, pinnedActor) ?? '') : game.i18n.localize(app.label)
+      const icon = typeof app.icon === 'function' ? (app.icon(user, pinnedActor) ?? 'fa-solid fa-mobile-screen') : app.icon
+      const color = typeof app.color === 'function' ? app.color(user, pinnedActor) : app.color
+      return { label, icon, color }
+    } catch (err) {
+      console.error(`${MODULE_ID} | "${app.id}" app's dynamic label/icon/color threw`, err)
+      return { label: app.id, icon: 'fa-solid fa-mobile-screen', color: null }
+    }
+  }
+
   async _renderHome () {
     try {
       const viewingUser = this.viewingUser
@@ -384,7 +404,7 @@ class PhoneView {
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
         .map(app => this.phone.withIconOverride(app, identity))
-        .map(app => ({ ...app, label: game.i18n.localize(app.label), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }))
+        .map(app => ({ ...app, ...this._resolveAppDisplay(app, viewingUser, pinnedActor), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }))
 
       const pages = this.phone.getLayout(identity).map(page => ({
         showWidget: page.showWidget,
@@ -393,7 +413,7 @@ class PhoneView {
           const withOverride = this.phone.withIconOverride(app, identity)
           return {
             slot,
-            app: { ...withOverride, label: game.i18n.localize(withOverride.label), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }
+            app: { ...withOverride, ...this._resolveAppDisplay(withOverride, viewingUser, pinnedActor), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }
           }
         })
       }))

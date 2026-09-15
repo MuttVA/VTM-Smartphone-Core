@@ -1894,6 +1894,69 @@
   color: #fff;
 }
 
+.vtm-messages-reaction-picker {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: rgba(20, 16, 16, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  z-index: 6;
+}
+
+.vtm-messages-row-wrap.is-mine .vtm-messages-reaction-picker {
+  right: 0;
+}
+
+.vtm-messages-row-wrap.is-theirs .vtm-messages-reaction-picker {
+  left: 0;
+}
+
+.vtm-messages-reaction-picker button {
+  background: none;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+}
+
+.vtm-messages-reaction-picker button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vtm-messages-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.vtm-messages-reaction-pill {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #f1e8e8;
+  font-size: 10px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.vtm-messages-reaction-pill:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.vtm-messages-reaction-pill.is-mine {
+  background: rgba(var(--vtm-phone-accent-rgb), 0.35);
+  border-color: rgba(var(--vtm-phone-accent-rgb), 0.6);
+}
+
 .vtm-messages-edited-label {
   font-size: 9px;
   color: rgba(241, 232, 232, 0.35);
@@ -2562,4 +2625,123 @@
   font-size: 12px;
   line-height: 1.4;
   margin-bottom: 8px;
+}
+
+/* ---------- Messages: group chats ---------- */
+
+.vtm-messages-thread-header-tap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.vtm-messages-group-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  color: #fff;
+  font-size: 13px;
+}
+
+.vtm-messages-group-chevron {
+  font-size: 9px;
+  color: rgba(241, 232, 232, 0.4);
+  margin-left: 2px;
+}
+
+.vtm-messages-system {
+  align-self: center;
+  max-width: 90%;
+  text-align: center;
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.45);
+  margin: 8px 0;
+}
+
+.vtm-messages-new-group-panel {
+  margin-bottom: 10px;
+  padding: 10px;
+  background: rgba(26, 20, 20, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+}
+
+.vtm-messages-new-group-members {
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.vtm-messages-new-group-member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #f1e8e8;
+  cursor: pointer;
+}
+
+.vtm-group-info-icon-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.vtm-group-info-icon {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 20px;
+}
+
+.vtm-group-info-icon-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vtm-group-info-icon-actions button {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vtm-group-info-icon-actions button:hover {
+  filter: brightness(1.2);
+}
+
+.vtm-group-info-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(var(--vtm-phone-accent-rgb), 0.35);
+  color: var(--vtm-phone-accent-soft);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.vtm-group-info-leave-btn {
+  margin-top: 12px;
+  color: #ff6961;
+  border-color: rgba(255, 59, 48, 0.4);
 }

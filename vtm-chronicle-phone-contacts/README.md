@@ -17,6 +17,11 @@ on each player's own Foundry user account — not visible to other players.
   they hit "Use Portrait" to go back to following the Actor.
 - **The nickname** can be edited any time via the pencil/edit button, right
   from the contact list.
+- **Your own Nickname** — a field at the top of the Contacts list lets your
+  character declare how they'd like to be known. It's the fallback name
+  Messages and Calls show *other* people for you, but only if they haven't
+  already set their own nickname for you specifically — their choice always
+  wins over your self-declared one.
 - **Clicking a contact's picture** opens a private **Relationship** screen
   for that contact — not their character sheet. Four tabs:
   - **Relationship** — up to three titles (Ally, Rival, Sire, Ghoul,

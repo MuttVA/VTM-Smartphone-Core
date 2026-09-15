@@ -67,6 +67,24 @@ function getContactOverride (actorId, user) {
   return { name: contact.name || null, img: contact.img || null }
 }
 
+/**
+ * The name an Actor has declared for themselves — set from their own
+ * phone, visible to anyone who hasn't already picked their own nickname
+ * for that Actor. Stored on the Actor (not per-viewer), since it's a
+ * public default, not any one player's private label.
+ */
+function getSelfNickname (actorId) {
+  return game.actors.get(actorId)?.getFlag(MODULE_ID, 'selfNickname') || null
+}
+
+async function setSelfNickname (actorId, value) {
+  const actor = game.actors.get(actorId)
+  if (!actor) return
+  const trimmed = value.trim()
+  if (trimmed) await actor.setFlag(MODULE_ID, 'selfNickname', trimmed)
+  else await actor.unsetFlag(MODULE_ID, 'selfNickname')
+}
+
 function getAvailableActors (user) {
   return game.actors
     .filter(actor => actor.testUserPermission(user, 'LIMITED'))
@@ -105,11 +123,24 @@ async function renderContactsListScreen (contentEl, context) {
       }
     })
 
+  const myActorId = context.actor?.id ?? null
+  const myNickname = myActorId ? getSelfNickname(myActorId) : null
+
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/contacts-app.hbs`,
-    { contacts, actors }
+    { contacts, actors, hasMyActor: !!myActorId, myNickname }
   )
   contentEl.innerHTML = html
+
+  // ---- your own nickname, as everyone else will see you by default ----
+  const nicknameForm = contentEl.querySelector('.vtm-contacts-self-nickname-form')
+  nicknameForm?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (!myActorId) return
+    const value = (new FormData(nicknameForm).get('nickname') ?? '').toString()
+    await setSelfNickname(myActorId, value)
+    ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.NicknameSaved`))
+  })
 
   // ---- delete ----
   contentEl.querySelectorAll('[data-action="delete-contact"]').forEach(button => {
@@ -382,7 +413,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     render: renderContactsApp
   })
 
-  game.modules.get(MODULE_ID).api = { getContactOverride }
+  game.modules.get(MODULE_ID).api = { getContactOverride, getSelfNickname }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Contacts' })
   console.log(`${MODULE_ID} | Registered with the phone`)

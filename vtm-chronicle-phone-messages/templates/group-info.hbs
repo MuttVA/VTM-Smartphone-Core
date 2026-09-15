@@ -1,0 +1,85 @@
+<div class="vtm-messages-thread-header">
+  <button type="button" class="vtm-phone-icon-btn" data-action="back-to-group" title="Back">
+    <i class="fa-solid fa-chevron-left"></i>
+  </button>
+  <span class="vtm-messages-thread-name">Group Info</span>
+</div>
+
+<div class="vtm-group-info-icon-wrap">
+  {{#if icon}}
+  <img class="vtm-group-info-icon" src="{{icon}}" alt="">
+  {{else}}
+  <div class="vtm-group-info-icon vtm-messages-group-avatar"><i class="fa-solid fa-users"></i></div>
+  {{/if}}
+  <div class="vtm-group-info-icon-actions">
+    <button type="button" data-action="choose-group-icon"><i class="fa-solid fa-image"></i> Change Icon</button>
+    <button type="button" data-action="clear-group-icon"><i class="fa-solid fa-xmark"></i> Clear</button>
+  </div>
+</div>
+
+<form class="vtm-phone-compose vtm-group-info-name-form">
+  <label class="vtm-customize-field"><span>Group Name</span></label>
+  <div class="vtm-phone-compose-row">
+    <input type="text" name="name" value="{{name}}" maxlength="60" required>
+    <button type="submit" title="Save"><i class="fa-solid fa-check"></i></button>
+  </div>
+</form>
+
+<label class="vtm-customize-field"><span>Background</span></label>
+<div class="vtm-customize-wallpaper-row">
+  <input type="text" value="{{background}}" placeholder="No custom background" readonly>
+  <button type="button" data-action="choose-group-background" title="Browse for an image"><i class="fa-solid fa-image"></i></button>
+  <button type="button" data-action="clear-group-background" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+</div>
+{{#if background}}
+<div class="vtm-customize-preview" style="background-image:url('{{background}}')"></div>
+{{/if}}
+
+<label class="vtm-customize-field"><span>Members ({{members.length}})</span></label>
+<div class="vtm-phone-list">
+  {{#each members}}
+  <div class="vtm-phone-list-item">
+    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">
+        {{this.name}}
+        {{#if this.isCreator}}<span class="vtm-group-info-tag">Creator</span>{{/if}}
+        {{#if this.isAdmin}}<span class="vtm-group-info-tag">Admin</span>{{/if}}
+      </div>
+    </div>
+    {{#if this.canPromote}}
+    <button type="button" class="vtm-phone-item-action" data-action="promote-member" data-actor-id="{{this.actorId}}" title="Make Admin">
+      <i class="fa-solid fa-star"></i>
+    </button>
+    {{/if}}
+    {{#if this.canDemote}}
+    <button type="button" class="vtm-phone-item-action" data-action="demote-member" data-actor-id="{{this.actorId}}" title="Remove Admin">
+      <i class="fa-solid fa-star-half-stroke"></i>
+    </button>
+    {{/if}}
+    {{#if this.canRemove}}
+    <button type="button" class="vtm-phone-item-action" data-action="remove-member" data-actor-id="{{this.actorId}}" title="Remove from Group">
+      <i class="fa-solid fa-user-xmark"></i>
+    </button>
+    {{/if}}
+  </div>
+  {{/each}}
+</div>
+
+<form class="vtm-phone-compose vtm-group-info-add-form">
+  <div class="vtm-phone-compose-row">
+    <select name="actorId" required>
+      <option value="" disabled selected>Add someone…</option>
+      {{#each availableToAdd}}
+      <option value="{{this.id}}">{{this.name}}</option>
+      {{/each}}
+    </select>
+    <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+  </div>
+</form>
+
+{{#if canLeave}}
+<button type="button" class="vtm-phone-new-btn vtm-group-info-leave-btn" data-action="leave-group">
+  <i class="fa-solid fa-right-from-bracket"></i> Leave Group
+</button>
+{{/if}}
