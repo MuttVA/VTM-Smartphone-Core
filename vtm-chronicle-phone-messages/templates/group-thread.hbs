@@ -10,6 +10,11 @@
     {{/if}}
     <span class="vtm-messages-thread-name">{{name}} <i class="fa-solid fa-chevron-right vtm-messages-group-chevron"></i></span>
   </div>
+  {{#if canCall}}
+  <button type="button" class="vtm-phone-icon-btn vtm-messages-call-btn" data-action="call-group" title="Start a group call">
+    <i class="fa-solid fa-phone"></i>
+  </button>
+  {{/if}}
 </div>
 
 <div class="vtm-messages-thread-list" {{#if background}}style="background-image:url('{{background}}');"{{/if}}>
@@ -70,6 +75,8 @@
   <span><i class="fa-solid fa-pen"></i> Editing message</span>
   <button type="button" data-action="cancel-edit" title="Cancel edit"><i class="fa-solid fa-xmark"></i></button>
 </div>
+
+<div class="vtm-messages-typing-indicator hidden"></div>
 
 <form class="vtm-phone-compose vtm-messages-compose-form">
   <button type="button" class="vtm-phone-icon-btn" data-action="attach-image" title="Send a photo">

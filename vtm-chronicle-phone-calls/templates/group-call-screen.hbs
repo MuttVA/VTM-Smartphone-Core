@@ -1,0 +1,61 @@
+<div class="vtm-calls-screen vtm-calls-group-screen">
+  <div class="vtm-calls-avatar-wrap">
+    {{#if groupIcon}}
+    <img class="vtm-calls-avatar" src="{{groupIcon}}" alt="">
+    {{else}}
+    <div class="vtm-calls-avatar vtm-calls-group-avatar"><i class="fa-solid fa-users"></i></div>
+    {{/if}}
+  </div>
+  <div class="vtm-calls-name">{{groupName}}</div>
+  {{#if isRinging}}
+  <div class="vtm-calls-status">Group Call</div>
+  {{else if isActive}}
+  <div class="vtm-calls-timer">0:00</div>
+  <div class="vtm-calls-status">{{activeCount}} of {{totalCount}} in this call</div>
+  {{else}}
+  <div class="vtm-calls-status">{{endedStatusLabel}}</div>
+  {{/if}}
+
+  <div class="vtm-calls-group-participants">
+    {{#each participants}}
+    <div class="vtm-phone-list-item">
+      <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+      <div class="vtm-phone-item-body">
+        <div class="vtm-phone-item-title">{{this.name}}{{#if this.isMe}} (You){{/if}}</div>
+        <div class="vtm-phone-item-subtitle vtm-calls-group-status vtm-calls-group-status--{{this.status}}">{{this.statusLabel}}</div>
+      </div>
+    </div>
+    {{/each}}
+  </div>
+
+  {{#if isRinging}}
+  <div class="vtm-calls-actions-grid">
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Mute">
+      <i class="fa-solid fa-microphone-slash"></i><span>mute</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Speaker">
+      <i class="fa-solid fa-volume-high"></i><span>speaker</span>
+    </button>
+  </div>
+  <div class="vtm-calls-ring-buttons">
+    <button type="button" class="vtm-calls-circle-btn vtm-calls-decline" data-action="decline-group-call" title="Decline">
+      <i class="fa-solid fa-phone"></i>
+    </button>
+    <button type="button" class="vtm-calls-circle-btn vtm-calls-accept" data-action="answer-group-call" title="Join">
+      <i class="fa-solid fa-phone"></i>
+    </button>
+  </div>
+  {{else if isActive}}
+  <div class="vtm-calls-actions-grid">
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Mute">
+      <i class="fa-solid fa-microphone-slash"></i><span>mute</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Speaker">
+      <i class="fa-solid fa-volume-high"></i><span>speaker</span>
+    </button>
+  </div>
+  <button type="button" class="vtm-calls-circle-btn vtm-calls-decline vtm-calls-single" data-action="leave-group-call" title="Leave Call">
+    <i class="fa-solid fa-phone"></i>
+  </button>
+  {{/if}}
+</div>

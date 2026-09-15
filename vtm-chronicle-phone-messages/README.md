@@ -41,6 +41,11 @@ Requires **VtM Chronicle Suite — Phone** (≥0.18.0) and **VtM Chronicle Suite
   system browser.
 - Your last sent message in a thread shows **Delivered**, switching to
   **Read** once the other participant has opened the conversation.
+- While someone's actively typing in a thread you have open, a small
+  "X is typing…" indicator appears above the compose bar — live, and gone
+  again a few seconds after they stop or send. It's pure presence, not
+  saved anywhere, so it only shows up for whoever already has that exact
+  conversation or group open at the time.
 
 ## Group chats
 
@@ -62,6 +67,9 @@ thread — text, images, edit/delete your own messages, reactions — plus:
 - Each member sees every other member through their own Contacts
   nickname/photo (or that person's own self-set Nickname, same fallback
   order as everywhere else) — not a single shared label.
+- If `vtm-chronicle-phone-calls` is installed, a group's header also has a
+  green call icon that rings every current member at once — see that
+  module's own README for how group calls work.
 
 ## TORPOR — the Coterie's encrypted app
 
@@ -117,9 +125,5 @@ want them sending pictures.
   [vtm-chronicle-phone](../vtm-chronicle-phone/README.md)) — including a
   GM setting a different one for each NPC's own phone. Either way, it
   plays at Foundry's own Interface Volume setting.
-- Group chats are text/image only — there's no group *calling* yet
-  (`vtm-chronicle-phone-calls` is 1:1 only). That's a natural next step,
-  just a big enough one on its own that it didn't ride along with group
-  texting.
 - A group's icon/background need an uploaded image, same as a wallpaper —
   no emoji-only shortcut.

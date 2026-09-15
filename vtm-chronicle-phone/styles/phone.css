@@ -2016,6 +2016,15 @@
   color: #fff;
 }
 
+.vtm-messages-typing-indicator {
+  flex: 0 0 auto;
+  font-family: 'VTM Phone Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 10.5px;
+  font-style: italic;
+  color: rgba(241, 232, 232, 0.5);
+  padding: 2px 4px 0;
+}
+
 .vtm-messages-compose-form {
   align-items: flex-end;
   margin-top: 8px;
@@ -2218,6 +2227,43 @@
 .vtm-calls-circle-btn.vtm-calls-accept.is-disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* ---------- Calls app: group calls ---------- */
+
+.vtm-calls-group-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.vtm-calls-group-participants {
+  width: 100%;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vtm-calls-group-status {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vtm-calls-group-status--active {
+  color: #34c759;
+}
+
+.vtm-calls-group-status--ringing {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vtm-calls-group-status--declined,
+.vtm-calls-group-status--missed {
+  color: #ff6961;
 }
 
 /* ---------- Calls app: tabs (keypad / favorites / recents) ---------- */

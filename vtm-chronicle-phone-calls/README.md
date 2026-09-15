@@ -53,6 +53,21 @@ Suite — Phone: Contacts** (≥0.7.0).
 - **Contacts** jumps straight to the Contacts app. **Voicemail** is
   present for the look of it and isn't wired to anything.
 
+## Group calls
+
+Requires **VtM Chronicle Suite — Phone: Messages** (groups themselves are
+that module's data). Open a group chat and tap the green call icon in its
+header to ring every current member at once — each person independently
+rings, joins, declines, or leaves; the call stays up for whoever's still on
+it rather than ending the moment any one person hangs up. Tap the same
+button again later to rejoin an already-live call for that group, including
+if you weren't part of it when it started (added to the group mid-call, or
+came back after declining). The participant list shows everyone's status
+live — Ringing, In Call, Declined, No Answer, Left. Ringing/notification
+behavior (custom ringtones, NPC alert bubbles, Interface Volume) works the
+same as a 1:1 call, per person. Group calls don't appear in Recents or
+Favorites — those stay 1:1-only for now.
+
 ## GM: NPCs and multiple identities
 
 As the GM, your own phone gets the same "Speaking as" picker Messages has,
@@ -71,7 +86,6 @@ disappears the moment you open that NPC's phone through any means.
   synced timer) for in-character flavor. What's actually said on the call
   happens however your table normally handles it (voice chat, text,
   narration).
-- One-on-one only; no conference calls.
 - Call history isn't pruned, so the shared store grows slowly over a long
   campaign. Not a problem at any realistic table's call volume, just worth
   knowing it's there.

@@ -74,6 +74,18 @@ const lastKnownMessageCount = new Map()
 /** Same idea as lastKnownMessageCount, for group chats. */
 const lastKnownGroupMessageCount = new Map()
 
+// -------------------------------------------------------------- typing
+
+const TYPING_SOCKET_EVENT = `module.${MODULE_ID}`
+// How long after the last keystroke we tell everyone else "stopped typing" — deliberately short so it feels live.
+const TYPING_STOP_DELAY_MS = 4000
+// Safety net only: auto-clears a remote "typing" indicator if a stop event never arrives (a closed tab, a crash) — should rarely actually fire, since the stop timer above almost always beats it there.
+const TYPING_EXPIRE_MS = 8000
+/** threadKey -> Map<actorId, expiry timeout>, who's currently shown as typing in each thread — ephemeral, socket-driven, never touches the journal (a keystroke-per-write would be both noisy and slow). */
+const typingByThread = new Map()
+/** threadKey -> { isTyping, stopTimeout } for OUR OWN outgoing typing broadcast, so a burst of keystrokes emits "started typing" once, not on every character. */
+const localTypingState = new Map()
+
 // ------------------------------------------------------------------ store
 
 function findStoreJournal () {
@@ -648,6 +660,106 @@ function autoResizeTextarea (textarea) {
   textarea.style.height = `${Math.min(textarea.scrollHeight, 100)}px`
 }
 
+function conversationThreadKey (actorIdA, actorIdB) {
+  return `conv:${conversationId(actorIdA, actorIdB)}`
+}
+
+function groupThreadKey (groupId) {
+  return `group:${groupId}`
+}
+
+function emitTyping (threadKey, actorId, typing) {
+  game.socket.emit(TYPING_SOCKET_EVENT, { kind: 'typing', threadKey, actorId, typing })
+}
+
+/** Wires a compose textarea to broadcast "typing"/"stopped typing" to everyone else in this thread — throttled to one event per burst of keystrokes, not one per character. */
+function wireTypingEmitter (textInput, threadKey, myActorId) {
+  if (!textInput || !myActorId) return
+  textInput.addEventListener('input', () => {
+    const state = localTypingState.get(threadKey) ?? { isTyping: false, stopTimeout: null }
+    clearTimeout(state.stopTimeout)
+    if (textInput.value.trim()) {
+      if (!state.isTyping) emitTyping(threadKey, myActorId, true)
+      state.isTyping = true
+      state.stopTimeout = setTimeout(() => {
+        emitTyping(threadKey, myActorId, false)
+        localTypingState.set(threadKey, { isTyping: false, stopTimeout: null })
+      }, TYPING_STOP_DELAY_MS)
+    } else if (state.isTyping) {
+      emitTyping(threadKey, myActorId, false)
+      state.isTyping = false
+      state.stopTimeout = null
+    }
+    localTypingState.set(threadKey, state)
+  })
+
+  // Clicking away from the compose box (not sending) shouldn't leave the
+  // other side thinking you're still typing for the next few seconds.
+  textInput.addEventListener('blur', () => stopTypingNow(threadKey, myActorId))
+}
+
+/** Immediately announces "stopped typing" — called right after actually sending, so the indicator on the other end clears the moment the message lands instead of lingering for TYPING_STOP_DELAY_MS. */
+function stopTypingNow (threadKey, myActorId) {
+  const state = localTypingState.get(threadKey)
+  if (!state) return
+  clearTimeout(state.stopTimeout)
+  if (state.isTyping && myActorId) emitTyping(threadKey, myActorId, false)
+  localTypingState.set(threadKey, { isTyping: false, stopTimeout: null })
+}
+
+function renderTypingIndicatorEl (contentEl, actorIds, identity) {
+  const el = contentEl.querySelector('.vtm-messages-typing-indicator')
+  if (!el) return
+  if (actorIds.length === 0) {
+    el.classList.add('hidden')
+    el.textContent = ''
+    return
+  }
+  const names = actorIds.map(id => getContactDisplay(id, identity).name)
+  let text
+  if (names.length === 1) text = `${names[0]} is typing…`
+  else if (names.length === 2) text = `${names[0]} and ${names[1]} are typing…`
+  else text = 'Several people are typing…'
+  el.textContent = text
+  el.classList.remove('hidden')
+}
+
+/** Re-renders just the typing-indicator element (never the whole thread) in every currently open screen showing this thread — a full re-render would blow away scroll position and whatever the viewer's mid-typing themselves. */
+function refreshTypingIndicator (threadKey) {
+  const typingActorIds = [...(typingByThread.get(threadKey)?.keys() ?? [])]
+  for (const [contentEl, screen] of openScreens.entries()) {
+    if (!contentEl.isConnected) continue
+    const myActorId = resolveMyActorId(screen.context)
+    if (!myActorId) continue
+    const key = screen.groupId
+      ? (screen.groupInfo ? null : groupThreadKey(screen.groupId))
+      : (screen.otherActorId ? conversationThreadKey(myActorId, screen.otherActorId) : null)
+    if (key !== threadKey) continue
+    const identity = resolveViewerIdentity(screen.context)
+    const others = typingActorIds.filter(id => id !== myActorId)
+    renderTypingIndicatorEl(contentEl, others, identity)
+  }
+}
+
+function handleTypingEvent ({ threadKey, actorId, typing } = {}) {
+  if (!threadKey || !actorId) return
+  let entry = typingByThread.get(threadKey)
+  if (!entry) {
+    entry = new Map()
+    typingByThread.set(threadKey, entry)
+  }
+  if (entry.has(actorId)) clearTimeout(entry.get(actorId))
+  if (typing) {
+    entry.set(actorId, setTimeout(() => {
+      entry.delete(actorId)
+      refreshTypingIndicator(threadKey)
+    }, TYPING_EXPIRE_MS))
+  } else {
+    entry.delete(actorId)
+  }
+  refreshTypingIndicator(threadKey)
+}
+
 // ------------------------------------------------------------------ render
 
 function trackScreen (contentEl, context, otherActorId) {
@@ -925,6 +1037,9 @@ async function renderThread (contentEl, context, otherActorId) {
     editingState.delete(contentEl)
   }
 
+  const typingActorIds = [...(typingByThread.get(conversationThreadKey(myActorId, otherActorId))?.keys() ?? [])].filter(id => id !== myActorId)
+  renderTypingIndicatorEl(contentEl, typingActorIds, identity)
+
   if (wasNearBottom) scrollThreadToBottom(contentEl)
 }
 
@@ -954,6 +1069,8 @@ function cancelEditing (contentEl) {
 
 function wireThreadListeners (contentEl, context, otherActorId) {
   const { openApp } = context
+  const myActorId = resolveMyActorId(context)
+  const threadKey = myActorId ? conversationThreadKey(myActorId, otherActorId) : null
 
   contentEl.querySelector('[data-action="back-to-list"]')?.addEventListener('click', () => openApp(MODULE_ID, null))
 
@@ -1054,6 +1171,7 @@ function wireThreadListeners (contentEl, context, otherActorId) {
   const textInput = contentEl.querySelector('.vtm-messages-compose-input')
 
   textInput?.addEventListener('input', () => autoResizeTextarea(textInput))
+  wireTypingEmitter(textInput, threadKey, myActorId)
 
   // Return/Enter inserts a newline by default (a <textarea> in a <form>
   // doesn't submit on Enter) — matching how the real iPhone keyboard
@@ -1071,6 +1189,7 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     if (!myActorId) return
     const text = textInput.value.trim()
     if (!text) return
+    stopTypingNow(threadKey, myActorId)
     const editingId = editingState.get(contentEl)
     textInput.value = ''
     autoResizeTextarea(textInput)
@@ -1202,7 +1321,8 @@ async function renderGroupThread (contentEl, context, groupId) {
       myImg,
       messages,
       emoji: EMOJI,
-      quickReactions: QUICK_REACTIONS
+      quickReactions: QUICK_REACTIONS,
+      canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active
     }
   )
   contentEl.innerHTML = html
@@ -1229,14 +1349,22 @@ async function renderGroupThread (contentEl, context, groupId) {
     editingState.delete(contentEl)
   }
 
+  const typingActorIds = [...(typingByThread.get(groupThreadKey(groupId))?.keys() ?? [])].filter(id => id !== myActorId)
+  renderTypingIndicatorEl(contentEl, typingActorIds, identity)
+
   if (wasNearBottom) scrollThreadToBottom(contentEl)
 }
 
 function wireGroupThreadListeners (contentEl, context, groupId) {
   const { openApp } = context
+  const myActorId = resolveMyActorId(context)
+  const threadKey = groupThreadKey(groupId)
 
   contentEl.querySelector('[data-action="back-to-list"]')?.addEventListener('click', () => openApp(MODULE_ID, null))
   contentEl.querySelector('[data-action="open-group-info"]')?.addEventListener('click', () => openApp(MODULE_ID, { groupInfoId: groupId }))
+  contentEl.querySelector('[data-action="call-group"]')?.addEventListener('click', () => {
+    openApp('vtm-chronicle-phone-calls', { groupCallGroupId: groupId })
+  })
 
   contentEl.querySelectorAll('[data-action="toggle-bubble-menu"]').forEach(button => {
     button.addEventListener('click', (event) => {
@@ -1317,6 +1445,7 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
   const textInput = contentEl.querySelector('.vtm-messages-compose-input')
 
   textInput?.addEventListener('input', () => autoResizeTextarea(textInput))
+  wireTypingEmitter(textInput, threadKey, myActorId)
   textInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
@@ -1330,6 +1459,7 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
     if (!myActorId) return
     const text = textInput.value.trim()
     if (!text) return
+    stopTypingNow(threadKey, myActorId)
     const editingId = editingState.get(contentEl)
     textInput.value = ''
     autoResizeTextarea(textInput)
@@ -1708,10 +1838,20 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   primeMessageTracking()
 
+  // Typing indicators are pure ephemeral presence, not journal data — a
+  // Foundry socket event is the right tool (no per-keystroke journal
+  // writes, no lingering "typing" state if nobody ever clears it).
+  game.socket.on(TYPING_SOCKET_EVENT, handleTypingEvent)
+
   if (game.user.isGM) {
     ensureStoreJournal()
     ensureUploadDirectory()
   }
+
+  // Read-only lookup for vtm-chronicle-phone-calls, so it can start a
+  // group call for a group it otherwise knows nothing about (groups are
+  // this module's own data, not shared world state).
+  game.modules.get(MODULE_ID).api = { getGroup }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Messages' })
   console.log(`${MODULE_ID} | Registered with the phone`)

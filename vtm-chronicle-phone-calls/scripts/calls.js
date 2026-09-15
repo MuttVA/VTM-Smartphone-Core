@@ -43,6 +43,10 @@ const dialSelection = new Map()
 const callTimers = new Map()
 /** callId -> status we've already reacted to, so we notice exactly one transition per status change regardless of how the update hook's diff is shaped. */
 const lastKnownStatus = new Map()
+/** groupCallId -> {actorId: status} we've already reacted to — same "diff against last known" approach as lastKnownStatus, just one status per participant instead of one for the whole call. */
+const lastKnownGroupCallStatuses = new Map()
+/** groupCallId -> whether it had already ended last time we checked, so we react to "just ended" exactly once. */
+const lastKnownGroupCallEnded = new Map()
 
 // ------------------------------------------------------------------ store
 
@@ -58,7 +62,7 @@ async function ensureStoreJournal () {
   const journal = await JournalEntry.create({
     name: 'Chronicle Calls',
     ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
-    flags: { [MODULE_ID]: { [STORE_MARKER]: true, calls: {} } }
+    flags: { [MODULE_ID]: { [STORE_MARKER]: true, calls: {}, groupCalls: {} } }
   })
   console.log(`${MODULE_ID} | Created the shared calls journal`)
   return journal
@@ -75,6 +79,20 @@ async function writeCall (call) {
     return null
   }
   await journal.update({ [`flags.${MODULE_ID}.calls.${call.id}`]: call })
+  return call
+}
+
+function getAllGroupCalls () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'groupCalls') ?? {}
+}
+
+async function writeGroupCall (call) {
+  const journal = await ensureStoreJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  await journal.update({ [`flags.${MODULE_ID}.groupCalls.${call.id}`]: call })
   return call
 }
 
@@ -219,6 +237,112 @@ async function hangUp (callId) {
   else if (isCallFromMe(call)) status = 'cancelled'
   else status = 'declined'
   await writeCall({ ...call, status, endedAt: Date.now() })
+}
+
+// -------------------------------------------------------- group lifecycle
+
+/**
+ * A group call, unlike a 1:1 one, has no single shared "status" — each
+ * participant rings, joins, declines, or leaves independently while the
+ * call as a whole keeps going for whoever's still on it. The call is only
+ * "over" once every participant has reached a terminal status of their
+ * own (declined/missed/left) — see isGroupCallOver().
+ */
+function getGroupInfo (groupId) {
+  return game.modules.get('vtm-chronicle-phone-messages')?.api?.getGroup?.(groupId) ?? null
+}
+
+function findLiveGroupCall (groupId) {
+  return Object.values(getAllGroupCalls()).find(c => c.groupId === groupId && !c.endedAt) ?? null
+}
+
+function findLiveGroupCallForActor (actorId) {
+  return Object.values(getAllGroupCalls())
+    .find(c => !c.endedAt && ['ringing', 'active'].includes(c.participants[actorId]?.status)) ?? null
+}
+
+function isGroupCallOver (call) {
+  return Object.values(call.participants).every(p => ['declined', 'missed', 'left'].includes(p.status))
+}
+
+/** Every state-changing write to a group call's participants funnels through here, so "did this just become fully over" only has to be checked in one place. */
+async function updateGroupCallParticipant (callId, actorId, patch) {
+  const call = getAllGroupCalls()[callId]
+  if (!call) return null
+  // No existing entry (e.g. someone added to the group after the call
+  // started) still gets to join — treated as if they'd been ringing.
+  const participant = call.participants[actorId] ?? { status: 'ringing', joinedAt: null, leftAt: null }
+  const updated = { ...call, participants: { ...call.participants, [actorId]: { ...participant, ...patch } } }
+  if (!updated.endedAt && isGroupCallOver(updated)) updated.endedAt = Date.now()
+  return writeGroupCall(updated)
+}
+
+function scheduleGroupRingTimeouts (call) {
+  for (const actorId of Object.keys(call.participants)) {
+    if (call.participants[actorId].status !== 'ringing') continue
+    setTimeout(async () => {
+      const current = getAllGroupCalls()[call.id]
+      if (current?.participants[actorId]?.status !== 'ringing') return
+      await updateGroupCallParticipant(call.id, actorId, { status: 'missed' })
+    }, RING_TIMEOUT_MS)
+  }
+}
+
+/** Starts a brand-new group call, ringing every current member of the group except the caller (who's auto-joined). */
+async function startGroupCall (groupId, myActorId) {
+  const group = getGroupInfo(groupId)
+  if (!group) return null
+  const participants = {}
+  for (const actorId of group.memberActorIds) {
+    participants[actorId] = actorId === myActorId
+      ? { status: 'active', joinedAt: Date.now(), leftAt: null }
+      : { status: 'ringing', joinedAt: null, leftAt: null }
+  }
+  const call = {
+    id: foundry.utils.randomID(),
+    groupId,
+    callerActorId: myActorId,
+    callerUserId: game.user.id,
+    startedAt: Date.now(),
+    endedAt: null,
+    participants
+  }
+  const written = await writeGroupCall(call)
+  if (!written) return null
+  const statuses = {}
+  for (const [actorId, p] of Object.entries(participants)) statuses[actorId] = p.status
+  lastKnownGroupCallStatuses.set(call.id, statuses)
+  lastKnownGroupCallEnded.set(call.id, false)
+  scheduleGroupRingTimeouts(call)
+  return call
+}
+
+/**
+ * The entry point for the group's "Start Group Call" button: joins the
+ * group's already-live call if there is one (answering it if you were
+ * ringing, or hopping straight in if you're a late arrival), otherwise
+ * starts a fresh one.
+ */
+async function joinOrCreateGroupCall (groupId, myActorId) {
+  const existing = findLiveGroupCall(groupId)
+  if (!existing) return startGroupCall(groupId, myActorId)
+  if (existing.participants[myActorId]?.status === 'active') return existing
+  await updateGroupCallParticipant(existing.id, myActorId, { status: 'active', joinedAt: Date.now() })
+  return getAllGroupCalls()[existing.id] ?? existing
+}
+
+async function answerGroupCall (callId, actorId) {
+  const call = getAllGroupCalls()[callId]
+  if (!call || call.participants[actorId]?.status !== 'ringing') return
+  await updateGroupCallParticipant(callId, actorId, { status: 'active', joinedAt: Date.now() })
+}
+
+async function declineGroupCall (callId, actorId) {
+  await updateGroupCallParticipant(callId, actorId, { status: 'declined' })
+}
+
+async function leaveGroupCall (callId, actorId) {
+  await updateGroupCallParticipant(callId, actorId, { status: 'left', leftAt: Date.now() })
 }
 
 // -------------------------------------------------------------------- audio
@@ -474,12 +598,15 @@ function startCallTimer (contentEl, connectedAt) {
 async function renderCallsApp (contentEl, context) {
   const myActorId = resolveMyActorId(context)
   const callActorId = context.params?.callActorId
+  const groupCallGroupId = context.params?.groupCallGroupId
+  const groupCallId = context.params?.groupCallId
 
   // Track a params-stripped context, not the raw one — otherwise a later
   // live-update refresh (which re-invokes this with whatever context was
-  // tracked) would see callActorId again after the call had already ended
+  // tracked) would see the param again after the call had already ended
   // and silently place a duplicate call.
-  trackScreen(contentEl, callActorId ? { ...context, params: {} } : context)
+  const hasOneShotParams = !!(callActorId || groupCallGroupId || groupCallId)
+  trackScreen(contentEl, hasOneShotParams ? { ...context, params: {} } : context)
 
   // Placing a call from Contacts' Call button (params.callActorId).
   if (callActorId && myActorId && !findLiveCallForActor(myActorId)) {
@@ -490,9 +617,34 @@ async function renderCallsApp (contentEl, context) {
     }
   }
 
+  // Starting or joining a group call from a group's "Start Group Call" button.
+  if (groupCallGroupId && myActorId) {
+    const call = await joinOrCreateGroupCall(groupCallGroupId, myActorId)
+    if (call) {
+      await renderGroupCallScreen(contentEl, context, call)
+      return
+    }
+  }
+
+  // Resuming a specific group call — e.g. an NPC's phone brought forward
+  // by notifyNpcActivity(), which only knows the call id, not the group.
+  if (groupCallId) {
+    const call = getAllGroupCalls()[groupCallId]
+    if (call) {
+      await renderGroupCallScreen(contentEl, context, call)
+      return
+    }
+  }
+
   const liveCall = myActorId ? findLiveCallForActor(myActorId) : null
   if (liveCall) {
     await renderCallScreen(contentEl, context, liveCall)
+    return
+  }
+
+  const liveGroupCall = myActorId ? findLiveGroupCallForActor(myActorId) : null
+  if (liveGroupCall) {
+    await renderGroupCallScreen(contentEl, context, liveGroupCall)
     return
   }
 
@@ -559,6 +711,91 @@ function wireCallScreenListeners (contentEl, context, call) {
 
   contentEl.querySelector('[data-action="go-to-contacts"]')?.addEventListener('click', () => {
     context.openApp('vtm-chronicle-phone-contacts', null)
+  })
+
+  // Decorative — no real audio to actually mute or route to a speaker.
+  contentEl.querySelectorAll('[data-action="toggle-decorative"]').forEach(button => {
+    button.addEventListener('click', () => button.classList.toggle('is-active'))
+  })
+}
+
+function describeGroupCallStatus (status) {
+  switch (status) {
+    case 'ringing': return 'Ringing…'
+    case 'active': return 'In Call'
+    case 'declined': return 'Declined'
+    case 'missed': return 'No Answer'
+    case 'left': return 'Left'
+    default: return ''
+  }
+}
+
+async function renderGroupCallScreen (contentEl, context, call) {
+  const myActorId = resolveMyActorId(context)
+  const identity = resolveViewerIdentity(context)
+  const group = getGroupInfo(call.groupId)
+  const myStatus = call.participants[myActorId]?.status ?? null
+
+  const participants = Object.entries(call.participants)
+    .map(([actorId, p]) => {
+      const display = getContactDisplay(actorId, identity)
+      return {
+        actorId,
+        name: display.name,
+        img: display.img,
+        isMe: actorId === myActorId,
+        status: p.status,
+        statusLabel: describeGroupCallStatus(p.status)
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/group-call-screen.hbs`,
+    {
+      groupName: group?.name || 'Group Call',
+      groupIcon: group?.icon || '',
+      isRinging: myStatus === 'ringing',
+      isActive: myStatus === 'active',
+      endedStatusLabel: describeGroupCallStatus(myStatus) || 'Call Ended',
+      activeCount: participants.filter(p => p.status === 'active').length,
+      totalCount: participants.length,
+      participants
+    }
+  )
+  contentEl.innerHTML = html
+  wireGroupCallScreenListeners(contentEl, context, call)
+
+  if (myStatus === 'active') {
+    stopRinging()
+    startCallTimer(contentEl, call.startedAt)
+  } else if (myStatus === 'ringing') {
+    stopCallTimer(contentEl)
+    startRinging(call.id, identity)
+  } else {
+    stopCallTimer(contentEl)
+    stopRinging()
+  }
+}
+
+function wireGroupCallScreenListeners (contentEl, context, call) {
+  const myActorId = resolveMyActorId(context)
+
+  contentEl.querySelector('[data-action="answer-group-call"]')?.addEventListener('click', async () => {
+    await answerGroupCall(call.id, myActorId)
+    await renderCallsApp(contentEl, context)
+  })
+
+  contentEl.querySelector('[data-action="decline-group-call"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await declineGroupCall(call.id, myActorId)
+    context.goHome()
+  })
+
+  contentEl.querySelector('[data-action="leave-group-call"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await leaveGroupCall(call.id, myActorId)
+    context.goHome()
   })
 
   // Decorative — no real audio to actually mute or route to a speaker.
@@ -769,8 +1006,7 @@ function checkForCallUpdates () {
       playHangupTone()
     }
   }
-
-  refreshOpenScreens()
+  // Screens are refreshed once, after checkForGroupCallUpdates() also runs — see the updateJournalEntry hook.
 }
 
 /** Primes the "have we reacted to this status" tracker on load, without triggering a ring, so a call already in the store when we connect isn't mistaken for a fresh incoming one. */
@@ -780,11 +1016,90 @@ function primeCallTracking () {
   }
 }
 
+function notifyIncomingGroupCall (call) {
+  const group = getGroupInfo(call.groupId)
+  phoneRef?.pushNotification({
+    title: game.i18n.format(`${MODULE_ID}.IncomingGroupCallFrom`, { name: group?.name ?? 'a group' }),
+    icon: 'fa-solid fa-phone'
+  }, game.user)
+}
+
+/** Whether actorId's ringing/joining in a group call is mine to react to — my own character, or (as GM) any NPC. Mirrors isCallForMe()'s branching exactly, just per-participant instead of per-call. */
+function amInvolvedInGroupCallActor (actorId) {
+  if (game.user.isGM) return !isPlayerCharacterActor(actorId)
+  return game.user.character?.id === actorId
+}
+
+/** Whether this client should still be ringing for call.id — true as long as any actor I'm responsible for is still 'ringing' in it. */
+function stillRingingForGroupCall (call) {
+  return Object.entries(call.participants).some(([actorId, p]) => p.status === 'ringing' && amInvolvedInGroupCallActor(actorId))
+}
+
+function handleGroupCallParticipantChange (call, actorId, prevStatus, newStatus) {
+  if (newStatus === 'ringing' && prevStatus !== 'ringing') {
+    if (game.user.isGM) {
+      // Gated to the active GM only — see the identical note in Messages' checkForNewMessages().
+      if (game.user.id !== game.users.activeGM?.id) return
+      startRinging(call.id, game.actors.get(actorId))
+      phoneRef?.notifyNpcActivity(actorId, { appId: MODULE_ID, params: { groupCallId: call.id } })
+    } else {
+      startRinging(call.id, game.user)
+      notifyIncomingGroupCall(call)
+      phoneRef?.forceShowApp(MODULE_ID, { groupCallId: call.id })
+    }
+  }
+
+  if (prevStatus === 'ringing' && newStatus !== 'ringing') {
+    if (ringingForCallId === call.id && !stillRingingForGroupCall(call)) stopRinging()
+  }
+}
+
+function checkForGroupCallUpdates () {
+  const calls = getAllGroupCalls()
+
+  for (const call of Object.values(calls)) {
+    const prevStatuses = lastKnownGroupCallStatuses.get(call.id) ?? {}
+    const newStatuses = {}
+    for (const [actorId, p] of Object.entries(call.participants)) newStatuses[actorId] = p.status
+    lastKnownGroupCallStatuses.set(call.id, newStatuses)
+
+    for (const [actorId, status] of Object.entries(newStatuses)) {
+      if (prevStatuses[actorId] === status) continue
+      if (!amInvolvedInGroupCallActor(actorId)) continue
+      handleGroupCallParticipantChange(call, actorId, prevStatuses[actorId], status)
+    }
+
+    const prevEnded = lastKnownGroupCallEnded.get(call.id) ?? false
+    const nowEnded = !!call.endedAt
+    lastKnownGroupCallEnded.set(call.id, nowEnded)
+    if (!prevEnded && nowEnded) {
+      const wasInvolved = Object.keys(call.participants).some(amInvolvedInGroupCallActor)
+      if (wasInvolved) {
+        if (ringingForCallId === call.id) stopRinging()
+        playHangupTone()
+      }
+    }
+  }
+
+  refreshOpenScreens()
+}
+
+/** Primes the "have we reacted to this" tracker on load, without triggering a ring, so a group call already in the store when we connect isn't mistaken for a fresh incoming one. */
+function primeGroupCallTracking () {
+  for (const call of Object.values(getAllGroupCalls())) {
+    const statuses = {}
+    for (const [actorId, p] of Object.entries(call.participants)) statuses[actorId] = p.status
+    lastKnownGroupCallStatuses.set(call.id, statuses)
+    lastKnownGroupCallEnded.set(call.id, !!call.endedAt)
+  }
+}
+
 // ------------------------------------------------------------------ hooks
 
 Hooks.on('updateJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
   checkForCallUpdates()
+  checkForGroupCallUpdates()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
@@ -799,12 +1114,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     badge: (user, pinnedActor) => {
       const actorId = pinnedActor?.id ?? user.character?.id
       if (!actorId) return 0
-      return findLiveCallForActor(actorId) ? 1 : 0
+      return (findLiveCallForActor(actorId) || findLiveGroupCallForActor(actorId)) ? 1 : 0
     },
     render: renderCallsApp
   })
 
   primeCallTracking()
+  primeGroupCallTracking()
 
   if (game.user.isGM) ensureStoreJournal()
 

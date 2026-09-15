@@ -4,6 +4,7 @@
     "UnknownCharacter": "Unknown Character",
     "UnknownCaller": "Unknown Caller",
     "IncomingCallFrom": "Incoming call from {name}",
+    "IncomingGroupCallFrom": "Incoming group call: {name}",
     "NoAnswer": "No Answer",
     "Missed": "Missed",
     "Declined": "Declined",
