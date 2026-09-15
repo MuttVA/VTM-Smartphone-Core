@@ -670,13 +670,15 @@ function checkForCallUpdates () {
       // we connected (e.g. a page reload).
       if (call.status === 'ringing' && forMe) {
         startRinging(call.id)
-        notifyIncomingCall(call)
         if (game.user.isGM) {
           // The GM voices NPCs — open/minimize that NPC's own phone with
-          // an alert bubble instead of force-showing the GM's own main
-          // phone, which might be "speaking as" someone else entirely.
+          // an alert bubble instead of pushing a notification to the GM's
+          // own account (which would show on the GM's own phone, not the
+          // NPC's) and force-showing the GM's own main phone, which might
+          // be "speaking as" someone else entirely.
           phoneRef?.notifyNpcActivity(call.calleeActorId, { appId: MODULE_ID, params: { callId: call.id } })
         } else {
+          notifyIncomingCall(call)
           phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
         }
       }

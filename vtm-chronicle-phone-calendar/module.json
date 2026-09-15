@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-calendar",
   "title": "VtM Chronicle Suite — Phone: Calendar",
   "description": "Adds a Calendar app to the VtM Chronicle Phone: a ticking, pausable in-character clock (independent of real-world time, GM-controlled) plus a shared month-grid calendar anyone can add events to. Drives the phone's status bar clock and home-screen date. Requires vtm-chronicle-phone.",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -345,6 +345,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-calendar-days',
     order: 30,
     color: '#2c2c2e',
+    // Surfaces this app under "Chronicle Settings" in the GM Panel, since
+    // it has GM-only controls (advancing/setting the date, pause/resume).
+    adminAccess: true,
     render: renderCalendarApp
   })
 

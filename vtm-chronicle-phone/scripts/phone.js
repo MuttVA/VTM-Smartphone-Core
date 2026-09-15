@@ -116,6 +116,11 @@ class PhoneView {
     return this.pinnedActor ?? this.viewingUser
   }
 
+  /** True only for the GM's own literal main phone — not a pop-out, not "View Player Phone", not an NPC Phone. That one view shows the GM Panel instead of a simulated personal phone. */
+  get isGmMainView () {
+    return this === this.phone.mainView && game.user.isGM
+  }
+
   // ------------------------------------------------------------ lifecycle
 
   async unlockAndShow () {
@@ -127,7 +132,8 @@ class PhoneView {
   async goHome () {
     this.activeAppId = null
     this.activeAppParams = null
-    await this._renderHome()
+    if (this.isGmMainView) await this.renderGmPanel()
+    else await this._renderHome()
   }
 
   /**
@@ -269,6 +275,90 @@ class PhoneView {
           }
         }
       })
+    })
+  }
+
+  // ------------------------------------------------------------ GM panel
+
+  /**
+   * Replaces the lock+home screen on the GM's own main phone. The GM
+   * doesn't have a character of their own to text/call as — they voice
+   * NPCs — so a simulated personal phone (lock PIN, wallpaper, a
+   * drag-to-reorder icon grid) never made sense for this view. Instead:
+   * the NPC roster (open a Phone "as" any of them), the Player Phones
+   * list, and quick access to whichever apps opted in as `adminAccess`
+   * (Calendar, Weather) for their GM-only controls.
+   */
+  async renderGmPanel () {
+    this.isLocked = false
+    try {
+      const roster = this.phone.getNpcRoster()
+        .map(actorId => game.actors.get(actorId))
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(actor => ({ id: actor.id, name: actor.name, img: actor.img }))
+
+      const rosterIds = new Set(this.phone.getNpcRoster())
+      const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
+      const availableToAdd = game.actors
+        .filter(a => !rosterIds.has(a.id) && !playerActorIds.has(a.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(a => ({ id: a.id, name: a.name }))
+
+      const players = game.users.filter(u => !u.isGM).map(u => {
+        const character = u.character
+        const name = character?.name ?? u.name
+        return { id: u.id, name, img: character?.img ?? null, initial: name.charAt(0).toUpperCase() }
+      })
+
+      const settingsApps = [...this.phone.apps.values()]
+        .filter(app => app.adminAccess)
+        .sort((a, b) => a.order - b.order)
+        .map(app => ({ id: app.id, label: game.i18n.localize(app.label), icon: app.icon, color: app.color }))
+
+      const html = await foundry.applications.handlebars.renderTemplate(
+        `modules/${MODULE_ID}/templates/gm-panel.hbs`,
+        { roster, availableToAdd, players, settingsApps }
+      )
+      this.frameEl.innerHTML = html
+      this._wireGmPanel()
+      this._startClock()
+    } catch (err) {
+      console.error(`${MODULE_ID} | Failed to render the GM panel`, err)
+      ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
+    }
+  }
+
+  _wireGmPanel () {
+    this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
+
+    this.frameEl.querySelectorAll('[data-action="open-npc-phone"]').forEach(button => {
+      button.addEventListener('click', () => this.phone.openNpcPhone(button.dataset.actorId))
+    })
+
+    this.frameEl.querySelectorAll('[data-action="remove-npc"]').forEach(button => {
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        await this.phone.removeFromNpcRoster(button.dataset.actorId)
+        await this.renderGmPanel()
+      })
+    })
+
+    const addForm = this.frameEl.querySelector('.vtm-gm-panel-add-npc-form')
+    addForm?.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const actorId = new FormData(addForm).get('actorId')
+      if (!actorId) return
+      await this.phone.addToNpcRoster(actorId.toString())
+      await this.renderGmPanel()
+    })
+
+    this.frameEl.querySelectorAll('[data-action="view-player-phone"]').forEach(button => {
+      button.addEventListener('click', () => this.phone.viewPlayerPhone(button.dataset.userId))
+    })
+
+    this.frameEl.querySelectorAll('[data-action="open-settings-app"]').forEach(button => {
+      button.addEventListener('click', () => this.openApp(button.dataset.appId))
     })
   }
 
@@ -580,6 +670,10 @@ class ChroniclePhone {
    *   icon (e.g. '#3a7bd5'). Omit to use the shared accent color/gradient.
    * @param {boolean} [appData.dock] - true to pin this app in the bottom
    *   dock instead of the main icon grid.
+   * @param {boolean} [appData.adminAccess] - true to also list this app
+   *   under "Chronicle Settings" in the GM Panel (the GM's own main phone,
+   *   which otherwise has no icon grid) — for apps with GM-only controls,
+   *   e.g. Calendar's date or Weather's temperature.
    * @param {(user: User, pinnedActor: Actor|null) => number} [appData.badge] -
    *   returns an unread-style count to show on this app's icon; 0/falsy
    *   shows no badge. `user` is the viewing user; `pinnedActor` is set only
@@ -602,14 +696,21 @@ class ChroniclePhone {
       color: null,
       dock: false,
       badge: null,
+      adminAccess: false,
       ...appData
     })
-    if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
+    if (this.mainView?.activeAppId === null && this.isOpen) {
+      if (game.user.isGM) this.mainView.renderGmPanel()
+      else this.mainView._renderHome()
+    }
   }
 
   /** Re-renders the home screen (badges, etc.) on every view currently showing it — main, pop-out, and any "View Player Phone" frames. */
   refreshHomeScreens () {
-    if (this.mainView && this.mainView.activeAppId === null && this.isOpen && !this.mainView.isLocked) this.mainView._renderHome()
+    if (this.mainView && this.mainView.activeAppId === null && this.isOpen && !this.mainView.isLocked) {
+      if (game.user.isGM) this.mainView.renderGmPanel()
+      else this.mainView._renderHome()
+    }
     for (const view of this._secondaryViews()) {
       if (view.activeAppId === null && !view.isLocked) view._renderHome()
     }
@@ -908,7 +1009,11 @@ class ChroniclePhone {
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
     this._positionFrame()
-    await this.mainView.renderLockScreen()
+    // The GM's own main phone skips the lock screen entirely and goes
+    // straight to the GM Panel — there's no personal PIN to gate an admin
+    // view behind.
+    if (game.user.isGM) await this.mainView.renderGmPanel()
+    else await this.mainView.renderLockScreen()
   }
 
   /**
@@ -1126,8 +1231,26 @@ class ChroniclePhone {
     if (!actor) return
 
     this._dismissAlertBubble(actorId)
-    const view = this._openSecondaryFrame(`npc-${actorId}`, { npcActorId: actorId, themeUser: game.user, label: actor.name })
+    const view = this._openSecondaryFrame(`npc-${actorId}`, { npcActorId: actorId, themeUser: actor, label: actor.name })
     await view.goHome()
+  }
+
+  /** The GM's curated "gets a Phone" list — an array of Actor ids, managed from the GM Panel. */
+  getNpcRoster () {
+    return game.settings.get(MODULE_ID, 'npcRoster') ?? []
+  }
+
+  async addToNpcRoster (actorId) {
+    if (!game.user.isGM) return
+    const roster = this.getNpcRoster()
+    if (roster.includes(actorId)) return
+    await game.settings.set(MODULE_ID, 'npcRoster', [...roster, actorId])
+  }
+
+  async removeFromNpcRoster (actorId) {
+    if (!game.user.isGM) return
+    await game.settings.set(MODULE_ID, 'npcRoster', this.getNpcRoster().filter(id => id !== actorId))
+    this._dismissAlertBubble(actorId)
   }
 
   /**
@@ -1154,7 +1277,7 @@ class ChroniclePhone {
 
     const actor = game.actors.get(actorId)
     if (!actor) return
-    const view = this._openSecondaryFrame(key, { npcActorId: actorId, themeUser: game.user, label: actor.name })
+    const view = this._openSecondaryFrame(key, { npcActorId: actorId, themeUser: actor, label: actor.name })
     if (appId) await view.openApp(appId, params)
     else await view.goHome()
     view.minimize()
@@ -1264,6 +1387,26 @@ class ChroniclePhone {
       if (el) el.style.backgroundImage = safe
     }
   }
+
+  /**
+   * Re-themes one specific NPC Phone frame from that NPC's own saved
+   * customization — not routed through applyCustomization()/_themedElements(),
+   * which only ever touch the GM's own toggle/main/pop-out, since editing
+   * one NPC's colors must never bleed into another NPC's or the GM's own.
+   * Call after saving a customization change made while isNpcPhone.
+   */
+  applyNpcCustomization (actorId) {
+    const entry = this._secondaryFrames.get(`npc-${actorId}`)
+    const actor = game.actors.get(actorId)
+    if (!entry || !actor) return
+    const { accentColor, wallpaper } = this.getCustomization(actor)
+    const { r, g, b } = hexToRgb(accentColor)
+    entry.frameEl.style.setProperty('--vtm-phone-accent', accentColor)
+    entry.frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
+    entry.frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
+    entry.frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
+    entry.frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+  }
 }
 
 const phone = new ChroniclePhone()
@@ -1277,6 +1420,16 @@ Hooks.once('init', () => {
     config: false,
     type: Object,
     default: null
+  })
+
+  // The GM's curated list of NPCs that get a Phone, managed from the GM
+  // Panel — deliberately opt-in rather than "every Actor", so it doesn't
+  // fill up with every incidental NPC in the world.
+  game.settings.register(MODULE_ID, 'npcRoster', {
+    scope: 'world',
+    config: false,
+    type: Array,
+    default: []
   })
 
   game.modules.get(MODULE_ID).api = phone

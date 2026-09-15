@@ -19,24 +19,34 @@ prohibits redistribution. M PLUS Rounded 1c is released under the SIL
 Open Font License 1.1 (see `fonts/OFL.txt`), which explicitly permits
 exactly this kind of bundling.
 
-## GM: viewing a player's phone, and NPC Phones
+## The GM Panel
 
-In Customize, GMs get a **Player Phones** list (showing each player's
-character, not their Foundry username) — clicking one opens their actual
-phone (contacts, notes, home screen layout, wallpaper, all of it) as a
-floating frame in the same window, draggable by its status bar. It's a
-live second view onto that player's real data, not a snapshot or a copy —
-editing something there edits their actual phone. It skips their lock
-screen entirely, since gating a GM's own access behind a player's PIN
-wouldn't serve any purpose. Multiple players' frames can be open at once.
+The GM doesn't have a character of their own to text or call as — they
+voice NPCs — so the GM's own toggle button doesn't open a simulated
+personal phone at all. It opens the **GM Panel**: no lock screen, no
+personal wallpaper/PIN, just:
 
-Right below it is an **NPC Phones** list — every Actor not already claimed
-as a player's character. Clicking one opens a full phone with the GM's own
-account-level access (same contacts/notes as the GM's main phone) but
-permanently acting as that NPC anywhere an app cares who "you" are (see
-Messages). Each NPC phone is independently labeled and minimizable, and its
-own wallpaper/accent color/icon layout/lock PIN never affect any other NPC
-phone or the GM's own main phone.
+- **NPC Phones** — a roster the GM builds explicitly ("Add an NPC…"),
+  not every Actor in the world. Click one to open a full phone with the
+  GM's own account-level access (same contacts/notes access as before)
+  but permanently acting as that NPC anywhere an app cares who "you" are
+  (see Messages, Calls). Each NPC phone is independently labeled and
+  minimizable, and its own wallpaper/accent color/icon layout/lock PIN
+  never affect any other NPC phone. When an NPC gets texted or called, its
+  phone opens itself to the right screen and minimizes to a small alert
+  bubble automatically — see Messages'/Calls' READMEs.
+- **Player Phones** — click a player's character (not their Foundry
+  username) to open their actual phone — contacts, notes, home screen
+  layout, wallpaper, all of it — as a floating frame, draggable by its
+  status bar. It's a live second view onto that player's real data, not a
+  snapshot or a copy — editing something there edits their actual phone.
+  It skips their lock screen entirely, since gating a GM's own access
+  behind a player's PIN wouldn't serve any purpose. Multiple players'
+  frames can be open at once.
+- **Chronicle Settings** — quick access to any installed app's GM-only
+  controls (Calendar's date/time, Weather's temperature/condition/
+  per-player location) without needing "a phone" of the GM's own to hold
+  those app icons.
 
 App developers: this is why `render(contentEl, { user, actor })`'s `user`
 and `actor` matter — use `user` (not `game.user`) for anything personal to
@@ -132,6 +142,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     order: 30,                  // sort position on the home screen, lower first
     color: '#3a7bd5',           // optional flat icon color; omit for the shared accent gradient
     dock: false,                // true pins it in the bottom dock instead of the main grid
+    adminAccess: false,         // true also lists this under "Chronicle Settings" in the GM Panel — for apps with GM-only controls (see Calendar, Weather)
     render: async (contentEl, { user, actor }) => {
       // Populate contentEl with your app's markup and wire up listeners.
       // Called every time the player opens your app.

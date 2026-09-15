@@ -1,0 +1,87 @@
+<div class="vtm-phone-statusbar vtm-phone-statusbar--home">
+  <span class="vtm-phone-time"></span>
+  <div class="vtm-phone-statusbar-right">
+    <span class="vtm-phone-status-icons">
+      <i class="fa-solid fa-signal"></i>
+      <i class="fa-solid fa-wifi"></i>
+      <i class="fa-solid fa-battery-three-quarters"></i>
+    </span>
+    <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+</div>
+
+<div class="vtm-phone-screen vtm-gm-panel">
+  <div class="vtm-gm-panel-title">
+    <i class="fa-solid fa-user-shield"></i> GM Panel
+  </div>
+
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>NPC Phones</span></label>
+    <div class="vtm-phone-list">
+      {{#each roster}}
+      <div class="vtm-phone-list-item vtm-gm-panel-row" data-action="open-npc-phone" data-actor-id="{{this.id}}">
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.name}}</div>
+        </div>
+        <button type="button" class="vtm-phone-item-action" data-action="remove-npc" data-actor-id="{{this.id}}" title="Remove">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No NPCs added yet — pick one below to give them a phone.</p>
+      {{/each}}
+    </div>
+    <form class="vtm-phone-compose vtm-gm-panel-add-npc-form">
+      <div class="vtm-phone-compose-row">
+        <select name="actorId" required>
+          <option value="" disabled selected>Add an NPC…</option>
+          {{#each availableToAdd}}
+          <option value="{{this.id}}">{{this.name}}</option>
+          {{/each}}
+        </select>
+        <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>Player Phones</span></label>
+    <div class="vtm-phone-list">
+      {{#each players}}
+      <div class="vtm-phone-list-item vtm-gm-panel-row" data-action="view-player-phone" data-user-id="{{this.id}}">
+        {{#if this.img}}
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        {{else}}
+        <div class="vtm-phone-item-avatar">{{this.initial}}</div>
+        {{/if}}
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.name}}</div>
+        </div>
+        <i class="fa-solid fa-arrow-up-right-from-square vtm-gm-panel-row-icon"></i>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No players yet.</p>
+      {{/each}}
+    </div>
+  </section>
+
+  {{#if settingsApps.length}}
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>Chronicle Settings</span></label>
+    <div class="vtm-phone-list">
+      {{#each settingsApps}}
+      <div class="vtm-phone-list-item vtm-gm-panel-row" data-action="open-settings-app" data-app-id="{{this.id}}">
+        <div class="vtm-phone-item-avatar" style="background: {{this.color}};"><i class="{{this.icon}}"></i></div>
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.label}}</div>
+        </div>
+        <i class="fa-solid fa-chevron-right vtm-gm-panel-row-icon"></i>
+      </div>
+      {{/each}}
+    </div>
+  </section>
+  {{/if}}
+</div>

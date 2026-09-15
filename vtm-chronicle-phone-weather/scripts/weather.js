@@ -255,6 +255,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-cloud-sun',
     order: 40,
     color: '#3d8bd4',
+    // Surfaces this app under "Chronicle Settings" in the GM Panel, since
+    // it has GM-only controls (temperature, condition, per-player location).
+    adminAccess: true,
     render: renderWeatherApp
   })
 

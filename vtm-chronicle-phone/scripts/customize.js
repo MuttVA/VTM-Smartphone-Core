@@ -1,9 +1,11 @@
 /**
  * VtM Chronicle Suite — Phone: built-in Customize app.
- * Lets each player set their own accent color and wallpaper. Registers
- * itself the same way an external app module would, just from inside the
- * phone module itself. Also gives the GM a "Player Phones" list to open
- * any player's phone in its own window (see phone.viewPlayerPhone()).
+ * Lets each player — and, inside an NPC Phone, the GM on that NPC's
+ * behalf — set their own accent color, wallpaper, icon layout, and lock
+ * PIN. Registers itself the same way an external app module would, just
+ * from inside the phone module itself. The GM's own Player Phones/NPC
+ * Phones management lives in the GM Panel (see phone.js), not here — the
+ * GM's own main phone doesn't route through Customize at all anymore.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
@@ -36,44 +38,31 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     // True only when this is literally the device you're using right now —
     // false inside a GM's "View Player Phone" or "NPC Phone" window, where
-    // there's no draggable toggle button to reposition.
-    const isOwnPhone = !isNpcPhone && user.id === game.user.id
-    // The GM's own "Player Phones"/"NPC Phones" lists — not shown while the
-    // GM is already inside one of those windows (no nested switching).
-    const isOwnGmView = game.user.isGM && isOwnPhone
-    const players = isOwnGmView
-      ? game.users.filter(u => !u.isGM).map(u => {
-        const character = u.character
-        const name = character?.name ?? u.name
-        return { id: u.id, name, img: character?.img ?? null, initial: name.charAt(0).toUpperCase() }
-      })
-      : []
-    // Any Actor not already claimed as a player's own character — the GM
-    // can open a full phone "as" any of these to text players as that NPC.
-    const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
-    const npcs = isOwnGmView
-      ? game.actors
-        .filter(a => !playerActorIds.has(a.id))
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map(a => ({ id: a.id, name: a.name, img: a.img, initial: a.name.charAt(0).toUpperCase() }))
-      : []
+    // there's no draggable toggle button to reposition. Always false for
+    // the GM's own account, since the GM's own main phone doesn't route
+    // through Customize at all (see the GM Panel in phone.js instead).
+    const isOwnPhone = !isNpcPhone && user.id === game.user.id && !game.user.isGM
 
     const data = {
       ...phone.getCustomization(identity),
       lockPin: identity.getFlag(MODULE_ID, 'lockPin') ?? '',
       apps,
       isOwnPhone,
-      isOwnGmView,
       isNpcPhone,
-      npcName: isNpcPhone ? actor?.name : null,
-      players,
-      npcs
+      npcName: isNpcPhone ? actor?.name : null
     }
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/customize-app.hbs`,
       data
     )
     contentEl.innerHTML = html
+
+    // After saving an NPC's customization, re-theme that specific NPC
+    // Phone frame directly — it isn't one of the elements
+    // applyCustomization()/setCustomization() know how to re-theme
+    // themselves, since those only ever touch the GM's own toggle/main/
+    // pop-out.
+    const reapplyIfNpc = () => { if (isNpcPhone && actor) phone.applyNpcCustomization(actor.id) }
 
     const colorInput = contentEl.querySelector('[name="accentColor"]')
     colorInput?.addEventListener('input', (event) => {
@@ -82,8 +71,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       // frame while editing a player's or an NPC's colors instead.
       if (!isNpcPhone && user.id === game.user.id) phone.previewAccentColor(event.target.value)
     })
-    colorInput?.addEventListener('change', (event) => {
-      phone.setCustomization({ accentColor: event.target.value }, identity)
+    colorInput?.addEventListener('change', async (event) => {
+      await phone.setCustomization({ accentColor: event.target.value }, identity)
+      reapplyIfNpc()
     })
 
     const wallpaperInput = contentEl.querySelector('[name="wallpaper"]')
@@ -95,6 +85,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         current: wallpaperInput?.value ?? '',
         callback: async (path) => {
           await phone.setCustomization({ wallpaper: path }, identity)
+          reapplyIfNpc()
           await renderCustomizeApp(contentEl, context)
         }
       })
@@ -103,6 +94,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     contentEl.querySelector('[data-action="clear-wallpaper"]')?.addEventListener('click', async () => {
       await phone.setCustomization({ wallpaper: '' }, identity)
+      reapplyIfNpc()
       await renderCustomizeApp(contentEl, context)
     })
 
@@ -128,6 +120,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     contentEl.querySelector('[data-action="reset-customization"]')?.addEventListener('click', async () => {
       await phone.resetCustomization(identity)
+      reapplyIfNpc()
       await renderCustomizeApp(contentEl, context)
     })
 
@@ -181,18 +174,6 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     contentEl.querySelector('[data-action="reset-layout"]')?.addEventListener('click', async () => {
       await phone.resetIconLayout(identity)
       ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.LayoutReset`))
-    })
-
-    contentEl.querySelectorAll('[data-action="view-player-phone"]').forEach(button => {
-      button.addEventListener('click', () => {
-        phone.viewPlayerPhone(button.dataset.userId)
-      })
-    })
-
-    contentEl.querySelectorAll('[data-action="open-npc-phone"]').forEach(button => {
-      button.addEventListener('click', () => {
-        phone.openNpcPhone(button.dataset.actorId)
-      })
     })
   }
 
