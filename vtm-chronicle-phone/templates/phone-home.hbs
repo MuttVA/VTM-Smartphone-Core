@@ -20,6 +20,15 @@
   <div class="vtm-phone-hero-date-pill"><span class="vtm-phone-hero-date"></span></div>
 </div>
 
+{{#if homeWeather}}
+<div class="vtm-phone-weather-widget">
+  <div class="vtm-phone-weather-widget-location">{{homeWeather.location}} <i class="fa-solid fa-location-arrow"></i></div>
+  <div class="vtm-phone-weather-widget-temp">{{homeWeather.temp}}°</div>
+  <div class="vtm-phone-weather-widget-icon"><i class="{{homeWeather.icon}}"></i></div>
+  <div class="vtm-phone-weather-widget-condition">{{homeWeather.condition}}</div>
+</div>
+{{/if}}
+
 <div class="vtm-phone-screen vtm-phone-home">
   {{#each slots}}
     {{#if this}}

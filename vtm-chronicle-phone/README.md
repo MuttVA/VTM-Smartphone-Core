@@ -19,6 +19,21 @@ prohibits redistribution. M PLUS Rounded 1c is released under the SIL
 Open Font License 1.1 (see `fonts/OFL.txt`), which explicitly permits
 exactly this kind of bundling.
 
+## GM: viewing a player's phone
+
+In Customize, GMs get a **Player Phones** list — clicking a player opens
+their actual phone (contacts, notes, home screen layout, wallpaper, all of
+it) in its own window. It's a live second view onto that player's real
+data, not a snapshot or a copy — editing something there edits their
+actual phone. It skips their lock screen entirely, since gating a GM's own
+access behind a player's PIN wouldn't serve any purpose. Multiple players'
+windows can be open at once.
+
+App developers: this is why `render(contentEl, { user, actor })`'s `user`
+matters — use it (not `game.user`) for anything personal to the viewing
+player, or your app won't work correctly inside a GM's player-viewing
+window. See Contacts/Notes for the pattern.
+
 ## Lock screen
 
 Every time you open the phone, it shows a lock screen first — a big clock,

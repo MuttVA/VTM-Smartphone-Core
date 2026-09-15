@@ -5,30 +5,31 @@
  * Limited permission on (the "number" the player picks). The nickname and
  * picture are editable; the linked Actor is not. Picture defaults to the
  * linked Actor's current portrait unless the player picks a custom image.
- * Stored privately on the viewing player's own user account.
+ * Stored on the viewing player's own user account — "viewing" being either
+ * the actual logged-in player, or the GM using "View Player Phone".
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-contacts'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
 
-function getContacts () {
-  return game.user.getFlag(MODULE_ID, 'contacts') ?? []
+function getContacts (user) {
+  return user.getFlag(MODULE_ID, 'contacts') ?? []
 }
 
-async function setContacts (contacts) {
-  return game.user.setFlag(MODULE_ID, 'contacts', contacts)
+async function setContacts (contacts, user) {
+  return user.setFlag(MODULE_ID, 'contacts', contacts)
 }
 
-function getAvailableActors () {
+function getAvailableActors (user) {
   return game.actors
-    .filter(actor => actor.testUserPermission(game.user, 'LIMITED'))
+    .filter(actor => actor.testUserPermission(user, 'LIMITED'))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-async function renderContactsApp (contentEl) {
-  const actors = getAvailableActors()
+async function renderContactsApp (contentEl, { user }) {
+  const actors = getAvailableActors(user)
 
-  const contacts = getContacts()
+  const contacts = getContacts(user)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(contact => {
@@ -50,8 +51,8 @@ async function renderContactsApp (contentEl) {
   contentEl.querySelectorAll('[data-action="delete-contact"]').forEach(button => {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
-      await setContacts(getContacts().filter(contact => contact.id !== id))
-      await renderContactsApp(contentEl)
+      await setContacts(getContacts(user).filter(contact => contact.id !== id), user)
+      await renderContactsApp(contentEl, { user })
     })
   })
 
@@ -83,12 +84,12 @@ async function renderContactsApp (contentEl) {
       const picker = new FilePickerImpl({
         type: 'image',
         callback: async (path) => {
-          const contacts = getContacts()
+          const contacts = getContacts(user)
           const contact = contacts.find(c => c.id === id)
           if (!contact) return
           contact.img = path
-          await setContacts(contacts)
-          await renderContactsApp(contentEl)
+          await setContacts(contacts, user)
+          await renderContactsApp(contentEl, { user })
         }
       })
       picker.render(true)
@@ -99,12 +100,12 @@ async function renderContactsApp (contentEl) {
   contentEl.querySelectorAll('[data-action="reset-image"]').forEach(button => {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
-      const contacts = getContacts()
+      const contacts = getContacts(user)
       const contact = contacts.find(c => c.id === id)
       if (!contact) return
       contact.img = ''
-      await setContacts(contacts)
-      await renderContactsApp(contentEl)
+      await setContacts(contacts, user)
+      await renderContactsApp(contentEl, { user })
     })
   })
 
@@ -115,12 +116,12 @@ async function renderContactsApp (contentEl) {
       const panel = contentEl.querySelector(`.vtm-contact-edit[data-edit-id="${id}"]`)
       const name = panel?.querySelector('.vtm-contact-edit-name')?.value.trim()
       if (!name) return
-      const contacts = getContacts()
+      const contacts = getContacts(user)
       const contact = contacts.find(c => c.id === id)
       if (!contact) return
       contact.name = name
-      await setContacts(contacts)
-      await renderContactsApp(contentEl)
+      await setContacts(contacts, user)
+      await renderContactsApp(contentEl, { user })
     })
   })
 
@@ -133,14 +134,14 @@ async function renderContactsApp (contentEl) {
     const actorId = (data.get('actorId') ?? '').toString()
     if (!name || !actorId || !game.actors.get(actorId)) return
 
-    await setContacts([...getContacts(), {
+    await setContacts([...getContacts(user), {
       id: foundry.utils.randomID(),
       name,
       actorId,
       img: ''
-    }])
+    }], user)
     form.reset()
-    await renderContactsApp(contentEl)
+    await renderContactsApp(contentEl, { user })
   })
 }
 

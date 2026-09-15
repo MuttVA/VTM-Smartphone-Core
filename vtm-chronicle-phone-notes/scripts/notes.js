@@ -2,11 +2,12 @@
  * VtM Chronicle Suite — Phone: Notes
  *
  * Each player keeps their own private list of rich-text notes, stored on
- * their own user account (persists until deleted). Formatting uses a small,
- * purpose-built toolbar (bold, italic, heading, bullet/numbered list) over a
- * plain contenteditable div — not Foundry's ProseMirror editor, whose
- * toolbar is built for full-page document editing and doesn't fit a
- * 280px-wide phone screen.
+ * their own user account (persists until deleted) — "their own" being
+ * either the actual logged-in player, or the GM using "View Player Phone".
+ * Formatting uses a small, purpose-built toolbar (bold, italic, heading,
+ * bullet/numbered list) over a plain contenteditable div — not Foundry's
+ * ProseMirror editor, whose toolbar is built for full-page document
+ * editing and doesn't fit a 280px-wide phone screen.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-notes'
@@ -19,12 +20,12 @@ const TOOLBAR_BUTTONS = [
   { cmd: 'insertOrderedList', icon: 'fa-solid fa-list-ol', title: 'Numbered List' }
 ]
 
-function getNotes () {
-  return game.user.getFlag(MODULE_ID, 'notes') ?? []
+function getNotes (user) {
+  return user.getFlag(MODULE_ID, 'notes') ?? []
 }
 
-async function setNotes (notes) {
-  return game.user.setFlag(MODULE_ID, 'notes', notes)
+async function setNotes (notes, user) {
+  return user.setFlag(MODULE_ID, 'notes', notes)
 }
 
 function isBlank (html) {
@@ -41,8 +42,8 @@ function runCommand (editable, cmd) {
   }
 }
 
-async function renderNotesApp (contentEl, editingId = null) {
-  const notes = getNotes()
+async function renderNotesApp (contentEl, user, editingId = null) {
+  const notes = getNotes(user)
     .slice()
     .sort((a, b) => (b.updated ?? b.created) - (a.updated ?? a.created))
     .map(note => ({
@@ -59,26 +60,26 @@ async function renderNotesApp (contentEl, editingId = null) {
 
   // ---- start a new note and go straight into editing it ----
   contentEl.querySelector('[data-action="new-note"]')?.addEventListener('click', async () => {
-    const notes = getNotes()
+    const notes = getNotes(user)
     const id = foundry.utils.randomID()
     notes.push({ id, text: '', created: Date.now(), updated: Date.now() })
-    await setNotes(notes)
-    await renderNotesApp(contentEl, id)
+    await setNotes(notes, user)
+    await renderNotesApp(contentEl, user, id)
   })
 
   // ---- delete ----
   contentEl.querySelectorAll('[data-action="delete-note"]').forEach(button => {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
-      await setNotes(getNotes().filter(note => note.id !== id))
-      await renderNotesApp(contentEl, id === editingId ? null : editingId)
+      await setNotes(getNotes(user).filter(note => note.id !== id), user)
+      await renderNotesApp(contentEl, user, id === editingId ? null : editingId)
     })
   })
 
   // ---- open a note for editing ----
   contentEl.querySelectorAll('[data-action="edit-note"]').forEach(button => {
     button.addEventListener('click', (event) => {
-      renderNotesApp(contentEl, event.currentTarget.dataset.id)
+      renderNotesApp(contentEl, user, event.currentTarget.dataset.id)
     })
   })
 
@@ -87,7 +88,7 @@ async function renderNotesApp (contentEl, editingId = null) {
     const wrapper = contentEl.querySelector(`.vtm-note-editor[data-id="${editingId}"]`)
     const editable = wrapper?.querySelector('.vtm-note-editable')
     if (editable) {
-      const note = getNotes().find(n => n.id === editingId)
+      const note = getNotes(user).find(n => n.id === editingId)
       editable.innerHTML = note?.text ?? ''
 
       wrapper.querySelectorAll('[data-cmd]').forEach(button => {
@@ -99,27 +100,27 @@ async function renderNotesApp (contentEl, editingId = null) {
       wrapper.querySelector('[data-action="save-note"]')?.addEventListener('click', async () => {
         const contentHtml = editable.innerHTML
 
-        const notes = getNotes()
+        const notes = getNotes(user)
         if (isBlank(contentHtml)) {
-          await setNotes(notes.filter(n => n.id !== editingId))
+          await setNotes(notes.filter(n => n.id !== editingId), user)
         } else {
           const note = notes.find(n => n.id === editingId)
           if (note) {
             note.text = contentHtml
             note.updated = Date.now()
           }
-          await setNotes(notes)
+          await setNotes(notes, user)
         }
-        await renderNotesApp(contentEl, null)
+        await renderNotesApp(contentEl, user, null)
       })
 
       wrapper.querySelector('[data-action="cancel-note"]')?.addEventListener('click', async () => {
-        const notes = getNotes()
+        const notes = getNotes(user)
         const note = notes.find(n => n.id === editingId)
         if (note && isBlank(note.text)) {
-          await setNotes(notes.filter(n => n.id !== editingId))
+          await setNotes(notes.filter(n => n.id !== editingId), user)
         }
-        await renderNotesApp(contentEl, null)
+        await renderNotesApp(contentEl, user, null)
       })
 
       editable.focus()
@@ -134,7 +135,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-note-sticky',
     order: 20,
     color: '#e8b923',
-    render: (contentEl) => renderNotesApp(contentEl)
+    render: (contentEl, context) => renderNotesApp(contentEl, context.user)
   })
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Notes' })

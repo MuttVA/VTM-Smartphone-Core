@@ -2,18 +2,19 @@
  * VtM Chronicle Suite — Phone: built-in Customize app.
  * Lets each player set their own accent color and wallpaper. Registers
  * itself the same way an external app module would, just from inside the
- * phone module itself.
+ * phone module itself. Also gives the GM a "Player Phones" list to open
+ * any player's phone in its own window (see phone.viewPlayerPhone()).
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
-  async function renderCustomizeApp (contentEl) {
+  async function renderCustomizeApp (contentEl, { user }) {
     const apps = [...phone.apps.values()]
       .sort((a, b) => a.order - b.order)
       .map(app => {
-        const override = phone.getIconOverride(app.id)
+        const override = phone.getIconOverride(app.id, user)
         return {
           id: app.id,
           label: game.i18n.localize(app.label),
@@ -23,10 +24,24 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         }
       })
 
+    // True only when this is literally the device you're using right now —
+    // false inside a GM's "View Player Phone" window, where there's no
+    // draggable toggle button to reposition.
+    const isOwnPhone = user.id === game.user.id
+    // The GM's own "Player Phones" list — not shown while the GM is
+    // already inside a player's phone (no nested switching).
+    const isOwnGmView = game.user.isGM && isOwnPhone
+    const players = isOwnGmView
+      ? game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.name, initial: u.name.charAt(0).toUpperCase() }))
+      : []
+
     const data = {
-      ...phone.getCustomization(),
-      lockPin: game.user.getFlag(MODULE_ID, 'lockPin') ?? '',
-      apps
+      ...phone.getCustomization(user),
+      lockPin: user.getFlag(MODULE_ID, 'lockPin') ?? '',
+      apps,
+      isOwnPhone,
+      isOwnGmView,
+      players
     }
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/customize-app.hbs`,
@@ -36,10 +51,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     const colorInput = contentEl.querySelector('[name="accentColor"]')
     colorInput?.addEventListener('input', (event) => {
-      phone.previewAccentColor(event.target.value)
+      // Only live-preview on the DOM if this is the viewer's own phone —
+      // previewing here would otherwise touch the GM's own toggle/frame
+      // while editing a player's colors.
+      if (user.id === game.user.id) phone.previewAccentColor(event.target.value)
     })
     colorInput?.addEventListener('change', (event) => {
-      phone.setCustomization({ accentColor: event.target.value })
+      phone.setCustomization({ accentColor: event.target.value }, user)
     })
 
     const wallpaperInput = contentEl.querySelector('[name="wallpaper"]')
@@ -50,16 +68,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: wallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ wallpaper: path })
-          await renderCustomizeApp(contentEl)
+          await phone.setCustomization({ wallpaper: path }, user)
+          await renderCustomizeApp(contentEl, { user })
         }
       })
       picker.render(true)
     })
 
     contentEl.querySelector('[data-action="clear-wallpaper"]')?.addEventListener('click', async () => {
-      await phone.setCustomization({ wallpaper: '' })
-      await renderCustomizeApp(contentEl)
+      await phone.setCustomization({ wallpaper: '' }, user)
+      await renderCustomizeApp(contentEl, { user })
     })
 
     const lockWallpaperInput = contentEl.querySelector('[name="lockWallpaper"]')
@@ -70,21 +88,21 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: lockWallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ lockWallpaper: path })
-          await renderCustomizeApp(contentEl)
+          await phone.setCustomization({ lockWallpaper: path }, user)
+          await renderCustomizeApp(contentEl, { user })
         }
       })
       picker.render(true)
     })
 
     contentEl.querySelector('[data-action="clear-lock-wallpaper"]')?.addEventListener('click', async () => {
-      await phone.setCustomization({ lockWallpaper: '' })
-      await renderCustomizeApp(contentEl)
+      await phone.setCustomization({ lockWallpaper: '' }, user)
+      await renderCustomizeApp(contentEl, { user })
     })
 
     contentEl.querySelector('[data-action="reset-customization"]')?.addEventListener('click', async () => {
-      await phone.resetCustomization()
-      await renderCustomizeApp(contentEl)
+      await phone.resetCustomization(user)
+      await renderCustomizeApp(contentEl, { user })
     })
 
     contentEl.querySelector('[data-action="save-pin"]')?.addEventListener('click', async () => {
@@ -93,13 +111,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.InvalidPin`))
         return
       }
-      await game.user.setFlag(MODULE_ID, 'lockPin', value)
+      await user.setFlag(MODULE_ID, 'lockPin', value)
       ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.PinSaved`))
     })
 
     contentEl.querySelector('[data-action="clear-pin"]')?.addEventListener('click', async () => {
-      await game.user.unsetFlag(MODULE_ID, 'lockPin')
-      await renderCustomizeApp(contentEl)
+      await user.unsetFlag(MODULE_ID, 'lockPin')
+      await renderCustomizeApp(contentEl, { user })
     })
 
     contentEl.querySelector('[data-action="reset-position"]')?.addEventListener('click', async () => {
@@ -122,21 +140,27 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         await phone.setIconOverride(appId, {
           ...(iconClass ? { icon: iconClass } : {}),
           ...(color ? { color } : {})
-        })
-        await renderCustomizeApp(contentEl)
+        }, user)
+        await renderCustomizeApp(contentEl, { user })
       })
     })
 
     contentEl.querySelectorAll('[data-action="reset-icon"]').forEach(button => {
       button.addEventListener('click', async (event) => {
-        await phone.resetIconOverride(event.currentTarget.dataset.appId)
-        await renderCustomizeApp(contentEl)
+        await phone.resetIconOverride(event.currentTarget.dataset.appId, user)
+        await renderCustomizeApp(contentEl, { user })
       })
     })
 
     contentEl.querySelector('[data-action="reset-layout"]')?.addEventListener('click', async () => {
-      await phone.resetIconLayout()
+      await phone.resetIconLayout(user)
       ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.LayoutReset`))
+    })
+
+    contentEl.querySelectorAll('[data-action="view-player-phone"]').forEach(button => {
+      button.addEventListener('click', () => {
+        phone.viewPlayerPhone(button.dataset.userId)
+      })
     })
   }
 

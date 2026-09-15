@@ -45,6 +45,22 @@
     </div>
     <p class="vtm-phone-empty">Links a condition to one of your Foundry Playlists — set up the sounds you want in the Playlists sidebar first, then link them here.</p>
   </details>
+
+  <details class="vtm-calendar-set-details">
+    <summary>Player Locations</summary>
+    <div class="vtm-weather-location-list">
+      {{#each players}}
+      <form class="vtm-weather-location-row" data-user-id="{{this.id}}">
+        <span class="vtm-weather-location-name">{{this.name}}</span>
+        <input type="text" name="location" value="{{this.location}}" placeholder="Location">
+        <button type="submit" title="Save"><i class="fa-solid fa-check"></i></button>
+      </form>
+      {{else}}
+      <p class="vtm-phone-empty">No players yet.</p>
+      {{/each}}
+    </div>
+    <p class="vtm-phone-empty">Sets the location shown on each player's own home screen weather widget and lock screen — the weather itself stays the same for everyone, only the label differs.</p>
+  </details>
   {{else}}
   <p class="vtm-phone-empty">Only the GM can change the weather.</p>
   {{/if}}

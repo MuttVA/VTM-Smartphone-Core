@@ -25,6 +25,21 @@ temperature, condition, and the day's High/Low.
 - The lock screen's weather icon swaps to a moon for **Clear** and
   **Partly Cloudy** at night (based on the chronicle's current hour).
 
+## Home screen widget
+
+Once installed, the home screen shows a weather widget (about the size of
+four icons) above the app grid — icon, location, temperature, and
+condition. Tapping it opens the full Weather app.
+
+## Per-player location label
+
+Under **Player Locations** in the Weather app, the GM can type a location
+name for each player individually — shown on that player's widget and
+lock screen only (e.g. one player's phone could say "Norwood" while
+another says "South Beach"). This is just the label; the actual weather
+data (temperature, condition, High/Low) stays the same for everyone, since
+it's one shared chronicle. Defaults to "Miami" until set.
+
 ## Ambient sound per condition
 
 You can link each weather condition to one of your own **Foundry

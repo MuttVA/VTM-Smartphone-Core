@@ -1,6 +1,7 @@
 {
   "vtm-chronicle-phone": {
     "ToggleTitle": "Phone",
+    "ViewingTitle": "{name}'s Phone",
     "CustomizeLabel": "Customize",
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Phone requires vtm-chronicle-core to be installed and enabled. The phone HUD has not been activated.",

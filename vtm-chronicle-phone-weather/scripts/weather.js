@@ -102,13 +102,32 @@ async function applyWeatherAmbience (condition) {
   if (playlist && !playlist.playing) await playlist.playAll()
 }
 
-function getWeatherDisplay () {
+function getWeatherDisplay (user = game.user) {
   const state = getWeatherState()
   const month = getChronicleDate().getMonth() + 1
   const { high, low } = computeHighLow(state.temp, month)
   const condition = CONDITIONS_BY_KEY.get(state.condition) ?? CONDITIONS[0]
   const icon = (isNight() && condition.nightIcon) ? condition.nightIcon : condition.icon
-  return { icon, temp: state.temp, condition: condition.label, high, low }
+  return { icon, temp: state.temp, condition: condition.label, high, low, location: getUserLocation(user) }
+}
+
+// ------------------------------------------------------------- location
+
+/**
+ * Each player's "location" label is personal, but only the GM can set it
+ * (User documents can be updated by their owner or a GM; this is
+ * deliberately the latter, per the chronicle's design — the GM places
+ * players in the world, not the other way around).
+ */
+function getUserLocation (user) {
+  return user?.getFlag(MODULE_ID, 'location') || 'Miami'
+}
+
+async function setUserLocation (userId, location) {
+  if (!game.user.isGM) return
+  const user = game.users.get(userId)
+  if (!user) return
+  await user.setFlag(MODULE_ID, 'location', location || 'Miami')
 }
 
 // ------------------------------------------------------------- rendering
@@ -141,6 +160,10 @@ async function renderWeatherApp (contentEl) {
     playlists: playlists.map(p => ({ id: p.id, name: p.name, isSelected: soundConfig[c.key] === p.id }))
   }))
 
+  const players = game.users
+    .filter(u => !u.isGM)
+    .map(u => ({ id: u.id, name: u.name, location: getUserLocation(u) }))
+
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/weather-app.hbs`,
     {
@@ -151,7 +174,8 @@ async function renderWeatherApp (contentEl) {
       icon: activeCondition.icon,
       conditionLabel: activeCondition.label,
       conditions,
-      soundRows
+      soundRows,
+      players
     }
   )
   contentEl.innerHTML = html
@@ -193,6 +217,15 @@ function wireWeatherListeners (contentEl) {
       if (conditionKey === getWeatherState().condition) await applyWeatherAmbience(conditionKey)
     })
   })
+
+  contentEl.querySelectorAll('.vtm-weather-location-row').forEach(form => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const location = (new FormData(form).get('location') ?? '').toString().trim()
+      await setUserLocation(form.dataset.userId, location)
+      ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.LocationSaved`))
+    })
+  })
 }
 
 // ------------------------------------------------------------------ hooks
@@ -225,7 +258,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     render: renderWeatherApp
   })
 
-  phone.registerWeatherProvider(getWeatherDisplay)
+  phone.registerWeatherProvider(getWeatherDisplay, { appId: MODULE_ID })
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Weather' })
   console.log(`${MODULE_ID} | Registered with the phone`)

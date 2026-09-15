@@ -59,13 +59,23 @@ function realTimeNoAmPm () {
  * — identical behavior, just a different target element and close callback.
  */
 class PhoneView {
-  constructor (phone, frameEl, { onClose } = {}) {
+  constructor (phone, frameEl, { onClose, viewingUserId = null } = {}) {
     this.phone = phone
     this.frameEl = frameEl
     this.activeAppId = null
     this.currentPage = 0
     this._clockInterval = null
     this._onClose = onClose
+    // null = this view shows whoever is actually logged in (the normal
+    // case). Set only for a GM's "View Player Phone" window, where this
+    // view shows a specific player's data instead of the GM's own.
+    this.viewingUserId = viewingUserId
+  }
+
+  /** The user whose data this view should read/write — usually game.user, except a GM's "View Player Phone" window. */
+  get viewingUser () {
+    if (!this.viewingUserId) return game.user
+    return game.users.get(this.viewingUserId) ?? game.user
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -93,9 +103,10 @@ class PhoneView {
       this.frameEl.innerHTML = html
       this._wireChrome()
 
+      const viewingUser = this.viewingUser
       const context = {
-        user: game.user,
-        actor: game.user.character ?? canvas?.tokens?.controlled?.[0]?.actor ?? null
+        user: viewingUser,
+        actor: viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null
       }
       const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
       await app.render(contentEl, context)
@@ -115,9 +126,10 @@ class PhoneView {
 
   async renderLockScreen () {
     try {
-      const { wallpaper, lockWallpaper } = this.phone.getCustomization()
-      const pin = game.user.getFlag(MODULE_ID, 'lockPin')
-      const notifications = this.phone.getNotifications().map(n => ({
+      const viewingUser = this.viewingUser
+      const { wallpaper, lockWallpaper } = this.phone.getCustomization(viewingUser)
+      const pin = viewingUser.getFlag(MODULE_ID, 'lockPin')
+      const notifications = this.phone.getNotifications(viewingUser).map(n => ({
         ...n,
         timeLabel: new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }))
@@ -130,7 +142,7 @@ class PhoneView {
           dateLabel: this._dateText(),
           notifications,
           requiresPin: !!pin,
-          weather: this.phone.weatherProvider?.() ?? null
+          weather: this.phone.weatherProvider?.(viewingUser) ?? null
         }
       )
       this.frameEl.innerHTML = html
@@ -144,7 +156,7 @@ class PhoneView {
   _wireLockScreen (pin) {
     this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
     this.frameEl.querySelector('[data-action="clear-notifications"]')?.addEventListener('click', async () => {
-      await this.phone.clearNotifications()
+      await this.phone.clearNotifications(this.viewingUser)
       await this.renderLockScreen()
     })
 
@@ -192,15 +204,17 @@ class PhoneView {
 
   async _renderHome () {
     try {
+      const viewingUser = this.viewingUser
+
       const dockApps = [...this.phone.apps.values()]
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
-        .map(app => this.phone.withIconOverride(app))
+        .map(app => this.phone.withIconOverride(app, viewingUser))
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
 
-      const pages = this.phone.getLayout().map(page => page.map(app => {
+      const pages = this.phone.getLayout(viewingUser).map(page => page.map(app => {
         if (!app) return null
-        const withOverride = this.phone.withIconOverride(app)
+        const withOverride = this.phone.withIconOverride(app, viewingUser)
         return { ...withOverride, label: game.i18n.localize(withOverride.label) }
       }))
       this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
@@ -210,7 +224,8 @@ class PhoneView {
         {
           slots: pages[this.currentPage],
           dockApps,
-          pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : []
+          pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : [],
+          homeWeather: this.phone.weatherProvider?.(viewingUser) ?? null
         }
       )
       this.frameEl.innerHTML = html
@@ -228,6 +243,12 @@ class PhoneView {
     this.frameEl.querySelectorAll('.vtm-phone-dock-app').forEach(el => {
       el.addEventListener('click', () => this.openApp(el.dataset.appId))
     })
+
+    const weatherAppId = this.phone.weatherAppId
+    if (weatherAppId) {
+      this.frameEl.querySelector('.vtm-phone-weather-widget')
+        ?.addEventListener('click', () => this.openApp(weatherAppId))
+    }
 
     this._wireDragReorder()
     this._wirePageDots()
@@ -299,7 +320,7 @@ class PhoneView {
           if (!targetSlotEl) return
 
           const targetSlot = (this.currentPage * APPS_PER_PAGE) + Number(targetSlotEl.dataset.slot)
-          await this.phone.setIconSlot(draggedId, targetSlot)
+          await this.phone.setIconSlot(draggedId, targetSlot, this.viewingUser)
           await this._renderHome()
         }
 
@@ -412,10 +433,13 @@ class ChroniclePhone {
     this.mainView = null
     this.clockProvider = null
     this.dateProvider = null
+    this.weatherProvider = null
+    this.weatherAppId = null
     this._position = null
     this._popoutWindow = null
     this._popoutFrameEl = null
     this._popoutView = null
+    this._playerViews = new Map()
   }
 
   /**
@@ -442,8 +466,8 @@ class ChroniclePhone {
   }
 
   /** The viewing player's saved app-id -> absolute grid-slot-index map. */
-  getIconSlots () {
-    return game.user.getFlag(MODULE_ID, 'iconSlots') ?? {}
+  getIconSlots (user = game.user) {
+    return user.getFlag(MODULE_ID, 'iconSlots') ?? {}
   }
 
   /**
@@ -452,19 +476,19 @@ class ChroniclePhone {
    * otherwise the app just moves there, leaving a real gap behind if
    * nothing fills it — a genuine position, not just relative ordering.
    */
-  async setIconSlot (appId, slotIndex) {
-    const slots = { ...this.getIconSlots() }
+  async setIconSlot (appId, slotIndex, user = game.user) {
+    const slots = { ...this.getIconSlots(user) }
     const occupantId = Object.keys(slots).find(id => id !== appId && slots[id] === slotIndex)
     const previousSlot = slots[appId]
     if (occupantId && previousSlot !== undefined) slots[occupantId] = previousSlot
     else if (occupantId) delete slots[occupantId]
     slots[appId] = slotIndex
-    await game.user.setFlag(MODULE_ID, 'iconSlots', slots)
+    await user.setFlag(MODULE_ID, 'iconSlots', slots)
   }
 
   /** Clears all saved icon positions, packing every app back from the top-left. */
-  async resetIconLayout () {
-    await game.user.unsetFlag(MODULE_ID, 'iconSlots')
+  async resetIconLayout (user = game.user) {
+    await user.unsetFlag(MODULE_ID, 'iconSlots')
   }
 
   /**
@@ -473,12 +497,12 @@ class ChroniclePhone {
    * (newly installed, or first run) are auto-assigned the next free slot,
    * in their registration `order`, without disturbing anyone else's spot.
    */
-  getLayout () {
+  getLayout (user = game.user) {
     const allApps = [...this.apps.values()]
       .filter(app => !app.dock)
       .sort((a, b) => a.order - b.order)
 
-    const saved = this.getIconSlots()
+    const saved = this.getIconSlots(user)
     const finalSlots = {}
     const usedSlots = new Set()
     for (const app of allApps) {
@@ -511,28 +535,28 @@ class ChroniclePhone {
   }
 
   /** A player's personal icon/color override for one app, if they've set one. */
-  getIconOverride (appId) {
-    const overrides = game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
+  getIconOverride (appId, user = game.user) {
+    const overrides = user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
     return overrides[appId] ?? null
   }
 
-  async setIconOverride (appId, partial) {
-    const overrides = game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
-    await game.user.setFlag(MODULE_ID, 'iconOverrides', {
+  async setIconOverride (appId, partial, user = game.user) {
+    const overrides = user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
+    await user.setFlag(MODULE_ID, 'iconOverrides', {
       ...overrides,
       [appId]: { ...overrides[appId], ...partial }
     })
   }
 
-  async resetIconOverride (appId) {
-    const overrides = { ...(game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}) }
+  async resetIconOverride (appId, user = game.user) {
+    const overrides = { ...(user.getFlag(MODULE_ID, 'iconOverrides') ?? {}) }
     delete overrides[appId]
-    await game.user.setFlag(MODULE_ID, 'iconOverrides', overrides)
+    await user.setFlag(MODULE_ID, 'iconOverrides', overrides)
   }
 
-  /** Applies the viewing player's icon/color override on top of an app's registered defaults. */
-  withIconOverride (app) {
-    const override = this.getIconOverride(app.id)
+  /** Applies a player's icon/color override on top of an app's registered defaults. */
+  withIconOverride (app, user = game.user) {
+    const override = this.getIconOverride(app.id, user)
     if (!override) return app
     return { ...app, icon: override.icon || app.icon, color: override.color || app.color }
   }
@@ -564,8 +588,9 @@ class ChroniclePhone {
    * { icon, temp, condition, high, low } (all strings/numbers already
    * formatted for display), or null/undefined to show nothing.
    */
-  registerWeatherProvider (fn) {
+  registerWeatherProvider (fn, { appId } = {}) {
     this.weatherProvider = fn
+    this.weatherAppId = appId ?? null
   }
 
   /** Force every currently-visible view's clock/date text to update immediately. */
@@ -576,28 +601,30 @@ class ChroniclePhone {
 
   // --------------------------------------------------------- notifications
 
-  getNotifications () {
-    return game.user.getFlag(MODULE_ID, 'notifications') ?? []
+  getNotifications (user = game.user) {
+    return user.getFlag(MODULE_ID, 'notifications') ?? []
   }
 
   /**
-   * Add a notification to the viewing player's own lock screen.
+   * Add a notification to a player's own lock screen (defaults to whoever
+   * is actually logged in — the normal case for a module reacting to
+   * something happening to the current client).
    * @param {object} data
    * @param {string} data.title
    * @param {string} [data.body]
    * @param {string} [data.icon] - a Font Awesome class
    */
-  async pushNotification ({ title, body = '', icon = 'fa-solid fa-bell' } = {}) {
+  async pushNotification ({ title, body = '', icon = 'fa-solid fa-bell' } = {}, user = game.user) {
     if (!title) return
     const notifications = [
       { id: foundry.utils.randomID(), title, body, icon, timestamp: Date.now() },
-      ...this.getNotifications()
+      ...this.getNotifications(user)
     ].slice(0, 20)
-    await game.user.setFlag(MODULE_ID, 'notifications', notifications)
+    await user.setFlag(MODULE_ID, 'notifications', notifications)
   }
 
-  async clearNotifications () {
-    await game.user.unsetFlag(MODULE_ID, 'notifications')
+  async clearNotifications (user = game.user) {
+    await user.unsetFlag(MODULE_ID, 'notifications')
   }
 
   // ---------------------------------------------------------------- shell
@@ -791,24 +818,99 @@ class ChroniclePhone {
     await this._popoutView.renderLockScreen()
   }
 
+  /**
+   * GM-only: opens a separate window showing a specific player's phone —
+   * their contacts, notes, home screen layout, wallpaper — as a second,
+   * independent view (not the GM's own phone re-skinned). Skips the lock
+   * screen entirely, since gating the GM's own diagnostic/support access
+   * behind that player's PIN wouldn't serve any purpose. Multiple players'
+   * windows can be open at once.
+   */
+  async viewPlayerPhone (userId) {
+    if (!game.user.isGM) return
+    const targetUser = game.users.get(userId)
+    if (!targetUser) return
+
+    const existing = this._playerViews.get(userId)
+    if (existing && !existing.window.closed) {
+      existing.window.focus()
+      return
+    }
+
+    const popup = window.open('', `vtm-chronicle-phone-view-${userId}`, 'popup=yes,width=340,height=640')
+    if (!popup) {
+      ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.errors.PopupBlocked`))
+      return
+    }
+
+    popup.document.title = game.i18n.format(`${MODULE_ID}.ViewingTitle`, { name: targetUser.name })
+    for (const el of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
+      popup.document.head.appendChild(el.cloneNode(true))
+    }
+    Object.assign(popup.document.body.style, {
+      margin: '0',
+      height: '100vh',
+      overflow: 'hidden',
+      background: '#0f0d0d'
+    })
+
+    const popFrame = popup.document.createElement('div')
+    popFrame.id = 'vtm-phone-frame'
+    Object.assign(popFrame.style, {
+      position: 'static',
+      width: '100%',
+      height: '100%',
+      borderRadius: '0',
+      border: 'none',
+      boxShadow: 'none'
+    })
+    popup.document.body.appendChild(popFrame)
+
+    const view = new PhoneView(this, popFrame, {
+      onClose: () => popup.close(),
+      viewingUserId: userId
+    })
+    this._playerViews.set(userId, { window: popup, frameEl: popFrame, view })
+
+    popup.addEventListener('unload', () => this._playerViews.delete(userId))
+
+    // Theme this window with the TARGET player's own colors/wallpaper —
+    // deliberately not routed through applyCustomization(), which only
+    // touches the GM's own toggle/frame/pop-out.
+    const { accentColor, wallpaper } = this.getCustomization(targetUser)
+    const { r, g, b } = hexToRgb(accentColor)
+    popFrame.style.setProperty('--vtm-phone-accent', accentColor)
+    popFrame.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
+    popFrame.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
+    popFrame.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
+    popFrame.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+
+    await view.goHome()
+  }
+
   // -------------------------------------------------------- customization
 
-  getCustomization () {
-    const saved = game.user.getFlag(MODULE_ID, 'customization') ?? {}
+  getCustomization (user = game.user) {
+    const saved = user.getFlag(MODULE_ID, 'customization') ?? {}
     return { ...DEFAULT_CUSTOMIZATION, ...saved }
   }
 
-  /** Persist a partial customization change and apply it. */
-  async setCustomization (partial) {
-    const updated = { ...this.getCustomization(), ...partial }
-    await game.user.setFlag(MODULE_ID, 'customization', updated)
-    this.applyCustomization()
+  /**
+   * Persist a partial customization change. Only re-themes the toggle/
+   * frame you're actually looking at if this is your own customization —
+   * a GM editing a player's colors via "View Player Phone" shouldn't
+   * suddenly re-skin the GM's own phone.
+   */
+  async setCustomization (partial, user = game.user) {
+    const updated = { ...this.getCustomization(user), ...partial }
+    await user.setFlag(MODULE_ID, 'customization', updated)
+    if (user.id === game.user.id) this.applyCustomization()
     return updated
   }
 
-  async resetCustomization () {
-    await game.user.unsetFlag(MODULE_ID, 'customization')
-    this.applyCustomization()
+  async resetCustomization (user = game.user) {
+    await user.unsetFlag(MODULE_ID, 'customization')
+    if (user.id === game.user.id) this.applyCustomization()
   }
 
   _themedElements () {

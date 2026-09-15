@@ -1,6 +1,9 @@
 {
   "vtm-chronicle-phone-weather": {
     "AppLabel": "Weather",
+    "info": {
+      "LocationSaved": "Location updated."
+    },
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Weather requires the vtm-chronicle-phone module to be installed and enabled."
     }

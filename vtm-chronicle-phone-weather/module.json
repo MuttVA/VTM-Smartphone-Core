@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-weather",
   "title": "VtM Chronicle Suite — Phone: Weather",
   "description": "Adds a Weather app to the VtM Chronicle Phone: the GM sets a current temperature and condition (rain, thunderstorm, hurricane, etc), and the High/Low for the day are calculated automatically from typical Miami climate for the chronicle's current month. Every player sees the same shared weather, shown on the phone's lock screen. Can optionally trigger a Foundry Playlist per condition for ambient weather sound. Requires vtm-chronicle-phone.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
