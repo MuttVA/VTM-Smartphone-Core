@@ -700,7 +700,7 @@ class ChroniclePhone {
   _positionFrame () {
     const toggleRect = this.toggleEl.getBoundingClientRect()
     const width = Math.min(300, window.innerWidth - 16)
-    const height = Math.min(540, window.innerHeight - 40)
+    const height = Math.min(640, window.innerHeight - 40)
     const gap = 14
 
     let top = toggleRect.top - height - gap
