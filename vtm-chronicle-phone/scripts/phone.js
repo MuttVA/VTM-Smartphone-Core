@@ -1450,6 +1450,221 @@ class ChroniclePhone {
     return game.settings.get('core', 'globalInterfaceVolume') ?? 1
   }
 
+  // ---------------------------------------------------------- image cropper
+
+  /** GM-only, called once at ready — makes sure the folder cropped image copies get uploaded into already exists, since players generally can't create folders themselves even with upload permission. */
+  async ensureCropUploadDirectory () {
+    if (!game.user.isGM) return
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    const targetDir = `vtm-cropped/${game.world.id}`
+    try {
+      await FilePickerImpl.browse('data', targetDir)
+    } catch (err) {
+      try {
+        await FilePickerImpl.createDirectory('data', targetDir)
+        console.log(`${MODULE_ID} | Created crop-upload directory ${targetDir}`)
+      } catch (mkErr) {
+        console.warn(`${MODULE_ID} | Could not create the crop-upload directory — cropping may not work until a GM opens their phone once`, mkErr)
+      }
+    }
+  }
+
+  async _uploadCroppedImage (blob) {
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    const dir = `vtm-cropped/${game.world.id}`
+    const file = new File([blob], `crop-${foundry.utils.randomID()}.png`, { type: 'image/png' })
+    try {
+      const result = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
+      return result?.path ?? null
+    } catch (err) {
+      console.error(`${MODULE_ID} | Could not upload the cropped image`, err)
+      ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CropUploadFailed`))
+      return null
+    }
+  }
+
+  /**
+   * Opens a drag-to-reposition, scroll/slider-to-zoom crop dialog over
+   * `sourcePath` (an image URL — typically whatever a FilePicker callback
+   * just handed the caller), and resolves to the path of a newly uploaded
+   * cropped copy sized to `aspectRatio` (width / height), or null if the
+   * user cancels. Never touches the original file — every save is a fresh
+   * upload, same as picking a different picture entirely.
+   *
+   * `shape` only affects the live preview frame's corners ('circle' or
+   * 'rect') — the exported file is always a plain rectangle; whatever CSS
+   * already rounds an avatar's <img> keeps doing that on the cropped copy
+   * exactly like it did on the original.
+   */
+  async openImageCropper (sourcePath, { aspectRatio = 1, shape = 'rect', outputWidth = 480 } = {}) {
+    if (!sourcePath) return null
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div')
+      overlay.className = 'vtm-cropper-overlay'
+      overlay.innerHTML = `
+        <div class="vtm-cropper-dialog">
+          <div class="vtm-cropper-frame ${shape === 'circle' ? 'vtm-cropper-frame--circle' : ''}" style="aspect-ratio: ${aspectRatio};">
+            <img class="vtm-cropper-image" alt="" draggable="false">
+          </div>
+          <div class="vtm-cropper-zoom-row">
+            <i class="fa-solid fa-magnifying-glass-minus"></i>
+            <input type="range" class="vtm-cropper-zoom" min="1" max="3" step="0.01" value="1">
+            <i class="fa-solid fa-magnifying-glass-plus"></i>
+          </div>
+          <p class="vtm-cropper-hint">Drag to reposition, scroll or use the slider to zoom.</p>
+          <div class="vtm-cropper-actions">
+            <button type="button" data-action="cropper-cancel">Cancel</button>
+            <button type="button" data-action="cropper-save">Save</button>
+          </div>
+        </div>
+      `
+      document.body.appendChild(overlay)
+
+      const frameEl = overlay.querySelector('.vtm-cropper-frame')
+      const imgEl = overlay.querySelector('.vtm-cropper-image')
+      const zoomEl = overlay.querySelector('.vtm-cropper-zoom')
+
+      let baseScale = 1
+      let userScale = 1
+      let offsetX = 0
+      let offsetY = 0
+      let frameW = 0
+      let frameH = 0
+      let settled = false
+
+      const settle = (result) => {
+        if (settled) return
+        settled = true
+        document.removeEventListener('keydown', onKeydown)
+        overlay.remove()
+        resolve(result)
+      }
+
+      const applyTransform = () => {
+        const scale = baseScale * userScale
+        imgEl.style.transform = `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px) scale(${scale})`
+      }
+
+      const clampOffset = () => {
+        const scale = baseScale * userScale
+        const renderedW = imgEl.naturalWidth * scale
+        const renderedH = imgEl.naturalHeight * scale
+        const maxX = Math.max(0, (renderedW - frameW) / 2)
+        const maxY = Math.max(0, (renderedH - frameH) / 2)
+        offsetX = Math.min(maxX, Math.max(-maxX, offsetX))
+        offsetY = Math.min(maxY, Math.max(-maxY, offsetY))
+      }
+
+      const onImageReady = () => {
+        const rect = frameEl.getBoundingClientRect()
+        frameW = rect.width
+        frameH = rect.height
+        baseScale = Math.max(frameW / imgEl.naturalWidth, frameH / imgEl.naturalHeight)
+        userScale = 1
+        offsetX = 0
+        offsetY = 0
+        zoomEl.value = '1'
+        applyTransform()
+      }
+      imgEl.addEventListener('load', onImageReady)
+      imgEl.addEventListener('error', () => {
+        ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CropImageLoadFailed`))
+        settle(null)
+      })
+      // Ask for a CORS-enabled load so canvas export works — for the
+      // overwhelming majority of setups (self-hosted Foundry, same-origin
+      // static files) this changes nothing; on a host that serves images
+      // cross-origin without CORS headers, it fails the load cleanly
+      // (triggering the error handler above) instead of silently tainting
+      // the canvas and only failing later, confusingly, on Save.
+      imgEl.crossOrigin = 'anonymous'
+      imgEl.src = sourcePath
+
+      let dragging = false
+      let pointerId = null
+      let startX = 0
+      let startY = 0
+      let startOffsetX = 0
+      let startOffsetY = 0
+
+      frameEl.addEventListener('pointerdown', (event) => {
+        dragging = true
+        pointerId = event.pointerId
+        frameEl.setPointerCapture(pointerId)
+        startX = event.clientX
+        startY = event.clientY
+        startOffsetX = offsetX
+        startOffsetY = offsetY
+      })
+      frameEl.addEventListener('pointermove', (event) => {
+        if (!dragging) return
+        offsetX = startOffsetX + (event.clientX - startX)
+        offsetY = startOffsetY + (event.clientY - startY)
+        clampOffset()
+        applyTransform()
+      })
+      const endDrag = () => { dragging = false }
+      frameEl.addEventListener('pointerup', endDrag)
+      frameEl.addEventListener('pointercancel', endDrag)
+
+      frameEl.addEventListener('wheel', (event) => {
+        event.preventDefault()
+        userScale = Math.min(3, Math.max(1, userScale + (event.deltaY > 0 ? -0.05 : 0.05)))
+        zoomEl.value = String(userScale)
+        clampOffset()
+        applyTransform()
+      }, { passive: false })
+
+      zoomEl.addEventListener('input', () => {
+        userScale = Number(zoomEl.value)
+        clampOffset()
+        applyTransform()
+      })
+
+      const onKeydown = (event) => {
+        if (event.key === 'Escape') settle(null)
+      }
+      document.addEventListener('keydown', onKeydown)
+
+      overlay.querySelector('[data-action="cropper-cancel"]')?.addEventListener('click', () => settle(null))
+      overlay.addEventListener('click', (event) => { if (event.target === overlay) settle(null) })
+
+      overlay.querySelector('[data-action="cropper-save"]')?.addEventListener('click', async () => {
+        try {
+          const scale = baseScale * userScale
+          const renderedW = imgEl.naturalWidth * scale
+          const renderedH = imgEl.naturalHeight * scale
+          const visibleLeft = (renderedW - frameW) / 2 - offsetX
+          const visibleTop = (renderedH - frameH) / 2 - offsetY
+          const sx = visibleLeft / scale
+          const sy = visibleTop / scale
+          const sWidth = frameW / scale
+          const sHeight = frameH / scale
+
+          const outputHeight = Math.round(outputWidth / aspectRatio)
+          const canvas = document.createElement('canvas')
+          canvas.width = outputWidth
+          canvas.height = outputHeight
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(imgEl, sx, sy, sWidth, sHeight, 0, 0, outputWidth, outputHeight)
+
+          canvas.toBlob(async (blob) => {
+            if (!blob) { settle(null); return }
+            const uploaded = await this._uploadCroppedImage(blob)
+            settle(uploaded)
+          }, 'image/png')
+        } catch (err) {
+          // Most likely a tainted canvas — the image loaded from a host
+          // that doesn't send CORS headers, so the browser refuses to let
+          // JS read its pixels at all. Nothing to crop with in that case.
+          console.error(`${MODULE_ID} | Could not crop this image`, err)
+          ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CropImageLoadFailed`))
+          settle(null)
+        }
+      })
+    })
+  }
+
   // -------------------------------------------------------- customization
 
   getCustomization (user = game.user) {
@@ -1576,6 +1791,7 @@ Hooks.once('ready', async () => {
 
   await phone.inject()
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
+  phone.ensureCropUploadDirectory()
 
   console.log(`${MODULE_ID} | Ready — API available at game.modules.get('${MODULE_ID}').api`)
   Hooks.callAll(`${MODULE_ID}.ready`, phone)

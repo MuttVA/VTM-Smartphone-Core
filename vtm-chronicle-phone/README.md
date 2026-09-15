@@ -116,6 +116,15 @@ regardless of which device you log in from. Nobody else's phone changes when
 you customize yours. The accent color drives the toggle button, app icons,
 status bar tint, and every "primary" button in the suite's apps.
 
+Picking a wallpaper (home or lock screen) opens a crop dialog first — drag
+the image to reposition it, use the slider (or scroll) to zoom, then Save.
+That's true anywhere in the suite you upload an image that fills a fixed
+spot — a contact's custom picture, a group's icon or background — so what
+you frame in the crop dialog is what actually shows, not whatever the
+original photo's own crop happened to be. Cancelling leaves the previous
+image in place; the original file you uploaded is never altered, only a
+new cropped copy is saved.
+
 If Messages and/or Calls are installed, Customize also lets you upload your
 own **Ringtone** and **Text Tone** (any audio file, mp3 included) — tap the
 upload button to pick a file already on the server or add a new one, the

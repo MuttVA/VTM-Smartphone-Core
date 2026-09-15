@@ -10,6 +10,9 @@
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
+// Matches the phone frame's own proportions (see phone.js), so a cropped
+// wallpaper fills the screen the same way it'll actually be seen.
+const WALLPAPER_ASPECT = 300 / 640
 
 function fileName (path) {
   if (!path) return ''
@@ -96,7 +99,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: wallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ wallpaper: path }, identity)
+          const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
+          if (!cropped) return
+          await phone.setCustomization({ wallpaper: cropped }, identity)
           reapplyIfNpc()
           await renderCustomizeApp(contentEl, context)
         }
@@ -118,7 +123,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         type: 'image',
         current: lockWallpaperInput?.value ?? '',
         callback: async (path) => {
-          await phone.setCustomization({ lockWallpaper: path }, identity)
+          const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
+          if (!cropped) return
+          await phone.setCustomization({ lockWallpaper: cropped }, identity)
           await renderCustomizeApp(contentEl, context)
         }
       })

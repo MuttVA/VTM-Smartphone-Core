@@ -55,9 +55,12 @@ thread — text, images, edit/delete your own messages, reactions — plus:
 
 - **Anyone in the group** can add new members, rename the group, change its
   icon (an uploaded image) or its background (also an uploaded image, shown
-  behind the message thread). Every one of those changes posts an activity
-  line into the thread itself ("X renamed the group to...", "X added Y...")
-  and pings every member, the same as a real group chat.
+  behind the message thread) — both open a crop dialog to drag/zoom into
+  frame before saving, see
+  [vtm-chronicle-phone](../vtm-chronicle-phone/README.md). Every one of
+  those changes posts an activity line into the thread itself ("X renamed
+  the group to...", "X added Y...") and pings every member, the same as a
+  real group chat.
 - **Removing a member** is restricted to the group's creator and anyone
   they've made an **admin** — set that from the group's info screen (tap
   the group name at the top of the thread). Only the creator can

@@ -17,7 +17,9 @@ personal one and not another NPC's.
   portrait, and updates automatically if the GM changes that Actor's image
   — *unless* the player sets a custom picture for the contact (via the
   pencil/edit button), in which case it's frozen to that custom image until
-  they hit "Use Portrait" to go back to following the Actor.
+  they hit "Use Portrait" to go back to following the Actor. Picking a
+  custom picture opens a crop dialog to drag/zoom it into frame first — see
+  [vtm-chronicle-phone](../vtm-chronicle-phone/README.md).
 - **The nickname** can be edited any time via the pencil/edit button, right
   from the contact list.
 - **Each contact's card** shows a clean, rounded portrait, their nickname,

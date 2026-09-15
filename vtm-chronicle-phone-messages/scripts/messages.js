@@ -39,6 +39,8 @@ const EMOJI = [
 ]
 const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,:;!?'")\]])/gi
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏', '🔥', '💀']
+// Matches the phone frame's own proportions, so a cropped group background fills the screen the same way it'll actually be seen.
+const BACKGROUND_ASPECT = 300 / 640
 
 let phoneRef = null
 let audioCtx = null
@@ -1590,9 +1592,11 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
     const picker = new FilePickerImpl({
       type: 'image',
       callback: async (path) => {
+        const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
+        if (!cropped) return
         const myActorId = resolveMyActorId(context)
         if (!myActorId) return
-        await setGroupIcon(groupId, myActorId, path)
+        await setGroupIcon(groupId, myActorId, cropped)
         await renderGroupInfo(contentEl, context, groupId)
       }
     })
@@ -1611,9 +1615,11 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
     const picker = new FilePickerImpl({
       type: 'image',
       callback: async (path) => {
+        const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: BACKGROUND_ASPECT, shape: 'rect', outputWidth: 480 })
+        if (!cropped) return
         const myActorId = resolveMyActorId(context)
         if (!myActorId) return
-        await setGroupBackground(groupId, myActorId, path)
+        await setGroupBackground(groupId, myActorId, cropped)
         await renderGroupInfo(contentEl, context, groupId)
       }
     })

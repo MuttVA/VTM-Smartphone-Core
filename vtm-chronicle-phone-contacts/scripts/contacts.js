@@ -18,6 +18,8 @@
 const MODULE_ID = 'vtm-chronicle-phone-contacts'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
 
+let phoneRef = null
+
 const RELATIONSHIP_TITLES = [
   'Ally', 'Friend', 'Rival', 'Enemy', 'Sworn Enemy',
   'Partner', 'Lover', 'Married',
@@ -218,10 +220,12 @@ async function renderContactsListScreen (contentEl, context) {
       const picker = new FilePickerImpl({
         type: 'image',
         callback: async (path) => {
+          const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
+          if (!cropped) return
           const contacts = getContacts(identity)
           const contact = contacts.find(c => c.id === id)
           if (!contact) return
-          contact.img = path
+          contact.img = cropped
           await setContacts(contacts, identity)
           await renderContactsListScreen(contentEl, context)
         }
@@ -435,6 +439,8 @@ function wireRelationshipListeners (contentEl, context, contactId) {
 }
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  phoneRef = phone
+
   phone.registerApp({
     id: MODULE_ID,
     label: `${MODULE_ID}.AppLabel`,
