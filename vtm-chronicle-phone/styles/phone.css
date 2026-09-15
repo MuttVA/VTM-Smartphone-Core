@@ -305,6 +305,13 @@
   align-items: center;
   gap: 5px;
   padding: 0;
+  /* Without this, the grid row can compress this button below its
+     content's natural height (icon + gap + label ≈ 64px) — the same
+     shrink mechanism that squashed the inner icon before min-height
+     was added to it. That protected the icon itself, but not this
+     button that contains it, so the icon (which can't shrink) ends up
+     overflowing its own undersized container. */
+  min-height: 64px;
 }
 
 .vtm-phone-app-icon {
