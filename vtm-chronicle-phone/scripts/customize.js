@@ -10,7 +10,10 @@ const APP_ID = 'vtm-phone-customize'
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   async function renderCustomizeApp (contentEl) {
-    const data = phone.getCustomization()
+    const data = {
+      ...phone.getCustomization(),
+      lockPin: game.user.getFlag(MODULE_ID, 'lockPin') ?? ''
+    }
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/customize-app.hbs`,
       data
@@ -45,8 +48,43 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       await renderCustomizeApp(contentEl)
     })
 
+    const lockWallpaperInput = contentEl.querySelector('[name="lockWallpaper"]')
+
+    contentEl.querySelector('[data-action="browse-lock-wallpaper"]')?.addEventListener('click', () => {
+      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+      const picker = new FilePickerImpl({
+        type: 'image',
+        current: lockWallpaperInput?.value ?? '',
+        callback: async (path) => {
+          await phone.setCustomization({ lockWallpaper: path })
+          await renderCustomizeApp(contentEl)
+        }
+      })
+      picker.render(true)
+    })
+
+    contentEl.querySelector('[data-action="clear-lock-wallpaper"]')?.addEventListener('click', async () => {
+      await phone.setCustomization({ lockWallpaper: '' })
+      await renderCustomizeApp(contentEl)
+    })
+
     contentEl.querySelector('[data-action="reset-customization"]')?.addEventListener('click', async () => {
       await phone.resetCustomization()
+      await renderCustomizeApp(contentEl)
+    })
+
+    contentEl.querySelector('[data-action="save-pin"]')?.addEventListener('click', async () => {
+      const value = (contentEl.querySelector('[name="lockPin"]')?.value ?? '').trim()
+      if (!/^\d{4}$/.test(value)) {
+        ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.InvalidPin`))
+        return
+      }
+      await game.user.setFlag(MODULE_ID, 'lockPin', value)
+      ui.notifications.info(game.i18n.localize(`${MODULE_ID}.info.PinSaved`))
+    })
+
+    contentEl.querySelector('[data-action="clear-pin"]')?.addEventListener('click', async () => {
+      await game.user.unsetFlag(MODULE_ID, 'lockPin')
       await renderCustomizeApp(contentEl)
     })
 

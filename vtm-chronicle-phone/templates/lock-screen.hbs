@@ -1,0 +1,57 @@
+<div class="vtm-lock-screen" {{#if wallpaper}}style="background-image:url('{{wallpaper}}');"{{/if}}>
+  <button type="button" class="vtm-phone-icon-btn vtm-lock-close" data-action="phone-close" title="Close">
+    <i class="fa-solid fa-xmark"></i>
+  </button>
+
+  <div class="vtm-lock-clock">
+    <div class="vtm-lock-time">{{timeLabel}}</div>
+    <div class="vtm-lock-date">{{dateLabel}}</div>
+  </div>
+
+  <div class="vtm-lock-notifications">
+    {{#each notifications}}
+    <div class="vtm-lock-notification">
+      <div class="vtm-lock-notification-icon"><i class="{{this.icon}}"></i></div>
+      <div class="vtm-lock-notification-body">
+        <div class="vtm-lock-notification-title">{{this.title}}</div>
+        {{#if this.body}}<div class="vtm-lock-notification-text">{{this.body}}</div>{{/if}}
+      </div>
+      <div class="vtm-lock-notification-time">{{this.timeLabel}}</div>
+    </div>
+    {{/each}}
+  </div>
+
+  {{#if notifications.length}}
+  <button type="button" class="vtm-lock-clear-notifications" data-action="clear-notifications">Clear Notifications</button>
+  {{/if}}
+
+  {{#if requiresPin}}
+  <div class="vtm-lock-pin-area">
+    <div class="vtm-lock-pin-hint">Enter PIN</div>
+    <div class="vtm-lock-pin-dots">
+      <span class="vtm-lock-pin-dot"></span>
+      <span class="vtm-lock-pin-dot"></span>
+      <span class="vtm-lock-pin-dot"></span>
+      <span class="vtm-lock-pin-dot"></span>
+    </div>
+    <div class="vtm-lock-keypad">
+      <button type="button" data-key="1">1</button>
+      <button type="button" data-key="2">2</button>
+      <button type="button" data-key="3">3</button>
+      <button type="button" data-key="4">4</button>
+      <button type="button" data-key="5">5</button>
+      <button type="button" data-key="6">6</button>
+      <button type="button" data-key="7">7</button>
+      <button type="button" data-key="8">8</button>
+      <button type="button" data-key="9">9</button>
+      <span></span>
+      <button type="button" data-key="0">0</button>
+      <button type="button" data-key="back"><i class="fa-solid fa-delete-left"></i></button>
+    </div>
+  </div>
+  {{else}}
+  <button type="button" class="vtm-lock-unlock-btn" data-action="unlock">
+    <i class="fa-solid fa-lock-open"></i> Tap to Unlock
+  </button>
+  {{/if}}
+</div>

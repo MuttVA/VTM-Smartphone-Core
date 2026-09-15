@@ -1,28 +1,33 @@
 /**
  * VtM Chronicle Suite — Phone
  *
- * The phone shell: a draggable toggle button, and a "view" (either the
- * docked frame, or a popped-out browser window) that shows a home-screen
- * grid of registered apps or one app's content. Sibling "app" modules call
- * registerApp() to add themselves — see the README for the contract.
+ * The phone shell: a draggable toggle button, a lock screen shown first
+ * every time the phone opens, and a "view" (either the docked frame, or a
+ * popped-out browser window) that shows a paged, drag-to-reorder home
+ * screen or one app's content. Sibling "app" modules call registerApp() to
+ * add themselves — see the README for the contract.
  *
  * The actual rendering logic lives in PhoneView, reused identically by the
  * docked frame and any popped-out window so they never drift apart.
  *
  * Also ships a built-in "Customize" app (scripts/customize.js) for
- * per-player accent color + wallpaper. The status bar clock shows real time
- * by default; a sibling module (e.g. vtm-chronicle-phone-calendar) can call
- * registerClockProvider() to show in-character chronicle time instead.
+ * per-player accent color, wallpapers, and lock screen PIN. The status bar
+ * clock shows real time by default; a sibling module (e.g.
+ * vtm-chronicle-phone-calendar) can call registerClockProvider() to show
+ * in-character chronicle time instead.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
+const APPS_PER_PAGE = 8
+const SWIPE_THRESHOLD = 40
 
 const DEFAULT_CUSTOMIZATION = {
   accentColor: '#8a2a3a',
-  wallpaper: ''
+  wallpaper: '',
+  lockWallpaper: ''
 }
 
 function hexToRgb (hex) {
@@ -45,17 +50,26 @@ function darken (hex, amount) {
 }
 
 /**
- * Renders the home screen / an app's content into a given frame element.
- * Used for both the docked phone and any popped-out window — identical
- * behavior, just a different target element and close callback.
+ * Renders the lock screen / home screen / an app's content into a given
+ * frame element. Used for both the docked phone and any popped-out window
+ * — identical behavior, just a different target element and close callback.
  */
 class PhoneView {
   constructor (phone, frameEl, { onClose } = {}) {
     this.phone = phone
     this.frameEl = frameEl
     this.activeAppId = null
+    this.currentPage = 0
     this._clockInterval = null
     this._onClose = onClose
+    this._justDragged = false
+  }
+
+  // ------------------------------------------------------------ lifecycle
+
+  async unlockAndShow () {
+    if (this.activeAppId) await this.openApp(this.activeAppId)
+    else await this.goHome()
   }
 
   async goHome () {
@@ -89,30 +103,211 @@ class PhoneView {
     }
   }
 
+  close () {
+    this._stopClock()
+    this._onClose?.()
+  }
+
+  // ------------------------------------------------------------ lock screen
+
+  async renderLockScreen () {
+    try {
+      const { wallpaper, lockWallpaper } = this.phone.getCustomization()
+      const pin = game.user.getFlag(MODULE_ID, 'lockPin')
+      const notifications = this.phone.getNotifications().map(n => ({
+        ...n,
+        timeLabel: new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }))
+
+      const html = await foundry.applications.handlebars.renderTemplate(
+        `modules/${MODULE_ID}/templates/lock-screen.hbs`,
+        {
+          wallpaper: lockWallpaper || wallpaper,
+          timeLabel: this._clockText(),
+          dateLabel: this._dateText(),
+          notifications,
+          requiresPin: !!pin
+        }
+      )
+      this.frameEl.innerHTML = html
+      this._wireLockScreen(pin)
+    } catch (err) {
+      console.error(`${MODULE_ID} | Failed to render the lock screen`, err)
+      ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
+    }
+  }
+
+  _wireLockScreen (pin) {
+    this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
+    this.frameEl.querySelector('[data-action="clear-notifications"]')?.addEventListener('click', async () => {
+      await this.phone.clearNotifications()
+      await this.renderLockScreen()
+    })
+
+    if (!pin) {
+      this.frameEl.querySelector('[data-action="unlock"]')?.addEventListener('click', () => this.unlockAndShow())
+      return
+    }
+
+    let entered = ''
+    const dots = this.frameEl.querySelectorAll('.vtm-lock-pin-dot')
+    const updateDots = () => dots.forEach((dot, i) => dot.classList.toggle('is-filled', i < entered.length))
+    const shake = () => {
+      const area = this.frameEl.querySelector('.vtm-lock-pin-area')
+      area?.classList.add('shake')
+      setTimeout(() => area?.classList.remove('shake'), 400)
+    }
+
+    this.frameEl.querySelectorAll('[data-key]').forEach(button => {
+      button.addEventListener('click', () => {
+        const key = button.dataset.key
+        if (key === 'back') entered = entered.slice(0, -1)
+        else if (entered.length < 4) entered += key
+        updateDots()
+
+        if (entered.length === 4) {
+          if (entered === pin) {
+            this.unlockAndShow()
+          } else {
+            shake()
+            setTimeout(() => { entered = ''; updateDots() }, 400)
+          }
+        }
+      })
+    })
+  }
+
+  // --------------------------------------------------------------- home
+
   async _renderHome () {
     try {
-      const allApps = [...this.phone.apps.values()]
+      const dockApps = [...this.phone.apps.values()]
+        .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
-      const dockApps = allApps.filter(app => app.dock)
-      const gridApps = allApps.filter(app => !app.dock)
+
+      const orderedGridApps = this.phone.getOrderedGridApps()
+        .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
+
+      const pages = []
+      for (let i = 0; i < orderedGridApps.length; i += APPS_PER_PAGE) {
+        pages.push(orderedGridApps.slice(i, i + APPS_PER_PAGE))
+      }
+      if (pages.length === 0) pages.push([])
+      this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/phone-home.hbs`,
-        { gridApps, dockApps }
+        {
+          gridApps: pages[this.currentPage],
+          dockApps,
+          pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : []
+        }
       )
       this.frameEl.innerHTML = html
       this._wireChrome()
       this._startClock()
-
-      for (const app of allApps) {
-        this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
-          ?.addEventListener('click', () => this.openApp(app.id))
-      }
+      this._wireHomeInteractions(pages.length)
     } catch (err) {
       console.error(`${MODULE_ID} | Failed to render the home screen`, err)
       ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
     }
+  }
+
+  _wireHomeInteractions (pageCount) {
+    this.frameEl.querySelectorAll('[data-app-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        if (this._justDragged) return
+        this.openApp(el.dataset.appId)
+      })
+    })
+
+    this._wireDragReorder()
+    this._wirePageDots()
+    this._wireSwipe(pageCount)
+  }
+
+  _wireDragReorder () {
+    const gridEl = this.frameEl.querySelector('.vtm-phone-home')
+    if (!gridEl) return
+
+    let draggedId = null
+
+    gridEl.querySelectorAll('.vtm-phone-app').forEach(el => {
+      el.draggable = true
+
+      el.addEventListener('dragstart', (event) => {
+        draggedId = el.dataset.appId
+        event.dataTransfer.effectAllowed = 'move'
+        el.classList.add('is-dragging')
+      })
+
+      el.addEventListener('dragend', () => {
+        draggedId = null
+        el.classList.remove('is-dragging')
+        // HTML5 drag-and-drop can fire a click right after a drop in some
+        // browsers — swallow the next click so it doesn't reopen the app.
+        this._justDragged = true
+        setTimeout(() => { this._justDragged = false }, 50)
+      })
+
+      el.addEventListener('dragover', (event) => {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      })
+
+      el.addEventListener('drop', async (event) => {
+        event.preventDefault()
+        const targetId = el.dataset.appId
+        if (!draggedId || draggedId === targetId) return
+
+        const order = this.phone.getOrderedGridApps().map(app => app.id)
+        const fromIndex = order.indexOf(draggedId)
+        const toIndex = order.indexOf(targetId)
+        if (fromIndex === -1 || toIndex === -1) return
+
+        order.splice(fromIndex, 1)
+        order.splice(toIndex, 0, draggedId)
+
+        await this.phone.setIconOrder(order)
+        await this._renderHome()
+      })
+    })
+  }
+
+  _wirePageDots () {
+    this.frameEl.querySelectorAll('[data-action="goto-page"]').forEach(dot => {
+      dot.addEventListener('click', async () => {
+        this.currentPage = Number(dot.dataset.page)
+        await this._renderHome()
+      })
+    })
+  }
+
+  _wireSwipe (pageCount) {
+    const gridEl = this.frameEl.querySelector('.vtm-phone-home')
+    if (!gridEl || pageCount <= 1) return
+
+    let startX = null
+
+    gridEl.addEventListener('pointerdown', (event) => {
+      // Let drag-reorder own gestures that start on an icon.
+      if (event.target.closest('.vtm-phone-app')) return
+      startX = event.clientX
+    })
+
+    gridEl.addEventListener('pointerup', async (event) => {
+      if (startX === null) return
+      const dx = event.clientX - startX
+      startX = null
+      if (Math.abs(dx) < SWIPE_THRESHOLD) return
+
+      if (dx < 0 && this.currentPage < pageCount - 1) this.currentPage += 1
+      else if (dx > 0 && this.currentPage > 0) this.currentPage -= 1
+      else return
+
+      await this._renderHome()
+    })
   }
 
   _wireChrome () {
@@ -124,13 +319,23 @@ class PhoneView {
       ?.addEventListener('click', () => this.phone.popOut())
   }
 
+  // --------------------------------------------------------------- clock
+
+  _clockText () {
+    return this.phone.clockProvider
+      ? this.phone.clockProvider()
+      : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  _dateText () {
+    return this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
+  }
+
   updateClockNow () {
     let timeText, dateText
     try {
-      timeText = this.phone.clockProvider
-        ? this.phone.clockProvider()
-        : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      dateText = this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
+      timeText = this._clockText()
+      dateText = this._dateText()
     } catch (err) {
       // A broken clock/date provider from some app must never break the rest of the phone.
       console.error(`${MODULE_ID} | A clock/date provider threw — falling back to real time`, err)
@@ -146,6 +351,12 @@ class PhoneView {
 
     const heroDate = this.frameEl.querySelector('.vtm-phone-hero-date')
     if (heroDate) heroDate.textContent = dateText
+
+    const lockTime = this.frameEl.querySelector('.vtm-lock-time')
+    if (lockTime) lockTime.textContent = timeText
+
+    const lockDate = this.frameEl.querySelector('.vtm-lock-date')
+    if (lockDate) lockDate.textContent = dateText
   }
 
   _startClock () {
@@ -158,11 +369,6 @@ class PhoneView {
     if (this._clockInterval) clearInterval(this._clockInterval)
     this._clockInterval = null
   }
-
-  close () {
-    this._stopClock()
-    this._onClose?.()
-  }
 }
 
 class ChroniclePhone {
@@ -173,22 +379,13 @@ class ChroniclePhone {
     this.frameEl = null
     this.mainView = null
     this.clockProvider = null
+    this.dateProvider = null
     this._position = null
     this._popoutWindow = null
     this._popoutFrameEl = null
     this._popoutView = null
   }
 
-  /**
-   * @param {object} appData
-   * @param {string} appData.id - unique app id (use your module id)
-   * @param {string} appData.label - display name shown under the icon (or an i18n key)
-   * @param {string} [appData.icon] - a Font Awesome class, e.g. 'fa-solid fa-note-sticky'
-   * @param {number} [appData.order] - sort position on the home screen, lower first
-   * @param {(contentEl: HTMLElement, context: {user: User, actor: Actor|null}) => (void|Promise<void>)} appData.render
-   *   Called with the empty content pane whenever the app is opened. Render your
-   *   app's markup into contentEl and wire up your own listeners.
-   */
   /**
    * @param {string} [appData.color] - a CSS color for this app's home-screen
    *   icon (e.g. '#3a7bd5'). Omit to use the shared accent color/gradient.
@@ -210,6 +407,28 @@ class ChroniclePhone {
       ...appData
     })
     if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
+  }
+
+  /**
+   * Grid (non-dock) apps in the viewing player's own saved order, falling
+   * back to each app's registration `order` — newly installed apps that
+   * aren't in the saved order yet are appended at the end automatically.
+   */
+  getOrderedGridApps () {
+    const allApps = [...this.apps.values()]
+      .filter(app => !app.dock)
+      .sort((a, b) => a.order - b.order)
+
+    const saved = game.user.getFlag(MODULE_ID, 'iconOrder') ?? []
+    const byId = new Map(allApps.map(app => [app.id, app]))
+    const ordered = saved.map(id => byId.get(id)).filter(Boolean)
+    const orderedIds = new Set(ordered.map(app => app.id))
+    const missing = allApps.filter(app => !orderedIds.has(app.id))
+    return [...ordered, ...missing]
+  }
+
+  async setIconOrder (orderedIds) {
+    await game.user.setFlag(MODULE_ID, 'iconOrder', orderedIds)
   }
 
   /**
@@ -237,6 +456,32 @@ class ChroniclePhone {
   refreshClock () {
     this.mainView?.updateClockNow()
     this._popoutView?.updateClockNow()
+  }
+
+  // --------------------------------------------------------- notifications
+
+  getNotifications () {
+    return game.user.getFlag(MODULE_ID, 'notifications') ?? []
+  }
+
+  /**
+   * Add a notification to the viewing player's own lock screen.
+   * @param {object} data
+   * @param {string} data.title
+   * @param {string} [data.body]
+   * @param {string} [data.icon] - a Font Awesome class
+   */
+  async pushNotification ({ title, body = '', icon = 'fa-solid fa-bell' } = {}) {
+    if (!title) return
+    const notifications = [
+      { id: foundry.utils.randomID(), title, body, icon, timestamp: Date.now() },
+      ...this.getNotifications()
+    ].slice(0, 20)
+    await game.user.setFlag(MODULE_ID, 'notifications', notifications)
+  }
+
+  async clearNotifications () {
+    await game.user.unsetFlag(MODULE_ID, 'notifications')
   }
 
   // ---------------------------------------------------------------- shell
@@ -349,8 +594,7 @@ class ChroniclePhone {
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
     this._positionFrame()
-    if (this.mainView.activeAppId) await this.mainView.openApp(this.mainView.activeAppId)
-    else await this.mainView.goHome()
+    await this.mainView.renderLockScreen()
   }
 
   close () {
@@ -379,8 +623,8 @@ class ChroniclePhone {
 
   /**
    * Opens the phone in a separate browser window (mirrors the same apps
-   * and data — it's a second view onto the same underlying data, not a
-   * moved copy). Requires pop-ups to be allowed for this site.
+   * and data — it's a second view onto the same data, not a moved copy).
+   * Requires pop-ups to be allowed for this site.
    */
   async popOut () {
     if (this._popoutWindow && !this._popoutWindow.closed) {
@@ -428,7 +672,7 @@ class ChroniclePhone {
     })
 
     this.applyCustomization()
-    await this._popoutView.goHome()
+    await this._popoutView.renderLockScreen()
   }
 
   // -------------------------------------------------------- customization

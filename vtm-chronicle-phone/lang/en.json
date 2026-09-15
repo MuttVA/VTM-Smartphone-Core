@@ -7,6 +7,12 @@
       "PopupBlocked": "Your browser blocked the phone's pop-out window. Allow pop-ups for this site and try again.",
       "AppRenderFailed": "The \"{app}\" app hit an error and couldn't open. Check the browser console (F12) for details — the rest of the phone should still work.",
       "HomeRenderFailed": "The phone's home screen hit an error. Check the browser console (F12) for details."
+    },
+    "warnings": {
+      "InvalidPin": "PIN must be exactly 4 digits."
+    },
+    "info": {
+      "PinSaved": "Lock screen PIN saved."
     }
   }
 }

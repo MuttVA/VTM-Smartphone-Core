@@ -31,6 +31,14 @@
   {{/each}}
 </div>
 
+{{#if pageDots.length}}
+<div class="vtm-phone-page-dots">
+  {{#each pageDots}}
+  <button type="button" class="vtm-phone-page-dot {{#if this.isActive}}is-active{{/if}}" data-action="goto-page" data-page="{{this.index}}"></button>
+  {{/each}}
+</div>
+{{/if}}
+
 {{#if dockApps.length}}
 <div class="vtm-phone-dock">
   {{#each dockApps}}

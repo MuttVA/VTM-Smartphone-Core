@@ -9,6 +9,21 @@ to see it do something, or build your own app (see below).
 
 Requires [vtm-chronicle-core](../vtm-chronicle-core/README.md).
 
+## Lock screen
+
+Every time you open the phone, it shows a lock screen first — a big clock,
+any notifications, and a swipe-style Unlock button — before showing
+whatever you were last looking at. Set a 4-digit PIN in Customize if you
+want to actually have to unlock it (in-character flavor, not real
+security); leave it unset and a single tap unlocks it.
+
+## Home screen: dragging and pages
+
+Press and drag an icon to reorder it — your arrangement is saved to your
+own account. Once you have more than 8 apps in the grid, they split across
+multiple pages; swipe left/right on empty grid space (or tap the dots) to
+move between them.
+
 ## Moving the phone
 
 The toggle button's position is per-device (it's stored in your browser,
@@ -95,6 +110,21 @@ status bar updates immediately instead of waiting for its normal refresh.
 The home screen's big hero clock also has a subtitle pill under it —
 `phone.registerDateProvider(() => 'a short string')` supplies that (it
 defaults to the world's title if nothing registers one).
+
+### Sending a notification
+
+Any app can put something on the viewing player's own lock screen:
+
+```js
+phone.pushNotification({
+  title: 'New message',       // required
+  body: 'From: Jane Doe',     // optional
+  icon: 'fa-solid fa-comment' // optional, defaults to a bell
+})
+```
+
+Nothing currently produces notifications — this is infrastructure for the
+planned Messages app — but any app module can use it today.
 
 ### Where to store your app's data
 

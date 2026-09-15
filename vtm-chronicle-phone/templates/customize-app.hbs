@@ -17,9 +17,32 @@
   <div class="vtm-customize-preview" style="background-image:url('{{wallpaper}}')"></div>
   {{/if}}
 
+  <label class="vtm-customize-field">
+    <span>Lock Screen Wallpaper</span>
+    <div class="vtm-customize-wallpaper-row">
+      <input type="text" name="lockWallpaper" value="{{lockWallpaper}}" placeholder="Same as home wallpaper" readonly>
+      <button type="button" data-action="browse-lock-wallpaper" title="Browse for an image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="clear-lock-wallpaper" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </label>
+
+  {{#if lockWallpaper}}
+  <div class="vtm-customize-preview" style="background-image:url('{{lockWallpaper}}')"></div>
+  {{/if}}
+
   <button type="button" class="vtm-phone-new-btn" data-action="reset-customization">
-    <i class="fa-solid fa-rotate-left"></i> Reset Colors &amp; Wallpaper
+    <i class="fa-solid fa-rotate-left"></i> Reset Colors &amp; Wallpapers
   </button>
+
+  <label class="vtm-customize-field">
+    <span>Lock Screen PIN (optional, 4 digits)</span>
+    <div class="vtm-customize-wallpaper-row">
+      <input type="text" inputmode="numeric" maxlength="4" name="lockPin" value="{{lockPin}}" placeholder="No PIN set">
+      <button type="button" data-action="save-pin" title="Save PIN"><i class="fa-solid fa-check"></i></button>
+      <button type="button" data-action="clear-pin" title="Remove PIN"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </label>
+  <p class="vtm-phone-empty">If set, you'll need this PIN to unlock your phone. This is for in-character flavor, not real security — anyone with admin access to the world can still see it.</p>
 
   <label class="vtm-customize-field">
     <span>Phone Button Position</span>

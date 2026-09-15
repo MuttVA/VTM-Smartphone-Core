@@ -74,6 +74,9 @@
   background: linear-gradient(180deg, rgba(var(--vtm-phone-accent-rgb), 0.35), rgba(15, 13, 13, 0.55));
   backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  /* Match the frame's own corner radius so overflow:hidden on the frame
+     clips this bar's corners smoothly instead of cutting into it. */
+  border-radius: 32px 32px 0 0;
 }
 
 .vtm-phone-statusbar--home::before {
@@ -165,6 +168,34 @@
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: #fff;
+}
+
+.vtm-phone-app.is-dragging {
+  opacity: 0.4;
+}
+
+/* ---------- Page dots ---------- */
+
+.vtm-phone-page-dots {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0 2px;
+}
+
+.vtm-phone-page-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+}
+
+.vtm-phone-page-dot.is-active {
+  background: #fff;
 }
 
 /* ---------- Dock (pinned apps, bottom of home screen) ---------- */
@@ -757,6 +788,217 @@
 
 .vtm-calendar-set-details .vtm-calendar-form {
   margin-top: 8px;
+}
+
+/* ---------- Lock screen ---------- */
+
+.vtm-lock-screen {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 22px 16px 20px;
+  background-color: #0f0d0d;
+  background-size: cover;
+  background-position: center;
+  border-radius: 32px;
+  position: relative;
+  overflow-y: auto;
+}
+
+.vtm-lock-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.15) 35%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.vtm-lock-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+}
+
+.vtm-lock-clock {
+  position: relative;
+  text-align: center;
+  margin-top: 10px;
+}
+
+.vtm-lock-time {
+  font-size: 46px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+
+.vtm-lock-date {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  margin-top: 2px;
+}
+
+.vtm-lock-notifications {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 18px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.vtm-lock-notification {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(30, 25, 25, 0.65);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vtm-lock-notification-icon {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.vtm-lock-notification-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vtm-lock-notification-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.vtm-lock-notification-text {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.75);
+  overflow-wrap: break-word;
+}
+
+.vtm-lock-notification-time {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.vtm-lock-clear-notifications {
+  position: relative;
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.vtm-lock-clear-notifications:hover {
+  color: #fff;
+}
+
+.vtm-lock-unlock-btn {
+  position: relative;
+  margin-top: auto;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: 20px;
+  padding: 10px 18px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.vtm-lock-unlock-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.vtm-lock-pin-area {
+  position: relative;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.vtm-lock-pin-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.vtm-lock-pin-dots {
+  display: flex;
+  gap: 10px;
+}
+
+.vtm-lock-pin-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: transparent;
+}
+
+.vtm-lock-pin-dot.is-filled {
+  background: #fff;
+}
+
+.vtm-lock-pin-area.shake {
+  animation: vtm-lock-shake 0.4s ease;
+}
+
+@keyframes vtm-lock-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+
+.vtm-lock-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.vtm-lock-keypad button {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.vtm-lock-keypad button:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 /* ---------- Customize app ---------- */
