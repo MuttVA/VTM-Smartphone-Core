@@ -153,6 +153,13 @@ class PhoneView {
       return
     }
 
+    // Tapping the passive view reveals the PIN pad instead of unlocking
+    // directly — matches swipe-up-to-reveal-passcode on a real lock screen.
+    this.frameEl.querySelector('[data-action="reveal-pin"]')?.addEventListener('click', () => {
+      this.frameEl.querySelector('.vtm-lock-pin-area')?.classList.remove('hidden')
+      this.frameEl.querySelector('.vtm-lock-shortcuts')?.classList.add('hidden')
+    })
+
     let entered = ''
     const dots = this.frameEl.querySelectorAll('.vtm-lock-pin-dot')
     const updateDots = () => dots.forEach((dot, i) => dot.classList.toggle('is-filled', i < entered.length))

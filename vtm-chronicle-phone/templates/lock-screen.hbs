@@ -3,33 +3,35 @@
     <i class="fa-solid fa-xmark"></i>
   </button>
 
-  <div class="vtm-lock-clock">
-    <div class="vtm-lock-date">{{dateLabel}}</div>
-    <div class="vtm-lock-time">{{timeLabel}}</div>
-  </div>
-
-  {{#if weather}}
-  <div class="vtm-lock-weather">
-    <div class="vtm-lock-weather-icon"><i class="{{weather.icon}}"></i></div>
-    <div class="vtm-lock-weather-info">
-      <div class="vtm-lock-weather-temp">{{weather.temp}}°</div>
-      <div class="vtm-lock-weather-condition">{{weather.condition}}</div>
-      <div class="vtm-lock-weather-hilo">H:{{weather.high}}° L:{{weather.low}}°</div>
+  <div class="vtm-lock-passive" data-action="{{#if requiresPin}}reveal-pin{{else}}unlock{{/if}}">
+    <div class="vtm-lock-clock">
+      <div class="vtm-lock-date">{{dateLabel}}</div>
+      <div class="vtm-lock-time">{{timeLabel}}</div>
     </div>
-  </div>
-  {{/if}}
 
-  <div class="vtm-lock-notifications">
-    {{#each notifications}}
-    <div class="vtm-lock-notification">
-      <div class="vtm-lock-notification-icon"><i class="{{this.icon}}"></i></div>
-      <div class="vtm-lock-notification-body">
-        <div class="vtm-lock-notification-title">{{this.title}}</div>
-        {{#if this.body}}<div class="vtm-lock-notification-text">{{this.body}}</div>{{/if}}
+    {{#if weather}}
+    <div class="vtm-lock-weather">
+      <div class="vtm-lock-weather-icon"><i class="{{weather.icon}}"></i></div>
+      <div class="vtm-lock-weather-info">
+        <div class="vtm-lock-weather-temp">{{weather.temp}}°</div>
+        <div class="vtm-lock-weather-condition">{{weather.condition}}</div>
+        <div class="vtm-lock-weather-hilo">H:{{weather.high}}° L:{{weather.low}}°</div>
       </div>
-      <div class="vtm-lock-notification-time">{{this.timeLabel}}</div>
     </div>
-    {{/each}}
+    {{/if}}
+
+    <div class="vtm-lock-notifications">
+      {{#each notifications}}
+      <div class="vtm-lock-notification">
+        <div class="vtm-lock-notification-icon"><i class="{{this.icon}}"></i></div>
+        <div class="vtm-lock-notification-body">
+          <div class="vtm-lock-notification-title">{{this.title}}</div>
+          {{#if this.body}}<div class="vtm-lock-notification-text">{{this.body}}</div>{{/if}}
+        </div>
+        <div class="vtm-lock-notification-time">{{this.timeLabel}}</div>
+      </div>
+      {{/each}}
+    </div>
   </div>
 
   {{#if notifications.length}}
@@ -37,7 +39,7 @@
   {{/if}}
 
   {{#if requiresPin}}
-  <div class="vtm-lock-pin-area">
+  <div class="vtm-lock-pin-area hidden">
     <div class="vtm-lock-pin-hint">Enter PIN</div>
     <div class="vtm-lock-pin-dots">
       <span class="vtm-lock-pin-dot"></span>
@@ -60,9 +62,10 @@
       <button type="button" data-key="back"><i class="fa-solid fa-delete-left"></i></button>
     </div>
   </div>
-  {{else}}
-  <button type="button" class="vtm-lock-unlock-btn" data-action="unlock">
-    <i class="fa-solid fa-lock-open"></i> Tap to Unlock
-  </button>
   {{/if}}
+
+  <div class="vtm-lock-shortcuts">
+    <div class="vtm-lock-shortcut" title="Flashlight"><i class="fa-solid fa-bolt"></i></div>
+    <div class="vtm-lock-shortcut" title="Camera"><i class="fa-solid fa-camera"></i></div>
+  </div>
 </div>
