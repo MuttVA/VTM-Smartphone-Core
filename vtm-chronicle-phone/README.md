@@ -9,6 +9,16 @@ to see it do something, or build your own app (see below).
 
 Requires [vtm-chronicle-core](../vtm-chronicle-core/README.md).
 
+## Fonts
+
+The clock displays (lock screen, home screen, status bar, Calendar) use a
+bundled font, **M PLUS Rounded 1c**, as a stand-in for Apple's SF Pro
+Rounded — which can't legally be bundled in third-party software, since
+Apple's license restricts it to Apple-platform design/mockup use and
+prohibits redistribution. M PLUS Rounded 1c is released under the SIL
+Open Font License 1.1 (see `fonts/OFL.txt`), which explicitly permits
+exactly this kind of bundling.
+
 ## Lock screen
 
 Every time you open the phone, it shows a lock screen first — a big clock,
