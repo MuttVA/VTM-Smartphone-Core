@@ -283,7 +283,7 @@
   background: transparent;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  grid-auto-rows: min-content;
+  grid-auto-rows: auto;
   gap: 12px 8px;
   align-content: start;
   /* Clear breathing room below the date pill so the first icon row
