@@ -184,8 +184,11 @@
 .vtm-phone-dock-app {
   position: relative;
   overflow: hidden;
+  flex: 0 0 42px;
   width: 42px;
   height: 42px;
+  min-width: 42px;
+  min-height: 42px;
   border-radius: 12px;
   border: none;
   background: var(--vtm-app-color, linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)));
@@ -247,8 +250,11 @@
 .vtm-phone-app-icon {
   position: relative;
   overflow: hidden;
+  flex: 0 0 46px;
   width: 46px;
   height: 46px;
+  min-width: 46px;
+  min-height: 46px;
   border-radius: 12px;
   background: var(--vtm-app-color, linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)));
   display: flex;
@@ -313,9 +319,11 @@
 }
 
 .vtm-phone-item-avatar {
-  flex: 0 0 auto;
+  flex: 0 0 36px;
   width: 36px;
   height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: 50%;
   background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
   color: #fff;
