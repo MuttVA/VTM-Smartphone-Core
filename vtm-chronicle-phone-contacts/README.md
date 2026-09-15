@@ -17,6 +17,8 @@ on each player's own Foundry user account — not visible to other players.
   they hit "Use Portrait" to go back to following the Actor.
 - **The nickname** can be edited any time via the pencil/edit button, right
   from the contact list.
+- **Clicking a contact's picture** opens that character's sheet (respecting
+  whatever permission the player already has on it).
 - If a player has no Actors visible to them yet, the app tells them to ask
   their GM for access rather than showing an empty dropdown.
 

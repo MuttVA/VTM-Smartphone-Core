@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone",
   "title": "VtM Chronicle Suite — Phone",
-  "description": "A persistent, draggable in-character smartphone HUD, customizable per player (accent color, wallpaper). Provides the shell (open/close, app grid) and an app-registry API; install add-on 'app' modules — Contacts, Notes, and more to come — to fill it with features. Requires vtm-chronicle-core.",
-  "version": "0.3.0",
+  "description": "A persistent, draggable in-character smartphone HUD that can pop out to its own browser window, customizable per player (accent color, wallpaper). Provides the shell (open/close, app grid) and an app-registry API; install add-on 'app' modules — Contacts, Notes, and more to come — to fill it with features. Requires vtm-chronicle-core.",
+  "version": "0.4.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -1,0 +1,8 @@
+{
+  "vtm-chronicle-phone-calendar": {
+    "AppLabel": "Calendar",
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Calendar requires the vtm-chronicle-phone module to be installed and enabled."
+    }
+  }
+}

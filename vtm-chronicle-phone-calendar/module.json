@@ -1,0 +1,45 @@
+{
+  "id": "vtm-chronicle-phone-calendar",
+  "title": "VtM Chronicle Suite — Phone: Calendar",
+  "description": "Adds a Calendar app to the VtM Chronicle Phone, tracking the chronicle's own in-character date and time — independent of real-world time. Only the GM can set or advance it; every player sees the same shared chronicle time, and it drives the phone's status bar clock. Requires vtm-chronicle-phone.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-phone",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.4.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/calendar.js"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

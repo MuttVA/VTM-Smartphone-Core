@@ -1,15 +1,18 @@
 /**
  * VtM Chronicle Suite — Phone
  *
- * The phone shell: a draggable toggle button and a frame that shows either
- * a home-screen grid of registered apps or one app's content. Sibling "app"
- * modules call registerApp() to add themselves — see the README.
+ * The phone shell: a draggable toggle button, and a "view" (either the
+ * docked frame, or a popped-out browser window) that shows a home-screen
+ * grid of registered apps or one app's content. Sibling "app" modules call
+ * registerApp() to add themselves — see the README for the contract.
  *
- * Also ships a built-in "Customize" app (registered from scripts/customize.js)
- * that lets each player set their own accent color and wallpaper, stored on
- * their own user account. The toggle button's on-screen position is stored
- * per device (client setting), since it's a screen-layout concern, not an
- * identity one.
+ * The actual rendering logic lives in PhoneView, reused identically by the
+ * docked frame and any popped-out window so they never drift apart.
+ *
+ * Also ships a built-in "Customize" app (scripts/customize.js) for
+ * per-player accent color + wallpaper. The status bar clock shows real time
+ * by default; a sibling module (e.g. vtm-chronicle-phone-calendar) can call
+ * registerClockProvider() to show in-character chronicle time instead.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
@@ -41,15 +44,111 @@ function darken (hex, amount) {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
 }
 
+/**
+ * Renders the home screen / an app's content into a given frame element.
+ * Used for both the docked phone and any popped-out window — identical
+ * behavior, just a different target element and close callback.
+ */
+class PhoneView {
+  constructor (phone, frameEl, { onClose } = {}) {
+    this.phone = phone
+    this.frameEl = frameEl
+    this.activeAppId = null
+    this._clockInterval = null
+    this._onClose = onClose
+  }
+
+  async goHome () {
+    this.activeAppId = null
+    await this._renderHome()
+  }
+
+  async openApp (id) {
+    const app = this.phone.apps.get(id)
+    if (!app) return this.goHome()
+
+    this.activeAppId = id
+    const html = await foundry.applications.handlebars.renderTemplate(
+      `modules/${MODULE_ID}/templates/app-shell.hbs`,
+      { label: game.i18n.localize(app.label) }
+    )
+    this.frameEl.innerHTML = html
+    this._wireChrome()
+
+    const context = {
+      user: game.user,
+      actor: game.user.character ?? canvas?.tokens?.controlled?.[0]?.actor ?? null
+    }
+    const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
+    await app.render(contentEl, context)
+  }
+
+  async _renderHome () {
+    const apps = [...this.phone.apps.values()]
+      .sort((a, b) => a.order - b.order)
+      .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
+
+    const html = await foundry.applications.handlebars.renderTemplate(
+      `modules/${MODULE_ID}/templates/phone-home.hbs`,
+      { apps }
+    )
+    this.frameEl.innerHTML = html
+    this._wireChrome()
+    this._startClock()
+
+    for (const app of apps) {
+      this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
+        ?.addEventListener('click', () => this.openApp(app.id))
+    }
+  }
+
+  _wireChrome () {
+    this.frameEl.querySelector('[data-action="phone-close"]')
+      ?.addEventListener('click', () => this.close())
+    this.frameEl.querySelector('[data-action="phone-back"]')
+      ?.addEventListener('click', () => this.goHome())
+    this.frameEl.querySelector('[data-action="phone-popout"]')
+      ?.addEventListener('click', () => this.phone.popOut())
+  }
+
+  updateClockNow () {
+    const el = this.frameEl.querySelector('.vtm-phone-time')
+    if (!el) return
+    const provider = this.phone.clockProvider
+    el.textContent = provider
+      ? provider()
+      : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+
+  _startClock () {
+    this.updateClockNow()
+    this._stopClock()
+    this._clockInterval = setInterval(() => this.updateClockNow(), 30000)
+  }
+
+  _stopClock () {
+    if (this._clockInterval) clearInterval(this._clockInterval)
+    this._clockInterval = null
+  }
+
+  close () {
+    this._stopClock()
+    this._onClose?.()
+  }
+}
+
 class ChroniclePhone {
   constructor () {
     this.apps = new Map()
-    this.activeAppId = null
     this.isOpen = false
     this.toggleEl = null
     this.frameEl = null
-    this._clockInterval = null
+    this.mainView = null
+    this.clockProvider = null
     this._position = null
+    this._popoutWindow = null
+    this._popoutFrameEl = null
+    this._popoutView = null
   }
 
   /**
@@ -74,7 +173,23 @@ class ChroniclePhone {
       order: 100,
       ...appData
     })
-    if (this.isOpen && this.activeAppId === null) this._renderHome()
+    if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
+  }
+
+  /**
+   * Let a sibling module (e.g. a calendar app) supply what the status bar
+   * clock shows, instead of the real-world clock. `fn` takes no arguments
+   * and returns a short string, e.g. "11:42 PM".
+   */
+  registerClockProvider (fn) {
+    this.clockProvider = fn
+    this.refreshClock()
+  }
+
+  /** Force every currently-visible view's clock text to update immediately. */
+  refreshClock () {
+    this.mainView?.updateClockNow()
+    this._popoutView?.updateClockNow()
   }
 
   // ---------------------------------------------------------------- shell
@@ -91,8 +206,14 @@ class ChroniclePhone {
     this.frameEl = document.createElement('div')
     this.frameEl.id = 'vtm-phone-frame'
     this.frameEl.className = 'hidden'
-
     document.body.append(this.toggleEl, this.frameEl)
+
+    this.mainView = new PhoneView(this, this.frameEl, {
+      onClose: () => {
+        this.isOpen = false
+        this.frameEl.classList.add('hidden')
+      }
+    })
 
     this._makeDraggable(this.toggleEl)
     window.addEventListener('resize', () => {
@@ -181,14 +302,12 @@ class ChroniclePhone {
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
     this._positionFrame()
-    if (this.activeAppId) await this.openApp(this.activeAppId)
-    else await this._renderHome()
+    if (this.mainView.activeAppId) await this.mainView.openApp(this.mainView.activeAppId)
+    else await this.mainView.goHome()
   }
 
   close () {
-    this.isOpen = false
-    this.frameEl.classList.add('hidden')
-    this._stopClock()
+    this.mainView.close()
   }
 
   _positionFrame () {
@@ -209,70 +328,60 @@ class ChroniclePhone {
     this.frameEl.style.top = `${Math.max(top, 8)}px`
   }
 
-  async goHome () {
-    this.activeAppId = null
-    await this._renderHome()
-  }
+  // ------------------------------------------------------------- pop out
 
-  async openApp (id) {
-    const app = this.apps.get(id)
-    if (!app) return this.goHome()
-
-    this.activeAppId = id
-    const html = await foundry.applications.handlebars.renderTemplate(
-      `modules/${MODULE_ID}/templates/app-shell.hbs`,
-      { label: game.i18n.localize(app.label) }
-    )
-    this.frameEl.innerHTML = html
-    this._wireChrome()
-
-    const context = {
-      user: game.user,
-      actor: game.user.character ?? canvas?.tokens?.controlled?.[0]?.actor ?? null
+  /**
+   * Opens the phone in a separate browser window (mirrors the same apps
+   * and data — it's a second view onto the same underlying data, not a
+   * moved copy). Requires pop-ups to be allowed for this site.
+   */
+  async popOut () {
+    if (this._popoutWindow && !this._popoutWindow.closed) {
+      this._popoutWindow.focus()
+      return
     }
-    const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
-    await app.render(contentEl, context)
-  }
 
-  async _renderHome () {
-    const apps = [...this.apps.values()]
-      .sort((a, b) => a.order - b.order)
-      .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
-
-    const html = await foundry.applications.handlebars.renderTemplate(
-      `modules/${MODULE_ID}/templates/phone-home.hbs`,
-      { apps }
-    )
-    this.frameEl.innerHTML = html
-    this._wireChrome()
-    this._startClock()
-
-    for (const app of apps) {
-      this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
-        ?.addEventListener('click', () => this.openApp(app.id))
+    const popup = window.open('', 'vtm-chronicle-phone', 'popup=yes,width=340,height=640')
+    if (!popup) {
+      ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.errors.PopupBlocked`))
+      return
     }
-  }
 
-  _wireChrome () {
-    this.frameEl.querySelector('[data-action="phone-close"]')
-      ?.addEventListener('click', () => this.close())
-    this.frameEl.querySelector('[data-action="phone-back"]')
-      ?.addEventListener('click', () => this.goHome())
-  }
-
-  _startClock () {
-    const update = () => {
-      const el = this.frameEl.querySelector('.vtm-phone-time')
-      if (el) el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    popup.document.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
+    for (const el of document.head.querySelectorAll('link[rel="stylesheet"], style')) {
+      popup.document.head.appendChild(el.cloneNode(true))
     }
-    update()
-    this._stopClock()
-    this._clockInterval = setInterval(update, 30000)
-  }
+    Object.assign(popup.document.body.style, {
+      margin: '0',
+      height: '100vh',
+      overflow: 'hidden',
+      background: '#0f0d0d'
+    })
 
-  _stopClock () {
-    if (this._clockInterval) clearInterval(this._clockInterval)
-    this._clockInterval = null
+    const popFrame = popup.document.createElement('div')
+    popFrame.id = 'vtm-phone-frame'
+    Object.assign(popFrame.style, {
+      position: 'static',
+      width: '100%',
+      height: '100%',
+      borderRadius: '0',
+      border: 'none',
+      boxShadow: 'none'
+    })
+    popup.document.body.appendChild(popFrame)
+
+    this._popoutWindow = popup
+    this._popoutFrameEl = popFrame
+    this._popoutView = new PhoneView(this, popFrame, { onClose: () => popup.close() })
+
+    popup.addEventListener('unload', () => {
+      this._popoutView = null
+      this._popoutFrameEl = null
+      this._popoutWindow = null
+    })
+
+    this.applyCustomization()
+    await this._popoutView.goHome()
   }
 
   // -------------------------------------------------------- customization
@@ -295,7 +404,11 @@ class ChroniclePhone {
     this.applyCustomization()
   }
 
-  /** Apply the saved customization to the DOM. */
+  _themedElements () {
+    return [this.toggleEl, this.frameEl, this._popoutFrameEl].filter(Boolean)
+  }
+
+  /** Apply the saved customization to every visible view (docked + popped-out). */
   applyCustomization () {
     const { accentColor, wallpaper } = this.getCustomization()
     this.previewAccentColor(accentColor)
@@ -307,8 +420,7 @@ class ChroniclePhone {
     const { r, g, b } = hexToRgb(accentColor)
     const soft = lighten(accentColor, 0.55)
     const dark = darken(accentColor, 0.35)
-    for (const el of [this.toggleEl, this.frameEl]) {
-      if (!el) continue
+    for (const el of this._themedElements()) {
       el.style.setProperty('--vtm-phone-accent', accentColor)
       el.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
       el.style.setProperty('--vtm-phone-accent-soft', soft)
@@ -317,10 +429,9 @@ class ChroniclePhone {
   }
 
   _applyWallpaper (wallpaper) {
-    if (!this.frameEl) return
-    // Set the real CSS property directly (not a custom-property indirection)
-    // so there's no ambiguity about whether it's taking effect.
-    this.frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+    const safe = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+    if (this.frameEl) this.frameEl.style.backgroundImage = safe
+    if (this._popoutFrameEl) this._popoutFrameEl.style.backgroundImage = safe
   }
 }
 

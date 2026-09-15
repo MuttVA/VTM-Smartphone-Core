@@ -3,7 +3,8 @@
     "ToggleTitle": "Phone",
     "CustomizeLabel": "Customize",
     "errors": {
-      "CoreMissing": "VtM Chronicle Suite — Phone requires vtm-chronicle-core to be installed and enabled. The phone HUD has not been activated."
+      "CoreMissing": "VtM Chronicle Suite — Phone requires vtm-chronicle-core to be installed and enabled. The phone HUD has not been activated.",
+      "PopupBlocked": "Your browser blocked the phone's pop-out window. Allow pop-ups for this site and try again."
     }
   }
 }

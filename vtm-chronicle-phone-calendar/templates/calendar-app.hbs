@@ -1,0 +1,33 @@
+<div class="vtm-calendar-app">
+  <div class="vtm-calendar-display">
+    <div class="vtm-calendar-time">{{timeLabel}}</div>
+    <div class="vtm-calendar-date">{{dateLabel}}</div>
+  </div>
+
+  {{#if isGM}}
+  <div class="vtm-calendar-quick">
+    <button type="button" data-advance="hour:1">+1 Hour</button>
+    <button type="button" data-advance="hour:-1">-1 Hour</button>
+    <button type="button" data-advance="day:1">+1 Day</button>
+    <button type="button" data-advance="day:-1">-1 Day</button>
+    <button type="button" data-advance="week:1">+1 Week</button>
+  </div>
+
+  <form class="vtm-calendar-form">
+    <div class="vtm-calendar-form-row">
+      <label>Year<input type="number" name="year" value="{{year}}"></label>
+      <label>Month<input type="number" name="month" min="1" max="12" value="{{month}}"></label>
+      <label>Day<input type="number" name="day" min="1" max="31" value="{{day}}"></label>
+    </div>
+    <div class="vtm-calendar-form-row">
+      <label>Hour<input type="number" name="hour" min="0" max="23" value="{{hour}}"></label>
+      <label>Minute<input type="number" name="minute" min="0" max="59" value="{{minute}}"></label>
+    </div>
+    <button type="submit" class="vtm-phone-new-btn">
+      <i class="fa-solid fa-check"></i> Set Date &amp; Time
+    </button>
+  </form>
+  {{else}}
+  <p class="vtm-phone-empty">Only the GM can change the chronicle's date and time.</p>
+  {{/if}}
+</div>

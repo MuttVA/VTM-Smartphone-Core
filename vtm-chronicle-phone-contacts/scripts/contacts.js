@@ -55,6 +55,18 @@ async function renderContactsApp (contentEl) {
     })
   })
 
+  // ---- open the linked character's sheet ----
+  contentEl.querySelectorAll('[data-action="open-sheet"]').forEach(img => {
+    img.addEventListener('click', () => {
+      const actor = game.actors.get(img.dataset.actorId)
+      if (!actor) {
+        ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.UnknownCharacter`))
+        return
+      }
+      actor.sheet?.render(true)
+    })
+  })
+
   // ---- toggle inline edit panel ----
   contentEl.querySelectorAll('[data-action="edit-contact"]').forEach(button => {
     button.addEventListener('click', (event) => {

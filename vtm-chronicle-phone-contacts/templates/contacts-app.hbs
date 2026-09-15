@@ -1,7 +1,8 @@
 <div class="vtm-phone-list">
   {{#each contacts}}
   <div class="vtm-phone-list-item" data-id="{{this.id}}">
-    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="" data-action="open-sheet" data-actor-id="{{this.actorId}}" title="Open {{this.actorName}}'s character sheet">
+
     <div class="vtm-phone-item-body">
       <div class="vtm-phone-item-title">{{this.name}}</div>
       <div class="vtm-phone-item-subtitle">{{this.actorName}}</div>

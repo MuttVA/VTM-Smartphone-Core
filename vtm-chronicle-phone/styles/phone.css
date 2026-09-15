@@ -216,6 +216,12 @@
   font-weight: 600;
   overflow: hidden;
   object-fit: cover;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.vtm-phone-item-avatar:hover {
+  transform: scale(1.06);
 }
 
 .vtm-phone-item-body {
@@ -459,6 +465,87 @@
 
 .vtm-note-editor-actions button:hover {
   filter: brightness(1.15);
+}
+
+/* ---------- Calendar app ---------- */
+
+.vtm-calendar-app {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vtm-calendar-display {
+  text-align: center;
+  padding: 18px 10px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(var(--vtm-phone-accent-rgb), 0.35), rgba(15, 13, 13, 0.6));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vtm-calendar-time {
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.vtm-calendar-date {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 4px;
+}
+
+.vtm-calendar-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vtm-calendar-quick button {
+  flex: 1 1 auto;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vtm-calendar-quick button:hover {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  border-color: transparent;
+}
+
+.vtm-calendar-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vtm-calendar-form-row {
+  display: flex;
+  gap: 6px;
+}
+
+.vtm-calendar-form-row label {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.6);
+}
+
+.vtm-calendar-form-row input {
+  background: rgba(26, 20, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #f1e8e8;
+  padding: 6px 8px;
+  font-size: 12px;
+  width: 100%;
 }
 
 /* ---------- Customize app ---------- */

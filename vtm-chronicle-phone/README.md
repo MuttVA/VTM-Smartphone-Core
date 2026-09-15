@@ -16,6 +16,16 @@ not your account), since it's a screen-layout thing rather than a
 character thing. If it ever ends up somewhere awkward or off-screen after
 resizing your window, open the phone → **Customize** → **Reset Position**.
 
+## Popping out to another window
+
+Tap the pop-out icon (next to Close) in the phone's status bar to open it in
+a separate browser window — handy for a second monitor. It's a second view
+onto the same data (contacts, notes, etc.), not a copy: changes made in
+either window are saved the same way and will show up next time the other
+view is opened, but the two windows don't live-refresh each other while
+both are open at once. Requires pop-ups to be allowed for this site — if
+your browser blocks it, allow pop-ups and try again.
+
 ## Customizing the phone
 
 Open the phone and tap the gear icon (**Customize**) to set your own accent
@@ -65,6 +75,21 @@ Hooks.once('ready', () => {
   }
 })
 ```
+
+### Supplying the status bar clock
+
+By default the status bar shows the real-world clock. A module that tracks
+in-character time (e.g. `vtm-chronicle-phone-calendar`) can take over what
+it displays:
+
+```js
+Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  phone.registerClockProvider(() => 'a short string, e.g. "11:42 PM"')
+})
+```
+
+Call `phone.refreshClock()` whenever your underlying time changes so the
+status bar updates immediately instead of waiting for its normal refresh.
 
 ### Where to store your app's data
 
