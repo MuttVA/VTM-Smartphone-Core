@@ -664,6 +664,85 @@
   color: rgba(241, 232, 232, 0.55);
 }
 
+/* ---------- Contacts: card layout ---------- */
+
+.vtm-contact-avatar {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+  cursor: pointer;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  transition: transform 0.1s ease;
+}
+
+.vtm-contact-avatar:hover {
+  transform: scale(1.03);
+}
+
+.vtm-contact-card .vtm-phone-item-body {
+  cursor: pointer;
+}
+
+.vtm-contact-card .vtm-phone-item-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.vtm-contact-card .vtm-phone-item-subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vtm-contact-more-btn {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(241, 232, 232, 0.6);
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-contact-more-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.vtm-contact-actions {
+  display: flex;
+  gap: 6px;
+  margin: -4px 0 8px;
+  padding: 0 2px;
+}
+
+.vtm-contact-actions .vtm-phone-item-action {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 4px;
+  background: rgba(26, 20, 20, 0.6);
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.vtm-contact-actions .vtm-phone-item-action span {
+  font-size: 9px;
+}
+
 .vtm-phone-compose {
   flex: 0 0 auto;
   display: flex;

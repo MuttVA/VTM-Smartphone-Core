@@ -20,6 +20,12 @@ personal one and not another NPC's.
   they hit "Use Portrait" to go back to following the Actor.
 - **The nickname** can be edited any time via the pencil/edit button, right
   from the contact list.
+- **Each contact's card** shows a clean, rounded portrait, their nickname,
+  and — if you've set one — the first Relationship title under it. It never
+  shows the Actor's own raw name, only your nickname for them. Message,
+  Call, Edit, and Delete are tucked behind the small **•••** button so the
+  card stays tidy regardless of how long a nickname is; tap it to reveal
+  them, tap it again (or pick another contact's) to close.
 - **Your own Nickname** — a field at the top of the Contacts list lets your
   character declare how they'd like to be known. It's the fallback name
   Messages and Calls show *other* people for you, but only if they haven't

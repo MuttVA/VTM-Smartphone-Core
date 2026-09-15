@@ -669,6 +669,7 @@ function groupThreadKey (groupId) {
 }
 
 function emitTyping (threadKey, actorId, typing) {
+  console.debug(`${MODULE_ID} | typing: emitting`, { threadKey, actorId, typing })
   game.socket.emit(TYPING_SOCKET_EVENT, { kind: 'typing', threadKey, actorId, typing })
 }
 
@@ -734,6 +735,7 @@ function refreshTypingIndicator (threadKey) {
     const key = screen.groupId
       ? (screen.groupInfo ? null : groupThreadKey(screen.groupId))
       : (screen.otherActorId ? conversationThreadKey(myActorId, screen.otherActorId) : null)
+    console.debug(`${MODULE_ID} | typing: checking open screen`, { screenKey: key, wantedThreadKey: threadKey, match: key === threadKey })
     if (key !== threadKey) continue
     const identity = resolveViewerIdentity(screen.context)
     const others = typingActorIds.filter(id => id !== myActorId)
@@ -742,6 +744,7 @@ function refreshTypingIndicator (threadKey) {
 }
 
 function handleTypingEvent ({ threadKey, actorId, typing } = {}) {
+  console.debug(`${MODULE_ID} | typing: received`, { threadKey, actorId, typing, matchingOpenScreens: openScreens.size })
   if (!threadKey || !actorId) return
   let entry = typingByThread.get(threadKey)
   if (!entry) {

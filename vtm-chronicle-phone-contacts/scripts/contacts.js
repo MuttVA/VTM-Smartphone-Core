@@ -136,6 +136,7 @@ async function renderContactsListScreen (contentEl, context) {
         ...contact,
         img: contact.img || actor?.img || DEFAULT_IMG,
         actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+        firstTitle: (contact.titles ?? []).find(t => t) || null,
         canMessage: messagesActive,
         canCall: callsActive
       }
@@ -170,9 +171,20 @@ async function renderContactsListScreen (contentEl, context) {
   })
 
   // ---- open the relationship screen ----
-  contentEl.querySelectorAll('[data-action="open-relationship"]').forEach(img => {
-    img.addEventListener('click', () => {
-      openApp(MODULE_ID, { contactId: img.dataset.contactId })
+  contentEl.querySelectorAll('[data-action="open-relationship"]').forEach(el => {
+    el.addEventListener('click', () => {
+      openApp(MODULE_ID, { contactId: el.dataset.contactId })
+    })
+  })
+
+  // ---- toggle the message/call/edit/delete row — a tap, not a hover, same as Messages' "•••" menu ----
+  contentEl.querySelectorAll('[data-action="toggle-contact-actions"]').forEach(button => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const id = event.currentTarget.dataset.id
+      const row = contentEl.querySelector(`.vtm-contact-actions[data-actions-id="${id}"]`)
+      contentEl.querySelectorAll('.vtm-contact-actions').forEach(r => { if (r !== row) r.classList.add('hidden') })
+      row?.classList.toggle('hidden')
     })
   })
 

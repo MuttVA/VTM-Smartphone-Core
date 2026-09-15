@@ -9,26 +9,34 @@
 
 <div class="vtm-phone-list">
   {{#each contacts}}
-  <div class="vtm-phone-list-item" data-id="{{this.id}}">
-    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="" data-action="open-relationship" data-contact-id="{{this.id}}" title="View your relationship with {{this.name}}">
+  <div class="vtm-phone-list-item vtm-contact-card" data-id="{{this.id}}">
+    <img class="vtm-contact-avatar" src="{{this.img}}" alt="" data-action="open-relationship" data-contact-id="{{this.id}}" title="View your relationship with {{this.name}}">
 
-    <div class="vtm-phone-item-body">
+    <div class="vtm-phone-item-body" data-action="open-relationship" data-contact-id="{{this.id}}" title="View your relationship with {{this.name}}">
       <div class="vtm-phone-item-title">{{this.name}}</div>
-      <div class="vtm-phone-item-subtitle">{{this.actorName}}</div>
+      {{#if this.firstTitle}}
+      <div class="vtm-phone-item-subtitle">{{this.firstTitle}}</div>
+      {{/if}}
     </div>
+
+    <button type="button" class="vtm-contact-more-btn" data-action="toggle-contact-actions" data-id="{{this.id}}" title="More">
+      <i class="fa-solid fa-ellipsis"></i>
+    </button>
+  </div>
+  <div class="vtm-contact-actions hidden" data-actions-id="{{this.id}}">
     {{#if this.canMessage}}
     <button type="button" class="vtm-phone-item-action vtm-phone-item-action--message" data-action="message-contact" data-actor-id="{{this.actorId}}" title="Message">
-      <i class="fa-solid fa-comment"></i>
+      <i class="fa-solid fa-comment"></i><span>Message</span>
     </button>
     {{/if}}
     <button type="button" class="vtm-phone-item-action vtm-phone-item-action--call" data-action="call-contact" data-actor-id="{{this.actorId}}" title="{{#if this.canCall}}Call{{else}}Call (requires the Calls module){{/if}}" {{#unless this.canCall}}disabled{{/unless}}>
-      <i class="fa-solid fa-phone"></i>
+      <i class="fa-solid fa-phone"></i><span>Call</span>
     </button>
     <button type="button" class="vtm-phone-item-action" data-action="edit-contact" data-id="{{this.id}}" title="Edit">
-      <i class="fa-solid fa-pen"></i>
+      <i class="fa-solid fa-pen"></i><span>Edit</span>
     </button>
     <button type="button" class="vtm-phone-item-action" data-action="delete-contact" data-id="{{this.id}}" title="Delete">
-      <i class="fa-solid fa-trash"></i>
+      <i class="fa-solid fa-trash"></i><span>Delete</span>
     </button>
   </div>
   <div class="vtm-contact-edit hidden" data-edit-id="{{this.id}}">
