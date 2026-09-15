@@ -6,28 +6,86 @@
 
   {{#if isGM}}
   <div class="vtm-calendar-quick">
-    <button type="button" data-advance="hour:1">+1 Hour</button>
-    <button type="button" data-advance="hour:-1">-1 Hour</button>
-    <button type="button" data-advance="day:1">+1 Day</button>
-    <button type="button" data-advance="day:-1">-1 Day</button>
-    <button type="button" data-advance="week:1">+1 Week</button>
+    <button type="button" data-action="toggle-running" class="vtm-calendar-run-toggle">
+      {{#if running}}<i class="fa-solid fa-pause"></i> Pause{{else}}<i class="fa-solid fa-play"></i> Resume{{/if}}
+    </button>
+    <button type="button" data-advance="hour:1">+1h</button>
+    <button type="button" data-advance="day:1">+1d</button>
+    <button type="button" data-advance="week:1">+1w</button>
+    <button type="button" data-advance="hour:-1">-1h</button>
+  </div>
+  {{/if}}
+
+  <div class="vtm-calendar-month">
+    <div class="vtm-calendar-month-header">
+      <button type="button" class="vtm-phone-icon-btn" data-action="prev-month" title="Previous month">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+      <span>{{monthLabel}}</span>
+      <button type="button" class="vtm-phone-icon-btn" data-action="next-month" title="Next month">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+    </div>
+    <div class="vtm-calendar-grid">
+      {{#each weekdayLabels}}
+      <div class="vtm-calendar-weekday">{{this}}</div>
+      {{/each}}
+      {{#each cells}}
+        {{#if this}}
+        <button type="button" class="vtm-calendar-cell {{#if this.isToday}}is-today{{/if}} {{#if this.hasEvents}}has-events{{/if}} {{#if this.isSelected}}is-selected{{/if}}" data-action="select-day" data-key="{{this.key}}">
+          {{this.day}}
+        </button>
+        {{else}}
+        <span class="vtm-calendar-cell vtm-calendar-cell--empty"></span>
+        {{/if}}
+      {{/each}}
+    </div>
   </div>
 
-  <form class="vtm-calendar-form">
-    <div class="vtm-calendar-form-row">
-      <label>Year<input type="number" name="year" value="{{year}}"></label>
-      <label>Month<input type="number" name="month" min="1" max="12" value="{{month}}"></label>
-      <label>Day<input type="number" name="day" min="1" max="31" value="{{day}}"></label>
+  {{#if selectedDateKey}}
+  <div class="vtm-calendar-day-panel">
+    <div class="vtm-phone-item-title">{{selectedLabel}}</div>
+    <div class="vtm-phone-list">
+      {{#each selectedEvents}}
+      <div class="vtm-phone-list-item">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.text}}</div>
+          <div class="vtm-phone-item-subtitle">{{this.authorName}}</div>
+        </div>
+        {{#if this.canDelete}}
+        <button type="button" class="vtm-phone-item-action" data-action="delete-event" data-id="{{this.id}}" title="Delete">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+        {{/if}}
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No events on this day yet.</p>
+      {{/each}}
     </div>
-    <div class="vtm-calendar-form-row">
-      <label>Hour<input type="number" name="hour" min="0" max="23" value="{{hour}}"></label>
-      <label>Minute<input type="number" name="minute" min="0" max="59" value="{{minute}}"></label>
-    </div>
-    <button type="submit" class="vtm-phone-new-btn">
-      <i class="fa-solid fa-check"></i> Set Date &amp; Time
-    </button>
-  </form>
-  {{else}}
-  <p class="vtm-phone-empty">Only the GM can change the chronicle's date and time.</p>
+    <form class="vtm-phone-compose vtm-calendar-event-form">
+      <input type="text" name="text" placeholder="Add an event..." required>
+      <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+    </form>
+  </div>
+  {{/if}}
+
+  {{#if isGM}}
+  <details class="vtm-calendar-set-details">
+    <summary>Set exact date &amp; time</summary>
+    <form class="vtm-calendar-form vtm-calendar-set-form">
+      <div class="vtm-calendar-form-row">
+        <label>Year<input type="number" name="year" value="{{year}}"></label>
+        <label>Month<input type="number" name="month" min="1" max="12" value="{{month}}"></label>
+        <label>Day<input type="number" name="day" min="1" max="31" value="{{day}}"></label>
+      </div>
+      <div class="vtm-calendar-form-row">
+        <label>Hour<input type="number" name="hour" min="0" max="23" value="{{hour}}"></label>
+        <label>Minute<input type="number" name="minute" min="0" max="59" value="{{minute}}"></label>
+      </div>
+      <button type="submit" class="vtm-phone-new-btn">
+        <i class="fa-solid fa-check"></i> Set Date &amp; Time
+      </button>
+    </form>
+  </details>
   {{/if}}
 </div>

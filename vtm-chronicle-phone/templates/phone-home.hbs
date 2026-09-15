@@ -1,20 +1,28 @@
-<div class="vtm-phone-statusbar">
+<div class="vtm-phone-statusbar vtm-phone-statusbar--home">
   <span class="vtm-phone-time"></span>
-  <span class="vtm-phone-status-icons">
-    <i class="fa-solid fa-signal"></i>
-    <i class="fa-solid fa-wifi"></i>
-    <i class="fa-solid fa-battery-three-quarters"></i>
-  </span>
-  <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Pop out to a new window">
-    <i class="fa-solid fa-up-right-from-square"></i>
-  </button>
-  <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
-    <i class="fa-solid fa-xmark"></i>
-  </button>
+  <div class="vtm-phone-statusbar-right">
+    <span class="vtm-phone-status-icons">
+      <i class="fa-solid fa-signal"></i>
+      <i class="fa-solid fa-wifi"></i>
+      <i class="fa-solid fa-battery-three-quarters"></i>
+    </span>
+    <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Pop out to a new window">
+      <i class="fa-solid fa-up-right-from-square"></i>
+    </button>
+    <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
 </div>
+
+<div class="vtm-phone-hero">
+  <div class="vtm-phone-hero-time"></div>
+  <div class="vtm-phone-hero-date-pill"><span class="vtm-phone-hero-date"></span></div>
+</div>
+
 <div class="vtm-phone-screen vtm-phone-home">
-  {{#each apps}}
-  <button type="button" class="vtm-phone-app" data-app-id="{{this.id}}">
+  {{#each gridApps}}
+  <button type="button" class="vtm-phone-app" data-app-id="{{this.id}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
     <span class="vtm-phone-app-icon"><i class="{{this.icon}}"></i></span>
     <span class="vtm-phone-app-label">{{this.label}}</span>
   </button>
@@ -22,3 +30,13 @@
   <p class="vtm-phone-empty">No apps installed yet.</p>
   {{/each}}
 </div>
+
+{{#if dockApps.length}}
+<div class="vtm-phone-dock">
+  {{#each dockApps}}
+  <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
+    <i class="{{this.icon}}"></i>
+  </button>
+  {{/each}}
+</div>
+{{/if}}

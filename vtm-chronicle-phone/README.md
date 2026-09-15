@@ -58,6 +58,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     label: 'Your App',          // shown under the icon (or an i18n key)
     icon: 'fa-solid fa-map',    // any Font Awesome class; Foundry ships FA free
     order: 30,                  // sort position on the home screen, lower first
+    color: '#3a7bd5',           // optional flat icon color; omit for the shared accent gradient
+    dock: false,                // true pins it in the bottom dock instead of the main grid
     render: async (contentEl, { user, actor }) => {
       // Populate contentEl with your app's markup and wire up listeners.
       // Called every time the player opens your app.
@@ -90,6 +92,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
 Call `phone.refreshClock()` whenever your underlying time changes so the
 status bar updates immediately instead of waiting for its normal refresh.
+The home screen's big hero clock also has a subtitle pill under it —
+`phone.registerDateProvider(() => 'a short string')` supplies that (it
+defaults to the world's title if nothing registers one).
 
 ### Where to store your app's data
 

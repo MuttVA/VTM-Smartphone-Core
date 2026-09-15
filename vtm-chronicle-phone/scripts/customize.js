@@ -60,6 +60,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     label: `${MODULE_ID}.CustomizeLabel`,
     icon: 'fa-solid fa-gear',
     order: 999,
+    color: '#5a5a5e',
     render: renderCustomizeApp
   })
 

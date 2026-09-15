@@ -84,19 +84,21 @@ class PhoneView {
   }
 
   async _renderHome () {
-    const apps = [...this.phone.apps.values()]
+    const allApps = [...this.phone.apps.values()]
       .sort((a, b) => a.order - b.order)
       .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
+    const dockApps = allApps.filter(app => app.dock)
+    const gridApps = allApps.filter(app => !app.dock)
 
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/phone-home.hbs`,
-      { apps }
+      { gridApps, dockApps }
     )
     this.frameEl.innerHTML = html
     this._wireChrome()
     this._startClock()
 
-    for (const app of apps) {
+    for (const app of allApps) {
       this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
         ?.addEventListener('click', () => this.openApp(app.id))
     }
@@ -112,12 +114,19 @@ class PhoneView {
   }
 
   updateClockNow () {
-    const el = this.frameEl.querySelector('.vtm-phone-time')
-    if (!el) return
-    const provider = this.phone.clockProvider
-    el.textContent = provider
-      ? provider()
+    const timeText = this.phone.clockProvider
+      ? this.phone.clockProvider()
       : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const dateText = this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
+
+    const smallTime = this.frameEl.querySelector('.vtm-phone-time')
+    if (smallTime) smallTime.textContent = timeText
+
+    const heroTime = this.frameEl.querySelector('.vtm-phone-hero-time')
+    if (heroTime) heroTime.textContent = timeText
+
+    const heroDate = this.frameEl.querySelector('.vtm-phone-hero-date')
+    if (heroDate) heroDate.textContent = dateText
   }
 
   _startClock () {
@@ -161,6 +170,12 @@ class ChroniclePhone {
    *   Called with the empty content pane whenever the app is opened. Render your
    *   app's markup into contentEl and wire up your own listeners.
    */
+  /**
+   * @param {string} [appData.color] - a CSS color for this app's home-screen
+   *   icon (e.g. '#3a7bd5'). Omit to use the shared accent color/gradient.
+   * @param {boolean} [appData.dock] - true to pin this app in the bottom
+   *   dock instead of the main icon grid.
+   */
   registerApp (appData = {}) {
     const { id, render } = appData
     if (!id || typeof render !== 'function') {
@@ -171,6 +186,8 @@ class ChroniclePhone {
       label: id,
       icon: 'fa-solid fa-mobile-screen',
       order: 100,
+      color: null,
+      dock: false,
       ...appData
     })
     if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
@@ -178,15 +195,26 @@ class ChroniclePhone {
 
   /**
    * Let a sibling module (e.g. a calendar app) supply what the status bar
-   * clock shows, instead of the real-world clock. `fn` takes no arguments
-   * and returns a short string, e.g. "11:42 PM".
+   * and home-screen clock show, instead of the real-world clock. `fn` takes
+   * no arguments and returns a short string, e.g. "11:42 PM".
    */
   registerClockProvider (fn) {
     this.clockProvider = fn
     this.refreshClock()
   }
 
-  /** Force every currently-visible view's clock text to update immediately. */
+  /**
+   * Let a sibling module supply the short subtitle shown under the
+   * home-screen clock (e.g. an in-character date). Defaults to the world's
+   * title if nothing registers one. `fn` takes no arguments and returns a
+   * short string, e.g. "Tue, Sept 15".
+   */
+  registerDateProvider (fn) {
+    this.dateProvider = fn
+    this.refreshClock()
+  }
+
+  /** Force every currently-visible view's clock/date text to update immediately. */
   refreshClock () {
     this.mainView?.updateClockNow()
     this._popoutView?.updateClockNow()

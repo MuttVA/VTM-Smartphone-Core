@@ -64,6 +64,7 @@
 /* ---------- Status bar / chrome ---------- */
 
 .vtm-phone-statusbar {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -75,6 +76,26 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.vtm-phone-statusbar--home::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 16px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.vtm-phone-statusbar-right {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .vtm-phone-time,
 .vtm-phone-app-title {
   font-size: 13px;
@@ -83,11 +104,14 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
-.vtm-phone-status-icons {
+.vtm-phone-app-title {
   flex: 1 1 auto;
+  text-align: center;
+}
+
+.vtm-phone-status-icons {
   display: flex;
-  gap: 6px;
-  justify-content: center;
+  gap: 5px;
   font-size: 10px;
   color: rgba(255, 255, 255, 0.75);
 }
@@ -108,6 +132,72 @@
 
 .vtm-phone-icon-btn:hover {
   background: rgba(var(--vtm-phone-accent-rgb), 0.6);
+}
+
+/* ---------- Hero clock (lock-screen style, above the app grid) ---------- */
+
+.vtm-phone-hero {
+  flex: 0 0 auto;
+  text-align: center;
+  padding: 18px 10px 10px;
+}
+
+.vtm-phone-hero-time {
+  font-size: 34px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+.vtm-phone-hero-date-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 12px;
+  border-radius: 20px;
+  background: rgba(var(--vtm-phone-accent-rgb), 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.vtm-phone-hero-date {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+/* ---------- Dock (pinned apps, bottom of home screen) ---------- */
+
+.vtm-phone-dock {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 8px 14px 14px;
+  padding: 8px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.vtm-phone-dock-app {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: none;
+  background: var(--vtm-app-color, linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)));
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.vtm-phone-dock-app:hover {
+  filter: brightness(1.12);
 }
 
 /* ---------- Screen / content area ---------- */
@@ -148,7 +238,7 @@
   width: 46px;
   height: 46px;
   border-radius: 12px;
-  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  background: var(--vtm-app-color, linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -546,6 +636,99 @@
   padding: 6px 8px;
   font-size: 12px;
   width: 100%;
+}
+
+.vtm-calendar-run-toggle {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+
+.vtm-calendar-month-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.vtm-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.vtm-calendar-weekday {
+  text-align: center;
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.45);
+  padding-bottom: 2px;
+}
+
+.vtm-calendar-cell {
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #f1e8e8;
+  font-size: 11px;
+  cursor: pointer;
+  position: relative;
+}
+
+.vtm-calendar-cell--empty {
+  background: transparent;
+  cursor: default;
+}
+
+.vtm-calendar-cell:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.vtm-calendar-cell.is-today {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  color: #fff;
+  font-weight: 700;
+}
+
+.vtm-calendar-cell.is-selected {
+  outline: 2px solid var(--vtm-phone-accent-soft);
+  outline-offset: -2px;
+}
+
+.vtm-calendar-cell.has-events::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--vtm-phone-accent-soft);
+}
+
+.vtm-calendar-day-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vtm-calendar-set-details {
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.65);
+}
+
+.vtm-calendar-set-details summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.vtm-calendar-set-details .vtm-calendar-form {
+  margin-top: 8px;
 }
 
 /* ---------- Customize app ---------- */
