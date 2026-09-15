@@ -186,21 +186,17 @@ class PhoneView {
         .map(app => this.phone.withIconOverride(app))
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
 
-      const orderedGridApps = this.phone.getOrderedGridApps()
-        .map(app => this.phone.withIconOverride(app))
-        .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
-
-      const pages = []
-      for (let i = 0; i < orderedGridApps.length; i += APPS_PER_PAGE) {
-        pages.push(orderedGridApps.slice(i, i + APPS_PER_PAGE))
-      }
-      if (pages.length === 0) pages.push([])
+      const pages = this.phone.getLayout().map(page => page.map(app => {
+        if (!app) return null
+        const withOverride = this.phone.withIconOverride(app)
+        return { ...withOverride, label: game.i18n.localize(withOverride.label) }
+      }))
       this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/phone-home.hbs`,
         {
-          gridApps: pages[this.currentPage],
+          slots: pages[this.currentPage],
           dockApps,
           pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : []
         }
@@ -231,16 +227,15 @@ class PhoneView {
    * same technique the toggle button uses — since Foundry's own extensive
    * use of native drag-and-drop (actors, items, macros) interferes with it.
    * A short press-and-hold with no movement opens the app; movement past
-   * the threshold picks the icon up and drops it on whichever icon is
-   * under the cursor on release.
+   * the threshold picks the icon up and drops it into whichever grid slot
+   * (filled or empty) is under the cursor on release — a real position,
+   * not just a swap with whatever icon you happened to drop it on.
    */
   _wireDragReorder () {
     const gridEl = this.frameEl.querySelector('.vtm-phone-home')
     if (!gridEl) return
 
-    const icons = [...gridEl.querySelectorAll('.vtm-phone-app')]
-
-    icons.forEach(el => {
+    gridEl.querySelectorAll('.vtm-phone-app').forEach(el => {
       el.addEventListener('pointerdown', (event) => {
         event.preventDefault()
         const pointerId = event.pointerId
@@ -251,7 +246,8 @@ class PhoneView {
 
         el.setPointerCapture(pointerId)
 
-        const clearDropTargets = () => icons.forEach(i => i.classList.remove('drop-target'))
+        const clearDropTargets = () => gridEl.querySelectorAll('[data-slot]')
+          .forEach(slotEl => slotEl.classList.remove('drop-target'))
 
         const onMove = (moveEvent) => {
           const dx = moveEvent.clientX - startX
@@ -268,7 +264,7 @@ class PhoneView {
 
           el.style.transform = `translate(${dx}px, ${dy}px)`
           clearDropTargets()
-          const under = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('.vtm-phone-app')
+          const under = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-slot]')
           if (under) under.classList.add('drop-target')
         }
 
@@ -286,24 +282,12 @@ class PhoneView {
             return
           }
 
-          const targetId = document.elementFromPoint(upEvent.clientX, upEvent.clientY)
-            ?.closest('.vtm-phone-app')?.dataset.appId
+          const targetSlotEl = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-slot]')
           el.style.pointerEvents = ''
-          console.log(`${MODULE_ID} | drop: dragged=${draggedId} target=${targetId}`)
-          if (!targetId || targetId === draggedId) return
+          if (!targetSlotEl) return
 
-          const order = this.phone.getOrderedGridApps().map(app => app.id)
-          const fromIndex = order.indexOf(draggedId)
-          const toIndex = order.indexOf(targetId)
-          console.log(`${MODULE_ID} | reordering`, { before: order, fromIndex, toIndex })
-          if (fromIndex === -1 || toIndex === -1) return
-
-          order.splice(fromIndex, 1)
-          order.splice(toIndex, 0, draggedId)
-          console.log(`${MODULE_ID} | new order`, order)
-
-          await this.phone.setIconOrder(order)
-          console.log(`${MODULE_ID} | saved flag now reads`, game.user.getFlag(MODULE_ID, 'iconOrder'))
+          const targetSlot = (this.currentPage * APPS_PER_PAGE) + Number(targetSlotEl.dataset.slot)
+          await this.phone.setIconSlot(draggedId, targetSlot)
           await this._renderHome()
         }
 
@@ -447,26 +431,68 @@ class ChroniclePhone {
     if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
   }
 
+  /** The viewing player's saved app-id -> absolute grid-slot-index map. */
+  getIconSlots () {
+    return game.user.getFlag(MODULE_ID, 'iconSlots') ?? {}
+  }
+
   /**
-   * Grid (non-dock) apps in the viewing player's own saved order, falling
-   * back to each app's registration `order` — newly installed apps that
-   * aren't in the saved order yet are appended at the end automatically.
+   * Move an app to an exact grid slot (page * APPS_PER_PAGE + position in
+   * page). If another app already occupies that slot, the two swap;
+   * otherwise the app just moves there, leaving a real gap behind if
+   * nothing fills it — a genuine position, not just relative ordering.
    */
-  getOrderedGridApps () {
+  async setIconSlot (appId, slotIndex) {
+    const slots = { ...this.getIconSlots() }
+    const occupantId = Object.keys(slots).find(id => id !== appId && slots[id] === slotIndex)
+    const previousSlot = slots[appId]
+    if (occupantId && previousSlot !== undefined) slots[occupantId] = previousSlot
+    else if (occupantId) delete slots[occupantId]
+    slots[appId] = slotIndex
+    await game.user.setFlag(MODULE_ID, 'iconSlots', slots)
+  }
+
+  /**
+   * Grid (non-dock) apps laid out into pages of APPS_PER_PAGE slots each,
+   * respecting the player's saved positions. Apps without a saved slot yet
+   * (newly installed, or first run) are auto-assigned the next free slot,
+   * in their registration `order`, without disturbing anyone else's spot.
+   */
+  getLayout () {
     const allApps = [...this.apps.values()]
       .filter(app => !app.dock)
       .sort((a, b) => a.order - b.order)
 
-    const saved = game.user.getFlag(MODULE_ID, 'iconOrder') ?? []
-    const byId = new Map(allApps.map(app => [app.id, app]))
-    const ordered = saved.map(id => byId.get(id)).filter(Boolean)
-    const orderedIds = new Set(ordered.map(app => app.id))
-    const missing = allApps.filter(app => !orderedIds.has(app.id))
-    return [...ordered, ...missing]
-  }
+    const saved = this.getIconSlots()
+    const finalSlots = {}
+    const usedSlots = new Set()
+    for (const app of allApps) {
+      if (typeof saved[app.id] === 'number') {
+        finalSlots[app.id] = saved[app.id]
+        usedSlots.add(saved[app.id])
+      }
+    }
+    let nextSlot = 0
+    for (const app of allApps) {
+      if (app.id in finalSlots) continue
+      while (usedSlots.has(nextSlot)) nextSlot++
+      finalSlots[app.id] = nextSlot
+      usedSlots.add(nextSlot)
+    }
 
-  async setIconOrder (orderedIds) {
-    await game.user.setFlag(MODULE_ID, 'iconOrder', orderedIds)
+    const bySlot = new Map()
+    for (const app of allApps) bySlot.set(finalSlots[app.id], app)
+
+    const highestSlot = Math.max(APPS_PER_PAGE - 1, ...Object.values(finalSlots))
+    const pageCount = Math.floor(highestSlot / APPS_PER_PAGE) + 1
+
+    const pages = []
+    for (let page = 0; page < pageCount; page++) {
+      const slots = []
+      for (let i = 0; i < APPS_PER_PAGE; i++) slots.push(bySlot.get((page * APPS_PER_PAGE) + i) ?? null)
+      pages.push(slots)
+    }
+    return pages
   }
 
   /** A player's personal icon/color override for one app, if they've set one. */

@@ -28,10 +28,13 @@ the app itself registered.
 
 ## Home screen: dragging and pages
 
-Press and drag an icon to reorder it — your arrangement is saved to your
-own account. Once you have more than 8 apps in the grid, they split across
-multiple pages; swipe left/right on empty grid space (or tap the dots) to
-move between them.
+Press and drag an icon to move it to any position in the grid — including
+an empty spot, leaving a gap if you want one; it's a real position, not
+just a swap with whatever you happened to drop it on (dropping onto an
+occupied spot does swap the two, though). Your arrangement is saved to
+your own account. Each page holds 8 icons; once you have more apps than
+that, they split across pages — swipe left/right on empty grid space (or
+tap the dots) to move between them.
 
 ## Moving the phone
 
