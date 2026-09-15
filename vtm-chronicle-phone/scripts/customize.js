@@ -10,9 +10,23 @@ const APP_ID = 'vtm-phone-customize'
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   async function renderCustomizeApp (contentEl) {
+    const apps = [...phone.apps.values()]
+      .sort((a, b) => a.order - b.order)
+      .map(app => {
+        const override = phone.getIconOverride(app.id)
+        return {
+          id: app.id,
+          label: game.i18n.localize(app.label),
+          icon: override?.icon || app.icon,
+          color: override?.color || app.color,
+          overrideIcon: override?.icon || ''
+        }
+      })
+
     const data = {
       ...phone.getCustomization(),
-      lockPin: game.user.getFlag(MODULE_ID, 'lockPin') ?? ''
+      lockPin: game.user.getFlag(MODULE_ID, 'lockPin') ?? '',
+      apps
     }
     const html = await foundry.applications.handlebars.renderTemplate(
       `modules/${MODULE_ID}/templates/customize-app.hbs`,
@@ -90,6 +104,34 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     contentEl.querySelector('[data-action="reset-position"]')?.addEventListener('click', async () => {
       await phone.resetPosition()
+    })
+
+    contentEl.querySelectorAll('[data-action="edit-icon"]').forEach(button => {
+      button.addEventListener('click', (event) => {
+        const appId = event.currentTarget.dataset.appId
+        contentEl.querySelector(`.vtm-icon-edit[data-edit-app-id="${appId}"]`)?.classList.toggle('hidden')
+      })
+    })
+
+    contentEl.querySelectorAll('[data-action="save-icon"]').forEach(button => {
+      button.addEventListener('click', async (event) => {
+        const appId = event.currentTarget.dataset.appId
+        const panel = contentEl.querySelector(`.vtm-icon-edit[data-edit-app-id="${appId}"]`)
+        const iconClass = panel?.querySelector('.vtm-icon-edit-class')?.value.trim()
+        const color = panel?.querySelector('.vtm-icon-edit-color')?.value
+        await phone.setIconOverride(appId, {
+          ...(iconClass ? { icon: iconClass } : {}),
+          ...(color ? { color } : {})
+        })
+        await renderCustomizeApp(contentEl)
+      })
+    })
+
+    contentEl.querySelectorAll('[data-action="reset-icon"]').forEach(button => {
+      button.addEventListener('click', async (event) => {
+        await phone.resetIconOverride(event.currentTarget.dataset.appId)
+        await renderCustomizeApp(contentEl)
+      })
     })
   }
 

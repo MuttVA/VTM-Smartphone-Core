@@ -17,6 +17,15 @@ whatever you were last looking at. Set a 4-digit PIN in Customize if you
 want to actually have to unlock it (in-character flavor, not real
 security); leave it unset and a single tap unlocks it.
 
+## Customizing app icons
+
+In Customize, under **App Icons**, tap the pencil next to any app to give
+it your own icon and/or color — this only changes how it looks on your own
+phone, not anyone else's. Icon names come from
+[Font Awesome Free](https://fontawesome.com/icons) (use the "fa-solid"
+style, e.g. `fa-solid fa-ghost`); "Reset to Default" goes back to whatever
+the app itself registered.
+
 ## Home screen: dragging and pages
 
 Press and drag an icon to reorder it — your arrangement is saved to your

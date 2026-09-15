@@ -183,9 +183,11 @@ class PhoneView {
       const dockApps = [...this.phone.apps.values()]
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
+        .map(app => this.phone.withIconOverride(app))
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
 
       const orderedGridApps = this.phone.getOrderedGridApps()
+        .map(app => this.phone.withIconOverride(app))
         .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
 
       const pages = []
@@ -287,17 +289,21 @@ class PhoneView {
           const targetId = document.elementFromPoint(upEvent.clientX, upEvent.clientY)
             ?.closest('.vtm-phone-app')?.dataset.appId
           el.style.pointerEvents = ''
+          console.log(`${MODULE_ID} | drop: dragged=${draggedId} target=${targetId}`)
           if (!targetId || targetId === draggedId) return
 
           const order = this.phone.getOrderedGridApps().map(app => app.id)
           const fromIndex = order.indexOf(draggedId)
           const toIndex = order.indexOf(targetId)
+          console.log(`${MODULE_ID} | reordering`, { before: order, fromIndex, toIndex })
           if (fromIndex === -1 || toIndex === -1) return
 
           order.splice(fromIndex, 1)
           order.splice(toIndex, 0, draggedId)
+          console.log(`${MODULE_ID} | new order`, order)
 
           await this.phone.setIconOrder(order)
+          console.log(`${MODULE_ID} | saved flag now reads`, game.user.getFlag(MODULE_ID, 'iconOrder'))
           await this._renderHome()
         }
 
@@ -461,6 +467,33 @@ class ChroniclePhone {
 
   async setIconOrder (orderedIds) {
     await game.user.setFlag(MODULE_ID, 'iconOrder', orderedIds)
+  }
+
+  /** A player's personal icon/color override for one app, if they've set one. */
+  getIconOverride (appId) {
+    const overrides = game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
+    return overrides[appId] ?? null
+  }
+
+  async setIconOverride (appId, partial) {
+    const overrides = game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}
+    await game.user.setFlag(MODULE_ID, 'iconOverrides', {
+      ...overrides,
+      [appId]: { ...overrides[appId], ...partial }
+    })
+  }
+
+  async resetIconOverride (appId) {
+    const overrides = { ...(game.user.getFlag(MODULE_ID, 'iconOverrides') ?? {}) }
+    delete overrides[appId]
+    await game.user.setFlag(MODULE_ID, 'iconOverrides', overrides)
+  }
+
+  /** Applies the viewing player's icon/color override on top of an app's registered defaults. */
+  withIconOverride (app) {
+    const override = this.getIconOverride(app.id)
+    if (!override) return app
+    return { ...app, icon: override.icon || app.icon, color: override.color || app.color }
   }
 
   /**

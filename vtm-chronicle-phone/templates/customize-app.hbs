@@ -45,6 +45,30 @@
   <p class="vtm-phone-empty">If set, you'll need this PIN to unlock your phone. This is for in-character flavor, not real security — anyone with admin access to the world can still see it.</p>
 
   <label class="vtm-customize-field">
+    <span>App Icons</span>
+  </label>
+  {{#each apps}}
+  <div class="vtm-phone-list-item">
+    <div class="vtm-phone-item-avatar" style="background: {{this.color}};"><i class="{{this.icon}}"></i></div>
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">{{this.label}}</div>
+    </div>
+    <button type="button" class="vtm-phone-item-action" data-action="edit-icon" data-app-id="{{this.id}}" title="Edit">
+      <i class="fa-solid fa-pen"></i>
+    </button>
+  </div>
+  <div class="vtm-icon-edit hidden" data-edit-app-id="{{this.id}}">
+    <input type="text" class="vtm-icon-edit-class" placeholder="fa-solid fa-icon-name" value="{{this.overrideIcon}}">
+    <input type="color" class="vtm-icon-edit-color" value="{{this.color}}">
+    <div class="vtm-contact-edit-save-row">
+      <button type="button" data-action="save-icon" data-app-id="{{this.id}}">Save</button>
+      <button type="button" data-action="reset-icon" data-app-id="{{this.id}}">Reset to Default</button>
+    </div>
+    <p class="vtm-phone-empty">Icon names come from Font Awesome Free — browse them at fontawesome.com/icons and use the "fa-solid" style, e.g. "fa-solid fa-ghost".</p>
+  </div>
+  {{/each}}
+
+  <label class="vtm-customize-field">
     <span>Phone Button Position</span>
   </label>
   <button type="button" class="vtm-phone-new-btn" data-action="reset-position">
