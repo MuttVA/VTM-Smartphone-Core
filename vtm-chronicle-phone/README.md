@@ -8,6 +8,13 @@ alongside it to see it do something, or build your own app (see below).
 
 Requires [vtm-chronicle-core](../vtm-chronicle-core/README.md).
 
+## Customizing the phone
+
+Open the phone and tap the gear icon (**Customize**) to set your own accent
+color and wallpaper image — stored on your own user account, so it's yours
+regardless of which device you log in from. Nobody else's phone changes when
+you customize yours.
+
 ## Installing it
 
 Same as `vtm-chronicle-core`: copy this whole `vtm-chronicle-phone` folder
@@ -79,6 +86,11 @@ reuse so everything looks like one phone instead of a patchwork:
 - `.vtm-phone-compose` — a bottom input bar (works with `<input>` or
   `<textarea>` plus one button)
 - `.vtm-phone-empty` — empty-state text
+- `.vtm-phone-compose--stacked` / `.vtm-phone-compose-row` — for a compose
+  bar with more than one field (label its own class on the `<form>`, wrap
+  extra fields in a `.vtm-phone-compose-row`)
+- `.hidden` — generic `display: none !important;` utility, handy for
+  toggling panels open/closed
 
 See `vtm-chronicle-phone-contacts/templates/contacts-app.hbs` for a working
 example.

@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-contacts",
   "title": "VtM Chronicle Suite — Phone: Contacts",
-  "description": "Adds a Contacts app to the VtM Chronicle Phone. Each player keeps their own contact list (name, number/handle), stored privately on their user account. Requires vtm-chronicle-phone.",
-  "version": "0.1.0",
+  "description": "Adds a Contacts app to the VtM Chronicle Phone. Each contact is linked to an Actor the player has permission to see; the nickname and picture are editable, the linked Actor is permanent. Stored privately on the player's own user account. Requires vtm-chronicle-phone.",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

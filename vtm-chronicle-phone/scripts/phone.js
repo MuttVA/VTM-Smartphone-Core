@@ -5,10 +5,32 @@
  * that shows either a home-screen grid of registered apps or one app's
  * content. Sibling "app" modules call registerApp() to add themselves —
  * see the README for the contract.
+ *
+ * Also ships a built-in "Customize" app (registered from scripts/customize.js)
+ * that lets each player set their own accent color and wallpaper, stored on
+ * their own user account.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const CORE_ID = 'vtm-chronicle-core'
+
+const DEFAULT_CUSTOMIZATION = {
+  accentColor: '#7a1f2b',
+  wallpaper: ''
+}
+
+function hexToRgb (hex) {
+  const clean = hex.replace('#', '')
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean
+  const value = parseInt(full, 16)
+  return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 }
+}
+
+function lighten (hex, amount) {
+  const { r, g, b } = hexToRgb(hex)
+  const mix = (channel) => Math.round(channel + (255 - channel) * amount)
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
+}
 
 class ChroniclePhone {
   constructor () {
@@ -23,7 +45,7 @@ class ChroniclePhone {
   /**
    * @param {object} appData
    * @param {string} appData.id - unique app id (use your module id)
-   * @param {string} appData.label - display name shown under the icon
+   * @param {string} appData.label - display name shown under the icon (or an i18n key)
    * @param {string} [appData.icon] - a Font Awesome class, e.g. 'fa-solid fa-note-sticky'
    * @param {number} [appData.order] - sort position on the home screen, lower first
    * @param {(contentEl: HTMLElement, context: {user: User, actor: Actor|null}) => (void|Promise<void>)} appData.render
@@ -45,6 +67,8 @@ class ChroniclePhone {
     if (this.isOpen && this.activeAppId === null) this._renderHome()
   }
 
+  // ---------------------------------------------------------------- shell
+
   async inject () {
     if (this.toggleEl) return
 
@@ -62,6 +86,7 @@ class ChroniclePhone {
 
     document.body.append(this.toggleEl, this.frameEl)
     this._applyPosition()
+    this.applyCustomization()
   }
 
   _applyPosition () {
@@ -156,6 +181,49 @@ class ChroniclePhone {
   _stopClock () {
     if (this._clockInterval) clearInterval(this._clockInterval)
     this._clockInterval = null
+  }
+
+  // -------------------------------------------------------- customization
+
+  getCustomization () {
+    const saved = game.user.getFlag(MODULE_ID, 'customization') ?? {}
+    return { ...DEFAULT_CUSTOMIZATION, ...saved }
+  }
+
+  /** Persist a partial customization change and apply it. */
+  async setCustomization (partial) {
+    const updated = { ...this.getCustomization(), ...partial }
+    await game.user.setFlag(MODULE_ID, 'customization', updated)
+    this.applyCustomization()
+    return updated
+  }
+
+  async resetCustomization () {
+    await game.user.unsetFlag(MODULE_ID, 'customization')
+    this.applyCustomization()
+  }
+
+  /** Apply the saved customization to the DOM. Safe to call before login-persisted data changes. */
+  applyCustomization () {
+    const { accentColor, wallpaper } = this.getCustomization()
+    this.previewAccentColor(accentColor)
+    this._applyWallpaper(wallpaper)
+  }
+
+  /** Live-preview an accent color without saving it (used while dragging the color picker). */
+  previewAccentColor (accentColor) {
+    const soft = lighten(accentColor, 0.55)
+    for (const el of [this.toggleEl, this.frameEl]) {
+      if (!el) continue
+      el.style.setProperty('--vtm-phone-accent', accentColor)
+      el.style.setProperty('--vtm-phone-accent-soft', soft)
+    }
+  }
+
+  _applyWallpaper (wallpaper) {
+    if (!this.frameEl) return
+    const safePath = wallpaper ? wallpaper.replace(/"/g, '%22') : ''
+    this.frameEl.style.setProperty('--vtm-phone-wallpaper', safePath ? `url("${safePath}")` : 'none')
   }
 }
 

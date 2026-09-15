@@ -1,10 +1,24 @@
 # VtM Chronicle Suite — Phone: Contacts
 
 Adds a **Contacts** app to the phone (see
-[vtm-chronicle-phone](../vtm-chronicle-phone/README.md)). Each player keeps
-their own list — name and an optional number/handle — stored privately on
-their own Foundry user account, so it stays with them across sessions but
-isn't visible to other players.
+[vtm-chronicle-phone](../vtm-chronicle-phone/README.md)). Stored privately
+on each player's own Foundry user account — not visible to other players.
+
+## How it works
+
+- **Adding a contact:** the player types a nickname and picks from a
+  dropdown of every Actor they have at least **Limited** permission on
+  (Observer and Owner count too). That Actor link is **permanent** for that
+  contact — there's no way to change it later, only delete and re-add.
+- **The contact's picture** defaults to the linked Actor's current
+  portrait, and updates automatically if the GM changes that Actor's image
+  — *unless* the player sets a custom picture for the contact (via the
+  pencil/edit button), in which case it's frozen to that custom image until
+  they hit "Use Portrait" to go back to following the Actor.
+- **The nickname** can be edited any time via the pencil/edit button, right
+  from the contact list.
+- If a player has no Actors visible to them yet, the app tells them to ask
+  their GM for access rather than showing an empty dropdown.
 
 Requires `vtm-chronicle-phone`, which requires `vtm-chronicle-core`. Install
 all three.
@@ -15,8 +29,8 @@ Copy this `vtm-chronicle-phone-contacts` folder into your Foundry data
 folder's `Data\modules\`, restart Foundry, and enable it alongside the other
 two under **Game Settings → Manage Modules**.
 
-## Notes for later
+## A note on existing test contacts
 
-No photos yet — contacts show initials in a circle instead of an avatar
-image. Adding image support would mean wiring up Foundry's `FilePicker`;
-left out for now to keep this first version simple.
+This version changed the contact data format (a linked Actor replaced the
+old free-text "number" field). Any contacts created with the earlier test
+version won't show correctly — just delete and re-add them.

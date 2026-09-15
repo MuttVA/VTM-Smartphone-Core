@@ -1,21 +1,50 @@
 <div class="vtm-phone-list">
   {{#each contacts}}
-  <div class="vtm-phone-list-item">
-    <div class="vtm-phone-item-avatar">{{this.initials}}</div>
+  <div class="vtm-phone-list-item" data-id="{{this.id}}">
+    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
     <div class="vtm-phone-item-body">
       <div class="vtm-phone-item-title">{{this.name}}</div>
-      {{#if this.handle}}<div class="vtm-phone-item-subtitle">{{this.handle}}</div>{{/if}}
+      <div class="vtm-phone-item-subtitle">{{this.actorName}}</div>
     </div>
+    <button type="button" class="vtm-phone-item-action" data-action="edit-contact" data-id="{{this.id}}" title="Edit">
+      <i class="fa-solid fa-pen"></i>
+    </button>
     <button type="button" class="vtm-phone-item-action" data-action="delete-contact" data-id="{{this.id}}" title="Delete">
       <i class="fa-solid fa-trash"></i>
     </button>
+  </div>
+  <div class="vtm-contact-edit hidden" data-edit-id="{{this.id}}">
+    <input type="text" class="vtm-contact-edit-name" value="{{this.name}}" placeholder="Nickname">
+    <div class="vtm-contact-edit-actions">
+      <button type="button" data-action="choose-image" data-id="{{this.id}}">
+        <i class="fa-solid fa-image"></i> Custom Picture
+      </button>
+      <button type="button" data-action="reset-image" data-id="{{this.id}}">
+        <i class="fa-solid fa-rotate-left"></i> Use Portrait
+      </button>
+    </div>
+    <div class="vtm-contact-edit-save-row">
+      <button type="button" data-action="save-contact" data-id="{{this.id}}">Save</button>
+    </div>
   </div>
   {{else}}
   <p class="vtm-phone-empty">No contacts yet.</p>
   {{/each}}
 </div>
-<form class="vtm-phone-compose vtm-contact-form">
-  <input type="text" name="name" placeholder="Name" required>
-  <input type="text" name="handle" placeholder="Number / handle">
-  <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+
+<form class="vtm-phone-compose vtm-phone-compose--stacked vtm-contact-form">
+  <input type="text" name="name" placeholder="Nickname" required>
+  {{#if actors.length}}
+  <div class="vtm-phone-compose-row">
+    <select name="actorId" required>
+      <option value="" disabled selected>Choose a character…</option>
+      {{#each actors}}
+      <option value="{{this.id}}">{{this.name}}</option>
+      {{/each}}
+    </select>
+    <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+  </div>
+  {{else}}
+  <p class="vtm-phone-empty">Ask your GM for access to a character before adding a contact.</p>
+  {{/if}}
 </form>

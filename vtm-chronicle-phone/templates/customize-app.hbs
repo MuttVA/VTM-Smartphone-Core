@@ -1,0 +1,23 @@
+<div class="vtm-customize-app">
+  <label class="vtm-customize-field">
+    <span>Accent Color</span>
+    <input type="color" name="accentColor" value="{{accentColor}}">
+  </label>
+
+  <label class="vtm-customize-field">
+    <span>Wallpaper</span>
+    <div class="vtm-customize-wallpaper-row">
+      <input type="text" name="wallpaper" value="{{wallpaper}}" placeholder="No wallpaper" readonly>
+      <button type="button" data-action="browse-wallpaper" title="Browse for an image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="clear-wallpaper" title="Clear wallpaper"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </label>
+
+  {{#if wallpaper}}
+  <div class="vtm-customize-preview" style="background-image:url('{{wallpaper}}')"></div>
+  {{/if}}
+
+  <button type="button" class="vtm-phone-new-btn" data-action="reset-customization">
+    <i class="fa-solid fa-rotate-left"></i> Reset to Default
+  </button>
+</div>

@@ -1,10 +1,15 @@
 /**
  * VtM Chronicle Suite — Phone: Contacts
- * Registers a Contacts app with vtm-chronicle-phone. Each contact list is
- * stored privately on the viewing player's user account.
+ *
+ * Each contact is permanently linked to an Actor the player has at least
+ * Limited permission on (the "number" the player picks). The nickname and
+ * picture are editable; the linked Actor is not. Picture defaults to the
+ * linked Actor's current portrait unless the player picks a custom image.
+ * Stored privately on the viewing player's own user account.
  */
 
 const MODULE_ID = 'vtm-chronicle-phone-contacts'
+const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
 
 function getContacts () {
   return game.user.getFlag(MODULE_ID, 'contacts') ?? []
@@ -14,22 +19,34 @@ async function setContacts (contacts) {
   return game.user.setFlag(MODULE_ID, 'contacts', contacts)
 }
 
-function initialsFor (name) {
-  return name.trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase() ?? '').join('')
+function getAvailableActors () {
+  return game.actors
+    .filter(actor => actor.testUserPermission(game.user, 'LIMITED'))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 async function renderContactsApp (contentEl) {
+  const actors = getAvailableActors()
+
   const contacts = getContacts()
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map(contact => ({ ...contact, initials: initialsFor(contact.name) }))
+    .map(contact => {
+      const actor = game.actors.get(contact.actorId)
+      return {
+        ...contact,
+        img: contact.img || actor?.img || DEFAULT_IMG,
+        actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`)
+      }
+    })
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/contacts-app.hbs`,
-    { contacts }
+    { contacts, actors }
   )
   contentEl.innerHTML = html
 
+  // ---- delete ----
   contentEl.querySelectorAll('[data-action="delete-contact"]').forEach(button => {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
@@ -38,15 +55,79 @@ async function renderContactsApp (contentEl) {
     })
   })
 
+  // ---- toggle inline edit panel ----
+  contentEl.querySelectorAll('[data-action="edit-contact"]').forEach(button => {
+    button.addEventListener('click', (event) => {
+      const id = event.currentTarget.dataset.id
+      contentEl.querySelector(`.vtm-contact-edit[data-edit-id="${id}"]`)?.classList.toggle('hidden')
+    })
+  })
+
+  // ---- choose a custom picture ----
+  contentEl.querySelectorAll('[data-action="choose-image"]').forEach(button => {
+    button.addEventListener('click', (event) => {
+      const id = event.currentTarget.dataset.id
+      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+      const picker = new FilePickerImpl({
+        type: 'image',
+        callback: async (path) => {
+          const contacts = getContacts()
+          const contact = contacts.find(c => c.id === id)
+          if (!contact) return
+          contact.img = path
+          await setContacts(contacts)
+          await renderContactsApp(contentEl)
+        }
+      })
+      picker.render(true)
+    })
+  })
+
+  // ---- reset picture back to the linked actor's current portrait ----
+  contentEl.querySelectorAll('[data-action="reset-image"]').forEach(button => {
+    button.addEventListener('click', async (event) => {
+      const id = event.currentTarget.dataset.id
+      const contacts = getContacts()
+      const contact = contacts.find(c => c.id === id)
+      if (!contact) return
+      contact.img = ''
+      await setContacts(contacts)
+      await renderContactsApp(contentEl)
+    })
+  })
+
+  // ---- save nickname edit ----
+  contentEl.querySelectorAll('[data-action="save-contact"]').forEach(button => {
+    button.addEventListener('click', async (event) => {
+      const id = event.currentTarget.dataset.id
+      const panel = contentEl.querySelector(`.vtm-contact-edit[data-edit-id="${id}"]`)
+      const name = panel?.querySelector('.vtm-contact-edit-name')?.value.trim()
+      if (!name) return
+      const contacts = getContacts()
+      const contact = contacts.find(c => c.id === id)
+      if (!contact) return
+      contact.name = name
+      await setContacts(contacts)
+      await renderContactsApp(contentEl)
+    })
+  })
+
+  // ---- add a new contact ----
   const form = contentEl.querySelector('.vtm-contact-form')
   form?.addEventListener('submit', async (event) => {
     event.preventDefault()
     const data = new FormData(form)
     const name = (data.get('name') ?? '').toString().trim()
-    if (!name) return
-    const handle = (data.get('handle') ?? '').toString().trim()
+    const actorId = (data.get('actorId') ?? '').toString()
+    if (!name || !actorId || !game.actors.get(actorId)) return
 
-    await setContacts([...getContacts(), { id: foundry.utils.randomID(), name, handle }])
+    await setContacts([...getContacts(), {
+      id: foundry.utils.randomID(),
+      name,
+      actorId,
+      img: ''
+    }])
+    form.reset()
     await renderContactsApp(contentEl)
   })
 }
