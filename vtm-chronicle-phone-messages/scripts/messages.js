@@ -132,7 +132,7 @@ function resolveMyActorId (context) {
 }
 
 function buildGmActorOptions (selectedId) {
-  return game.actors
+  return game.actors.contents
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(a => ({ id: a.id, name: a.name, isSelected: a.id === selectedId }))
