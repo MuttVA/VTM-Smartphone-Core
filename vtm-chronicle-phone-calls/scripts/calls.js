@@ -1,0 +1,635 @@
+/**
+ * VtM Chronicle Suite — Phone: Calls
+ *
+ * A live Phone app. Like Messages, calls are keyed by Actor (not User) so
+ * PCs can call each other's characters and NPCs uniformly, and all call
+ * state lives as flag data on a single shared, player-writable JournalEntry
+ * — same pattern as Messages/Calendar, for the same reason (Journal
+ * permissions can be opened up; world Settings can't).
+ *
+ * A call record's lifecycle: ringing -> active -> ended, or ringing ->
+ * declined/cancelled/missed. The *same* record backs the live call screen
+ * (ringing/active) and, once terminal, a Recents entry — there's no
+ * separate history log to keep in sync.
+ *
+ * Live sync reuses the lesson from Messages: don't try to read what
+ * changed out of the update hook's own diff payload (unreliable once a
+ * flag path already has data) — just compare each call's current status
+ * against what we last saw and react to the difference.
+ */
+
+const MODULE_ID = 'vtm-chronicle-phone-calls'
+const STORE_MARKER = 'isCallStore'
+const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
+const RING_TIMEOUT_MS = 30 * 1000
+const TERMINAL_STATUSES = ['ended', 'declined', 'cancelled', 'missed']
+
+let phoneRef = null
+let audioCtx = null
+let ringLoopHandle = null
+let ringingForCallId = null
+
+/** contentEl -> context, for every open Phone app screen (tabs or call screen), so live call updates can re-render them. */
+const openScreens = new Map()
+/** contentEl -> which tab (keypad/favorites/recents) it's currently showing. */
+const tabState = new Map()
+/** contentEl -> the actorId currently chosen in the keypad's contact picker, before placing the call. */
+const dialSelection = new Map()
+/** contentEl -> the setTimeout handle ticking an active call's timer. */
+const callTimers = new Map()
+/** callId -> status we've already reacted to, so we notice exactly one transition per status change regardless of how the update hook's diff is shaped. */
+const lastKnownStatus = new Map()
+
+// ------------------------------------------------------------------ store
+
+function findStoreJournal () {
+  return game.journal.find(j => j.getFlag(MODULE_ID, STORE_MARKER))
+}
+
+async function ensureStoreJournal () {
+  const existing = findStoreJournal()
+  if (existing) return existing
+  if (!game.user.isGM) return null
+
+  const journal = await JournalEntry.create({
+    name: 'Chronicle Calls',
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
+    flags: { [MODULE_ID]: { [STORE_MARKER]: true, calls: {} } }
+  })
+  console.log(`${MODULE_ID} | Created the shared calls journal`)
+  return journal
+}
+
+function getAllCalls () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'calls') ?? {}
+}
+
+async function writeCall (call) {
+  const journal = await ensureStoreJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  await journal.update({ [`flags.${MODULE_ID}.calls.${call.id}`]: call })
+  return call
+}
+
+// --------------------------------------------------------------- identity
+
+function isPlayerCharacterActor (actorId) {
+  return game.users.some(u => !u.isGM && u.character?.id === actorId)
+}
+
+function getGmSpeakingAsActorId () {
+  return game.user.getFlag(MODULE_ID, 'gmSpeakingAs') ?? null
+}
+
+async function setGmSpeakingAsActorId (actorId) {
+  await game.user.setFlag(MODULE_ID, 'gmSpeakingAs', actorId || null)
+}
+
+/** Mirrors Messages' identity resolution: context.actor (a player's own character, or a GM NPC Phone's pinned NPC) wins; otherwise the GM's own phone falls back to its "speaking as" picker. */
+function resolveMyActorId (context) {
+  if (context.actor) return context.actor.id
+  if (context.user.isGM) return getGmSpeakingAsActorId()
+  return null
+}
+
+function buildGmActorOptions (selectedId) {
+  return game.actors.contents
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(a => ({ id: a.id, name: a.name, isSelected: a.id === selectedId }))
+}
+
+/** How `user` should see actorId displayed — their own Contacts nickname/picture if set, else the Actor's own name/portrait. Same helper as Messages, kept local since these are independent modules. */
+function getContactDisplay (actorId, user) {
+  const actor = game.actors.get(actorId)
+  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
+  return {
+    name: override?.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+    img: override?.img || actor?.img || DEFAULT_IMG
+  }
+}
+
+// -------------------------------------------------------------- lifecycle
+
+/** Who a ringing call should reach: the player whose character it is, or — since NPCs have no user of their own — the GM. */
+function isCallForMe (call) {
+  if (game.user.isGM) return !isPlayerCharacterActor(call.calleeActorId)
+  const myId = game.user.character?.id
+  return !!myId && call.calleeActorId === myId
+}
+
+function isCallFromMe (call) {
+  return call.callerUserId === game.user.id
+}
+
+function findLiveCallForActor (actorId) {
+  return Object.values(getAllCalls())
+    .find(c => (c.callerActorId === actorId || c.calleeActorId === actorId) && ['ringing', 'active'].includes(c.status)) ?? null
+}
+
+async function startCall (myActorId, otherActorId) {
+  if (findLiveCallForActor(myActorId)) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.AlreadyInCall`))
+    return null
+  }
+  const call = {
+    id: foundry.utils.randomID(),
+    callerActorId: myActorId,
+    calleeActorId: otherActorId,
+    callerUserId: game.user.id,
+    status: 'ringing',
+    startedAt: Date.now(),
+    connectedAt: null,
+    endedAt: null
+  }
+  const written = await writeCall(call)
+  if (!written) return null
+  lastKnownStatus.set(call.id, 'ringing')
+  scheduleRingTimeout(call.id)
+  return call
+}
+
+function scheduleRingTimeout (callId) {
+  setTimeout(async () => {
+    const call = getAllCalls()[callId]
+    if (call?.status === 'ringing') await writeCall({ ...call, status: 'missed', endedAt: Date.now() })
+  }, RING_TIMEOUT_MS)
+}
+
+async function answerCall (callId) {
+  const call = getAllCalls()[callId]
+  if (!call || call.status !== 'ringing') return
+  await writeCall({ ...call, status: 'active', connectedAt: Date.now() })
+}
+
+/** Ends a call regardless of which side calls it or what state it's in — ringing calls become "declined" (callee hung up) or "cancelled" (caller hung up before it was answered); an active call becomes "ended". */
+async function hangUp (callId) {
+  const call = getAllCalls()[callId]
+  if (!call) return
+  let status
+  if (call.status === 'active') status = 'ended'
+  else if (isCallFromMe(call)) status = 'cancelled'
+  else status = 'declined'
+  await writeCall({ ...call, status, endedAt: Date.now() })
+}
+
+// -------------------------------------------------------------------- audio
+
+function ensureAudioCtx () {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)()
+  if (audioCtx.state === 'suspended') audioCtx.resume()
+  return audioCtx
+}
+
+function playRingTone () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    // A classic two-burst ring: two short tones back to back, then silence until the next cycle.
+    for (const offset of [0, 0.5]) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = 950
+      const start = now + offset
+      gain.gain.setValueAtTime(0, start)
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.02)
+      gain.gain.setValueAtTime(0.16, start + 0.38)
+      gain.gain.linearRampToValueAtTime(0, start + 0.42)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + 0.45)
+    }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play ring tone`, err)
+  }
+}
+
+function playVibrateBuzz () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'square'
+    osc.frequency.value = 55
+    gain.gain.setValueAtTime(0.05, now)
+    gain.gain.setValueAtTime(0.05, now + 0.9)
+    gain.gain.linearRampToValueAtTime(0, now + 1.0)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 1.0)
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play vibrate buzz`, err)
+  }
+}
+
+function ringCycle () {
+  playRingTone()
+  playVibrateBuzz()
+  ringLoopHandle = setTimeout(ringCycle, 2200)
+}
+
+function startRinging (callId) {
+  if (ringingForCallId === callId) return
+  stopRinging()
+  ringingForCallId = callId
+  ringCycle()
+}
+
+function stopRinging () {
+  if (ringLoopHandle) {
+    clearTimeout(ringLoopHandle)
+    ringLoopHandle = null
+  }
+  ringingForCallId = null
+}
+
+// -------------------------------------------------------------------- text
+
+function formatDuration (ms) {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+function formatRecentTime (timestamp) {
+  const date = new Date(timestamp)
+  const now = new Date()
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
+  if (date.toDateString() === now.toDateString()) return time
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+function describeRecentStatus (call, outgoing) {
+  if (call.status === 'missed') return outgoing ? game.i18n.localize(`${MODULE_ID}.NoAnswer`) : game.i18n.localize(`${MODULE_ID}.Missed`)
+  if (call.status === 'declined') return game.i18n.localize(`${MODULE_ID}.Declined`)
+  if (call.status === 'cancelled') return outgoing ? game.i18n.localize(`${MODULE_ID}.Cancelled`) : game.i18n.localize(`${MODULE_ID}.Missed`)
+  return formatDuration((call.endedAt ?? Date.now()) - (call.connectedAt ?? call.startedAt))
+}
+
+// ------------------------------------------------------------------ render
+
+function trackScreen (contentEl, context) {
+  openScreens.set(contentEl, context)
+}
+
+function cleanupScreen (contentEl) {
+  openScreens.delete(contentEl)
+  tabState.delete(contentEl)
+  dialSelection.delete(contentEl)
+  stopCallTimer(contentEl)
+}
+
+function refreshOpenScreens () {
+  for (const [contentEl, context] of [...openScreens.entries()]) {
+    if (!contentEl.isConnected) {
+      cleanupScreen(contentEl)
+      continue
+    }
+    renderCallsApp(contentEl, context)
+  }
+}
+
+function stopCallTimer (contentEl) {
+  const handle = callTimers.get(contentEl)
+  if (handle) {
+    clearTimeout(handle)
+    callTimers.delete(contentEl)
+  }
+}
+
+function startCallTimer (contentEl, connectedAt) {
+  stopCallTimer(contentEl)
+  const tick = () => {
+    if (!contentEl.isConnected) {
+      callTimers.delete(contentEl)
+      return
+    }
+    const el = contentEl.querySelector('.vtm-calls-timer')
+    if (el) el.textContent = formatDuration(Date.now() - connectedAt)
+    callTimers.set(contentEl, setTimeout(tick, 500))
+  }
+  tick()
+}
+
+async function renderCallsApp (contentEl, context) {
+  const myActorId = resolveMyActorId(context)
+  const callActorId = context.params?.callActorId
+
+  // Track a params-stripped context, not the raw one — otherwise a later
+  // live-update refresh (which re-invokes this with whatever context was
+  // tracked) would see callActorId again after the call had already ended
+  // and silently place a duplicate call.
+  trackScreen(contentEl, callActorId ? { ...context, params: {} } : context)
+
+  // Placing a call from Contacts' Call button (params.callActorId).
+  if (callActorId && myActorId && !findLiveCallForActor(myActorId)) {
+    const call = await startCall(myActorId, callActorId)
+    if (call) {
+      await renderCallScreen(contentEl, context, call)
+      return
+    }
+  }
+
+  const liveCall = myActorId ? findLiveCallForActor(myActorId) : null
+  if (liveCall) {
+    await renderCallScreen(contentEl, context, liveCall)
+    return
+  }
+
+  stopCallTimer(contentEl)
+  await renderPhoneTabs(contentEl, context)
+}
+
+async function renderCallScreen (contentEl, context, call) {
+  const myActorId = resolveMyActorId(context)
+  const isCallee = call.calleeActorId === myActorId
+  const otherActorId = isCallee ? call.callerActorId : call.calleeActorId
+  const otherDisplay = getContactDisplay(otherActorId, context.user)
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/call-screen.hbs`,
+    {
+      isRinging: call.status === 'ringing',
+      isActive: call.status === 'active',
+      isCallee,
+      otherName: otherDisplay.name,
+      otherImg: otherDisplay.img
+    }
+  )
+  contentEl.innerHTML = html
+  wireCallScreenListeners(contentEl, context, call)
+
+  if (call.status === 'active') {
+    stopRinging()
+    startCallTimer(contentEl, call.connectedAt)
+  } else if (call.status === 'ringing' && isCallee) {
+    stopCallTimer(contentEl)
+    startRinging(call.id)
+  } else {
+    stopCallTimer(contentEl)
+    stopRinging()
+  }
+}
+
+function wireCallScreenListeners (contentEl, context, call) {
+  contentEl.querySelector('[data-action="answer-call"]')?.addEventListener('click', async () => {
+    await answerCall(call.id)
+    await renderCallsApp(contentEl, context)
+  })
+
+  contentEl.querySelector('[data-action="decline-call"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await hangUp(call.id)
+    context.goHome()
+  })
+
+  contentEl.querySelector('[data-action="end-call"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await hangUp(call.id)
+    context.goHome()
+  })
+
+  contentEl.querySelector('[data-action="go-to-contacts"]')?.addEventListener('click', () => {
+    context.openApp('vtm-chronicle-phone-contacts', null)
+  })
+
+  // Decorative — no real audio to actually mute or route to a speaker.
+  contentEl.querySelectorAll('[data-action="toggle-decorative"]').forEach(button => {
+    button.addEventListener('click', () => button.classList.toggle('is-active'))
+  })
+}
+
+async function renderPhoneTabs (contentEl, context) {
+  const tab = tabState.get(contentEl) ?? 'keypad'
+  const myActorId = resolveMyActorId(context)
+  const isGM = context.user.isGM
+  const showSpeakAsPicker = isGM && !context.actor
+  const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
+
+  const data = {
+    isKeypad: tab === 'keypad',
+    isFavorites: tab === 'favorites',
+    isRecents: tab === 'recents',
+    showSpeakAsPicker,
+    pinnedLabel,
+    gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
+    hasMyActor: !!myActorId
+  }
+
+  const favoriteIds = new Set(context.user.getFlag(MODULE_ID, 'favorites') ?? [])
+
+  if (tab === 'favorites') {
+    data.favorites = [...favoriteIds]
+      .map(actorId => {
+        if (!game.actors.get(actorId)) return null
+        const { name, img } = getContactDisplay(actorId, context.user)
+        return { actorId, name, img }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  } else if (tab === 'recents') {
+    data.recents = myActorId
+      ? Object.values(getAllCalls())
+        .filter(c => TERMINAL_STATUSES.includes(c.status) && (c.callerActorId === myActorId || c.calleeActorId === myActorId))
+        .sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt))
+        .slice(0, 30)
+        .map(c => {
+          const outgoing = c.callerActorId === myActorId
+          const otherActorId = outgoing ? c.calleeActorId : c.callerActorId
+          const { name, img } = getContactDisplay(otherActorId, context.user)
+          return {
+            actorId: otherActorId,
+            name,
+            img,
+            outgoing,
+            isMissed: c.status === 'missed' && !outgoing,
+            statusLabel: describeRecentStatus(c, outgoing),
+            timeLabel: formatRecentTime(c.endedAt ?? c.startedAt)
+          }
+        })
+      : []
+  } else {
+    const selectedActorId = dialSelection.get(contentEl) ?? null
+    data.selectedActorId = selectedActorId
+    data.selectedName = selectedActorId ? getContactDisplay(selectedActorId, context.user).name : null
+    data.availableActors = myActorId
+      ? game.actors
+        .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
+        .map(a => ({ ...getContactDisplay(a.id, context.user), id: a.id, isFavorite: favoriteIds.has(a.id) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+      : []
+  }
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/phone-tabs.hbs`,
+    data
+  )
+  contentEl.innerHTML = html
+  wirePhoneTabsListeners(contentEl, context)
+}
+
+function wirePhoneTabsListeners (contentEl, context) {
+  contentEl.querySelectorAll('[data-action="switch-tab"]').forEach(button => {
+    button.addEventListener('click', async () => {
+      tabState.set(contentEl, button.dataset.tab)
+      await renderPhoneTabs(contentEl, context)
+    })
+  })
+
+  contentEl.querySelector('[data-action="go-to-contacts"]')?.addEventListener('click', () => {
+    context.openApp('vtm-chronicle-phone-contacts', null)
+  })
+
+  contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {
+    await setGmSpeakingAsActorId(event.currentTarget.value)
+    await renderPhoneTabs(contentEl, context)
+  })
+
+  contentEl.querySelector('[data-action="toggle-contact-picker"]')?.addEventListener('click', () => {
+    contentEl.querySelector('.vtm-calls-contact-picker')?.classList.toggle('hidden')
+  })
+
+  contentEl.querySelectorAll('[data-action="pick-contact"]').forEach(button => {
+    button.addEventListener('click', () => {
+      dialSelection.set(contentEl, button.dataset.actorId)
+      renderPhoneTabs(contentEl, context)
+    })
+  })
+
+  contentEl.querySelectorAll('[data-action="toggle-favorite"]').forEach(button => {
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation()
+      const actorId = button.dataset.actorId
+      const favorites = context.user.getFlag(MODULE_ID, 'favorites') ?? []
+      const updated = favorites.includes(actorId) ? favorites.filter(id => id !== actorId) : [...favorites, actorId]
+      await context.user.setFlag(MODULE_ID, 'favorites', updated)
+      await renderPhoneTabs(contentEl, context)
+    })
+  })
+
+  contentEl.querySelector('[data-action="place-call"]')?.addEventListener('click', async () => {
+    const actorId = dialSelection.get(contentEl)
+    if (!actorId) return
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId) return
+    dialSelection.delete(contentEl)
+    const call = await startCall(myActorId, actorId)
+    if (call) await renderCallScreen(contentEl, context, call)
+  })
+
+  contentEl.querySelectorAll('[data-action="call-back"]').forEach(row => {
+    row.addEventListener('click', async () => {
+      const myActorId = resolveMyActorId(context)
+      if (!myActorId) return
+      const call = await startCall(myActorId, row.dataset.actorId)
+      if (call) await renderCallScreen(contentEl, context, call)
+    })
+  })
+
+  const digitDisplay = contentEl.querySelector('.vtm-calls-keypad-display')
+  contentEl.querySelectorAll('[data-digit]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (digitDisplay) digitDisplay.textContent += button.dataset.digit
+    })
+  })
+  contentEl.querySelector('[data-action="clear-digit"]')?.addEventListener('click', () => {
+    if (digitDisplay) digitDisplay.textContent = digitDisplay.textContent.slice(0, -1)
+  })
+}
+
+// ----------------------------------------------------------- notifications
+
+function notifyIncomingCall (call) {
+  const { name } = getContactDisplay(call.callerActorId, game.user)
+  phoneRef?.pushNotification({
+    title: game.i18n.format(`${MODULE_ID}.IncomingCallFrom`, { name }),
+    icon: 'fa-solid fa-phone'
+  }, game.user)
+}
+
+function checkForCallUpdates () {
+  const calls = getAllCalls()
+
+  for (const call of Object.values(calls)) {
+    const prev = lastKnownStatus.get(call.id)
+    lastKnownStatus.set(call.id, call.status)
+    if (prev === call.status) continue
+
+    const forMe = isCallForMe(call)
+    const fromMe = isCallFromMe(call)
+    if (!forMe && !fromMe) continue
+
+    if (prev === undefined) {
+      // First time we've seen this call this session — only react if it's
+      // a fresh incoming ring, not a call already mid-flight from before
+      // we connected (e.g. a page reload).
+      if (call.status === 'ringing' && forMe) {
+        startRinging(call.id)
+        notifyIncomingCall(call)
+        phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
+      }
+      continue
+    }
+
+    if (call.status === 'active' && ringingForCallId === call.id) stopRinging()
+    if (TERMINAL_STATUSES.includes(call.status) && ringingForCallId === call.id) stopRinging()
+  }
+
+  refreshOpenScreens()
+}
+
+/** Primes the "have we reacted to this status" tracker on load, without triggering a ring, so a call already in the store when we connect isn't mistaken for a fresh incoming one. */
+function primeCallTracking () {
+  for (const call of Object.values(getAllCalls())) {
+    lastKnownStatus.set(call.id, call.status)
+  }
+}
+
+// ------------------------------------------------------------------ hooks
+
+Hooks.on('updateJournalEntry', (journal) => {
+  if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
+  checkForCallUpdates()
+})
+
+Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  phoneRef = phone
+
+  phone.registerApp({
+    id: MODULE_ID,
+    label: `${MODULE_ID}.AppLabel`,
+    icon: 'fa-solid fa-phone',
+    order: 15,
+    color: '#34c759',
+    badge: (user, pinnedActor) => {
+      const actorId = pinnedActor?.id ?? user.character?.id
+      if (!actorId) return 0
+      return findLiveCallForActor(actorId) ? 1 : 0
+    },
+    render: renderCallsApp
+  })
+
+  primeCallTracking()
+
+  if (game.user.isGM) ensureStoreJournal()
+
+  game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Calls' })
+  console.log(`${MODULE_ID} | Registered with the phone`)
+})
+
+Hooks.once('ready', () => {
+  if (!game.modules.get('vtm-chronicle-phone')?.active) {
+    ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
+  }
+  if (!game.modules.get('vtm-chronicle-phone-contacts')?.active) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.ContactsMissing`))
+  }
+})

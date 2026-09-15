@@ -12,7 +12,7 @@
       <i class="fa-solid fa-comment"></i>
     </button>
     {{/if}}
-    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--call" data-action="call-contact" data-actor-id="{{this.actorId}}" title="Call (coming soon)" disabled>
+    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--call" data-action="call-contact" data-actor-id="{{this.actorId}}" title="{{#if this.canCall}}Call{{else}}Call (requires the Calls module){{/if}}" {{#unless this.canCall}}disabled{{/unless}}>
       <i class="fa-solid fa-phone"></i>
     </button>
     <button type="button" class="vtm-phone-item-action" data-action="edit-contact" data-id="{{this.id}}" title="Edit">

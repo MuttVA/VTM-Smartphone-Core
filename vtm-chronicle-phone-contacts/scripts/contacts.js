@@ -43,6 +43,7 @@ async function renderContactsApp (contentEl, { user, openApp }) {
   const actors = getAvailableActors(user)
 
   const messagesActive = !!game.modules.get('vtm-chronicle-phone-messages')?.active
+  const callsActive = !!game.modules.get('vtm-chronicle-phone-calls')?.active
 
   const contacts = getContacts(user)
     .slice()
@@ -53,7 +54,8 @@ async function renderContactsApp (contentEl, { user, openApp }) {
         ...contact,
         img: contact.img || actor?.img || DEFAULT_IMG,
         actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-        canMessage: messagesActive
+        canMessage: messagesActive,
+        canCall: callsActive
       }
     })
 
@@ -88,6 +90,13 @@ async function renderContactsApp (contentEl, { user, openApp }) {
   contentEl.querySelectorAll('[data-action="message-contact"]').forEach(button => {
     button.addEventListener('click', () => {
       openApp?.('vtm-chronicle-phone-messages', { actorId: button.dataset.actorId })
+    })
+  })
+
+  // ---- call this contact ----
+  contentEl.querySelectorAll('[data-action="call-contact"]:not([disabled])').forEach(button => {
+    button.addEventListener('click', () => {
+      openApp?.('vtm-chronicle-phone-calls', { callActorId: button.dataset.actorId })
     })
   })
 

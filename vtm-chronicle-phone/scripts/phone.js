@@ -162,7 +162,8 @@ class PhoneView {
         // Bound to THIS view, not necessarily the main phone — an app
         // rendered inside a pop-out or "View Player Phone" frame should
         // navigate within that same frame, not jump to the main phone.
-        openApp: (targetId, targetParams) => this.openApp(targetId, targetParams)
+        openApp: (targetId, targetParams) => this.openApp(targetId, targetParams),
+        goHome: () => this.goHome()
       }
       const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
       await app.render(contentEl, context)
@@ -908,6 +909,28 @@ class ChroniclePhone {
     this.frameEl.classList.remove('hidden')
     this._positionFrame()
     await this.mainView.renderLockScreen()
+  }
+
+  /**
+   * Forces your own phone (main + real pop-up window, if open) straight to
+   * a given app, opening it if closed and bypassing the lock screen if
+   * locked — the deliberate exception real phones make for incoming calls,
+   * which interrupt the lock screen instead of waiting behind it. Not for
+   * general use; only vtm-chronicle-phone-calls should call this.
+   */
+  async forceShowApp (appId, params = null) {
+    if (!this.isOpen) {
+      this.isOpen = true
+      this.frameEl.classList.remove('hidden')
+      this._positionFrame()
+    }
+    if (this.mainView) {
+      this.mainView.isLocked = false
+      await this.mainView.openApp(appId, params)
+    }
+    if (this._popupView) {
+      await this._popupView.openApp(appId, params)
+    }
   }
 
   close () {

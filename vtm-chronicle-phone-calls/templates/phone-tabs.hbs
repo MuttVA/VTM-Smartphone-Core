@@ -1,0 +1,128 @@
+<div class="vtm-calls-body">
+  {{#if showSpeakAsPicker}}
+  <div class="vtm-messages-gm-bar">
+    <label>Speaking as</label>
+    <select data-action="gm-speaking-as">
+      <option value="">— Choose a character —</option>
+      {{#each gmActorOptions}}
+      <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+  </div>
+  {{else if pinnedLabel}}
+  <div class="vtm-messages-gm-bar vtm-messages-gm-bar--pinned">
+    <i class="fa-solid fa-user-secret"></i> Speaking as {{pinnedLabel}}
+  </div>
+  {{/if}}
+
+  {{#unless hasMyActor}}
+  <p class="vtm-phone-empty">Ask your GM to assign you a character before making calls.</p>
+  {{/unless}}
+
+  {{#if hasMyActor}}
+    {{#if isFavorites}}
+    <div class="vtm-phone-list">
+      {{#each favorites}}
+      <div class="vtm-phone-list-item vtm-calls-row" data-action="call-back" data-actor-id="{{this.actorId}}">
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.name}}</div>
+        </div>
+        <button type="button" class="vtm-phone-item-action" data-action="toggle-favorite" data-actor-id="{{this.actorId}}" title="Remove from Favorites">
+          <i class="fa-solid fa-star"></i>
+        </button>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No favorites yet — star a contact from the Keypad tab.</p>
+      {{/each}}
+    </div>
+    {{/if}}
+
+    {{#if isRecents}}
+    <div class="vtm-phone-list">
+      {{#each recents}}
+      <div class="vtm-phone-list-item vtm-calls-row" data-action="call-back" data-actor-id="{{this.actorId}}">
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title {{#if this.isMissed}}vtm-calls-missed{{/if}}">
+            <i class="fa-solid {{#if this.outgoing}}fa-arrow-up-right{{else}}fa-arrow-down-left{{/if}}"></i>
+            {{this.name}}
+          </div>
+          <div class="vtm-phone-item-subtitle">{{this.statusLabel}}</div>
+        </div>
+        <span class="vtm-calls-recent-time">{{this.timeLabel}}</span>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No recent calls.</p>
+      {{/each}}
+    </div>
+    {{/if}}
+
+    {{#if isKeypad}}
+    <div class="vtm-calls-dial-entry" data-action="toggle-contact-picker">
+      {{#if selectedName}}
+      <span class="vtm-calls-dial-name">{{selectedName}}</span>
+      {{else}}
+      <span class="vtm-calls-dial-placeholder">Choose a contact to call…</span>
+      {{/if}}
+      <i class="fa-solid fa-chevron-down"></i>
+    </div>
+    <div class="vtm-calls-contact-picker hidden">
+      {{#each availableActors}}
+      <div class="vtm-calls-contact-option">
+        <button type="button" class="vtm-calls-contact-option-name" data-action="pick-contact" data-actor-id="{{this.id}}">{{this.name}}</button>
+        <button type="button" class="vtm-calls-contact-option-star {{#if this.isFavorite}}is-active{{/if}}" data-action="toggle-favorite" data-actor-id="{{this.id}}" title="Favorite">
+          <i class="fa-solid fa-star"></i>
+        </button>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No contacts available.</p>
+      {{/each}}
+    </div>
+
+    <div class="vtm-calls-keypad-display"></div>
+
+    <div class="vtm-calls-keypad-grid">
+      <button type="button" data-digit="1">1</button>
+      <button type="button" data-digit="2">2<small>ABC</small></button>
+      <button type="button" data-digit="3">3<small>DEF</small></button>
+      <button type="button" data-digit="4">4<small>GHI</small></button>
+      <button type="button" data-digit="5">5<small>JKL</small></button>
+      <button type="button" data-digit="6">6<small>MNO</small></button>
+      <button type="button" data-digit="7">7<small>PQRS</small></button>
+      <button type="button" data-digit="8">8<small>TUV</small></button>
+      <button type="button" data-digit="9">9<small>WXYZ</small></button>
+      <button type="button" data-digit="*">*</button>
+      <button type="button" data-digit="0">0</button>
+      <button type="button" data-digit="#">#</button>
+    </div>
+
+    <div class="vtm-calls-dial-row">
+      <button type="button" class="vtm-calls-circle-btn vtm-calls-accept {{#unless selectedActorId}}is-disabled{{/unless}}" data-action="place-call" title="Call">
+        <i class="fa-solid fa-phone"></i>
+      </button>
+      <button type="button" class="vtm-calls-keypad-backspace" data-action="clear-digit" title="Backspace">
+        <i class="fa-solid fa-delete-left"></i>
+      </button>
+    </div>
+    {{/if}}
+  {{/if}}
+</div>
+
+<div class="vtm-calls-tabbar">
+  <button type="button" class="vtm-calls-tab {{#if isFavorites}}is-active{{/if}}" data-action="switch-tab" data-tab="favorites">
+    <i class="fa-solid fa-star"></i><span>Favorites</span>
+  </button>
+  <button type="button" class="vtm-calls-tab {{#if isRecents}}is-active{{/if}}" data-action="switch-tab" data-tab="recents">
+    <i class="fa-solid fa-clock-rotate-left"></i><span>Recents</span>
+  </button>
+  <button type="button" class="vtm-calls-tab" data-action="go-to-contacts">
+    <i class="fa-solid fa-address-book"></i><span>Contacts</span>
+  </button>
+  <button type="button" class="vtm-calls-tab {{#if isKeypad}}is-active{{/if}}" data-action="switch-tab" data-tab="keypad">
+    <i class="fa-solid fa-grip"></i><span>Keypad</span>
+  </button>
+  <button type="button" class="vtm-calls-tab vtm-calls-tab--inert" title="Voicemail">
+    <i class="fa-solid fa-voicemail"></i><span>Voicemail</span>
+  </button>
+</div>

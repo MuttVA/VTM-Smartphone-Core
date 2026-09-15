@@ -1,0 +1,57 @@
+<div class="vtm-calls-screen">
+  <div class="vtm-calls-avatar-wrap">
+    <img class="vtm-calls-avatar" src="{{otherImg}}" alt="">
+  </div>
+  <div class="vtm-calls-name">{{otherName}}</div>
+  {{#if isRinging}}
+    {{#if isCallee}}
+    <div class="vtm-calls-status">Incoming Call</div>
+    {{else}}
+    <div class="vtm-calls-status">Calling…</div>
+    {{/if}}
+  {{else}}
+  <div class="vtm-calls-timer">0:00</div>
+  {{/if}}
+
+  <div class="vtm-calls-actions-grid">
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Mute">
+      <i class="fa-solid fa-microphone-slash"></i><span>mute</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Keypad">
+      <i class="fa-solid fa-grip"></i><span>keypad</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Speaker">
+      <i class="fa-solid fa-volume-high"></i><span>speaker</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="Add Call">
+      <i class="fa-solid fa-plus"></i><span>add call</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="toggle-decorative" title="FaceTime">
+      <i class="fa-solid fa-video"></i><span>FaceTime</span>
+    </button>
+    <button type="button" class="vtm-calls-action-btn" data-action="go-to-contacts" title="Contacts">
+      <i class="fa-solid fa-user"></i><span>contacts</span>
+    </button>
+  </div>
+
+  {{#if isRinging}}
+    {{#if isCallee}}
+    <div class="vtm-calls-ring-buttons">
+      <button type="button" class="vtm-calls-circle-btn vtm-calls-decline" data-action="decline-call" title="Decline">
+        <i class="fa-solid fa-phone"></i>
+      </button>
+      <button type="button" class="vtm-calls-circle-btn vtm-calls-accept" data-action="answer-call" title="Accept">
+        <i class="fa-solid fa-phone"></i>
+      </button>
+    </div>
+    {{else}}
+    <button type="button" class="vtm-calls-circle-btn vtm-calls-decline vtm-calls-single" data-action="decline-call" title="Cancel">
+      <i class="fa-solid fa-phone"></i>
+    </button>
+    {{/if}}
+  {{else}}
+  <button type="button" class="vtm-calls-circle-btn vtm-calls-decline vtm-calls-single" data-action="end-call" title="End Call">
+    <i class="fa-solid fa-phone"></i>
+  </button>
+  {{/if}}
+</div>
