@@ -134,7 +134,6 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-note-sticky',
     order: 20,
     color: '#e8b923',
-    dock: true,
     render: (contentEl) => renderNotesApp(contentEl)
   })
 

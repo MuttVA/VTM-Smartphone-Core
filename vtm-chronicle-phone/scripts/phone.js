@@ -68,39 +68,50 @@ class PhoneView {
     if (!app) return this.goHome()
 
     this.activeAppId = id
-    const html = await foundry.applications.handlebars.renderTemplate(
-      `modules/${MODULE_ID}/templates/app-shell.hbs`,
-      { label: game.i18n.localize(app.label) }
-    )
-    this.frameEl.innerHTML = html
-    this._wireChrome()
+    try {
+      const html = await foundry.applications.handlebars.renderTemplate(
+        `modules/${MODULE_ID}/templates/app-shell.hbs`,
+        { label: game.i18n.localize(app.label) }
+      )
+      this.frameEl.innerHTML = html
+      this._wireChrome()
 
-    const context = {
-      user: game.user,
-      actor: game.user.character ?? canvas?.tokens?.controlled?.[0]?.actor ?? null
+      const context = {
+        user: game.user,
+        actor: game.user.character ?? canvas?.tokens?.controlled?.[0]?.actor ?? null
+      }
+      const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
+      await app.render(contentEl, context)
+    } catch (err) {
+      // However this app is broken, the phone itself (Back/Close) must stay usable.
+      console.error(`${MODULE_ID} | "${id}" app failed to render`, err)
+      ui.notifications.error(game.i18n.format(`${MODULE_ID}.errors.AppRenderFailed`, { app: id }))
     }
-    const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
-    await app.render(contentEl, context)
   }
 
   async _renderHome () {
-    const allApps = [...this.phone.apps.values()]
-      .sort((a, b) => a.order - b.order)
-      .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
-    const dockApps = allApps.filter(app => app.dock)
-    const gridApps = allApps.filter(app => !app.dock)
+    try {
+      const allApps = [...this.phone.apps.values()]
+        .sort((a, b) => a.order - b.order)
+        .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
+      const dockApps = allApps.filter(app => app.dock)
+      const gridApps = allApps.filter(app => !app.dock)
 
-    const html = await foundry.applications.handlebars.renderTemplate(
-      `modules/${MODULE_ID}/templates/phone-home.hbs`,
-      { gridApps, dockApps }
-    )
-    this.frameEl.innerHTML = html
-    this._wireChrome()
-    this._startClock()
+      const html = await foundry.applications.handlebars.renderTemplate(
+        `modules/${MODULE_ID}/templates/phone-home.hbs`,
+        { gridApps, dockApps }
+      )
+      this.frameEl.innerHTML = html
+      this._wireChrome()
+      this._startClock()
 
-    for (const app of allApps) {
-      this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
-        ?.addEventListener('click', () => this.openApp(app.id))
+      for (const app of allApps) {
+        this.frameEl.querySelector(`[data-app-id="${app.id}"]`)
+          ?.addEventListener('click', () => this.openApp(app.id))
+      }
+    } catch (err) {
+      console.error(`${MODULE_ID} | Failed to render the home screen`, err)
+      ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
     }
   }
 
@@ -114,10 +125,18 @@ class PhoneView {
   }
 
   updateClockNow () {
-    const timeText = this.phone.clockProvider
-      ? this.phone.clockProvider()
-      : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const dateText = this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
+    let timeText, dateText
+    try {
+      timeText = this.phone.clockProvider
+        ? this.phone.clockProvider()
+        : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      dateText = this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
+    } catch (err) {
+      // A broken clock/date provider from some app must never break the rest of the phone.
+      console.error(`${MODULE_ID} | A clock/date provider threw — falling back to real time`, err)
+      timeText = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      dateText = game.world.title
+    }
 
     const smallTime = this.frameEl.querySelector('.vtm-phone-time')
     if (smallTime) smallTime.textContent = timeText

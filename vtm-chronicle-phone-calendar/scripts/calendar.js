@@ -26,7 +26,20 @@ let openContentEl = null
 
 function getState () {
   const saved = game.settings.get(MODULE_ID, 'chronicleTime')
-  if (saved) return saved
+
+  // Current, valid shape.
+  if (saved?.anchor && typeof saved.anchorReal === 'number') return saved
+
+  // Self-heal data left over from the earlier flat {year,month,day,hour,minute}
+  // version of this module, instead of crashing on it.
+  if (saved?.year) {
+    return {
+      anchor: { year: saved.year, month: saved.month, day: saved.day, hour: saved.hour, minute: saved.minute },
+      anchorReal: Date.now(),
+      running: true
+    }
+  }
+
   const now = new Date()
   return { anchor: fromDate(now), anchorReal: Date.now(), running: true }
 }

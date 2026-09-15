@@ -151,7 +151,6 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-address-book',
     order: 10,
     color: '#3a7bd5',
-    dock: true,
     render: renderContactsApp
   })
 
