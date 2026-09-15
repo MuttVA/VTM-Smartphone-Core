@@ -1,0 +1,42 @@
+{{#if isGM}}
+<div class="vtm-messages-gm-bar">
+  <label>Speaking as</label>
+  <select data-action="gm-speaking-as">
+    <option value="">— Choose a character —</option>
+    {{#each gmActorOptions}}
+    <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+    {{/each}}
+  </select>
+</div>
+{{/if}}
+
+{{#if hasMyActor}}
+<form class="vtm-phone-compose vtm-messages-new-form">
+  <div class="vtm-phone-compose-row">
+    <select name="actorId" required>
+      <option value="" disabled selected>New message to…</option>
+      {{#each availableActors}}
+      <option value="{{this.id}}">{{this.name}}</option>
+      {{/each}}
+    </select>
+    <button type="submit" title="Start"><i class="fa-solid fa-square-pen"></i></button>
+  </div>
+</form>
+{{/if}}
+
+<div class="vtm-phone-list">
+  {{#each conversations}}
+  <div class="vtm-phone-list-item vtm-messages-row" data-action="open-thread" data-actor-id="{{this.otherActorId}}">
+    <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+    <div class="vtm-phone-item-body">
+      <div class="vtm-phone-item-title">{{this.name}}</div>
+      <div class="vtm-phone-item-subtitle">{{this.preview}}</div>
+    </div>
+    {{#if this.unread}}<span class="vtm-messages-unread-dot"></span>{{/if}}
+  </div>
+  {{else}}
+  <p class="vtm-phone-empty">
+    {{#if hasMyActor}}No conversations yet. Start one above.{{else}}Ask your GM to assign you a character before messaging.{{/if}}
+  </p>
+  {{/each}}
+</div>

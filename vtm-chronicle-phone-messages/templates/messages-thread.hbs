@@ -1,0 +1,76 @@
+<div class="vtm-messages-thread-header">
+  <button type="button" class="vtm-phone-icon-btn" data-action="back-to-list" title="Back">
+    <i class="fa-solid fa-chevron-left"></i>
+  </button>
+  {{#if otherImg}}
+  <img class="vtm-messages-thread-avatar" src="{{otherImg}}" alt="" data-action="open-sheet" title="Open {{otherName}}'s character sheet">
+  {{/if}}
+  <span class="vtm-messages-thread-name">{{otherName}}</span>
+</div>
+
+{{#if noActor}}
+  {{#if isGM}}
+  <div class="vtm-messages-gm-bar">
+    <label>Speak as</label>
+    <select data-action="gm-speaking-as">
+      <option value="">— Choose a character —</option>
+      {{#each gmActorOptions}}
+      <option value="{{this.id}}">{{this.name}}</option>
+      {{/each}}
+    </select>
+  </div>
+  <p class="vtm-phone-empty">Choose who you're speaking as to view or send messages.</p>
+  {{else}}
+  <p class="vtm-phone-empty">Ask your GM to assign you a character before messaging.</p>
+  {{/if}}
+{{else}}
+
+{{#if isGM}}
+<div class="vtm-messages-gm-bar">
+  <label>Speaking as</label>
+  <select data-action="gm-speaking-as">
+    {{#each gmActorOptions}}
+    <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+    {{/each}}
+  </select>
+</div>
+{{/if}}
+
+<div class="vtm-messages-thread-list">
+  {{#each messages}}
+  <div class="vtm-messages-bubble-row {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}}">
+    <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">
+      {{#if this.imageUrl}}
+      <img src="{{this.imageUrl}}" alt="">
+      {{else}}
+      <span>{{this.text}}</span>
+      {{/if}}
+    </div>
+    <span class="vtm-messages-bubble-time">{{this.timeLabel}}</span>
+  </div>
+  {{else}}
+  <p class="vtm-phone-empty">No messages yet. Say hello!</p>
+  {{/each}}
+</div>
+
+<form class="vtm-phone-compose vtm-messages-compose-form">
+  <button type="button" class="vtm-phone-icon-btn" data-action="attach-image" title="Send a photo">
+    <i class="fa-solid fa-image"></i>
+  </button>
+  <div class="vtm-messages-compose-input-wrap">
+    <input type="text" class="vtm-messages-compose-input" placeholder="Text Message" autocomplete="off">
+    <div class="vtm-messages-emoji-panel hidden">
+      {{#each emoji}}
+      <button type="button" data-emoji="{{this}}">{{this}}</button>
+      {{/each}}
+    </div>
+  </div>
+  <button type="button" class="vtm-phone-icon-btn" data-action="toggle-emoji" title="Emoji">
+    <i class="fa-regular fa-face-smile"></i>
+  </button>
+  <button type="submit" class="vtm-messages-send-btn" title="Send">
+    <i class="fa-solid fa-circle-up"></i>
+  </button>
+</form>
+
+{{/if}}

@@ -26,8 +26,10 @@ function getAvailableActors (user) {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-async function renderContactsApp (contentEl, { user }) {
+async function renderContactsApp (contentEl, { user, openApp }) {
   const actors = getAvailableActors(user)
+
+  const messagesActive = !!game.modules.get('vtm-chronicle-phone-messages')?.active
 
   const contacts = getContacts(user)
     .slice()
@@ -37,7 +39,8 @@ async function renderContactsApp (contentEl, { user }) {
       return {
         ...contact,
         img: contact.img || actor?.img || DEFAULT_IMG,
-        actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`)
+        actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
+        canMessage: messagesActive
       }
     })
 
@@ -52,7 +55,7 @@ async function renderContactsApp (contentEl, { user }) {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
       await setContacts(getContacts(user).filter(contact => contact.id !== id), user)
-      await renderContactsApp(contentEl, { user })
+      await renderContactsApp(contentEl, { user, openApp })
     })
   })
 
@@ -65,6 +68,13 @@ async function renderContactsApp (contentEl, { user }) {
         return
       }
       actor.sheet?.render(true)
+    })
+  })
+
+  // ---- message this contact ----
+  contentEl.querySelectorAll('[data-action="message-contact"]').forEach(button => {
+    button.addEventListener('click', () => {
+      openApp?.('vtm-chronicle-phone-messages', { actorId: button.dataset.actorId })
     })
   })
 
@@ -89,7 +99,7 @@ async function renderContactsApp (contentEl, { user }) {
           if (!contact) return
           contact.img = path
           await setContacts(contacts, user)
-          await renderContactsApp(contentEl, { user })
+          await renderContactsApp(contentEl, { user, openApp })
         }
       })
       picker.render(true)
@@ -105,7 +115,7 @@ async function renderContactsApp (contentEl, { user }) {
       if (!contact) return
       contact.img = ''
       await setContacts(contacts, user)
-      await renderContactsApp(contentEl, { user })
+      await renderContactsApp(contentEl, { user, openApp })
     })
   })
 
@@ -121,7 +131,7 @@ async function renderContactsApp (contentEl, { user }) {
       if (!contact) return
       contact.name = name
       await setContacts(contacts, user)
-      await renderContactsApp(contentEl, { user })
+      await renderContactsApp(contentEl, { user, openApp })
     })
   })
 
@@ -141,7 +151,7 @@ async function renderContactsApp (contentEl, { user }) {
       img: ''
     }], user)
     form.reset()
-    await renderContactsApp(contentEl, { user })
+    await renderContactsApp(contentEl, { user, openApp })
   })
 }
 

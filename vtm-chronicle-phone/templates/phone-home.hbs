@@ -32,7 +32,10 @@
   {{#each slots}}
     {{#if this.app}}
     <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" {{#if this.app.color}}style="--vtm-app-color:{{this.app.color}};"{{/if}}>
-      <span class="vtm-phone-app-icon"><i class="{{this.app.icon}}"></i></span>
+      <span class="vtm-phone-app-icon">
+        <i class="{{this.app.icon}}"></i>
+        {{#if this.app.badgeCount}}<span class="vtm-phone-app-badge">{{this.app.badgeCount}}</span>{{/if}}
+      </span>
       <span class="vtm-phone-app-label">{{this.app.label}}</span>
     </button>
     {{else}}
@@ -54,6 +57,7 @@
   {{#each dockApps}}
   <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
     <i class="{{this.icon}}"></i>
+    {{#if this.badgeCount}}<span class="vtm-phone-app-badge">{{this.badgeCount}}</span>{{/if}}
   </button>
   {{/each}}
 </div>

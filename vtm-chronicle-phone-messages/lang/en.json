@@ -1,0 +1,15 @@
+{
+  "vtm-chronicle-phone-messages": {
+    "AppLabel": "Messages",
+    "UnknownCharacter": "Unknown Character",
+    "PhotoPreview": "📷 Photo",
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Messages requires the VtM Chronicle Suite — Phone module to be active.",
+      "UploadFailed": "Couldn't upload that image. Ask your GM to check your file upload permissions."
+    },
+    "warnings": {
+      "NoStoreYet": "The shared messages store hasn't been created yet — ask your GM to open the Messages app once first.",
+      "ContactsMissing": "VtM Chronicle Suite — Phone: Messages works best alongside VtM Chronicle Suite — Phone: Contacts, which adds a Message button to each contact."
+    }
+  }
+}

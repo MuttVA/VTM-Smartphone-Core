@@ -7,6 +7,14 @@
       <div class="vtm-phone-item-title">{{this.name}}</div>
       <div class="vtm-phone-item-subtitle">{{this.actorName}}</div>
     </div>
+    {{#if this.canMessage}}
+    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--message" data-action="message-contact" data-actor-id="{{this.actorId}}" title="Message">
+      <i class="fa-solid fa-comment"></i>
+    </button>
+    {{/if}}
+    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--call" data-action="call-contact" data-actor-id="{{this.actorId}}" title="Call (coming soon)" disabled>
+      <i class="fa-solid fa-phone"></i>
+    </button>
     <button type="button" class="vtm-phone-item-action" data-action="edit-contact" data-id="{{this.id}}" title="Edit">
       <i class="fa-solid fa-pen"></i>
     </button>

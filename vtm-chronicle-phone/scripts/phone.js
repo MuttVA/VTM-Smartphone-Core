@@ -63,6 +63,7 @@ class PhoneView {
     this.phone = phone
     this.frameEl = frameEl
     this.activeAppId = null
+    this.activeAppParams = null
     this.currentPage = 0
     this._clockInterval = null
     this._onClose = onClose
@@ -84,20 +85,27 @@ class PhoneView {
   // ------------------------------------------------------------ lifecycle
 
   async unlockAndShow () {
-    if (this.activeAppId) await this.openApp(this.activeAppId)
+    if (this.activeAppId) await this.openApp(this.activeAppId, this.activeAppParams)
     else await this.goHome()
   }
 
   async goHome () {
     this.activeAppId = null
+    this.activeAppParams = null
     await this._renderHome()
   }
 
-  async openApp (id) {
+  /**
+   * @param {string} id - the app's registered id
+   * @param {object} [params] - passed through to the app as context.params,
+   *   e.g. so Contacts can open Messages directly into one conversation.
+   */
+  async openApp (id, params = null) {
     const app = this.phone.apps.get(id)
     if (!app) return this.goHome()
 
     this.activeAppId = id
+    this.activeAppParams = params
     try {
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/app-shell.hbs`,
@@ -109,7 +117,12 @@ class PhoneView {
       const viewingUser = this.viewingUser
       const context = {
         user: viewingUser,
-        actor: viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null
+        actor: viewingUser.character ?? (viewingUser.id === game.user.id ? canvas?.tokens?.controlled?.[0]?.actor : null) ?? null,
+        params: params ?? {},
+        // Bound to THIS view, not necessarily the main phone — an app
+        // rendered inside a pop-out or "View Player Phone" frame should
+        // navigate within that same frame, not jump to the main phone.
+        openApp: (targetId, targetParams) => this.openApp(targetId, targetParams)
       }
       const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
       await app.render(contentEl, context)
@@ -205,6 +218,16 @@ class PhoneView {
 
   // --------------------------------------------------------------- home
 
+  _badgeCount (app, user) {
+    if (!app.badge) return 0
+    try {
+      return Number(app.badge(user)) || 0
+    } catch (err) {
+      console.error(`${MODULE_ID} | "${app.id}" app's badge() threw`, err)
+      return 0
+    }
+  }
+
   async _renderHome () {
     try {
       const viewingUser = this.viewingUser
@@ -213,14 +236,17 @@ class PhoneView {
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
         .map(app => this.phone.withIconOverride(app, viewingUser))
-        .map(app => ({ ...app, label: game.i18n.localize(app.label) }))
+        .map(app => ({ ...app, label: game.i18n.localize(app.label), badgeCount: this._badgeCount(app, viewingUser) }))
 
       const pages = this.phone.getLayout(viewingUser).map(page => ({
         showWidget: page.showWidget,
         slots: page.slots.map(({ slot, app }) => {
           if (!app) return { slot, app: null }
           const withOverride = this.phone.withIconOverride(app, viewingUser)
-          return { slot, app: { ...withOverride, label: game.i18n.localize(withOverride.label) } }
+          return {
+            slot,
+            app: { ...withOverride, label: game.i18n.localize(withOverride.label), badgeCount: this._badgeCount(app, viewingUser) }
+          }
         })
       }))
       this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
@@ -489,6 +515,11 @@ class ChroniclePhone {
    *   icon (e.g. '#3a7bd5'). Omit to use the shared accent color/gradient.
    * @param {boolean} [appData.dock] - true to pin this app in the bottom
    *   dock instead of the main icon grid.
+   * @param {(user: User) => number} [appData.badge] - returns an unread-style
+   *   count to show on this app's icon for the given (viewing) user; 0/falsy
+   *   shows no badge. Recomputed on every home screen render — call
+   *   phone.refreshHomeScreens() after something changes it so it updates
+   *   immediately instead of waiting for the next natural re-render.
    */
   registerApp (appData = {}) {
     const { id, render } = appData
@@ -502,9 +533,18 @@ class ChroniclePhone {
       order: 100,
       color: null,
       dock: false,
+      badge: null,
       ...appData
     })
     if (this.mainView?.activeAppId === null && this.isOpen) this.mainView._renderHome()
+  }
+
+  /** Re-renders the home screen (badges, etc.) on every view currently showing it — main, pop-out, and any "View Player Phone" frames. */
+  refreshHomeScreens () {
+    if (this.mainView && this.mainView.activeAppId === null && this.isOpen) this.mainView._renderHome()
+    for (const { view } of this._secondaryFrames.values()) {
+      if (view.activeAppId === null) view._renderHome()
+    }
   }
 
   /** The viewing player's saved app-id -> absolute grid-slot-index map. */
