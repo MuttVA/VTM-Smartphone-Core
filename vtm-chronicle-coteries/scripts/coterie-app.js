@@ -26,6 +26,19 @@ import {
 import { readVampireData } from './actor-data.js'
 import { getHealthDollData } from './health-doll.js'
 import { getWillpowerEyeData } from './willpower-eye.js'
+import {
+  REGIONS,
+  INJURY_TYPE_PRESETS,
+  APPLIES_TO_PRESETS,
+  getActiveInjuries,
+  getHealedInjuries,
+  getInjuredRegionsMap,
+  summarizeInjury,
+  applyInjury,
+  healInjury,
+  removeInjury,
+  setScar
+} from './injury-engine.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -119,13 +132,19 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       if (visibility === 'gm' || visibility === 'member') {
         selected.memberCards = memberActors.map(actor => {
           const data = readVampireData(actor)
+          const activeInjuries = getActiveInjuries(actor)
           return {
             ...data,
             uuid: actor.uuid,
             role: getMemberRole(selectedActor, actor.uuid),
             isExpanded: this.expandedIds.has(actor.uuid),
-            healthDoll: getHealthDollData(data.health),
-            willpowerEye: getWillpowerEyeData(data.willpower)
+            healthDoll: { ...getHealthDollData(data.health), injuredRegions: getInjuredRegionsMap(activeInjuries) },
+            willpowerEye: getWillpowerEyeData(data.willpower),
+            injuries: activeInjuries.map(summarizeInjury),
+            healedInjuries: getHealedInjuries(actor).map(summarizeInjury),
+            injuryRegions: REGIONS,
+            injuryTypePresets: INJURY_TYPE_PRESETS,
+            appliesToPresets: APPLIES_TO_PRESETS
           }
         })
       }
@@ -251,9 +270,91 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       })
     })
 
+    root.querySelectorAll('.vtm-coteries-injuries-section').forEach(section => {
+      section.addEventListener('click', (event) => event.stopPropagation())
+    })
+
+    root.querySelectorAll('[data-action="toggle-add-injury"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        root.querySelector(`.vtm-coteries-add-injury-form[data-actor-uuid="${btn.dataset.actorUuid}"]`)?.classList.toggle('hidden')
+      })
+    })
+
+    root.querySelectorAll('[data-action="cancel-add-injury"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        root.querySelector(`.vtm-coteries-add-injury-form[data-actor-uuid="${btn.dataset.actorUuid}"]`)?.classList.add('hidden')
+      })
+    })
+
+    root.querySelectorAll('.vtm-coteries-injury-type').forEach(select => {
+      select.addEventListener('change', () => {
+        const form = select.closest('.vtm-coteries-add-injury-form')
+        const option = select.selectedOptions[0]
+        const regionLabel = form.querySelector('.vtm-coteries-injury-region').selectedOptions[0]?.textContent ?? ''
+        const nameInput = form.querySelector('.vtm-coteries-injury-name-input')
+        const penaltyInput = form.querySelector('.vtm-coteries-injury-penalty-input')
+        if (!nameInput.value.trim() || nameInput.dataset.autofilled === 'true') {
+          nameInput.value = option.dataset.label === 'Custom…' ? '' : `${option.dataset.label} ${regionLabel}`
+          nameInput.dataset.autofilled = 'true'
+        }
+        penaltyInput.value = option.dataset.defaultPenalty
+      })
+    })
+
+    root.querySelectorAll('.vtm-coteries-injury-name-input').forEach(input => {
+      input.addEventListener('input', () => { input.dataset.autofilled = 'false' })
+    })
+
+    root.querySelectorAll('[data-action="apply-injury"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const actor = fromUuidSync(btn.dataset.actorUuid)
+        if (!actor) return
+        const form = btn.closest('.vtm-coteries-add-injury-form')
+        const region = form.querySelector('.vtm-coteries-injury-region').value
+        const name = form.querySelector('.vtm-coteries-injury-name-input').value.trim()
+        const penalty = form.querySelector('.vtm-coteries-injury-penalty-input').value
+        const appliesToRaw = form.querySelector('.vtm-coteries-injury-applies-input').value
+        const alwaysApply = form.querySelector('.vtm-coteries-injury-always-checkbox').checked
+        const description = form.querySelector('.vtm-coteries-injury-description-input').value.trim()
+
+        if (!name) {
+          ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.InjuryNameRequired`))
+          return
+        }
+        const appliesTo = appliesToRaw.split(/\s+/).map(s => s.trim()).filter(Boolean)
+        if (appliesTo.length === 0) appliesTo.push('physical')
+
+        await applyInjury(actor, { region, name, penalty, appliesTo, alwaysApply, description })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="heal-injury"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const actor = fromUuidSync(btn.dataset.actorUuid)
+        if (!actor) return
+        await healInjury(actor, btn.dataset.itemId)
+        if (confirm(game.i18n.localize(`${MODULE_ID}.ConfirmCreateScar`))) {
+          const description = prompt(game.i18n.localize(`${MODULE_ID}.ScarDescriptionPrompt`), '') ?? ''
+          await setScar(actor, btn.dataset.itemId, description)
+        }
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="remove-injury"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const actor = fromUuidSync(btn.dataset.actorUuid)
+        if (!actor) return
+        if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmRemoveInjury`))) return
+        await removeInjury(actor, btn.dataset.itemId)
+        this.render()
+      })
+    })
+
     root.querySelectorAll('[data-action="toggle-member"]').forEach(card => {
       card.addEventListener('click', (event) => {
-        if (event.target.closest('[data-action="open-sheet"], [data-action="remove-member"], .vtm-coteries-role-input, [data-action="discipline-inc"], [data-action="discipline-dec"], .vtm-coteries-add-discipline')) return
+        if (event.target.closest('[data-action="open-sheet"], [data-action="remove-member"], .vtm-coteries-role-input, [data-action="discipline-inc"], [data-action="discipline-dec"], .vtm-coteries-add-discipline, .vtm-coteries-injuries-section')) return
         const uuid = card.dataset.actorUuid
         if (this.expandedIds.has(uuid)) this.expandedIds.delete(uuid)
         else this.expandedIds.add(uuid)

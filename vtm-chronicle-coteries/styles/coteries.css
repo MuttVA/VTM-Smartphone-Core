@@ -783,6 +783,235 @@ svg .vtm-coteries-eye-shape {
   63% { transform: scaleY(1); }
 }
 
+/* ---------- Injury Engine ---------- */
+
+.vtm-coteries-injury-marker {
+  fill: #ff6f7a;
+  stroke: var(--vtm-cot-black);
+  stroke-width: 1;
+  animation: vtm-cot-pulse-med 2s ease-in-out infinite;
+}
+
+.vtm-coteries-injuries-section {
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 3px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.vtm-coteries-injuries-section label {
+  display: block;
+  font-family: 'VTM Coteries Display', serif;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--vtm-cot-gold);
+  margin-bottom: 8px;
+}
+
+.vtm-coteries-injury-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.vtm-coteries-injury-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--vtm-cot-blood-bright);
+}
+
+.vtm-coteries-injury-row.is-healed {
+  border-left-color: var(--vtm-cot-border);
+  opacity: 0.75;
+}
+
+.vtm-coteries-injury-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vtm-coteries-injury-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vtm-coteries-injury-meta {
+  font-size: 10.5px;
+  color: var(--vtm-cot-text-dim);
+}
+
+.vtm-coteries-injury-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.vtm-coteries-injury-btn {
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 3px;
+  background: none;
+  color: var(--vtm-cot-gold);
+  padding: 4px 8px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vtm-coteries-injury-btn:hover {
+  border-color: var(--vtm-cot-gold);
+  background: rgba(201, 162, 39, 0.1);
+}
+
+.vtm-coteries-injury-btn.is-danger {
+  color: #ff6f7a;
+  border-color: rgba(255, 111, 122, 0.4);
+}
+
+.vtm-coteries-injury-btn.is-danger:hover {
+  background: rgba(255, 111, 122, 0.12);
+}
+
+.vtm-coteries-injury-history {
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.vtm-coteries-injury-history summary {
+  cursor: pointer;
+  color: var(--vtm-cot-text-dim);
+  margin-bottom: 6px;
+}
+
+.vtm-coteries-injury-history .vtm-coteries-injury-row {
+  margin-bottom: 6px;
+}
+
+.vtm-coteries-add-injury-btn {
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px dashed var(--vtm-cot-border);
+  background: none;
+  color: var(--vtm-cot-text-dim);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.vtm-coteries-add-injury-btn:hover {
+  border-color: var(--vtm-cot-gold);
+  color: var(--vtm-cot-gold);
+}
+
+.vtm-coteries-add-injury-form {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vtm-cot-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vtm-coteries-add-injury-form.hidden {
+  display: none;
+}
+
+.vtm-coteries-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vtm-coteries-form-row label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--vtm-cot-text-dim);
+  margin-bottom: 0;
+}
+
+.vtm-coteries-form-row--checkbox label {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--vtm-cot-text);
+  font-size: 11.5px;
+}
+
+.vtm-coteries-form-row input[type="text"],
+.vtm-coteries-form-row input[type="number"],
+.vtm-coteries-form-row select,
+.vtm-coteries-form-row textarea {
+  padding: 5px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.vtm-coteries-form-row input:focus,
+.vtm-coteries-form-row select:focus,
+.vtm-coteries-form-row textarea:focus {
+  outline: none;
+  border-color: var(--vtm-cot-gold);
+}
+
+.vtm-coteries-form-row textarea {
+  resize: vertical;
+}
+
+.vtm-coteries-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.vtm-coteries-injury-apply-btn {
+  border: 1px solid var(--vtm-cot-gold);
+  border-radius: 3px;
+  background: rgba(201, 162, 39, 0.12);
+  color: var(--vtm-cot-gold);
+  padding: 6px 14px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.vtm-coteries-injury-apply-btn:hover {
+  background: rgba(201, 162, 39, 0.22);
+}
+
+.vtm-coteries-injury-cancel-btn {
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 3px;
+  background: none;
+  color: var(--vtm-cot-text-dim);
+  padding: 6px 14px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.vtm-coteries-injury-cancel-btn:hover {
+  color: var(--vtm-cot-text);
+  border-color: var(--vtm-cot-text-dim);
+}
+
 /* ---------- Scrollbars (Chromium/Electron, matches Foundry's own runtime) ---------- */
 
 .vtm-coteries-list::-webkit-scrollbar,

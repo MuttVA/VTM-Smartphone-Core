@@ -24,15 +24,43 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   an Actor from the sidebar onto the window).
 - A coterie is a real `wod5e` **Group Actor** (`system.groupType:
   "coterie"`) under the hood — membership is a list of Actor UUIDs, not
-  copied character data, so it stays live.
+  copied character data, so it stays live. An Actor can belong to more
+  than one coterie at once.
+- Large member cards reading portrait, Clan, Generation, Blood Potency,
+  Disciplines, Health, and Willpower live off each member's own Actor.
+  Click a portrait to open that character sheet directly; click
+  anywhere else on a card to expand/collapse the full dossier. A
+  free-text Coterie Role per member, settable by the GM or the member.
+- The GM can add, remove, and adjust member Disciplines directly from
+  the card — writes straight to the same Actor field the character
+  sheet uses.
+- **Health Doll** and **Willpower Eye**: a small anatomical figure and a
+  stylized eye that visually grade from healthy/calm through increasing
+  distress, driven entirely by the member's real `system.health` /
+  `system.willpower` — including VtM5e's actual Impaired (full
+  Superficial) vs. Torpor (full Aggravated) distinction for Health,
+  which most simple implementations collapse into one state. A standard
+  superficial "/" / aggravated "X" box track and an exact-numbers hover
+  tooltip sit alongside both, so the visual style never replaces the
+  real numbers.
+- **Injury Engine**: the GM can apply a Crippling Injury to a body
+  region (Head, Torso, Left/Right Arm, Left/Right Leg) with a
+  configurable name, dice penalty, and target (Physical/Social/Mental or
+  a custom selector), either always-on or as an optional toggle the
+  player can enable per-roll. Every injury is a real embedded Item on
+  the member's own Actor using wod5e's own situational-modifier
+  mechanism — the penalty applies on that character's own sheet too,
+  not only inside Coteries. "Mark Healed" archives an injury (with an
+  optional narrative Scar) rather than deleting it, so injury history
+  stays visible later. wod5e has no native "GM must adjudicate this
+  roll" hook, so that option isn't offered — it would just do nothing.
 
-## What's coming next (already planned, not yet built)
+## Scope notes for V1
 
-Member Dashboard (rich member cards, Role tags, click-portrait-to-open-
-sheet), the anatomical Health Doll and Willpower Eye, and the data-driven
-Crippling Injury engine (which applies real, always-on penalties to a
-member's own rolls via the system's native bonus mechanism — not a
-second, module-only health system).
+Domains, Havens, Status, Boons, Blood Bonds, and Masquerade Heat are
+deliberately not built — they're future integration points for other
+modules, not part of this one. Per-field (as opposed to per-coterie)
+visibility is also deferred to a future version.
 
 ## Integration for future modules
 
