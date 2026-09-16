@@ -1,5 +1,33 @@
-/* ---------- Persistent toggle (matches the phone suite's own fixed-button
-   pattern, positioned clear of its default bottom-left spot) ---------- */
+/* ---------- Bundled font ----------
+   Cinzel (variable), SIL Open Font License 1.1 (see ../fonts/OFL.txt) —
+   used for headers, labels, and names to give the dossier a carved,
+   old-world feel distinct from the phone suite's own rounded font. */
+
+@font-face {
+  font-family: 'VTM Coteries Display';
+  src: url('../fonts/Cinzel-Variable.woff2') format('woff2');
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Palette (scoped, so nothing leaks into the rest of Foundry) ---------- */
+
+#vtm-coteries-toggle,
+.vtm-coteries-app {
+  --vtm-cot-black: #0a0607;
+  --vtm-cot-black-soft: #150c0e;
+  --vtm-cot-blood: #7d1f2b;
+  --vtm-cot-blood-dark: #350c12;
+  --vtm-cot-blood-bright: #c0384c;
+  --vtm-cot-gold: #c9a227;
+  --vtm-cot-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-cot-text: #f1e8e6;
+  --vtm-cot-text-dim: rgba(241, 232, 230, 0.5);
+  --vtm-cot-border: rgba(201, 162, 39, 0.22);
+}
+
+/* ---------- Persistent toggle ---------- */
 
 #vtm-coteries-toggle {
   position: fixed;
@@ -8,25 +36,25 @@
   z-index: 60;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(160deg, #8a2a3a, #5a1b26);
-  color: #fff;
+  border-radius: 4px;
+  border: 1px solid var(--vtm-cot-gold);
+  background: radial-gradient(circle at 30% 20%, var(--vtm-cot-blood-bright), var(--vtm-cot-blood-dark) 70%);
+  color: var(--vtm-cot-text);
   font-size: 18px;
   cursor: grab;
   touch-action: none;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 #vtm-coteries-toggle:hover {
-  filter: brightness(1.15);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 10px rgba(192, 56, 76, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 #vtm-coteries-toggle.dragging {
   cursor: grabbing;
   transform: scale(1.08);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(192, 56, 76, 0.7);
 }
 
 /* ---------- The directory/dossier window ---------- */
@@ -34,12 +62,15 @@
 .vtm-coteries-app {
   display: flex;
   height: 100%;
-  color: #f1e8e8;
+  color: var(--vtm-cot-text);
   font-size: 13px;
+  background:
+    radial-gradient(ellipse at top left, rgba(125, 31, 43, 0.14), transparent 55%),
+    var(--vtm-cot-black);
 }
 
 .vtm-coteries-empty {
-  color: rgba(241, 232, 232, 0.45);
+  color: var(--vtm-cot-text-dim);
   font-size: 12px;
   font-style: italic;
 }
@@ -48,17 +79,20 @@
   flex: 0 0 220px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 1px solid var(--vtm-cot-border);
   padding: 10px;
   overflow-y: auto;
+  background: var(--vtm-cot-black-soft);
 }
 
 .vtm-coteries-list-header {
-  font-size: 11px;
-  letter-spacing: 1px;
+  font-family: 'VTM Coteries Display', serif;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 2.5px;
   text-transform: uppercase;
-  color: rgba(241, 232, 232, 0.5);
-  margin-bottom: 8px;
+  color: var(--vtm-cot-gold);
+  margin-bottom: 10px;
   padding: 0 4px;
 }
 
@@ -75,42 +109,49 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 3px;
+  border-left: 2px solid transparent;
   cursor: pointer;
 }
 
 .vtm-coteries-list-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
+  border-left-color: var(--vtm-cot-border);
 }
 
 .vtm-coteries-list-item.is-selected {
-  background: rgba(138, 42, 58, 0.35);
+  background: linear-gradient(90deg, rgba(125, 31, 43, 0.4), rgba(125, 31, 43, 0.08));
+  border-left-color: var(--vtm-cot-blood-bright);
 }
 
 .vtm-coteries-list-item i {
   width: 16px;
   text-align: center;
-  color: #c9a227;
+  color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-create-btn {
   margin-top: 10px;
   padding: 8px;
-  border-radius: 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+  border: 1px dashed var(--vtm-cot-border);
   background: none;
-  color: #f1e8e8;
+  color: var(--vtm-cot-text);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
 .vtm-coteries-create-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--vtm-cot-gold);
+  color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-detail {
   flex: 1 1 auto;
-  padding: 16px 20px;
+  padding: 18px 22px;
   overflow-y: auto;
 }
 
@@ -119,46 +160,61 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--vtm-cot-border);
 }
 
 .vtm-coteries-detail-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-family: 'VTM Coteries Display', serif;
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 1px;
+  color: var(--vtm-cot-text);
+  text-shadow: 0 0 18px rgba(192, 56, 76, 0.35);
 }
 
 .vtm-coteries-badge {
   flex: 0 0 auto;
+  font-family: 'VTM Coteries Display', serif;
+  font-weight: 600;
   font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  letter-spacing: 1.5px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .vtm-coteries-badge--gm {
-  background: rgba(138, 42, 58, 0.5);
+  background: rgba(125, 31, 43, 0.35);
+  border-color: var(--vtm-cot-blood-bright);
+  color: #ffb3ba;
 }
 
 .vtm-coteries-badge--member {
-  background: rgba(52, 199, 89, 0.25);
-  color: #34c759;
+  background: rgba(201, 162, 39, 0.14);
+  border-color: var(--vtm-cot-gold);
+  color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-gm-row,
 .vtm-coteries-member-view,
 .vtm-coteries-known-view {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .vtm-coteries-gm-row label {
   display: block;
+  font-family: 'VTM Coteries Display', serif;
+  font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: rgba(241, 232, 232, 0.5);
-  margin-bottom: 6px;
+  letter-spacing: 1.5px;
+  color: var(--vtm-cot-gold);
+  margin-bottom: 8px;
 }
 
 .vtm-coteries-rename-form {
@@ -169,19 +225,29 @@
 .vtm-coteries-rename-form input {
   flex: 1 1 auto;
   padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  border: 1px solid var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.03);
   color: inherit;
 }
 
+.vtm-coteries-rename-form input:focus {
+  outline: none;
+  border-color: var(--vtm-cot-gold);
+}
+
 .vtm-coteries-rename-form button {
-  border: none;
-  border-radius: 6px;
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 3px;
   padding: 6px 10px;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.1);
-  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--vtm-cot-gold);
+}
+
+.vtm-coteries-rename-form button:hover {
+  border-color: var(--vtm-cot-gold);
+  background: rgba(201, 162, 39, 0.12);
 }
 
 .vtm-coteries-member-list {
@@ -200,27 +266,33 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 0;
+  padding: 5px 0;
 }
 
 .vtm-coteries-visibility-row select {
   padding: 3px 6px;
-  border-radius: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-cot-border);
+  background: var(--vtm-cot-black-soft);
+  color: var(--vtm-cot-text);
 }
 
 .vtm-coteries-delete-btn {
-  margin-top: 4px;
+  margin-top: 6px;
   padding: 8px 14px;
-  border: 1px solid rgba(255, 59, 48, 0.4);
-  border-radius: 8px;
+  border: 1px solid rgba(192, 56, 76, 0.5);
+  border-radius: 3px;
   background: none;
-  color: #ff6961;
+  color: #ff6f7a;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
 .vtm-coteries-delete-btn:hover {
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(192, 56, 76, 0.14);
+  box-shadow: 0 0 10px rgba(192, 56, 76, 0.3);
 }
 
 .vtm-coteries-known-label {
@@ -235,12 +307,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .vtm-coteries-member-count {
   font-size: 11px;
-  color: rgba(241, 232, 232, 0.5);
+  letter-spacing: 0.5px;
+  color: var(--vtm-cot-text-dim);
   margin: 0;
   white-space: nowrap;
 }
@@ -254,19 +327,23 @@
 }
 
 .vtm-coteries-member-card {
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
+  border: 1px solid var(--vtm-cot-border);
+  border-left: 2px solid var(--vtm-cot-blood);
+  border-radius: 3px;
   padding: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.02);
   cursor: pointer;
+  transition: background 0.15s ease, border-left-color 0.15s ease;
 }
 
 .vtm-coteries-member-card:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
+  border-left-color: var(--vtm-cot-blood-bright);
 }
 
 .vtm-coteries-member-card.is-expanded {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.05);
+  border-left-color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-member-card-row {
@@ -278,15 +355,16 @@
 .vtm-coteries-member-portrait {
   width: 48px;
   height: 48px;
-  border-radius: 8px;
+  border-radius: 3px;
   object-fit: cover;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--vtm-cot-border);
   flex: 0 0 auto;
 }
 
 .vtm-coteries-member-portrait:hover {
-  filter: brightness(1.2);
+  border-color: var(--vtm-cot-gold);
+  box-shadow: 0 0 10px rgba(201, 162, 39, 0.35);
 }
 
 .vtm-coteries-member-summary {
@@ -295,14 +373,16 @@
 }
 
 .vtm-coteries-member-name {
+  font-family: 'VTM Coteries Display', serif;
   font-weight: 600;
   font-size: 14px;
+  letter-spacing: 0.3px;
 }
 
 .vtm-coteries-member-meta {
   font-size: 11px;
-  color: rgba(241, 232, 232, 0.55);
-  margin: 2px 0 4px;
+  color: var(--vtm-cot-text-dim);
+  margin: 2px 0 5px;
 }
 
 .vtm-coteries-role-input {
@@ -310,30 +390,35 @@
   max-width: 160px;
   font-size: 11px;
   padding: 3px 6px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  border: 1px solid var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.03);
   color: inherit;
   cursor: text;
+}
+
+.vtm-coteries-role-input:focus {
+  outline: none;
+  border-color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-member-remove {
   flex: 0 0 auto;
   border: none;
   background: none;
-  color: rgba(255, 105, 97, 0.8);
+  color: rgba(255, 111, 122, 0.75);
   cursor: pointer;
   padding: 4px 6px;
 }
 
 .vtm-coteries-member-remove:hover {
-  color: #ff6961;
+  color: #ff6f7a;
 }
 
 .vtm-coteries-member-expanded {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--vtm-cot-border);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -344,7 +429,7 @@
   display: flex;
   gap: 14px;
   font-size: 12px;
-  color: rgba(241, 232, 232, 0.75);
+  color: rgba(241, 232, 230, 0.8);
 }
 
 .vtm-coteries-member-disciplines,
@@ -356,17 +441,20 @@
 
 .vtm-coteries-discipline-chip {
   font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(201, 162, 39, 0.18);
-  color: #c9a227;
+  letter-spacing: 0.3px;
+  padding: 3px 9px;
+  border-radius: 2px;
+  border: 1px solid var(--vtm-cot-border);
+  background: var(--vtm-cot-gold-soft);
+  color: var(--vtm-cot-gold);
 }
 
 .vtm-coteries-condition-chip {
   font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  padding: 3px 9px;
+  border-radius: 2px;
+  border: 1px solid var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .vtm-coteries-member-tracks {
@@ -376,21 +464,46 @@
 }
 
 .vtm-coteries-track.is-impaired {
-  color: #ff6961;
+  color: #ff6f7a;
   font-weight: 600;
+  text-shadow: 0 0 8px rgba(255, 111, 122, 0.5);
 }
 
 .vtm-coteries-open-sheet-btn {
   align-self: flex-start;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px;
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 3px;
   background: none;
-  color: inherit;
-  padding: 6px 10px;
-  font-size: 11px;
+  color: var(--vtm-cot-gold);
+  padding: 6px 12px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
 .vtm-coteries-open-sheet-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--vtm-cot-gold);
+  background: rgba(201, 162, 39, 0.1);
+}
+
+/* ---------- Scrollbars (Chromium/Electron, matches Foundry's own runtime) ---------- */
+
+.vtm-coteries-list::-webkit-scrollbar,
+.vtm-coteries-detail::-webkit-scrollbar,
+.vtm-coteries-list-items::-webkit-scrollbar {
+  width: 8px;
+}
+
+.vtm-coteries-list::-webkit-scrollbar-track,
+.vtm-coteries-detail::-webkit-scrollbar-track,
+.vtm-coteries-list-items::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vtm-coteries-list::-webkit-scrollbar-thumb,
+.vtm-coteries-detail::-webkit-scrollbar-thumb,
+.vtm-coteries-list-items::-webkit-scrollbar-thumb {
+  background: var(--vtm-cot-blood-dark);
+  border-radius: 4px;
 }

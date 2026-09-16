@@ -19,7 +19,7 @@ export function readVampireData (actor) {
   const disciplines = actor.system?.disciplines ?? {}
 
   const disciplineList = Object.entries(disciplines)
-    .map(([id, d]) => ({ id, name: d?.name ?? id, value: d?.value ?? 0 }))
+    .map(([id, d]) => ({ id, name: d?.displayName || d?.label || id, value: d?.value ?? 0 }))
     .filter(d => d.value > 0)
     .sort((a, b) => b.value - a.value)
 
