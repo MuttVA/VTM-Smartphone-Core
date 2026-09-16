@@ -24,6 +24,7 @@ import {
   setMemberRole
 } from './coterie-data.js'
 import { readVampireData } from './actor-data.js'
+import { getHealthDollData } from './health-doll.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -96,12 +97,16 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       }
 
       if (visibility === 'gm' || visibility === 'member') {
-        selected.memberCards = memberActors.map(actor => ({
-          ...readVampireData(actor),
-          uuid: actor.uuid,
-          role: getMemberRole(selectedActor, actor.uuid),
-          isExpanded: this.expandedIds.has(actor.uuid)
-        }))
+        selected.memberCards = memberActors.map(actor => {
+          const data = readVampireData(actor)
+          return {
+            ...data,
+            uuid: actor.uuid,
+            role: getMemberRole(selectedActor, actor.uuid),
+            isExpanded: this.expandedIds.has(actor.uuid),
+            healthDoll: getHealthDollData(data.health)
+          }
+        })
       }
 
       if (visibility === 'gm') {

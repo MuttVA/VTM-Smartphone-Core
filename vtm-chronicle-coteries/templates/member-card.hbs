@@ -33,8 +33,28 @@
     <p class="vtm-coteries-empty">No Disciplines.</p>
     {{/if}}
 
+    <div class="vtm-coteries-health-doll-section">
+      <div class="vtm-coteries-health-doll stage-{{this.healthDoll.stage}}" title="{{this.healthDoll.tooltip}}">
+        <svg viewBox="0 0 100 145" xmlns="http://www.w3.org/2000/svg">
+          <circle class="vtm-coteries-doll-region" data-region="head" cx="50" cy="16" r="13"></circle>
+          <rect class="vtm-coteries-doll-region" data-region="torso" x="33" y="32" width="34" height="50" rx="9"></rect>
+          <rect class="vtm-coteries-doll-region" data-region="leftArm" x="12" y="35" width="16" height="48" rx="7"></rect>
+          <rect class="vtm-coteries-doll-region" data-region="rightArm" x="72" y="35" width="16" height="48" rx="7"></rect>
+          <rect class="vtm-coteries-doll-region" data-region="leftLeg" x="35" y="84" width="14" height="56" rx="6"></rect>
+          <rect class="vtm-coteries-doll-region" data-region="rightLeg" x="51" y="84" width="14" height="56" rx="6"></rect>
+        </svg>
+        {{#if this.healthDoll.isImpaired}}
+        <div class="vtm-coteries-impaired-label">Impaired</div>
+        {{/if}}
+      </div>
+      <div class="vtm-coteries-health-track" title="{{this.healthDoll.tooltip}}">
+        {{#each this.healthDoll.boxes}}
+        <span class="vtm-coteries-health-box {{this}}"></span>
+        {{/each}}
+      </div>
+    </div>
+
     <div class="vtm-coteries-member-tracks">
-      <span class="vtm-coteries-track {{#if this.isHealthImpaired}}is-impaired{{/if}}">Health {{this.health.value}}/{{this.health.max}}</span>
       <span class="vtm-coteries-track {{#if this.isWillpowerImpaired}}is-impaired{{/if}}">Willpower {{this.willpower.value}}/{{this.willpower.max}}</span>
     </div>
 
