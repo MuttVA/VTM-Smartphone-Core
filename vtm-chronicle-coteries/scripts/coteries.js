@@ -18,15 +18,81 @@ import { CoterieDirectoryApp } from './coterie-app.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
+const TOGGLE_SIZE = 44
+const DRAG_THRESHOLD = 6
 
 let directoryApp = null
+let togglePosition = null
 
 function openDirectory () {
   if (!directoryApp) directoryApp = new CoterieDirectoryApp()
   directoryApp.render(true)
 }
 
-/** A small persistent toggle, matching the phone suite's own proven "fixed button appended to body" pattern rather than the scene-controls/sidebar-injection APIs (whose exact V13+ shape isn't something this project has verified elsewhere) — top-left, clear of the phone toggle's own default bottom-left position. */
+function defaultTogglePosition () {
+  return { x: 16, y: 16 }
+}
+
+function clampTogglePosition (x, y) {
+  const maxX = window.innerWidth - TOGGLE_SIZE - 8
+  const maxY = window.innerHeight - TOGGLE_SIZE - 8
+  return { x: Math.min(Math.max(x, 8), Math.max(8, maxX)), y: Math.min(Math.max(y, 8), Math.max(8, maxY)) }
+}
+
+function setTogglePosition (button, x, y) {
+  togglePosition = clampTogglePosition(x, y)
+  button.style.left = `${togglePosition.x}px`
+  button.style.top = `${togglePosition.y}px`
+}
+
+function restoreTogglePosition (button) {
+  const saved = game.settings.get(MODULE_ID, 'togglePosition')
+  const { x, y } = saved ?? defaultTogglePosition()
+  setTogglePosition(button, x, y)
+}
+
+/** Mirrors the phone suite's own toggle-drag pattern: pointer capture, a small drag threshold to tell a click from a drag, and the resulting position persisted per-client so it survives a reload. */
+function makeToggleDraggable (button) {
+  let startX, startY, originX, originY, moved, pointerId
+
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault()
+    pointerId = event.pointerId
+    button.setPointerCapture(pointerId)
+    startX = event.clientX
+    startY = event.clientY
+    originX = togglePosition?.x ?? 16
+    originY = togglePosition?.y ?? 16
+    moved = false
+
+    const onMove = (moveEvent) => {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+        moved = true
+        button.classList.add('dragging')
+      }
+      if (moved) setTogglePosition(button, originX + dx, originY + dy)
+    }
+
+    const onUp = async () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      button.releasePointerCapture(pointerId)
+      button.classList.remove('dragging')
+      if (moved) {
+        await game.settings.set(MODULE_ID, 'togglePosition', togglePosition)
+      } else {
+        openDirectory()
+      }
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  })
+}
+
+/** A small persistent, draggable toggle, matching the phone suite's own proven "fixed button appended to body" pattern rather than the scene-controls/sidebar-injection APIs (whose exact V13+ shape isn't something this project has verified elsewhere) — defaults top-left, clear of the phone toggle's own default bottom-left position. */
 function injectToggleButton () {
   if (document.getElementById('vtm-coteries-toggle')) return
   const button = document.createElement('button')
@@ -34,8 +100,13 @@ function injectToggleButton () {
   button.id = 'vtm-coteries-toggle'
   button.title = game.i18n.localize(`${MODULE_ID}.WindowTitle`)
   button.innerHTML = '<i class="fa-solid fa-people-group"></i>'
-  button.addEventListener('click', () => openDirectory())
   document.body.appendChild(button)
+
+  makeToggleDraggable(button)
+  restoreTogglePosition(button)
+  window.addEventListener('resize', () => {
+    if (togglePosition) setTogglePosition(button, togglePosition.x, togglePosition.y)
+  })
 }
 
 /** Re-renders the directory window only if it's actually open, so an unrelated actor update elsewhere in the world doesn't do any work. */
@@ -83,6 +154,14 @@ Hooks.once('init', () => {
     config: true,
     type: Boolean,
     default: true
+  })
+
+  // Hidden — managed by dragging the toggle button, not a settings menu.
+  game.settings.register(MODULE_ID, 'togglePosition', {
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: null
   })
 
   loadTemplates({
