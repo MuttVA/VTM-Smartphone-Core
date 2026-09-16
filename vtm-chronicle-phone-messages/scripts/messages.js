@@ -114,14 +114,11 @@ async function ensureUploadDirectory () {
   const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
   const targetDir = `messages/${game.world.id}`
   try {
-    await FilePickerImpl.browse('data', targetDir)
+    // "messages" itself needs creating too on a fresh world — createDirectory
+    // only ever creates the exact folder named, never missing parents.
+    await phoneRef.ensureDirectoryChain(FilePickerImpl, targetDir)
   } catch (err) {
-    try {
-      await FilePickerImpl.createDirectory('data', targetDir)
-      console.log(`${MODULE_ID} | Created upload directory ${targetDir}`)
-    } catch (mkErr) {
-      console.warn(`${MODULE_ID} | Could not create the messages upload directory — players may not be able to send images`, mkErr)
-    }
+    console.warn(`${MODULE_ID} | Could not create the messages upload directory — players may not be able to send images`, err)
   }
 }
 
@@ -603,15 +600,17 @@ async function uploadImage (file) {
   try {
     let response = await FilePickerImpl.upload('data', targetDir, renamed, {}, { notify: false })
     if (!response?.path) {
-      // Most likely cause: the upload folder doesn't exist yet because the
-      // GM's client hasn't loaded this version of the module to create it.
-      // Try to create it ourselves and retry once before giving up — this
-      // will itself fail silently for most players (they typically can't
-      // create folders even with upload permission), which is fine, since
-      // the first attempt already ran.
+      // Most likely cause: the upload folder (or its parent — Foundry's
+      // createDirectory never creates missing parents on its own) doesn't
+      // exist yet because no GM client has created it since this version
+      // of the module shipped. Try to create the whole chain ourselves
+      // and retry once before giving up — this will itself fail silently
+      // for most players (they typically can't create folders even with
+      // upload permission), which is fine, since the first attempt
+      // already ran.
       console.warn(`${MODULE_ID} | First upload attempt returned no path, retrying after creating the folder`, response)
       try {
-        await FilePickerImpl.createDirectory('data', targetDir)
+        await phoneRef?.ensureDirectoryChain(FilePickerImpl, targetDir)
       } catch (mkErr) { /* expected for most players — ignore */ }
       response = await FilePickerImpl.upload('data', targetDir, renamed, {}, { notify: false })
     }

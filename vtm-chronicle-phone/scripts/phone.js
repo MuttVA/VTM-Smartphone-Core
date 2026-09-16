@@ -1450,17 +1450,20 @@ class ChroniclePhone {
     return game.settings.get('core', 'globalInterfaceVolume') ?? 1
   }
 
-  // ---------------------------------------------------------- image cropper
+  // -------------------------------------------------------------- uploads
 
   /**
    * Foundry's FilePicker.createDirectory only creates the exact folder you
    * name — it does NOT create missing parent folders along the way, so
-   * creating "vtm-cropped/<world>" in one call fails if "vtm-cropped"
-   * itself doesn't exist yet. Walks the path one segment at a time,
-   * creating whichever segments are missing, so the full nested path
-   * exists regardless of how deep it is.
+   * creating e.g. "messages/<world>" in one call fails if "messages"
+   * itself doesn't exist yet (which it won't, on a fresh world). Walks the
+   * path one segment at a time, creating whichever segments are missing,
+   * so the full nested path exists regardless of how deep it is. Public
+   * because every sibling module that uploads into its own "<name>/<world
+   * id>" folder (Messages' image attachments, this module's own cropped-
+   * image folder) hits the exact same gap and needs the exact same fix.
    */
-  async _ensureDirectoryChain (FilePickerImpl, fullPath) {
+  async ensureDirectoryChain (FilePickerImpl, fullPath) {
     let current = ''
     for (const segment of fullPath.split('/').filter(Boolean)) {
       current = current ? `${current}/${segment}` : segment
@@ -1472,13 +1475,15 @@ class ChroniclePhone {
     }
   }
 
+  // ---------------------------------------------------------- image cropper
+
   /** GM-only, called once at ready — makes sure the folder cropped image copies get uploaded into already exists, since players generally can't create folders themselves even with upload permission. */
   async ensureCropUploadDirectory () {
     if (!game.user.isGM) return
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const targetDir = `vtm-cropped/${game.world.id}`
     try {
-      await this._ensureDirectoryChain(FilePickerImpl, targetDir)
+      await this.ensureDirectoryChain(FilePickerImpl, targetDir)
     } catch (err) {
       console.warn(`${MODULE_ID} | Could not create the crop-upload directory — cropping may not work until a GM opens their phone once`, err)
     }
@@ -1501,7 +1506,7 @@ class ChroniclePhone {
       // phone once instead.
       if (game.user.isGM) {
         try {
-          await this._ensureDirectoryChain(FilePickerImpl, dir)
+          await this.ensureDirectoryChain(FilePickerImpl, dir)
           const retried = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
           return retried?.path ?? null
         } catch (retryErr) {
