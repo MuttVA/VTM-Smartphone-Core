@@ -106,20 +106,25 @@ Opening a player's phone via the GM Panel's **Player Phones** always
 behaves exactly as it does for that player — it speaks as their own
 character, not as an NPC.
 
-## Sending images
+## Sending images and videos
 
-Players can either tap the image button to pick a file already on the
-server, or simply **paste an image directly into the message box**
-(copy an image, click the text field, Ctrl+V / Cmd+V). The bubble shows a
-small thumbnail — tap it to see the actual full image, with scroll or
-double-tap to zoom in and drag to pan around it.
+Players can tap the image button to pick or upload a photo *or a video* —
+it's one picker for both — or simply **paste an image directly into the
+message box** (copy an image, click the text field, Ctrl+V / Cmd+V; only
+images can be pasted this way, browsers don't support pasting video files).
+A photo's bubble shows a small thumbnail — tap it to see the actual full
+image, with scroll or double-tap to zoom in and drag to pan around it. A
+video plays right in its bubble with normal playback controls, including
+the browser's own fullscreen button.
 
-Pasted/uploaded images are saved to `data/messages/<world id>/` on your
-Foundry server. The GM's client creates that folder automatically the
-first time it loads the module. **Players still need Foundry's "Upload New
-Files" permission** (Game Settings → Configure Permissions) to actually
-upload into it — it's off by default, so enable it for your players if you
-want them sending pictures.
+Pasted/uploaded images and videos are saved to `data/messages/<world id>/`
+on your Foundry server. The GM's client creates that folder automatically
+the first time it loads the module. **Players still need Foundry's "Upload
+New Files" permission** (Game Settings → Configure Permissions) to
+actually upload into it — it's off by default, so enable it for your
+players if you want them sending pictures or clips. There's no file-size
+limit enforced by this module — a very large video will just take a while
+to upload and to load for whoever opens the thread.
 
 ## Scope notes
 

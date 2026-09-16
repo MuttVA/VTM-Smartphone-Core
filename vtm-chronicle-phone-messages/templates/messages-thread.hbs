@@ -55,7 +55,7 @@
     <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{../otherImg}}" alt="">{{/if}}</div>
     {{/unless}}
     <div class="vtm-messages-bubble-col">
-      <div class="vtm-messages-bubble {{#if this.imageUrl}}vtm-messages-bubble--image{{/if}}">{{#if this.imageUrl}}<img src="{{this.imageUrl}}" alt="" data-action="view-image" title="Tap to view full size">{{else}}<span>{{{this.formattedText}}}</span>{{/if}}</div>
+      <div class="vtm-messages-bubble {{#if this.isMedia}}vtm-messages-bubble--image{{/if}}">{{#if this.imageUrl}}<img src="{{this.imageUrl}}" alt="" data-action="view-image" title="Tap to view full size">{{else if this.videoUrl}}<video src="{{this.videoUrl}}" controls playsinline preload="metadata"></video>{{else}}<span>{{{this.formattedText}}}</span>{{/if}}</div>
       {{#if this.editedLabel}}<span class="vtm-messages-edited-label">{{this.editedLabel}}</span>{{/if}}
       {{#if this.hasReactions}}
       <div class="vtm-messages-reactions">
@@ -103,7 +103,7 @@
 <div class="vtm-messages-typing-indicator hidden"></div>
 
 <form class="vtm-phone-compose vtm-messages-compose-form">
-  <button type="button" class="vtm-phone-icon-btn" data-action="attach-image" title="Send a photo">
+  <button type="button" class="vtm-phone-icon-btn" data-action="attach-image" title="Send a photo or video">
     <i class="fa-solid fa-image"></i>
   </button>
   <div class="vtm-messages-compose-input-wrap">

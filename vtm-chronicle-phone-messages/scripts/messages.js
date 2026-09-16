@@ -41,6 +41,20 @@ const URL_PATTERN = /(https?:\/\/[^\s<]+[^\s<.,:;!?'")\]])/gi
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏', '🔥', '💀']
 // Matches the phone frame's own proportions, so a cropped group background fills the screen the same way it'll actually be seen.
 const BACKGROUND_ASPECT = 300 / 640
+const VIDEO_EXTENSIONS = new Set(CONST.VIDEO_FILE_EXTENSIONS ? Object.keys(CONST.VIDEO_FILE_EXTENSIONS) : ['mp4', 'webm', 'ogg', 'ogv', 'm4v', 'mov'])
+
+/** Both the image and video attachment buttons share one FilePicker browse (type "imagevideo") — this is how the result is told apart afterward. */
+function isVideoPath (path) {
+  const ext = path.split('.').pop()?.toLowerCase().split('?')[0]
+  return VIDEO_EXTENSIONS.has(ext)
+}
+
+/** What a conversation-list row, notification, or group preview shows for message.text when it isn't actually text. */
+function previewTextForMessage (message) {
+  if (message.kind === 'image') return game.i18n.localize(`${MODULE_ID}.PhotoPreview`)
+  if (message.kind === 'video') return game.i18n.localize(`${MODULE_ID}.VideoPreview`)
+  return message.text
+}
 
 let phoneRef = null
 let audioCtx = null
@@ -150,7 +164,7 @@ function getConversation (myActorId, otherActorId) {
   return conversations[id] ?? { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
 }
 
-async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, kind = 'text' } = {}) {
+async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}) {
   const journal = await ensureStoreJournal()
   if (!journal) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
@@ -167,6 +181,7 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
     senderUserId: game.user.id,
     text: text.trim(),
     imageUrl: imageUrl || null,
+    videoUrl: videoUrl || null,
     kind,
     timestamp: Date.now(),
     editedAt: null,
@@ -321,7 +336,7 @@ async function createGroup (myActorId, name, memberActorIds) {
   return written
 }
 
-async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = null, kind = 'text' } = {}) {
+async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}) {
   const group = getGroup(groupId)
   if (!group || !isGroupMember(group, myActorId)) return null
   const message = {
@@ -330,6 +345,7 @@ async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = nul
     senderUserId: game.user.id,
     text: text.trim(),
     imageUrl: imageUrl || null,
+    videoUrl: videoUrl || null,
     kind,
     timestamp: Date.now(),
     editedAt: null,
@@ -795,13 +811,13 @@ function scrollThreadToBottom (contentEl) {
 }
 
 /**
- * An image message's <img> has no intrinsic size until it actually
- * finishes loading, so scrolling to the bottom right after render (before
- * a just-sent photo has loaded) lands short of the real bottom — the list
- * grows taller a moment later and what was "the bottom" now reads like
- * partway up the thread. Re-scrolls once any still-loading image in the
- * list finishes, but only if we were actually trying to stay pinned to
- * the bottom in the first place.
+ * An image or video message's element has no intrinsic size until it
+ * actually finishes loading, so scrolling to the bottom right after
+ * render (before a just-sent photo/clip has loaded) lands short of the
+ * real bottom — the list grows taller a moment later and what was "the
+ * bottom" now reads like partway up the thread. Re-scrolls once any
+ * still-loading image/video in the list finishes, but only if we were
+ * actually trying to stay pinned to the bottom in the first place.
  */
 function keepScrolledToBottomAsImagesLoad (contentEl, wasNearBottom) {
   if (!wasNearBottom) return
@@ -810,6 +826,10 @@ function keepScrolledToBottomAsImagesLoad (contentEl, wasNearBottom) {
   list.querySelectorAll('img').forEach(img => {
     if (img.complete) return
     img.addEventListener('load', () => scrollThreadToBottom(contentEl), { once: true })
+  })
+  list.querySelectorAll('video').forEach(video => {
+    if (video.readyState >= 1) return // HAVE_METADATA or further — dimensions already known
+    video.addEventListener('loadedmetadata', () => scrollThreadToBottom(contentEl), { once: true })
   })
 }
 
@@ -844,9 +864,7 @@ async function renderList (contentEl, context) {
           otherActorId: otherId,
           name,
           img,
-          preview: lastMessage
-            ? (lastMessage.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : lastMessage.text)
-            : '',
+          preview: lastMessage ? previewTextForMessage(lastMessage) : '',
           timestamp: lastMessage?.timestamp ?? 0,
           unread: getUnreadCountForConv(c, myActorId)
         }
@@ -895,8 +913,7 @@ async function renderList (contentEl, context) {
 
 function formatGroupPreview (message, user) {
   if (message.kind === 'system') return formatSystemMessage(message, user)
-  if (message.kind === 'image') return game.i18n.localize(`${MODULE_ID}.PhotoPreview`)
-  return message.text
+  return previewTextForMessage(message)
 }
 
 function wireListListeners (contentEl, context) {
@@ -1009,7 +1026,8 @@ async function renderThread (contentEl, context, otherActorId) {
       showDivider: gapMs >= CLUSTER_GAP_MS,
       dividerLabel: gapMs >= CLUSTER_GAP_MS ? formatDividerTimestamp(m.timestamp) : null,
       showAvatar: !prevSameSender,
-      formattedText: m.kind === 'image' ? null : formatMessageText(m.text),
+      isMedia: !!(m.imageUrl || m.videoUrl),
+      formattedText: (m.kind === 'image' || m.kind === 'video') ? null : formatMessageText(m.text),
       editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
       receiptLabel,
       reactionPills,
@@ -1247,15 +1265,16 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     })
   })
 
-  // ---- attach an image ----
+  // ---- attach an image or video ----
   contentEl.querySelector('[data-action="attach-image"]')?.addEventListener('click', () => {
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const picker = new FilePickerImpl({
-      type: 'image',
+      type: 'imagevideo',
       callback: async (path) => {
         const myActorId = resolveMyActorId(context)
         if (!myActorId) return
-        await sendMessage(myActorId, otherActorId, { imageUrl: path, kind: 'image' })
+        const payload = isVideoPath(path) ? { videoUrl: path, kind: 'video' } : { imageUrl: path, kind: 'image' }
+        await sendMessage(myActorId, otherActorId, payload)
         await renderThread(contentEl, context, otherActorId)
       }
     })
@@ -1335,7 +1354,8 @@ async function renderGroupThread (contentEl, context, groupId) {
       showAvatar: !isSystem && !isMine && !prevSameSender,
       senderName: senderDisplay.name,
       senderImg: senderDisplay.img,
-      formattedText: (!isSystem && m.kind !== 'image') ? formatMessageText(m.text) : null,
+      isMedia: !!(m.imageUrl || m.videoUrl),
+      formattedText: (!isSystem && m.kind !== 'image' && m.kind !== 'video') ? formatMessageText(m.text) : null,
       editedLabel: m.editedAt ? game.i18n.localize(`${MODULE_ID}.Edited`) : null,
       reactionPills,
       hasReactions: reactionPills.length > 0
@@ -1528,11 +1548,12 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
   contentEl.querySelector('[data-action="attach-image"]')?.addEventListener('click', () => {
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const picker = new FilePickerImpl({
-      type: 'image',
+      type: 'imagevideo',
       callback: async (path) => {
         const myActorId = resolveMyActorId(context)
         if (!myActorId) return
-        await sendGroupMessage(groupId, myActorId, { imageUrl: path, kind: 'image' })
+        const payload = isVideoPath(path) ? { videoUrl: path, kind: 'video' } : { imageUrl: path, kind: 'image' }
+        await sendGroupMessage(groupId, myActorId, payload)
         await renderGroupThread(contentEl, context, groupId)
       }
     })
@@ -1724,7 +1745,7 @@ function notifyIncoming (message) {
   const { name } = getContactDisplay(message.senderActorId, game.user)
   phoneRef?.pushNotification({
     title: name,
-    body: message.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : message.text,
+    body: previewTextForMessage(message),
     icon: 'fa-solid fa-comment'
   }, game.user)
 }
@@ -1804,7 +1825,9 @@ function notifyGroupIncoming (group, message) {
   playNotificationChime(game.user)
   const body = message.kind === 'system'
     ? formatSystemMessage(message, game.user)
-    : (message.kind === 'image' ? game.i18n.localize(`${MODULE_ID}.PhotoPreview`) : `${getContactDisplay(message.senderActorId, game.user).name}: ${message.text}`)
+    : (message.kind === 'image' || message.kind === 'video')
+      ? previewTextForMessage(message)
+      : `${getContactDisplay(message.senderActorId, game.user).name}: ${message.text}`
   phoneRef?.pushNotification({
     title: group.name,
     body,
