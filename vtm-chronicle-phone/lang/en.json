@@ -9,6 +9,7 @@
       "AppRenderFailed": "The \"{app}\" app hit an error and couldn't open. Check the browser console (F12) for details — the rest of the phone should still work.",
       "HomeRenderFailed": "The phone's home screen hit an error. Check the browser console (F12) for details.",
       "CropUploadFailed": "Couldn't upload the cropped image — check that you have Foundry's \"Upload New Files\" permission.",
+      "CropUploadFailedAskGm": "Couldn't upload the cropped image — ask your GM to open their phone once, which sets up the folder cropped images upload into.",
       "CropImageLoadFailed": "Couldn't load that image to crop it."
     },
     "warnings": {

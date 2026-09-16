@@ -1477,6 +1477,25 @@ class ChroniclePhone {
       const result = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
       return result?.path ?? null
     } catch (err) {
+      // Most likely the crop-upload folder doesn't exist yet — normally
+      // created once by the GM's client at ready, but that only actually
+      // ran if a GM has loaded (or reloaded) the world since this feature
+      // shipped. A GM's own client can just create it on the spot and
+      // retry; a player can't create folders, so ask them to have their
+      // GM open the phone once instead.
+      if (game.user.isGM) {
+        try {
+          await FilePickerImpl.createDirectory('data', dir)
+          const retried = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
+          return retried?.path ?? null
+        } catch (retryErr) {
+          console.error(`${MODULE_ID} | Could not create the crop-upload directory or upload into it`, retryErr)
+        }
+      } else {
+        console.error(`${MODULE_ID} | Could not upload the cropped image — the crop-upload folder may not exist yet`, err)
+        ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CropUploadFailedAskGm`))
+        return null
+      }
       console.error(`${MODULE_ID} | Could not upload the cropped image`, err)
       ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CropUploadFailed`))
       return null
