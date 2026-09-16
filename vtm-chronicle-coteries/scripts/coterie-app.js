@@ -1,0 +1,162 @@
+/**
+ * VtM Chronicle Suite — Coteries: the directory/dossier window
+ *
+ * A real Foundry ApplicationV2 window (drag, resize, standard close —
+ * "a dedicated application," not a phone-HUD panel like the rest of the
+ * suite; this needs real screen space a ~270px phone frame can't give
+ * it). Deliberately wired by hand in _onRender (plain querySelector +
+ * addEventListener) rather than leaning on ApplicationV2's `actions`
+ * dispatch shorthand, to reuse the exact event-wiring style already
+ * proven across every other module in this suite this session.
+ */
+
+import {
+  MODULE_ID,
+  isCoterieActor,
+  getAllCoterieActors,
+  createCoterie,
+  deleteCoterie,
+  addMember,
+  getVisibilityForUser,
+  setVisibility
+} from './coterie-data.js'
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+
+export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: 'vtm-coteries-directory',
+    tag: 'div',
+    window: {
+      title: 'vtm-chronicle-coteries.WindowTitle',
+      icon: 'fa-solid fa-people-group',
+      resizable: true
+    },
+    position: {
+      width: 760,
+      height: 580
+    }
+  }
+
+  static PARTS = {
+    body: {
+      template: `modules/${MODULE_ID}/templates/coterie-app.hbs`
+    }
+  }
+
+  /** The currently-selected coterie's Actor id, kept on the instance so it survives a re-render (e.g. after a live update). */
+  selectedId = null
+
+  async _prepareContext (options) {
+    const isGM = game.user.isGM
+    const allCoteries = getAllCoterieActors()
+    const visibleCoteries = isGM
+      ? allCoteries
+      : allCoteries.filter(c => getVisibilityForUser(c, game.user) !== 'hidden')
+
+    const coteries = visibleCoteries
+      .map(c => {
+        const visibility = isGM ? 'gm' : getVisibilityForUser(c, game.user)
+        const icon = visibility === 'member'
+          ? 'fa-solid fa-star'
+          : (visibility === 'gm' ? 'fa-solid fa-user-shield' : 'fa-regular fa-circle')
+        return { id: c.id, name: c.name, visibility, icon, isSelected: c.id === this.selectedId }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
+
+    let selected = null
+    const selectedActor = this.selectedId ? game.actors.get(this.selectedId) : null
+    if (selectedActor && isCoterieActor(selectedActor)) {
+      const visibility = isGM ? 'gm' : getVisibilityForUser(selectedActor, game.user)
+      const memberActors = (selectedActor.system.members ?? [])
+        .map(uuid => fromUuidSync(uuid))
+        .filter(Boolean)
+
+      selected = {
+        id: selectedActor.id,
+        name: selectedActor.name,
+        visibility,
+        isMember: visibility === 'member',
+        isGMView: visibility === 'gm',
+        memberCount: memberActors.length,
+        memberNames: memberActors.map(a => a.name)
+      }
+
+      if (visibility === 'gm') {
+        selected.players = game.users
+          .filter(u => !u.isGM)
+          .map(u => {
+            const level = getVisibilityForUser(selectedActor, u)
+            return { userId: u.id, name: u.name, isHidden: level === 'hidden', isKnown: level === 'known', isMember: level === 'member' }
+          })
+      }
+    }
+
+    return { isGM, coteries, selected, hasCoteries: coteries.length > 0 }
+  }
+
+  async _onRender (context, options) {
+    const root = this.element
+
+    root.querySelectorAll('[data-action="select-coterie"]').forEach(el => {
+      el.addEventListener('click', () => {
+        this.selectedId = el.dataset.coterieId
+        this.render()
+      })
+    })
+
+    root.querySelector('[data-action="create-coterie"]')?.addEventListener('click', async () => {
+      const created = await createCoterie()
+      if (created) {
+        this.selectedId = created.id
+        this.render()
+      }
+    })
+
+    root.querySelector('[data-action="delete-coterie"]')?.addEventListener('click', async (event) => {
+      const id = event.currentTarget.dataset.coterieId
+      const actor = game.actors.get(id)
+      if (!actor) return
+      if (!confirm(game.i18n.format(`${MODULE_ID}.ConfirmDeleteCoterie`, { name: actor.name }))) return
+      await deleteCoterie(id)
+      if (this.selectedId === id) this.selectedId = null
+      this.render()
+    })
+
+    root.querySelector('[data-action="rename-coterie"]')?.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const form = event.currentTarget
+      const id = form.dataset.coterieId
+      const name = new FormData(form).get('name')?.toString().trim()
+      if (!id || !name) return
+      await game.actors.get(id)?.update({ name })
+      this.render()
+    })
+
+    root.querySelectorAll('[data-action="set-visibility"]').forEach(select => {
+      select.addEventListener('change', async (event) => {
+        const { coterieId, userId } = event.currentTarget.dataset
+        await setVisibility(coterieId, userId, event.currentTarget.value)
+        this.render()
+      })
+    })
+
+    root.addEventListener('dragover', (event) => event.preventDefault())
+    root.addEventListener('drop', (event) => this._onDrop(event))
+  }
+
+  /** Drag an Actor from the sidebar onto the window to add them to whichever coterie is currently selected (GM-only — the drop target doesn't otherwise appear for players, but this is a harmless no-op if a non-member somehow drags onto it since addMember only ever adds, never reveals anything). */
+  async _onDrop (event) {
+    event.preventDefault()
+    if (!this.selectedId || !game.user.isGM) return
+    let data
+    try {
+      data = JSON.parse(event.dataTransfer.getData('text/plain'))
+    } catch (err) {
+      return
+    }
+    if (data?.type !== 'Actor' || !data.uuid) return
+    const added = await addMember(this.selectedId, data.uuid)
+    if (added) this.render()
+  }
+}

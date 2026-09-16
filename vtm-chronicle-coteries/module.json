@@ -1,0 +1,48 @@
+{
+  "id": "vtm-chronicle-coteries",
+  "title": "VtM Chronicle Suite — Coteries",
+  "description": "A live, chronicle-facing coterie dossier — not a party sheet. Reads portrait, clan, generation, Blood Potency, Disciplines, Health, and Willpower directly from each member's real Actor, with an anatomical Health Doll, a Willpower Eye, and a data-driven Crippling Injury engine that applies real dice-pool penalties on the Actor itself. Three-state per-player visibility (Hidden/Known/Member). Requires vtm-chronicle-core.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-core",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.1.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/coteries.js"
+  ],
+  "styles": [
+    "styles/coteries.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

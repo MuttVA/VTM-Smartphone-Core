@@ -1,0 +1,18 @@
+{
+  "vtm-chronicle-coteries": {
+    "WindowTitle": "Coteries",
+    "NewCoterieDefaultName": "New Coterie",
+    "ConfirmDeleteCoterie": "Delete \"{name}\" permanently? This can't be undone — its members will be unlinked, but their own character sheets are untouched.",
+    "SelectACoterie": "Select a coterie from the list.",
+    "NoCoteries": "No coteries yet.",
+    "errors": {
+      "CoreMissing": "VtM Chronicle Suite — Coteries requires the VtM Chronicle Suite — Core module to be active.",
+      "WrongSystem": "VtM Chronicle Suite — Coteries requires the wod5e game system (this world is running \"{actual}\")."
+    },
+    "warnings": {
+      "NameRequired": "Give the coterie a name first.",
+      "AlreadyInCoterie": "{name} is already in a coterie — remove them from it first.",
+      "AlreadyMember": "{name} is already a member of this coterie."
+    }
+  }
+}

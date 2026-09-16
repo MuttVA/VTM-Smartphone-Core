@@ -1,0 +1,102 @@
+<div class="vtm-coteries-app">
+  <div class="vtm-coteries-list">
+    <div class="vtm-coteries-list-header">Coteries</div>
+    <div class="vtm-coteries-list-items">
+      {{#each coteries}}
+      <div class="vtm-coteries-list-item {{#if this.isSelected}}is-selected{{/if}}" data-action="select-coterie" data-coterie-id="{{this.id}}">
+        <i class="{{this.icon}}"></i>
+        <span>{{this.name}}</span>
+      </div>
+      {{else}}
+      <p class="vtm-coteries-empty">No coteries yet.</p>
+      {{/each}}
+    </div>
+    {{#if isGM}}
+    <button type="button" class="vtm-coteries-create-btn" data-action="create-coterie">
+      <i class="fa-solid fa-plus"></i> New Coterie
+    </button>
+    {{/if}}
+  </div>
+
+  <div class="vtm-coteries-detail">
+    {{#if selected}}
+
+      <div class="vtm-coteries-detail-header">
+        <h2>{{selected.name}}</h2>
+        <span class="vtm-coteries-badge vtm-coteries-badge--{{selected.visibility}}">
+          {{#if selected.isGMView}}GM View{{else if selected.isMember}}Member{{else}}Known{{/if}}
+        </span>
+      </div>
+
+      {{#if selected.isGMView}}
+      <div class="vtm-coteries-gm-panel">
+        <div class="vtm-coteries-gm-row">
+          <label>Rename</label>
+          <form class="vtm-coteries-rename-form" data-action="rename-coterie" data-coterie-id="{{selected.id}}">
+            <input type="text" name="name" value="{{selected.name}}" maxlength="60">
+            <button type="submit"><i class="fa-solid fa-check"></i></button>
+          </form>
+        </div>
+
+        <div class="vtm-coteries-gm-row">
+          <label>Members ({{selected.memberCount}})</label>
+          {{#if selected.memberNames.length}}
+          <ul class="vtm-coteries-member-list">
+            {{#each selected.memberNames}}
+            <li>{{this}}</li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="vtm-coteries-empty">Drag an Actor onto this window to add a member.</p>
+          {{/if}}
+        </div>
+
+        <div class="vtm-coteries-gm-row">
+          <label>Player Visibility</label>
+          <div class="vtm-coteries-visibility-list">
+            {{#each selected.players}}
+            <div class="vtm-coteries-visibility-row">
+              <span>{{this.name}}</span>
+              <select data-action="set-visibility" data-coterie-id="{{../selected.id}}" data-user-id="{{this.userId}}">
+                <option value="hidden" {{#if this.isHidden}}selected{{/if}}>Hidden</option>
+                <option value="known" {{#if this.isKnown}}selected{{/if}}>Known</option>
+                <option value="member" {{#if this.isMember}}selected{{/if}}>Member</option>
+              </select>
+            </div>
+            {{/each}}
+          </div>
+        </div>
+
+        <button type="button" class="vtm-coteries-delete-btn" data-action="delete-coterie" data-coterie-id="{{selected.id}}">
+          <i class="fa-solid fa-trash"></i> Delete Coterie
+        </button>
+      </div>
+
+      {{else if selected.isMember}}
+      <div class="vtm-coteries-member-view">
+        <p>Members: {{selected.memberCount}}</p>
+        {{#if selected.memberNames.length}}
+        <ul class="vtm-coteries-member-list">
+          {{#each selected.memberNames}}
+          <li>{{this}}</li>
+          {{/each}}
+        </ul>
+        {{else}}
+        <p class="vtm-coteries-empty">No members yet.</p>
+        {{/if}}
+        <p class="vtm-coteries-empty">The full member dashboard (portraits, Clan, Disciplines, Health, Willpower) is coming in the next update.</p>
+      </div>
+
+      {{else}}
+      <div class="vtm-coteries-known-view">
+        <p class="vtm-coteries-known-label">Known Affiliation: —</p>
+        <p class="vtm-coteries-known-label">Known Territory: —</p>
+        <p class="vtm-coteries-empty">You don't know enough about this coterie to see more.</p>
+      </div>
+      {{/if}}
+
+    {{else}}
+    <p class="vtm-coteries-empty">Select a coterie from the list.</p>
+    {{/if}}
+  </div>
+</div>

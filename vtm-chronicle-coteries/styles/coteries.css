@@ -1,0 +1,221 @@
+/* ---------- Persistent toggle (matches the phone suite's own fixed-button
+   pattern, positioned clear of its default bottom-left spot) ---------- */
+
+#vtm-coteries-toggle {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(160deg, #8a2a3a, #5a1b26);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+#vtm-coteries-toggle:hover {
+  filter: brightness(1.15);
+}
+
+/* ---------- The directory/dossier window ---------- */
+
+.vtm-coteries-app {
+  display: flex;
+  height: 100%;
+  color: #f1e8e8;
+  font-size: 13px;
+}
+
+.vtm-coteries-empty {
+  color: rgba(241, 232, 232, 0.45);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.vtm-coteries-list {
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.vtm-coteries-list-header {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: rgba(241, 232, 232, 0.5);
+  margin-bottom: 8px;
+  padding: 0 4px;
+}
+
+.vtm-coteries-list-items {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vtm-coteries-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.vtm-coteries-list-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vtm-coteries-list-item.is-selected {
+  background: rgba(138, 42, 58, 0.35);
+}
+
+.vtm-coteries-list-item i {
+  width: 16px;
+  text-align: center;
+  color: #c9a227;
+}
+
+.vtm-coteries-create-btn {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: none;
+  color: #f1e8e8;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.vtm-coteries-create-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vtm-coteries-detail {
+  flex: 1 1 auto;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.vtm-coteries-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.vtm-coteries-detail-header h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.vtm-coteries-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.vtm-coteries-badge--gm {
+  background: rgba(138, 42, 58, 0.5);
+}
+
+.vtm-coteries-badge--member {
+  background: rgba(52, 199, 89, 0.25);
+  color: #34c759;
+}
+
+.vtm-coteries-gm-row,
+.vtm-coteries-member-view,
+.vtm-coteries-known-view {
+  margin-bottom: 18px;
+}
+
+.vtm-coteries-gm-row label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: rgba(241, 232, 232, 0.5);
+  margin-bottom: 6px;
+}
+
+.vtm-coteries-rename-form {
+  display: flex;
+  gap: 6px;
+}
+
+.vtm-coteries-rename-form input {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+}
+
+.vtm-coteries-rename-form button {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+}
+
+.vtm-coteries-member-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.vtm-coteries-visibility-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vtm-coteries-visibility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.vtm-coteries-visibility-row select {
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+
+.vtm-coteries-delete-btn {
+  margin-top: 4px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 59, 48, 0.4);
+  border-radius: 8px;
+  background: none;
+  color: #ff6961;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.vtm-coteries-delete-btn:hover {
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.vtm-coteries-known-label {
+  font-size: 13px;
+  margin: 4px 0;
+}
