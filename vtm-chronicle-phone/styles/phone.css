@@ -3145,6 +3145,83 @@
   color: #fff;
 }
 
+.vtm-map-view-controls {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1000;
+  display: flex;
+  gap: 6px;
+}
+
+.vtm-map-view-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 16, 16, 0.85);
+  color: rgba(241, 232, 232, 0.75);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-map-view-btn:hover,
+.vtm-map-view-btn.is-active {
+  color: #fff;
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+}
+
+.vtm-map-filters-panel {
+  position: absolute;
+  top: 48px;
+  left: 10px;
+  z-index: 1000;
+  width: 150px;
+  background: rgba(20, 16, 16, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.vtm-map-filters-panel label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #f1e8e8;
+  cursor: pointer;
+}
+
+.vtm-map-filters-panel input[type="checkbox"] {
+  accent-color: var(--vtm-phone-accent);
+}
+
+/* Escapes the ~270px phone frame into a much bigger, wider, viewport-fixed
+   focus mode — same Leaflet instance, just a bigger box around it. Safe to
+   use position:fixed here since no ancestor (#vtm-phone-frame,
+   .vtm-phone-screen) sets transform/filter/perspective/contain, which
+   would otherwise turn it into the containing block instead of the
+   viewport. */
+.vtm-map-screen.is-expanded {
+  position: fixed;
+  inset: 4vh 4vw;
+  width: auto;
+  height: auto;
+  margin: 0;
+  z-index: 9000;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7);
+}
+
 .vtm-map-draw-bar {
   position: absolute;
   top: 10px;

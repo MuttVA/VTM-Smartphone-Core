@@ -24,6 +24,7 @@ const MARKER_ICONS = new Set([
   'fa-solid fa-triangle-exclamation', 'fa-solid fa-skull'
 ])
 const SAFE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+const DEFAULT_FILTERS = { marker: true, line: true, polygon: true, onlyMine: false }
 
 /** contentEl -> live map instance state, so a live-sync update or a re-render of the same screen can find the already-running Leaflet map instead of tearing it down and rebuilding it (which would lose the viewer's own pan/zoom). */
 const mapInstances = new Map()
@@ -225,6 +226,15 @@ function buildLayerForItem (instance, item) {
   return layer
 }
 
+function shouldShowItem (instance, item) {
+  if (!instance.filters[item.type]) return false
+  if (instance.filters.onlyMine) {
+    const myActorId = resolveMyActorId(instance.context)
+    if (item.creatorActorId !== myActorId) return false
+  }
+  return true
+}
+
 function addItemLayer (instance, item) {
   const layer = buildLayerForItem(instance, item)
   layer.addTo(instance.layerGroup)
@@ -237,9 +247,15 @@ function removeItemLayer (instance, itemId) {
   instance.activeLayers.delete(itemId)
 }
 
-function updateItemLayer (instance, item) {
+/** Re-evaluates one item's layer against the current filters and (if it changed) redraws it — used both when the item's own data changes and when the filters themselves change. */
+function refreshItemLayer (instance, item) {
   removeItemLayer(instance, item.id)
-  addItemLayer(instance, item)
+  if (shouldShowItem(instance, item)) addItemLayer(instance, item)
+}
+
+/** Re-applies the current filters to every already-known item, without touching the journal — a purely local, instant redraw. */
+function applyFilters (instance) {
+  for (const item of instance.allItems.values()) refreshItemLayer(instance, item)
 }
 
 /**
@@ -248,7 +264,9 @@ function updateItemLayer (instance, item) {
  * changed — never touches instance.map's own view, so a sync update never
  * disturbs this viewer's own pan/zoom. Doubles as the initial population
  * on first load, since every item counts as "new" against an empty
- * lastKnownItemVersions map.
+ * lastKnownItemVersions map. instance.allItems tracks the full known set
+ * regardless of filters, so toggling a filter later can redraw from it
+ * without needing to re-read the journal.
  */
 function checkForMapUpdates (instance) {
   const items = getAllMapItems()
@@ -258,13 +276,14 @@ function checkForMapUpdates (instance) {
     seenIds.add(item.id)
     const prevVersion = instance.lastKnownItemVersions.get(item.id)
     instance.lastKnownItemVersions.set(item.id, item.updatedAt)
+    instance.allItems.set(item.id, item)
     if (prevVersion === item.updatedAt) continue
-    if (prevVersion === undefined) addItemLayer(instance, item)
-    else updateItemLayer(instance, item)
+    refreshItemLayer(instance, item)
   }
 
-  for (const itemId of [...instance.activeLayers.keys()]) {
+  for (const itemId of [...instance.lastKnownItemVersions.keys()]) {
     if (!seenIds.has(itemId)) {
+      instance.allItems.delete(itemId)
       removeItemLayer(instance, itemId)
       instance.lastKnownItemVersions.delete(itemId)
     }
@@ -488,6 +507,50 @@ function wireSearch (instance) {
   })
 }
 
+// ----------------------------------------------------------- view controls
+
+/** The filter checkboxes are static markup rendered before instance.filters is known (it loads from a per-client setting, not the template context) — sync their checked state to whatever was actually loaded once, at init. */
+function syncFilterCheckboxes (instance) {
+  const contentEl = instance.contentEl
+  const selectorByKey = { marker: '.vtm-map-filter-marker', line: '.vtm-map-filter-line', polygon: '.vtm-map-filter-polygon', onlyMine: '.vtm-map-filter-mine' }
+  for (const [key, selector] of Object.entries(selectorByKey)) {
+    const input = contentEl.querySelector(selector)
+    if (input) input.checked = !!instance.filters[key]
+  }
+}
+
+function toggleFiltersPanel (instance) {
+  const panel = instance.contentEl.querySelector('.vtm-map-filters-panel')
+  if (!panel) return
+  panel.classList.toggle('hidden')
+  const nowOpen = !panel.classList.contains('hidden')
+  instance.contentEl.querySelector('[data-action="toggle-filters"]')?.classList.toggle('is-active', nowOpen)
+}
+
+function updateFilter (instance, key, value) {
+  instance.filters[key] = value
+  game.settings.set(MODULE_ID, 'filters', instance.filters)
+  applyFilters(instance)
+}
+
+/**
+ * Escapes the map out of the phone's own ~270px-wide frame into a much
+ * bigger, wider, position:fixed overlay — a "landscape" focus mode for
+ * players who want to actually see the map instead of a postage stamp of
+ * it. Pure CSS class toggle, no DOM reparenting, so the same Leaflet
+ * instance just keeps running in place; Leaflet just needs telling its
+ * container's size changed.
+ */
+function toggleExpanded (instance) {
+  const isExpanded = instance.screenEl.classList.toggle('is-expanded')
+  const btn = instance.contentEl.querySelector('[data-action="toggle-expand"]')
+  btn?.classList.toggle('is-active', isExpanded)
+  const icon = btn?.querySelector('i')
+  if (icon) icon.className = isExpanded ? 'fa-solid fa-compress' : 'fa-solid fa-expand'
+  requestAnimationFrame(() => instance.map.invalidateSize())
+  setTimeout(() => instance.map.invalidateSize(), 260)
+}
+
 // ------------------------------------------------------------------ render
 
 function wireToolbar (instance) {
@@ -506,6 +569,14 @@ function wireToolbar (instance) {
   contentEl.querySelector('[data-action="edit-delete"]')?.addEventListener('click', () => deleteFromEditPanel(instance))
 
   contentEl.querySelector('[data-action="set-default-view"]')?.addEventListener('click', () => saveDefaultView(instance))
+
+  contentEl.querySelector('[data-action="toggle-filters"]')?.addEventListener('click', () => toggleFiltersPanel(instance))
+  contentEl.querySelector('[data-action="toggle-expand"]')?.addEventListener('click', () => toggleExpanded(instance))
+
+  contentEl.querySelector('.vtm-map-filter-marker')?.addEventListener('change', (e) => updateFilter(instance, 'marker', e.target.checked))
+  contentEl.querySelector('.vtm-map-filter-line')?.addEventListener('change', (e) => updateFilter(instance, 'line', e.target.checked))
+  contentEl.querySelector('.vtm-map-filter-polygon')?.addEventListener('change', (e) => updateFilter(instance, 'polygon', e.target.checked))
+  contentEl.querySelector('.vtm-map-filter-mine')?.addEventListener('change', (e) => updateFilter(instance, 'onlyMine', e.target.checked))
 }
 
 function initializeMap (contentEl, context) {
@@ -523,11 +594,14 @@ function initializeMap (contentEl, context) {
   const instance = {
     contentEl,
     containerEl: mapEl,
+    screenEl: contentEl.querySelector('.vtm-map-screen'),
     context,
     map,
     layerGroup: L.layerGroup().addTo(map),
     activeLayers: new Map(),
+    allItems: new Map(),
     lastKnownItemVersions: new Map(),
+    filters: { ...DEFAULT_FILTERS, ...game.settings.get(MODULE_ID, 'filters') },
     drawMode: null,
     draftPoints: [],
     draftLayer: null,
@@ -535,6 +609,7 @@ function initializeMap (contentEl, context) {
     editingDraft: null
   }
 
+  syncFilterCheckboxes(instance)
   checkForMapUpdates(instance)
   wireToolbar(instance)
   wireSearch(instance)
@@ -588,6 +663,16 @@ async function renderMapApp (contentEl, context) {
 }
 
 // ------------------------------------------------------------------ hooks
+
+Hooks.once('init', () => {
+  // Hidden — managed by the Layers panel's checkboxes, not a settings menu. Client-scoped so each player's own declutter preference sticks across sessions without affecting anyone else's view.
+  game.settings.register(MODULE_ID, 'filters', {
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: DEFAULT_FILTERS
+  })
+})
 
 Hooks.on('updateJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, MAP_MARKER)) return

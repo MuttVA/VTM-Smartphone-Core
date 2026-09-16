@@ -29,6 +29,19 @@ unlike Google's own map tiles.
   own Contacts nickname for that person instead of their raw character
   name.
 
+## Decluttering and expanding
+
+The two small buttons in the top-left corner:
+
+- **Layers** (the sliders icon) opens a short list of checkboxes — Pins,
+  Routes, Areas, and **Only show mine**. Uncheck whatever's making the map
+  feel too busy; it's purely a personal display filter (nothing gets
+  hidden from anyone else, and nothing gets deleted), and it's remembered
+  for you the next time you open the map.
+- **Expand** (the expand-arrows icon) breaks the map out of the phone's own
+  narrow frame into a much bigger, wider view that floats over everything
+  else — tap it again (now showing a compress icon) to shrink back down.
+
 ## GM: default starting view
 
 The small pin button in the top-right corner (GM only) saves your current
