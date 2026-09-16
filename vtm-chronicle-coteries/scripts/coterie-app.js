@@ -23,7 +23,7 @@ import {
   getMemberRole,
   setMemberRole
 } from './coterie-data.js'
-import { readVampireData } from './actor-data.js'
+import { readVampireData, getClanItem } from './actor-data.js'
 import { getHealthDollData } from './health-doll.js'
 import { getWillpowerEyeData } from './willpower-eye.js'
 import {
@@ -39,6 +39,17 @@ import {
   removeInjury,
   setScar
 } from './injury-engine.js'
+import {
+  getDomain,
+  updateDomain,
+  setHeat,
+  addHavenTrait,
+  removeHavenTrait,
+  addThreat,
+  removeThreat,
+  addResource,
+  removeResource
+} from './domain-data.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -46,6 +57,8 @@ const ROLE_OPTIONS = [
   'Leader', 'Face', 'Enforcer', 'Fixer', 'Investigator',
   'Occultist', 'Scout', 'Cleaner', 'Driver', 'Keeper'
 ]
+
+const THREAT_STATUS_OPTIONS = ['Monitoring', 'Active', 'Resolved']
 
 export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -161,9 +174,29 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       if (visibility === 'member') {
         selected.canRename = isGM || game.settings.get(MODULE_ID, 'allowMemberRename')
       }
+
+      if (visibility === 'gm' || visibility === 'member') {
+        selected.domain = getDomain(selectedActor)
+      } else {
+        // Known (non-member) viewers only ever get the sect, the
+        // territory's name (not its full description), and whatever
+        // rumor blurb the GM chose to write for outsiders — never the
+        // Haven, Heat, Threats, or Resources detail.
+        const domain = getDomain(selectedActor)
+        selected.knownDomain = {
+          sect: domain.sect,
+          territoryName: domain.territoryName,
+          knownRumors: domain.knownRumors
+        }
+        selected.knownMembers = memberActors.map(actor => ({
+          img: actor.img,
+          name: actor.name,
+          clanName: getClanItem(actor)?.name ?? 'Unknown'
+        }))
+      }
     }
 
-    return { isGM, coteries, selected, hasCoteries: coteries.length > 0, roleOptions: ROLE_OPTIONS }
+    return { isGM, coteries, selected, hasCoteries: coteries.length > 0, roleOptions: ROLE_OPTIONS, threatStatusOptions: THREAT_STATUS_OPTIONS }
   }
 
   async _onRender (context, options) {
@@ -348,6 +381,78 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         if (!actor) return
         if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmRemoveInjury`))) return
         await removeInjury(actor, btn.dataset.itemId)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('.vtm-coteries-domain-field').forEach(el => {
+      el.addEventListener('change', async () => {
+        await updateDomain(el.dataset.coterieId, { [el.dataset.field]: el.value })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="heat-inc"], [data-action="heat-dec"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const delta = btn.dataset.action === 'heat-inc' ? 1 : -1
+        await setHeat(btn.dataset.coterieId, delta)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="add-haven-trait"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const row = btn.closest('.vtm-coteries-domain-add-row')
+        const type = row.querySelector('.vtm-coteries-haven-trait-type').value
+        const name = row.querySelector('.vtm-coteries-haven-trait-name').value.trim()
+        const dots = parseInt(row.querySelector('.vtm-coteries-haven-trait-dots').value) || 0
+        const description = row.querySelector('.vtm-coteries-haven-trait-desc').value.trim()
+        if (!name) return
+        await addHavenTrait(btn.dataset.coterieId, { type, name, dots, description })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="remove-haven-trait"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await removeHavenTrait(btn.dataset.coterieId, btn.dataset.entryId)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="add-threat"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const row = btn.closest('.vtm-coteries-domain-add-row')
+        const name = row.querySelector('.vtm-coteries-threat-name').value.trim()
+        const status = row.querySelector('.vtm-coteries-threat-status-select').value
+        const description = row.querySelector('.vtm-coteries-threat-desc').value.trim()
+        if (!name) return
+        await addThreat(btn.dataset.coterieId, { name, status, description })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="remove-threat"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await removeThreat(btn.dataset.coterieId, btn.dataset.entryId)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="add-resource"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const row = btn.closest('.vtm-coteries-domain-add-row')
+        const name = row.querySelector('.vtm-coteries-resource-name').value.trim()
+        const description = row.querySelector('.vtm-coteries-resource-desc').value.trim()
+        if (!name) return
+        await addResource(btn.dataset.coterieId, { name, description })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="remove-resource"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await removeResource(btn.dataset.coterieId, btn.dataset.entryId)
         this.render()
       })
     })

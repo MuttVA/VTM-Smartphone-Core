@@ -79,6 +79,10 @@
           </div>
         </div>
 
+        <div class="vtm-coteries-gm-row">
+          {{> vtm-coteries-domain-editor selected threatStatusOptions=threatStatusOptions}}
+        </div>
+
         <button type="button" class="vtm-coteries-delete-btn" data-action="delete-coterie" data-coterie-id="{{selected.id}}">
           <i class="fa-solid fa-trash"></i> Delete Coterie
         </button>
@@ -107,13 +111,36 @@
         {{else}}
         <p class="vtm-coteries-empty">No members yet — ask your GM to add some.</p>
         {{/if}}
+
+        {{> vtm-coteries-domain-view selected}}
       </div>
 
       {{else}}
       <div class="vtm-coteries-known-view">
-        <p class="vtm-coteries-known-label">Known Affiliation: —</p>
-        <p class="vtm-coteries-known-label">Known Territory: —</p>
-        <p class="vtm-coteries-empty">You don't know enough about this coterie to see more.</p>
+        <p class="vtm-coteries-known-label">Sect: {{#if selected.knownDomain.sect}}{{selected.knownDomain.sect}}{{else}}Unknown{{/if}}</p>
+        <p class="vtm-coteries-known-label">Territory: {{#if selected.knownDomain.territoryName}}{{selected.knownDomain.territoryName}}{{else}}Unknown{{/if}}</p>
+
+        {{#if selected.knownDomain.knownRumors}}
+        <div class="vtm-coteries-known-rumors">
+          <label>Word on the Street</label>
+          <p>{{selected.knownDomain.knownRumors}}</p>
+        </div>
+        {{/if}}
+
+        {{#if selected.knownMembers.length}}
+        <div class="vtm-coteries-known-members">
+          <label>Known Members</label>
+          {{#each selected.knownMembers}}
+          <div class="vtm-coteries-known-member-row">
+            <img src="{{this.img}}" alt="{{this.name}}">
+            <span>{{this.name}}</span>
+            <span class="vtm-coteries-known-member-clan">{{this.clanName}}</span>
+          </div>
+          {{/each}}
+        </div>
+        {{else}}
+        <p class="vtm-coteries-empty">You don't know who its members are.</p>
+        {{/if}}
       </div>
       {{/if}}
 

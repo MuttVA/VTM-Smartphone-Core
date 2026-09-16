@@ -1,0 +1,128 @@
+<div class="vtm-coteries-domain-section">
+  <h3 class="vtm-coteries-domain-heading">Domain &amp; Politics</h3>
+
+  <div class="vtm-coteries-domain-grid">
+    <div class="vtm-coteries-form-row">
+      <label>Sect</label>
+      <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="sect" value="{{this.domain.sect}}" placeholder="e.g. Camarilla">
+    </div>
+    <div class="vtm-coteries-form-row">
+      <label>Territory</label>
+      <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="territoryName" value="{{this.domain.territoryName}}" placeholder="e.g. Little Havana">
+    </div>
+    <div class="vtm-coteries-form-row">
+      <label>Rack</label>
+      <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="rack" value="{{this.domain.rack}}" placeholder="Feeding grounds">
+    </div>
+  </div>
+
+  <div class="vtm-coteries-form-row">
+    <label>Territory Description</label>
+    <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="territoryDescription" rows="2">{{this.domain.territoryDescription}}</textarea>
+  </div>
+
+  <div class="vtm-coteries-form-row">
+    <label>Haven Description</label>
+    <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="havenDescription" rows="2">{{this.domain.havenDescription}}</textarea>
+  </div>
+
+  <div class="vtm-coteries-domain-subsection">
+    <label>Haven Merits &amp; Flaws</label>
+    {{#if this.domain.havenTraits.length}}
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.havenTraits}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}} ({{this.type}}{{#if this.dots}} {{this.dots}}{{/if}})</span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+        <button type="button" class="vtm-coteries-injury-btn is-danger" data-action="remove-haven-trait" data-coterie-id="{{../this.id}}" data-entry-id="{{this.id}}">Remove</button>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-coteries-empty">None yet.</p>
+    {{/if}}
+    <div class="vtm-coteries-domain-add-row">
+      <select class="vtm-coteries-haven-trait-type">
+        <option value="merit">Merit</option>
+        <option value="flaw">Flaw</option>
+      </select>
+      <input type="text" class="vtm-coteries-haven-trait-name" placeholder="Name">
+      <input type="number" class="vtm-coteries-haven-trait-dots" min="0" max="5" placeholder="Dots">
+      <input type="text" class="vtm-coteries-haven-trait-desc" placeholder="Description (optional)">
+      <button type="button" class="vtm-coteries-domain-add-btn" data-action="add-haven-trait" data-coterie-id="{{this.id}}">+ Add</button>
+    </div>
+  </div>
+
+  <div class="vtm-coteries-domain-heat-row">
+    <label>Masquerade Heat</label>
+    <div class="vtm-coteries-heat-stepper">
+      <button type="button" class="vtm-coteries-chip-btn" data-action="heat-dec" data-coterie-id="{{this.id}}">−</button>
+      <span class="vtm-coteries-heat-value">{{this.domain.heat}}</span>
+      <button type="button" class="vtm-coteries-chip-btn" data-action="heat-inc" data-coterie-id="{{this.id}}">+</button>
+    </div>
+  </div>
+  <div class="vtm-coteries-form-row">
+    <label>Heat Notes</label>
+    <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="heatNotes" rows="2">{{this.domain.heatNotes}}</textarea>
+  </div>
+
+  <div class="vtm-coteries-domain-subsection">
+    <label>Active Threats</label>
+    {{#if this.domain.threats.length}}
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.threats}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}} <span class="vtm-coteries-threat-status status-{{this.status}}">{{this.status}}</span></span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+        <button type="button" class="vtm-coteries-injury-btn is-danger" data-action="remove-threat" data-coterie-id="{{../this.id}}" data-entry-id="{{this.id}}">Remove</button>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-coteries-empty">None yet.</p>
+    {{/if}}
+    <div class="vtm-coteries-domain-add-row">
+      <input type="text" class="vtm-coteries-threat-name" placeholder="Name">
+      <select class="vtm-coteries-threat-status-select">
+        {{#each this.threatStatusOptions}}
+        <option value="{{this}}">{{this}}</option>
+        {{/each}}
+      </select>
+      <input type="text" class="vtm-coteries-threat-desc" placeholder="Description (optional)">
+      <button type="button" class="vtm-coteries-domain-add-btn" data-action="add-threat" data-coterie-id="{{this.id}}">+ Add</button>
+    </div>
+  </div>
+
+  <div class="vtm-coteries-domain-subsection">
+    <label>Shared Resources</label>
+    {{#if this.domain.resources.length}}
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.resources}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}}</span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+        <button type="button" class="vtm-coteries-injury-btn is-danger" data-action="remove-resource" data-coterie-id="{{../this.id}}" data-entry-id="{{this.id}}">Remove</button>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-coteries-empty">None yet.</p>
+    {{/if}}
+    <div class="vtm-coteries-domain-add-row">
+      <input type="text" class="vtm-coteries-resource-name" placeholder="Name">
+      <input type="text" class="vtm-coteries-resource-desc" placeholder="Description (optional)">
+      <button type="button" class="vtm-coteries-domain-add-btn" data-action="add-resource" data-coterie-id="{{this.id}}">+ Add</button>
+    </div>
+  </div>
+
+  <div class="vtm-coteries-form-row">
+    <label>Word on the Street <span class="vtm-coteries-domain-hint">(shown to players who only Know this coterie)</span></label>
+    <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="knownRumors" rows="2">{{this.domain.knownRumors}}</textarea>
+  </div>
+</div>

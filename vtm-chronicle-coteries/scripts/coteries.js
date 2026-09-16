@@ -165,7 +165,9 @@ Hooks.once('init', () => {
   })
 
   loadTemplates({
-    'vtm-coteries-member-card': `modules/${MODULE_ID}/templates/member-card.hbs`
+    'vtm-coteries-member-card': `modules/${MODULE_ID}/templates/member-card.hbs`,
+    'vtm-coteries-domain-editor': `modules/${MODULE_ID}/templates/domain-editor.hbs`,
+    'vtm-coteries-domain-view': `modules/${MODULE_ID}/templates/domain-view.hbs`
   })
 })
 

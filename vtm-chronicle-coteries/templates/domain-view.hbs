@@ -1,0 +1,85 @@
+<div class="vtm-coteries-domain-section">
+  <h3 class="vtm-coteries-domain-heading">Domain &amp; Politics</h3>
+
+  <div class="vtm-coteries-domain-grid">
+    <div class="vtm-coteries-domain-fact">
+      <span class="vtm-coteries-domain-fact-label">Sect</span>
+      <span>{{#if this.domain.sect}}{{this.domain.sect}}{{else}}—{{/if}}</span>
+    </div>
+    <div class="vtm-coteries-domain-fact">
+      <span class="vtm-coteries-domain-fact-label">Territory</span>
+      <span>{{#if this.domain.territoryName}}{{this.domain.territoryName}}{{else}}—{{/if}}</span>
+    </div>
+    <div class="vtm-coteries-domain-fact">
+      <span class="vtm-coteries-domain-fact-label">Rack</span>
+      <span>{{#if this.domain.rack}}{{this.domain.rack}}{{else}}—{{/if}}</span>
+    </div>
+  </div>
+
+  {{#if this.domain.territoryDescription}}
+  <p class="vtm-coteries-domain-text">{{this.domain.territoryDescription}}</p>
+  {{/if}}
+
+  {{#if this.domain.havenDescription}}
+  <div class="vtm-coteries-domain-subsection">
+    <label>Haven</label>
+    <p class="vtm-coteries-domain-text">{{this.domain.havenDescription}}</p>
+  </div>
+  {{/if}}
+
+  {{#if this.domain.havenTraits.length}}
+  <div class="vtm-coteries-domain-subsection">
+    <label>Haven Merits &amp; Flaws</label>
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.havenTraits}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}} ({{this.type}}{{#if this.dots}} {{this.dots}}{{/if}})</span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
+
+  <div class="vtm-coteries-domain-fact">
+    <span class="vtm-coteries-domain-fact-label">Masquerade Heat</span>
+    <span>{{this.domain.heat}}</span>
+  </div>
+  {{#if this.domain.heatNotes}}
+  <p class="vtm-coteries-domain-text">{{this.domain.heatNotes}}</p>
+  {{/if}}
+
+  {{#if this.domain.threats.length}}
+  <div class="vtm-coteries-domain-subsection">
+    <label>Active Threats</label>
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.threats}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}} <span class="vtm-coteries-threat-status status-{{this.status}}">{{this.status}}</span></span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
+
+  {{#if this.domain.resources.length}}
+  <div class="vtm-coteries-domain-subsection">
+    <label>Shared Resources</label>
+    <div class="vtm-coteries-domain-list">
+      {{#each this.domain.resources}}
+      <div class="vtm-coteries-domain-list-row">
+        <div class="vtm-coteries-domain-list-info">
+          <span class="vtm-coteries-domain-list-name">{{this.name}}</span>
+          {{#if this.description}}<span class="vtm-coteries-domain-list-desc">{{this.description}}</span>{{/if}}
+        </div>
+      </div>
+      {{/each}}
+    </div>
+  </div>
+  {{/if}}
+</div>
