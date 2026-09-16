@@ -110,7 +110,9 @@ character, not as an NPC.
 
 Players can either tap the image button to pick a file already on the
 server, or simply **paste an image directly into the message box**
-(copy an image, click the text field, Ctrl+V / Cmd+V).
+(copy an image, click the text field, Ctrl+V / Cmd+V). The bubble shows a
+small thumbnail — tap it to see the actual full image, with scroll or
+double-tap to zoom in and drag to pan around it.
 
 Pasted/uploaded images are saved to `data/messages/<world id>/` on your
 Foundry server. The GM's client creates that folder automatically the

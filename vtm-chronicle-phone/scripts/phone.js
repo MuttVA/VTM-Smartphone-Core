@@ -1705,6 +1705,104 @@ class ChroniclePhone {
     })
   }
 
+  // ----------------------------------------------------------- image viewer
+
+  /**
+   * Opens `src` full-size in a dismissable overlay — scroll or double-click
+   * to zoom, drag to pan once zoomed. Purely a viewer (no crop/save step);
+   * for a picture sent in a message, tapping it should show the actual
+   * photo, not just the small cropped-to-fit bubble thumbnail.
+   */
+  openImageViewer (src) {
+    if (!src) return
+    const overlay = document.createElement('div')
+    overlay.className = 'vtm-image-viewer-overlay'
+    overlay.innerHTML = `
+      <button type="button" class="vtm-image-viewer-close" title="Close"><i class="fa-solid fa-xmark"></i></button>
+      <div class="vtm-image-viewer-frame">
+        <img class="vtm-image-viewer-image" src="${src}" alt="">
+      </div>
+    `
+    document.body.appendChild(overlay)
+
+    const frameEl = overlay.querySelector('.vtm-image-viewer-frame')
+    const imgEl = overlay.querySelector('.vtm-image-viewer-image')
+
+    let scale = 1
+    let offsetX = 0
+    let offsetY = 0
+
+    const applyTransform = () => {
+      imgEl.style.transform = `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px) scale(${scale})`
+    }
+
+    const clampOffset = () => {
+      const w = imgEl.offsetWidth * scale
+      const h = imgEl.offsetHeight * scale
+      const rect = frameEl.getBoundingClientRect()
+      const maxX = Math.max(0, (w - rect.width) / 2)
+      const maxY = Math.max(0, (h - rect.height) / 2)
+      offsetX = Math.min(maxX, Math.max(-maxX, offsetX))
+      offsetY = Math.min(maxY, Math.max(-maxY, offsetY))
+    }
+
+    const setScale = (next) => {
+      scale = Math.min(4, Math.max(1, next))
+      clampOffset()
+      applyTransform()
+    }
+
+    let closed = false
+    const cleanup = () => {
+      if (closed) return
+      closed = true
+      document.removeEventListener('keydown', onKeydown)
+      overlay.remove()
+    }
+
+    const onKeydown = (event) => {
+      if (event.key === 'Escape') cleanup()
+    }
+    document.addEventListener('keydown', onKeydown)
+
+    overlay.querySelector('.vtm-image-viewer-close')?.addEventListener('click', cleanup)
+    overlay.addEventListener('click', (event) => { if (event.target === overlay) cleanup() })
+
+    imgEl.addEventListener('dblclick', () => setScale(scale > 1 ? 1 : 2.5))
+
+    frameEl.addEventListener('wheel', (event) => {
+      event.preventDefault()
+      setScale(scale + (event.deltaY > 0 ? -0.25 : 0.25))
+    }, { passive: false })
+
+    let dragging = false
+    let pointerId = null
+    let startX = 0
+    let startY = 0
+    let startOffsetX = 0
+    let startOffsetY = 0
+
+    imgEl.addEventListener('pointerdown', (event) => {
+      dragging = true
+      pointerId = event.pointerId
+      imgEl.setPointerCapture(pointerId)
+      startX = event.clientX
+      startY = event.clientY
+      startOffsetX = offsetX
+      startOffsetY = offsetY
+    })
+    imgEl.addEventListener('pointermove', (event) => {
+      if (!dragging) return
+      offsetX = startOffsetX + (event.clientX - startX)
+      offsetY = startOffsetY + (event.clientY - startY)
+      clampOffset()
+      applyTransform()
+    })
+    const endDrag = () => { dragging = false }
+    imgEl.addEventListener('pointerup', endDrag)
+    imgEl.addEventListener('pointercancel', endDrag)
+  }
+
   // -------------------------------------------------------- customization
 
   getCustomization (user = game.user) {

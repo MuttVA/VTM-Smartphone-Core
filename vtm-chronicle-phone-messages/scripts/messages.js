@@ -794,6 +794,25 @@ function scrollThreadToBottom (contentEl) {
   if (list) list.scrollTop = list.scrollHeight
 }
 
+/**
+ * An image message's <img> has no intrinsic size until it actually
+ * finishes loading, so scrolling to the bottom right after render (before
+ * a just-sent photo has loaded) lands short of the real bottom — the list
+ * grows taller a moment later and what was "the bottom" now reads like
+ * partway up the thread. Re-scrolls once any still-loading image in the
+ * list finishes, but only if we were actually trying to stay pinned to
+ * the bottom in the first place.
+ */
+function keepScrolledToBottomAsImagesLoad (contentEl, wasNearBottom) {
+  if (!wasNearBottom) return
+  const list = contentEl.querySelector('.vtm-messages-thread-list')
+  if (!list) return
+  list.querySelectorAll('img').forEach(img => {
+    if (img.complete) return
+    img.addEventListener('load', () => scrollThreadToBottom(contentEl), { once: true })
+  })
+}
+
 async function renderMessagesApp (contentEl, context) {
   const groupInfoId = context.params?.groupInfoId ?? null
   const groupId = context.params?.groupId ?? null
@@ -1045,6 +1064,7 @@ async function renderThread (contentEl, context, otherActorId) {
   renderTypingIndicatorEl(contentEl, typingActorIds, identity)
 
   if (wasNearBottom) scrollThreadToBottom(contentEl)
+  keepScrolledToBottomAsImagesLoad(contentEl, wasNearBottom)
 }
 
 function startEditing (contentEl, messageId, currentText) {
@@ -1084,6 +1104,14 @@ function wireThreadListeners (contentEl, context, otherActorId) {
 
   contentEl.querySelector('[data-action="call-contact"]')?.addEventListener('click', () => {
     context.openApp('vtm-chronicle-phone-calls', { callActorId: otherActorId })
+  })
+
+  // ---- tap a sent photo to see it full-size ----
+  contentEl.querySelectorAll('[data-action="view-image"]').forEach(img => {
+    img.addEventListener('click', (event) => {
+      event.stopPropagation()
+      phoneRef?.openImageViewer(img.src)
+    })
   })
 
   contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {
@@ -1357,6 +1385,7 @@ async function renderGroupThread (contentEl, context, groupId) {
   renderTypingIndicatorEl(contentEl, typingActorIds, identity)
 
   if (wasNearBottom) scrollThreadToBottom(contentEl)
+  keepScrolledToBottomAsImagesLoad(contentEl, wasNearBottom)
 }
 
 function wireGroupThreadListeners (contentEl, context, groupId) {
@@ -1368,6 +1397,14 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
   contentEl.querySelector('[data-action="open-group-info"]')?.addEventListener('click', () => openApp(MODULE_ID, { groupInfoId: groupId }))
   contentEl.querySelector('[data-action="call-group"]')?.addEventListener('click', () => {
     openApp('vtm-chronicle-phone-calls', { groupCallGroupId: groupId })
+  })
+
+  // ---- tap a sent photo to see it full-size ----
+  contentEl.querySelectorAll('[data-action="view-image"]').forEach(img => {
+    img.addEventListener('click', (event) => {
+      event.stopPropagation()
+      phoneRef?.openImageViewer(img.src)
+    })
   })
 
   contentEl.querySelectorAll('[data-action="toggle-bubble-menu"]').forEach(button => {

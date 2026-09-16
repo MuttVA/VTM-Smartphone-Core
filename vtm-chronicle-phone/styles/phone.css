@@ -1926,6 +1926,7 @@
   max-width: 100%;
   border-radius: 14px;
   display: block;
+  cursor: zoom-in;
 }
 
 .vtm-messages-menu-btn {
@@ -3003,4 +3004,62 @@
 
 .vtm-cropper-actions [data-action="cropper-save"]:hover {
   filter: brightness(1.1);
+}
+
+/* ---------- Image viewer (shared utility dialog — tap a sent photo to see
+   it full-size, scroll/double-click to zoom, drag to pan) ---------- */
+
+.vtm-image-viewer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-image-viewer-frame {
+  position: relative;
+  width: 92vw;
+  height: 85vh;
+  overflow: hidden;
+}
+
+.vtm-image-viewer-image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: 92vw;
+  max-height: 85vh;
+  transform-origin: center center;
+  cursor: grab;
+  user-select: none;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.vtm-image-viewer-image:active {
+  cursor: grabbing;
+}
+
+.vtm-image-viewer-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-image-viewer-close:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
