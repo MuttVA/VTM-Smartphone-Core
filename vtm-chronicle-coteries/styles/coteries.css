@@ -440,12 +440,53 @@
 }
 
 .vtm-coteries-discipline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
   letter-spacing: 0.3px;
   padding: 3px 9px;
   border-radius: 2px;
   border: 1px solid var(--vtm-cot-border);
   background: var(--vtm-cot-gold-soft);
+  color: var(--vtm-cot-gold);
+}
+
+.vtm-coteries-discipline-chip.is-editable {
+  padding: 3px 5px;
+}
+
+.vtm-coteries-chip-btn {
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--vtm-cot-gold);
+  width: 15px;
+  height: 15px;
+  line-height: 1;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vtm-coteries-chip-btn:hover {
+  background: rgba(201, 162, 39, 0.2);
+  border-color: var(--vtm-cot-gold);
+}
+
+.vtm-coteries-add-discipline {
+  margin-top: 6px;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  border: 1px dashed var(--vtm-cot-border);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--vtm-cot-text-dim);
+}
+
+.vtm-coteries-add-discipline:hover {
+  border-color: var(--vtm-cot-gold);
   color: var(--vtm-cot-gold);
 }
 

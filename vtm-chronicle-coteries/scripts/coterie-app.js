@@ -222,9 +222,36 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       })
     })
 
+    root.querySelectorAll('[data-action="discipline-inc"], [data-action="discipline-dec"]').forEach(btn => {
+      btn.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        const { actorUuid, disciplineId } = btn.dataset
+        const actor = fromUuidSync(actorUuid)
+        if (!actor) return
+        const current = actor.system?.disciplines?.[disciplineId]?.value ?? 0
+        const delta = btn.dataset.action === 'discipline-inc' ? 1 : -1
+        const next = Math.max(0, Math.min(5, current + delta))
+        await actor.update({ [`system.disciplines.${disciplineId}.value`]: next })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('.vtm-coteries-add-discipline').forEach(select => {
+      select.addEventListener('click', (event) => event.stopPropagation())
+      select.addEventListener('change', async (event) => {
+        event.stopPropagation()
+        const disciplineId = select.value
+        if (!disciplineId) return
+        const actor = fromUuidSync(select.dataset.actorUuid)
+        if (!actor) return
+        await actor.update({ [`system.disciplines.${disciplineId}.value`]: 1 })
+        this.render()
+      })
+    })
+
     root.querySelectorAll('[data-action="toggle-member"]').forEach(card => {
       card.addEventListener('click', (event) => {
-        if (event.target.closest('[data-action="open-sheet"], [data-action="remove-member"], .vtm-coteries-role-input')) return
+        if (event.target.closest('[data-action="open-sheet"], [data-action="remove-member"], .vtm-coteries-role-input, [data-action="discipline-inc"], [data-action="discipline-dec"], .vtm-coteries-add-discipline')) return
         const uuid = card.dataset.actorUuid
         if (this.expandedIds.has(uuid)) this.expandedIds.delete(uuid)
         else this.expandedIds.add(uuid)

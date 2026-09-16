@@ -26,11 +26,30 @@
     {{#if this.disciplines.length}}
     <div class="vtm-coteries-member-disciplines">
       {{#each this.disciplines}}
-      <span class="vtm-coteries-discipline-chip">{{this.name}} {{this.value}}</span>
+      <span class="vtm-coteries-discipline-chip {{#if ../isGMView}}is-editable{{/if}}">
+        {{#if ../isGMView}}
+        <button type="button" class="vtm-coteries-chip-btn" data-action="discipline-dec" data-actor-uuid="{{../uuid}}" data-discipline-id="{{this.id}}" title="Remove a dot">−</button>
+        {{/if}}
+        <span class="vtm-coteries-chip-label">{{this.name}} {{this.value}}</span>
+        {{#if ../isGMView}}
+        <button type="button" class="vtm-coteries-chip-btn" data-action="discipline-inc" data-actor-uuid="{{../uuid}}" data-discipline-id="{{this.id}}" title="Add a dot">+</button>
+        {{/if}}
+      </span>
       {{/each}}
     </div>
     {{else}}
     <p class="vtm-coteries-empty">No Disciplines.</p>
+    {{/if}}
+
+    {{#if isGMView}}
+    {{#if this.availableDisciplines.length}}
+    <select class="vtm-coteries-add-discipline" data-action="add-discipline" data-actor-uuid="{{this.uuid}}">
+      <option value="">+ Add Discipline</option>
+      {{#each this.availableDisciplines}}
+      <option value="{{this.id}}">{{this.name}}</option>
+      {{/each}}
+    </select>
+    {{/if}}
     {{/if}}
 
     <div class="vtm-coteries-health-doll-section">

@@ -33,10 +33,20 @@ export function readVampireData (actor) {
   const willpower = actor.system?.willpower ?? {}
   const disciplines = actor.system?.disciplines ?? {}
 
-  const disciplineList = Object.entries(disciplines)
+  // wod5e's own derived data already lists every registered Discipline on
+  // every vampire actor (with value 0 for ones they don't have) — reused
+  // here for the GM's "add a Discipline" picker instead of duplicating
+  // that registry lookup.
+  const disciplineEntries = Object.entries(disciplines)
     .map(([id, d]) => ({ id, name: d?.displayName || d?.label || d?.rename || fallbackDisciplineName(id), value: d?.value ?? 0 }))
+
+  const disciplineList = disciplineEntries
     .filter(d => d.value > 0)
     .sort((a, b) => b.value - a.value)
+
+  const availableDisciplines = disciplineEntries
+    .filter(d => d.value === 0)
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   const conditions = (actor.items ?? [])
     .filter(i => i.type === 'condition')
@@ -51,6 +61,7 @@ export function readVampireData (actor) {
     bloodPotency: actor.system?.blood?.potency ?? 0,
     age: actor.system?.bio?.age?.trueage || actor.system?.bio?.age?.apparent || null,
     disciplines: disciplineList,
+    availableDisciplines,
     conditions,
     health: {
       max: health.max ?? 0,
