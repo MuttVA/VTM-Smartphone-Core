@@ -1,0 +1,635 @@
+/**
+ * VtM Chronicle Suite — Phone: Maps
+ *
+ * A live, shared map for the Chronicle phone — anyone can drop pins and
+ * draw labeled routes/territories that sync instantly to every connected
+ * client, the same shared-JournalEntry pattern Messages/Calls/Calendar
+ * already use. Runs on Leaflet (vendored locally, see lib/leaflet/) over
+ * free OpenStreetMap tiles — no API key, unlike Google Maps.
+ *
+ * Each client's own Leaflet map keeps its own pan/zoom entirely
+ * independent — live sync only ever touches the data layer (pins/routes/
+ * areas), incrementally adding/updating/removing individual map items, so
+ * one player's edit never yanks another player's view out from under them.
+ */
+
+const MODULE_ID = 'vtm-chronicle-phone-map'
+const MAP_MARKER = 'isMapStore'
+const DEFAULT_COLOR = '#8a2a3a'
+// Miami, matching vtm-chronicle-phone-weather's own default location — a GM can immediately overwrite this via "Set Current View as Default".
+const DEFAULT_VIEW = { lat: 25.7617, lng: -80.1918, zoom: 12 }
+const MARKER_ICONS = new Set([
+  'fa-solid fa-location-dot', 'fa-solid fa-house', 'fa-solid fa-building',
+  'fa-solid fa-martini-glass', 'fa-solid fa-car', 'fa-solid fa-eye',
+  'fa-solid fa-triangle-exclamation', 'fa-solid fa-skull'
+])
+const SAFE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+
+/** contentEl -> live map instance state, so a live-sync update or a re-render of the same screen can find the already-running Leaflet map instead of tearing it down and rebuilding it (which would lose the viewer's own pan/zoom). */
+const mapInstances = new Map()
+
+// ------------------------------------------------------------------ store
+
+function findMapJournal () {
+  return game.journal.find(j => j.getFlag(MODULE_ID, MAP_MARKER))
+}
+
+async function ensureMapJournal () {
+  const existing = findMapJournal()
+  if (existing) return existing
+  if (!game.user.isGM) return null
+
+  const journal = await JournalEntry.create({
+    name: 'Chronicle Map',
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
+    flags: { [MODULE_ID]: { [MAP_MARKER]: true, items: {}, defaultView: DEFAULT_VIEW } }
+  })
+  console.log(`${MODULE_ID} | Created the shared map journal`)
+  return journal
+}
+
+function getAllMapItems () {
+  return findMapJournal()?.getFlag(MODULE_ID, 'items') ?? {}
+}
+
+function getDefaultView () {
+  return findMapJournal()?.getFlag(MODULE_ID, 'defaultView') ?? DEFAULT_VIEW
+}
+
+async function writeMapItem (item) {
+  const journal = await ensureMapJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  await journal.update({ [`flags.${MODULE_ID}.items.${item.id}`]: item })
+  return item
+}
+
+async function deleteMapItemStore (itemId) {
+  const journal = findMapJournal()
+  if (!journal) return
+  await journal.update({ [`flags.${MODULE_ID}.items.-=${itemId}`]: null })
+}
+
+async function saveDefaultView (instance) {
+  const journal = await ensureMapJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return
+  }
+  const center = instance.map.getCenter()
+  await journal.update({ [`flags.${MODULE_ID}.defaultView`]: { lat: center.lat, lng: center.lng, zoom: instance.map.getZoom() } })
+  ui.notifications.info(game.i18n.localize(`${MODULE_ID}.DefaultViewSaved`))
+}
+
+// --------------------------------------------------------------- identity
+
+/** A player's own assigned character; null for the GM's own main phone (which isn't "speaking as" anyone) or a player with no character yet. GM-authored items are allowed with a null creatorActorId — the GM doesn't need to be "acting as" a character to annotate the map. */
+function resolveMyActorId (context) {
+  return context.actor?.id ?? null
+}
+
+/** Whose Contacts nicknames a creator's name should be shown through — normally the viewing player's own account, but an NPC Phone should see through that NPC's own Contacts instead. */
+function resolveViewerIdentity (context) {
+  return context.isNpcPhone ? context.actor : context.user
+}
+
+function getCreatorDisplay (actorId, identity) {
+  if (!actorId) return game.i18n.localize(`${MODULE_ID}.UnknownCreator`)
+  const actor = game.actors.get(actorId)
+  const contactsApi = game.modules.get('vtm-chronicle-phone-contacts')?.api
+  const override = contactsApi?.getContactOverride?.(actorId, identity)
+  const selfNickname = contactsApi?.getSelfNickname?.(actorId)
+  return override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCreator`)
+}
+
+function canEditItem (item, myActorId, context) {
+  return context.user.isGM || (!!myActorId && item.creatorActorId === myActorId)
+}
+
+function typeLabelFor (type) {
+  if (type === 'marker') return game.i18n.localize(`${MODULE_ID}.PinType`)
+  if (type === 'polygon') return game.i18n.localize(`${MODULE_ID}.AreaType`)
+  return game.i18n.localize(`${MODULE_ID}.RouteType`)
+}
+
+function safeColor (color) {
+  return SAFE_COLOR_PATTERN.test(color ?? '') ? color : DEFAULT_COLOR
+}
+
+function safeIcon (icon) {
+  return MARKER_ICONS.has(icon) ? icon : 'fa-solid fa-location-dot'
+}
+
+// -------------------------------------------------------------- geocoding
+
+let lastGeocodeAt = 0
+
+/** OpenStreetMap's free Nominatim search — no API key, courtesy-throttled to Nominatim's own 1 req/sec usage policy. */
+async function geocodeSearch (query) {
+  const wait = Math.max(0, 1000 - (Date.now() - lastGeocodeAt))
+  if (wait) await new Promise(resolve => setTimeout(resolve, wait))
+  lastGeocodeAt = Date.now()
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`
+    const res = await fetch(url)
+    return res.ok ? await res.json() : []
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Geocode search failed`, err)
+    return []
+  }
+}
+
+// -------------------------------------------------------------- layers
+
+function buildPinIcon (item) {
+  const color = safeColor(item.color)
+  const icon = safeIcon(item.icon)
+  return L.divIcon({
+    className: 'vtm-map-pin',
+    html: `<div class="vtm-map-pin-dot" style="background:${color}"><i class="${icon}"></i></div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -16]
+  })
+}
+
+/** Builds the popup shown when tapping an existing item, as a real DOM element (not an HTML string) so free-text label/description/creator name never need manual escaping and button clicks can just be wired directly. */
+function buildPopupContent (instance, item) {
+  const identity = resolveViewerIdentity(instance.context)
+  const creatorName = getCreatorDisplay(item.creatorActorId, identity)
+  const myActorId = resolveMyActorId(instance.context)
+  const canEdit = canEditItem(item, myActorId, instance.context)
+  const typeLabel = typeLabelFor(item.type)
+
+  const wrapper = document.createElement('div')
+  wrapper.className = 'vtm-map-popup'
+
+  const title = document.createElement('div')
+  title.className = 'vtm-map-popup-title'
+  title.textContent = item.label || typeLabel
+  wrapper.appendChild(title)
+
+  if (item.description) {
+    const desc = document.createElement('div')
+    desc.className = 'vtm-map-popup-desc'
+    desc.textContent = item.description
+    wrapper.appendChild(desc)
+  }
+
+  const meta = document.createElement('div')
+  meta.className = 'vtm-map-popup-meta'
+  meta.textContent = `${typeLabel} · ${creatorName}`
+  wrapper.appendChild(meta)
+
+  if (canEdit) {
+    const actions = document.createElement('div')
+    actions.className = 'vtm-map-popup-actions'
+
+    const editBtn = document.createElement('button')
+    editBtn.type = 'button'
+    editBtn.textContent = 'Edit'
+    editBtn.addEventListener('click', () => {
+      instance.map.closePopup()
+      openEditPanelForExisting(instance, item)
+    })
+
+    const deleteBtn = document.createElement('button')
+    deleteBtn.type = 'button'
+    deleteBtn.textContent = 'Delete'
+    deleteBtn.addEventListener('click', async () => {
+      if (!confirm(game.i18n.format(`${MODULE_ID}.ConfirmDelete`, { type: typeLabel.toLowerCase() }))) return
+      instance.map.closePopup()
+      await deleteMapItemStore(item.id)
+    })
+
+    actions.append(editBtn, deleteBtn)
+    wrapper.appendChild(actions)
+  }
+
+  return wrapper
+}
+
+function buildLayerForItem (instance, item) {
+  const color = safeColor(item.color)
+  let layer
+  if (item.type === 'marker') {
+    layer = L.marker([item.lat, item.lng], { icon: buildPinIcon(item) })
+  } else if (item.type === 'polygon') {
+    layer = L.polygon((item.points ?? []).map(p => [p.lat, p.lng]), { color, weight: 3, fillOpacity: 0.25 })
+  } else {
+    layer = L.polyline((item.points ?? []).map(p => [p.lat, p.lng]), { color, weight: 4 })
+  }
+  layer.bindPopup(() => buildPopupContent(instance, item))
+  return layer
+}
+
+function addItemLayer (instance, item) {
+  const layer = buildLayerForItem(instance, item)
+  layer.addTo(instance.layerGroup)
+  instance.activeLayers.set(item.id, layer)
+}
+
+function removeItemLayer (instance, itemId) {
+  const layer = instance.activeLayers.get(itemId)
+  if (layer) instance.layerGroup.removeLayer(layer)
+  instance.activeLayers.delete(itemId)
+}
+
+function updateItemLayer (instance, item) {
+  removeItemLayer(instance, item.id)
+  addItemLayer(instance, item)
+}
+
+/**
+ * Diffs the store's items against what this instance last saw (by
+ * updatedAt) and adds/updates/removes only the layers that actually
+ * changed — never touches instance.map's own view, so a sync update never
+ * disturbs this viewer's own pan/zoom. Doubles as the initial population
+ * on first load, since every item counts as "new" against an empty
+ * lastKnownItemVersions map.
+ */
+function checkForMapUpdates (instance) {
+  const items = getAllMapItems()
+  const seenIds = new Set()
+
+  for (const item of Object.values(items)) {
+    seenIds.add(item.id)
+    const prevVersion = instance.lastKnownItemVersions.get(item.id)
+    instance.lastKnownItemVersions.set(item.id, item.updatedAt)
+    if (prevVersion === item.updatedAt) continue
+    if (prevVersion === undefined) addItemLayer(instance, item)
+    else updateItemLayer(instance, item)
+  }
+
+  for (const itemId of [...instance.activeLayers.keys()]) {
+    if (!seenIds.has(itemId)) {
+      removeItemLayer(instance, itemId)
+      instance.lastKnownItemVersions.delete(itemId)
+    }
+  }
+}
+
+// -------------------------------------------------------------- drawing
+
+function setToolbarActive (contentEl, mode) {
+  contentEl.querySelectorAll('.vtm-map-tool-btn').forEach(btn => btn.classList.remove('is-active'))
+  const actionByMode = { marker: 'tool-pin', line: 'tool-line', polygon: 'tool-area' }
+  if (mode) contentEl.querySelector(`[data-action="${actionByMode[mode]}"]`)?.classList.add('is-active')
+}
+
+function redrawDraftLayer (instance) {
+  if (instance.draftLayer) {
+    instance.map.removeLayer(instance.draftLayer)
+    instance.draftLayer = null
+  }
+  const latlngs = instance.draftPoints.map(p => [p.lat, p.lng])
+  if (latlngs.length === 1) {
+    instance.draftLayer = L.circleMarker(latlngs[0], { radius: 6, color: '#fff', weight: 2, fillColor: DEFAULT_COLOR, fillOpacity: 1 }).addTo(instance.map)
+  } else if (latlngs.length > 1) {
+    const Ctor = instance.drawMode === 'polygon' ? L.polygon : L.polyline
+    instance.draftLayer = Ctor(latlngs, { color: '#fff', weight: 3, dashArray: '6 4' }).addTo(instance.map)
+  }
+}
+
+function updateDrawBarHint (instance) {
+  const hint = instance.contentEl.querySelector('.vtm-map-draw-hint')
+  if (!hint) return
+  const n = instance.draftPoints.length
+  const noun = instance.drawMode === 'polygon' ? 'area' : 'route'
+  hint.textContent = n === 0 ? `Tap the map to start the ${noun}.` : `${n} point${n === 1 ? '' : 's'} — tap Finish when done.`
+}
+
+function cancelDraw (instance) {
+  instance.drawMode = null
+  instance.draftPoints = []
+  if (instance.draftLayer) {
+    instance.map.removeLayer(instance.draftLayer)
+    instance.draftLayer = null
+  }
+  setToolbarActive(instance.contentEl, null)
+  instance.contentEl.querySelector('.vtm-map-draw-bar')?.classList.add('hidden')
+}
+
+function toggleDrawMode (instance, mode) {
+  if (instance.drawMode === mode) {
+    cancelDraw(instance)
+    return
+  }
+  cancelDraw(instance)
+  instance.drawMode = mode
+  setToolbarActive(instance.contentEl, mode)
+  if (mode !== 'marker') {
+    instance.contentEl.querySelector('.vtm-map-draw-bar')?.classList.remove('hidden')
+    updateDrawBarHint(instance)
+  }
+}
+
+function finishDraw (instance) {
+  if (instance.draftPoints.length < 2) {
+    ui.notifications.warn('Add at least two points first.')
+    return
+  }
+  const type = instance.drawMode
+  const points = [...instance.draftPoints]
+  cancelDraw(instance)
+  openEditPanelForNew(instance, { type, points })
+}
+
+function handleMapClick (instance, latlng) {
+  if (!instance.drawMode) return
+  if (instance.drawMode === 'marker') {
+    instance.drawMode = null
+    setToolbarActive(instance.contentEl, null)
+    openEditPanelForNew(instance, { type: 'marker', lat: latlng.lat, lng: latlng.lng })
+    return
+  }
+  instance.draftPoints.push({ lat: latlng.lat, lng: latlng.lng })
+  redrawDraftLayer(instance)
+  updateDrawBarHint(instance)
+}
+
+// ---------------------------------------------------------------- editing
+
+function showEditPanel (instance, values, isExisting) {
+  const panel = instance.contentEl.querySelector('.vtm-map-edit-panel')
+  if (!panel) return
+  panel.querySelector('.vtm-map-edit-title').textContent = `${isExisting ? 'Edit' : 'New'} ${typeLabelFor(values.type)}`
+  panel.querySelector('.vtm-map-edit-label').value = values.label ?? ''
+  panel.querySelector('.vtm-map-edit-description').value = values.description ?? ''
+  panel.querySelector('.vtm-map-edit-color').value = safeColor(values.color)
+  const iconSelect = panel.querySelector('.vtm-map-edit-icon')
+  iconSelect.value = safeIcon(values.icon)
+  iconSelect.closest('.vtm-map-edit-row').style.display = values.type === 'marker' ? '' : 'none'
+  panel.querySelector('.vtm-map-edit-delete').classList.toggle('hidden', !isExisting)
+  panel.classList.remove('hidden')
+  panel.querySelector('.vtm-map-edit-label').focus()
+}
+
+function openEditPanelForNew (instance, draft) {
+  instance.editingItem = null
+  instance.editingDraft = draft
+  showEditPanel(instance, { type: draft.type, label: '', description: '', color: DEFAULT_COLOR, icon: 'fa-solid fa-location-dot' }, false)
+}
+
+function openEditPanelForExisting (instance, item) {
+  instance.editingItem = item
+  instance.editingDraft = null
+  showEditPanel(instance, item, true)
+}
+
+function closeEditPanel (instance) {
+  instance.editingItem = null
+  instance.editingDraft = null
+  instance.contentEl.querySelector('.vtm-map-edit-panel')?.classList.add('hidden')
+}
+
+async function saveEditPanel (instance) {
+  const panel = instance.contentEl.querySelector('.vtm-map-edit-panel')
+  const label = panel.querySelector('.vtm-map-edit-label').value.trim()
+  if (!label) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.errors.NoLabel`))
+    return
+  }
+  const description = panel.querySelector('.vtm-map-edit-description').value.trim()
+  const color = panel.querySelector('.vtm-map-edit-color').value
+  const icon = panel.querySelector('.vtm-map-edit-icon').value
+  const myActorId = resolveMyActorId(instance.context)
+
+  if (instance.editingItem) {
+    await writeMapItem({ ...instance.editingItem, label, description, color, icon, updatedAt: Date.now() })
+  } else if (instance.editingDraft) {
+    const draft = instance.editingDraft
+    const now = Date.now()
+    await writeMapItem({
+      id: foundry.utils.randomID(),
+      type: draft.type,
+      creatorActorId: myActorId,
+      creatorUserId: game.user.id,
+      label,
+      description,
+      color,
+      icon: draft.type === 'marker' ? icon : null,
+      lat: draft.lat ?? null,
+      lng: draft.lng ?? null,
+      points: draft.points ?? null,
+      createdAt: now,
+      updatedAt: now
+    })
+  }
+  closeEditPanel(instance)
+}
+
+async function deleteFromEditPanel (instance) {
+  if (!instance.editingItem) return
+  const typeLabel = typeLabelFor(instance.editingItem.type)
+  if (!confirm(game.i18n.format(`${MODULE_ID}.ConfirmDelete`, { type: typeLabel.toLowerCase() }))) return
+  await deleteMapItemStore(instance.editingItem.id)
+  closeEditPanel(instance)
+}
+
+// ----------------------------------------------------------------- search
+
+function toggleSearchBar (contentEl) {
+  const bar = contentEl.querySelector('.vtm-map-search-bar')
+  if (!bar) return
+  bar.classList.toggle('hidden')
+  if (!bar.classList.contains('hidden')) contentEl.querySelector('.vtm-map-search-input')?.focus()
+}
+
+function renderSearchResults (resultsEl, results, instance) {
+  resultsEl.innerHTML = ''
+  if (!results.length) {
+    const empty = document.createElement('p')
+    empty.className = 'vtm-phone-empty'
+    empty.textContent = 'No results found.'
+    resultsEl.appendChild(empty)
+    return
+  }
+  for (const result of results) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'vtm-map-search-result'
+    button.textContent = result.display_name
+    button.addEventListener('click', () => {
+      instance.map.setView([Number(result.lat), Number(result.lon)], 15)
+      resultsEl.innerHTML = ''
+      instance.contentEl.querySelector('.vtm-map-search-input').value = ''
+      toggleSearchBar(instance.contentEl)
+    })
+    resultsEl.appendChild(button)
+  }
+}
+
+function wireSearch (instance) {
+  const contentEl = instance.contentEl
+  const input = contentEl.querySelector('.vtm-map-search-input')
+  const resultsEl = contentEl.querySelector('.vtm-map-search-results')
+
+  contentEl.querySelector('[data-action="search-close"]')?.addEventListener('click', () => {
+    toggleSearchBar(contentEl)
+    resultsEl.innerHTML = ''
+    input.value = ''
+  })
+
+  let searchTimeout = null
+  input?.addEventListener('input', () => {
+    clearTimeout(searchTimeout)
+    const query = input.value.trim()
+    if (!query) {
+      resultsEl.innerHTML = ''
+      return
+    }
+    searchTimeout = setTimeout(async () => {
+      const results = await geocodeSearch(query)
+      renderSearchResults(resultsEl, results, instance)
+    }, 500)
+  })
+}
+
+// ------------------------------------------------------------------ render
+
+function wireToolbar (instance) {
+  const contentEl = instance.contentEl
+  contentEl.querySelector('[data-action="tool-pin"]')?.addEventListener('click', () => toggleDrawMode(instance, 'marker'))
+  contentEl.querySelector('[data-action="tool-line"]')?.addEventListener('click', () => toggleDrawMode(instance, 'line'))
+  contentEl.querySelector('[data-action="tool-area"]')?.addEventListener('click', () => toggleDrawMode(instance, 'polygon'))
+  contentEl.querySelector('[data-action="tool-search"]')?.addEventListener('click', () => toggleSearchBar(contentEl))
+
+  contentEl.querySelector('[data-action="draw-finish"]')?.addEventListener('click', () => finishDraw(instance))
+  contentEl.querySelector('[data-action="draw-cancel"]')?.addEventListener('click', () => cancelDraw(instance))
+
+  contentEl.querySelector('[data-action="edit-close"]')?.addEventListener('click', () => closeEditPanel(instance))
+  contentEl.querySelector('[data-action="edit-cancel"]')?.addEventListener('click', () => closeEditPanel(instance))
+  contentEl.querySelector('[data-action="edit-save"]')?.addEventListener('click', () => saveEditPanel(instance))
+  contentEl.querySelector('[data-action="edit-delete"]')?.addEventListener('click', () => deleteFromEditPanel(instance))
+
+  contentEl.querySelector('[data-action="set-default-view"]')?.addEventListener('click', () => saveDefaultView(instance))
+}
+
+function initializeMap (contentEl, context) {
+  const mapEl = contentEl.querySelector('.vtm-map-canvas')
+  const map = L.map(mapEl, { zoomControl: true, attributionControl: true })
+  const defaultView = getDefaultView()
+  map.setView([defaultView.lat, defaultView.lng], defaultView.zoom)
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+    subdomains: 'abc'
+  }).addTo(map)
+
+  const instance = {
+    contentEl,
+    containerEl: mapEl,
+    context,
+    map,
+    layerGroup: L.layerGroup().addTo(map),
+    activeLayers: new Map(),
+    lastKnownItemVersions: new Map(),
+    drawMode: null,
+    draftPoints: [],
+    draftLayer: null,
+    editingItem: null,
+    editingDraft: null
+  }
+
+  checkForMapUpdates(instance)
+  wireToolbar(instance)
+  wireSearch(instance)
+  map.on('click', (e) => handleMapClick(instance, e.latlng))
+
+  // Leaflet measures its container's size at construction time — if the
+  // phone frame's own layout hasn't fully settled yet in this same paint
+  // (a well-known Leaflet gotcha), tiles can come out wrong-sized or gray
+  // until something nudges it. A couple of delayed invalidateSize() calls
+  // (one for "next frame", one for "definitely settled by now") fix that
+  // without needing to know exactly when the frame finished laying out.
+  requestAnimationFrame(() => map.invalidateSize())
+  setTimeout(() => map.invalidateSize(), 200)
+
+  // The phone frame itself resizes with the browser window — keep the map
+  // in sync. Removed again in destroyMapInstance() so this doesn't pile up
+  // a fresh listener every time the app is reopened.
+  instance.onWindowResize = () => map.invalidateSize()
+  window.addEventListener('resize', instance.onWindowResize)
+
+  return instance
+}
+
+function destroyMapInstance (instance) {
+  if (instance.onWindowResize) window.removeEventListener('resize', instance.onWindowResize)
+  try { instance.map.remove() } catch (err) { /* container already gone */ }
+}
+
+async function renderMapApp (contentEl, context) {
+  const existing = mapInstances.get(contentEl)
+  if (existing && contentEl.contains(existing.containerEl)) {
+    existing.context = context
+    return
+  }
+  if (existing) {
+    destroyMapInstance(existing)
+    mapInstances.delete(contentEl)
+  }
+
+  if (typeof window.L === 'undefined') {
+    contentEl.innerHTML = `<p class="vtm-phone-empty">${game.i18n.localize(`${MODULE_ID}.errors.LeafletMissing`)}</p>`
+    return
+  }
+
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/map-app.hbs`,
+    { isGM: context.user.isGM }
+  )
+  contentEl.innerHTML = html
+  mapInstances.set(contentEl, initializeMap(contentEl, context))
+}
+
+// ------------------------------------------------------------------ hooks
+
+Hooks.on('updateJournalEntry', (journal) => {
+  if (!journal.getFlag(MODULE_ID, MAP_MARKER)) return
+  for (const [contentEl, instance] of [...mapInstances.entries()]) {
+    if (!contentEl.isConnected || !contentEl.contains(instance.containerEl)) {
+      destroyMapInstance(instance)
+      mapInstances.delete(contentEl)
+      continue
+    }
+    checkForMapUpdates(instance)
+  }
+})
+
+Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  if (typeof window.L === 'undefined') {
+    console.error(`${MODULE_ID} | Leaflet (window.L) is missing — lib/leaflet/leaflet.js failed to load`)
+  } else {
+    // Explicit rather than relying on Leaflet's own CSS-based path-guessing (fragile by Leaflet's own admission).
+    L.Icon.Default.mergeOptions({
+      iconRetinaUrl: `modules/${MODULE_ID}/lib/leaflet/images/marker-icon-2x.png`,
+      iconUrl: `modules/${MODULE_ID}/lib/leaflet/images/marker-icon.png`,
+      shadowUrl: `modules/${MODULE_ID}/lib/leaflet/images/marker-shadow.png`
+    })
+  }
+
+  phone.registerApp({
+    id: MODULE_ID,
+    label: `${MODULE_ID}.AppLabel`,
+    icon: 'fa-solid fa-map-location-dot',
+    order: 50,
+    color: '#4a8f5c',
+    render: renderMapApp
+  })
+
+  if (game.user.isGM) ensureMapJournal()
+
+  game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Maps' })
+  console.log(`${MODULE_ID} | Registered with the phone`)
+})
+
+Hooks.once('ready', () => {
+  if (!game.modules.get('vtm-chronicle-phone')?.active) {
+    ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
+  }
+})

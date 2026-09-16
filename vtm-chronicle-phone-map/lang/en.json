@@ -1,0 +1,19 @@
+{
+  "vtm-chronicle-phone-map": {
+    "AppLabel": "Maps",
+    "PinType": "Pin",
+    "RouteType": "Route",
+    "AreaType": "Area",
+    "UnknownCreator": "Unknown",
+    "DefaultViewSaved": "Saved the current view as everyone's starting view.",
+    "ConfirmDelete": "Delete this {type}? This can't be undone.",
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Maps requires the VtM Chronicle Suite — Phone module to be active.",
+      "LeafletMissing": "The Maps app couldn't load its mapping library — try restarting Foundry. If this keeps happening, tell your GM.",
+      "NoLabel": "Give it a label before saving."
+    },
+    "warnings": {
+      "NoStoreYet": "The shared map store hasn't been created yet — ask your GM to open the Maps app once first."
+    }
+  }
+}

@@ -3071,3 +3071,371 @@
 .vtm-image-viewer-close:hover {
   background: rgba(255, 255, 255, 0.22);
 }
+
+/* ---------- Maps app (vtm-chronicle-phone-map) ---------- */
+
+.vtm-map-screen {
+  position: relative;
+  flex: 1 1 auto;
+  margin: -14px;
+  overflow: hidden;
+}
+
+.vtm-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.vtm-map-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  gap: 8px;
+  background: rgba(20, 16, 16, 0.85);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.vtm-map-tool-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: none;
+  color: rgba(241, 232, 232, 0.75);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtm-map-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vtm-map-tool-btn.is-active {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  color: #fff;
+}
+
+.vtm-map-default-view-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1000;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 16, 16, 0.85);
+  color: rgba(241, 232, 232, 0.75);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.vtm-map-default-view-btn:hover {
+  color: #fff;
+}
+
+.vtm-map-draw-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 1000;
+  background: rgba(20, 16, 16, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vtm-map-draw-hint {
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.75);
+  flex: 1 1 auto;
+}
+
+.vtm-map-draw-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.vtm-map-draw-actions button {
+  border: none;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+}
+
+.vtm-map-draw-actions [data-action="draw-finish"] {
+  background: #34c759;
+  color: #06240f;
+}
+
+.vtm-map-search-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 1000;
+  background: rgba(20, 16, 16, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 8px;
+  max-height: 60%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vtm-map-search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.vtm-map-search-input {
+  flex: 1 1 auto;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #f1e8e8;
+  font-size: 12px;
+}
+
+.vtm-map-search-results {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vtm-map-search-result {
+  text-align: left;
+  background: rgba(255, 255, 255, 0.06);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #f1e8e8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vtm-map-search-result:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vtm-map-edit-panel {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1001;
+  background: rgba(20, 16, 16, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.vtm-map-edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vtm-map-edit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1e8e8;
+}
+
+.vtm-map-edit-panel input[type="text"],
+.vtm-map-edit-panel textarea {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #f1e8e8;
+  font-size: 12px;
+  font-family: inherit;
+  resize: none;
+}
+
+.vtm-map-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vtm-map-edit-color-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.6);
+}
+
+.vtm-map-edit-color-label input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.vtm-map-edit-icon {
+  flex: 1 1 auto;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 5px 6px;
+  color: #f1e8e8;
+  font-size: 11px;
+}
+
+.vtm-map-edit-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.vtm-map-edit-actions button {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1e8e8;
+}
+
+.vtm-map-edit-save {
+  background: linear-gradient(160deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark)) !important;
+  color: #fff !important;
+}
+
+.vtm-map-edit-delete {
+  background: none !important;
+  color: #ff6961 !important;
+  margin-right: auto;
+}
+
+/* Leaflet's default .leaflet-div-icon (which every L.divIcon gets
+   alongside its own className) draws a white box + border behind the
+   icon content by default — override it so only our own colored dot
+   shows, not a white square around it. */
+.vtm-map-screen .leaflet-div-icon.vtm-map-pin {
+  background: none;
+  border: none;
+}
+
+.vtm-map-pin-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* Leaflet's own classes, overridden with an extra class of specificity
+   (.vtm-map-screen .leaflet-x) so this wins regardless of whether
+   phone.css or the vendored leaflet.css happens to load second. */
+.vtm-map-screen .leaflet-popup-content-wrapper {
+  background: rgba(20, 16, 16, 0.96);
+  color: #f1e8e8;
+  border-radius: 12px;
+}
+
+.vtm-map-screen .leaflet-popup-tip {
+  background: rgba(20, 16, 16, 0.96);
+}
+
+.vtm-map-screen .leaflet-popup-content {
+  margin: 10px 12px;
+}
+
+.vtm-map-screen .leaflet-control-attribution {
+  background: rgba(20, 16, 16, 0.75);
+  color: rgba(241, 232, 232, 0.6);
+  font-size: 8px;
+}
+
+.vtm-map-screen .leaflet-control-attribution a {
+  color: rgba(241, 232, 232, 0.8);
+}
+
+.vtm-map-screen .leaflet-control-zoom a {
+  background: rgba(20, 16, 16, 0.85);
+  color: #f1e8e8;
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.vtm-map-screen .leaflet-control-zoom a:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.vtm-map-popup {
+  font-family: 'VTM Phone Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  min-width: 140px;
+}
+
+.vtm-map-popup-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.vtm-map-popup-desc {
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.8);
+  margin-bottom: 4px;
+}
+
+.vtm-map-popup-meta {
+  font-size: 10px;
+  color: rgba(241, 232, 232, 0.5);
+}
+
+.vtm-map-popup-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.vtm-map-popup-actions button {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 10px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f1e8e8;
+}

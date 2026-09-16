@@ -1,0 +1,74 @@
+<div class="vtm-map-screen">
+  <div class="vtm-map-canvas"></div>
+
+  <div class="vtm-map-toolbar">
+    <button type="button" class="vtm-map-tool-btn" data-action="tool-pin" title="Add Pin">
+      <i class="fa-solid fa-location-dot"></i>
+    </button>
+    <button type="button" class="vtm-map-tool-btn" data-action="tool-line" title="Draw Route">
+      <i class="fa-solid fa-route"></i>
+    </button>
+    <button type="button" class="vtm-map-tool-btn" data-action="tool-area" title="Draw Area">
+      <i class="fa-solid fa-draw-polygon"></i>
+    </button>
+    <button type="button" class="vtm-map-tool-btn" data-action="tool-search" title="Search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+    </button>
+  </div>
+
+  {{#if isGM}}
+  <button type="button" class="vtm-map-default-view-btn" data-action="set-default-view" title="Set Current View as Default">
+    <i class="fa-solid fa-thumbtack"></i>
+  </button>
+  {{/if}}
+
+  <div class="vtm-map-draw-bar hidden">
+    <span class="vtm-map-draw-hint"></span>
+    <div class="vtm-map-draw-actions">
+      <button type="button" data-action="draw-finish">Finish</button>
+      <button type="button" data-action="draw-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <div class="vtm-map-search-bar hidden">
+    <div class="vtm-map-search-row">
+      <input type="text" class="vtm-map-search-input" placeholder="Search for a place or address…">
+      <button type="button" class="vtm-phone-icon-btn" data-action="search-close" title="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="vtm-map-search-results"></div>
+  </div>
+
+  <div class="vtm-map-edit-panel hidden">
+    <div class="vtm-map-edit-header">
+      <span class="vtm-map-edit-title">New Pin</span>
+      <button type="button" class="vtm-phone-icon-btn" data-action="edit-close" title="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <input type="text" class="vtm-map-edit-label" placeholder="Label" maxlength="60">
+    <textarea class="vtm-map-edit-description" placeholder="Description (optional)" rows="2"></textarea>
+    <div class="vtm-map-edit-row">
+      <label class="vtm-map-edit-color-label">
+        <span>Color</span>
+        <input type="color" class="vtm-map-edit-color" value="#8a2a3a">
+      </label>
+      <select class="vtm-map-edit-icon">
+        <option value="fa-solid fa-location-dot">Pin</option>
+        <option value="fa-solid fa-house">Haven</option>
+        <option value="fa-solid fa-building">Business</option>
+        <option value="fa-solid fa-martini-glass">Nightlife</option>
+        <option value="fa-solid fa-car">Transit</option>
+        <option value="fa-solid fa-eye">Watched</option>
+        <option value="fa-solid fa-triangle-exclamation">Danger</option>
+        <option value="fa-solid fa-skull">Kill Site</option>
+      </select>
+    </div>
+    <div class="vtm-map-edit-actions">
+      <button type="button" class="vtm-map-edit-delete hidden" data-action="edit-delete">Delete</button>
+      <button type="button" data-action="edit-cancel">Cancel</button>
+      <button type="button" class="vtm-map-edit-save" data-action="edit-save">Save</button>
+    </div>
+  </div>
+</div>

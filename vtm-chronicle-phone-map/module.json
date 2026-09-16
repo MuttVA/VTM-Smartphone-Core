@@ -1,0 +1,58 @@
+{
+  "id": "vtm-chronicle-phone-map",
+  "title": "VtM Chronicle Suite — Phone: Maps",
+  "description": "A live, shared map for the Chronicle phone. Anyone can drop pins and draw labeled routes/territories that sync instantly to every connected client, on free OpenStreetMap tiles (no API key). Requires vtm-chronicle-phone.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-phone",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.22.0"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "vtm-chronicle-phone-contacts",
+        "type": "module",
+        "reason": "Shows each pin/route's creator using the viewer's own Contacts nickname/portrait instead of the raw Actor name, if installed."
+      }
+    ]
+  },
+  "scripts": [
+    "lib/leaflet/leaflet.js"
+  ],
+  "esmodules": [
+    "scripts/map.js"
+  ],
+  "styles": [
+    "lib/leaflet/leaflet.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}
