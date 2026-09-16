@@ -1452,20 +1452,35 @@ class ChroniclePhone {
 
   // ---------------------------------------------------------- image cropper
 
+  /**
+   * Foundry's FilePicker.createDirectory only creates the exact folder you
+   * name — it does NOT create missing parent folders along the way, so
+   * creating "vtm-cropped/<world>" in one call fails if "vtm-cropped"
+   * itself doesn't exist yet. Walks the path one segment at a time,
+   * creating whichever segments are missing, so the full nested path
+   * exists regardless of how deep it is.
+   */
+  async _ensureDirectoryChain (FilePickerImpl, fullPath) {
+    let current = ''
+    for (const segment of fullPath.split('/').filter(Boolean)) {
+      current = current ? `${current}/${segment}` : segment
+      try {
+        await FilePickerImpl.browse('data', current)
+      } catch (err) {
+        await FilePickerImpl.createDirectory('data', current)
+      }
+    }
+  }
+
   /** GM-only, called once at ready — makes sure the folder cropped image copies get uploaded into already exists, since players generally can't create folders themselves even with upload permission. */
   async ensureCropUploadDirectory () {
     if (!game.user.isGM) return
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const targetDir = `vtm-cropped/${game.world.id}`
     try {
-      await FilePickerImpl.browse('data', targetDir)
+      await this._ensureDirectoryChain(FilePickerImpl, targetDir)
     } catch (err) {
-      try {
-        await FilePickerImpl.createDirectory('data', targetDir)
-        console.log(`${MODULE_ID} | Created crop-upload directory ${targetDir}`)
-      } catch (mkErr) {
-        console.warn(`${MODULE_ID} | Could not create the crop-upload directory — cropping may not work until a GM opens their phone once`, mkErr)
-      }
+      console.warn(`${MODULE_ID} | Could not create the crop-upload directory — cropping may not work until a GM opens their phone once`, err)
     }
   }
 
@@ -1477,15 +1492,16 @@ class ChroniclePhone {
       const result = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
       return result?.path ?? null
     } catch (err) {
-      // Most likely the crop-upload folder doesn't exist yet — normally
-      // created once by the GM's client at ready, but that only actually
-      // ran if a GM has loaded (or reloaded) the world since this feature
-      // shipped. A GM's own client can just create it on the spot and
-      // retry; a player can't create folders, so ask them to have their
-      // GM open the phone once instead.
+      // Most likely the crop-upload folder (or one of its parent folders)
+      // doesn't exist yet — normally created once by the GM's client at
+      // ready, but that only actually ran if a GM has loaded (or
+      // reloaded) the world since this feature shipped. A GM's own client
+      // can just create the whole chain on the spot and retry; a player
+      // can't create folders, so ask them to have their GM open the
+      // phone once instead.
       if (game.user.isGM) {
         try {
-          await FilePickerImpl.createDirectory('data', dir)
+          await this._ensureDirectoryChain(FilePickerImpl, dir)
           const retried = await FilePickerImpl.upload('data', dir, file, {}, { notify: false })
           return retried?.path ?? null
         } catch (retryErr) {
