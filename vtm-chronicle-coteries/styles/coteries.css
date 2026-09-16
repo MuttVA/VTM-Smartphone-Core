@@ -522,6 +522,18 @@
   animation: vtm-cot-heartbeat 1.8s ease-in-out infinite;
 }
 
+.stage-torpor .vtm-coteries-doll-region {
+  fill: #201829;
+  stroke: #7a5ea8;
+  stroke-width: 1.5;
+  animation: vtm-cot-torpor-breath 5s ease-in-out infinite;
+}
+
+@keyframes vtm-cot-torpor-breath {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
+}
+
 @keyframes vtm-cot-pulse-slow {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.85; }
@@ -541,16 +553,24 @@
   70% { opacity: 1; }
 }
 
-.vtm-coteries-impaired-label {
+.vtm-coteries-status-label {
   font-family: 'VTM Coteries Display', serif;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1.5px;
   text-transform: uppercase;
-  color: #ff6f7a;
   text-align: center;
   margin-top: 2px;
+}
+
+.vtm-coteries-status-label.status-impaired {
+  color: #ff6f7a;
   text-shadow: 0 0 6px rgba(255, 111, 122, 0.6);
+}
+
+.vtm-coteries-status-label.status-torpor {
+  color: #a98fd1;
+  text-shadow: 0 0 6px rgba(169, 143, 209, 0.55);
 }
 
 .vtm-coteries-health-track {

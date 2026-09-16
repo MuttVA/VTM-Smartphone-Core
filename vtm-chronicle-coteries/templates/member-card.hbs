@@ -43,8 +43,8 @@
           <rect class="vtm-coteries-doll-region" data-region="leftLeg" x="35" y="84" width="14" height="56" rx="6"></rect>
           <rect class="vtm-coteries-doll-region" data-region="rightLeg" x="51" y="84" width="14" height="56" rx="6"></rect>
         </svg>
-        {{#if this.healthDoll.isImpaired}}
-        <div class="vtm-coteries-impaired-label">Impaired</div>
+        {{#if this.healthDoll.statusLabel}}
+        <div class="vtm-coteries-status-label status-{{this.healthDoll.stage}}">{{this.healthDoll.statusLabel}}</div>
         {{/if}}
       </div>
       <div class="vtm-coteries-health-track" title="{{this.healthDoll.tooltip}}">

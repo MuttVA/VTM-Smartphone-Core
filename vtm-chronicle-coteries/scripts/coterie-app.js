@@ -60,6 +60,25 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
   /** Which member cards are expanded, keyed by member Actor UUID — also kept on the instance so it survives a re-render. */
   expandedIds = new Set()
 
+  /**
+   * Any Actor update in the world (e.g. a member's Health changing)
+   * triggers a full re-render via the updateActor hook, which would
+   * otherwise silently reset both scroll panes to the top — jarring for
+   * anyone who was scrolled down reading another member's card. Captured
+   * here (before the DOM is replaced) and restored in _onRender, the same
+   * "preserve what the viewer was doing across a live update" approach
+   * already used for the phone suite's own message-thread scroll fix.
+   */
+  async render (options) {
+    if (this.element) {
+      this._scrollPositions = {
+        list: this.element.querySelector('.vtm-coteries-list-items')?.scrollTop ?? 0,
+        detail: this.element.querySelector('.vtm-coteries-detail')?.scrollTop ?? 0
+      }
+    }
+    return super.render(options)
+  }
+
   async _prepareContext (options) {
     const isGM = game.user.isGM
     const allCoteries = getAllCoterieActors()
@@ -128,6 +147,13 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
 
   async _onRender (context, options) {
     const root = this.element
+
+    if (this._scrollPositions) {
+      const listEl = root.querySelector('.vtm-coteries-list-items')
+      const detailEl = root.querySelector('.vtm-coteries-detail')
+      if (listEl) listEl.scrollTop = this._scrollPositions.list
+      if (detailEl) detailEl.scrollTop = this._scrollPositions.detail
+    }
 
     root.querySelectorAll('[data-action="select-coterie"]').forEach(el => {
       el.addEventListener('click', () => {

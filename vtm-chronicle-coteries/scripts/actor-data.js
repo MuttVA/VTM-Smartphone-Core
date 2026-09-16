@@ -12,6 +12,21 @@ export function getClanItem (actor) {
   return actor.items?.find(i => i.type === 'clan') ?? null
 }
 
+/**
+ * A world-custom Discipline's id is an 8-character foundry.utils.randomID
+ * (see wod5e's storyteller-menu.js), which is what falls through here if
+ * its display name genuinely can't be resolved — e.g. it was added or
+ * renamed via the Storyteller Settings menu after this Foundry session's
+ * `ready` hook already fired, since that's the only time wod5e's
+ * Disciplines class loads the current labels from game settings. A world
+ * reload (F5) picks up the rename; this just avoids ever showing that raw
+ * internal id to a player in the meantime.
+ */
+function fallbackDisciplineName (id) {
+  if (/^[a-z]+$/.test(id)) return id.charAt(0).toUpperCase() + id.slice(1)
+  return 'Custom Discipline'
+}
+
 export function readVampireData (actor) {
   const clan = getClanItem(actor)
   const health = actor.system?.health ?? {}
@@ -19,7 +34,7 @@ export function readVampireData (actor) {
   const disciplines = actor.system?.disciplines ?? {}
 
   const disciplineList = Object.entries(disciplines)
-    .map(([id, d]) => ({ id, name: d?.displayName || d?.label || id, value: d?.value ?? 0 }))
+    .map(([id, d]) => ({ id, name: d?.displayName || d?.label || d?.rename || fallbackDisciplineName(id), value: d?.value ?? 0 }))
     .filter(d => d.value > 0)
     .sort((a, b) => b.value - a.value)
 
@@ -49,7 +64,6 @@ export function readVampireData (actor) {
       aggravated: willpower.aggravated ?? 0,
       value: willpower.value ?? 0
     },
-    isHealthImpaired: (health.value ?? 0) <= 0,
     isWillpowerImpaired: (willpower.value ?? 0) <= 0
   }
 }
