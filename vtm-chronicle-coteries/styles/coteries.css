@@ -673,6 +673,116 @@
   background: rgba(201, 162, 39, 0.1);
 }
 
+/* ---------- Willpower Eye ---------- */
+
+.vtm-coteries-willpower-eye-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vtm-coteries-willpower-eye {
+  position: relative;
+  flex: 0 0 auto;
+  width: 66px;
+}
+
+.vtm-coteries-willpower-eye svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.vtm-coteries-eye-shape {
+  fill: rgba(0, 0, 0, 0.35);
+  stroke: var(--vtm-cot-border);
+  stroke-width: 1.5;
+}
+
+.vtm-coteries-eye-vein {
+  fill: none;
+  stroke: #c0384c;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.vtm-coteries-eye-ring {
+  fill: none;
+  stroke: #ff6f7a;
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.vtm-coteries-eye-pupil {
+  fill: #0a0607;
+}
+
+.vtm-coteries-eye-ghost {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.vtm-coteries-eye-iris,
+.vtm-coteries-eye-pupil,
+.vtm-coteries-eye-ghost,
+svg .vtm-coteries-eye-shape {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+/* Calm */
+.stage-calm .vtm-coteries-eye-iris { fill: #6b7f94; }
+
+/* Uneasy */
+.stage-uneasy .vtm-coteries-eye-iris { fill: #93916a; }
+.stage-uneasy .vtm-coteries-eye-vein { opacity: 0.15; }
+.stage-uneasy .vtm-coteries-willpower-eye svg { animation: vtm-cot-pulse-slow 3.4s ease-in-out infinite; }
+
+/* Stressed */
+.stage-stressed .vtm-coteries-eye-iris { fill: #c98a3a; }
+.stage-stressed .vtm-coteries-eye-vein { opacity: 0.4; }
+.stage-stressed .vtm-coteries-willpower-eye svg { animation: vtm-cot-pulse-med 2.2s ease-in-out infinite; }
+
+/* Strained */
+.stage-strained .vtm-coteries-eye-iris { fill: var(--vtm-cot-blood-bright); }
+.stage-strained .vtm-coteries-eye-vein { opacity: 0.7; }
+.stage-strained .vtm-coteries-willpower-eye svg { animation: vtm-cot-pulse-med 1.5s ease-in-out infinite; }
+
+/* Impaired: unfocused iris, spasming lid, red ring, faint double-image */
+.stage-impaired .vtm-coteries-eye-iris { fill: #8a1f2b; }
+.stage-impaired .vtm-coteries-eye-vein { opacity: 0.95; }
+.stage-impaired .vtm-coteries-eye-ring {
+  opacity: 0.8;
+  animation: vtm-cot-pulse-med 1.4s ease-in-out infinite;
+}
+.stage-impaired .vtm-coteries-eye-ghost {
+  opacity: 0.3;
+  animation: vtm-cot-eye-ghost 2.6s ease-in-out infinite;
+}
+.stage-impaired .vtm-coteries-willpower-eye svg {
+  animation: vtm-cot-eye-spasm 3.2s ease-in-out infinite;
+}
+
+@keyframes vtm-cot-eye-ghost {
+  0%, 100% { transform: translateX(0); opacity: 0.32; }
+  50% { transform: translateX(2.5px); opacity: 0.12; }
+}
+
+@keyframes vtm-cot-eye-spasm {
+  0%, 100% { transform: scaleY(1); }
+  4% { transform: scaleY(0.7); }
+  8% { transform: scaleY(1); }
+  55% { transform: scaleY(1); }
+  59% { transform: scaleY(0.8); }
+  63% { transform: scaleY(1); }
+}
+
 /* ---------- Scrollbars (Chromium/Electron, matches Foundry's own runtime) ---------- */
 
 .vtm-coteries-list::-webkit-scrollbar,

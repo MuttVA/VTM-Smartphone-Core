@@ -73,8 +73,31 @@
       </div>
     </div>
 
-    <div class="vtm-coteries-member-tracks">
-      <span class="vtm-coteries-track {{#if this.isWillpowerImpaired}}is-impaired{{/if}}">Willpower {{this.willpower.value}}/{{this.willpower.max}}</span>
+    <div class="vtm-coteries-willpower-eye-section">
+      <div class="vtm-coteries-willpower-eye stage-{{this.willpowerEye.stage}}" title="{{this.willpowerEye.tooltip}}">
+        <svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+          <path class="vtm-coteries-eye-shape" d="M 4 30 Q 50 4 96 30 Q 50 56 4 30 Z"></path>
+          <path class="vtm-coteries-eye-vein" d="M 10 26 Q 20 24 27 27"></path>
+          <path class="vtm-coteries-eye-vein" d="M 12 34 Q 21 35 26 33"></path>
+          <path class="vtm-coteries-eye-vein" d="M 90 26 Q 80 24 73 27"></path>
+          <path class="vtm-coteries-eye-vein" d="M 88 34 Q 79 35 74 33"></path>
+          <g class="vtm-coteries-eye-ghost">
+            <circle class="vtm-coteries-eye-iris" cx="50" cy="30" r="15"></circle>
+            <circle class="vtm-coteries-eye-pupil" cx="50" cy="30" r="6.5"></circle>
+          </g>
+          <circle class="vtm-coteries-eye-ring" cx="50" cy="30" r="17"></circle>
+          <circle class="vtm-coteries-eye-iris" cx="50" cy="30" r="15"></circle>
+          <circle class="vtm-coteries-eye-pupil" cx="50" cy="30" r="6.5"></circle>
+        </svg>
+        {{#if this.willpowerEye.isImpaired}}
+        <div class="vtm-coteries-status-label status-impaired">Impaired</div>
+        {{/if}}
+      </div>
+      <div class="vtm-coteries-health-track" title="{{this.willpowerEye.tooltip}}">
+        {{#each this.willpowerEye.boxes}}
+        <span class="vtm-coteries-health-box {{this}}"></span>
+        {{/each}}
+      </div>
     </div>
 
     {{#if this.conditions.length}}

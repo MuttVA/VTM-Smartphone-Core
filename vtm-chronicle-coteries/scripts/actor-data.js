@@ -74,7 +74,6 @@ export function readVampireData (actor) {
       superficial: willpower.superficial ?? 0,
       aggravated: willpower.aggravated ?? 0,
       value: willpower.value ?? 0
-    },
-    isWillpowerImpaired: (willpower.value ?? 0) <= 0
+    }
   }
 }

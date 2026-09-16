@@ -25,6 +25,7 @@ import {
 } from './coterie-data.js'
 import { readVampireData } from './actor-data.js'
 import { getHealthDollData } from './health-doll.js'
+import { getWillpowerEyeData } from './willpower-eye.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -123,7 +124,8 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
             uuid: actor.uuid,
             role: getMemberRole(selectedActor, actor.uuid),
             isExpanded: this.expandedIds.has(actor.uuid),
-            healthDoll: getHealthDollData(data.health)
+            healthDoll: getHealthDollData(data.health),
+            willpowerEye: getWillpowerEyeData(data.willpower)
           }
         })
       }
