@@ -1,0 +1,56 @@
+<div class="vtm-coteries-member-card {{#if this.isExpanded}}is-expanded{{/if}}" data-action="toggle-member" data-actor-uuid="{{this.uuid}}">
+  <div class="vtm-coteries-member-card-row">
+    <img class="vtm-coteries-member-portrait" src="{{this.img}}" data-action="open-sheet" data-actor-uuid="{{this.uuid}}" alt="{{this.name}}">
+    <div class="vtm-coteries-member-summary">
+      <div class="vtm-coteries-member-name">{{this.name}}</div>
+      <div class="vtm-coteries-member-meta">
+        {{#if this.clanName}}{{this.clanName}}{{else}}Unknown Clan{{/if}}
+        {{#if this.generation}} · Gen {{this.generation}}{{/if}}
+      </div>
+      <input type="text" class="vtm-coteries-role-input" list="vtm-coteries-role-options" value="{{this.role}}" placeholder="Role" data-action="set-role" data-actor-uuid="{{this.uuid}}">
+    </div>
+    {{#if isGMView}}
+    <button type="button" class="vtm-coteries-member-remove" data-action="remove-member" data-actor-uuid="{{this.uuid}}" title="Remove from coterie">
+      <i class="fa-solid fa-user-minus"></i>
+    </button>
+    {{/if}}
+  </div>
+
+  {{#if this.isExpanded}}
+  <div class="vtm-coteries-member-expanded">
+    <div class="vtm-coteries-member-stat-row">
+      <span>Blood Potency {{this.bloodPotency}}</span>
+      {{#if this.age}}<span>Age {{this.age}}</span>{{/if}}
+    </div>
+
+    {{#if this.disciplines.length}}
+    <div class="vtm-coteries-member-disciplines">
+      {{#each this.disciplines}}
+      <span class="vtm-coteries-discipline-chip">{{this.name}} {{this.value}}</span>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-coteries-empty">No Disciplines.</p>
+    {{/if}}
+
+    <div class="vtm-coteries-member-tracks">
+      <span class="vtm-coteries-track {{#if this.isHealthImpaired}}is-impaired{{/if}}">Health {{this.health.value}}/{{this.health.max}}</span>
+      <span class="vtm-coteries-track {{#if this.isWillpowerImpaired}}is-impaired{{/if}}">Willpower {{this.willpower.value}}/{{this.willpower.max}}</span>
+    </div>
+
+    {{#if this.conditions.length}}
+    <div class="vtm-coteries-member-conditions">
+      {{#each this.conditions}}
+      <span class="vtm-coteries-condition-chip">{{this.name}}</span>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-coteries-empty">No active conditions.</p>
+    {{/if}}
+
+    <button type="button" class="vtm-coteries-open-sheet-btn" data-action="open-sheet" data-actor-uuid="{{this.uuid}}">
+      <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Character Sheet
+    </button>
+  </div>
+  {{/if}}
+</div>

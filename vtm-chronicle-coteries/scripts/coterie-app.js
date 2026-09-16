@@ -17,11 +17,20 @@ import {
   createCoterie,
   deleteCoterie,
   addMember,
+  removeMember,
   getVisibilityForUser,
-  setVisibility
+  setVisibility,
+  getMemberRole,
+  setMemberRole
 } from './coterie-data.js'
+import { readVampireData } from './actor-data.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+
+const ROLE_OPTIONS = [
+  'Leader', 'Face', 'Enforcer', 'Fixer', 'Investigator',
+  'Occultist', 'Scout', 'Cleaner', 'Driver', 'Keeper'
+]
 
 export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -47,6 +56,9 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
   /** The currently-selected coterie's Actor id, kept on the instance so it survives a re-render (e.g. after a live update). */
   selectedId = null
 
+  /** Which member cards are expanded, keyed by member Actor UUID — also kept on the instance so it survives a re-render. */
+  expandedIds = new Set()
+
   async _prepareContext (options) {
     const isGM = game.user.isGM
     const allCoteries = getAllCoterieActors()
@@ -71,6 +83,7 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       const memberActors = (selectedActor.system.members ?? [])
         .map(uuid => fromUuidSync(uuid))
         .filter(Boolean)
+      const memberCount = memberActors.length
 
       selected = {
         id: selectedActor.id,
@@ -78,8 +91,17 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         visibility,
         isMember: visibility === 'member',
         isGMView: visibility === 'gm',
-        memberCount: memberActors.length,
-        memberNames: memberActors.map(a => a.name)
+        memberCount,
+        memberCountLabel: `${memberCount} member${memberCount === 1 ? '' : 's'}`
+      }
+
+      if (visibility === 'gm' || visibility === 'member') {
+        selected.memberCards = memberActors.map(actor => ({
+          ...readVampireData(actor),
+          uuid: actor.uuid,
+          role: getMemberRole(selectedActor, actor.uuid),
+          isExpanded: this.expandedIds.has(actor.uuid)
+        }))
       }
 
       if (visibility === 'gm') {
@@ -90,9 +112,13 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
             return { userId: u.id, name: u.name, isHidden: level === 'hidden', isKnown: level === 'known', isMember: level === 'member' }
           })
       }
+
+      if (visibility === 'member') {
+        selected.canRename = isGM || game.settings.get(MODULE_ID, 'allowMemberRename')
+      }
     }
 
-    return { isGM, coteries, selected, hasCoteries: coteries.length > 0 }
+    return { isGM, coteries, selected, hasCoteries: coteries.length > 0, roleOptions: ROLE_OPTIONS }
   }
 
   async _onRender (context, options) {
@@ -137,6 +163,40 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       select.addEventListener('change', async (event) => {
         const { coterieId, userId } = event.currentTarget.dataset
         await setVisibility(coterieId, userId, event.currentTarget.value)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="open-sheet"]').forEach(el => {
+      el.addEventListener('click', (event) => {
+        event.stopPropagation()
+        fromUuidSync(el.dataset.actorUuid)?.sheet?.render(true)
+      })
+    })
+
+    root.querySelectorAll('[data-action="remove-member"]').forEach(el => {
+      el.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        await removeMember(this.selectedId, el.dataset.actorUuid)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('.vtm-coteries-role-input').forEach(el => {
+      el.addEventListener('click', (event) => event.stopPropagation())
+      el.addEventListener('change', async (event) => {
+        event.stopPropagation()
+        await setMemberRole(this.selectedId, el.dataset.actorUuid, el.value.trim())
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="toggle-member"]').forEach(card => {
+      card.addEventListener('click', (event) => {
+        if (event.target.closest('[data-action="open-sheet"], [data-action="remove-member"], .vtm-coteries-role-input')) return
+        const uuid = card.dataset.actorUuid
+        if (this.expandedIds.has(uuid)) this.expandedIds.delete(uuid)
+        else this.expandedIds.add(uuid)
         this.render()
       })
     })

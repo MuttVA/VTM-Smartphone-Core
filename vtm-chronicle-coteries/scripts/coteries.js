@@ -49,9 +49,15 @@ const CoteriesAPI = {
     return actor && isCoterieActor(actor) ? actor : null
   },
 
+  /** An actor can belong to more than one coterie — this returns the first match; use getActorCoteries for all of them. */
   getActorCoterie (actor) {
-    if (!actor?.system?.group) return null
-    return this.getCoterie(actor.system.group)
+    if (!actor) return null
+    return getAllCoterieActors().find(c => (c.system.members ?? []).includes(actor.uuid)) ?? null
+  },
+
+  getActorCoteries (actor) {
+    if (!actor) return []
+    return getAllCoterieActors().filter(c => (c.system.members ?? []).includes(actor.uuid))
   },
 
   addMember,
@@ -69,6 +75,19 @@ const CoteriesAPI = {
 
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
+
+  game.settings.register(MODULE_ID, 'allowMemberRename', {
+    name: `${MODULE_ID}.settings.AllowMemberRename.Name`,
+    hint: `${MODULE_ID}.settings.AllowMemberRename.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
+  loadTemplates({
+    'vtm-coteries-member-card': `modules/${MODULE_ID}/templates/member-card.hbs`
+  })
 })
 
 Hooks.once(`${CORE_ID}.ready`, () => {

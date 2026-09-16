@@ -35,14 +35,15 @@ export async function createCoterie (name) {
   })
 }
 
-/** Clears every member's reciprocal system.group back-reference before deleting the coterie itself, so nobody's actor is left pointing at a group that no longer exists. */
+/** Clears (or reassigns, if the member belongs to another coterie too) every member's reciprocal system.group back-reference before deleting the coterie itself, so nobody's actor is left pointing at a group that no longer exists. */
 export async function deleteCoterie (coterieId) {
   const coterie = game.actors.get(coterieId)
   if (!coterie || !isCoterieActor(coterie)) return
   for (const uuid of coterie.system.members ?? []) {
     const member = fromUuidSync(uuid)
     if (member && member.system?.group === coterie.id) {
-      await member.update({ 'system.group': '' })
+      const stillIn = getAllCoterieActors().find(c => c.id !== coterie.id && (c.system.members ?? []).includes(uuid))
+      await member.update({ 'system.group': stillIn?.id ?? '' })
     }
   }
   const coterieName = coterie.name
@@ -50,6 +51,15 @@ export async function deleteCoterie (coterieId) {
   Hooks.callAll(`${MODULE_ID}.deleted`, coterieId, coterieName)
 }
 
+/**
+ * An actor can belong to any number of coteries at once — coterie.system.
+ * members (an array, one per coterie) is the real source of truth for
+ * membership everywhere this module looks. wod5e's own system.group
+ * back-reference on the member is single-valued, so it's only ever set
+ * as a convenience for wod5e's native sidebar grouping/sheet, and only
+ * when it isn't already pointing at some other group — it's never used
+ * here to decide whether an actor is "already in a coterie."
+ */
 export async function addMember (coterieId, actorUuid) {
   const coterie = game.actors.get(coterieId)
   if (!coterie || !isCoterieActor(coterie)) return false
@@ -61,13 +71,11 @@ export async function addMember (coterieId, actorUuid) {
     ui.notifications.warn(game.i18n.format(`${MODULE_ID}.warnings.AlreadyMember`, { name: member.name }))
     return false
   }
-  if (member.system?.group && game.actors.get(member.system.group)) {
-    ui.notifications.warn(game.i18n.format(`${MODULE_ID}.warnings.AlreadyInCoterie`, { name: member.name }))
-    return false
-  }
 
   await coterie.update({ 'system.members': [...members, actorUuid] })
-  await member.update({ 'system.group': coterie.id })
+  if (!member.system?.group || !game.actors.get(member.system.group)) {
+    await member.update({ 'system.group': coterie.id })
+  }
   Hooks.callAll(`${MODULE_ID}.memberAdded`, coterie, member)
   return true
 }
@@ -81,7 +89,8 @@ export async function removeMember (coterieId, actorUuid) {
   await coterie.update({ 'system.members': members.filter(uuid => uuid !== actorUuid) })
   const member = fromUuidSync(actorUuid)
   if (member && member.system?.group === coterie.id) {
-    await member.update({ 'system.group': '' })
+    const stillIn = getAllCoterieActors().find(c => c.id !== coterie.id && (c.system.members ?? []).includes(actorUuid))
+    await member.update({ 'system.group': stillIn?.id ?? '' })
   }
   Hooks.callAll(`${MODULE_ID}.memberRemoved`, coterie, member)
   return true
@@ -122,4 +131,26 @@ export async function setVisibility (coterieId, userId, level) {
   if (!coterie || !isCoterieActor(coterie)) return
   const value = VISIBILITY_LEVELS[level] ?? VISIBILITY_LEVELS.hidden
   await coterie.update({ [`ownership.${userId}`]: value })
+}
+
+// ------------------------------------------------------------ member roles
+
+/**
+ * Stored as an array of {uuid, role} pairs rather than an object keyed by
+ * actor UUID — a UUID like "Actor.abc123" contains a dot, and Foundry's
+ * flag/update paths treat dots as nested-object separators, so using one
+ * as an object key under a dotted setFlag path would silently write to
+ * the wrong place.
+ */
+export function getMemberRole (coterie, actorUuid) {
+  const roles = coterie.getFlag(MODULE_ID, 'roles') ?? []
+  return roles.find(r => r.uuid === actorUuid)?.role ?? ''
+}
+
+export async function setMemberRole (coterieId, actorUuid, role) {
+  const coterie = game.actors.get(coterieId)
+  if (!coterie || !isCoterieActor(coterie)) return
+  const roles = (coterie.getFlag(MODULE_ID, 'roles') ?? []).filter(r => r.uuid !== actorUuid)
+  if (role) roles.push({ uuid: actorUuid, role })
+  await coterie.setFlag(MODULE_ID, 'roles', roles)
 }

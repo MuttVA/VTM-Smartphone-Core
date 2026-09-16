@@ -1,3 +1,9 @@
+<datalist id="vtm-coteries-role-options">
+  {{#each roleOptions}}
+  <option value="{{this}}"></option>
+  {{/each}}
+</datalist>
+
 <div class="vtm-coteries-app">
   <div class="vtm-coteries-list">
     <div class="vtm-coteries-list-header">Coteries</div>
@@ -40,12 +46,12 @@
 
         <div class="vtm-coteries-gm-row">
           <label>Members ({{selected.memberCount}})</label>
-          {{#if selected.memberNames.length}}
-          <ul class="vtm-coteries-member-list">
-            {{#each selected.memberNames}}
-            <li>{{this}}</li>
+          {{#if selected.memberCards.length}}
+          <div class="vtm-coteries-member-cards">
+            {{#each selected.memberCards}}
+            {{> vtm-coteries-member-card this isGMView=true}}
             {{/each}}
-          </ul>
+          </div>
           {{else}}
           <p class="vtm-coteries-empty">Drag an Actor onto this window to add a member.</p>
           {{/if}}
@@ -74,17 +80,27 @@
 
       {{else if selected.isMember}}
       <div class="vtm-coteries-member-view">
-        <p>Members: {{selected.memberCount}}</p>
-        {{#if selected.memberNames.length}}
-        <ul class="vtm-coteries-member-list">
-          {{#each selected.memberNames}}
-          <li>{{this}}</li>
+        <div class="vtm-coteries-member-view-top">
+          {{#if selected.canRename}}
+          <form class="vtm-coteries-rename-form" data-action="rename-coterie" data-coterie-id="{{selected.id}}">
+            <input type="text" name="name" value="{{selected.name}}" maxlength="60">
+            <button type="submit"><i class="fa-solid fa-check"></i></button>
+          </form>
+          {{else}}
+          <p class="vtm-coteries-empty">Only the GM can rename this coterie right now.</p>
+          {{/if}}
+          <p class="vtm-coteries-member-count">{{selected.memberCountLabel}}</p>
+        </div>
+
+        {{#if selected.memberCards.length}}
+        <div class="vtm-coteries-member-cards">
+          {{#each selected.memberCards}}
+          {{> vtm-coteries-member-card this isGMView=false}}
           {{/each}}
-        </ul>
+        </div>
         {{else}}
-        <p class="vtm-coteries-empty">No members yet.</p>
+        <p class="vtm-coteries-empty">No members yet — ask your GM to add some.</p>
         {{/if}}
-        <p class="vtm-coteries-empty">The full member dashboard (portraits, Clan, Disciplines, Health, Willpower) is coming in the next update.</p>
       </div>
 
       {{else}}
