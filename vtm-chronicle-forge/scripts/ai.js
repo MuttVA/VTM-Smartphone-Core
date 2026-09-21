@@ -40,15 +40,69 @@ function explain (err, base) {
  * Ask the model. Returns the reply text. `json` asks the service for a JSON
  * object; services that don't support that setting are retried without it.
  */
-export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000 } = {}) {
+/**
+ * Read a streamed (server-sent events) reply. Streaming keeps bytes flowing
+ * for the whole answer, so routers and proxies that cut a connection that sits
+ * silent for minutes don't drop a long reply. `touch` restarts the idle timer.
+ */
+export async function readStream (res, { onProgress, touch } = {}) {
+  if (!res.body?.getReader || /application\/json/i.test(res.headers?.get?.('content-type') ?? '')) {
+    // The service ignored `stream` and sent one JSON body
+    const choice = (await res.json())?.choices?.[0]
+    return { content: choice?.message?.content ?? '', finish: choice?.finish_reason ?? '' }
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let content = ''
+  let finish = ''
+  const take = line => {
+    if (!line.startsWith('data:')) return
+    const data = line.slice(5).trim()
+    if (!data || data === '[DONE]') return
+    let json
+    try { json = JSON.parse(data) } catch (err) { return }
+    if (json.error) throw new Error(`The AI service reported an error: ${String(json.error.message ?? json.error).slice(0, 300)}`)
+    const choice = json.choices?.[0]
+    content += choice?.delta?.content ?? choice?.message?.content ?? ''
+    if (choice?.finish_reason) finish = choice.finish_reason
+  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      touch?.()
+      buffer += decoder.decode(value, { stream: true })
+      let i
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        take(buffer.slice(0, i).trim())
+        buffer = buffer.slice(i + 1)
+      }
+      onProgress?.(content.length)
+    }
+    take(buffer.trim())
+  } catch (err) {
+    if (err.name === 'AbortError' || /reported an error/.test(err.message)) throw err
+    throw new Error(`The connection to the AI service dropped partway through the reply (after ${content.length.toLocaleString()} characters). Try again, or pick a faster model.`)
+  }
+  return { content, finish }
+}
+
+export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
   const { baseUrl, apiKey, model, maxTokens } = getConnection()
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeout)
+  // When streaming this is an idle limit: it restarts whenever more of the reply arrives
+  let timer
+  const touch = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => controller.abort(), timeout)
+  }
+  touch()
   // Newer OpenAI models want max_completion_tokens instead of max_tokens; switched automatically if the service says so
   let tokenKey = 'max_tokens'
   const send = async withJson => {
-    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}) }
+    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(stream ? { stream: true } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
@@ -71,10 +125,16 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
       await readError()
     }
     if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
-    const data = await res.json()
-    const choice = data?.choices?.[0]
-    if (json && choice?.finish_reason === 'length') throw new Error('The AI stopped mid-answer because it hit its reply-length limit. Raise "Longest reply" in the Connection tab (or pick a model that allows longer answers) and try again.')
-    const content = choice?.message?.content
+    let content
+    let finish
+    if (stream) {
+      ;({ content, finish } = await readStream(res, { onProgress, touch }))
+    } else {
+      const choice = (await res.json())?.choices?.[0]
+      content = choice?.message?.content
+      finish = choice?.finish_reason
+    }
+    if (json && finish === 'length') throw new Error('The AI stopped mid-answer because it hit its reply-length limit. Raise "Longest reply" in the Connection tab (or pick a model that allows longer answers) and try again.')
     if (!content) throw new Error('The AI service sent back an empty answer.')
     return content
   } catch (err) {

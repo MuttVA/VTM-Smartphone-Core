@@ -141,17 +141,38 @@ async function run (app, label, work) {
 const placeName = ps => coteriesList().find(c => c.id === ps.coterieId)?.name ?? ''
 const PROFILE_TIMEOUT = 300000
 
+/**
+ * A streamed reply, with a live character count in the status line, and one
+ * automatic retry if the connection drops (long replies are the ones a router may cut).
+ */
+async function ask (app, ps, messages, timeout) {
+  const base = ps.busy
+  const progress = n => {
+    const line = app.root?.querySelector('.vtm-forge-status')
+    if (line) line.lastChild.textContent = ` ${base}${n ? ` (${n.toLocaleString()} characters so far)` : ''}`
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await chat(messages, { stream: true, timeout, onProgress: progress })
+    } catch (err) {
+      if (attempt > 0 || !/Couldn't reach|dropped partway/.test(err.message)) throw err
+      ps.busy = `${base} The connection dropped, so trying once more…`
+      await app.draw()
+    }
+  }
+}
+
 /** Step 1: ask for the sheet and repair it. */
-async function fetchSheet (ps, messages) {
-  const reply = await chat(messages)
+async function fetchSheet (app, ps, messages) {
+  const reply = await ask(app, ps, messages, 180000)
   const sheet = normalizeSheet(extractJson(reply), ps.vocab, { charType: ps.charType })
   ps.sheetHistory = [...messages, { role: 'assistant', content: reply }]
   return sheet
 }
 
 /** Step 2: ask for the prose against the locked sheet. */
-async function fetchProfile (ps, messages) {
-  const reply = await chat(messages, { timeout: PROFILE_TIMEOUT })
+async function fetchProfile (app, ps, messages) {
+  const reply = await ask(app, ps, messages, PROFILE_TIMEOUT)
   const profile = normalizeProfile(extractJson(reply))
   ps.profileHistory = [...messages, { role: 'assistant', content: reply }]
   return profile
@@ -192,21 +213,21 @@ export function bindProfile (app, root, on, val) {
       ps.vocab = liveVocab()
       const ctx = context()
       const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab) }, { role: 'user', content: buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, existingNames: existingNames(), context: ctx }) }]
-      const sheet = await fetchSheet(ps, messages)
+      const sheet = await fetchSheet(app, ps, messages)
       ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
       ps.prompt = ps.request
       ps.place = placeName(ps)
       // The sheet is kept even if the prose fails, so it can be retried on its own
       ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
       await app.draw()
-      ps.prepared.profile = await fetchProfile(ps, freshProfileMessages(ps, sheet, ctx))
+      ps.prepared.profile = await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))
     })
   }
   on('[data-act="generate"]', generate)
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {
-    ps.prepared.profile = await fetchProfile(ps, freshProfileMessages(ps, ps.prepared.sheet, context()))
+    ps.prepared.profile = await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, context()))
     ps.results = []
   }))
 
@@ -222,7 +243,7 @@ export function bindProfile (app, root, on, val) {
       let { sheet, profile } = ps.prepared
       let sheetJson = ''
       if (!prose) {
-        sheet = await fetchSheet(ps, [...ps.sheetHistory, { role: 'user', content: buildRevision(instruction, 'the character sheet above') }])
+        sheet = await fetchSheet(app, ps, [...ps.sheetHistory, { role: 'user', content: buildRevision(instruction, 'the character sheet above') }])
         ps.prepared.sheet = sheet
         ps.prepared.resolved = await resolveSheetItems(sheet)
         sheetJson = sheetForProse(sheet, ps.vocab)
@@ -232,7 +253,7 @@ export function bindProfile (app, root, on, val) {
       const messages = profile && ps.profileHistory.length
         ? [...ps.profileHistory, { role: 'user', content: buildProfileRevision(instruction, sheetJson) }]
         : freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, sheet, context())
-      ps.prepared.profile = await fetchProfile(ps, messages)
+      ps.prepared.profile = await fetchProfile(app, ps, messages)
       ps.results = [] // the content changed, so earlier "created" marks no longer apply
     })
   })
