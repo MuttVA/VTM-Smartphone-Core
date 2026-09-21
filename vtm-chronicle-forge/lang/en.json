@@ -1,0 +1,11 @@
+{
+  "vtm-chronicle-forge": {
+    "WindowTitle": "Forge",
+    "ToggleTitle": "Forge — generate SPCs, powers and items",
+    "ConfirmDeleteSection": "Delete this section of the Chronicle Memory?",
+    "errors": {
+      "CoreMissing": "VtM Chronicle Suite — Forge requires the VtM Chronicle Suite — Core module to be active.",
+      "WrongSystem": "VtM Chronicle Suite — Forge requires the wod5e game system (this world is running \"{actual}\")."
+    }
+  }
+}

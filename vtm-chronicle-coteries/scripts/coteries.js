@@ -15,6 +15,7 @@ import {
   setVisibility
 } from './coterie-data.js'
 import { CoterieDirectoryApp } from './coterie-app.js'
+import { getDomain } from './domain-data.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -129,6 +130,17 @@ const CoteriesAPI = {
   getActorCoteries (actor) {
     if (!actor) return []
     return getAllCoterieActors().filter(c => (c.system.members ?? []).includes(actor.uuid))
+  },
+
+  /** Every coterie Actor in the world (GM tools, e.g. the Forge generator's memory feed). */
+  getAllCoteries () {
+    return getAllCoterieActors()
+  },
+
+  /** A coterie's full Domain & Politics data (sect, territory, haven, heat, threats, resources...), or null. */
+  getDomain (id) {
+    const coterie = this.getCoterie(id)
+    return coterie ? getDomain(coterie) : null
   },
 
   addMember,

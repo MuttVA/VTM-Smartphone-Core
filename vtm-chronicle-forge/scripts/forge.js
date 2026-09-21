@@ -1,0 +1,150 @@
+/**
+ * VtM Chronicle Suite — Forge
+ *
+ * A GM-only generator: describe an SPC, power, merit or item in plain words,
+ * an AI service writes it with the Chronicle Memory as context, and it is
+ * built as real WoD5e documents. Architecture ported from the DnD "Slate"
+ * modules (Bestiary / Essence / Memory), merged into one module with tabs.
+ */
+
+import { MODULE_ID } from './ai.js'
+import { ForgeApp } from './forge-app.js'
+import { getContext, getSections } from './memory.js'
+
+const CORE_ID = 'vtm-chronicle-core'
+const REQUIRED_SYSTEM = 'wod5e'
+const TOGGLE_SIZE = 44
+const DRAG_THRESHOLD = 6
+
+let app = null
+let togglePosition = null
+
+function openForge () {
+  if (!app) app = new ForgeApp()
+  app.render(true)
+}
+
+// ------------------------------------------------------------ toggle button
+// Same draggable, position-persisting fixed button used by the Coteries
+// toggle, defaulting just below it so the two never overlap.
+
+function defaultTogglePosition () {
+  return { x: 16, y: 68 }
+}
+
+function clampTogglePosition (x, y) {
+  const maxX = window.innerWidth - TOGGLE_SIZE - 8
+  const maxY = window.innerHeight - TOGGLE_SIZE - 8
+  return { x: Math.min(Math.max(x, 8), Math.max(8, maxX)), y: Math.min(Math.max(y, 8), Math.max(8, maxY)) }
+}
+
+function setTogglePosition (button, x, y) {
+  togglePosition = clampTogglePosition(x, y)
+  button.style.left = `${togglePosition.x}px`
+  button.style.top = `${togglePosition.y}px`
+}
+
+function restoreTogglePosition (button) {
+  const saved = game.settings.get(MODULE_ID, 'togglePosition')
+  const { x, y } = saved ?? defaultTogglePosition()
+  setTogglePosition(button, x, y)
+}
+
+function makeToggleDraggable (button) {
+  let startX, startY, originX, originY, moved, pointerId
+
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault()
+    pointerId = event.pointerId
+    button.setPointerCapture(pointerId)
+    startX = event.clientX
+    startY = event.clientY
+    originX = togglePosition?.x ?? 16
+    originY = togglePosition?.y ?? 68
+    moved = false
+
+    const onMove = (moveEvent) => {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+        moved = true
+        button.classList.add('dragging')
+      }
+      if (moved) setTogglePosition(button, originX + dx, originY + dy)
+    }
+
+    const onUp = async () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      button.releasePointerCapture(pointerId)
+      button.classList.remove('dragging')
+      if (moved) await game.settings.set(MODULE_ID, 'togglePosition', togglePosition)
+      else openForge()
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  })
+}
+
+function injectToggleButton () {
+  if (document.getElementById('vtm-forge-toggle')) return
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.id = 'vtm-forge-toggle'
+  button.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
+  button.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>'
+  document.body.appendChild(button)
+
+  makeToggleDraggable(button)
+  restoreTogglePosition(button)
+  window.addEventListener('resize', () => {
+    if (togglePosition) setTogglePosition(button, togglePosition.x, togglePosition.y)
+  })
+}
+
+// ---------------------------------------------------------------- lifecycle
+
+Hooks.once('init', () => {
+  console.log(`${MODULE_ID} | Initializing`)
+
+  // Connection settings are per-browser (client scope): the API key never goes into the world.
+  for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', '']]) {
+    game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
+  }
+
+  // Hidden — managed by dragging the toggle button, not a settings menu.
+  game.settings.register(MODULE_ID, 'togglePosition', {
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: null
+  })
+})
+
+Hooks.once(`${CORE_ID}.ready`, () => {
+  // The Forge is a GM tool: nothing is added for players.
+  if (!game.user.isGM) return
+
+  if (game.system.id !== REQUIRED_SYSTEM) {
+    ui.notifications.error(game.i18n.format(`${MODULE_ID}.errors.WrongSystem`, { actual: game.system.id }))
+    return
+  }
+
+  injectToggleButton()
+
+  game.modules.get(MODULE_ID).api = {
+    open: openForge,
+    getContext,
+    getSections
+  }
+
+  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Forge' })
+  console.log(`${MODULE_ID} | Ready`)
+})
+
+Hooks.once('ready', () => {
+  if (game.user.isGM && !game.modules.get(CORE_ID)?.active) {
+    ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CoreMissing`))
+  }
+})
