@@ -13,7 +13,7 @@
  * HTML (for the journal), and public-only vs full copy.
  */
 
-import { traitLines } from './spec-sheet.js'
+import { traitLines, CHAR_TYPES } from './spec-sheet.js'
 import { squash } from './vocab.js'
 
 export const DETAIL = { full: 'Full book profile', supporting: 'Supporting profile' }
@@ -79,6 +79,16 @@ export function normalizeProfile (raw) {
     firstAppearance: str(raw.firstAppearance, 2000),
     escalation: str(raw.escalation, 2000),
     portrayal: str(raw.portrayal, 2000),
+    cast: list(raw.cast).slice(0, 10).map(c => {
+      const type = str(c?.type ?? c?.charType, 20).toLowerCase().replace(/[^a-z]/g, '')
+      return {
+        name: str(c?.name, 100),
+        role: str(c?.role, 100),
+        type: CHAR_TYPES[type] ? type : 'mortal',
+        importance: /major|key|full|central/i.test(str(c?.importance, 20)) ? 'major' : 'minor',
+        brief: str(c?.brief ?? c?.text ?? c?.description, 700)
+      }
+    }).filter(c => c.name),
     sampleLines: strings(raw.sampleLines, 300).slice(0, 5),
     breakingPoint: str(raw.breakingPoint, 1500),
     portraitPrompt: str(raw.portraitPrompt, 1500),

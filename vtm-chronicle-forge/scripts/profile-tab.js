@@ -11,14 +11,17 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
+import { getContext, coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { liveVocab } from './vocab.js'
-import { worldContext, buildRevision } from './prompts.js'
-import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildProfileRevision, sheetForProse } from './prompts-profile.js'
+import { worldContext } from './prompts.js'
+import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml } from './spec-profile.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown } from './build-profile.js'
 import { mark } from './preview-spc.js'
+import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
+import { castMembers, castRequestText } from './cast.js'
+import { startSpc } from './create-tab.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -26,8 +29,9 @@ const PLACEHOLDER = 'e.g. A Ventrue ancilla who runs a boutique bond-trading fir
 
 export function newProfileState () {
   return {
-    request: '', detail: 'full', charType: 'vampire', ageClass: '', coterieId: '', scope: 'everything',
-    busy: '', error: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], prompt: '', place: '', results: []
+    request: '', detail: 'full', charType: 'vampire', ageClass: '', coterieId: '', scope: 'auto',
+    busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
+    parked: [], autostart: false
   }
 }
 
@@ -35,8 +39,17 @@ const reset = ps => {
   ps.prepared = null
   ps.sheetHistory = []
   ps.profileHistory = []
+  ps.sheetRaw = null
+  ps.profileRaw = null
   ps.results = []
   ps.error = ''
+  ps.note = ''
+}
+
+/** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId']
+const park = ps => {
+  if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
 
 const existingNames = () => game.actors.map(a => a.name)
@@ -56,6 +69,27 @@ function itemTicks (prepared, vocab) {
     ...r.equipment.map(e => `${esc(e.spec.name)} <em>(${e.spec.kind})</em> ${mark(e.hit)}`)
   ]
   return rows.length ? `<details class="vtm-forge-bio"><summary>What will be built on the sheet (${rows.length})</summary><ul class="vtm-forge-items">${rows.map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''
+}
+
+/** The people this profile invented, each a click from a full profile or a quick SPC. */
+function castCard (ps) {
+  const { sheet, profile } = ps.prepared
+  if (!profile) return ''
+  const members = castMembers(profile, sheet, existingNames())
+  if (!members.length) return ''
+  const busy = ps.busy ? 'disabled' : ''
+  const rows = members.map((m, i) => `<li class="vtm-forge-cast">
+    <div><strong>${esc(m.name)}</strong>${m.role ? ` <em>(${esc(m.role)})</em>` : ''} <span class="vtm-forge-tag ${m.importance}">${m.importance}</span>
+      <div class="vtm-forge-desc">${esc(m.brief)}</div></div>
+    ${m.exists
+    ? '<span class="vtm-forge-found"><i class="fa-solid fa-circle-check"></i> already in your world</span>'
+    : `<div class="vtm-forge-row"><select name="castType${i}" ${busy} title="What they are">${options(Object.entries(CHAR_TYPES), m.type)}</select>
+        <button type="button" ${m.importance === 'major' ? 'class="vtm-forge-primary"' : ''} data-act="cast-full" data-cast="${i}" ${busy} title="A full sheet and book profile, in two steps"><i class="fa-solid fa-book-open"></i> Full profile</button>
+        <button type="button" ${m.importance === 'minor' ? 'class="vtm-forge-primary"' : ''} data-act="cast-spc" data-cast="${i}" ${busy} title="A quick SPC stat block on the Create tab"><i class="fa-solid fa-user-secret"></i> Quick SPC</button></div>`}
+  </li>`).join('')
+  return `<div class="vtm-forge-cardlet"><h4><i class="fa-solid fa-people-group"></i> Cast this profile created (${members.length})</h4>
+    <p class="vtm-forge-hint">Build the people it names, so the cast stays connected. What this profile says about each one is passed along, so they agree with it. This draft is set aside, not lost.</p>
+    <ul class="vtm-forge-castlist">${rows}</ul></div>`
 }
 
 function preview (ps) {
@@ -80,14 +114,16 @@ function preview (ps) {
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     ${itemTicks(ps.prepared, vocab)}
     ${book}
+    ${castCard(ps)}
     ${ps.results.length ? `<ul class="vtm-forge-results">${ps.results.map(r => `<li><i class="fa-solid fa-circle-check"></i> ${esc(r.text)}${r.action ? ` <button type="button" data-act="${r.action}" data-id="${esc(r.id)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button>` : ''}</li>`).join('')}</ul>` : ''}
     <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make her Toreador, give her a rival in the Anarchs, trim the mortal years" ${busy}>
-        <select name="scope" ${busy} title="Whether the mechanics may change"><option value="everything" ${ps.scope === 'everything' ? 'selected' : ''}>Sheet and profile</option><option value="prose" ${ps.scope === 'prose' ? 'selected' : ''}>Profile text only</option></select>
+        <select name="scope" ${busy} title="Only the parts that need to change are rewritten"><option value="auto" ${ps.scope === 'auto' ? 'selected' : ''}>Let the Forge decide</option><option value="prose" ${ps.scope === 'prose' ? 'selected' : ''}>Profile text only</option></select>
         <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid fa-user-plus"></i> ${done('actor') ? 'Actor created' : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
       <button type="button" data-act="create-journal" ${busy || !profile || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
+      <button type="button" data-act="save-memory" ${busy || !profile || done('memory') ? 'disabled' : ''} title="Add the full profile to the Chronicle Memory so later characters can build on it"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
       <button type="button" data-act="copy-book" ${busy || !profile ? 'disabled' : ''} title="The book profile only, as Markdown, ready for the manuscript"><i class="fa-solid fa-copy"></i> Copy book text</button>
       <button type="button" data-act="copy-full" ${busy || !profile ? 'disabled' : ''} title="Also includes the Storyteller Utility block"><i class="fa-solid fa-lock"></i> Copy with Storyteller Utility</button>
       <button type="button" data-act="regenerate" ${busy}><i class="fa-solid fa-dice"></i> Try a different one</button>
@@ -117,7 +153,9 @@ export function drawProfile (app) {
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
+      ${ps.note ? `<p class="vtm-forge-note"><i class="fa-solid fa-circle-info"></i> ${esc(ps.note)}</p>` : ''}
     </section>
+    ${ps.parked.length ? `<section class="vtm-forge-card"><h4><i class="fa-solid fa-layer-group"></i> Set-aside drafts</h4><ul class="vtm-forge-items">${ps.parked.map((p, i) => `<li>${esc(p.prepared.sheet.name)} <button type="button" data-act="resume" data-i="${i}" ${disabled}><i class="fa-solid fa-rotate-left"></i> Resume</button> <button type="button" data-act="drop-parked" data-i="${i}" ${disabled} title="Throw this draft away"><i class="fa-solid fa-xmark"></i></button></li>`).join('')}</ul></section>` : ''}
     ${ps.prepared ? preview(ps) : ''}`
 }
 
@@ -162,20 +200,28 @@ async function ask (app, ps, messages, timeout) {
   }
 }
 
-/** Step 1: ask for the sheet and repair it. */
-async function fetchSheet (app, ps, messages) {
-  const reply = await ask(app, ps, messages, 180000)
-  const sheet = normalizeSheet(extractJson(reply), ps.vocab, { charType: ps.charType })
+/**
+ * Step 1: ask for the sheet and repair it. With `patch`, the reply holds only the
+ * fields that change and is merged into the sheet already written.
+ * Returns { sheet, changed, fields }.
+ */
+async function fetchSheet (app, ps, messages, { patch = false } = {}) {
+  const reply = await ask(app, ps, messages, patch ? 120000 : 180000)
+  const obj = extractJson(reply)
+  const changed = !patch || !patchIsEmpty(obj)
+  ps.sheetRaw = patch ? mergePatch(ps.sheetRaw, obj) : obj
   ps.sheetHistory = [...messages, { role: 'assistant', content: reply }]
-  return sheet
+  return { sheet: normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType }), changed, fields: patch ? patchedFields(obj) : [] }
 }
 
-/** Step 2: ask for the prose against the locked sheet. */
-async function fetchProfile (app, ps, messages) {
+/** Step 2: ask for the prose against the locked sheet (or, with `patch`, only the changed fields). Returns { profile, changed, fields }. */
+async function fetchProfile (app, ps, messages, { patch = false } = {}) {
   const reply = await ask(app, ps, messages, PROFILE_TIMEOUT)
-  const profile = normalizeProfile(extractJson(reply))
+  const obj = extractJson(reply)
+  const changed = !patch || !patchIsEmpty(obj)
+  ps.profileRaw = patch ? mergePatch(ps.profileRaw, obj) : obj
   ps.profileHistory = [...messages, { role: 'assistant', content: reply }]
-  return profile
+  return { profile: normalizeProfile(ps.profileRaw), changed, fields: patch ? patchedFields(obj) : [] }
 }
 
 const freshProfileMessages = (ps, sheet, context) => [
@@ -213,21 +259,21 @@ export function bindProfile (app, root, on, val) {
       ps.vocab = liveVocab()
       const ctx = context()
       const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab) }, { role: 'user', content: buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, existingNames: existingNames(), context: ctx }) }]
-      const sheet = await fetchSheet(app, ps, messages)
+      const { sheet } = await fetchSheet(app, ps, messages)
       ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
       ps.prompt = ps.request
       ps.place = placeName(ps)
       // The sheet is kept even if the prose fails, so it can be retried on its own
       ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
       await app.draw()
-      ps.prepared.profile = await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))
+      ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))).profile
     })
   }
   on('[data-act="generate"]', generate)
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {
-    ps.prepared.profile = await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, context()))
+    ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, context()))).profile
     ps.results = []
   }))
 
@@ -238,23 +284,37 @@ export function bindProfile (app, root, on, val) {
       ps.error = 'Say what to change first.'
       return redraw()
     }
-    const prose = ps.scope === 'prose' && ps.prepared.profile
-    return run(app, prose ? 'Revising the profile…' : 'Revising the sheet, then the profile…', async () => {
-      let { sheet, profile } = ps.prepared
+    const hasProfile = !!(ps.prepared.profile && ps.profileHistory.length)
+    const proseOnly = ps.scope === 'prose' && hasProfile
+    return run(app, proseOnly ? 'Updating the affected parts of the profile…' : 'Checking whether the sheet needs to change…', async () => {
+      const said = []
       let sheetJson = ''
-      if (!prose) {
-        sheet = await fetchSheet(app, ps, [...ps.sheetHistory, { role: 'user', content: buildRevision(instruction, 'the character sheet above') }])
-        ps.prepared.sheet = sheet
-        ps.prepared.resolved = await resolveSheetItems(sheet)
-        sheetJson = sheetForProse(sheet, ps.vocab)
+      if (!proseOnly) {
+        const r = await fetchSheet(app, ps, [...ps.sheetHistory, { role: 'user', content: buildSheetPatch(instruction) }], { patch: true })
+        if (r.changed) {
+          ps.prepared.sheet = r.sheet
+          ps.prepared.resolved = await resolveSheetItems(r.sheet)
+          sheetJson = sheetForProse(r.sheet, ps.vocab)
+          said.push(`sheet (${r.fields.join(', ')})`)
+        }
       }
-      ps.busy = 'Revising the profile…'
-      await app.draw()
-      const messages = profile && ps.profileHistory.length
-        ? [...ps.profileHistory, { role: 'user', content: buildProfileRevision(instruction, sheetJson) }]
-        : freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, sheet, context())
-      ps.prepared.profile = await fetchProfile(app, ps, messages)
-      ps.results = [] // the content changed, so earlier "created" marks no longer apply
+      if (hasProfile) {
+        ps.busy = 'Updating only the affected parts of the profile…'
+        await app.draw()
+        const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction, sheetJson) }], { patch: true })
+        if (r.changed) {
+          ps.prepared.profile = r.profile
+          said.push(`profile (${r.fields.join(', ')})`)
+        }
+      } else {
+        // The sheet has no profile yet, so it is written now, with the change in mind
+        ps.busy = 'Writing the profile…'
+        await app.draw()
+        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, ps.prepared.sheet, context()))).profile
+        said.push('profile')
+      }
+      if (said.length) ps.results = [] // the content changed, so earlier "created" marks no longer apply
+      ps.note = said.length ? `Updated only: ${said.join('; ')}. Everything else is exactly as it was.` : 'Nothing needed to change, so nothing was rewritten. Try wording the change more specifically.'
     })
   })
 
@@ -283,10 +343,58 @@ export function bindProfile (app, root, on, val) {
     ps.results.push({ key: 'journal', text: `Journal "${journal.name}" created in the Forge Lore folder (GM only; the Storyteller Utility page stays hidden even if you share the journal).`, action: 'open-journal', id: journal.id })
   }))
 
+  on('[data-act="save-memory"]', () => run(app, 'Saving to the Chronicle Memory…', async () => {
+    const { sheet, profile } = ps.prepared
+    const page = await addSection(`Character: ${sheet.name}`)
+    await updateSection(page.id, { text: profileMarkdown(sheet, profile, ps.vocab, { stOnly: true }) })
+    ps.results.push({ key: 'memory', text: 'Saved to the Chronicle Memory as a new section (GM-only), so later characters are written with it in mind. Edit or switch it off in the Memory tab.' })
+  }))
+
+  // ---- the cast chain
+  const castMember = n => castMembers(ps.prepared.profile, ps.prepared.sheet, existingNames())[Number(n.dataset.cast)]
+  on('[data-act="cast-full"]', (e, n) => {
+    keep()
+    const m = castMember(n)
+    if (!m) return
+    const type = val(`castType${n.dataset.cast}`) || m.type
+    const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
+    park(ps)
+    reset(ps)
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', autostart: true })
+    app.draw({ resetScroll: true })
+  })
+  on('[data-act="cast-spc"]', (e, n) => {
+    keep()
+    const m = castMember(n)
+    if (!m) return
+    const type = val(`castType${n.dataset.cast}`) || m.type
+    startSpc(app.st.create, { request: castRequestText(m, ps.prepared.sheet, ps.prepared.profile), spcType: type === 'thinblood' ? 'vampire' : type, coterieId: ps.coterieId })
+    app.st.tab = 'create'
+    app.draw({ resetScroll: true })
+  })
+  on('[data-act="resume"]', (e, n) => {
+    keep()
+    const snap = ps.parked.splice(Number(n.dataset.i), 1)[0]
+    if (!snap) return
+    park(ps)
+    Object.assign(ps, snap, { error: '', note: '' })
+    app.draw({ resetScroll: true })
+  })
+  on('[data-act="drop-parked"]', (e, n) => {
+    ps.parked.splice(Number(n.dataset.i), 1)
+    redraw()
+  })
+
   on('[data-act="open-actor"]', (e, n) => game.actors.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-journal"]', (e, n) => game.journal.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="discard"]', () => {
     reset(ps)
     redraw()
   })
+
+  // A cast member was chosen: start writing them right away
+  if (ps.autostart) {
+    ps.autostart = false
+    setTimeout(generate, 0)
+  }
 }

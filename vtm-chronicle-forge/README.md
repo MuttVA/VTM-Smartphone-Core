@@ -66,6 +66,20 @@ get reused instead of reinvented).
   known facts and Mien. A two-page journal (Book Profile plus a hidden
   Storyteller Utility page) and **Copy book text** (Markdown, with or without
   the utility block) are one click away.
+  **Revising is surgical.** When you ask for a change, the AI is asked for
+  only the fields that change, and those are merged into what it already
+  wrote: a tweak to one relationship costs a small reply, and everything else
+  stays word-for-word. "Let the Forge decide" checks the sheet first (prose-only
+  requests leave the mechanics alone), then updates only the affected parts of
+  the profile; the note under the form tells you exactly what was touched.
+  **The cast chain.** A profile lists every named person it invented (sire,
+  Touchstones, thralls, rivals). Each gets a **Full profile** or **Quick SPC**
+  button, with the type adjustable. What the source profile already says
+  about them (relationship, schemes, rumors, being the sire) is passed along
+  so they agree with it. The draft you were on is set aside, not lost, and can
+  be resumed; people who already exist as actors are ticked off. **Save to
+  Memory** adds a finished profile to the Chronicle Memory so later
+  characters are written with it in mind.
 - **Power**: a Discipline power with level, Rouse cost, dice pool and rules
   text, in the same layout the compendium uses (Cost / Dice Pool / System /
   Duration / Amalgam / Prerequisite).

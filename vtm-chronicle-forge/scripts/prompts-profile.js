@@ -47,6 +47,7 @@ const PROFILE_SCHEMA = `{
   "mask": "cover identity, records, obligations, what scrutiny it cannot survive",
   "mien": "how they look and move; no camera instructions",
   "presentation": "what changes when hunting, angry, frightened, performing status, or using the Blush of Life",
+  "cast": [ { "name": "", "role": "Sire | Touchstone | Retainer | Rival ...", "type": "vampire | thinblood | ghoul | mortal", "importance": "major | minor", "brief": "who they are in one or two sentences, consistent with what this profile says about them" } ],
   "canonConnections": ["established people, factions, places, events and current-state facts used"],
   "newLore": ["every new person, business, place, event, secret or institution this proposes"],
   "knowledge": { "public": "", "rumor": "", "faction": "", "pcKnown": "", "spcBelief": "", "stOnly": "" },
@@ -103,6 +104,7 @@ const SECTION_JOBS = `Each section has its own job; never repeat the same biogra
 - relationships: named, each with "stance", a precise present-tense emotion (Proud, Indebted, Protective, Suspicious, Fascinated, Ashamed, Resentful, Afraid, Grieving, Opportunistic). Cover shared history, what currently passes between them, what each thinks the relationship is, what is unsaid, and the event that could change it. Include support as well as friction. Use established characters only where geography, faction, history and knowledge make the link plausible. Build triangles and competing obligations, not a wheel around the player coterie.
 - whispers: short titled rumors that Miami's Kindred, mortals, staff, clients, rivals or neighborhood observers would actually repeat, each with a credible source or visible circumstance. Mix true, false, distorted and unresolved. A false rumor must still reveal fear, prejudice, propaganda, mistaken evidence or an agenda. For each, fill verdict, explanation, evidence and consequence: those form a Storyteller-only ledger and are never shown beside the rumor. Do not casually expose protected chronicle secrets; if a rumor touches one, an evidence trail must exist and the rumor may still be wrong.
 - mask, mien, presentation: the mortal cover identity (occupation or story, legal and digital plausibility, records, obligations, the scrutiny it cannot survive), then the body that enters the room and how it changes under pressure. Attractiveness and disability are concrete details, never substitutes for identity.
+- cast: every NAMED person other than this character who appears anywhere in the profile or the sheet (sire or domitor, Touchstones, thralls, relationships, whispers, schemes) and who is not already an established canon character (those go in canonConnections instead). Give each a type, and mark "major" those the coterie is likely to meet or who anchor a scheme; the rest are "minor". The Storyteller builds each of them next, so their "brief" must agree with everything written about them here.
 - Storyteller-only fields: canonConnections and newLore (label new material honestly as a proposal), knowledge (the six categories: public/mortal cover, common Kindred rumor, faction knowledge, PC-known information, the character's own belief or misunderstanding, and ST-only truth), firstAppearance (a playable scene), escalation, portrayal with 3-5 original sample lines, breakingPoint, and separate portraitPrompt and tokenPrompt.`
 
 const LENGTH = {
@@ -151,7 +153,18 @@ export function buildProfileRequest ({ request, detail, sheetJson, context }) {
   return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Detail level: ${detail === 'supporting' ? 'supporting profile' : 'full book profile'}.`, 'Return the JSON object only.'].join('\n')
 }
 
-/** Asking the prose step to revise, optionally because the sheet under it changed. */
-export function buildProfileRevision (instruction, sheetJson = '') {
-  return `Revise the profile above as follows: ${instruction.trim()}\n${sheetJson ? `The locked character sheet was also revised and is now:\n${sheetJson}\nMake the profile match it.\n` : ''}Keep everything else unless the change requires it, and return the complete updated JSON object only.`
+const PATCH_RULES = 'Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.'
+
+/** Revising the SHEET: only the changed fields come back, and are merged into the sheet already written. */
+export function buildSheetPatch (instruction) {
+  return `Revise the character sheet above as follows: ${instruction.trim()}\nIf this request is only about prose (backstory, tone, relationships, wording) and needs no mechanical change, reply {}. ${PATCH_RULES}`
+}
+
+/**
+ * Revising the PROFILE: only the changed fields come back. When the sheet under
+ * it changed too, the new sheet is included so the prose is updated only where
+ * the mechanical change requires it.
+ */
+export function buildProfilePatch (instruction, sheetJson = '') {
+  return `Revise the profile above as follows: ${instruction.trim()}\n${sheetJson ? `The locked character sheet was also revised and is now:\n${sheetJson}\nUpdate only the profile fields the sheet's changes require (for example an Advantage that was added, removed or re-rated).\n` : ''}${PATCH_RULES}`
 }

@@ -27,6 +27,12 @@ export function newCreateState () {
   }
 }
 
+/** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
+export function startSpc (cs, { request, spcType, coterieId }) {
+  resetResults(cs)
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, autostart: true })
+}
+
 const resetResults = cs => {
   cs.prepared = null
   cs.created = null
@@ -301,5 +307,11 @@ export function bindCreate (app, root, on, val) {
     }
     redraw()
   })
+
+  // Sent here from a profile's cast: start writing right away
+  if (cs.autostart) {
+    cs.autostart = false
+    setTimeout(generate, 0)
+  }
 }
 
