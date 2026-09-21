@@ -28,7 +28,12 @@ get reused instead of reinvented).
    it in plain words ("make her a Ventrue", "cost two Rouse checks") — the
    whole conversation is sent back, so revisions keep everything else. Then
    **Create**.
-4. **Roster tab**: every SPC in the world and every item the Forge made, with
+4. **Lore tab**: generate chronicle lore — a **location**, an **organization or
+   coterie**, or a **web of relationships** — with the same describe / preview /
+   revise flow. A result can become a GM-only **journal**, a new section of your
+   **Chronicle Memory** (so later generations know about it), and, for a coterie,
+   a real **Coterie** with its Domain & Politics filled in.
+5. **Roster tab**: every SPC in the world and every item the Forge made, with
    the sheet one click away and "make more" for groups of identical SPCs.
 
 ## What it can make
@@ -45,6 +50,11 @@ get reused instead of reinvented).
 - **Merit / Flaw / Background / Boon**, and **Gear** (weapon, armor, gear).
 - Any of them can carry flat dice modifiers, using WoD5e's own situational-
   modifier mechanism, so they apply from the character's own sheet.
+
+**Lore journals keep secrets separate.** A generated journal has a public page
+and a second "GM Secrets" page (secrets, hooks, secret ties) that stays hidden
+even if you later share the journal with players. Journals go in a *Forge Lore*
+folder and are GM-only by default.
 
 **Existing entries are reused.** When the AI names a power, merit, clan or
 piece of gear that already exists in your world or a compendium, the real

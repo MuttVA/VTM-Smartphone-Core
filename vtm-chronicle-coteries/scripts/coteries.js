@@ -10,12 +10,13 @@ import {
   MODULE_ID,
   isCoterieActor,
   getAllCoterieActors,
+  createCoterie,
   addMember,
   removeMember,
   setVisibility
 } from './coterie-data.js'
 import { CoterieDirectoryApp } from './coterie-app.js'
-import { getDomain } from './domain-data.js'
+import { getDomain, updateDomain } from './domain-data.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -143,9 +144,13 @@ const CoteriesAPI = {
     return coterie ? getDomain(coterie) : null
   },
 
+  createCoterie,
   addMember,
   removeMember,
   setVisibility,
+
+  /** Merge fields into a coterie's Domain & Politics data (sect, territory, haven, threats, resources...). */
+  updateDomain,
 
   openCoterie (id) {
     if (!directoryApp) directoryApp = new CoterieDirectoryApp()

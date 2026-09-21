@@ -11,6 +11,7 @@ import { MODULE_ID, chat, getConnection, isConfigured, listModels } from './ai.j
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
+import { newLoreState, drawLore, bindLore } from './lore-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -18,13 +19,14 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
 const TABS = [
   ['create', 'Create', 'fa-wand-magic-sparkles'],
+  ['lore', 'Lore', 'fa-scroll'],
   ['roster', 'Roster', 'fa-users'],
   ['memory', 'Memory', 'fa-brain'],
   ['connection', 'Connection', 'fa-plug']
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), roster: newRosterState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), lore: newLoreState(), roster: newRosterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -73,6 +75,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     let body
     if (st.tab === 'create') body = drawCreate(this, gatherInfo())
+    else if (st.tab === 'lore') body = drawLore(this)
     else if (st.tab === 'roster') body = drawRoster(this)
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
     else body = connectionTab(st)
@@ -92,12 +95,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const val = name => root.querySelector(`[name="${name}"]`)?.value
 
     on('[data-tab]', (e, n) => {
-      if (st.tab === 'create') keepCreateForm(this, val)
+      keepForm(this, val)
       st.tab = n.dataset.tab
       this.draw({ resetScroll: true })
     })
 
     if (st.tab === 'create') bindCreate(this, root, on, val)
+    if (st.tab === 'lore') bindLore(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
 
     // ---- memory
@@ -155,12 +159,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 // -------------------------------------------------------------------- views
 
-/** Save what's typed in the Create form before a tab switch redraws it away. */
-function keepCreateForm (app, val) {
-  const cs = app.st.create
-  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'coterieId']) {
+/** Save what's typed in the Create or Lore form before a tab switch redraws it away. */
+function keepForm (app, val) {
+  const state = app.st.tab === 'create' ? app.st.create : app.st.tab === 'lore' ? app.st.lore : null
+  if (!state) return
+  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId']) {
     const v = val(f)
-    if (v !== undefined) cs[f] = v
+    if (v !== undefined) state[f] = v
   }
 }
 
