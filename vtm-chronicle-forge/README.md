@@ -44,6 +44,28 @@ get reused instead of reinvented).
   merits, flaws, traits, gear; a biography, with GM-only secrets and hooks
   kept in the GM notes, never the public biography. Built as a real `spc`
   actor with embedded items, with its Disciplines section switched on.
+- **Book profile** (Profile tab): a full character in the standard of a city
+  sourcebook: a complete sheet (all Attributes, Skills with specialties,
+  Disciplines with named powers, Advantages with in-world sources, Flaws with
+  consequences, Convictions and Touchstones, predator type) plus an 11-section
+  profile (masthead, Mortal Days, Kindred Nights, Plots and Schemes, Domain
+  and Haven, Thralls and Tools, Kindred Relationships, Whispers, Mask and
+  Mien, Traits, Storyteller Utility). Vampires (and Thin-Bloods, at Blood
+  Potency 0), ghouls and mortals are built as real `vampire` / `ghoul` /
+  `mortal` actors, because only those sheets hold Attributes, Skills and
+  Touchstones. **Two AI calls** per profile: the sheet first, then the prose
+  written against it as locked data, so the text cannot contradict the numbers.
+  If the prose fails, the sheet is kept and only the prose is retried. Health
+  and Willpower are computed by the module (Stamina + 3; Composure +
+  Resolve), and warnings flag the things your rules care about: too many
+  high traits, Discipline dots beyond the age class, a reused name or
+  surname, an Advantage rated in the prose that the sheet doesn't have, thin
+  prose, missing canon connections. The full profile and the Storyteller
+  Utility block go into the actor's GM-only notes; the biography and
+  appearance that players can see carry only the epitaph, quote, publicly
+  known facts and Mien. A two-page journal (Book Profile plus a hidden
+  Storyteller Utility page) and **Copy book text** (Markdown, with or without
+  the utility block) are one click away.
 - **Power**: a Discipline power with level, Rouse cost, dice pool and rules
   text, in the same layout the compendium uses (Cost / Dice Pool / System /
   Duration / Amalgam / Prerequisite).
@@ -60,6 +82,11 @@ folder and are GM-only by default.
 piece of gear that already exists in your world or a compendium, the real
 entry is copied; only genuinely new things are generated. The preview marks
 each one (a green tick with where it was found, or a star for "new").
+
+The Chronicle Memory always wins over the Forge's built-in defaults: put your
+canon precedence, hard current-state locks and calibration numbers in the
+*Rules for the AI* section. Book profiles are long, so if a reply is cut off,
+raise **Longest reply** in the Connection tab.
 
 ## Tuning
 

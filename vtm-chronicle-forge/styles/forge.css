@@ -720,3 +720,36 @@
 .vtm-forge-results i.fa-circle-check {
   color: #4caf6e;
 }
+
+/* ---------- Profile ---------- */
+
+.vtm-forge-book {
+  margin-top: 8px;
+  line-height: 1.5;
+}
+
+.vtm-forge-book h2 {
+  margin: 0 0 4px;
+  font-family: 'Cinzel', serif;
+  border-bottom: 1px solid var(--vtm-forge-border);
+}
+
+.vtm-forge-book h3 {
+  margin: 14px 0 4px;
+  font-family: 'Cinzel', serif;
+  font-size: 0.95em;
+  letter-spacing: 0.08em;
+}
+
+.vtm-forge-book p {
+  margin: 4px 0;
+}
+
+.vtm-forge-book ul {
+  margin: 4px 0 4px 18px;
+  padding: 0;
+}
+
+.vtm-forge-book li {
+  margin: 4px 0;
+}

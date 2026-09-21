@@ -43,6 +43,22 @@ const person = p => (typeof p === 'string'
 const named = p => (typeof p === 'string' ? { label: str(p, 120), text: '' } : { label: str(p?.name, 120), text: str(p?.text ?? p?.description, 1200) })
 const keep = items => items.filter(i => i.label)
 
+/** A hook may be a plain sentence or { title, text, ifIgnored }; either way it is stored as one readable line. */
+const hook = h => {
+  if (typeof h === 'string') return str(h, 600)
+  const head = str(h?.title ?? h?.name, 120)
+  const body = str(h?.text ?? h?.description, 500)
+  const ignored = str(h?.ifIgnored ?? h?.ignored, 300)
+  return [head && body ? `${head}: ${body}` : head || body, ignored && `If ignored: ${ignored}`].filter(Boolean).join(' ')
+}
+const hooks = v => list(v).map(hook).filter(Boolean).slice(0, 8)
+
+/** What the piece is anchored to and what it adds, so the Storyteller can vet it against canon (GM-only). */
+const provenance = raw => nonEmpty([
+  entry('Canon connections', strings(raw.canonConnections).slice(0, 12).map(t => ({ label: t, text: '' }))),
+  entry('New lore introduced (a proposal)', strings(raw.newLore).slice(0, 12).map(t => ({ label: t, text: '' })))
+])
+
 const section = (title, text) => ({ title, text: str(text) })
 const entry = (title, items) => ({ title, items: keep(items) })
 const nonEmpty = a => a.filter(s => (s.text !== undefined ? s.text : s.items.length))
@@ -76,18 +92,18 @@ export function normalizeDomain (raw) {
 
 function normalizeLocation (raw) {
   return {
-    sections: nonEmpty([section('Description', raw.description), section('Atmosphere', raw.atmosphere), section('History', raw.history), section('Who holds it', raw.holder)]),
+    sections: nonEmpty([section('Description', raw.description), section('Atmosphere', raw.atmosphere), section('History', raw.history), section('Who holds it', raw.holder), section('Access and daytime use', raw.access ?? raw.daytime), section('Feeding and the Masquerade', raw.feeding)]),
     entries: nonEmpty([entry('Notable features', list(raw.features).map(named)), entry('People', list(raw.people).map(person))]),
-    gm: { hooks: strings(raw.hooks).slice(0, 8), secrets: str(raw.secrets), entries: [] },
+    gm: { hooks: hooks(raw.hooks), secrets: str(raw.secrets), entries: nonEmpty([entry('Security and weaknesses', strings(raw.security ?? raw.weaknesses).map(t => ({ label: t, text: '' }))), ...provenance(raw)]) },
     domain: null
   }
 }
 
 function normalizeOrganization (raw) {
   return {
-    sections: nonEmpty([section('Purpose', raw.purpose ?? raw.goals), section('Structure', raw.structure), section('Territory', raw.territory), section('History', raw.history)]),
+    sections: nonEmpty([section('Public face', raw.publicFace), section('Purpose', raw.purpose ?? raw.goals), section('Structure', raw.structure), section('Territory', raw.territory), section('History', raw.history)]),
     entries: nonEmpty([entry('Members', list(raw.members).map(person)), entry('Allies', list(raw.allies).map(named)), entry('Rivals', list(raw.rivals).map(named)), entry('Resources', list(raw.resources).map(named))]),
-    gm: { hooks: strings(raw.hooks).slice(0, 8), secrets: str(raw.secrets), entries: [] },
+    gm: { hooks: hooks(raw.hooks), secrets: str(raw.secrets), entries: nonEmpty([entry('Internal fractures', strings(raw.fractures).map(t => ({ label: t, text: '' }))), entry('Current moves', strings(raw.currentMoves).map(t => ({ label: t, text: '' }))), ...provenance(raw)]) },
     domain: normalizeDomain(raw.domain)
   }
 }
@@ -104,7 +120,7 @@ function normalizeRelationships (raw) {
   return {
     sections: [],
     entries: nonEmpty([entry('Ties', open), entry('Tensions', strings(raw.tensions).map(t => ({ label: t, text: '' })))]),
-    gm: { hooks: strings(raw.hooks).slice(0, 8), secrets: str(raw.secrets), entries: nonEmpty([entry('Secret ties', hidden)]) },
+    gm: { hooks: hooks(raw.hooks), secrets: str(raw.secrets), entries: nonEmpty([entry('Secret ties', hidden), ...provenance(raw)]) },
     domain: null
   }
 }

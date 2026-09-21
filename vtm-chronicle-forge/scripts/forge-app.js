@@ -12,6 +12,7 @@ import { getContext, getSections, getSettings, measure, mountMemoryEditor, coter
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
 import { newLoreState, drawLore, bindLore } from './lore-tab.js'
+import { newProfileState, drawProfile, bindProfile } from './profile-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -19,6 +20,7 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
 const TABS = [
   ['create', 'Create', 'fa-wand-magic-sparkles'],
+  ['profile', 'Profile', 'fa-book-open'],
   ['lore', 'Lore', 'fa-scroll'],
   ['roster', 'Roster', 'fa-users'],
   ['memory', 'Memory', 'fa-brain'],
@@ -26,7 +28,7 @@ const TABS = [
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), lore: newLoreState(), roster: newRosterState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), lore: newLoreState(), roster: newRosterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -75,6 +77,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     let body
     if (st.tab === 'create') body = drawCreate(this, gatherInfo())
+    else if (st.tab === 'profile') body = drawProfile(this)
     else if (st.tab === 'lore') body = drawLore(this)
     else if (st.tab === 'roster') body = drawRoster(this)
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
@@ -101,6 +104,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     })
 
     if (st.tab === 'create') bindCreate(this, root, on, val)
+    if (st.tab === 'profile') bindProfile(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
 
@@ -120,6 +124,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'apiKey', val('apiKey') ?? '')
       await s.set(MODULE_ID, 'model', val('model') ?? '')
       await s.set(MODULE_ID, 'notes', val('notes') ?? '')
+      await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
     }
     on('[data-act="save-connection"]', async () => {
       await saveConnection()
@@ -161,9 +166,9 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 /** Save what's typed in the Create or Lore form before a tab switch redraws it away. */
 function keepForm (app, val) {
-  const state = app.st.tab === 'create' ? app.st.create : app.st.tab === 'lore' ? app.st.lore : null
+  const state = { create: app.st.create, profile: app.st.profile, lore: app.st.lore }[app.st.tab]
   if (!state) return
-  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId']) {
+  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass']) {
     const v = val(f)
     if (v !== undefined) state[f] = v
   }
@@ -193,6 +198,9 @@ function connectionTab (st) {
     <label class="vtm-forge-label">Model</label>
     <div class="vtm-forge-row"><input type="text" name="model" value="${esc(c.model)}" placeholder="model name" list="vtm-forge-models"><button type="button" data-act="load-models"><i class="fa-solid fa-list"></i> Load models</button></div>
     <datalist id="vtm-forge-models">${st.models.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist>
+    <label class="vtm-forge-label">Longest reply (tokens)</label>
+    <input type="number" name="maxTokens" min="0" step="500" value="${c.maxTokens || ''}" placeholder="0 = the service's own limit">
+    <p class="vtm-forge-hint">Book profiles are long. If a reply is cut off, raise this (for example 8000 to 16000, within what your model allows).</p>
     <label class="vtm-forge-label">Extra notes for this tool only</label>
     <textarea name="notes" rows="5" placeholder="Anything that should go with every request but isn't chronicle lore.">${esc(c.notes)}</textarea>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>

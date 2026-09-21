@@ -45,6 +45,29 @@ export function ordinal (v) {
   return `${n}${s[(r - 20) % 10] || s[r] || s[0]}`
 }
 
+/**
+ * Disciplines the AI listed, as [{ discipline, dots, powers }] — registry keys only; the same
+ * Discipline listed twice keeps its highest dots and merges powers. Shared with full profiles.
+ */
+export function normalizeDisciplines (rawList, vocab, warnings) {
+  const byId = new Map()
+  for (const d of list(rawList)) {
+    const id = vocab.resolveDiscipline(d?.discipline ?? d?.name)
+    if (!id) {
+      if (d?.discipline || d?.name) warnings.push(`Dropped "${str(d.discipline ?? d.name, 40)}" — not a Discipline in this world.`)
+      continue
+    }
+    const entry = byId.get(id) ?? { discipline: id, dots: 0, powers: [] }
+    entry.dots = Math.max(entry.dots, int(d?.dots ?? d?.value ?? d?.rating, 0, 5, 1))
+    for (const p of list(d?.powers)) {
+      const power = normalizeItem(typeof p === 'string' ? { name: p } : p, vocab, { forceKind: 'power', discipline: id })
+      if (!entry.powers.some(x => x.name.toLowerCase() === power.name.toLowerCase())) entry.powers.push(power)
+    }
+    byId.set(id, entry)
+  }
+  return [...byId.values()].sort((a, b) => b.dots - a.dots)
+}
+
 /** Clean up whatever the AI returned into the shape everything else relies on. */
 export function normalizeSpc (raw, vocab) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return an SPC.")
@@ -114,23 +137,7 @@ export function normalizeSpc (raw, vocab) {
       predatorType: str(v.predatorType, 60),
       sire: str(v.sire, 80)
     }
-    // Disciplines: registry only; the same Discipline listed twice keeps its highest dots and merges powers
-    const byId = new Map()
-    for (const d of list(raw.disciplines)) {
-      const id = vocab.resolveDiscipline(d?.discipline ?? d?.name)
-      if (!id) {
-        if (d?.discipline || d?.name) warnings.push(`Dropped "${str(d.discipline ?? d.name, 40)}" — not a Discipline in this world.`)
-        continue
-      }
-      const entry = byId.get(id) ?? { discipline: id, dots: 0, powers: [] }
-      entry.dots = Math.max(entry.dots, int(d?.dots ?? d?.value ?? d?.rating, 0, 5, 1))
-      for (const p of list(d?.powers)) {
-        const power = normalizeItem(typeof p === 'string' ? { name: p } : p, vocab, { forceKind: 'power', discipline: id })
-        if (!entry.powers.some(x => x.name.toLowerCase() === power.name.toLowerCase())) entry.powers.push(power)
-      }
-      byId.set(id, entry)
-    }
-    spec.disciplines = [...byId.values()].sort((a, b) => b.dots - a.dots)
+    spec.disciplines = normalizeDisciplines(raw.disciplines, vocab, warnings)
   }
 
   spec.features = list(raw.features).slice(0, 12).map(f => normalizeItem(f, vocab, { forceKind: ['merit', 'flaw', 'background'].includes(str(f?.kind).toLowerCase()) ? str(f.kind).toLowerCase() : 'merit' }))

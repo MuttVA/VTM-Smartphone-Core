@@ -22,6 +22,13 @@ const NOT_POOL_DISCIPLINES = ['ceremonies', 'rituals']
 export const CATEGORY_SELECTORS = ['physical', 'social', 'mental', 'all', 'rouse', 'willpower', 'feeding']
 export const GROUP_SELECTORS = ['attributes', 'skills', 'disciplines']
 
+/** Group registry entries by their Physical / Social / Mental type, keeping registry order. */
+export function groupByType (entries) {
+  const out = { physical: [], social: [], mental: [] }
+  for (const e of entries) (out[e.type] ?? out.mental).push(e)
+  return out
+}
+
 function makeResolver (entries) {
   const byKey = new Map()
   for (const { id, name } of entries) {
@@ -35,7 +42,7 @@ function makeResolver (entries) {
 }
 
 /**
- * @param {{attributes: {id,name}[], skills: {id,name}[], disciplines: {id,name}[]}} lists
+ * @param {{attributes: {id,name,type?}[], skills: {id,name,type?}[], disciplines: {id,name}[]}} lists (type: physical | social | mental)
  */
 export function buildVocab ({ attributes = [], skills = [], disciplines = [] } = {}) {
   const poolDisciplines = disciplines.filter(d => !NOT_POOL_DISCIPLINES.includes(d.id))
@@ -107,7 +114,7 @@ export function buildVocab ({ attributes = [], skills = [], disciplines = [] } =
 
 /** Read this world's live registries. Only call inside Foundry, after `ready`. */
 export function liveVocab () {
-  const read = cls => Object.entries(cls.getList({})).map(([id, v]) => ({ id, name: v.displayName || v.label || id }))
+  const read = cls => Object.entries(cls.getList({})).map(([id, v]) => ({ id, name: v.displayName || v.label || id, type: v.type }))
   return buildVocab({
     attributes: read(WOD5E.Attributes),
     skills: read(WOD5E.Skills),

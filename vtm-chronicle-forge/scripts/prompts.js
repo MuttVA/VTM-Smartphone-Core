@@ -13,6 +13,14 @@ import { ITEM_KINDS } from './spec-item.js'
 
 const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}-${hi}`)
 
+/**
+ * Sent with every system prompt. The Forge's built-in rules are only defaults:
+ * the Storyteller's own rules (in the Chronicle Memory) take precedence, so
+ * house calibration, canon-precedence order and current-state locks are never
+ * overridden by wording written before the Forge knew about them.
+ */
+export const MEMORY_PRECEDENCE = "The CHRONICLE MEMORY in the user message is the Storyteller's own reference. It may contain their rules for you, a canon-precedence order, hard current-state locks, and calibration numbers. Follow it. Where it conflicts with the defaults in these instructions, the memory wins."
+
 const tierTable = () => Object.entries(TIER_GUIDE)
   .map(([id, g]) => `- ${id} (${g.label}): standard pools ${range(g.standard)}, best exceptional pools ${range(g.exceptional)}, Health ${range(g.health)}, Willpower ${range(g.willpower)}, general difficulty ${range(g.normal)} normal / ${range(g.strongest)} strongest`)
   .join('\n')
@@ -50,6 +58,7 @@ THREAT TIERS (guidance for how tough each tier is):
 ${tierTable()}
 
 Rules:
+- ${MEMORY_PRECEDENCE}
 - An SPC is a Storyteller character, not a full player sheet: give three STANDARD pools (physical, social, mental) and a few EXCEPTIONAL pools (a skill key and a total dice pool) only where the character is notably good. Do not write attribute or skill dots.
 - Pick the tier that fits and keep the numbers inside its range; exceptional pools sit above the standard pools. Everyday people are "minor", and have no Disciplines.
 - Only vampires and ghouls have Disciplines. Use ONLY the discipline keys listed above, exactly. "dots" is the rating 1-5. A power's "level" can never exceed the dots in its Discipline. List the powers the character actually uses (usually 1-4 in total); do not list every power up to their dots.
@@ -110,6 +119,7 @@ ${vocab.promptText()}
 Kinds: ${Object.entries(ITEM_KINDS).map(([k, v]) => `${k} = ${v}`).join('; ')}.
 
 Rules:
+- ${MEMORY_PRECEDENCE}
 - "kind" decides what is built. Give exactly the fields that kind needs.
 - Powers: "level" is the Discipline dot it belongs to (1-5). "cost" is the number of Rouse checks to use it (0-2 is normal; a higher-level power tends to cost more). Write "system" in precise, playable terms: what the user rolls, what a success does, what a critical adds, the limits. Use the "pool" shape the V5 books use ("Attribute + Skill", or "Attribute + Discipline" for a power resolved with its own rating). Use ONLY the discipline keys, attribute keys and skill keys listed above, exactly.
 - Merits, flaws and backgrounds: "points" is the dots (1-5). Flaws describe a real cost or complication the Storyteller can use.

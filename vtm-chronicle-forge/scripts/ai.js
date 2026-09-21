@@ -15,7 +15,8 @@ export function getConnection () {
     baseUrl: (s.get(MODULE_ID, 'baseUrl') || '').trim(),
     apiKey: (s.get(MODULE_ID, 'apiKey') || '').trim(),
     model: (s.get(MODULE_ID, 'model') || '').trim(),
-    notes: s.get(MODULE_ID, 'notes') || ''
+    notes: s.get(MODULE_ID, 'notes') || '',
+    maxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'maxTokens'))) || 0)
   }
 }
 
@@ -28,7 +29,7 @@ const endpoint = (base, path) => `${base.replace(/\/+$/, '')}${path}`
 
 /** Turn a failed request into a message the GM can act on. */
 function explain (err, base) {
-  if (err.name === 'AbortError') return 'The AI service took too long to answer (over three minutes).'
+  if (err.name === 'AbortError') return 'The AI service took too long to answer.'
   if (err instanceof TypeError) {
     return `Couldn't reach ${base}. Check the address, and note that the service must allow requests from a web page (CORS). If you run it locally, enable its CORS setting.`
   }
@@ -40,12 +41,14 @@ function explain (err, base) {
  * object; services that don't support that setting are retried without it.
  */
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000 } = {}) {
-  const { baseUrl, apiKey, model } = getConnection()
+  const { baseUrl, apiKey, model, maxTokens } = getConnection()
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
+  // Newer OpenAI models want max_completion_tokens instead of max_tokens; switched automatically if the service says so
+  let tokenKey = 'max_tokens'
   const send = async withJson => {
-    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}) }
+    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
@@ -55,13 +58,23 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   }
   try {
     let res = await send(json)
-    if (!res.ok && json && [400, 404, 422].includes(res.status)) res = await send(false)
-    if (!res.ok) {
-      const text = (await res.text().catch(() => '')).slice(0, 300)
-      throw new Error(`The AI service answered ${res.status}${text ? `: ${text}` : ''}`)
+    let errText = ''
+    const readError = async () => { errText = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 300) }
+    await readError()
+    if (!res.ok && maxTokens > 0 && res.status === 400 && tokenKey === 'max_tokens' && /max_completion_tokens/.test(errText)) {
+      tokenKey = 'max_completion_tokens'
+      res = await send(json)
+      await readError()
     }
+    if (!res.ok && json && [400, 404, 422].includes(res.status)) {
+      res = await send(false)
+      await readError()
+    }
+    if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
     const data = await res.json()
-    const content = data?.choices?.[0]?.message?.content
+    const choice = data?.choices?.[0]
+    if (json && choice?.finish_reason === 'length') throw new Error('The AI stopped mid-answer because it hit its reply-length limit. Raise "Longest reply" in the Connection tab (or pick a model that allows longer answers) and try again.')
+    const content = choice?.message?.content
     if (!content) throw new Error('The AI service sent back an empty answer.')
     return content
   } catch (err) {

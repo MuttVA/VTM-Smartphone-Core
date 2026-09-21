@@ -13,7 +13,7 @@ import { sourceLabel } from './packs.js'
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const dots = n => '●'.repeat(n) + '○'.repeat(Math.max(0, 5 - n))
 
-const mark = hit => (hit
+export const mark = hit => (hit
   ? `<span class="vtm-forge-found" title="A real entry will be copied from ${esc(sourceLabel(hit))}"><i class="fa-solid fa-circle-check"></i> ${esc(sourceLabel(hit))}</span>`
   : '<span class="vtm-forge-new" title="Not found in your world or compendiums: it will be generated"><i class="fa-solid fa-star"></i> new</span>')
 

@@ -6,6 +6,8 @@
  * chronicle's own memory is the context, so what is written fits the game.
  */
 
+import { MEMORY_PRECEDENCE } from './prompts.js'
+
 const LOCATION_SCHEMA = `{
   "name": "string",
   "subtype": "haven | club | district | landmark | business | other",
@@ -14,9 +16,14 @@ const LOCATION_SCHEMA = `{
   "atmosphere": "sights, sounds, smells, the mood at night",
   "history": "how it came to be and what has happened here",
   "holder": "who controls or owns it, and how firmly",
+  "access": "who can enter, what it costs to be seen there, and what the place is by daylight (real building type, neighborhood, legal owner versus supernatural claim)",
+  "feeding": "feeding access and restrictions, and the Masquerade pressures (cameras, staff, neighbors, police)",
+  "security": ["entrances, service routes, defenses, and how each fails"],
   "features": [ { "name": "", "text": "a notable room, defense, resource or oddity" } ],
   "people": [ { "name": "", "role": "", "text": "who is found here and what they want" } ],
-  "hooks": ["adventure hooks tied to the chronicle"],
+  "hooks": [ { "title": "", "text": "a situation the coterie can walk into", "ifIgnored": "what changes if they do nothing" } ],
+  "canonConnections": ["established people, factions, places and events this is anchored to"],
+  "newLore": ["every new person, business, place, event or secret this proposes"],
   "secrets": "GM-only truths the players do not know"
 }`
 
@@ -24,6 +31,7 @@ const ORGANIZATION_SCHEMA = `{
   "name": "string",
   "subtype": "coterie | faction | cult | gang | agency | court | other",
   "summary": "one sentence pitch",
+  "publicFace": "what outsiders and mortals believe it is",
   "purpose": "its goals and methods",
   "structure": "who leads it and how it is organised",
   "territory": "where it operates",
@@ -32,7 +40,11 @@ const ORGANIZATION_SCHEMA = `{
   "allies": [ { "name": "", "text": "" } ],
   "rivals": [ { "name": "", "text": "" } ],
   "resources": [ { "name": "", "text": "" } ],
-  "hooks": ["adventure hooks tied to the chronicle"],
+  "fractures": ["internal disagreements and loyalties that could split it"],
+  "currentMoves": ["what it is doing this month, and what advances if no one interferes"],
+  "hooks": [ { "title": "", "text": "a situation the coterie can walk into", "ifIgnored": "what changes if they do nothing" } ],
+  "canonConnections": ["established people, factions, places and events this is anchored to"],
+  "newLore": ["every new person, business, place, event or secret this proposes"],
   "secrets": "GM-only truths the players do not know",
   "domain": {
     "sect": "Camarilla, Anarch, Independent...",
@@ -52,7 +64,9 @@ const RELATIONSHIPS_SCHEMA = `{
   "summary": "one sentence pitch",
   "ties": [ { "from": "name", "to": "name", "type": "ally | enemy | rival | sire | childe | lover | debtor | patron | blackmail | other", "text": "what binds them and how strongly", "secret": false } ],
   "tensions": ["conflicts likely to break into the open"],
-  "hooks": ["adventure hooks tied to the chronicle"],
+  "hooks": [ { "title": "", "text": "a situation the coterie can walk into", "ifIgnored": "what changes if they do nothing" } ],
+  "canonConnections": ["established people, factions, places and events this is anchored to"],
+  "newLore": ["every new person, business, place, event or secret this proposes"],
   "secrets": "GM-only truths the players do not know"
 }`
 
@@ -77,11 +91,14 @@ The object follows this schema (omit keys that do not apply; every value shown i
 ${SCHEMAS[kind]}
 
 Rules:
+- ${MEMORY_PRECEDENCE}
 ${KIND_RULES[kind]}
 - Stay consistent with the chronicle memory below. Never contradict it, and never invent new clans, core Disciplines or rules. Use V5 terms (Kindred, the Masquerade, Camarilla, Anarchs, Blood Potency, Hunger, Rouse checks) correctly.
 - Names, factions, grudges, places and history should come from the memory and the group or place given, never a generic default. Be specific and atmospheric: gothic-punk, not generic fantasy.
 - Anything the players should not know belongs in "secrets" (or a "secret" tie). Everything else is written so it could be read aloud or shared.
-- Give a few strong adventure hooks that use the chronicle's people and places. Keep prose tight and vivid; avoid filler.`
+- Give a few strong hooks that use the chronicle's people and places; every hook says what happens if the coterie ignores it. Hooks are moving situations, not quests.
+- Anchor the piece to established canon in "canonConnections", and list everything you invent in "newLore" so the Storyteller can vet it as a proposal. Do not casually expose protected secrets from the memory. Use real places, plausible logistics and Miami's actual geography and climate.
+- Keep prose tight and vivid; avoid filler.`
 }
 
 export function buildLoreRequest ({ request, subtype, context }) {
