@@ -9,6 +9,8 @@
 
 import { MODULE_ID, chat, getConnection, isConfigured, listModels } from './ai.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
+import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
+import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -16,12 +18,13 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
 const TABS = [
   ['create', 'Create', 'fa-wand-magic-sparkles'],
+  ['roster', 'Roster', 'fa-users'],
   ['memory', 'Memory', 'fa-brain'],
   ['connection', 'Connection', 'fa-plug']
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, showContext: false }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), roster: newRosterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -34,8 +37,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       resizable: true
     },
     position: {
-      width: 780,
-      height: 660
+      width: 820,
+      height: 700
     }
   }
 
@@ -56,6 +59,11 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.draw()
   }
 
+  /** Redraw the roster if it's showing (world documents changed). */
+  refreshRoster () {
+    if (this.rendered && this.st.tab === 'roster') this.draw()
+  }
+
   /** Redraw the whole body, keeping the scroll position unless `resetScroll` (e.g. after a tab change). */
   async draw ({ resetScroll = false } = {}) {
     const root = this.root
@@ -64,7 +72,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const scroll = resetScroll ? 0 : (root.querySelector('.vtm-forge-body')?.scrollTop ?? 0)
 
     let body
-    if (st.tab === 'create') body = createTab(st, gatherInfo())
+    if (st.tab === 'create') body = drawCreate(this, gatherInfo())
+    else if (st.tab === 'roster') body = drawRoster(this)
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
     else body = connectionTab(st)
 
@@ -83,15 +92,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const val = name => root.querySelector(`[name="${name}"]`)?.value
 
     on('[data-tab]', (e, n) => {
+      if (st.tab === 'create') keepCreateForm(this, val)
       st.tab = n.dataset.tab
       this.draw({ resetScroll: true })
     })
 
-    // ---- create (readiness)
-    on('[data-act="toggle-context"]', () => {
-      st.showContext = !st.showContext
-      this.draw()
-    })
+    if (st.tab === 'create') bindCreate(this, root, on, val)
+    if (st.tab === 'roster') bindRoster(this, root, on, val)
 
     // ---- memory
     const memoryHost = root.querySelector('.vtm-forge-memory-host')
@@ -148,7 +155,16 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 // -------------------------------------------------------------------- views
 
-/** What the Create tab reports: is everything the generators need in place? */
+/** Save what's typed in the Create form before a tab switch redraws it away. */
+function keepCreateForm (app, val) {
+  const cs = app.st.create
+  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'coterieId']) {
+    const v = val(f)
+    if (v !== undefined) cs[f] = v
+  }
+}
+
+/** What the Create tab's ready check reports: is everything the generators need in place? */
 function gatherInfo () {
   const context = getContext()
   return {
@@ -159,32 +175,6 @@ function gatherInfo () {
     sectionsInUse: getSections().filter(s => s.enabled && s.text.trim()).length,
     coteries: { available: coteriesAvailable(), feeding: getSettings().coteries, count: coteriesCount() }
   }
-}
-
-function createTab (st, info) {
-  const check = (ok, text) => `<li class="${ok ? 'ok' : 'bad'}"><i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${text}</li>`
-  const c = info.coteries
-  const coteriesLine = !c.available
-    ? '<li class="quiet"><i class="fa-solid fa-circle-minus"></i> Coteries module not active (optional).</li>'
-    : c.feeding
-      ? check(true, `Coteries: ${c.count} coterie${c.count === 1 ? '' : 's'} with domain info feeding the memory.`)
-      : '<li class="quiet"><i class="fa-solid fa-circle-minus"></i> Coteries feed is switched off (Memory tab).</li>'
-  return `
-    ${info.configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
-    <section class="vtm-forge-card">
-      <h3>Ready check</h3>
-      <ul class="vtm-forge-checks">
-        ${check(info.configured, info.configured ? `AI connection set up (model: ${esc(info.model)}).` : 'AI connection not set up yet.')}
-        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, about ${info.size.tokens.toLocaleString()} tokens sent with each request.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
-        ${coteriesLine}
-      </ul>
-      <div class="vtm-forge-row"><button type="button" data-act="toggle-context"><i class="fa-solid fa-eye"></i> ${st.showContext ? 'Hide' : 'Show'} what the AI will receive</button></div>
-      ${st.showContext ? `<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
-    </section>
-    <section class="vtm-forge-card">
-      <h3>Generators</h3>
-      <p class="vtm-forge-hint">The SPC, Discipline power, merit/flaw and gear generators are coming in the next updates. This first version sets up the two things they all depend on: your AI connection and your Chronicle Memory.</p>
-    </section>`
 }
 
 function connectionTab (st) {

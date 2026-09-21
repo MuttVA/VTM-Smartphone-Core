@@ -1,0 +1,122 @@
+/**
+ * VtM Chronicle Suite — Forge: building items
+ *
+ * Turns a validated item spec into real WoD5e Item data. buildItemData() is
+ * pure (spec + vocab in, plain data out) so its output can be tested without
+ * Foundry; the async helpers below it do the actual world writes.
+ *
+ * Field names and shapes were read from the installed wod5e data models and
+ * the Vampire: the Masquerade 5e Compendium, not guessed. Powers follow the
+ * compendium's description convention (flavor paragraph, then bold Cost /
+ * Dice Pool / System / Duration / Amalgam / Prerequisite lines).
+ */
+
+import { MODULE_ID } from './ai.js'
+
+const ICON = {
+  power: 'systems/wod5e/assets/icons/items/discipline.png',
+  merit: 'systems/wod5e/assets/icons/items/feature.svg',
+  flaw: 'systems/wod5e/assets/icons/items/feature.svg',
+  background: 'systems/wod5e/assets/icons/items/feature.svg',
+  boon: 'systems/wod5e/assets/icons/items/boon.svg',
+  weapon: 'systems/wod5e/assets/icons/items/item-default.svg',
+  armor: 'systems/wod5e/assets/icons/items/item-default.svg',
+  gear: 'systems/wod5e/assets/icons/items/item-default.svg'
+}
+
+/** The WoD5e item type each kind is stored as. */
+const ITEM_TYPE = { power: 'power', merit: 'feature', flaw: 'feature', background: 'feature', boon: 'boon', weapon: 'weapon', armor: 'armor', gear: 'gear' }
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+const randomID = () => foundry.utils.randomID(8)
+const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
+const line = (label, value) => (value ? `<p><strong>${label}:</strong> ${esc(value)}</p>` : '')
+
+const COST_TEXT = ['Free', 'One Rouse Check', 'Two Rouse Checks', 'Three Rouse Checks']
+
+/** `{ <randomID>: { path } }` — the shape wod5e's dice-pool builder writes (item/scripts/dicepools.js). */
+export const dicepoolFrom = paths => Object.fromEntries(paths.map(path => [randomID(), { path }]))
+
+/**
+ * Flat modifiers as wod5e situational bonuses — the exact shape of its own
+ * shipped Health Impairment condition (also used by Coteries' Injury Engine).
+ * "Always" auto-applies; otherwise it shows as an unchecked toggle in the
+ * roll dialog (activeWhen check that a real roll never satisfies + displayWhenInactive).
+ */
+export function bonusesFrom (item) {
+  return item.bonuses.map(b => ({
+    source: b.note ? `${item.name} (${b.note})` : item.name,
+    value: String(b.value),
+    paths: b.paths,
+    displayWhenInactive: !b.always,
+    activeWhen: b.always ? { check: 'always', path: '', value: '' } : { check: 'isPath', path: '__vtm-forge-manual__', value: '' }
+  }))
+}
+
+function powerDescription (item, vocab) {
+  const pool = item.pool.map(vocab.label).join(' + ')
+  return [
+    item.flavor ? paragraphs(item.flavor) : '',
+    line('Cost', COST_TEXT[item.cost]),
+    line('Dice Pool', [pool, item.poolVersus && `vs ${item.poolVersus}`].filter(Boolean).join(' ')),
+    line('System', item.system),
+    item.description ? paragraphs(item.description) : '',
+    line('Duration', item.duration),
+    line('Amalgam', item.amalgam),
+    line('Prerequisite', item.prerequisite)
+  ].join('')
+}
+
+const plainDescription = item => [item.flavor ? `<p><em>${esc(item.flavor)}</em></p>` : '', paragraphs(item.description)].join('')
+
+/** The complete Item data (for Item.create / embedding), from a validated spec. */
+export function buildItemData (item, { vocab, folder, prompt, model, place } = {}) {
+  const system = { description: item.kind === 'power' ? powerDescription(item, vocab) : plainDescription(item), bonuses: bonusesFrom(item) }
+
+  if (item.kind === 'power') {
+    Object.assign(system, { level: item.level, cost: item.cost, discipline: item.discipline, dicepool: dicepoolFrom(item.pool) })
+  } else if (item.kind === 'merit' || item.kind === 'flaw' || item.kind === 'background') {
+    Object.assign(system, { featuretype: item.kind, points: item.points })
+  } else if (item.kind === 'boon') {
+    Object.assign(system, { boontype: item.boontype, points: item.points })
+  } else if (item.kind === 'weapon') {
+    Object.assign(system, { weaponType: item.weaponType, weaponvalue: item.weaponValue, quantity: item.quantity, dicepool: dicepoolFrom(item.pool) })
+  } else if (item.kind === 'armor') {
+    Object.assign(system, { armorvalue: item.armorValue, quantity: item.quantity })
+  } else {
+    Object.assign(system, { quantity: item.quantity, dicepool: dicepoolFrom(item.pool) })
+    if (item.uses) system.uses = { enabled: true, max: item.uses.max, current: item.uses.max }
+  }
+
+  return {
+    name: item.name,
+    type: ITEM_TYPE[item.kind],
+    img: ICON[item.kind],
+    ...(folder ? { folder } : {}),
+    system,
+    flags: { [MODULE_ID]: { generated: true, kind: item.kind, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '' } }
+  }
+}
+
+// --------------------------------------------------------------- world writes
+
+/** A named folder of the given document type ('Item' or 'Actor'), made on first use. */
+export async function ensureFolder (type, name, color) {
+  const existing = game.folders.find(f => f.type === type && f.name === name && !f.folder)
+  if (existing) return existing.id
+  return (await Folder.create({ name, type, color })).id
+}
+
+/** Create the chosen items in the world's "Forge" item folder. */
+export async function createItems (items, options = {}) {
+  const folder = await ensureFolder('Item', 'Forge', '#7a5a14')
+  return Item.createDocuments(items.map(item => buildItemData(item, { ...options, folder })))
+}
+
+/** Copy an item onto an actor's sheet. */
+export async function giveToActor (item, actor) {
+  const data = item.toObject()
+  for (const key of ['_id', 'folder', 'sort', 'ownership', '_stats']) delete data[key]
+  const [created] = await actor.createEmbeddedDocuments('Item', [data])
+  return created
+}

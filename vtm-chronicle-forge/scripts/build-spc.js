@@ -1,0 +1,160 @@
+/**
+ * VtM Chronicle Suite — Forge: building SPCs
+ *
+ * Builds a WoD5e `spc` actor from a validated spec: standard and exceptional
+ * dice pools, Disciplines and their powers, merits/flaws, traits, gear, and
+ * biography — with the real compendium/world entries reused wherever the AI
+ * named something that already exists. Ported from the DnD Bestiary's build.js.
+ *
+ * Facts this relies on (read from the installed wod5e system):
+ *  - An SPC's Disciplines section only shows when `settings.enableDisciplines`
+ *    is true, and a Discipline row only shows when its `visible` is true.
+ *  - Clan is not a field: it is an embedded `clan` Item.
+ *  - Generation lives in `headers.generation`; SPC tokens are unlinked.
+ */
+
+import { MODULE_ID } from './ai.js'
+import { findItem, itemData } from './packs.js'
+import { buildItemData, ensureFolder } from './build-item.js'
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
+const section = (label, text) => (text ? `<h3>${label}</h3>${paragraphs(text)}` : '')
+
+/**
+ * Look up what the spec names in the world/compendiums. Returns the same
+ * structure with a `hit` (or null) beside each name, for the preview's ticks
+ * and for the builder to copy from.
+ */
+export async function resolveSpcItems (spec) {
+  const powers = []
+  for (const d of spec.disciplines) {
+    for (const power of d.powers) powers.push({ spec: power, discipline: d.discipline, hit: await findItem(power.name, 'power', { discipline: d.discipline }) })
+  }
+  const features = []
+  for (const f of spec.features) features.push({ spec: f, hit: await findItem(f.name, f.kind) })
+  const gear = []
+  for (const g of spec.gear) gear.push({ spec: g, hit: await findItem(g.name, g.kind) })
+  const clan = spec.vampire?.clan ? { name: spec.vampire.clan, hit: await findItem(spec.vampire.clan, 'clan') } : null
+  const predator = spec.vampire?.predatorType ? { name: spec.vampire.predatorType, hit: await findItem(spec.vampire.predatorType, 'predatorType') } : null
+  return { powers, features, gear, clan, predator }
+}
+
+/** The biography as the actor's public bio, appearance, and GM-only notes. */
+export function biographyParts (spec, resolved, place) {
+  const b = spec.bio
+  const v = spec.vampire
+  const facts = []
+  if (place) facts.push(`<p><strong>Found at:</strong> ${esc(place)}</p>`)
+  if (v?.predatorType && !resolved?.predator?.hit) facts.push(`<p><strong>Predator type:</strong> ${esc(v.predatorType)}</p>`)
+  return {
+    biography: [spec.summary ? `<p><em>${esc(spec.summary)}</em></p>` : '', ...facts, section('Personality', b.personality), section('History', b.history)].join(''),
+    appearance: paragraphs(b.appearance),
+    privatenotes: [section('Secrets (GM only)', b.secrets), b.hooks.length ? `<h3>Hooks</h3><ul>${b.hooks.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''].join('')
+  }
+}
+
+/** The complete actor data, with items embedded. */
+export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model } = {}) {
+  const isVampire = spec.spcType === 'vampire'
+  const isSupernatural = isVampire || spec.spcType === 'ghoul'
+  const items = []
+  const meta = { vocab, prompt, model, place }
+
+  // An existing entry is copied as it is; only new things are generated
+  const embed = async (hit, generate) => {
+    const data = (hit ? await itemData(hit) : null) ?? generate()
+    if (data) items.push(data)
+  }
+
+  for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta))
+  for (const f of resolved?.features ?? []) await embed(f.hit, () => buildItemData(f.spec, meta))
+  for (const g of resolved?.gear ?? []) await embed(g.hit, () => buildItemData(g.spec, meta))
+
+  for (const t of spec.traits) {
+    items.push({ name: t.name, type: 'trait', img: 'systems/wod5e/assets/icons/items/item-default.svg', system: { description: paragraphs(t.text), dice: t.dice } })
+  }
+
+  if (spec.vampire?.clan) {
+    const hit = resolved?.clan?.hit
+    await embed(hit, () => ({ name: spec.vampire.clan, type: 'clan', img: 'systems/wod5e/assets/icons/items/feature.svg', system: { description: '', bane: '' } }))
+  }
+  if (resolved?.predator?.hit) await embed(resolved.predator.hit, () => null)
+
+  const bio = biographyParts(spec, resolved, place)
+  const system = {
+    spcType: spec.spcType,
+    settings: { enableDisciplines: isSupernatural, generalDifficultyEnabled: true },
+    standarddicepools: Object.fromEntries(Object.entries(spec.standardPools).map(([k, value]) => [k, { value }])),
+    exceptionaldicepools: Object.fromEntries(spec.exceptionalPools.map(e => [e.skill, { value: e.value, active: true }])),
+    generaldifficulty: { normal: spec.generalDifficulty.normal, strongest: spec.generalDifficulty.strongest },
+    health: { max: spec.health, value: spec.health, superficial: 0, aggravated: 0 },
+    willpower: { max: spec.willpower, value: spec.willpower, superficial: 0, aggravated: 0 },
+    headers: { concept: spec.bio.concept || spec.title, ambition: spec.bio.ambition, desire: spec.bio.desire },
+    biography: bio.biography,
+    appearance: bio.appearance,
+    privatenotes: bio.privatenotes
+  }
+
+  if (isSupernatural) {
+    const v = spec.vampire
+    system.headers.sire = v.sire
+    if (isVampire) system.headers.generation = v.generation
+    system.hunger = { value: v.hunger, max: 5 }
+    system.humanity = { value: v.humanity, stains: 0 }
+    if (isVampire) system.blood = { potency: v.bloodPotency }
+    system.disciplines = Object.fromEntries(spec.disciplines.map(d => [d.discipline, { value: d.dots, visible: true }]))
+  }
+
+  return {
+    name: spec.name,
+    type: 'spc',
+    img: 'icons/svg/mystery-man.svg',
+    ...(folder ? { folder } : {}),
+    system,
+    items,
+    prototypeToken: { name: spec.name, actorLink: false, disposition: 0, displayName: 20 },
+    flags: { [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '' } }
+  }
+}
+
+export async function createSpc (spec, options) {
+  const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
+  const data = await buildActorData(spec, { ...options, folder })
+  return Actor.create(data)
+}
+
+const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Make `count` more actors with exactly the same stats. Each is a separate
+ * actor named "Thug 2", "Thug 3"... (continuing from any already in the
+ * world). With `numberFirst`, the original is numbered too so the group matches.
+ */
+export async function makeCopies (actor, count, { numberFirst = true } = {}) {
+  count = Math.max(1, Math.min(50, Math.floor(Number(count) || 1)))
+  const base = actor.name.replace(/\s+\d+$/, '')
+  const numbered = new RegExp(`^${escapeRegExp(base)} (\\d+)$`)
+  const taken = new Set(game.actors.map(a => numbered.exec(a.name)?.[1]).filter(Boolean).map(Number))
+  const nextFree = () => {
+    let n = 1
+    while (taken.has(n)) n++
+    taken.add(n)
+    return n
+  }
+  if (numberFirst && actor.name === base) {
+    const n = nextFree()
+    await actor.update({ name: `${base} ${n}`, 'prototypeToken.name': `${base} ${n}` })
+  }
+  const source = actor.toObject()
+  for (const key of ['_id', '_stats', 'sort']) delete source[key]
+  const docs = Array.from({ length: count }, () => {
+    const name = `${base} ${nextFree()}`
+    const copy = foundry.utils.deepClone(source)
+    copy.name = name
+    copy.prototypeToken = { ...copy.prototypeToken, name }
+    copy.flags = { ...copy.flags, [MODULE_ID]: { ...copy.flags?.[MODULE_ID], copyOf: actor.id } }
+    return copy
+  })
+  return Actor.createDocuments(docs)
+}

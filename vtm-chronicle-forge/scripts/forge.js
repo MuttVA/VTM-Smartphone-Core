@@ -10,6 +10,8 @@
 import { MODULE_ID } from './ai.js'
 import { ForgeApp } from './forge-app.js'
 import { getContext, getSections } from './memory.js'
+import { liveVocab } from './vocab.js'
+import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -136,12 +138,29 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   game.modules.get(MODULE_ID).api = {
     open: openForge,
     getContext,
-    getSections
+    getSections,
+    /**
+     * Build documents from a hand-written spec, exactly as if the AI had returned it, without
+     * spending a request. mode: 'spc' | 'power' | 'feature' | 'gear'; raw: the JSON object.
+     * e.g. game.modules.get('vtm-chronicle-forge').api.createFromSpec('spc', { name: 'Thug', spcType: 'mortal' })
+     */
+    async createFromSpec (mode, raw, { qty = 1, actorId = '' } = {}) {
+      const vocab = liveVocab()
+      const meta = { vocab, prompt: '(console)', model: '', place: '' }
+      if (mode === 'spc') return commitSpc(await prepareSpc(raw, vocab), { ...meta, qty })
+      const { items } = await prepareItems(raw, vocab, { mode })
+      return commitItems(items, meta, actorId)
+    }
   }
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Forge' })
   console.log(`${MODULE_ID} | Ready`)
 })
+
+// Keep the Roster tab current while it is showing
+for (const hook of ['createActor', 'updateActor', 'deleteActor', 'createItem', 'updateItem', 'deleteItem']) {
+  Hooks.on(hook, () => game.user.isGM && app?.refreshRoster())
+}
 
 Hooks.once('ready', () => {
   if (game.user.isGM && !game.modules.get(CORE_ID)?.active) {

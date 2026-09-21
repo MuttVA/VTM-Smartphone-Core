@@ -166,6 +166,21 @@ function gatherCoteries () {
 export const coteriesAvailable = () => !!(game.coteries?.getAllCoteries && game.coteries?.getDomain)
 export const coteriesCount = () => gatherCoteries().filter(c => formatCoteriesContext([c])).length
 
+/** The coteries a generator's "Where" picker can offer: [{ id, name }]. */
+export function coteriesList () {
+  if (!coteriesAvailable()) return []
+  return game.coteries.getAllCoteries().map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** One chosen coterie, formatted for the AI ('' if none is chosen or it has no details). */
+export function coterieBlock (id) {
+  if (!id || !coteriesAvailable()) return ''
+  const c = game.coteries.getCoterie(id)
+  if (!c) return ''
+  const block = formatCoteriesContext([{ name: c.name, members: (c.system.members ?? []).map(uuid => fromUuidSync(uuid)?.name).filter(Boolean), domain: game.coteries.getDomain(id) }])
+  return block || `### ${c.name}`
+}
+
 // ------------------------------------------------------------------- context
 
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)

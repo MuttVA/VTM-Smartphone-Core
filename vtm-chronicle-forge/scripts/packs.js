@@ -1,0 +1,111 @@
+/**
+ * VtM Chronicle Suite — Forge: finding existing entries
+ *
+ * When the AI names a power, merit, clan or piece of gear that already exists
+ * — in this world's own items, the Vampire: the Masquerade 5e Compendium, or
+ * any other pack — the real entry is copied instead of a new one being
+ * invented, so rules text stays correct. Only genuinely new things are
+ * generated. Ported from the DnD Bestiary's packs.js.
+ */
+
+/**
+ * Normalize a name for matching. The community compendium prefixes and
+ * decorates names ("•• Spare Plates (Prerequisite: Mobile)", "Flaw: (•••)
+ * Bondslave"), so bullets, parentheticals and Merit:/Flaw: prefixes are dropped.
+ */
+export const norm = name =>
+  String(name ?? '')
+    .toLowerCase()
+    .replace(/\(.*?\)/g, '')
+    .replace(/^[\s•·●○◦*\-–—]+/, '')
+    .replace(/^(merit|flaw|background|boon|power)\s*:\s*/, '')
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+/** Lower is better: the world's own items, then the VtM compendium, then other packs, then the wod5e system's. */
+export const rank = collection => {
+  if (collection === 'world') return 0
+  if (collection.startsWith('vampire-the-masquerade-5e-compendium.')) return 1
+  if (collection.startsWith('wod5e.')) return 3
+  return 2
+}
+
+const TYPES = {
+  power: ['power'],
+  merit: ['feature'],
+  flaw: ['feature'],
+  background: ['feature'],
+  boon: ['boon', 'feature'],
+  weapon: ['weapon'],
+  armor: ['armor'],
+  gear: ['gear', 'weapon', 'armor'],
+  clan: ['clan'],
+  predatorType: ['predatorType']
+}
+
+let indexPromise = null
+
+async function buildIndex () {
+  const map = new Map()
+  const add = entry => {
+    const key = norm(entry.name)
+    if (!key) return
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(entry)
+  }
+  for (const item of game.items) {
+    add({ source: 'world', uuid: item.uuid, type: item.type, name: item.name, discipline: item.system?.discipline ?? '', rank: rank('world') })
+  }
+  for (const pack of game.packs) {
+    if (pack.documentName !== 'Item') continue
+    let index
+    try {
+      index = await pack.getIndex({ fields: ['type', 'system.discipline'] })
+    } catch (err) {
+      continue
+    }
+    for (const e of index) {
+      add({ source: pack.collection, uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, type: e.type, name: e.name, discipline: e.system?.discipline ?? '', rank: rank(pack.collection) })
+    }
+  }
+  return map
+}
+
+export const packIndex = () => (indexPromise ??= buildIndex())
+
+/** Forget the index (e.g. after a pack was added or the GM asks for a rescan). */
+export function resetIndex () {
+  indexPromise = null
+}
+
+/**
+ * The best existing match for a name, or null. `kind` limits it to the item
+ * types that kind uses; for powers, `discipline` prefers the same Discipline.
+ */
+export async function findItem (name, kind, { discipline } = {}) {
+  const index = await packIndex()
+  const types = TYPES[kind]
+  let hits = (index.get(norm(name)) ?? []).filter(h => !types || types.includes(h.type))
+  if (kind === 'power' && discipline) {
+    const same = hits.filter(h => !h.discipline || h.discipline === discipline)
+    if (same.length) hits = same
+  }
+  if (!hits.length) return null
+  return hits.sort((a, b) => a.rank - b.rank)[0]
+}
+
+/** A fresh copy of an existing item's data, ready to create or embed. */
+export async function itemData (hit) {
+  const doc = await fromUuid(hit.uuid)
+  if (!doc) return null
+  const data = doc.toObject()
+  for (const key of ['_id', 'folder', 'sort', 'ownership', '_stats']) delete data[key]
+  return data
+}
+
+/** Where a hit came from, in words the GM recognises. */
+export function sourceLabel (hit) {
+  if (hit.source === 'world') return 'your world'
+  return game.packs.get(hit.source)?.metadata?.label ?? hit.source
+}

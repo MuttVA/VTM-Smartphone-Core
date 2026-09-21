@@ -10,29 +10,62 @@ merged into one module with tabs.
 
 Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
 Optional: the **Coteries** module (its domain and politics can feed the
-memory) and the **Vampire: the Masquerade 5e Compendium** (existing powers,
-clans and merits get reused instead of reinvented).
+memory, and a coterie can be chosen as the "Where" for a request) and the
+**Vampire: the Masquerade 5e Compendium** (existing powers, clans and merits
+get reused instead of reinvented).
 
-## What's in this version (0.1.0)
+## How it works
 
-- **Connection tab** — any OpenAI-compatible service: address, API key, model.
-  **Load models** lists what the service offers; **Test connection** checks it.
-  These settings are saved only in this browser, never in the world.
-- **Memory tab** — a long, editable, GM-only summary of your chronicle that is
-  sent with every request. It lives in a GM-only journal called *VtM Chronicle
-  Memory (GM only)*; each section is a page you can retitle, switch off,
-  reorder, or delete. Starter sections are empty prompts — nothing about your
-  chronicle is invented for you. Optionally includes every coterie's Domain &
-  Politics from the Coteries module.
-- **Create tab** — a ready check, and a "show what the AI will receive" view so
-  you can see exactly what gets sent.
+1. **Connection tab** (first time only): any OpenAI-compatible service —
+   address, API key, model. **Load models** lists what the service offers;
+   **Test connection** checks it. Saved only in this browser, never in the world.
+2. **Memory tab**: a long, editable, GM-only summary of your chronicle, sent
+   with every request. It lives in a GM-only journal, *VtM Chronicle Memory
+   (GM only)*. Starter sections are empty prompts — nothing is invented for you.
+3. **Create tab**: pick what to make, describe it, optionally choose a threat
+   tier / Discipline / level / coterie, and **Generate**. You get a preview
+   showing every number as it will be written. **Change something** by typing
+   it in plain words ("make her a Ventrue", "cost two Rouse checks") — the
+   whole conversation is sent back, so revisions keep everything else. Then
+   **Create**.
+4. **Roster tab**: every SPC in the world and every item the Forge made, with
+   the sheet one click away and "make more" for groups of identical SPCs.
 
-## Coming next
+## What it can make
 
-SPC generator, then Discipline powers, merits/flaws/backgrounds/boons, and gear.
+- **SPC** (mortal, ghoul or vampire): standard and exceptional dice pools,
+  general difficulty, Health and Willpower; for vampires and ghouls, clan,
+  generation, Blood Potency, Hunger, Humanity, Disciplines with named powers;
+  merits, flaws, traits, gear; a biography, with GM-only secrets and hooks
+  kept in the GM notes, never the public biography. Built as a real `spc`
+  actor with embedded items, with its Disciplines section switched on.
+- **Power**: a Discipline power with level, Rouse cost, dice pool and rules
+  text, in the same layout the compendium uses (Cost / Dice Pool / System /
+  Duration / Amalgam / Prerequisite).
+- **Merit / Flaw / Background / Boon**, and **Gear** (weapon, armor, gear).
+- Any of them can carry flat dice modifiers, using WoD5e's own situational-
+  modifier mechanism, so they apply from the character's own sheet.
+
+**Existing entries are reused.** When the AI names a power, merit, clan or
+piece of gear that already exists in your world or a compendium, the real
+entry is copied; only genuinely new things are generated. The preview marks
+each one (a green tick with where it was found, or a star for "new").
+
+## Tuning
+
+The threat-tier benchmarks (typical pools, Health, Willpower per tier) are in
+`scripts/spec-spc.js` (`TIER_GUIDE`). They are approximations of V5's
+Storyteller guidance, not quotes from the book — edit the ranges to match your
+table, and/or put house rules in the *Rules for the AI* memory section.
 
 ## Notes
 
 - The service must allow requests from a web page (CORS). Hosted services
   usually do. For a local service, switch its CORS setting on.
 - Only the GM's browser ever reads the memory; players never receive it.
+- The Forge can use this world's existing Disciplines but cannot create a new
+  one (those are world settings). A power whose Discipline it can't place is
+  flagged in the preview and needs a Discipline chosen before it is created.
+- A generated character is a starting point: you are the final word on balance.
+- For testing without spending a request, from the console:
+  `game.modules.get('vtm-chronicle-forge').api.createFromSpec('spc', { name: 'Thug', spcType: 'mortal', tier: 'minor' })`

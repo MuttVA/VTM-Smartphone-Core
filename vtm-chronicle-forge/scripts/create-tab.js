@@ -1,0 +1,305 @@
+/**
+ * VtM Chronicle Suite — Forge: the Create tab
+ *
+ * One form for every generator (SPC, power, merit/flaw, gear) and the flow the
+ * DnD Bestiary/Essence modules use: describe -> generate -> preview -> revise
+ * in plain words (the whole conversation is resent) -> create.
+ */
+
+import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
+import { getContext, coteriesList, coterieBlock } from './memory.js'
+import { liveVocab } from './vocab.js'
+import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision, worldContext } from './prompts.js'
+import { MODES, prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
+import { makeCopies } from './build-spc.js'
+import { spcPreview } from './preview-spc.js'
+import { itemsPreview } from './preview-item.js'
+import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
+import { ITEM_KINDS } from './spec-item.js'
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+
+export function newCreateState () {
+  return {
+    mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
+    busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
+    created: null, more: 3, showContext: false
+  }
+}
+
+const resetResults = cs => {
+  cs.prepared = null
+  cs.created = null
+  cs.history = []
+  cs.kept = new Set()
+  cs.error = ''
+}
+
+// ------------------------------------------------------------------- drawing
+
+const options = (list, selected, any) => `${any ? `<option value="">${any}</option>` : ''}${list.map(([v, l]) => `<option value="${esc(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}`
+
+function optionRows (cs, vocab) {
+  const busy = cs.busy ? 'disabled' : ''
+  const where = coteriesList()
+  const whereSel = where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${busy}>${options(where.map(c => [c.id, c.name]), cs.coterieId, 'Anywhere')}</select></label>` : ''
+  if (cs.mode === 'spc') {
+    return `<div class="vtm-forge-row">
+      <label class="vtm-forge-inline">Type <select name="spcType" ${busy}>${options(Object.entries(SPC_TYPES), cs.spcType, 'Any')}</select></label>
+      <label class="vtm-forge-inline">Threat <select name="tier" ${busy}>${options(Object.entries(TIER_GUIDE).map(([id, g]) => [id, g.label]), cs.tier, 'Any')}</select></label>${whereSel}</div>`
+  }
+  const count = `<label class="vtm-forge-inline">Options <input type="number" name="count" min="1" max="6" value="${cs.count}" ${busy}></label>`
+  if (cs.mode === 'power') {
+    return `<div class="vtm-forge-row">
+      <label class="vtm-forge-inline">Discipline <select name="discipline" ${busy}>${options(vocab.disciplines.map(d => [d.id, d.name]), cs.discipline, 'Any')}</select></label>
+      <label class="vtm-forge-inline">Level <select name="level" ${busy}>${options([1, 2, 3, 4, 5].map(n => [n, `Level ${n}`]), cs.level, 'Any')}</select></label>${count}${whereSel}</div>`
+  }
+  const kinds = MODES[cs.mode].kinds.map(k => [k, ITEM_KINDS[k]])
+  return `<div class="vtm-forge-row"><label class="vtm-forge-inline">Kind <select name="kind" ${busy}>${options(kinds, cs.kind, 'Any')}</select></label>${count}${whereSel}</div>`
+}
+
+const PLACEHOLDER = {
+  spc: 'e.g. A jaded Anarch bouncer at a Little Havana club who secretly reports to the Prince\'s sheriff.',
+  power: 'e.g. A level 3 Obfuscate power that lets the user vanish from a single camera feed, at the cost of leaving a faint blur in the recording.',
+  feature: 'e.g. A merit for having a friendly night-shift nurse at a county hospital who looks the other way.',
+  gear: 'e.g. A silenced pistol favored by the Camarilla\'s cleaners, custom-fitted with a blood-etched grip.'
+}
+
+function createdCard (cs) {
+  const c = cs.created
+  if (c.kind === 'spc') {
+    const a = c.actor
+    return `<section class="vtm-forge-card vtm-forge-done">
+      <h3><i class="fa-solid fa-circle-check"></i> ${esc(a.name)} is in your world</h3>
+      <p>Created in the <strong>Forge</strong> actors folder.${c.group.length ? ` Also made: ${c.group.map(g => esc(g.name)).join(', ')}.` : ''}</p>
+      <div class="vtm-forge-row"><label class="vtm-forge-inline">Make <input type="number" name="more" min="1" max="50" value="${cs.more}"> more of them</label><button type="button" data-act="more" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make more</button><span class="vtm-forge-quiet">Each is its own actor with identical stats, numbered.</span></div>
+      <div class="vtm-forge-row"><button type="button" data-act="open-actor" data-id="${a.id}"><i class="fa-solid fa-file-lines"></i> Open sheet</button><button type="button" data-act="another">Make another</button></div>
+    </section>`
+  }
+  return `<section class="vtm-forge-card vtm-forge-done">
+    <h3><i class="fa-solid fa-circle-check"></i> ${c.docs.length} item${c.docs.length === 1 ? '' : 's'} created</h3>
+    <p>Filed in the <strong>Forge</strong> items folder.${c.actor ? ` Also added to <strong>${esc(c.actor.name)}</strong>.` : ''}</p>
+    <ul class="vtm-forge-items">${c.docs.map(d => `<li>${esc(d.name)} <button type="button" data-act="open-item" data-id="${d.id}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button></li>`).join('')}</ul>
+    <div class="vtm-forge-row"><button type="button" data-act="another">Make another</button></div>
+  </section>`
+}
+
+/** The whole Create tab. */
+export function drawCreate (app, info) {
+  const cs = app.st.create
+  const configured = isConfigured()
+  const vocab = safeVocab(cs)
+  const actors = game.actors.contents.filter(a => a.type !== 'group').map(a => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name))
+
+  let result = ''
+  if (cs.created) result = createdCard(cs)
+  else if (cs.prepared && cs.vocab) {
+    result = cs.mode === 'spc'
+      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty })
+      : itemsPreview(cs.prepared.items, cs.prepared.hits, cs.vocab, { kept: cs.kept, actors, addTo: cs.addTo, busy: !!cs.busy })
+  }
+
+  const check = (ok, text) => `<li class="${ok ? 'ok' : 'bad'}"><i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${text}</li>`
+  const c = info.coteries
+  const coteriesLine = !c.available ? '<li class="quiet"><i class="fa-solid fa-circle-minus"></i> Coteries module not active (optional).</li>'
+    : c.feeding ? check(true, `Coteries: ${c.count} coterie${c.count === 1 ? '' : 's'} with domain info feeding the memory.`)
+      : '<li class="quiet"><i class="fa-solid fa-circle-minus"></i> Coteries feed is switched off (Memory tab).</li>'
+
+  return `
+    ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
+    <section class="vtm-forge-card">
+      <div class="vtm-forge-modes">${Object.entries(MODES).map(([id, m]) => `<button type="button" class="vtm-forge-mode ${cs.mode === id ? 'active' : ''}" data-mode="${id}" ${cs.busy ? 'disabled' : ''}><i class="fa-solid ${m.icon}"></i> ${m.label}</button>`).join('')}</div>
+      <label class="vtm-forge-label">Describe what you need</label>
+      <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
+      ${optionRows(cs, vocab)}
+      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
+      ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
+      ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
+    </section>
+    ${result}
+    <details class="vtm-forge-card vtm-forge-ready" ${configured ? '' : 'open'}>
+      <summary>Ready check</summary>
+      <ul class="vtm-forge-checks">
+        ${check(configured, configured ? `AI connection set up (model: ${esc(info.model)}).` : 'AI connection not set up yet.')}
+        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, about ${info.size.tokens.toLocaleString()} tokens sent with each request.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
+        ${coteriesLine}
+      </ul>
+      <div class="vtm-forge-row"><button type="button" data-act="toggle-context"><i class="fa-solid fa-eye"></i> ${cs.showContext ? 'Hide' : 'Show'} what the AI will receive</button></div>
+      ${cs.showContext ? `<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
+    </details>`
+}
+
+/** The live vocabulary, or an empty one if wod5e's registries aren't readable yet. */
+function safeVocab (cs) {
+  try {
+    return cs.vocab ?? liveVocab()
+  } catch (err) {
+    console.warn(`${MODULE_ID} | couldn't read the wod5e registries`, err)
+    return { disciplines: [], attributes: [], skills: [] }
+  }
+}
+
+// ------------------------------------------------------------------ behaviour
+
+/** Run async work with a status line, showing errors instead of throwing. */
+async function run (app, label, work) {
+  const cs = app.st.create
+  cs.busy = label
+  cs.error = ''
+  await app.draw()
+  try {
+    await work()
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+    cs.error = err.message
+  }
+  cs.busy = ''
+  await app.draw()
+}
+
+async function accept (cs, reply, vocab) {
+  const raw = extractJson(reply)
+  cs.vocab = vocab
+  if (cs.mode === 'spc') {
+    cs.prepared = await prepareSpc(raw, vocab)
+  } else {
+    cs.prepared = await prepareItems(raw, vocab, { mode: cs.mode, kind: cs.mode === 'power' ? 'power' : cs.kind })
+    cs.kept = new Set(cs.prepared.items.map((_, i) => i))
+  }
+}
+
+const placeName = cs => coteriesList().find(c => c.id === cs.coterieId)?.name ?? ''
+
+export function bindCreate (app, root, on, val) {
+  const cs = app.st.create
+  /** Every redraw first saves what's typed, so a toggle or dropdown never wipes the form. */
+  const redraw = () => {
+    keep()
+    return app.draw()
+  }
+
+  /** Read the form back into state before anything redraws it away. */
+  const keep = () => {
+    for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'coterieId', 'addTo']) {
+      const v = val(f)
+      if (v !== undefined) cs[f] = v
+    }
+    const n = (name, min, max, fallback) => Math.max(min, Math.min(max, Math.floor(Number(val(name))) || fallback))
+    if (val('count') !== undefined) cs.count = n('count', 1, 6, cs.count)
+    if (val('qty') !== undefined) cs.qty = n('qty', 1, 30, cs.qty)
+  }
+
+  on('[data-mode]', (e, n) => {
+    keep()
+    cs.mode = n.dataset.mode
+    cs.kind = ''
+    resetResults(cs)
+    cs.vocab = null
+    redraw()
+  })
+  on('[data-act="toggle-context"]', () => {
+    cs.showContext = !cs.showContext
+    redraw()
+  })
+
+  const generate = () => {
+    keep()
+    if (!cs.request.trim()) {
+      cs.error = 'Describe what you need first.'
+      return redraw()
+    }
+    return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
+      const vocab = liveVocab()
+      const c = getConnection()
+      const context = worldContext({ memory: getContext(), notes: c.notes, place: coterieBlock(cs.coterieId) })
+      const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
+      const user = cs.mode === 'spc'
+        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, context })
+        : buildItemRequest({ request: cs.request, kind: cs.mode === 'power' ? 'power' : cs.kind, discipline: vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '', level: cs.level, count: cs.count, context })
+      const messages = [{ role: 'system', content: system }, { role: 'user', content: user }]
+      const reply = await chat(messages)
+      resetResults(cs)
+      await accept(cs, reply, vocab)
+      cs.history = [...messages, { role: 'assistant', content: reply }]
+      cs.prompt = cs.request
+      cs.place = placeName(cs)
+    })
+  }
+  on('[data-act="generate"]', generate)
+  on('[data-act="regenerate"]', generate)
+
+  on('[data-act="revise"]', () => {
+    keep()
+    const instruction = val('revise')?.trim()
+    if (!instruction) {
+      cs.error = 'Say what to change first.'
+      return redraw()
+    }
+    return run(app, 'Revising…', async () => {
+      const messages = [...cs.history, { role: 'user', content: buildRevision(instruction, cs.mode === 'spc' ? 'the SPC above' : 'the item(s) above') }]
+      const reply = await chat(messages)
+      await accept(cs, reply, cs.vocab ?? liveVocab())
+      cs.history = [...messages, { role: 'assistant', content: reply }]
+    })
+  })
+
+  on('[data-act="create"]', () => {
+    keep()
+    return run(app, cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
+      const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place }
+      if (cs.mode === 'spc') {
+        const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty })
+        cs.created = { kind: 'spc', actor, group }
+      } else {
+        const items = cs.prepared.items.filter((_, i) => cs.kept.has(i))
+        const { docs, actor } = await commitItems(items, meta, cs.addTo)
+        cs.created = { kind: 'items', docs, actor }
+      }
+    })
+  })
+
+  on('[data-act="discard"]', () => {
+    resetResults(cs)
+    redraw()
+  })
+  on('[data-act="another"]', () => {
+    resetResults(cs)
+    cs.request = ''
+    cs.qty = 1
+    app.draw()
+  })
+
+  // ---- item previews
+  on('[data-item-discipline]', (e, n) => {
+    const item = cs.prepared?.items[Number(n.dataset.itemDiscipline)]
+    if (!item) return
+    item.discipline = n.value
+    item.warnings = item.warnings.filter(w => !/isn't a Discipline/.test(w))
+    redraw()
+  }, 'change')
+  on('[data-keep]', (e, n) => {
+    const i = Number(n.dataset.keep)
+    if (n.checked) cs.kept.add(i)
+    else cs.kept.delete(i)
+    redraw()
+  }, 'change')
+
+  // ---- after creation
+  on('[data-act="open-actor"]', (e, n) => game.actors.get(n.dataset.id)?.sheet.render(true))
+  on('[data-act="open-item"]', (e, n) => game.items.get(n.dataset.id)?.sheet.render(true))
+  on('[data-act="more"]', async (e, n) => {
+    const actor = game.actors.get(n.dataset.id)
+    const count = Math.max(1, Math.floor(Number(val('more'))) || 1)
+    cs.more = count
+    if (!actor) return
+    try {
+      const made = await makeCopies(actor, count, { numberFirst: true })
+      cs.created.group = [...cs.created.group, ...made]
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      cs.error = `Couldn't make copies: ${err.message}`
+    }
+    redraw()
+  })
+}
+
