@@ -217,7 +217,7 @@ export function profileBlocks (sheet, profile, vocab, { stOnly = true } = {}) {
  * defeats the point of saving it at all. Point future generations at the
  * actor/journal for the full text.
  */
-export function condenseProfile (sheet, profile, { maxChars = 4200 } = {}) {
+export function condenseProfile (sheet, profile, { maxChars = 4800 } = {}) {
   const isKindred = sheet.charType === 'vampire' || sheet.charType === 'thinblood'
   const kindLine = isKindred ? (sheet.clan || 'Vampire') : sheet.charType === 'ghoul' ? 'Ghoul' : 'Mortal'
   const lines = [`### ${sheet.name}${sheet.alias ? ` "${sheet.alias}"` : ''} — ${kindLine}${sheet.sect ? `, ${sheet.sect}` : ''}`]
