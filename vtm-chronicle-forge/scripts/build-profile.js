@@ -134,7 +134,9 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
     system,
     items,
     prototypeToken: { name: sheet.alias || sheet.name, actorLink: true, disposition: 0, displayName: 20 },
-    flags: { [MODULE_ID]: { generated: true, kind: 'profile', charType: sheet.charType, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '' } }
+    // The sheet and profile ride along as flags (not just their rendered notes), so Roster's "Edit"
+    // can pull this actor back into the Profile tab later without reverse-engineering HTML.
+    flags: { [MODULE_ID]: { generated: true, kind: 'profile', charType: sheet.charType, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', sheet, profile } }
   }
 }
 
@@ -142,6 +144,23 @@ export async function createProfileActor (sheet, profile, options) {
   const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
   const data = await buildProfileActor(sheet, profile, { ...options, folder })
   return Actor.create(data)
+}
+
+/**
+ * Rewrites an EXISTING profile actor to match a (possibly revised) sheet/profile,
+ * in place: same actor, same folder. Embedded items are replaced wholesale
+ * (deleted, then recreated), same trade-off as updateSpcActor. Refuses if the
+ * character type changed (vampire/ghoul/mortal is the actor's real Document
+ * type in Foundry and can't be changed after creation) — make a new one instead.
+ */
+export async function updateProfileActor (actor, sheet, profile, options = {}) {
+  if (sheet.actorType !== actor.type) throw new Error(`Can't change ${actor.name} from a ${actor.type} to a ${sheet.actorType} — Foundry doesn't allow an actor's type to change after creation. Create a new actor instead.`)
+  const data = await buildProfileActor(sheet, profile, options)
+  const currentItemIds = Array.from(actor.items, i => i.id)
+  if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
+  await actor.update({ name: data.name, img: data.img, system: data.system, prototypeToken: data.prototypeToken, flags: data.flags })
+  if (data.items.length) await actor.createEmbeddedDocuments('Item', data.items)
+  return actor
 }
 
 // ------------------------------------------------------------------ journal

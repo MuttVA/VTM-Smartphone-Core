@@ -114,7 +114,9 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
     system,
     items,
     prototypeToken: { name: spec.name, actorLink: false, disposition: 0, displayName: 20 },
-    flags: { [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '' } }
+    // The spec itself rides along as a flag (not just its rendered stats), so Roster's "Edit" can
+    // pull this actor back into the Create tab later without trying to reverse-engineer it from the sheet.
+    flags: { [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '', spec } }
   }
 }
 
@@ -122,6 +124,22 @@ export async function createSpc (spec, options) {
   const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
   const data = await buildActorData(spec, { ...options, folder })
   return Actor.create(data)
+}
+
+/**
+ * Rewrites an EXISTING SPC actor to match a (possibly revised) spec, in place:
+ * same actor, same folder. Embedded items are replaced wholesale (deleted,
+ * then recreated from the new spec) rather than reconciled item by item, so
+ * this is for "the Storyteller edited/revised this character in the Forge",
+ * not for preserving hand-tweaks made directly on an individual item after creation.
+ */
+export async function updateSpcActor (actor, spec, options = {}) {
+  const data = await buildActorData(spec, options)
+  const currentItemIds = Array.from(actor.items, i => i.id)
+  if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
+  await actor.update({ name: data.name, img: data.img, system: data.system, prototypeToken: data.prototypeToken, flags: data.flags })
+  if (data.items.length) await actor.createEmbeddedDocuments('Item', data.items)
+  return actor
 }
 
 const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

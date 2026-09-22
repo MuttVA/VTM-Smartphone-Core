@@ -11,7 +11,7 @@ import { getContext, coteriesList, coterieBlock } from './memory.js'
 import { liveVocab } from './vocab.js'
 import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision, worldContext } from './prompts.js'
 import { MODES, prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
-import { makeCopies } from './build-spc.js'
+import { makeCopies, resolveSpcItems, updateSpcActor } from './build-spc.js'
 import { spcPreview } from './preview-spc.js'
 import { itemsPreview } from './preview-item.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
@@ -25,14 +25,39 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: []
+    created: null, more: 3, showContext: false, attachments: [], editActorId: ''
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], autostart: true })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', autostart: true })
+}
+
+/**
+ * Pull an existing Forge-made SPC actor's spec back into the Create tab, as if
+ * it had just been generated, so it can be revised (a synthetic conversation
+ * history stands in for the original, since none is kept between sessions)
+ * and re-saved onto the SAME actor rather than making a duplicate.
+ */
+export async function startEditSpc (cs, actor, vocab) {
+  const spec = actor.getFlag(MODULE_ID, 'spec')
+  if (!spec) throw new Error(`${actor.name} has no Forge data to edit — it predates this feature, or wasn't made by the Forge.`)
+  resetResults(cs)
+  const specJson = JSON.stringify(spec)
+  Object.assign(cs, {
+    mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [],
+    prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
+    prepared: { spec, resolved: await resolveSpcItems(spec) },
+    history: [
+      { role: 'system', content: spcSystemPrompt(vocab) },
+      { role: 'user', content: `Here is the existing character to edit:\n${specJson}` },
+      { role: 'assistant', content: specJson }
+    ],
+    editActorId: actor.id
+  })
 }
 
 /** The kind forced by the mode itself (power / Unique Power have no other kind to pick), or the GM's own kind choice. */
@@ -86,8 +111,8 @@ function createdCard (cs) {
   if (c.kind === 'spc') {
     const a = c.actor
     return `<section class="vtm-forge-card vtm-forge-done">
-      <h3><i class="fa-solid fa-circle-check"></i> ${esc(a.name)} is in your world</h3>
-      <p>Created in the <strong>Forge</strong> actors folder.${c.group.length ? ` Also made: ${c.group.map(g => esc(g.name)).join(', ')}.` : ''}</p>
+      <h3><i class="fa-solid fa-circle-check"></i> ${c.edited ? `Saved changes to ${esc(a.name)}` : `${esc(a.name)} is in your world`}</h3>
+      <p>${c.edited ? 'Updated in place.' : 'Created in the <strong>Forge</strong> actors folder.'}${c.group.length ? ` Also made: ${c.group.map(g => esc(g.name)).join(', ')}.` : ''}</p>
       <div class="vtm-forge-row"><label class="vtm-forge-inline">Make <input type="number" name="more" min="1" max="50" value="${cs.more}"> more of them</label><button type="button" data-act="more" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make more</button><span class="vtm-forge-quiet">Each is its own actor with identical stats, numbered.</span></div>
       <div class="vtm-forge-row"><button type="button" data-act="open-actor" data-id="${a.id}"><i class="fa-solid fa-file-lines"></i> Open sheet</button><button type="button" data-act="another">Make another</button></div>
     </section>`
@@ -111,7 +136,7 @@ export function drawCreate (app, info) {
   if (cs.created) result = createdCard(cs)
   else if (cs.prepared && cs.vocab) {
     result = cs.mode === 'spc'
-      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty })
+      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId })
       : itemsPreview(cs.prepared.items, cs.prepared.hits, cs.vocab, { kept: cs.kept, actors, addTo: cs.addTo, busy: !!cs.busy })
   }
 
@@ -264,11 +289,20 @@ export function bindCreate (app, root, on, val) {
 
   on('[data-act="create"]', () => {
     keep()
-    return run(app, cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
+    const editing = cs.mode === 'spc' && cs.editActorId
+    return run(app, editing ? 'Saving changes…' : cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
       const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place }
       if (cs.mode === 'spc') {
-        const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty })
-        cs.created = { kind: 'spc', actor, group }
+        if (editing) {
+          const actor = game.actors.get(cs.editActorId)
+          if (!actor) throw new Error('That actor no longer exists.')
+          await updateSpcActor(actor, cs.prepared.spec, meta)
+          cs.created = { kind: 'spc', actor, group: [], edited: true }
+          cs.editActorId = ''
+        } else {
+          const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty })
+          cs.created = { kind: 'spc', actor, group }
+        }
       } else {
         const items = cs.prepared.items.filter((_, i) => cs.kept.has(i))
         const { docs, actor } = await commitItems(items, meta, cs.addTo)
@@ -279,6 +313,7 @@ export function bindCreate (app, root, on, val) {
 
   on('[data-act="discard"]', () => {
     resetResults(cs)
+    cs.editActorId = ''
     redraw()
   })
   on('[data-act="another"]', () => {
@@ -286,6 +321,7 @@ export function bindCreate (app, root, on, val) {
     cs.request = ''
     cs.qty = 1
     cs.attachments = []
+    cs.editActorId = ''
     app.draw()
   })
 

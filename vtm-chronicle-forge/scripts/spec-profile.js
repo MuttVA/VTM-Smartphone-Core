@@ -206,6 +206,32 @@ export function profileBlocks (sheet, profile, vocab, { stOnly = true } = {}) {
   return b
 }
 
+// ------------------------------------------------------------ lorebook card
+
+/**
+ * A compact "lorebook" reference card for the Chronicle Memory: names, stances
+ * and titles only, never the full prose, so saving many profiles doesn't
+ * balloon the context every future request pays for. Point future
+ * generations at the actor/journal for the full text.
+ */
+export function condenseProfile (sheet, profile, { maxChars = 1200 } = {}) {
+  const isKindred = sheet.charType === 'vampire' || sheet.charType === 'thinblood'
+  const kindLine = isKindred ? (sheet.clan || 'Vampire') : sheet.charType === 'ghoul' ? 'Ghoul' : 'Mortal'
+  const lines = [`### ${sheet.name}${sheet.alias ? ` "${sheet.alias}"` : ''} — ${kindLine}${sheet.sect ? `, ${sheet.sect}` : ''}`]
+  const gist = [profile.epitaph, sheet.concept].filter(Boolean).join(' — ')
+  if (gist) lines.push(clip(gist, 160))
+  if (sheet.coterie) lines.push(`Coterie/role: ${sheet.coterie}`)
+  if (profile.relationships.length) lines.push(`Relationships: ${profile.relationships.slice(0, 6).map(r => `${r.name}${r.stance ? ` (${r.stance})` : ''}`).join('; ')}`)
+  if (profile.schemes.length) lines.push(`Active schemes: ${profile.schemes.slice(0, 5).map(s => s.title).join('; ')}`)
+  if (profile.whispers.length) lines.push(`Whispers: ${profile.whispers.slice(0, 4).map(w => `${w.title} [${w.verdict}]`).join('; ')}`)
+  if (profile.canonConnections.length) lines.push(`Canon ties: ${profile.canonConnections.slice(0, 6).join(', ')}`)
+  if (profile.newLore.length) lines.push(`New lore: ${profile.newLore.slice(0, 6).join(', ')}`)
+  if (profile.knowledge.stOnly) lines.push(`ST-only truth: ${clip(profile.knowledge.stOnly, 200)}`)
+  return clip(lines.join('\n'), maxChars)
+}
+
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s)
+
 // ---------------------------------------------------------- serializers
 
 /** Markdown in the Storyteller's template shape: consecutive labelled lines stay together, other blocks are blank-line separated. */

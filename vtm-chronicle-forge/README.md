@@ -33,8 +33,18 @@ get reused instead of reinvented).
    revise flow. A result can become a GM-only **journal**, a new section of your
    **Chronicle Memory** (so later generations know about it), and, for a coterie,
    a real **Coterie** with its Domain & Politics filled in.
-5. **Roster tab**: every SPC in the world and every item the Forge made, with
-   the sheet one click away and "make more" for groups of identical SPCs.
+5. **Roster tab**: every character the Forge has a hand in — quick SPCs from
+   the Create tab and full book characters from the Profile tab, together —
+   plus every item, power and Unique Ability it has made, the sheet one click
+   away, and "make more" for groups of identical SPCs. **Edit** pulls a
+   character back into whichever tab made it, exactly as if it had just
+   finished generating: revise it in plain words and **Save changes** writes
+   the SAME actor in place, rather than making a duplicate. This only works
+   for actors the Forge itself made (it stores what it needs for this on the
+   actor); an actor made before this feature, or by hand, has no Edit button.
+   Editing replaces the actor's items wholesale from the revised result, so a
+   hand-tweak made directly on one of its items afterward won't survive a
+   later edit.
 
 ## What it can make
 
@@ -78,8 +88,11 @@ get reused instead of reinvented).
   about them (relationship, schemes, rumors, being the sire) is passed along
   so they agree with it. The draft you were on is set aside, not lost, and can
   be resumed; people who already exist as actors are ticked off. **Save to
-  Memory** adds a finished profile to the Chronicle Memory so later
-  characters are written with it in mind.
+  Memory** adds a compact "lorebook" summary of a finished profile to the
+  Chronicle Memory — names, relationships, open schemes, whispers and canon
+  ties, never the full prose — so later characters are written with it in
+  mind without every saved profile bloating the size (and cost) of every
+  future request. The actor and journal still hold the full text.
 - **Power**: a Discipline power written in your OWN compendium's convention —
   a Description line, plain rules text, then Amalgam / Prerequisite / Type /
   Tag / Range & Targets / Conditions / Risk / Cost / Test / Resistance Roll /

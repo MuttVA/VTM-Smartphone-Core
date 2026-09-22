@@ -1,48 +1,90 @@
 /**
  * VtM Chronicle Suite — Forge: the Roster tab
  *
- * Every SPC in the world (Forge-made first) and every item the Forge has made,
- * one click from the sheet, with "make more" for groups of identical SPCs.
+ * Every character the Forge has a hand in — quick SPCs from the Create tab
+ * AND full vampire/ghoul/mortal characters from the Profile tab — plus every
+ * item, power and Unique Ability it has made, one click from the sheet.
+ * "Edit" pulls a character back into whichever tab made it, exactly as if it
+ * had just finished generating, so it can be revised and saved in place.
  * Also where the compendium index can be rescanned after adding a pack.
  */
 
 import { MODULE_ID } from './ai.js'
 import { makeCopies } from './build-spc.js'
-import { resetIndex } from './packs.js'
+import { resetIndex, findPreferredPowerPack } from './packs.js'
+import { liveVocab } from './vocab.js'
 import { SPC_TYPES } from './spec-spc.js'
+import { CHAR_TYPES } from './spec-sheet.js'
 import { ITEM_KINDS } from './spec-item.js'
+import { startEditSpc } from './create-tab.js'
+import { startEditProfile } from './profile-tab.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
-export const newRosterState = () => ({ filter: '', copyFor: '', copyCount: 3, note: '' })
+export const newRosterState = () => ({ filter: '', copyFor: '', copyCount: 3, note: '', powers: null, powersLoading: false })
 
 const generated = doc => !!doc.getFlag(MODULE_ID, 'generated')
+const isProfileActor = a => ['vampire', 'ghoul', 'mortal'].includes(a.type) && a.getFlag(MODULE_ID, 'kind') === 'profile'
+
+/** A character's badge text and whether it can be cloned (only a quick SPC can). */
+function characterMeta (a) {
+  if (a.type === 'spc') return { label: SPC_TYPES[a.system?.spcType] ?? 'SPC', clonable: true, editKind: 'spc' }
+  const charType = a.getFlag(MODULE_ID, 'charType')
+  return { label: CHAR_TYPES[charType] ?? a.type, clonable: false, editKind: 'profile' }
+}
+
+/** Powers/Unique Abilities the Forge has made, read from its preferred power compendium (async — cached in `rs.powers`). */
+async function loadForgePowers () {
+  const pack = findPreferredPowerPack()
+  if (!pack) return []
+  const index = await pack.getIndex({ fields: ['type', 'flags'] })
+  return index.filter(e => e.type === 'power' && e.flags?.[MODULE_ID]?.generated)
+    .map(e => ({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, kind: e.flags[MODULE_ID].kind }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
 
 export function drawRoster (app) {
   const rs = app.st.roster
   const q = rs.filter.trim().toLowerCase()
-  const spcs = game.actors.filter(a => a.type === 'spc' && (!q || a.name.toLowerCase().includes(q)))
+  const chars = game.actors.filter(a => (a.type === 'spc' || isProfileActor(a)) && (!q || a.name.toLowerCase().includes(q)))
     .sort((a, b) => (generated(b) ? 1 : 0) - (generated(a) ? 1 : 0) || a.name.localeCompare(b.name))
   const items = game.items.filter(i => generated(i) && (!q || i.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const powers = (rs.powers ?? []).filter(p => !q || p.name.toLowerCase().includes(q))
+
+  const editButton = (a, meta) => generated(a) && a.getFlag(MODULE_ID, meta.editKind === 'spc' ? 'spec' : 'sheet')
+    ? `<button type="button" data-act="edit-${meta.editKind}" data-id="${a.id}" title="Pull this character back into ${meta.editKind === 'spc' ? 'Create' : 'Profile'} to revise it"><i class="fa-solid fa-pen-to-square"></i></button>`
+    : ''
 
   return `<section class="vtm-forge-card">
-    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${spcs.length} SPC${spcs.length === 1 ? '' : 's'} · ${items.length} item${items.length === 1 ? '' : 's'}</span>
+    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${chars.length} character${chars.length === 1 ? '' : 's'} · ${items.length + powers.length} item${items.length + powers.length === 1 ? '' : 's'}</span>
       <button type="button" data-act="rescan" title="Re-read every compendium (after adding or removing a pack)"><i class="fa-solid fa-rotate"></i> Rescan compendiums</button></div>
     ${rs.note ? `<p class="vtm-forge-status">${esc(rs.note)}</p>` : ''}
-    <h4>SPCs</h4>
-    <ul class="vtm-forge-roster">${spcs.map(a => `<li class="vtm-forge-npc">
+    <h4>Characters</h4>
+    <ul class="vtm-forge-roster">${chars.map(a => {
+      const meta = characterMeta(a)
+      return `<li class="vtm-forge-npc">
         <img src="${esc(a.img)}" alt="">
-        <div class="vtm-forge-npc-text"><strong>${esc(a.name)}</strong><small>${esc(SPC_TYPES[a.system?.spcType] ?? 'SPC')}${generated(a) ? ' · <span class="vtm-forge-ai">Forge</span>' : ''}</small></div>
+        <div class="vtm-forge-npc-text"><strong>${esc(a.name)}</strong><small>${esc(meta.label)}${generated(a) ? ' · <span class="vtm-forge-ai">Forge</span>' : ''}</small></div>
         <button type="button" data-act="open-actor" data-id="${a.id}" title="Open the sheet"><i class="fa-solid fa-file-lines"></i></button>
-        <button type="button" data-act="copy-toggle" data-id="${a.id}" title="Make more of this SPC"><i class="fa-solid fa-clone"></i></button>
-      </li>${rs.copyFor === a.id ? `<li class="vtm-forge-copyform"><label class="vtm-forge-inline">Make <input type="number" name="copyCount" min="1" max="50" value="${rs.copyCount}"> more of ${esc(a.name)}</label><button type="button" class="vtm-forge-primary" data-act="copy-go" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make copies</button><button type="button" data-act="copy-toggle" data-id="${a.id}">Cancel</button></li>` : ''}`).join('') || '<li class="vtm-forge-quiet">No SPCs yet.</li>'}</ul>
+        ${editButton(a, meta)}
+        ${meta.clonable ? `<button type="button" data-act="copy-toggle" data-id="${a.id}" title="Make more of this SPC"><i class="fa-solid fa-clone"></i></button>` : ''}
+      </li>${rs.copyFor === a.id ? `<li class="vtm-forge-copyform"><label class="vtm-forge-inline">Make <input type="number" name="copyCount" min="1" max="50" value="${rs.copyCount}"> more of ${esc(a.name)}</label><button type="button" class="vtm-forge-primary" data-act="copy-go" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make copies</button><button type="button" data-act="copy-toggle" data-id="${a.id}">Cancel</button></li>` : ''}`
+    }).join('') || '<li class="vtm-forge-quiet">No characters yet.</li>'}</ul>
     <h4>Items made by the Forge</h4>
     <ul class="vtm-forge-roster">${items.map(i => `<li class="vtm-forge-npc">
         <img src="${esc(i.img)}" alt="">
         <div class="vtm-forge-npc-text"><strong>${esc(i.name)}</strong><small>${esc(ITEM_KINDS[i.getFlag(MODULE_ID, 'kind')] ?? i.type)}</small></div>
         <button type="button" data-act="open-item" data-id="${i.id}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button>
       </li>`).join('') || '<li class="vtm-forge-quiet">Nothing yet.</li>'}</ul>
+    <h4>Powers &amp; Unique Abilities <span class="vtm-forge-quiet">(your power compendium)</span></h4>
+    <ul class="vtm-forge-roster">${
+      rs.powersLoading ? '<li class="vtm-forge-quiet"><i class="fa-solid fa-spinner fa-spin"></i> Reading the compendium…</li>'
+        : powers.map(p => `<li class="vtm-forge-npc">
+        <div class="vtm-forge-npc-text"><strong>${esc(p.name)}</strong><small>${esc(ITEM_KINDS[p.kind] ?? 'Power')}</small></div>
+        <button type="button" data-act="open-power" data-uuid="${esc(p.uuid)}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button>
+      </li>`).join('') || '<li class="vtm-forge-quiet">None yet, or no preferred power compendium is installed.</li>'
+    }</ul>
   </section>`
 }
 
@@ -50,8 +92,35 @@ export function bindRoster (app, root, on, val) {
   const rs = app.st.roster
   const redraw = () => app.draw()
 
+  if (rs.powers === null && !rs.powersLoading) {
+    rs.powersLoading = true
+    loadForgePowers().then(list => {
+      rs.powers = list
+      rs.powersLoading = false
+      redraw()
+    })
+  }
+
   on('[data-act="open-actor"]', (e, n) => game.actors.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-item"]', (e, n) => game.items.get(n.dataset.id)?.sheet.render(true))
+  on('[data-act="open-power"]', async (e, n) => (await fromUuid(n.dataset.uuid))?.sheet.render(true))
+
+  const edit = (kind, start) => on(`[data-act="edit-${kind}"]`, async (e, n) => {
+    const actor = game.actors.get(n.dataset.id)
+    if (!actor) return
+    try {
+      await start(kind === 'spc' ? app.st.create : app.st.profile, actor, liveVocab())
+      app.st.tab = kind === 'spc' ? 'create' : 'profile'
+      app.draw({ resetScroll: true })
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      rs.note = err.message
+      redraw()
+    }
+  })
+  edit('spc', startEditSpc)
+  edit('profile', startEditProfile)
+
   on('[data-act="copy-toggle"]', (e, n) => {
     rs.copyFor = rs.copyFor === n.dataset.id ? '' : n.dataset.id
     redraw()
@@ -71,6 +140,7 @@ export function bindRoster (app, root, on, val) {
   })
   on('[data-act="rescan"]', () => {
     resetIndex()
+    rs.powers = null
     rs.note = 'Compendiums will be re-read the next time something is generated.'
     redraw()
   })

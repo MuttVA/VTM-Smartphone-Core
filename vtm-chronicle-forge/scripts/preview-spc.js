@@ -19,7 +19,7 @@ export const mark = hit => (hit
 
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 
-export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1 } = {}) {
+export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, editing = false } = {}) {
   const skillName = id => vocab.label(`skills.${id}`)
   const discName = id => vocab.disciplines.find(d => d.id === id)?.name ?? id
   const p = spec.standardPools
@@ -54,6 +54,6 @@ export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1 } = {
     ${bio || hooks ? `<h4>Biography</h4>${bio}${hooks}` : ''}
     <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make her a Ventrue, drop her Willpower, give her a Guild contact" ${busy ? 'disabled' : ''}><button type="button" data-act="revise" ${busy ? 'disabled' : ''}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
-    <div class="vtm-forge-row vtm-forge-actions"><label class="vtm-forge-check" title="Create this many separate actors with the same stats">How many <input type="number" name="qty" min="1" max="30" value="${qty}" ${busy ? 'disabled' : ''}></label><button type="button" class="vtm-forge-primary" data-act="create" ${busy ? 'disabled' : ''}><i class="fa-solid fa-user-plus"></i> Create SPC</button><button type="button" data-act="regenerate" ${busy ? 'disabled' : ''}><i class="fa-solid fa-dice"></i> Try a different one</button><button type="button" data-act="discard">Discard</button></div>
+    <div class="vtm-forge-row vtm-forge-actions">${editing ? '' : `<label class="vtm-forge-check" title="Create this many separate actors with the same stats">How many <input type="number" name="qty" min="1" max="30" value="${qty}" ${busy ? 'disabled' : ''}></label>`}<button type="button" class="vtm-forge-primary" data-act="create" ${busy ? 'disabled' : ''}><i class="fa-solid ${editing ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${editing ? 'Save changes' : 'Create SPC'}</button><button type="button" data-act="regenerate" ${busy ? 'disabled' : ''}><i class="fa-solid fa-dice"></i> Try a different one</button><button type="button" data-act="discard">Discard</button></div>
   </section>`
 }

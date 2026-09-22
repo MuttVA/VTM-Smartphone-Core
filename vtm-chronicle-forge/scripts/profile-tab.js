@@ -16,8 +16,8 @@ import { liveVocab } from './vocab.js'
 import { worldContext } from './prompts.js'
 import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
-import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml } from './spec-profile.js'
-import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown } from './build-profile.js'
+import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
+import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
 import { mark } from './preview-spc.js'
 import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
 import { castMembers, castRequestText } from './cast.js'
@@ -33,7 +33,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'full', charType: 'vampire', ageClass: '', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false
+    attachments: [], parked: [], autostart: false, editActorId: ''
   }
 }
 
@@ -49,12 +49,45 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId', 'attachments']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId', 'attachments', 'editActorId']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
 
 const existingNames = () => game.actors.map(a => a.name)
+
+/**
+ * Pull an existing Forge-made profile actor's sheet and profile back into this
+ * tab, as if generation had just finished, so it can be revised (with a
+ * synthetic conversation history standing in for the original, which isn't
+ * kept between sessions) and re-saved onto the SAME actor.
+ */
+export async function startEditProfile (ps, actor, vocab) {
+  const sheet = actor.getFlag(MODULE_ID, 'sheet')
+  const profile = actor.getFlag(MODULE_ID, 'profile')
+  if (!sheet || !profile) throw new Error(`${actor.name} has no Forge data to edit — it predates this feature, or wasn't made by the Forge.`)
+  reset(ps)
+  const sheetJson = JSON.stringify(sheet)
+  const profileJson = JSON.stringify(profile)
+  Object.assign(ps, {
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, detail: 'full', coterieId: '', attachments: [], scope: 'auto',
+    request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
+    prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
+    sheetRaw: sheet, profileRaw: profile,
+    prepared: { sheet, resolved: await resolveSheetItems(sheet), profile },
+    sheetHistory: [
+      { role: 'system', content: sheetSystemPrompt(vocab) },
+      { role: 'user', content: `Here is the existing character sheet to edit:\n${sheetJson}` },
+      { role: 'assistant', content: sheetJson }
+    ],
+    profileHistory: [
+      { role: 'system', content: profileSystemPrompt('full') },
+      { role: 'user', content: `Here is the locked character sheet and the existing profile to edit:\n${sheetForProse(sheet, vocab)}\n\nExisting profile:\n${profileJson}` },
+      { role: 'assistant', content: profileJson }
+    ],
+    editActorId: actor.id
+  })
+}
 
 // ------------------------------------------------------------------- drawing
 
@@ -123,9 +156,9 @@ function preview (ps) {
         <select name="scope" ${busy} title="Only the parts that need to change are rewritten"><option value="auto" ${ps.scope === 'auto' ? 'selected' : ''}>Let the Forge decide</option><option value="prose" ${ps.scope === 'prose' ? 'selected' : ''}>Profile text only</option></select>
         <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
-      <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid fa-user-plus"></i> ${done('actor') ? 'Actor created' : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
+      <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid ${ps.editActorId ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${done('actor') ? (ps.editActorId ? 'Saved' : 'Actor created') : ps.editActorId ? 'Save changes' : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
       <button type="button" data-act="create-journal" ${busy || !profile || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
-      <button type="button" data-act="save-memory" ${busy || !profile || done('memory') ? 'disabled' : ''} title="Add the full profile to the Chronicle Memory so later characters can build on it"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
+      <button type="button" data-act="save-memory" ${busy || !profile || done('memory') ? 'disabled' : ''} title="Add a compact summary (names, relationships, open threads) to the Chronicle Memory — not the full text, so it stays cheap to send with every request"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
       <button type="button" data-act="copy-book" ${busy || !profile ? 'disabled' : ''} title="The book profile only, as Markdown, ready for the manuscript"><i class="fa-solid fa-copy"></i> Copy book text</button>
       <button type="button" data-act="copy-full" ${busy || !profile ? 'disabled' : ''} title="Also includes the Storyteller Utility block"><i class="fa-solid fa-lock"></i> Copy with Storyteller Utility</button>
       <button type="button" data-act="regenerate" ${busy}><i class="fa-solid fa-dice"></i> Try a different one</button>
@@ -337,12 +370,23 @@ export function bindProfile (app, root, on, val) {
   on('[data-act="copy-book"]', () => copy(profileMarkdown(ps.prepared.sheet, ps.prepared.profile, ps.vocab)))
   on('[data-act="copy-full"]', () => copy(profileMarkdown(ps.prepared.sheet, ps.prepared.profile, ps.vocab, { stOnly: true })))
 
-  on('[data-act="create-actor"]', () => run(app, 'Creating the actor…', async () => {
-    const { sheet, profile, resolved } = ps.prepared
-    if (!profile) throw new Error('Write the profile first, so the actor gets its notes.')
-    const actor = await createProfileActor(sheet, profile, { ...meta(), resolved })
-    ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
-  }))
+  on('[data-act="create-actor"]', () => {
+    const editing = !!ps.editActorId
+    return run(app, editing ? 'Saving changes…' : 'Creating the actor…', async () => {
+      const { sheet, profile, resolved } = ps.prepared
+      if (!profile) throw new Error('Write the profile first, so the actor gets its notes.')
+      if (editing) {
+        const actor = game.actors.get(ps.editActorId)
+        if (!actor) throw new Error('That actor no longer exists.')
+        await updateProfileActor(actor, sheet, profile, { ...meta(), resolved })
+        ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
+        ps.editActorId = ''
+      } else {
+        const actor = await createProfileActor(sheet, profile, { ...meta(), resolved })
+        ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
+      }
+    })
+  })
   on('[data-act="create-journal"]', () => run(app, 'Creating the journal…', async () => {
     const { sheet, profile } = ps.prepared
     const journal = await createProfileJournal(sheet, profile, ps.vocab, { ...meta(), actorId: ps.results.find(r => r.key === 'actor')?.id })
@@ -351,9 +395,9 @@ export function bindProfile (app, root, on, val) {
 
   on('[data-act="save-memory"]', () => run(app, 'Saving to the Chronicle Memory…', async () => {
     const { sheet, profile } = ps.prepared
-    const page = await addSection(`Character: ${sheet.name}`)
-    await updateSection(page.id, { text: profileMarkdown(sheet, profile, ps.vocab, { stOnly: true }) })
-    ps.results.push({ key: 'memory', text: 'Saved to the Chronicle Memory as a new section (GM-only), so later characters are written with it in mind. Edit or switch it off in the Memory tab.' })
+    const page = await addSection(`Character (summary): ${sheet.name}`)
+    await updateSection(page.id, { text: condenseProfile(sheet, profile) })
+    ps.results.push({ key: 'memory', text: 'Saved a compact summary to the Chronicle Memory (GM-only) — names, relationships and open threads only, not the full text, so it stays cheap to send with every future request. Edit or switch it off in the Memory tab; the actor and journal still hold the full profile.' })
   }))
 
   // ---- the cast chain
@@ -366,7 +410,7 @@ export function bindProfile (app, root, on, val) {
     const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
     park(ps)
     reset(ps)
-    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', attachments: [], autostart: true })
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', attachments: [], editActorId: '', autostart: true })
     app.draw({ resetScroll: true })
   })
   on('[data-act="cast-spc"]', (e, n) => {
@@ -395,6 +439,7 @@ export function bindProfile (app, root, on, val) {
   on('[data-act="open-journal"]', (e, n) => game.journal.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="discard"]', () => {
     reset(ps)
+    ps.editActorId = ''
     redraw()
   })
 
