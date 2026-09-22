@@ -22,6 +22,13 @@ export const ITEM_KINDS = {
 /** Kinds whose mechanics are shaped like a power (level, cost, pool, the Discipline-book description fields). */
 export const POWER_KINDS = ['power', 'uniquePower']
 
+/** The Storyteller's four power Types, exactly as their rules define them (see prompts.js for the full explanation). */
+export const POWER_TYPES = ['Ability', 'Reflexive', 'Upgrade', 'Ritual']
+const TYPE_ALIAS = { abilities: 'Ability', reflex: 'Reflexive', passive: 'Upgrade', permanent: 'Upgrade', formula: 'Ritual', rite: 'Ritual' }
+
+/** The Storyteller's three Tags — what medium a power works through. A power may carry more than one. */
+export const POWER_TAGS = ['Physical', 'Mental', 'Spiritual']
+
 export const WEAPON_TYPES = ['melee', 'ranged', 'supernatural']
 
 const ALIAS = {
@@ -42,6 +49,23 @@ const list = v => (Array.isArray(v) ? v : v ? [v] : [])
 const int = (v, min, max, fallback) => {
   const n = Math.round(Number(v))
   return Number.isFinite(n) && v !== '' && v !== null ? Math.min(max, Math.max(min, n)) : fallback
+}
+
+/** Whatever the AI wrote for a power's Type -> one of the Storyteller's own four ('' if nothing matches; the description falls back to "Ability"). */
+function normalizePowerType (v) {
+  const text = str(v, 40).toLowerCase().trim()
+  if (!text) return ''
+  const exact = POWER_TYPES.find(t => t.toLowerCase() === text)
+  if (exact) return exact
+  for (const [key, type] of Object.entries(TYPE_ALIAS)) if (text.includes(key)) return type
+  return POWER_TYPES.find(t => text.includes(t.toLowerCase())) ?? ''
+}
+
+/** Whatever the AI wrote for a power's Tag(s) -> only Physical/Mental/Spiritual are real; a comma/space list keeps every match, de-duplicated. */
+function normalizeTags (v) {
+  const words = list(v).flatMap(t => str(t, 80).split(/[,/&+]| and /i)).map(t => t.trim()).filter(Boolean)
+  const found = words.map(w => POWER_TAGS.find(t => t.toLowerCase() === w.toLowerCase())).filter(Boolean)
+  return [...new Set(found)].join(', ')
 }
 
 /** "•• Spare Plates", "Flaw: Dark Secret" -> "Spare Plates", "Dark Secret". */
@@ -126,10 +150,11 @@ export function normalizeItem (raw, vocab, { forceKind, discipline, allowed, fal
     item.costNote = str(raw.costNote ?? raw.costText, 200)
     item.pool = normalizePool(raw.pool ?? raw.dicepool, vocab)
     item.poolVersus = str(raw.poolVersus ?? raw.versus ?? raw.resistanceRoll, 120)
+    item.resistanceNote = str(raw.resistanceNote ?? raw.mortalDefense, 200)
     item.difficulty = int(raw.difficulty ?? raw.targetNumber, 1, 9, 0)
     item.system = str(raw.system ?? raw.rules ?? raw.effect, 2500)
-    item.powerType = str(raw.powerType, 40)
-    item.tag = list(raw.tag ?? raw.tags).map(t => str(t, 40)).filter(Boolean).join(', ').slice(0, 80) || str(raw.tag, 80)
+    item.powerType = normalizePowerType(raw.powerType ?? raw.type)
+    item.tag = normalizeTags(raw.tag ?? raw.tags)
     item.range = str(raw.range ?? raw.rangeAndTargets, 160)
     item.conditions = str(raw.conditions, 400)
     item.risk = str(raw.risk, 400)

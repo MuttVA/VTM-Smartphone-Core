@@ -22,7 +22,7 @@ function itemCard (item, hit, i, vocab, { multiple, kept }) {
   const extras = isPower
     ? [
         ['Type', item.powerType], ['Tag', item.tag], ['Range & Targets', item.range], ['Conditions', item.conditions], ['Risk', item.risk],
-        ['Resistance Roll', item.poolVersus], ['Duration', item.duration], ['Amalgam', item.amalgam], ['Prerequisite', item.prerequisite]
+        ['Resistance Roll', [item.poolVersus, item.resistanceNote && `(${item.resistanceNote})`].filter(Boolean).join(' ')], ['Duration', item.duration], ['Amalgam', item.amalgam], ['Prerequisite', item.prerequisite]
       ].filter(([, v]) => v).map(([l, v]) => `<span><strong>${l}:</strong> ${esc(v)}</span>`).join(' ')
     : ''
   const body = isPower ? [item.system, item.description].filter(Boolean).join('\n\n') : item.description

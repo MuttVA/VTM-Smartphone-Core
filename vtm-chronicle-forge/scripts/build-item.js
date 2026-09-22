@@ -68,6 +68,7 @@ export function bonusesFrom (item) {
 function powerDescription (item, vocab) {
   const pool = item.pool.map(vocab.label).join(' + ')
   const test = pool ? `${pool}${item.difficulty ? ` (${item.difficulty})` : ''}` : 'None'
+  const resistance = [item.poolVersus || 'None', item.resistanceNote && `(${item.resistanceNote})`].filter(Boolean).join(' ')
   return [
     item.flavor ? `<p><strong>Description:</strong> <em>${esc(item.flavor)}</em></p>` : '',
     item.system ? paragraphs(item.system) : '',
@@ -81,7 +82,7 @@ function powerDescription (item, vocab) {
     line('Risk', item.risk || 'Low'),
     line('Cost', item.costNote || COST_TEXT[item.cost]),
     line('Test', test),
-    line('Resistance Roll', item.poolVersus || 'None'),
+    line('Resistance Roll', resistance),
     line('Duration', item.duration || 'Instant')
   ].join('')
 }

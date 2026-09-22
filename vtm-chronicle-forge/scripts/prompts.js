@@ -93,11 +93,12 @@ const ITEM_SCHEMA = `{
       "cost": 1,
       "costNote": "power/uniquePower, optional: overrides the plain Rouse-check phrase, e.g. 'One Rouse Check (free while in Frenzy)', '1 Scene + 1 Rouse Check'",
       "pool": "power, uniquePower, weapon or gear: the dice pool as 'Attribute + Skill' or 'Attribute + Discipline', e.g. 'Dexterity + Athletics'",
-      "difficulty": "power/uniquePower, optional: the target number in parentheses after the Test line, e.g. 3",
-      "poolVersus": "power/uniquePower, optional: the Resistance Roll, e.g. 'Stamina + Resolve', or leave out for 'None'",
+      "difficulty": "power/uniquePower: the target number in parentheses after the Test line — REQUIRED whenever \\"pool\\" is given",
+      "poolVersus": "power/uniquePower, optional: the Resistance Roll pool, e.g. 'Stamina + Resolve', or leave out for 'None'",
+      "resistanceNote": "power/uniquePower, optional but usual whenever poolVersus is given: states plainly whether mortals, and whether Enhanced Mortals, can resist at all, e.g. 'Mortals have no defence against this power'",
       "system": "power/uniquePower: the plain rules paragraph(s) — what happens, what a success does, what a critical adds, the limits",
-      "powerType": "power/uniquePower, optional: usually 'Ability'; 'Ritual' or 'Formula' for something that takes extended time",
-      "tag": "power/uniquePower, optional: one or more of Physical, Social, Mental, Spiritual",
+      "powerType": "power/uniquePower: exactly one of Ability, Reflexive, Upgrade, Ritual",
+      "tag": "power/uniquePower: one or more of Physical, Mental, Spiritual only — no other tags exist",
       "range": "power/uniquePower, optional: Range & Targets, e.g. 'Self', 'Visual range, one target'",
       "conditions": "power/uniquePower, optional: what must be true to use it, or 'None'",
       "risk": "power/uniquePower, optional: the Masquerade/social risk of using it and why",
@@ -127,10 +128,22 @@ ${vocab.promptText()}
 
 Kinds: ${Object.entries(ITEM_KINDS).map(([k, v]) => `${k} = ${v}`).join('; ')}.
 
+POWER TYPES (a power is exactly one of these, never anything else):
+- Ability: the user must actively declare they are using it.
+- Reflexive: only usable when the right circumstance arises; the player then declares they are activating it in response.
+- Upgrade: augments or permanently enhances the user, has no cost, and is always active.
+- Ritual: takes the user's attention, ingredients and usually a prolonged period to perform, in exchange for a long-lasting, powerful effect.
+
+TAGS (only these three exist; a power carries one or more): Physical (sound, sight, smell, taste, touch), Mental (telepathy or purely the mind), Spiritual (through the Umbra/spiritual energy). A creature resistant to one tag a power carries but not another is still affected as normal through the tag it isn't resistant to.
+
+ENHANCED MORTAL: an in-world term for a creature that is still mostly mortal (or a normal animal) but altered by scientific or supernatural means to be stronger, faster or tougher than an ordinary mortal — ghouls, Thin-Bloods, flesh creations, zombies, kinfolk and the like all count.
+
 Rules:
 - ${MEMORY_PRECEDENCE}
 - "kind" decides what is built. Give exactly the fields that kind needs.
-- Powers and Unique Abilities are written like a sourcebook entry, not a rules stub: "flavor" is the short italic description, "system" is the plain paragraph(s) of what actually happens, then the labelled fields (powerType, tag, range, conditions, risk, cost/costNote, pool/difficulty, poolVersus, duration) each get a real answer, not left blank — write "None" or a plain default yourself only when there truly is nothing to say. "level" is the Discipline dot a power belongs to (1-5); for a Unique Ability it is just its own relative power tier. "cost" is the number of Rouse checks (0-3); use "costNote" only when the plain phrase needs a caveat. Use the "pool" shape the V5 books use ("Attribute + Skill", or "Attribute + Discipline"); "difficulty" is the target number that follows it in parentheses, when there is one.
+- Powers and Unique Abilities are written like a sourcebook entry, not a rules stub: "flavor" is the short italic description, "system" is the plain paragraph(s) of what actually happens, then the labelled fields (powerType, tag, range, conditions, risk, cost/costNote, pool/difficulty, poolVersus, resistanceNote, duration) each get a real answer, not left blank — write "None" or a plain default yourself only when there truly is nothing to say. "level" is the Discipline dot a power belongs to (1-5); for a Unique Ability it is just its own relative power tier. "cost" is the number of Rouse checks (0-3); use "costNote" only when the plain phrase needs a caveat.
+- Use the "pool" shape the V5 books use ("Attribute + Skill", or "Attribute + Discipline"). Whenever there IS a pool, "difficulty" (the bracketed target number) is required — equalling or exceeding it activates the power; a power with no pool at all activates automatically, and needs no difficulty.
+- Whenever "poolVersus" (a Resistance Roll) is given, say plainly in "resistanceNote" whether ordinary mortals can resist at all, and whether an Enhanced Mortal can, e.g. "Mortals have no defence against this power" — leave it out only when resistance truly is unremarkable for everyone.
 - A Unique Ability (kind "uniquePower") is tied to NO Discipline — leave "discipline" and "amalgam" out entirely. It is a rare, homebrewed, usually once-per-day power with a major narrative or mechanical effect, the kind only especially significant Storyteller characters (and player characters) hold; do not make one for an ordinary character.
 - Use ONLY the discipline keys, attribute keys and skill keys listed above, exactly.
 - Merits, flaws and backgrounds: "points" is the dots (1-5). Flaws describe a real cost or complication the Storyteller can use.

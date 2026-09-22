@@ -84,7 +84,13 @@ get reused instead of reinvented).
   a Description line, plain rules text, then Amalgam / Prerequisite / Type /
   Tag / Range & Targets / Conditions / Risk / Cost / Test / Resistance Roll /
   Duration, no rollable dice pool (rolled off the Test line instead, exactly
-  like the rest of that library).
+  like the rest of that library). Type is always one of your four (Ability,
+  Reflexive, Upgrade, Ritual) and Tag is always Physical/Mental/Spiritual —
+  nothing else is real, so the AI can't drift onto an invented category. A
+  Test's difficulty is always given when there's a pool to roll; a Resistance
+  Roll says plainly whether ordinary mortals, and Enhanced Mortals (ghouls,
+  Thin-Bloods, flesh creations, zombies, kinfolk and the like), can resist at
+  all.
 - **Unique Power**: the same, but tied to no Discipline — a rare, homebrewed,
   usually once-per-day ability with a major effect, held by especially
   significant Storyteller characters and player characters.
