@@ -22,6 +22,8 @@ import { mark } from './preview-spc.js'
 import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
 import { castMembers, castRequestText } from './cast.js'
 import { startSpc } from './create-tab.js'
+import { withAttachments } from './attachments.js'
+import { attachRow, bindAttach } from './attach-ui.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -31,7 +33,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'full', charType: 'vampire', ageClass: '', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    parked: [], autostart: false
+    attachments: [], parked: [], autostart: false
   }
 }
 
@@ -47,7 +49,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId', 'attachments']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -150,6 +152,7 @@ export function drawProfile (app) {
         ${ageable ? `<label class="vtm-forge-inline">Age class <select name="ageClass" ${disabled}>${options(AGE_CLASSES.map(a => [a, a[0].toUpperCase() + a.slice(1)]), ps.ageClass, 'Any')}</select></label>` : ''}
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
+      ${attachRow(ps, !!ps.busy)}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
@@ -226,7 +229,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 
 const freshProfileMessages = (ps, sheet, context) => [
   { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context }) }
+  { role: 'user', content: withAttachments(buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context }), ps.attachments) }
 ]
 
 export function bindProfile (app, root, on, val) {
@@ -245,6 +248,8 @@ export function bindProfile (app, root, on, val) {
   const context = () => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ps.coterieId) })
   const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place })
 
+  bindAttach(ps, on, redraw)
+
   // The type decides which other fields exist, so a change redraws
   on('[name="charType"]', () => redraw(), 'change')
 
@@ -258,7 +263,8 @@ export function bindProfile (app, root, on, val) {
       reset(ps)
       ps.vocab = liveVocab()
       const ctx = context()
-      const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab) }, { role: 'user', content: buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, existingNames: existingNames(), context: ctx }) }]
+      const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, existingNames: existingNames(), context: ctx })
+      const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
       const { sheet } = await fetchSheet(app, ps, messages)
       ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
       ps.prompt = ps.request
@@ -360,7 +366,7 @@ export function bindProfile (app, root, on, val) {
     const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
     park(ps)
     reset(ps)
-    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', autostart: true })
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', attachments: [], autostart: true })
     app.draw({ resetScroll: true })
   })
   on('[data-act="cast-spc"]', (e, n) => {

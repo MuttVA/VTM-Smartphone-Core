@@ -102,6 +102,19 @@ canon precedence, hard current-state locks and calibration numbers in the
 *Rules for the AI* section. Book profiles are long, so if a reply is cut off,
 raise **Longest reply** in the Connection tab.
 
+**Attach reference material.** Every generator (Create, Profile, Lore) has an
+"Attach a PDF, text file or image for reference" control. A PDF or text file
+has its text pulled out in your browser — using Foundry's own bundled pdf.js,
+so nothing extra is downloaded — and sent to the AI as reference material,
+exactly like the Chronicle Memory; this always works, whatever model you use,
+though a scanned/image-only PDF has no real text to extract. An image is sent
+to the AI directly, which only helps if your connected model actually accepts
+images (most current chat models do); the chip for an image says so, since
+whether your specific OpenAI-compatible router passes images through isn't
+something the Forge can know in advance. Either way, this only feeds
+description — the Forge doesn't generate portraits itself; see `portraitPrompt`
+and `tokenPrompt` in a book profile for that.
+
 ## Tuning
 
 The threat-tier benchmarks (typical pools, Health, Willpower per tier) are in

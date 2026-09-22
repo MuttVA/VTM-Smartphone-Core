@@ -14,6 +14,8 @@ import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
 import { buildRevision, worldContext } from './prompts.js'
 import { LORE_KINDS, SUBTYPES, normalizeLore } from './spec-lore.js'
 import { createLoreJournal, saveLoreToMemory, createCoterieFromLore } from './build-lore.js'
+import { withAttachments } from './attachments.js'
+import { attachRow, bindAttach } from './attach-ui.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
@@ -27,7 +29,7 @@ const PLACEHOLDER = {
 }
 
 export function newLoreState () {
-  return { kind: 'location', request: '', subtype: '', coterieId: '', busy: '', error: '', history: [], prepared: null, prompt: '', place: '', results: [] }
+  return { kind: 'location', request: '', subtype: '', coterieId: '', busy: '', error: '', history: [], prepared: null, prompt: '', place: '', results: [], attachments: [] }
 }
 
 const reset = ls => {
@@ -98,6 +100,7 @@ export function drawLore (app) {
         ${subtypes.length ? `<label class="vtm-forge-inline">Kind <select name="subtype" ${disabled}>${options(subtypes.map(t => [t, t[0].toUpperCase() + t.slice(1)]), ls.subtype, 'Any')}</select></label>` : ''}
         ${where.length ? `<label class="vtm-forge-inline">Centered on <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ls.coterieId, 'Nobody in particular')}</select></label>` : ''}
       </div>
+      ${attachRow(ls, !!ls.busy)}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ls.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ls.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ls.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ls.busy)}</p>` : ''}
       ${ls.error ? `<p class="vtm-forge-error">${esc(ls.error)}</p>` : ''}
@@ -139,6 +142,8 @@ export function bindLore (app, root, on, val) {
   }
   const meta = () => ({ prompt: ls.prompt, model: getConnection().model, place: ls.place })
 
+  bindAttach(ls, on, redraw)
+
   on('[data-lore-kind]', (e, n) => {
     keep()
     ls.kind = n.dataset.loreKind
@@ -156,7 +161,8 @@ export function bindLore (app, root, on, val) {
     return run(app, `Writing the ${LORE_KINDS[ls.kind].toLowerCase()}…`, async () => {
       const c = getConnection()
       const context = worldContext({ memory: getContext(), notes: c.notes, place: coterieBlock(ls.coterieId) })
-      const messages = [{ role: 'system', content: loreSystemPrompt(ls.kind) }, { role: 'user', content: buildLoreRequest({ request: ls.request, subtype: ls.subtype, context }) }]
+      const user = buildLoreRequest({ request: ls.request, subtype: ls.subtype, context })
+      const messages = [{ role: 'system', content: loreSystemPrompt(ls.kind) }, { role: 'user', content: withAttachments(user, ls.attachments) }]
       const reply = await chat(messages)
       const prepared = normalizeLore(extractJson(reply), ls.kind)
       reset(ls)

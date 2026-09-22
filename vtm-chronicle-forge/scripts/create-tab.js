@@ -16,6 +16,8 @@ import { spcPreview } from './preview-spc.js'
 import { itemsPreview } from './preview-item.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
+import { withAttachments } from './attachments.js'
+import { attachRow, bindAttach } from './attach-ui.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -23,14 +25,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false
+    created: null, more: 3, showContext: false, attachments: []
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, autostart: true })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], autostart: true })
 }
 
 const resetResults = cs => {
@@ -118,6 +120,7 @@ export function drawCreate (app, info) {
       <label class="vtm-forge-label">Describe what you need</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
       ${optionRows(cs, vocab)}
+      ${attachRow(cs, !!cs.busy)}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
@@ -195,6 +198,8 @@ export function bindCreate (app, root, on, val) {
     if (val('qty') !== undefined) cs.qty = n('qty', 1, 30, cs.qty)
   }
 
+  bindAttach(cs, on, redraw)
+
   on('[data-mode]', (e, n) => {
     keep()
     cs.mode = n.dataset.mode
@@ -222,7 +227,7 @@ export function bindCreate (app, root, on, val) {
       const user = cs.mode === 'spc'
         ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, context })
         : buildItemRequest({ request: cs.request, kind: cs.mode === 'power' ? 'power' : cs.kind, discipline: vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '', level: cs.level, count: cs.count, context })
-      const messages = [{ role: 'system', content: system }, { role: 'user', content: user }]
+      const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       const reply = await chat(messages)
       resetResults(cs)
       await accept(cs, reply, vocab)
@@ -272,6 +277,7 @@ export function bindCreate (app, root, on, val) {
     resetResults(cs)
     cs.request = ''
     cs.qty = 1
+    cs.attachments = []
     app.draw()
   })
 
