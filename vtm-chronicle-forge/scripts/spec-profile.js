@@ -144,7 +144,12 @@ export function checkProfile (profile, sheet, detail = 'full') {
 
   const words = wordCount(profile)
   const floor = Math.round(WORD_TARGET[detail][0] * 0.65)
+  const ceiling = Math.round(WORD_TARGET[detail][1] * 1.5)
   if (words < floor) w.push(`The prose is about ${words} words, well under the ~${WORD_TARGET[detail][0].toLocaleString()}-${WORD_TARGET[detail][1].toLocaleString()} your rules target for a ${detail} profile.`)
+  // The target above is a request to the AI, not an enforced cap — nothing here trims an over-long
+  // reply, so a model that ignores length guidance can still write as much as it wants. This just
+  // makes that visible instead of silent.
+  else if (words > ceiling) w.push(`The prose is about ${words} words, well over the ~${WORD_TARGET[detail][0].toLocaleString()}-${WORD_TARGET[detail][1].toLocaleString()} your rules target for a ${detail} profile — the AI overshot the length guidance rather than respecting it.`)
 
   // "If an Advantage appears here, it must also appear in the mechanics."
   const owned = [...sheet.advantages, ...sheet.flaws].map(a => squash(a.name)).concat(sheet.distinctions.map(squash))
