@@ -89,10 +89,13 @@ get reused instead of reinvented).
   so they agree with it. The draft you were on is set aside, not lost, and can
   be resumed; people who already exist as actors are ticked off. **Save to
   Memory** adds a compact "lorebook" summary of a finished profile to the
-  Chronicle Memory — names, relationships, open schemes, whispers and canon
-  ties, never the full prose — so later characters are written with it in
-  mind without every saved profile bloating the size (and cost) of every
-  future request. The actor and journal still hold the full text.
+  Chronicle Memory: not just names and titles, but one clipped line of the
+  actual substance behind each relationship, scheme and whisper (who Rosa
+  actually is to her, what the Landlord Problem actually is, what a whisper's
+  truth actually is) — usually well under a fifth the size of the full
+  profile — so later generations can build on it without every saved profile
+  bloating the size (and cost) of every future request. The actor and journal
+  still hold the full text.
 - **Power**: a Discipline power written in your OWN compendium's convention —
   a Description line, plain rules text, then Amalgam / Prerequisite / Type /
   Tag / Range & Targets / Conditions / Risk / Cost / Test / Resistance Roll /
