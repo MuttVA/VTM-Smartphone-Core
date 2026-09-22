@@ -12,6 +12,7 @@ import { ForgeApp } from './forge-app.js'
 import { getContext, getSections } from './memory.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
+import { registerGrantHook } from './grants.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -169,4 +170,7 @@ Hooks.once('ready', () => {
   if (game.user.isGM && !game.modules.get(CORE_ID)?.active) {
     ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CoreMissing`))
   }
+  // Every client needs this locally (not just the GM): it fires for whichever user embeds the item,
+  // GM or player, wherever the drop happens — a compendium drag, not only Forge's own "give to actor".
+  if (game.system.id === REQUIRED_SYSTEM) registerGrantHook()
 })

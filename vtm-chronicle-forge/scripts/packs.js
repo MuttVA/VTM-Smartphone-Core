@@ -23,9 +23,18 @@ export const norm = name =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-/** Lower is better: the world's own items, then the VtM compendium, then other packs, then the wod5e system's. */
-export const rank = collection => {
+/**
+ * A pack the Storyteller has said is their own authoritative replacement for
+ * a stock one (e.g. a homebrewed "Disciplines Redux" instead of the community
+ * compendium's "Disciplines"), matched by its label since a world compendium's
+ * internal id can't be predicted. Ranked with the world's own items.
+ */
+const PREFERRED_LABELS = ['disciplines redux']
+
+/** Lower is better: the world's own items and preferred packs, then the VtM compendium, then other packs, then the wod5e system's. */
+export const rank = (collection, label = '') => {
   if (collection === 'world') return 0
+  if (PREFERRED_LABELS.includes(String(label).trim().toLowerCase())) return 0
   if (collection.startsWith('vampire-the-masquerade-5e-compendium.')) return 1
   if (collection.startsWith('wod5e.')) return 3
   return 2
@@ -66,7 +75,7 @@ async function buildIndex () {
       continue
     }
     for (const e of index) {
-      add({ source: pack.collection, uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, type: e.type, name: e.name, discipline: e.system?.discipline ?? '', rank: rank(pack.collection) })
+      add({ source: pack.collection, uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, type: e.type, name: e.name, discipline: e.system?.discipline ?? '', rank: rank(pack.collection, pack.metadata?.label) })
     }
   }
   return map
@@ -102,6 +111,15 @@ export async function itemData (hit) {
   const data = doc.toObject()
   for (const key of ['_id', 'folder', 'sort', 'ownership', '_stats']) delete data[key]
   return data
+}
+
+/** The Storyteller's own preferred Item pack for Discipline powers (e.g. "Disciplines Redux"), or null if none is installed. */
+export function findPreferredPowerPack () {
+  for (const label of PREFERRED_LABELS) {
+    const pack = game.packs.find(p => p.documentName === 'Item' && p.metadata?.label?.trim().toLowerCase() === label)
+    if (pack) return pack
+  }
+  return null
 }
 
 /** Where a hit came from, in words the GM recognises. */

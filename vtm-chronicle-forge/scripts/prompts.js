@@ -41,7 +41,7 @@ const SPC_SCHEMA = `{
   "vampire": { "clan": "Nosferatu", "generation": 10, "bloodPotency": 2, "hunger": 2, "humanity": 6, "predatorType": "Sandman", "sire": "name (for a ghoul, put the domitor here)" },
   "disciplines": [ { "discipline": "obfuscate", "dots": 3, "powers": [ { "name": "Cloak of Shadows", "level": 1, "cost": 0, "system": "short rules text (only needed if you invent the power)" } ] } ],
   "traits": [ { "name": "Special ability or trait", "dice": 6, "text": "what it does" } ],
-  "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "points": 2, "text": "how it shows up" } ],
+  "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "points": 2, "text": "how it shows up", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "gear": [ { "kind": "weapon", "name": "Glock 19", "weaponType": "ranged", "weaponValue": 3, "text": "concealable" }, { "kind": "armor", "name": "Kevlar vest", "armorValue": 2 }, { "kind": "gear", "name": "Burner phone" } ],
   "bio": { "concept": "", "ambition": "", "desire": "", "appearance": "", "personality": "", "history": "", "secrets": "GM-only truths", "hooks": ["adventure hooks tied to the chronicle"] }
 }`
@@ -63,6 +63,7 @@ Rules:
 - Pick the tier that fits and keep the numbers inside its range; exceptional pools sit above the standard pools. Everyday people are "minor", and have no Disciplines.
 - Only vampires and ghouls have Disciplines. Use ONLY the discipline keys listed above, exactly. "dots" is the rating 1-5. A power's "level" can never exceed the dots in its Discipline. List the powers the character actually uses (usually 1-4 in total); do not list every power up to their dots.
 - Use real V5 power, merit, flaw and background names, spelled exactly as printed, so they can be found in the game's compendium. Only write "system" text for a power you invented.
+- A feature's "grants" is RARE: only set it when the merit/background is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary merit/background.
 - Vampires: use real V5 clans and predator types; do not invent new clans or core Disciplines. Generation is a number (13 is the youngest, lower is older); Blood Potency 0-10 should be consistent with generation and age (fledglings and neonates low, elders higher); Hunger usually 1-3; Humanity 1-10.
 - Ghouls: put the domitor in "vampire.sire"; give no generation or Blood Potency.
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
@@ -83,19 +84,26 @@ export function buildSpcRequest ({ request, spcType, tier, context }) {
 const ITEM_SCHEMA = `{
   "items": [
     {
-      "kind": "power | merit | flaw | background | boon | weapon | armor | gear",
+      "kind": "power | uniquePower | merit | flaw | background | boon | weapon | armor | gear",
       "name": "string",
-      "flavor": "one or two evocative sentences of in-world description",
+      "flavor": "one or two evocative sentences of in-world description (power/uniquePower: the italic line under \\"Description\\")",
       "description": "for merits, flaws, backgrounds, boons and gear: the rules and story text, short paragraphs",
-      "discipline": "power only: a discipline key from the list",
+      "discipline": "power only: a discipline key from the list (uniquePower is tied to no Discipline; leave this out)",
       "level": 3,
       "cost": 1,
-      "pool": "power, weapon or gear: the dice pool as 'Attribute + Skill' or 'Attribute + Discipline', e.g. 'Dexterity + Athletics'",
-      "poolVersus": "power only, optional: what it is resisted by, e.g. 'Stamina + Resolve'",
-      "system": "power only: what it does in play, in precise rules terms",
-      "duration": "power only, optional: e.g. 'One scene'",
-      "amalgam": "power only, optional: e.g. 'Obfuscate 2'",
-      "prerequisite": "power only, optional: e.g. 'Cloak of Shadows'",
+      "costNote": "power/uniquePower, optional: overrides the plain Rouse-check phrase, e.g. 'One Rouse Check (free while in Frenzy)', '1 Scene + 1 Rouse Check'",
+      "pool": "power, uniquePower, weapon or gear: the dice pool as 'Attribute + Skill' or 'Attribute + Discipline', e.g. 'Dexterity + Athletics'",
+      "difficulty": "power/uniquePower, optional: the target number in parentheses after the Test line, e.g. 3",
+      "poolVersus": "power/uniquePower, optional: the Resistance Roll, e.g. 'Stamina + Resolve', or leave out for 'None'",
+      "system": "power/uniquePower: the plain rules paragraph(s) — what happens, what a success does, what a critical adds, the limits",
+      "powerType": "power/uniquePower, optional: usually 'Ability'; 'Ritual' or 'Formula' for something that takes extended time",
+      "tag": "power/uniquePower, optional: one or more of Physical, Social, Mental, Spiritual",
+      "range": "power/uniquePower, optional: Range & Targets, e.g. 'Self', 'Visual range, one target'",
+      "conditions": "power/uniquePower, optional: what must be true to use it, or 'None'",
+      "risk": "power/uniquePower, optional: the Masquerade/social risk of using it and why",
+      "duration": "power/uniquePower, optional: e.g. 'One scene'",
+      "amalgam": "power only, optional: e.g. 'Protean 2, Fortitude 2' — leave out for uniquePower",
+      "prerequisite": "power/uniquePower, optional: e.g. 'Cloak of Shadows'",
       "points": 2,
       "boontype": "boon only: Trivial, Minor or Major (or Blood, Life)",
       "weaponType": "weapon only: melee | ranged | supernatural",
@@ -103,13 +111,14 @@ const ITEM_SCHEMA = `{
       "armorValue": 2,
       "quantity": 1,
       "uses": { "max": 3 },
-      "bonuses": [ { "paths": ["physical"], "value": 1, "always": true, "note": "why" } ]
+      "bonuses": [ { "paths": ["physical"], "value": 1, "always": true, "note": "why" } ],
+      "grants": "merit/background/boon only, RARE, optional: { \\"disciplines\\": [{\\"discipline\\":\\"obfuscate\\",\\"dots\\":1}], \\"powers\\": [{\\"discipline\\":\\"obfuscate\\",\\"name\\":\\"Cloak of Shadows\\"}], \\"uniquePowers\\": [\\"name of a Unique Ability\\"] }"
     }
   ]
 }`
 
 export function itemSystemPrompt (vocab) {
-  return `You are the Forge, a Storyteller's assistant that designs Vampire: The Masquerade 5th Edition powers, merits, flaws, backgrounds, boons and equipment for one specific chronicle. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
+  return `You are the Forge, a Storyteller's assistant that designs Vampire: The Masquerade 5th Edition powers, Unique Abilities, merits, flaws, backgrounds, boons and equipment for one specific chronicle, matching the Storyteller's own homebrew library. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
 ${ITEM_SCHEMA}
@@ -121,9 +130,12 @@ Kinds: ${Object.entries(ITEM_KINDS).map(([k, v]) => `${k} = ${v}`).join('; ')}.
 Rules:
 - ${MEMORY_PRECEDENCE}
 - "kind" decides what is built. Give exactly the fields that kind needs.
-- Powers: "level" is the Discipline dot it belongs to (1-5). "cost" is the number of Rouse checks to use it (0-2 is normal; a higher-level power tends to cost more). Write "system" in precise, playable terms: what the user rolls, what a success does, what a critical adds, the limits. Use the "pool" shape the V5 books use ("Attribute + Skill", or "Attribute + Discipline" for a power resolved with its own rating). Use ONLY the discipline keys, attribute keys and skill keys listed above, exactly.
+- Powers and Unique Abilities are written like a sourcebook entry, not a rules stub: "flavor" is the short italic description, "system" is the plain paragraph(s) of what actually happens, then the labelled fields (powerType, tag, range, conditions, risk, cost/costNote, pool/difficulty, poolVersus, duration) each get a real answer, not left blank — write "None" or a plain default yourself only when there truly is nothing to say. "level" is the Discipline dot a power belongs to (1-5); for a Unique Ability it is just its own relative power tier. "cost" is the number of Rouse checks (0-3); use "costNote" only when the plain phrase needs a caveat. Use the "pool" shape the V5 books use ("Attribute + Skill", or "Attribute + Discipline"); "difficulty" is the target number that follows it in parentheses, when there is one.
+- A Unique Ability (kind "uniquePower") is tied to NO Discipline — leave "discipline" and "amalgam" out entirely. It is a rare, homebrewed, usually once-per-day power with a major narrative or mechanical effect, the kind only especially significant Storyteller characters (and player characters) hold; do not make one for an ordinary character.
+- Use ONLY the discipline keys, attribute keys and skill keys listed above, exactly.
 - Merits, flaws and backgrounds: "points" is the dots (1-5). Flaws describe a real cost or complication the Storyteller can use.
 - Boons: describe who owes what to whom, and what it can be spent on.
+- "grants" is RARE: only a merit, background or boon that is EXPLICITLY meant to hand the owner a Discipline dot, a specific named power, or a Unique Power outright (a Thin-Blood formula merit, a Loresheet-style grant, a homebrew Unique-Ability background) gets one. An ordinary merit/background/boon grants nothing beyond its own rating — leave "grants" out for those; do not invent one just because a merit sounds impressive.
 - Weapons: "weaponType" and "weaponValue" (damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
 - "bonuses" are flat dice modifiers the thing grants while carried or active: "paths" are one or more of physical, social, mental, all, an attribute key, a skill key or a discipline key; "value" is a small whole number (-5 to +5); "always": true applies it to every matching roll, false makes it an optional toggle the player can switch on per roll. Include a bonus ONLY when it really is a flat dice modifier; anything else belongs in the description text.
 - Do not invent new Disciplines, clans or core rules. Prefer real V5 names and terms so they can be found in the game's compendium.
@@ -135,7 +147,7 @@ export function buildItemRequest ({ request, kind, discipline, level, count, con
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   if (kind) lines.push(`Make it a ${kind}.`)
   if (kind === 'power' && discipline) lines.push(`Discipline: ${discipline}.`)
-  if (kind === 'power' && level) lines.push(`Level: ${level}.`)
+  if ((kind === 'power' || kind === 'uniquePower') && level) lines.push(`Level: ${level}.`)
   lines.push(count > 1 ? `Give ${count} different options or a matching set of ${count}, in the "items" array.` : 'Give one item in the "items" array.')
   lines.push('Return the JSON object only.')
   return lines.join('\n')

@@ -5,16 +5,21 @@
  * pure (spec + vocab in, plain data out) so its output can be tested without
  * Foundry; the async helpers below it do the actual world writes.
  *
- * Field names and shapes were read from the installed wod5e data models and
- * the Vampire: the Masquerade 5e Compendium, not guessed. Powers follow the
- * compendium's description convention (flavor paragraph, then bold Cost /
- * Dice Pool / System / Duration / Amalgam / Prerequisite lines).
+ * Field names and shapes were read from the installed wod5e data models, not
+ * guessed. Powers follow the Storyteller's own "Disciplines Redux" compendium
+ * convention (Description line, plain rules paragraphs, then bold Amalgam /
+ * Prerequisite / Type / Tag / Range & Targets / Conditions / Risk / Cost /
+ * Test / Resistance Roll / Duration lines) rather than a rollable dice pool —
+ * their whole library leaves `dicepool` empty and rolls off the Test line.
  */
 
 import { MODULE_ID } from './ai.js'
+import { POWER_KINDS } from './spec-item.js'
+import { findPreferredPowerPack } from './packs.js'
 
 const ICON = {
   power: 'systems/wod5e/assets/icons/items/discipline.png',
+  uniquePower: 'systems/wod5e/assets/icons/items/discipline.png',
   merit: 'systems/wod5e/assets/icons/items/feature.svg',
   flaw: 'systems/wod5e/assets/icons/items/feature.svg',
   background: 'systems/wod5e/assets/icons/items/feature.svg',
@@ -24,8 +29,8 @@ const ICON = {
   gear: 'systems/wod5e/assets/icons/items/item-default.svg'
 }
 
-/** The WoD5e item type each kind is stored as. */
-const ITEM_TYPE = { power: 'power', merit: 'feature', flaw: 'feature', background: 'feature', boon: 'boon', weapon: 'weapon', armor: 'armor', gear: 'gear' }
+/** The WoD5e item type each kind is stored as (a Unique Ability is still a plain "power" item, just discipline-less). */
+const ITEM_TYPE = { power: 'power', uniquePower: 'power', merit: 'feature', flaw: 'feature', background: 'feature', boon: 'boon', weapon: 'weapon', armor: 'armor', gear: 'gear' }
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const randomID = () => foundry.utils.randomID(8)
@@ -53,17 +58,31 @@ export function bonusesFrom (item) {
   }))
 }
 
+/**
+ * The power/Unique Ability description, matching the Storyteller's own
+ * "Disciplines Redux" convention: an italic Description line, the plain rules
+ * text, then a fixed run of bold-labelled lines. Every line prints (with a
+ * plain default like "None") so a new entry reads exactly like the rest of
+ * that library rather than having gaps only Forge-made ones have.
+ */
 function powerDescription (item, vocab) {
   const pool = item.pool.map(vocab.label).join(' + ')
+  const test = pool ? `${pool}${item.difficulty ? ` (${item.difficulty})` : ''}` : 'None'
   return [
-    item.flavor ? paragraphs(item.flavor) : '',
-    line('Cost', COST_TEXT[item.cost]),
-    line('Dice Pool', [pool, item.poolVersus && `vs ${item.poolVersus}`].filter(Boolean).join(' ')),
-    line('System', item.system),
+    item.flavor ? `<p><strong>Description:</strong> <em>${esc(item.flavor)}</em></p>` : '',
+    item.system ? paragraphs(item.system) : '',
     item.description ? paragraphs(item.description) : '',
-    line('Duration', item.duration),
     line('Amalgam', item.amalgam),
-    line('Prerequisite', item.prerequisite)
+    line('Prerequisite', item.prerequisite),
+    line('Type', item.powerType || 'Ability'),
+    line('Tag', item.tag || 'Physical'),
+    line('Range & Targets', item.range || 'Self'),
+    line('Conditions', item.conditions || 'None'),
+    line('Risk', item.risk || 'Low'),
+    line('Cost', item.costNote || COST_TEXT[item.cost]),
+    line('Test', test),
+    line('Resistance Roll', item.poolVersus || 'None'),
+    line('Duration', item.duration || 'Instant')
   ].join('')
 }
 
@@ -71,10 +90,12 @@ const plainDescription = item => [item.flavor ? `<p><em>${esc(item.flavor)}</em>
 
 /** The complete Item data (for Item.create / embedding), from a validated spec. */
 export function buildItemData (item, { vocab, folder, prompt, model, place } = {}) {
-  const system = { description: item.kind === 'power' ? powerDescription(item, vocab) : plainDescription(item), bonuses: bonusesFrom(item) }
+  const isPower = POWER_KINDS.includes(item.kind)
+  const system = { description: isPower ? powerDescription(item, vocab) : plainDescription(item), bonuses: bonusesFrom(item) }
 
-  if (item.kind === 'power') {
-    Object.assign(system, { level: item.level, cost: item.cost, discipline: item.discipline, dicepool: dicepoolFrom(item.pool) })
+  if (isPower) {
+    // Matches the Storyteller's own library: no rollable dice pool, the Test/Resistance Roll lines in the description carry it
+    Object.assign(system, { level: item.level, cost: item.cost, discipline: item.discipline, dicepool: {} })
   } else if (item.kind === 'merit' || item.kind === 'flaw' || item.kind === 'background') {
     Object.assign(system, { featuretype: item.kind, points: item.points })
   } else if (item.kind === 'boon') {
@@ -94,7 +115,7 @@ export function buildItemData (item, { vocab, folder, prompt, model, place } = {
     img: ICON[item.kind],
     ...(folder ? { folder } : {}),
     system,
-    flags: { [MODULE_ID]: { generated: true, kind: item.kind, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '' } }
+    flags: { [MODULE_ID]: { generated: true, kind: item.kind, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', ...(item.grants ? { grants: item.grants } : {}) } }
   }
 }
 
@@ -107,10 +128,73 @@ export async function ensureFolder (type, name, color) {
   return (await Folder.create({ name, type, color })).id
 }
 
-/** Create the chosen items in the world's "Forge" item folder. */
+// ------------------------------------------------------- power compendium
+
+/**
+ * A folder inside a COMPENDIUM (as opposed to ensureFolder's world folders),
+ * found by name under the given parent (or at the top level), or created.
+ * `cache` (keyed "parentId:name") is shared across one createItems() batch so
+ * two powers filed into the same new Discipline/Level don't each create their
+ * own copy of that folder.
+ */
+async function ensureCompendiumFolder (pack, name, parent, cache) {
+  const parentId = parent?.id ?? null
+  const key = `${parentId}:${name.toLowerCase()}`
+  if (cache.has(key)) return cache.get(key)
+  const existing = pack.folders.find(f => f.name.toLowerCase() === name.toLowerCase() && (f.toObject().folder ?? null) === parentId)
+  const folder = existing ?? (await Folder.createDocuments([{ name, type: 'Item', folder: parentId }], { pack: pack.collection }))[0]
+  cache.set(key, folder)
+  return folder
+}
+
+/** The "<Discipline> / Level N" folder a Discipline power files under, matching how the rest of the library is organized. */
+async function disciplineLevelFolder (pack, vocab, item, cache) {
+  const name = vocab?.disciplines?.find(d => d.id === item.discipline)?.name ?? item.discipline ?? 'Unsorted'
+  const top = await ensureCompendiumFolder(pack, name, null, cache)
+  const sub = await ensureCompendiumFolder(pack, `Level ${item.level}`, top, cache)
+  return sub.id
+}
+
+/** The existing "Unique Abilities" folder (created at the top level if this world genuinely has none yet). */
+async function uniqueAbilitiesFolder (pack, cache) {
+  const existing = pack.folders.find(f => f.name.toLowerCase() === 'unique abilities')
+  if (existing) return existing.id
+  return (await ensureCompendiumFolder(pack, 'Unique Abilities', null, cache)).id
+}
+
+/**
+ * Files powers into the Storyteller's preferred power compendium (e.g.
+ * "Disciplines Redux"), in that library's own folder convention. Falls back
+ * to the world's plain "Forge" item folder if no such compendium is
+ * installed, so power generation still works in a world without one.
+ */
+async function createPowers (items, options) {
+  const pack = findPreferredPowerPack()
+  if (!pack) {
+    const folder = await ensureFolder('Item', 'Forge', '#7a5a14')
+    return Item.createDocuments(items.map(item => buildItemData(item, { ...options, folder })))
+  }
+  const cache = new Map()
+  const created = []
+  for (const item of items) {
+    const folder = item.kind === 'uniquePower' ? await uniqueAbilitiesFolder(pack, cache) : await disciplineLevelFolder(pack, options.vocab, item, cache)
+    const [doc] = await Item.createDocuments([buildItemData(item, { ...options, folder })], { pack: pack.collection })
+    created.push(doc)
+  }
+  return created
+}
+
+/** Create the chosen items: powers go to the power compendium's Discipline/Level (or Unique Abilities) folders; everything else goes to the world's "Forge" item folder. */
 export async function createItems (items, options = {}) {
-  const folder = await ensureFolder('Item', 'Forge', '#7a5a14')
-  return Item.createDocuments(items.map(item => buildItemData(item, { ...options, folder })))
+  const powers = items.filter(i => POWER_KINDS.includes(i.kind))
+  const rest = items.filter(i => !POWER_KINDS.includes(i.kind))
+  const created = []
+  if (rest.length) {
+    const folder = await ensureFolder('Item', 'Forge', '#7a5a14')
+    created.push(...await Item.createDocuments(rest.map(item => buildItemData(item, { ...options, folder }))))
+  }
+  if (powers.length) created.push(...await createPowers(powers, options))
+  return created
 }
 
 /** Copy an item onto an actor's sheet. */

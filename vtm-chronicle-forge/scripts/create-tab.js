@@ -35,6 +35,9 @@ export function startSpc (cs, { request, spcType, coterieId }) {
   Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], autostart: true })
 }
 
+/** The kind forced by the mode itself (power / Unique Power have no other kind to pick), or the GM's own kind choice. */
+const forcedKind = cs => (cs.mode === 'power' || cs.mode === 'uniquePower' ? cs.mode : cs.kind)
+
 const resetResults = cs => {
   cs.prepared = null
   cs.created = null
@@ -57,10 +60,14 @@ function optionRows (cs, vocab) {
       <label class="vtm-forge-inline">Threat <select name="tier" ${busy}>${options(Object.entries(TIER_GUIDE).map(([id, g]) => [id, g.label]), cs.tier, 'Any')}</select></label>${whereSel}</div>`
   }
   const count = `<label class="vtm-forge-inline">Options <input type="number" name="count" min="1" max="6" value="${cs.count}" ${busy}></label>`
+  const levelSel = `<label class="vtm-forge-inline">Level <select name="level" ${busy}>${options([1, 2, 3, 4, 5].map(n => [n, `Level ${n}`]), cs.level, 'Any')}</select></label>`
   if (cs.mode === 'power') {
     return `<div class="vtm-forge-row">
       <label class="vtm-forge-inline">Discipline <select name="discipline" ${busy}>${options(vocab.disciplines.map(d => [d.id, d.name]), cs.discipline, 'Any')}</select></label>
-      <label class="vtm-forge-inline">Level <select name="level" ${busy}>${options([1, 2, 3, 4, 5].map(n => [n, `Level ${n}`]), cs.level, 'Any')}</select></label>${count}${whereSel}</div>`
+      ${levelSel}${count}${whereSel}</div>`
+  }
+  if (cs.mode === 'uniquePower') {
+    return `<div class="vtm-forge-row">${levelSel}${count}${whereSel}</div>`
   }
   const kinds = MODES[cs.mode].kinds.map(k => [k, ITEM_KINDS[k]])
   return `<div class="vtm-forge-row"><label class="vtm-forge-inline">Kind <select name="kind" ${busy}>${options(kinds, cs.kind, 'Any')}</select></label>${count}${whereSel}</div>`
@@ -69,6 +76,7 @@ function optionRows (cs, vocab) {
 const PLACEHOLDER = {
   spc: 'e.g. A jaded Anarch bouncer at a Little Havana club who secretly reports to the Prince\'s sheriff.',
   power: 'e.g. A level 3 Obfuscate power that lets the user vanish from a single camera feed, at the cost of leaving a faint blur in the recording.',
+  uniquePower: 'e.g. A once-per-night ability, unique to the Prince\'s sheriff, that lets him compel one lie out of anyone who has ever lied to him before.',
   feature: 'e.g. A merit for having a friendly night-shift nurse at a county hospital who looks the other way.',
   gear: 'e.g. A silenced pistol favored by the Camarilla\'s cleaners, custom-fitted with a blood-etched grip.'
 }
@@ -172,7 +180,7 @@ async function accept (cs, reply, vocab) {
   if (cs.mode === 'spc') {
     cs.prepared = await prepareSpc(raw, vocab)
   } else {
-    cs.prepared = await prepareItems(raw, vocab, { mode: cs.mode, kind: cs.mode === 'power' ? 'power' : cs.kind })
+    cs.prepared = await prepareItems(raw, vocab, { mode: cs.mode, kind: forcedKind(cs) })
     cs.kept = new Set(cs.prepared.items.map((_, i) => i))
   }
 }
@@ -226,7 +234,7 @@ export function bindCreate (app, root, on, val) {
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
       const user = cs.mode === 'spc'
         ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, context })
-        : buildItemRequest({ request: cs.request, kind: cs.mode === 'power' ? 'power' : cs.kind, discipline: vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '', level: cs.level, count: cs.count, context })
+        : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : '', level: cs.level, count: cs.count, context })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       const reply = await chat(messages)
       resetResults(cs)

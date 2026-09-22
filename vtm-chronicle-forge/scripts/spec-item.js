@@ -9,6 +9,7 @@
 
 export const ITEM_KINDS = {
   power: 'Discipline power',
+  uniquePower: 'Unique Ability',
   merit: 'Merit',
   flaw: 'Flaw',
   background: 'Background',
@@ -18,16 +19,23 @@ export const ITEM_KINDS = {
   gear: 'Gear'
 }
 
+/** Kinds whose mechanics are shaped like a power (level, cost, pool, the Discipline-book description fields). */
+export const POWER_KINDS = ['power', 'uniquePower']
+
 export const WEAPON_TYPES = ['melee', 'ranged', 'supernatural']
 
 const ALIAS = {
   discipline: 'power', disciplinepower: 'power', ritual: 'power', ceremony: 'power', ability: 'power',
+  uniqueability: 'uniquePower', uniquepower: 'uniquePower', unique: 'uniquePower',
   advantage: 'merit', feature: 'merit',
   boons: 'boon', favor: 'boon', favour: 'boon',
   firearm: 'weapon', melee: 'weapon', gun: 'weapon',
   armour: 'armor', vest: 'armor',
   item: 'gear', equipment: 'gear', tool: 'gear'
 }
+
+/** Kinds a merit/background/boon's "grants" may hand over outright. */
+const GRANTABLE = ['merit', 'background', 'boon']
 
 const str = (v, max = 4000) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).slice(0, max))
 const list = v => (Array.isArray(v) ? v : v ? [v] : [])
@@ -37,7 +45,7 @@ const int = (v, min, max, fallback) => {
 }
 
 /** "•• Spare Plates", "Flaw: Dark Secret" -> "Spare Plates", "Dark Secret". */
-export const cleanName = s => str(s, 100).replace(/^[\s•·●○◦*\-–—]+/, '').replace(/^(merit|flaw|background|boon|power)\s*:\s*/i, '').trim()
+export const cleanName = s => str(s, 100).replace(/^[\s•·●○◦*\-–—]+/, '').replace(/^(merit|flaw|background|boon|power|unique (?:power|ability))\s*:\s*/i, '').trim()
 
 /** A pool written as an array or as "Dexterity + Athletics" -> valid, de-duplicated paths (max 4). */
 function normalizePool (raw, vocab) {
@@ -66,6 +74,28 @@ function normalizeBonuses (raw, vocab) {
 }
 
 /**
+ * What a merit, background or boon hands the owner OUTRIGHT the moment it's
+ * placed on a sheet: a Discipline dot, a specific named power, or a Unique
+ * Power. Rare — most merits/flaws/boons grant nothing beyond their own
+ * rating. Returns null when nothing does (the common case).
+ */
+function normalizeGrants (raw, vocab, warnings) {
+  if (!raw || typeof raw !== 'object') return null
+  const disciplines = []
+  for (const d of list(raw.disciplines).slice(0, 3)) {
+    const id = vocab.resolveDiscipline(d?.discipline ?? d?.name)
+    if (!id) {
+      if (d?.discipline || d?.name) warnings.push(`Grant of "${str(d.discipline ?? d.name, 40)}" dropped — not a Discipline in this world.`)
+      continue
+    }
+    disciplines.push({ discipline: id, dots: int(d?.dots ?? d?.value, 1, 5, 1) })
+  }
+  const powers = list(raw.powers).slice(0, 5).map(p => ({ discipline: vocab.resolveDiscipline(p?.discipline) || '', name: cleanName(p?.name) })).filter(p => p.name)
+  const uniquePowers = [...new Set(list(raw.uniquePowers).map(cleanName).filter(Boolean))].slice(0, 5)
+  return (disciplines.length || powers.length || uniquePowers.length) ? { disciplines, powers, uniquePowers } : null
+}
+
+/**
  * One item, power, merit, flaw, background, boon, weapon, armor or gear.
  * `forceKind` fixes the kind outright; `allowed` (a list) keeps a request for,
  * say, a merit from coming back as a weapon: a kind outside it becomes `fallback` (default: its first entry).
@@ -86,23 +116,37 @@ export function normalizeItem (raw, vocab, { forceKind, discipline, allowed, fal
     warnings
   }
 
-  if (kind === 'power') {
-    const resolved = discipline ?? vocab.resolveDiscipline(raw.discipline)
-    if (!resolved) warnings.push(`"${str(raw.discipline, 60) || 'no Discipline given'}" isn't a Discipline in this world — choose one before creating.`)
+  if (kind === 'power' || kind === 'uniquePower') {
+    // A Unique Ability is deliberately tied to no Discipline, even if the AI names one
+    const resolved = kind === 'power' ? (discipline ?? vocab.resolveDiscipline(raw.discipline)) : ''
+    if (kind === 'power' && !resolved) warnings.push(`"${str(raw.discipline, 60) || 'no Discipline given'}" isn't a Discipline in this world — choose one before creating.`)
     item.discipline = resolved
     item.level = int(raw.level, 1, 5, 1)
     item.cost = int(raw.cost ?? raw.rouse, 0, 3, 0)
+    item.costNote = str(raw.costNote ?? raw.costText, 200)
     item.pool = normalizePool(raw.pool ?? raw.dicepool, vocab)
-    item.poolVersus = str(raw.poolVersus ?? raw.versus, 120)
+    item.poolVersus = str(raw.poolVersus ?? raw.versus ?? raw.resistanceRoll, 120)
+    item.difficulty = int(raw.difficulty ?? raw.targetNumber, 1, 9, 0)
     item.system = str(raw.system ?? raw.rules ?? raw.effect, 2500)
-    item.duration = str(raw.duration, 120)
-    item.amalgam = str(raw.amalgam, 160)
+    item.powerType = str(raw.powerType, 40)
+    item.tag = list(raw.tag ?? raw.tags).map(t => str(t, 40)).filter(Boolean).join(', ').slice(0, 80) || str(raw.tag, 80)
+    item.range = str(raw.range ?? raw.rangeAndTargets, 160)
+    item.conditions = str(raw.conditions, 400)
+    item.risk = str(raw.risk, 400)
+    item.duration = str(raw.duration, 160)
+    item.amalgam = kind === 'power' ? str(raw.amalgam, 200) : ''
     item.prerequisite = str(raw.prerequisite, 160)
   } else if (kind === 'merit' || kind === 'flaw' || kind === 'background') {
     item.points = int(raw.points ?? raw.dots ?? raw.cost, 0, 5, kind === 'background' ? 1 : 1)
+    if (GRANTABLE.includes(kind)) {
+      const grants = normalizeGrants(raw.grants, vocab, warnings)
+      if (grants) item.grants = grants
+    }
   } else if (kind === 'boon') {
     item.boontype = str(raw.boontype ?? raw.level ?? raw.type, 40) || 'Minor'
     item.points = int(raw.points, 0, 5, 0)
+    const grants = normalizeGrants(raw.grants, vocab, warnings)
+    if (grants) item.grants = grants
   } else if (kind === 'weapon') {
     const t = str(raw.weaponType ?? raw.type ?? raw.subtype, 20).toLowerCase()
     item.weaponType = WEAPON_TYPES.includes(t) ? t : 'melee'
@@ -131,18 +175,31 @@ export function normalizeItemResponse (raw, vocab, options) {
 
 const ROUSE_TEXT = ['no Rouse check', 'one Rouse check', 'two Rouse checks', 'three Rouse checks']
 
+/** What a "grants" block hands over, in words — used in previews and summaries. */
+export function grantsSummary (grants, vocab) {
+  const bits = [
+    ...grants.disciplines.map(d => `${vocab.disciplines.find(v => v.id === d.discipline)?.name ?? d.discipline} ${d.dots}`),
+    ...grants.powers.map(p => p.name),
+    ...grants.uniquePowers
+  ]
+  return bits.join(', ')
+}
+
 /** A one-line mechanical summary for the preview. */
 export function summarizeItem (item, vocab) {
   const bits = []
-  if (item.kind === 'power') {
+  if (item.kind === 'power' || item.kind === 'uniquePower') {
     bits.push(`Level ${item.level}`)
-    bits.push(vocab.disciplines.find(d => d.id === item.discipline)?.name ?? 'no Discipline')
-    bits.push(ROUSE_TEXT[item.cost])
+    if (item.kind === 'power') bits.push(vocab.disciplines.find(d => d.id === item.discipline)?.name ?? 'no Discipline')
+    else bits.push('Unique Ability — no Discipline')
+    bits.push(item.costNote || ROUSE_TEXT[item.cost])
     if (item.pool.length) bits.push(item.pool.map(vocab.label).join(' + '))
   } else if (['merit', 'flaw', 'background'].includes(item.kind)) {
     bits.push(`${item.points} point${item.points === 1 ? '' : 's'}`)
+    if (item.grants) bits.push(`grants: ${grantsSummary(item.grants, vocab)}`)
   } else if (item.kind === 'boon') {
     bits.push(`${item.boontype} boon`)
+    if (item.grants) bits.push(`grants: ${grantsSummary(item.grants, vocab)}`)
   } else if (item.kind === 'weapon') {
     bits.push(`${item.weaponType}, weapon value ${item.weaponValue}`)
     if (item.pool.length) bits.push(item.pool.map(vocab.label).join(' + '))

@@ -27,7 +27,7 @@ const SHEET_SCHEMA = `{
   "attributes": { "strength": 2, "charisma": 3 },
   "skills": { "brawl": { "value": 2, "specialties": ["Grappling"] }, "streetwise": 3 },
   "disciplines": [ { "discipline": "obfuscate", "dots": 3, "powers": [ { "name": "Cloak of Shadows", "level": 1, "cost": 0, "system": "short rules text, only if you invented the power" } ] } ],
-  "advantages": [ { "kind": "merit | background", "name": "Contacts", "points": 2, "source": "the in-world reason they have it" } ],
+  "advantages": [ { "kind": "merit | background", "name": "Contacts", "points": 2, "source": "the in-world reason they have it", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "flaws": [ { "name": "Enemy", "points": 1, "consequence": "what it actually costs them" } ],
   "distinctions": ["Loresheet, Status, Mawla or faction distinction, if relevant"],
   "equipment": [ { "kind": "weapon | armor | gear", "name": "", "weaponType": "melee | ranged | supernatural", "weaponValue": 2, "armorValue": 1 } ],
@@ -74,6 +74,7 @@ Rules:
 - Do NOT write Health or Willpower: the game derives them (Health = Stamina + 3, Willpower = Composure + Resolve).
 - Disciplines: use ONLY the discipline keys listed above, exactly. List the actual powers the character has (real V5 names, spelled as printed), each no higher than the Discipline's dots. Do not add powers to raise totals.
 - Advantages need an in-world "source"; Flaws need a real "consequence". Anything the character depends on (a haven, retainers, allies, contacts, resources, a corporation, a relationship with an institution) must exist here as an Advantage, because the prose is not allowed to grant anything for free.
+- An Advantage's "grants" is RARE: only set it when the Advantage is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary Advantage — the sheet's own "disciplines" list is where a character's actual Discipline dots belong.
 - Convictions each pair with a Touchstone who is a living human. Use real V5 clans and predator types; never invent new clans or core Disciplines.
 - "dicePools": 3-6 pools the character commonly rolls (social, investigative, feeding, combat), written "Attribute + Skill" or "Attribute + Discipline" using the keys above.
 - Ghoul: put the domitor in "sire"; no clan, generation, Blood Potency or predator type. Mortal: no vampire traits at all. Thin-Blood: generation 14-16, Blood Potency 0, Thin-Blood merits and flaws, and any formulae as powers of the Thin-Blood Alchemy Discipline.

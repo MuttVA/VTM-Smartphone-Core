@@ -80,12 +80,40 @@ get reused instead of reinvented).
   be resumed; people who already exist as actors are ticked off. **Save to
   Memory** adds a finished profile to the Chronicle Memory so later
   characters are written with it in mind.
-- **Power**: a Discipline power with level, Rouse cost, dice pool and rules
-  text, in the same layout the compendium uses (Cost / Dice Pool / System /
-  Duration / Amalgam / Prerequisite).
+- **Power**: a Discipline power written in your OWN compendium's convention —
+  a Description line, plain rules text, then Amalgam / Prerequisite / Type /
+  Tag / Range & Targets / Conditions / Risk / Cost / Test / Resistance Roll /
+  Duration, no rollable dice pool (rolled off the Test line instead, exactly
+  like the rest of that library).
+- **Unique Power**: the same, but tied to no Discipline — a rare, homebrewed,
+  usually once-per-day ability with a major effect, held by especially
+  significant Storyteller characters and player characters.
 - **Merit / Flaw / Background / Boon**, and **Gear** (weapon, armor, gear).
 - Any of them can carry flat dice modifiers, using WoD5e's own situational-
   modifier mechanism, so they apply from the character's own sheet.
+
+**Powers file themselves into your own compendium.** If a world compendium
+named "Disciplines Redux" is installed, every new power or Unique Power is
+created there instead of the world's plain item folder — a Discipline power
+goes under a `<Discipline> > Level <N>` folder (created if it doesn't exist
+yet, reusing what's already there), a Unique Power goes into "Unique
+Abilities". Existing lookups (reusing a real power/merit/gear instead of
+inventing a duplicate) also prefer that compendium over the stock community
+one. With no such compendium installed, powers fall back to the same "Forge"
+item folder everything else uses. Everything else (merits, flaws,
+backgrounds, boons, gear) always goes to the "Forge" item folder.
+
+**Some merits/backgrounds/boons can grant a Discipline or power outright.**
+This is rare — a Thin-Blood formula merit, a Loresheet-style grant, a
+homebrew Unique-Ability background — so the AI is told to only set it when a
+merit/background/boon is EXPLICITLY meant to hand the owner a Discipline dot,
+a specific named power, or a Unique Power. The preview shows "Grants when
+placed on a sheet" so this is never a surprise. When such an item is embedded
+on ANY actor's sheet — by Forge's own "add to actor", or by an ordinary drag
+from a compendium or the items sidebar, GM or player — the grant applies
+automatically: the Discipline's dots are raised to at least the granted
+amount (never lowered) and the power is copied in if it isn't already there.
+**Removing the granting item does not take it back** — that stays your call.
 
 **Lore journals keep secrets separate.** A generated journal has a public page
 and a second "GM Secrets" page (secrets, hooks, secret ties) that stays hidden

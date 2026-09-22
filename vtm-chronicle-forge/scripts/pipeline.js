@@ -16,6 +16,7 @@ import { findItem } from './packs.js'
 export const MODES = {
   spc: { label: 'SPC', icon: 'fa-user-secret', kinds: [] },
   power: { label: 'Power', icon: 'fa-bolt', kinds: ['power'], fallback: 'power' },
+  uniquePower: { label: 'Unique Power', icon: 'fa-star', kinds: ['uniquePower'], fallback: 'uniquePower' },
   feature: { label: 'Merit / Flaw', icon: 'fa-scale-balanced', kinds: ['merit', 'flaw', 'background', 'boon'], fallback: 'merit' },
   gear: { label: 'Gear', icon: 'fa-toolbox', kinds: ['weapon', 'armor', 'gear'], fallback: 'gear' }
 }

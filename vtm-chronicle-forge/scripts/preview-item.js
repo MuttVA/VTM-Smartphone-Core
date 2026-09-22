@@ -8,20 +8,26 @@
  * choose which to keep.
  */
 
-import { ITEM_KINDS, summarizeItem } from './spec-item.js'
-import { sourceLabel } from './packs.js'
+import { ITEM_KINDS, POWER_KINDS, summarizeItem, grantsSummary } from './spec-item.js'
+import { sourceLabel, findPreferredPowerPack } from './packs.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 
 function itemCard (item, hit, i, vocab, { multiple, kept }) {
+  const isPower = POWER_KINDS.includes(item.kind)
   const disciplinePicker = item.kind === 'power'
     ? `<label class="vtm-forge-inline">Discipline <select data-item-discipline="${i}"><option value="">— choose —</option>${vocab.disciplines.map(d => `<option value="${esc(d.id)}" ${d.id === item.discipline ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>`
     : ''
-  const extras = item.kind === 'power'
-    ? [['Duration', item.duration], ['Amalgam', item.amalgam], ['Prerequisite', item.prerequisite]].filter(([, v]) => v).map(([l, v]) => `<span><strong>${l}:</strong> ${esc(v)}</span>`).join(' ')
+  const extras = isPower
+    ? [
+        ['Type', item.powerType], ['Tag', item.tag], ['Range & Targets', item.range], ['Conditions', item.conditions], ['Risk', item.risk],
+        ['Resistance Roll', item.poolVersus], ['Duration', item.duration], ['Amalgam', item.amalgam], ['Prerequisite', item.prerequisite]
+      ].filter(([, v]) => v).map(([l, v]) => `<span><strong>${l}:</strong> ${esc(v)}</span>`).join(' ')
     : ''
-  const body = item.kind === 'power' ? [item.system, item.description].filter(Boolean).join('\n\n') : item.description
+  const body = isPower ? [item.system, item.description].filter(Boolean).join('\n\n') : item.description
+  const grants = item.grants ? `<p class="vtm-forge-grants"><i class="fa-solid fa-gift"></i> <strong>Grants when placed on a sheet:</strong> ${esc(grantsSummary(item.grants, vocab))}</p>` : ''
+  const filedIn = isPower ? filingNote(item, vocab) : ''
   return `<div class="vtm-forge-feature vtm-forge-item">
     <div class="vtm-forge-item-head">
       ${multiple ? `<label class="vtm-forge-check" title="Keep this one"><input type="checkbox" data-keep="${i}" ${kept ? 'checked' : ''}></label>` : ''}
@@ -34,7 +40,18 @@ function itemCard (item, hit, i, vocab, { multiple, kept }) {
     ${item.flavor ? `<p class="vtm-forge-flavor">${esc(item.flavor)}</p>` : ''}
     ${paragraphs(body)}
     ${extras ? `<p class="vtm-forge-extras">${extras}</p>` : ''}
+    ${grants}
+    ${filedIn}
   </div>`
+}
+
+/** Where a power/Unique Power will be filed — the Storyteller's own compendium if one is set up, else the world's plain "Forge" folder. */
+function filingNote (item, vocab) {
+  const pack = findPreferredPowerPack()
+  if (!pack) return '<p class="vtm-forge-quiet"><i class="fa-solid fa-folder"></i> No preferred power compendium found — this will be filed in the world\'s "Forge" item folder instead.</p>'
+  const disciplineName = vocab.disciplines.find(d => d.id === item.discipline)?.name || item.discipline || '(choose a Discipline)'
+  const where = item.kind === 'uniquePower' ? 'Unique Abilities' : `${disciplineName} › Level ${item.level}`
+  return `<p class="vtm-forge-quiet"><i class="fa-solid fa-folder"></i> Files into <strong>${esc(pack.metadata.label)}</strong> › ${esc(where)}</p>`
 }
 
 /**
