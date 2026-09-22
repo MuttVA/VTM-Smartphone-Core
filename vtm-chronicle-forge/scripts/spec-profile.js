@@ -18,16 +18,17 @@ import { squash, clip } from './vocab.js'
 
 export const DETAIL = { full: 'Full book profile', supporting: 'Supporting profile' }
 
-/** Words each detail level aims for in the prose sections (from the Storyteller's rules); used only to warn about a thin result. */
 /**
- * Checked against real Chicago by Night SPC profiles (word counts across
- * their equivalent prose sections): a minor Anarch (Anita Wainwright) ran
- * ~1,690 words, an elder Primogen (Critias) ~1,880, and the Prince himself
- * (Kevin Jackson) ~2,590 — confirming this range rather than changing it.
- * "supporting" has no book equivalent (the book gives everyone full
- * treatment); it stays a Forge-only lighter tier.
+ * Words each detail level aims for in the prose sections (used only to warn
+ * about a thin result). Real Chicago by Night SPC profiles run ~1,690 words
+ * for a minor Anarch up to ~2,590 for the Prince himself (its biggest SPC) —
+ * "full" is now set ABOVE that on purpose, by request: 3,000 words is the
+ * center of the range, not a ceiling, so Forge's book profiles consistently
+ * run longer than even the book's own most major character gets. "supporting"
+ * has no book equivalent (the book gives everyone full treatment); it stays a
+ * lighter, Forge-only tier.
  */
-export const WORD_TARGET = { full: [1800, 3000], supporting: [900, 1500] }
+export const WORD_TARGET = { full: [2700, 3300], supporting: [900, 1500] }
 
 /** Counts each detail level expects: [min, max] per repeating section. */
 export const SECTION_COUNTS = {

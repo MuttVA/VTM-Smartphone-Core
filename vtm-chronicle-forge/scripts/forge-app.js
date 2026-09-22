@@ -13,6 +13,7 @@ import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
 import { newLoreState, drawLore, bindLore } from './lore-tab.js'
 import { newProfileState, drawProfile, bindProfile } from './profile-tab.js'
+import { newSessionState, drawSession, bindSession } from './session-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -21,6 +22,7 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const TABS = [
   ['create', 'Create', 'fa-wand-magic-sparkles'],
   ['profile', 'Profile', 'fa-book-open'],
+  ['session', 'Session', 'fa-clapperboard'],
   ['lore', 'Lore', 'fa-scroll'],
   ['roster', 'Roster', 'fa-users'],
   ['memory', 'Memory', 'fa-brain'],
@@ -28,7 +30,7 @@ const TABS = [
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), lore: newLoreState(), roster: newRosterState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), roster: newRosterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -78,6 +80,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     let body
     if (st.tab === 'create') body = drawCreate(this, gatherInfo())
     else if (st.tab === 'profile') body = drawProfile(this)
+    else if (st.tab === 'session') body = drawSession(this)
     else if (st.tab === 'lore') body = drawLore(this)
     else if (st.tab === 'roster') body = drawRoster(this)
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
@@ -105,6 +108,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     if (st.tab === 'create') bindCreate(this, root, on, val)
     if (st.tab === 'profile') bindProfile(this, root, on, val)
+    if (st.tab === 'session') bindSession(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
 
@@ -166,7 +170,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 /** Save what's typed in the Create or Lore form before a tab switch redraws it away. */
 function keepForm (app, val) {
-  const state = { create: app.st.create, profile: app.st.profile, lore: app.st.lore }[app.st.tab]
+  const state = { create: app.st.create, profile: app.st.profile, session: app.st.session, lore: app.st.lore }[app.st.tab]
   if (!state) return
   for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass']) {
     const v = val(f)

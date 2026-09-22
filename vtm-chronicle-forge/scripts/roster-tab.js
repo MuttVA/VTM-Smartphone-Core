@@ -20,6 +20,7 @@ import { startEditSpc } from './create-tab.js'
 import { startEditProfile } from './profile-tab.js'
 import { LORE_KINDS } from './spec-lore.js'
 import { saveLoreToMemory, markLoreSavedToMemory } from './build-lore.js'
+import { saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -47,6 +48,7 @@ async function loadForgePowers () {
 
 /** A journal is Forge-made lore (a Location, Organization/Coterie or Relationships web) if it carries the flag. */
 const isLoreJournal = j => generated(j) && j.getFlag(MODULE_ID, 'kind') === 'lore'
+const isSessionJournal = j => generated(j) && j.getFlag(MODULE_ID, 'kind') === 'session'
 
 export function drawRoster (app) {
   const rs = app.st.roster
@@ -58,13 +60,15 @@ export function drawRoster (app) {
   const powers = (rs.powers ?? []).filter(p => !q || p.name.toLowerCase().includes(q))
   const lore = game.journal.filter(j => isLoreJournal(j) && (!q || j.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const sessions = game.journal.filter(j => isSessionJournal(j) && (!q || j.name.toLowerCase().includes(q)))
+    .sort((a, b) => (b.getFlag(MODULE_ID, 'at') ?? 0) - (a.getFlag(MODULE_ID, 'at') ?? 0))
 
   const editButton = (a, meta) => generated(a) && a.getFlag(MODULE_ID, meta.editKind === 'spc' ? 'spec' : 'sheet')
     ? `<button type="button" data-act="edit-${meta.editKind}" data-id="${a.id}" title="Pull this character back into ${meta.editKind === 'spc' ? 'Create' : 'Profile'} to revise it"><i class="fa-solid fa-pen-to-square"></i></button>`
     : ''
 
   return `<section class="vtm-forge-card">
-    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${chars.length} character${chars.length === 1 ? '' : 's'} · ${items.length + powers.length} item${items.length + powers.length === 1 ? '' : 's'} · ${lore.length} lore</span>
+    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${chars.length} character${chars.length === 1 ? '' : 's'} · ${items.length + powers.length} item${items.length + powers.length === 1 ? '' : 's'} · ${lore.length} lore · ${sessions.length} session${sessions.length === 1 ? '' : 's'}</span>
       <button type="button" data-act="rescan" title="Re-read every compendium (after adding or removing a pack)"><i class="fa-solid fa-rotate"></i> Rescan compendiums</button></div>
     ${rs.note ? `<p class="vtm-forge-status">${esc(rs.note)}</p>` : ''}
     <h4>Characters</h4>
@@ -102,6 +106,17 @@ export function drawRoster (app) {
         ${canSave ? `<button type="button" data-act="lore-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
       </li>`
     }).join('') || '<li class="vtm-forge-quiet">No Lore yet.</li>'}</ul>
+    <h4>Sessions <span class="vtm-forge-quiet">(co-Storyteller scripts, from the Session tab)</span></h4>
+    <ul class="vtm-forge-roster">${sessions.map(j => {
+      const recap = j.getFlag(MODULE_ID, 'recap')
+      const saved = !!j.getFlag(MODULE_ID, 'recapSavedToMemory')
+      return `<li class="vtm-forge-npc">
+        <div class="vtm-forge-npc-text"><strong>${esc(j.name)}</strong><small>${recap ? 'Wrapped up' : 'Not yet run'} · <span class="vtm-forge-ai">Forge</span></small></div>
+        <button type="button" data-act="open-lore" data-id="${j.id}" title="Open the journal"><i class="fa-solid fa-file-lines"></i></button>
+        <button type="button" data-act="continue-session" data-id="${j.id}" title="Open in the Session tab"><i class="fa-solid fa-play"></i></button>
+        ${recap ? `<button type="button" data-act="session-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact recap summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
+      </li>`
+    }).join('') || '<li class="vtm-forge-quiet">No sessions yet.</li>'}</ul>
   </section>`
 }
 
@@ -129,6 +144,27 @@ export function bindRoster (app, root, on, val) {
     try {
       await saveLoreToMemory(spec)
       await markLoreSavedToMemory(journal)
+      rs.note = `Saved a compact summary of "${journal.name}" to the Chronicle Memory.`
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      rs.note = `Couldn't save "${journal.name}" to Memory: ${err.message}`
+    }
+    redraw()
+  })
+  on('[data-act="continue-session"]', (e, n) => {
+    app.st.session.journalId = n.dataset.id
+    app.st.session.liveResult = null
+    app.st.session.liveHistory = []
+    app.st.tab = 'session'
+    app.draw({ resetScroll: true })
+  })
+  on('[data-act="session-save-memory"]', async (e, n) => {
+    const journal = game.journal.get(n.dataset.id)
+    const recap = journal?.getFlag(MODULE_ID, 'recap')
+    if (!recap) return
+    try {
+      await saveRecapToMemory(recap)
+      await markRecapSavedToMemory(journal)
       rs.note = `Saved a compact summary of "${journal.name}" to the Chronicle Memory.`
     } catch (err) {
       console.error(`${MODULE_ID} |`, err)

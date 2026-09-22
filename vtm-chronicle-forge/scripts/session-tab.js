@@ -1,0 +1,334 @@
+/**
+ * VtM Chronicle Suite — Forge: the Session tab
+ *
+ * A co-Storyteller's session script, in three stages:
+ *  1. Prep — describe the session, generate a full branching script (an
+ *     opening to read aloud, Beats with branches anticipating what the
+ *     players do, contingencies for bigger derailments), preview/revise it
+ *     in plain words, then "Start this session" turns it into a GM-only
+ *     journal and moves into live mode.
+ *  2. Live — during play: log short notes as things actually happen (pure
+ *     local writes, instant), and ask "What happens next?" at any point for
+ *     a fast, single AI call that reads the plan and everything logged so
+ *     far and hands back the next beat.
+ *  3. Wrap up — turn the live log into a recap, and optionally save a
+ *     compact summary of it to the Chronicle Memory.
+ *
+ * The journal itself is the source of truth for an active session (its
+ * flags hold the script/live log/recap); this tab only points at one by id
+ * and re-reads it on every draw, so there is nothing here to fall out of sync.
+ */
+
+import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
+import { getContext, coteriesList, coterieBlock } from './memory.js'
+import { worldContext, buildRevision } from './prompts.js'
+import { sessionSystemPrompt, buildSessionRequest, continuationSystemPrompt, buildContinuationRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
+import { normalizeSession, checkSession, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog } from './spec-session.js'
+import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
+import { withAttachments } from './attachments.js'
+import { attachRow, bindAttach } from './attach-ui.js'
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+
+const PLACEHOLDER = 'e.g. The coterie confronts Sylas about the Blood Bond, in Blood Bound during a private event Calla is hosting — I want it to be able to go either into a fight or a negotiation depending on how they play it.'
+
+export function newSessionState () {
+  return {
+    request: '', coterieId: '', attachments: [],
+    busy: '', error: '', history: [], prepared: null, prompt: '', place: '',
+    journalId: '', liveText: '', liveAsk: '', liveBusy: '', liveError: '', liveResult: null, liveHistory: [],
+    recapBusy: '', recapError: ''
+  }
+}
+
+const resetPrep = ss => {
+  ss.prepared = null
+  ss.history = []
+  ss.error = ''
+}
+
+const isSessionJournal = j => !!j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODULE_ID, 'kind') === 'session'
+
+// ------------------------------------------------------------------- drawing
+
+function drawResumeList (ss) {
+  const sessions = game.journal.filter(isSessionJournal).sort((a, b) => (b.getFlag(MODULE_ID, 'at') ?? 0) - (a.getFlag(MODULE_ID, 'at') ?? 0))
+  if (!sessions.length) return ''
+  return `<section class="vtm-forge-card"><h4><i class="fa-solid fa-clock-rotate-left"></i> Resume a session</h4>
+    <ul class="vtm-forge-items">${sessions.map(j => {
+      const recap = j.getFlag(MODULE_ID, 'recap')
+      return `<li>${esc(j.name)}${recap ? ' <span class="vtm-forge-quiet">(wrapped up)</span>' : ''} <button type="button" data-act="resume-session" data-id="${j.id}"><i class="fa-solid fa-play"></i> Resume</button></li>`
+    }).join('')}</ul>
+  </section>`
+}
+
+function drawPrepForm (ss) {
+  const busy = ss.busy ? 'disabled' : ''
+  const where = coteriesList()
+  return `<section class="vtm-forge-card">
+    <p class="vtm-forge-hint">A co-Storyteller's script for one session: an opening to read aloud, beats with branches anticipating what the players do, and fallbacks so the plot never stalls. Entirely GM-only — even the read-aloud text is for you to perform, not to show.</p>
+    <label class="vtm-forge-label">Describe the session</label>
+    <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER)}" ${busy}>${esc(ss.request)}</textarea>
+    ${where.length ? `<div class="vtm-forge-row"><label class="vtm-forge-inline">Where <select name="coterieId" ${busy}><option value="">Anywhere</option>${where.map(c => `<option value="${esc(c.id)}" ${c.id === ss.coterieId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div>` : ''}
+    ${attachRow(ss, !!ss.busy)}
+    <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ss.busy || !isConfigured() ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ss.prepared ? 'Start over' : 'Generate'}</button></div>
+    ${ss.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ss.busy)}</p>` : ''}
+    ${ss.error ? `<p class="vtm-forge-error">${esc(ss.error)}</p>` : ''}
+  </section>`
+}
+
+function beatPreview (b, i) {
+  return `<div class="vtm-forge-feature">
+    <strong>${i + 1}. ${esc(b.title)}</strong>
+    ${b.setup ? `<div class="vtm-forge-desc">${esc(b.setup)}</div>` : ''}
+    ${b.readAloud ? `<blockquote>${esc(b.readAloud)}</blockquote>` : ''}
+    ${b.participants.length ? `<p class="vtm-forge-extras">${b.participants.map(p => `<span><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</span>`).join(' · ')}</p>` : ''}
+    ${b.branches.length ? `<ul class="vtm-forge-items">${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}</li>`).join('')}</ul>` : ''}
+    ${b.ifIgnored ? `<p class="vtm-forge-quiet"><strong>If skipped:</strong> ${esc(b.ifIgnored)}</p>` : ''}
+    ${b.secrets ? `<p class="vtm-forge-quiet"><strong>Secrets:</strong> ${esc(b.secrets)}</p>` : ''}
+  </div>`
+}
+
+function drawScriptPreview (ss) {
+  const s = ss.prepared
+  const busy = ss.busy ? 'disabled' : ''
+  const warnings = checkSession(s)
+  return `<section class="vtm-forge-card vtm-forge-preview">
+    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.title)}</h3>${s.premise ? `<small>${esc(s.premise)}</small>` : ''}</div></div>
+    ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${s.opening ? `<h4>Opening (read aloud)</h4><blockquote>${esc(s.opening)}</blockquote>` : ''}
+    ${s.beats.map(beatPreview).join('')}
+    ${s.contingencies.length ? `<h4>Contingencies</h4><ul class="vtm-forge-items">${s.contingencies.map(c => `<li>${c.trigger ? `<strong>${esc(c.trigger)}:</strong> ` : ''}${esc(c.response)}</li>`).join('')}</ul>` : ''}
+    ${s.npcNotes.length ? `<h4>NPC Voice Notes</h4><ul class="vtm-forge-items">${s.npcNotes.map(n => `<li><strong>${esc(n.name)}</strong>${n.voice ? `: ${esc(n.voice)}` : ''}</li>`).join('')}</ul>` : ''}
+    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+      <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. add a beat where they have to deal with the Sheriff first, make the fight branch bloodier" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
+    <div class="vtm-forge-row vtm-forge-actions">
+      <button type="button" class="vtm-forge-primary" data-act="start-session" ${busy}><i class="fa-solid fa-play"></i> Start this session</button>
+      <button type="button" data-act="regenerate" ${busy}><i class="fa-solid fa-dice"></i> Try a different one</button>
+      <button type="button" data-act="discard">Discard</button>
+    </div>
+  </section>`
+}
+
+function drawLiveBoard (app, journal) {
+  const ss = app.st.session
+  const session = journal.getFlag(MODULE_ID, 'session')
+  const liveLog = journal.getFlag(MODULE_ID, 'liveLog') ?? []
+  const recap = journal.getFlag(MODULE_ID, 'recap')
+  const busy = ss.liveBusy ? 'disabled' : ''
+
+  const liveResult = ss.liveResult ? `<div class="vtm-forge-cardlet"><h4><i class="fa-solid fa-bolt"></i> Next</h4>
+    ${ss.liveResult.note ? `<p class="vtm-forge-quiet">${esc(ss.liveResult.note)}</p>` : ''}
+    ${ss.liveResult.beats.map((b, i) => beatPreview(b, session.beats.length + i)).join('')}
+    <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="use-continuation" ${busy}><i class="fa-solid fa-check"></i> Use this</button><button type="button" data-act="live-continue" ${busy}><i class="fa-solid fa-dice"></i> Try again</button><button type="button" data-act="discard-continuation">Discard</button></div>
+  </div>` : ''
+
+  const recapBlock = recap ? `<div class="vtm-forge-cardlet vtm-forge-book">${recapToHtml(recap)}
+    <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add a compact summary to the Chronicle Memory"><i class="fa-solid fa-brain"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to Memory' : 'Save to Memory'}</button></div>
+  </div>` : ''
+
+  return `<section class="vtm-forge-card">
+    <div class="vtm-forge-row"><strong>${esc(journal.name)}</strong><span class="vtm-forge-quiet">${session.beats.length} beat${session.beats.length === 1 ? '' : 's'} planned</span>
+      <button type="button" data-act="open-journal"><i class="fa-solid fa-file-lines"></i> Open journal</button>
+      <button type="button" data-act="switch-session">Switch session</button></div>
+    <details class="vtm-forge-bio"><summary>The script so far</summary><div class="vtm-forge-book">${sessionToHtml(session)}</div></details>
+  </section>
+  <section class="vtm-forge-card">
+    <h4><i class="fa-solid fa-list-check"></i> Live log</h4>
+    <div class="vtm-forge-book">${liveLogToHtml(liveLog)}</div>
+    <div class="vtm-forge-row"><input type="text" name="liveText" value="${esc(ss.liveText)}" placeholder="What just happened? e.g. they talked their way past the guard" ${busy}><button type="button" data-act="log-it" ${busy}><i class="fa-solid fa-pen"></i> Log it</button></div>
+  </section>
+  <section class="vtm-forge-card">
+    <label class="vtm-forge-label">Ask for guidance (optional — leave blank for "what's the natural next beat?")</label>
+    <div class="vtm-forge-row"><input type="text" name="liveAsk" value="${esc(ss.liveAsk)}" placeholder="e.g. how does Sylas react if they accuse him in front of everyone?" ${busy}><button type="button" class="vtm-forge-primary" data-act="live-continue" ${busy}><i class="fa-solid fa-bolt"></i> What happens next?</button></div>
+    ${ss.liveBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ss.liveBusy)}</p>` : ''}
+    ${ss.liveError ? `<p class="vtm-forge-error">${esc(ss.liveError)}</p>` : ''}
+    ${liveResult}
+  </section>
+  <section class="vtm-forge-card">
+    <h4><i class="fa-solid fa-flag-checkered"></i> Wrap up</h4>
+    <div class="vtm-forge-row"><button type="button" data-act="wrap-up" ${busy || ss.recapBusy ? 'disabled' : ''}><i class="fa-solid fa-scroll"></i> ${recap ? 'Regenerate recap' : 'Wrap up session'}</button></div>
+    ${ss.recapBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ss.recapBusy)}</p>` : ''}
+    ${ss.recapError ? `<p class="vtm-forge-error">${esc(ss.recapError)}</p>` : ''}
+    ${recapBlock}
+  </section>`
+}
+
+export function drawSession (app) {
+  const ss = app.st.session
+  const configured = isConfigured()
+  const journal = ss.journalId ? game.journal.get(ss.journalId) : null
+  if (journal) return drawLiveBoard(app, journal)
+  return `
+    ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
+    ${ss.prepared ? '' : drawResumeList(ss)}
+    ${drawPrepForm(ss)}
+    ${ss.prepared ? drawScriptPreview(ss) : ''}`
+}
+
+// ------------------------------------------------------------------ behaviour
+
+async function run (app, busyKey, errorKey, label, work) {
+  const ss = app.st.session
+  ss[busyKey] = label
+  ss[errorKey] = ''
+  await app.draw()
+  try {
+    await work()
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+    ss[errorKey] = err.message
+  }
+  ss[busyKey] = ''
+  await app.draw()
+}
+
+/** A streamed reply with a live character count, and one automatic retry if the connection drops. */
+async function ask (app, ss, busyKey, messages, timeout) {
+  const base = ss[busyKey]
+  const progress = n => {
+    const line = app.root?.querySelector('.vtm-forge-status')
+    if (line) line.lastChild.textContent = ` ${base}${n ? ` (${n.toLocaleString()} characters so far)` : ''}`
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await chat(messages, { stream: true, timeout, onProgress: progress })
+    } catch (err) {
+      if (attempt > 0 || !/Couldn't reach|dropped partway/.test(err.message)) throw err
+      ss[busyKey] = `${base} The connection dropped, so trying once more…`
+      await app.draw()
+    }
+  }
+}
+
+const placeName = ss => coteriesList().find(c => c.id === ss.coterieId)?.name ?? ''
+const context = ss => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ss.coterieId) })
+
+export function bindSession (app, root, on, val) {
+  const ss = app.st.session
+  const redraw = () => app.draw()
+  const journal = () => (ss.journalId ? game.journal.get(ss.journalId) : null)
+
+  bindAttach(ss, on, redraw)
+
+  const keep = () => {
+    for (const f of ['request', 'coterieId']) {
+      const v = val(f)
+      if (v !== undefined) ss[f] = v
+    }
+  }
+
+  const generate = () => {
+    keep()
+    if (!ss.request.trim()) {
+      ss.error = 'Describe the session first.'
+      return redraw()
+    }
+    return run(app, 'busy', 'error', 'Writing the session script…', async () => {
+      const ctx = context()
+      const messages = [{ role: 'system', content: sessionSystemPrompt() }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
+      const reply = await ask(app, ss, 'busy', messages, 180000)
+      resetPrep(ss)
+      ss.prepared = normalizeSession(extractJson(reply))
+      ss.history = [...messages, { role: 'assistant', content: reply }]
+      ss.prompt = ss.request
+      ss.place = placeName(ss)
+    })
+  }
+  on('[data-act="generate"]', generate)
+  on('[data-act="regenerate"]', generate)
+
+  on('[data-act="revise"]', () => {
+    keep()
+    const instruction = val('revise')?.trim()
+    if (!instruction) {
+      ss.error = 'Say what to change first.'
+      return redraw()
+    }
+    return run(app, 'busy', 'error', 'Revising…', async () => {
+      const messages = [...ss.history, { role: 'user', content: buildRevision(instruction, 'the session script above') }]
+      const reply = await ask(app, ss, 'busy', messages, 180000)
+      ss.prepared = normalizeSession(extractJson(reply))
+      ss.history = [...messages, { role: 'assistant', content: reply }]
+    })
+  })
+
+  on('[data-act="discard"]', () => {
+    resetPrep(ss)
+    redraw()
+  })
+
+  on('[data-act="start-session"]', () => run(app, 'busy', 'error', 'Creating the session journal…', async () => {
+    const j = await createSessionJournal(ss.prepared, { prompt: ss.prompt, model: getConnection().model, place: ss.place })
+    ss.journalId = j.id
+    resetPrep(ss)
+    ss.request = ''
+    ss.attachments = []
+  }))
+
+  on('[data-act="resume-session"]', (e, n) => {
+    ss.journalId = n.dataset.id
+    ss.liveResult = null
+    ss.liveHistory = []
+    redraw()
+  })
+  on('[data-act="switch-session"]', () => {
+    ss.journalId = ''
+    ss.liveResult = null
+    ss.liveHistory = []
+    ss.liveText = ''
+    ss.liveAsk = ''
+    redraw()
+  })
+  on('[data-act="open-journal"]', () => journal()?.sheet.render(true))
+
+  on('[data-act="log-it"]', () => {
+    const text = val('liveText')?.trim()
+    if (!text) return
+    ss.liveText = text // stays visible while logging, and survives if it fails
+    return run(app, 'liveBusy', 'liveError', 'Logging…', async () => {
+      await appendLiveEntry(journal(), text)
+      ss.liveText = ''
+    })
+  })
+
+  on('[data-act="live-continue"]', () => {
+    const ask_ = val('liveAsk')?.trim() ?? ''
+    ss.liveAsk = ask_
+    return run(app, 'liveBusy', 'liveError', 'Thinking it through…', async () => {
+      const j = journal()
+      const session = j.getFlag(MODULE_ID, 'session')
+      const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
+      const messages = ss.liveHistory.length
+        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context() }) }]
+        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context() }) }]
+      const reply = await ask(app, ss, 'liveBusy', messages, 120000)
+      ss.liveResult = normalizeContinuation(extractJson(reply))
+      ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
+    })
+  })
+  on('[data-act="use-continuation"]', () => run(app, 'liveBusy', 'liveError', 'Adding to the script…', async () => {
+    await appendContinuation(journal(), ss.liveResult)
+    ss.liveResult = null
+    ss.liveHistory = []
+  }))
+  on('[data-act="discard-continuation"]', () => {
+    ss.liveResult = null
+    redraw()
+  })
+
+  on('[data-act="wrap-up"]', () => run(app, 'recapBusy', 'recapError', 'Writing the recap…', async () => {
+    const j = journal()
+    const session = j.getFlag(MODULE_ID, 'session')
+    const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
+    const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context() }) }]
+    const reply = await ask(app, ss, 'recapBusy', messages, 180000)
+    await saveRecap(j, normalizeRecap(extractJson(reply)))
+  }))
+  on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle Memory…', async () => {
+    const j = journal()
+    await saveRecapToMemory(j.getFlag(MODULE_ID, 'recap'))
+    await markRecapSavedToMemory(j)
+  }))
+
+}

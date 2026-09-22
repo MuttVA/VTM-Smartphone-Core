@@ -760,6 +760,29 @@
   margin: 4px 0;
 }
 
+/* ---------- Read-aloud text (Session tab, and anywhere prose quotes a line) ---------- */
+
+.vtm-forge-root blockquote {
+  margin: 6px 0;
+  padding: 6px 12px;
+  border-left: 2px solid var(--vtm-forge-gold);
+  background: rgba(201, 162, 39, 0.06);
+  font-style: italic;
+  color: var(--vtm-forge-text);
+}
+
+.vtm-forge-root blockquote p {
+  margin: 4px 0;
+}
+
+.vtm-forge-root blockquote p:first-child {
+  margin-top: 0;
+}
+
+.vtm-forge-root blockquote p:last-child {
+  margin-bottom: 0;
+}
+
 /* ---------- Cast chain ---------- */
 
 .vtm-forge-cardlet {

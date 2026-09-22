@@ -35,21 +35,48 @@ get reused instead of reinvented).
    clipped clause per entry/hook/secret, not the full write-up, so saving many
    of these doesn't balloon the size of every future request), and, for a
    coterie, a real **Coterie** with its Domain & Politics filled in.
-5. **Roster tab**: every character the Forge has a hand in — quick SPCs from
+5. **Session tab**: a co-Storyteller's session script, in three stages.
+   **Prep** — describe the session and **Generate** a full branching script:
+   an opening to read aloud, 4-8 Beats (what's really going on, optional
+   read-aloud text, who's present and what they want, branches anticipating
+   the specific things these particular players tend to do, and a fallback
+   for if the beat is skipped or ignored entirely so the plot never stalls),
+   and broader Contingencies for a bigger derailment (an NPC dying early, a
+   plan collapsing). Preview, revise in plain words, then **Start this
+   session** turns it into a GM-only journal. **Live** — during play, **Log
+   it** freeform notes as things actually happen (instant, no AI call), and
+   ask **What happens next?** at any point for one fast call that reads the
+   plan, everything logged so far and the Chronicle Memory, and hands back
+   the next beat (or several, only when the moment genuinely branches).
+   **Wrap up** — turns the live log into a recap (what happened, key events,
+   open threads, canon connections, new lore), and an optional **Save to
+   Memory** adds a compact summary of it to the Chronicle Memory, the same
+   "lorebook" pattern the Lore and Profile tabs use. The whole document is
+   GM-only — even the read-aloud text is only ever performed live, never
+   shown to players as a page. **Forge adds no content filtering of its
+   own** here: the Chronicle Memory's own *Rules for the AI* section is
+   where you set your table's tone and content boundaries (action, gore,
+   romance, drama, horror, humor, explicit or mundane), and the Session tab
+   is told to write to that, not to a generic default. What the connected AI
+   service will actually produce is between you and that service.
+6. **Roster tab**: every character the Forge has a hand in — quick SPCs from
    the Create tab and full book characters from the Profile tab, together —
-   every item, power and Unique Ability it has made, and every **Lore**
-   journal (Location, Organization/Coterie, Relationships web), the sheet one
-   click away, and "make more" for groups of identical SPCs. **Edit** pulls a
-   character back into whichever tab made it, exactly as if it had just
-   finished generating: revise it in plain words and **Save changes** writes
-   the SAME actor in place, rather than making a duplicate. This only works
-   for actors the Forge itself made (it stores what it needs for this on the
-   actor); an actor made before this feature, or by hand, has no Edit button.
-   Editing replaces the actor's items wholesale from the revised result, so a
+   every item, power and Unique Ability it has made, every **Lore** journal
+   (Location, Organization/Coterie, Relationships web), and every **Session**
+   script (not yet run, or wrapped up), the sheet one click away, and "make
+   more" for groups of identical SPCs. **Edit** pulls a character back into
+   whichever tab made it, exactly as if it had just finished generating:
+   revise it in plain words and **Save changes** writes the SAME actor in
+   place, rather than making a duplicate. This only works for actors the
+   Forge itself made (it stores what it needs for this on the actor); an
+   actor made before this feature, or by hand, has no Edit button. Editing
+   replaces the actor's items wholesale from the revised result, so a
    hand-tweak made directly on one of its items afterward won't survive a
-   later edit. A Lore journal not yet saved to Memory gets a **Save to
-   Memory** button here too (same "lorebook" summary as the Lore tab's own
-   button); a Coterie the Lore tab created isn't listed here, since Coteries
+   later edit. A Lore journal not yet saved to Memory, and a wrapped-up
+   Session not yet saved, each get their own **Save to Memory** button here
+   too (same "lorebook" summary as their own tab's button); a Session in
+   progress gets a **Resume** button that jumps to the Session tab with it
+   loaded. A Coterie the Lore tab created isn't listed here, since Coteries
    already has its own dedicated management UI for that.
 
 ## What it can make
@@ -66,11 +93,13 @@ get reused instead of reinvented).
   consequences, Convictions and Touchstones, predator type) plus an 11-section
   profile (masthead, Mortal Days, Kindred Nights, Plots and Schemes, Domain
   and Haven, Thralls and Tools, Kindred Relationships, Whispers, Mask and
-  Mien, Traits, Storyteller Utility) — checked directly against real Chicago
-  by Night SPCs: a minor Anarch runs ~1,700 words across the equivalent
-  prose, an elder Primogen ~1,900, and the Prince himself (its most major
-  SPC, with 8 schemes) ~2,600, which is what the "full" length target and the
-  scheme-count cap are now built to match. Vampires (and Thin-Bloods, at Blood
+  Mien, Traits, Storyteller Utility) — calibrated against real Chicago by
+  Night SPCs: a minor Anarch runs ~1,700 words across the equivalent prose,
+  an elder Primogen ~1,900, and the Prince himself (its most major SPC, with
+  8 schemes) ~2,600. The "full" length target is deliberately set above that
+  ceiling, at 2,700-3,300 words, so a Forge-written major SPC comes out at
+  least as detailed as the book's own Prince, not merely matching it.
+  Vampires (and Thin-Bloods, at Blood
   Potency 0), ghouls and mortals are built as real `vampire` / `ghoul` /
   `mortal` actors, because only those sheets hold Attributes, Skills and
   Touchstones. **Two AI calls** per profile: the sheet first, then the prose
