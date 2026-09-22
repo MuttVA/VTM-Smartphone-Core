@@ -13,7 +13,7 @@ import { getContext, coteriesList, coterieBlock, coteriesAvailable } from './mem
 import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
 import { buildRevision, worldContext } from './prompts.js'
 import { LORE_KINDS, SUBTYPES, normalizeLore } from './spec-lore.js'
-import { createLoreJournal, saveLoreToMemory, createCoterieFromLore } from './build-lore.js'
+import { createLoreJournal, saveLoreToMemory, markLoreSavedToMemory, createCoterieFromLore } from './build-lore.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 
@@ -75,7 +75,7 @@ function preview (ls) {
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make the owner a Toreador, add a rival across the street, tone down the violence" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="create-journal" ${busy || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
-      <button type="button" data-act="save-memory" ${busy || done('memory') ? 'disabled' : ''} title="Add this to the Chronicle Memory so future generations know about it"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
+      <button type="button" data-act="save-memory" ${busy || done('memory') ? 'disabled' : ''} title="Add a compact summary (names, one clause per entry) to the Chronicle Memory — not the full write-up, so it stays cheap to send with every request"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
       ${canCoterie ? `<button type="button" data-act="create-coterie" ${busy || done('coterie') ? 'disabled' : ''}><i class="fa-solid fa-people-group"></i> ${done('coterie') ? 'Coterie created' : 'Create as Coterie'}</button>` : ''}
       <button type="button" data-act="regenerate" ${busy}><i class="fa-solid fa-dice"></i> Try a different one</button>
       <button type="button" data-act="discard">Discard</button>
@@ -193,11 +193,14 @@ export function bindLore (app, root, on, val) {
 
   on('[data-act="create-journal"]', () => run(app, 'Creating the journal…', async () => {
     const journal = await createLoreJournal(ls.prepared, meta())
+    if (ls.results.some(r => r.key === 'memory')) await markLoreSavedToMemory(journal)
     ls.results.push({ key: 'journal', text: `Journal "${journal.name}" created in the Forge Lore folder (GM only).`, action: 'open-journal', id: journal.id })
   }))
   on('[data-act="save-memory"]', () => run(app, 'Saving to the Chronicle Memory…', async () => {
     await saveLoreToMemory(ls.prepared)
-    ls.results.push({ key: 'memory', text: 'Saved to the Chronicle Memory as a new section. Edit or switch it off in the Memory tab.' })
+    const journalId = ls.results.find(r => r.key === 'journal')?.id
+    if (journalId) await markLoreSavedToMemory(game.journal.get(journalId))
+    ls.results.push({ key: 'memory', text: 'Saved a compact summary to the Chronicle Memory as a new section — names and one clipped clause per entry, not the full write-up. Edit or switch it off in the Memory tab.' })
   }))
   on('[data-act="create-coterie"]', () => run(app, 'Creating the coterie…', async () => {
     const coterie = await createCoterieFromLore(ls.prepared)

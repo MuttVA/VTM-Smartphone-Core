@@ -16,6 +16,8 @@
  * shared with players the secrets page stays hidden.
  */
 
+import { clip } from './vocab.js'
+
 export const LORE_KINDS = { location: 'Location', organization: 'Organization / Coterie', relationships: 'Relationships' }
 
 export const SUBTYPES = {
@@ -167,7 +169,43 @@ export function loreGmHtml (spec) {
 
 const mdList = e => `**${e.title}**\n${e.items.map(i => `- ${i.label}${i.text ? `: ${i.text}` : ''}`).join('\n')}`
 
-/** Everything (public and GM) as markdown, for saving into the Chronicle Memory (which is GM-only). */
+// ------------------------------------------------------------ lorebook card
+
+/**
+ * A compact "lorebook" reference card for the Chronicle Memory: names and one
+ * clipped clause of substance per entry, hook and secret, never the full
+ * write-up — the same reasoning as spec-profile.js's condenseProfile, so
+ * saving many locations/organizations/relationship webs doesn't balloon the
+ * context every future request pays for. Point future generations at the
+ * journal for the full text.
+ */
+export function condenseLore (spec, { maxChars = 2600 } = {}) {
+  const lines = [`### ${spec.name}${spec.subtype ? ` (${spec.subtype})` : ''} — ${LORE_KINDS[spec.kind]}`]
+  if (spec.summary) lines.push(clip(spec.summary, 200))
+  for (const s of spec.sections) if (s.text) lines.push(`${s.title}: ${clip(s.text, 150)}`)
+  const bullets = e => {
+    if (!e.items.length) return
+    lines.push(`${e.title}: ${e.items.slice(0, 8).map(i => `${i.label}${i.text ? ` (${clip(i.text, 90)})` : ''}`).join('; ')}`)
+  }
+  spec.entries.forEach(bullets)
+  const d = spec.domain
+  if (d) {
+    const bits = [
+      d.sect && `Sect ${d.sect}`,
+      (d.territoryName || d.territoryDescription) && `Territory: ${d.territoryName || clip(d.territoryDescription, 80)}`,
+      d.rack && `Rack: ${clip(d.rack, 80)}`,
+      d.threats.length && `Threats: ${d.threats.map(t => t.name).join(', ')}`,
+      d.resources.length && `Resources: ${d.resources.map(r => r.name).join(', ')}`
+    ].filter(Boolean)
+    if (bits.length) lines.push(`Domain: ${bits.join('; ')}`)
+  }
+  if (spec.gm.secrets) lines.push(`Secrets: ${clip(spec.gm.secrets, 200)}`)
+  spec.gm.entries.forEach(bullets)
+  if (spec.gm.hooks.length) lines.push(`Hooks: ${spec.gm.hooks.slice(0, 6).map(h => clip(h, 120)).join(' | ')}`)
+  return clip(lines.join('\n'), maxChars)
+}
+
+/** Everything (public and GM) as markdown, for the journal's full text — always the complete write-up, unlike condenseLore. */
 export function loreToMarkdown (spec) {
   const g = spec.gm
   const d = spec.domain

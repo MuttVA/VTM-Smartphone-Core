@@ -18,6 +18,8 @@ import { CHAR_TYPES } from './spec-sheet.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { startEditSpc } from './create-tab.js'
 import { startEditProfile } from './profile-tab.js'
+import { LORE_KINDS } from './spec-lore.js'
+import { saveLoreToMemory, markLoreSavedToMemory } from './build-lore.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -43,6 +45,9 @@ async function loadForgePowers () {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** A journal is Forge-made lore (a Location, Organization/Coterie or Relationships web) if it carries the flag. */
+const isLoreJournal = j => generated(j) && j.getFlag(MODULE_ID, 'kind') === 'lore'
+
 export function drawRoster (app) {
   const rs = app.st.roster
   const q = rs.filter.trim().toLowerCase()
@@ -51,13 +56,15 @@ export function drawRoster (app) {
   const items = game.items.filter(i => generated(i) && (!q || i.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name))
   const powers = (rs.powers ?? []).filter(p => !q || p.name.toLowerCase().includes(q))
+  const lore = game.journal.filter(j => isLoreJournal(j) && (!q || j.name.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   const editButton = (a, meta) => generated(a) && a.getFlag(MODULE_ID, meta.editKind === 'spc' ? 'spec' : 'sheet')
     ? `<button type="button" data-act="edit-${meta.editKind}" data-id="${a.id}" title="Pull this character back into ${meta.editKind === 'spc' ? 'Create' : 'Profile'} to revise it"><i class="fa-solid fa-pen-to-square"></i></button>`
     : ''
 
   return `<section class="vtm-forge-card">
-    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${chars.length} character${chars.length === 1 ? '' : 's'} · ${items.length + powers.length} item${items.length + powers.length === 1 ? '' : 's'}</span>
+    <div class="vtm-forge-row"><input type="text" name="filter" value="${esc(rs.filter)}" placeholder="Search…"><span class="vtm-forge-quiet">${chars.length} character${chars.length === 1 ? '' : 's'} · ${items.length + powers.length} item${items.length + powers.length === 1 ? '' : 's'} · ${lore.length} lore</span>
       <button type="button" data-act="rescan" title="Re-read every compendium (after adding or removing a pack)"><i class="fa-solid fa-rotate"></i> Rescan compendiums</button></div>
     ${rs.note ? `<p class="vtm-forge-status">${esc(rs.note)}</p>` : ''}
     <h4>Characters</h4>
@@ -85,6 +92,16 @@ export function drawRoster (app) {
         <button type="button" data-act="open-power" data-uuid="${esc(p.uuid)}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button>
       </li>`).join('') || '<li class="vtm-forge-quiet">None yet, or no preferred power compendium is installed.</li>'
     }</ul>
+    <h4>Lore <span class="vtm-forge-quiet">(locations, organizations/coteries, relationship webs)</span></h4>
+    <ul class="vtm-forge-roster">${lore.map(j => {
+      const saved = !!j.getFlag(MODULE_ID, 'savedToMemory')
+      const canSave = !!j.getFlag(MODULE_ID, 'spec')
+      return `<li class="vtm-forge-npc">
+        <div class="vtm-forge-npc-text"><strong>${esc(j.name)}</strong><small>${esc(LORE_KINDS[j.getFlag(MODULE_ID, 'loreKind')] ?? 'Lore')} · <span class="vtm-forge-ai">Forge</span></small></div>
+        <button type="button" data-act="open-lore" data-id="${j.id}" title="Open the journal"><i class="fa-solid fa-file-lines"></i></button>
+        ${canSave ? `<button type="button" data-act="lore-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
+      </li>`
+    }).join('') || '<li class="vtm-forge-quiet">No Lore yet.</li>'}</ul>
   </section>`
 }
 
@@ -104,6 +121,21 @@ export function bindRoster (app, root, on, val) {
   on('[data-act="open-actor"]', (e, n) => game.actors.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-item"]', (e, n) => game.items.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-power"]', async (e, n) => (await fromUuid(n.dataset.uuid))?.sheet.render(true))
+  on('[data-act="open-lore"]', (e, n) => game.journal.get(n.dataset.id)?.sheet.render(true))
+  on('[data-act="lore-save-memory"]', async (e, n) => {
+    const journal = game.journal.get(n.dataset.id)
+    const spec = journal?.getFlag(MODULE_ID, 'spec')
+    if (!spec) return
+    try {
+      await saveLoreToMemory(spec)
+      await markLoreSavedToMemory(journal)
+      rs.note = `Saved a compact summary of "${journal.name}" to the Chronicle Memory.`
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      rs.note = `Couldn't save "${journal.name}" to Memory: ${err.message}`
+    }
+    redraw()
+  })
 
   const edit = (kind, start) => on(`[data-act="edit-${kind}"]`, async (e, n) => {
     const actor = game.actors.get(n.dataset.id)

@@ -15,6 +15,15 @@
 /** Lowercase and strip everything but letters/digits: "Animal Ken" -> "animalken". */
 export const squash = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
+/** Cuts at the last word boundary within `n` chars where one is reasonably close, rather than mid-word. Shared by the condensed "lorebook" summaries (profiles, lore). */
+export const clip = (s, n) => {
+  s = String(s ?? '')
+  if (s.length <= n) return s
+  const cut = s.slice(0, n)
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${(lastSpace > n * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
+}
+
 /** Disciplines that hold Rituals/Ceremonies: valid for a power, but never a dice-pool path (wod5e excludes them there too). */
 const NOT_POOL_DISCIPLINES = ['ceremonies', 'rituals']
 

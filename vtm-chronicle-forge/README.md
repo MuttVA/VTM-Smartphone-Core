@@ -30,13 +30,16 @@ get reused instead of reinvented).
    **Create**.
 4. **Lore tab**: generate chronicle lore — a **location**, an **organization or
    coterie**, or a **web of relationships** — with the same describe / preview /
-   revise flow. A result can become a GM-only **journal**, a new section of your
-   **Chronicle Memory** (so later generations know about it), and, for a coterie,
-   a real **Coterie** with its Domain & Politics filled in.
+   revise flow. A result can become a GM-only **journal**, a compact "lorebook"
+   summary saved as a new section of your **Chronicle Memory** (names and one
+   clipped clause per entry/hook/secret, not the full write-up, so saving many
+   of these doesn't balloon the size of every future request), and, for a
+   coterie, a real **Coterie** with its Domain & Politics filled in.
 5. **Roster tab**: every character the Forge has a hand in — quick SPCs from
    the Create tab and full book characters from the Profile tab, together —
-   plus every item, power and Unique Ability it has made, the sheet one click
-   away, and "make more" for groups of identical SPCs. **Edit** pulls a
+   every item, power and Unique Ability it has made, and every **Lore**
+   journal (Location, Organization/Coterie, Relationships web), the sheet one
+   click away, and "make more" for groups of identical SPCs. **Edit** pulls a
    character back into whichever tab made it, exactly as if it had just
    finished generating: revise it in plain words and **Save changes** writes
    the SAME actor in place, rather than making a duplicate. This only works
@@ -44,7 +47,10 @@ get reused instead of reinvented).
    actor); an actor made before this feature, or by hand, has no Edit button.
    Editing replaces the actor's items wholesale from the revised result, so a
    hand-tweak made directly on one of its items afterward won't survive a
-   later edit.
+   later edit. A Lore journal not yet saved to Memory gets a **Save to
+   Memory** button here too (same "lorebook" summary as the Lore tab's own
+   button); a Coterie the Lore tab created isn't listed here, since Coteries
+   already has its own dedicated management UI for that.
 
 ## What it can make
 

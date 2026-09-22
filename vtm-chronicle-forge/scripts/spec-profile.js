@@ -14,7 +14,7 @@
  */
 
 import { traitLines, CHAR_TYPES } from './spec-sheet.js'
-import { squash } from './vocab.js'
+import { squash, clip } from './vocab.js'
 
 export const DETAIL = { full: 'Full book profile', supporting: 'Supporting profile' }
 
@@ -249,14 +249,6 @@ export function condenseProfile (sheet, profile, { maxChars = 5200 } = {}) {
   bullets('Active schemes', profile.schemes.slice(0, 8), s => `${s.title}: ${clip(s.text, 110)}`)
   bullets('Whispers', profile.whispers.slice(0, 5), w => `${w.title} [${w.verdict}]: ${clip(w.explanation || w.text, 110)}`)
   return clip(lines.join('\n'), maxChars)
-}
-
-/** Cuts at the last word boundary within `n` chars where one is reasonably close, rather than mid-word. */
-const clip = (s, n) => {
-  if (s.length <= n) return s
-  const cut = s.slice(0, n)
-  const lastSpace = cut.lastIndexOf(' ')
-  return `${(lastSpace > n * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
 }
 
 // ---------------------------------------------------------- serializers

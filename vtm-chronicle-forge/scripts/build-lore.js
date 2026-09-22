@@ -11,7 +11,7 @@
 import { MODULE_ID } from './ai.js'
 import { ensureFolder } from './build-item.js'
 import { addSection, updateSection } from './memory.js'
-import { loreToHtml, loreGmHtml, loreToMarkdown, LORE_KINDS } from './spec-lore.js'
+import { loreToHtml, loreGmHtml, condenseLore, LORE_KINDS } from './spec-lore.js'
 
 const htmlFormat = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.HTML ?? 1
 
@@ -26,7 +26,9 @@ export function loreJournalData (spec, { folder, prompt, model, place } = {}) {
     ...(folder ? { folder } : {}),
     ownership: { default: NONE },
     pages,
-    flags: { [MODULE_ID]: { generated: true, kind: 'lore', loreKind: spec.kind, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '' } }
+    // The spec itself rides along as a flag (not just its rendered pages), so the Roster tab can
+    // save this to Memory later even if that wasn't done at generation time.
+    flags: { [MODULE_ID]: { generated: true, kind: 'lore', loreKind: spec.kind, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', spec } }
   }
 }
 
@@ -35,11 +37,21 @@ export async function createLoreJournal (spec, options = {}) {
   return JournalEntry.create(loreJournalData(spec, { ...options, folder }))
 }
 
-/** Add the lore to the Chronicle Memory as its own section (the memory is GM-only, so secrets are included). */
+/**
+ * Add the lore to the Chronicle Memory as its own section: a compact
+ * "lorebook" card (see condenseLore), not the full write-up, for the same
+ * reason a profile's full text doesn't go to Memory either — the memory is
+ * GM-only either way, so secrets are still included, just condensed.
+ */
 export async function saveLoreToMemory (spec) {
   const page = await addSection(`${LORE_KINDS[spec.kind]}: ${spec.name}`)
-  await updateSection(page.id, { text: loreToMarkdown(spec) })
+  await updateSection(page.id, { text: condenseLore(spec) })
   return page
+}
+
+/** Marks a journal as saved (so Roster's "Save to Memory" button reflects it without re-checking Memory's own sections). */
+export async function markLoreSavedToMemory (journal) {
+  await journal.setFlag(MODULE_ID, 'savedToMemory', true)
 }
 
 /** A coterie's Domain & Politics with the ids the Coteries module gives each list entry. */
