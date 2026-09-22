@@ -217,13 +217,19 @@ export function profileBlocks (sheet, profile, vocab, { stOnly = true } = {}) {
  * defeats the point of saving it at all. Point future generations at the
  * actor/journal for the full text.
  */
-export function condenseProfile (sheet, profile, { maxChars = 2600 } = {}) {
+export function condenseProfile (sheet, profile, { maxChars = 4200 } = {}) {
   const isKindred = sheet.charType === 'vampire' || sheet.charType === 'thinblood'
   const kindLine = isKindred ? (sheet.clan || 'Vampire') : sheet.charType === 'ghoul' ? 'Ghoul' : 'Mortal'
   const lines = [`### ${sheet.name}${sheet.alias ? ` "${sheet.alias}"` : ''} — ${kindLine}${sheet.sect ? `, ${sheet.sect}` : ''}`]
   const gist = [profile.epitaph, sheet.concept].filter(Boolean).join(' — ')
   if (gist) lines.push(clip(gist, 160))
   if (sheet.coterie) lines.push(`Coterie/role: ${sheet.coterie}`)
+  // Cheap and often the most important facts to keep straight (who's new, what's now canon, the
+  // actual ST-only truth) go before the bulkier relationship/scheme/whisper prose, so if `maxChars`
+  // ever does have to cut something for an unusually dense profile, it's the prose that gives first.
+  if (profile.canonConnections.length) lines.push(`Canon ties: ${profile.canonConnections.join(', ')}`)
+  if (profile.newLore.length) lines.push(`New lore: ${profile.newLore.join(', ')}`)
+  if (profile.knowledge.stOnly) lines.push(`ST-only truth: ${clip(profile.knowledge.stOnly, 200)}`)
   const bullets = (label, entries, line) => {
     if (!entries.length) return
     lines.push(`${label}:`)
@@ -231,10 +237,7 @@ export function condenseProfile (sheet, profile, { maxChars = 2600 } = {}) {
   }
   bullets('Relationships', profile.relationships.slice(0, 6), r => `${r.name}${r.stance ? ` (${r.stance})` : ''}: ${clip(r.text, 110)}`)
   bullets('Active schemes', profile.schemes.slice(0, 5), s => `${s.title}: ${clip(s.text, 110)}`)
-  bullets('Whispers', profile.whispers.slice(0, 4), w => `${w.title} [${w.verdict}]: ${clip(w.explanation || w.text, 110)}`)
-  if (profile.canonConnections.length) lines.push(`Canon ties: ${profile.canonConnections.slice(0, 6).join(', ')}`)
-  if (profile.newLore.length) lines.push(`New lore: ${profile.newLore.slice(0, 6).join(', ')}`)
-  if (profile.knowledge.stOnly) lines.push(`ST-only truth: ${clip(profile.knowledge.stOnly, 200)}`)
+  bullets('Whispers', profile.whispers.slice(0, 5), w => `${w.title} [${w.verdict}]: ${clip(w.explanation || w.text, 110)}`)
   return clip(lines.join('\n'), maxChars)
 }
 
