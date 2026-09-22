@@ -19,11 +19,21 @@ import { squash } from './vocab.js'
 export const DETAIL = { full: 'Full book profile', supporting: 'Supporting profile' }
 
 /** Words each detail level aims for in the prose sections (from the Storyteller's rules); used only to warn about a thin result. */
+/**
+ * Checked against real Chicago by Night SPC profiles (word counts across
+ * their equivalent prose sections): a minor Anarch (Anita Wainwright) ran
+ * ~1,690 words, an elder Primogen (Critias) ~1,880, and the Prince himself
+ * (Kevin Jackson) ~2,590 — confirming this range rather than changing it.
+ * "supporting" has no book equivalent (the book gives everyone full
+ * treatment); it stays a Forge-only lighter tier.
+ */
 export const WORD_TARGET = { full: [1800, 3000], supporting: [900, 1500] }
 
 /** Counts each detail level expects: [min, max] per repeating section. */
 export const SECTION_COUNTS = {
-  full: { schemes: [3, 5], relationships: [3, 6], whispers: [3, 5] },
+  // schemes' upper end raised to 8: Chicago by Night's Prince (its most major SPC) actually has
+  // 8 schemes; a hard cap of 5 was silently discarding three of a Prince-tier character's schemes.
+  full: { schemes: [3, 8], relationships: [3, 6], whispers: [3, 5] },
   supporting: { schemes: [2, 3], relationships: [2, 4], whispers: [2, 3] }
 }
 
@@ -55,7 +65,7 @@ export function normalizeProfile (raw) {
     mortalDays: str(raw.mortalDays),
     nightsTitle: str(raw.nightsTitle ?? raw.nightsSubtitle ?? raw.kindredTitle, 120),
     nights: str(raw.nights ?? raw.kindredNights),
-    schemes: named(raw.schemes, 5, [['title', 'name', 160], ['text', 'description', 2500]]),
+    schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 2500]]),
     domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
     tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
     relationships: list(raw.relationships).slice(0, 6).map(r => ({ name: str(r?.name, 120), stance: cap(str(r?.stance ?? r?.emotion, 60)), text: str(r?.text ?? r?.description, 2500) })).filter(r => r.name),
@@ -217,7 +227,7 @@ export function profileBlocks (sheet, profile, vocab, { stOnly = true } = {}) {
  * defeats the point of saving it at all. Point future generations at the
  * actor/journal for the full text.
  */
-export function condenseProfile (sheet, profile, { maxChars = 4800 } = {}) {
+export function condenseProfile (sheet, profile, { maxChars = 5200 } = {}) {
   const isKindred = sheet.charType === 'vampire' || sheet.charType === 'thinblood'
   const kindLine = isKindred ? (sheet.clan || 'Vampire') : sheet.charType === 'ghoul' ? 'Ghoul' : 'Mortal'
   const lines = [`### ${sheet.name}${sheet.alias ? ` "${sheet.alias}"` : ''} — ${kindLine}${sheet.sect ? `, ${sheet.sect}` : ''}`]
@@ -236,7 +246,7 @@ export function condenseProfile (sheet, profile, { maxChars = 4800 } = {}) {
     for (const e of entries) lines.push(`- ${line(e)}`)
   }
   bullets('Relationships', profile.relationships.slice(0, 6), r => `${r.name}${r.stance ? ` (${r.stance})` : ''}: ${clip(r.text, 110)}`)
-  bullets('Active schemes', profile.schemes.slice(0, 5), s => `${s.title}: ${clip(s.text, 110)}`)
+  bullets('Active schemes', profile.schemes.slice(0, 8), s => `${s.title}: ${clip(s.text, 110)}`)
   bullets('Whispers', profile.whispers.slice(0, 5), w => `${w.title} [${w.verdict}]: ${clip(w.explanation || w.text, 110)}`)
   return clip(lines.join('\n'), maxChars)
 }

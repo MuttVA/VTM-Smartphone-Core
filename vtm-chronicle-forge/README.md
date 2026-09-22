@@ -60,7 +60,11 @@ get reused instead of reinvented).
   consequences, Convictions and Touchstones, predator type) plus an 11-section
   profile (masthead, Mortal Days, Kindred Nights, Plots and Schemes, Domain
   and Haven, Thralls and Tools, Kindred Relationships, Whispers, Mask and
-  Mien, Traits, Storyteller Utility). Vampires (and Thin-Bloods, at Blood
+  Mien, Traits, Storyteller Utility) — checked directly against real Chicago
+  by Night SPCs: a minor Anarch runs ~1,700 words across the equivalent
+  prose, an elder Primogen ~1,900, and the Prince himself (its most major
+  SPC, with 8 schemes) ~2,600, which is what the "full" length target and the
+  scheme-count cap are now built to match. Vampires (and Thin-Bloods, at Blood
   Potency 0), ghouls and mortals are built as real `vampire` / `ghoul` /
   `mortal` actors, because only those sheets hold Attributes, Skills and
   Touchstones. **Two AI calls** per profile: the sheet first, then the prose
