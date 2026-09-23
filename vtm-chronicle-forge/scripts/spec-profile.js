@@ -41,6 +41,11 @@ export const SECTION_COUNTS = {
 const VERDICTS = ['TRUE', 'FALSE', 'PARTLY TRUE', 'UNDECIDED']
 
 const str = (v, max = 6000) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).slice(0, max))
+// Free-running prose (mortalDays, a scheme's text, a whisper's rumor...) is clipped on a word
+// boundary rather than hard-sliced, so an AI reply that overruns its cap loses a clause at the end,
+// not a mid-word/mid-sentence fragment — and the "…" it leaves behind is a visible sign it happened,
+// where a raw slice would silently look like the AI just stopped there on its own.
+const prose = (v, max) => clip(typeof v === 'string' ? v.trim() : v == null ? '' : String(v), max)
 const list = v => (Array.isArray(v) ? v : v ? [v] : [])
 const strings = (v, max = 400) => list(v).map(x => str(x, max)).filter(Boolean)
 const cap = s => (s ? `${s[0].toUpperCase()}${s.slice(1)}` : s)
@@ -57,39 +62,49 @@ const verdict = v => {
 /** Clean up whatever the AI returned for the prose half of a profile. */
 export function normalizeProfile (raw) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return a profile.")
-  const named = (l, max, fields) => list(l).slice(0, max).map(x => Object.fromEntries(fields.map(([k, alt, len]) => [k, str(x?.[k] ?? (alt && x?.[alt]), len)]))).filter(x => x[fields[0][0]])
+  // `text` is the free-running prose of a scheme/domain/tool entry: clipped on a word boundary
+  // (prose), never hard-sliced. name/rating are short labels: a raw slice is fine if one ever runs on.
+  const named = (l, max, fields) => list(l).slice(0, max).map(x => Object.fromEntries(fields.map(([k, alt, len]) => [k, (k === 'text' ? prose : str)(x?.[k] ?? (alt && x?.[alt]), len)]))).filter(x => x[fields[0][0]])
   const k = raw.knowledge ?? raw.knowledgeBoundaries ?? {}
   return {
     epitaph: str(raw.epitaph, 120),
     quote: str(raw.quote, 500).replace(/^["“”']+|["“”']+$/g, ''),
     mortalTitle: str(raw.mortalTitle ?? raw.mortalSubtitle, 120),
-    mortalDays: str(raw.mortalDays),
+    mortalDays: prose(raw.mortalDays, 3000),
     nightsTitle: str(raw.nightsTitle ?? raw.nightsSubtitle ?? raw.kindredTitle, 120),
-    nights: str(raw.nights ?? raw.kindredNights),
-    schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 2500]]),
-    domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
-    tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
-    relationships: list(raw.relationships).slice(0, 6).map(r => ({ name: str(r?.name, 120), stance: cap(str(r?.stance ?? r?.emotion, 60)), text: str(r?.text ?? r?.description, 2500) })).filter(r => r.name),
+    nights: prose(raw.nights ?? raw.kindredNights, 3000),
+    // Per-entry caps below are sized so that maxing every field AND every entry at once — the
+    // AI ignoring the word-count guidance entirely — still lands in the low tens of thousands of
+    // characters, not the ~77,000 the old caps allowed (mortalDays/nights 6000 each, mask/mien 3000
+    // each, schemes/relationships 2500 each x8/x6, domain/tools 2000 each x3/x5, whispers 1200 x5 —
+    // a real generation hit that ceiling almost exactly, meaning nearly every field was being
+    // silently cut off mid-sentence to fit). This is still a generous backstop, not the real target;
+    // the "aim for ~N words" line in the prompt is what should actually keep a well-behaved model in
+    // range — these caps only stop a model that ignores it from running unbounded.
+    schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 1200]]),
+    domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 900]]),
+    tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 900]]),
+    relationships: list(raw.relationships).slice(0, 6).map(r => ({ name: str(r?.name, 120), stance: cap(str(r?.stance ?? r?.emotion, 60)), text: prose(r?.text ?? r?.description, 1200) })).filter(r => r.name),
     whispers: list(raw.whispers).slice(0, 5).map(w => ({
       title: str(w?.title ?? w?.name, 160),
-      text: str(w?.text ?? w?.rumor, 1200),
+      text: prose(w?.text ?? w?.rumor, 600),
       verdict: verdict(w?.verdict),
-      explanation: str(w?.explanation, 1200),
-      evidence: str(w?.evidence, 800),
-      consequence: str(w?.consequence, 800)
+      explanation: prose(w?.explanation, 700),
+      evidence: str(w?.evidence, 500),
+      consequence: str(w?.consequence, 500)
     })).filter(w => w.title),
-    mask: str(raw.mask, 3000),
-    mien: str(raw.mien, 3000),
-    presentation: str(raw.presentation, 2000),
+    mask: prose(raw.mask, 1500),
+    mien: prose(raw.mien, 1500),
+    presentation: prose(raw.presentation, 1000),
     canonConnections: strings(raw.canonConnections, 400).slice(0, 12),
     newLore: strings(raw.newLore, 400).slice(0, 12),
     knowledge: {
-      public: str(k.public, 1000), rumor: str(k.rumor, 1000), faction: str(k.faction, 1000),
-      pcKnown: str(k.pcKnown, 1000), spcBelief: str(k.spcBelief, 1000), stOnly: str(k.stOnly, 1000)
+      public: prose(k.public, 700), rumor: prose(k.rumor, 700), faction: prose(k.faction, 700),
+      pcKnown: prose(k.pcKnown, 700), spcBelief: prose(k.spcBelief, 700), stOnly: prose(k.stOnly, 700)
     },
-    firstAppearance: str(raw.firstAppearance, 2000),
-    escalation: str(raw.escalation, 2000),
-    portrayal: str(raw.portrayal, 2000),
+    firstAppearance: prose(raw.firstAppearance, 1200),
+    escalation: prose(raw.escalation, 1000),
+    portrayal: prose(raw.portrayal, 1200),
     cast: list(raw.cast).slice(0, 10).map(c => {
       const type = str(c?.type ?? c?.charType, 20).toLowerCase().replace(/[^a-z]/g, '')
       return {
@@ -97,11 +112,11 @@ export function normalizeProfile (raw) {
         role: str(c?.role, 100),
         type: CHAR_TYPES[type] ? type : 'mortal',
         importance: /major|key|full|central/i.test(str(c?.importance, 20)) ? 'major' : 'minor',
-        brief: str(c?.brief ?? c?.text ?? c?.description, 700)
+        brief: prose(c?.brief ?? c?.text ?? c?.description, 500)
       }
     }).filter(c => c.name),
     sampleLines: strings(raw.sampleLines, 300).slice(0, 5),
-    breakingPoint: str(raw.breakingPoint, 1500),
+    breakingPoint: prose(raw.breakingPoint, 900),
     portraitPrompt: str(raw.portraitPrompt, 1500),
     tokenPrompt: str(raw.tokenPrompt, 1000)
   }
