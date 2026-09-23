@@ -70,7 +70,21 @@ get reused instead of reinvented).
    romance, drama, horror, humor, explicit or mundane), and the Session tab
    is told to write to that, not to a generic default. What the connected AI
    service will actually produce is between you and that service.
-6. **Roster tab**: every character the Forge has a hand in — quick SPCs from
+6. **Summarize tab**: adds a character who already exists — a PC, an
+   established SPC like Mack — to the Chronicle Memory as a compact
+   "Character Summary." Paste their backstory, an exported character sheet,
+   session notes, or attach a file (the same PDF/text/image attachment
+   control every other tab has), and **Summarize**. This is the one generator
+   in Forge that does not invent: it faithfully compresses what you actually
+   gave it — concept, established relationships, the history and facts that
+   matter, any secrets or hooks the material itself states — and drops export
+   noise (stat-block formatting, UI labels) rather than reproducing it.
+   Preview, revise in plain words, then **Add to Memory**; posting an updated
+   backstory for someone already summarized offers **Update in Memory**
+   instead, refreshing that one section in place rather than creating a
+   duplicate. Saved as its own Memory section ("Character: Name"), toggle,
+   edit or delete it any time from the Memory tab like any other section.
+7. **Roster tab**: every character the Forge has a hand in — quick SPCs from
    the Create tab and full book characters from the Profile tab, together —
    every item, power and Unique Ability it has made, every **Lore** journal
    (Location, Organization/Coterie, Relationships web), and every **Session**
