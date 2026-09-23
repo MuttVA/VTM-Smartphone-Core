@@ -14,7 +14,7 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { getContext, coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { liveVocab } from './vocab.js'
 import { worldContext } from './prompts.js'
-import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, sheetForProse } from './prompts-profile.js'
+import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, tightenInstruction, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
@@ -154,7 +154,8 @@ function preview (ps) {
     <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make her Toreador, give her a rival in the Anarchs, trim the mortal years" ${busy}>
         <select name="scope" ${busy} title="Only the parts that need to change are rewritten"><option value="auto" ${ps.scope === 'auto' ? 'selected' : ''}>Let the Forge decide</option><option value="prose" ${ps.scope === 'prose' ? 'selected' : ''}>Profile text only</option></select>
-        <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
+        <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div>
+      ${profile && tightenInstruction(profile, ps.detail) ? `<div class="vtm-forge-row"><button type="button" data-act="tighten" ${busy} title="Shorten only the fields that ran over their own length guidance, by exactly how much they're over — not a fresh guess at a word count"><i class="fa-solid fa-compress"></i> Tighten to length</button></div>` : ''}</div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid ${ps.editActorId ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${done('actor') ? (ps.editActorId ? 'Saved' : 'Actor created') : ps.editActorId ? 'Save changes' : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
       <button type="button" data-act="create-journal" ${busy || !profile || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
@@ -354,6 +355,24 @@ export function bindProfile (app, root, on, val) {
       }
       if (said.length) ps.results = [] // the content changed, so earlier "created" marks no longer apply
       ps.note = said.length ? `Updated only: ${said.join('; ')}. Everything else is exactly as it was.` : 'Nothing needed to change, so nothing was rewritten. Try wording the change more specifically.'
+    })
+  })
+
+  on('[data-act="tighten"]', () => {
+    const instruction = tightenInstruction(ps.prepared.profile, ps.detail)
+    if (!instruction) {
+      ps.note = "Nothing is over its length guidance right now — there's nothing to tighten."
+      return redraw()
+    }
+    return run(app, 'Tightening the over-long fields…', async () => {
+      const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction) }], { patch: true })
+      if (r.changed) {
+        ps.prepared.profile = r.profile
+        ps.results = []
+        ps.note = `Tightened: ${r.fields.join(', ')}.`
+      } else {
+        ps.note = 'The AI made no changes — the fields it was asked to shorten came back the same.'
+      }
     })
   })
 

@@ -19,6 +19,17 @@ get reused instead of reinvented).
 1. **Connection tab** (first time only): any OpenAI-compatible service —
    address, API key, model. **Load models** lists what the service offers;
    **Test connection** checks it. Saved only in this browser, never in the world.
+   Two optional fields, **Reasoning effort** and **Thinking token budget**,
+   only matter for a thinking/reasoning model behind a router that reads them
+   (for example OpenRouter with a Claude model, or GPT's o-series) — leave
+   both blank for anything else and nothing is sent. A thinking model shares
+   ONE budget between its reasoning and its visible answer: with reasoning
+   left off entirely, some models leak that reasoning into the visible reply
+   instead of a separate channel, which looks exactly like "ignoring the
+   requested length" from the outside; with reasoning on but no explicit
+   budget, an effort level can reserve an unpredictable share of "Longest
+   reply" for thinking and starve the actual answer. Setting a concrete
+   **Thinking token budget** well under **Longest reply** avoids both.
 2. **Memory tab**: a long, editable, GM-only summary of your chronicle, sent
    with every request. It lives in a GM-only journal, *VtM Chronicle Memory
    (GM only)*. Starter sections are empty prompts — nothing is invented for you.
@@ -121,6 +132,14 @@ get reused instead of reinvented).
   stays word-for-word. "Let the Forge decide" checks the sheet first (prose-only
   requests leave the mechanics alone), then updates only the affected parts of
   the profile; the note under the form tells you exactly what was touched.
+  **Tighten to length.** The AI is told a word count to aim for per section as
+  it writes, but a model can still run long — when it does, a **Tighten to
+  length** button appears (only when something actually is over). It works
+  out exactly which fields ran over their own target and by how much, and
+  asks the AI to shorten only those, by exactly that much, preserving every
+  named fact, canon tie, new-lore label and the whisper truth-ledger — a
+  compression pass on real text, not a second guess at a word count from a
+  blank page. Everything already in budget is left untouched.
   **The cast chain.** A profile lists every named person it invented (sire,
   Touchstones, thralls, rivals). Each gets a **Full profile** or **Quick SPC**
   button, with the type adjustable. What the source profile already says

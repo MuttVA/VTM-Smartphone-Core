@@ -183,3 +183,36 @@ export function buildSheetPatch (instruction) {
 export function buildProfilePatch (instruction, sheetJson = '') {
   return `Revise the profile above as follows: ${instruction.trim()}\n${sheetJson ? `The locked character sheet was also revised and is now:\n${sheetJson}\nUpdate only the profile fields the sheet's changes require (for example an Advantage that was added, removed or re-rated).\n` : ''}${PATCH_RULES}`
 }
+
+const wordCount = s => (s || '').trim().split(/\s+/).filter(Boolean).length
+
+/**
+ * An instruction for buildProfilePatch that asks the AI to shorten specific, named fields down to
+ * their own section target — using the actual word count each one came in at, computed here, not a
+ * fresh guess at a word count from a blank page. This is deliberately a COMPRESSION task (an
+ * existing amount of text, cut by a known amount) rather than a second attempt at "write about N
+ * words," because the first is something a model can do reliably and the second is exactly the
+ * thing repeated prompt tuning already failed to fix. Returns '' when nothing is over its target.
+ */
+export function tightenInstruction (profile, detail = 'full') {
+  const w = WORDS[detail] ?? WORDS.full
+  const over = (label, text, range) => {
+    const hi = Number(range.split('-')[1])
+    const n = wordCount(text)
+    return n > hi ? `${label}: currently ~${n} words — cut it to about ${range}` : null
+  }
+  const lines = [
+    over('mortalDays', profile.mortalDays, w.mortalDays),
+    over('nights (Kindred Nights)', profile.nights, w.nights),
+    over('mask', profile.mask, w.maskMien),
+    over('mien', profile.mien, w.maskMien),
+    over('presentation', profile.presentation, w.presentation),
+    ...profile.schemes.map((s, i) => over(`schemes[${i}] ("${s.title}")`, s.text, w.scheme)),
+    ...profile.domain.map((d, i) => over(`domain[${i}] ("${d.name}")`, d.text, w.domain)),
+    ...profile.tools.map((t, i) => over(`tools[${i}] ("${t.name}")`, t.text, w.tool)),
+    ...profile.relationships.map((r, i) => over(`relationships[${i}] ("${r.name}")`, r.text, w.relationship)),
+    ...profile.whispers.map((wh, i) => over(`whispers[${i}] ("${wh.title}").text`, wh.text, w.whisper))
+  ].filter(Boolean)
+  if (!lines.length) return ''
+  return `The prose ran long. Shorten ONLY the fields below, each to about the length given — do not touch anything not listed, and do not add new sections or entries:\n${lines.map(l => `- ${l}`).join('\n')}\nCut by trimming detail and tightening sentences, not by deleting whole ideas: each field must still read as a finished thought when you're done. Keep every fact that matters — named people, places, canon ties, new lore, mechanics (Advantage names and ratings exactly as given), and for whispers the Storyteller-only ledger (verdict/explanation/evidence/consequence) — you are shortening the WRITING, not removing substance.`
+}
