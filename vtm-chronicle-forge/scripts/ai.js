@@ -204,6 +204,63 @@ function repairJson (s) {
     .replace(/,(\s*)([}\]])/g, '$1$2')
 }
 
+/**
+ * Is the character at `j` (after skipping whitespace) a plausible continuation
+ * of JSON structure right after a string closes — i.e. does this `"` look like
+ * a REAL closing quote rather than an unescaped one inside prose? Used only to
+ * decide, never to validate the whole document (a wrong guess here just leaves
+ * a quote unescaped, which is exactly the state extractJson was already in).
+ */
+function looksLikeStringBoundary (s, j) {
+  while (j < s.length && /\s/.test(s[j])) j++
+  if (j >= s.length) return true
+  const c = s[j]
+  if (c === '}' || c === ']') return true
+  if (c !== ',' && c !== ':') return false
+  let k = j + 1
+  while (k < s.length && /\s/.test(s[k])) k++
+  if (k >= s.length) return false
+  return /["{[\-\d]|true|false|null/.test(s[k])
+}
+
+/**
+ * The other common slip: the model drops a quoted phrase or nickname straight
+ * into a text field ("...known as "The Butcher" to...") without escaping the
+ * inner quotes, splitting what should be one string into pieces. Walks the
+ * text tracking string/escape state; a `"` encountered mid-string is only
+ * treated as the string's real end if what follows actually looks like JSON
+ * continuing (a comma/colon leading into the next value, or a closing
+ * `}`/`]`) — otherwise it's escaped in place and the string carries on.
+ */
+function escapeStrayQuotes (s) {
+  let out = ''
+  let inString = false
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (!inString) {
+      out += c
+      if (c === '"') inString = true
+      continue
+    }
+    if (c === '\\') {
+      out += c
+      if (i + 1 < s.length) { out += s[i + 1]; i++ }
+      continue
+    }
+    if (c === '"') {
+      if (looksLikeStringBoundary(s, i + 1)) {
+        out += c
+        inString = false
+      } else {
+        out += '\\"'
+      }
+      continue
+    }
+    out += c
+  }
+  return out
+}
+
 /** Pull the JSON object out of a reply, tolerating code fences and chatter around it. */
 export function extractJson (text) {
   let t = String(text).trim()
@@ -216,11 +273,18 @@ export function extractJson (text) {
   try {
     return JSON.parse(body)
   } catch (err) {
-    try {
-      const repaired = JSON.parse(repairJson(body))
-      console.warn(`${MODULE_ID} | The AI's JSON had a syntax slip (${err.message}) — repaired automatically.`)
-      return repaired
-    } catch { /* the repair didn't fix it either — fall through to the detailed error below */ }
+    // Tried in order of how common/safe each slip is. Stray-quote escaping runs
+    // before AND after the comma repairs since either slip can mask the other:
+    // an unescaped quote can look like a missing-comma boundary, and a genuinely
+    // missing comma can make an otherwise-fine quote look "stray" to the walker.
+    const attempts = [repairJson(body), escapeStrayQuotes(body), escapeStrayQuotes(repairJson(body)), repairJson(escapeStrayQuotes(body))]
+    for (const attempt of attempts) {
+      try {
+        const repaired = JSON.parse(attempt)
+        console.warn(`${MODULE_ID} | The AI's JSON had a syntax slip (${err.message}) — repaired automatically.`)
+        return repaired
+      } catch { /* try the next strategy */ }
+    }
     // Pinpoint exactly where JSON.parse choked, instead of a generic "it's broken somewhere".
     // "Unexpected end of JSON input", or a reported position that lands at/near the very end of
     // the text, both mean it ran off the end, i.e. truncated; a position well before the end
