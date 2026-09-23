@@ -130,6 +130,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'notes', val('notes') ?? '')
       await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
       await s.set(MODULE_ID, 'reasoningEffort', val('reasoningEffort') ?? '')
+      await s.set(MODULE_ID, 'reasoningMaxTokens', Math.max(0, Math.floor(Number(val('reasoningMaxTokens'))) || 0))
     }
     on('[data-act="save-connection"]', async () => {
       await saveConnection()
@@ -208,7 +209,9 @@ function connectionTab (st) {
     <p class="vtm-forge-hint">Book profiles are long. If a reply is cut off, raise this (for example 8000 to 16000, within what your model allows).</p>
     <label class="vtm-forge-label">Reasoning effort</label>
     <select name="reasoningEffort"><option value="" ${!c.reasoningEffort ? 'selected' : ''}>Don't send one (default)</option>${REASONING_EFFORTS.map(e => `<option value="${e}" ${c.reasoningEffort === e ? 'selected' : ''}>${e[0].toUpperCase()}${e.slice(1)}</option>`).join('')}</select>
-    <p class="vtm-forge-hint">Only matters for a thinking/reasoning model behind a router that reads this (e.g. OpenRouter with Claude, GPT's o-series). Leave it unset for anything else — it's simply not sent. If you're on such a model and replies run far longer than asked or ignore length instructions, its reasoning may be leaking into the visible answer instead of a separate channel; try "Low" or "Medium" here.</p>
+    <label class="vtm-forge-label">Thinking token budget</label>
+    <input type="number" name="reasoningMaxTokens" min="0" step="500" value="${c.reasoningMaxTokens || ''}" placeholder="0 = don't set one">
+    <p class="vtm-forge-hint">Both of these only matter for a thinking/reasoning model behind a router that reads them (e.g. OpenRouter with Claude, GPT's o-series) — leave both blank for anything else and nothing is sent. A thinking model shares ONE budget between its reasoning and its visible answer, so if replies run far longer than asked, ignore length instructions, or stop mid-answer with reasoning turned on, that's usually this: either its reasoning is leaking into the visible text (try turning reasoning ON at "Low" or "Medium" if it's currently unset), or reasoning is eating too much of "Longest reply" and starving the actual answer (set a hard, known Thinking token budget here — well under "Longest reply" — instead of leaving it to an opaque effort level). "Longest reply" must always be higher than this number.</p>
     <label class="vtm-forge-label">Extra notes for this tool only</label>
     <textarea name="notes" rows="5" placeholder="Anything that should go with every request but isn't chronicle lore.">${esc(c.notes)}</textarea>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>

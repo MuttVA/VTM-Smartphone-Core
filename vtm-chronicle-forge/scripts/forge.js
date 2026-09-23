@@ -121,6 +121,9 @@ Hooks.once('init', () => {
 
   // 0 = the service's own default; some services need a limit set for long book profiles
   game.settings.register(MODULE_ID, 'maxTokens', { scope: 'client', config: false, type: Number, default: 0 })
+  // 0 = don't send a thinking budget. A hard, known cap on reasoning tokens (see ai.js's `chat`),
+  // as an alternative or complement to reasoningEffort's opaque effort level.
+  game.settings.register(MODULE_ID, 'reasoningMaxTokens', { scope: 'client', config: false, type: Number, default: 0 })
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', {

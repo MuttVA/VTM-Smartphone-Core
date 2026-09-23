@@ -19,9 +19,14 @@ export function getConnection () {
     model: (s.get(MODULE_ID, 'model') || '').trim(),
     notes: s.get(MODULE_ID, 'notes') || '',
     maxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'maxTokens'))) || 0),
-    // Blank = send nothing (the default, safe for any service). Only meaningful for a
+    // Both blank by default = send nothing (safe no-op for any service). Only meaningful for a
     // thinking-capable model behind a router that exposes a `reasoning` param (e.g. OpenRouter).
-    reasoningEffort: (s.get(MODULE_ID, 'reasoningEffort') || '').trim().toLowerCase()
+    // A thinking model shares ONE token ceiling ("Longest reply" above) between its reasoning and
+    // its visible answer — reasoningMaxTokens gives that reasoning a known, hard budget instead of
+    // an opaque "effort" level, so what's left for the actual answer is predictable rather than
+    // "however much an effort dial happens to use this time."
+    reasoningEffort: (s.get(MODULE_ID, 'reasoningEffort') || '').trim().toLowerCase(),
+    reasoningMaxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'reasoningMaxTokens'))) || 0)
   }
 }
 
@@ -94,8 +99,11 @@ export async function readStream (res, { onProgress, touch } = {}) {
 }
 
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
-  const { baseUrl, apiKey, model, maxTokens, reasoningEffort } = getConnection()
+  const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
+  if (reasoningMaxTokens > 0 && maxTokens > 0 && maxTokens <= reasoningMaxTokens) {
+    throw new Error(`"Longest reply" (${maxTokens.toLocaleString()} tokens) must be higher than the thinking budget (${reasoningMaxTokens.toLocaleString()} tokens) — raise "Longest reply" in the Connection tab so there's room left for the actual answer.`)
+  }
   const controller = new AbortController()
   // When streaming this is an idle limit: it restarts whenever more of the reply arrives
   let timer
@@ -110,8 +118,13 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   // simply ignored), but on a thinking-capable model behind a router like OpenRouter this is the
   // only way to keep the model's own reasoning out of the visible reply — a model whose thinking
   // got left off entirely can leak that reasoning INTO the answer instead of a separate channel,
-  // which looks exactly like "ignoring the requested length" from the outside.
-  const reasoning = REASONING_EFFORTS.includes(reasoningEffort) ? { effort: reasoningEffort } : null
+  // which looks exactly like "ignoring the requested length" from the outside. Reasoning and the
+  // visible answer share ONE token ceiling ("Longest reply" / maxTokens below), so a thinking
+  // budget that leaves too little of that ceiling for the answer itself can end a reply exactly
+  // the same way an over-long answer would: cut off mid-JSON with finish_reason "length".
+  const reasoning = REASONING_EFFORTS.includes(reasoningEffort) || reasoningMaxTokens > 0
+    ? { ...(REASONING_EFFORTS.includes(reasoningEffort) ? { effort: reasoningEffort } : {}), ...(reasoningMaxTokens > 0 ? { max_tokens: reasoningMaxTokens } : {}) }
+    : null
   const send = async withJson => {
     const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
