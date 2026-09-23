@@ -225,7 +225,7 @@ export function bindSession (app, root, on, val) {
       return redraw()
     }
     return run(app, 'busy', 'error', 'Writing the session script…', async () => {
-      const ctx = context()
+      const ctx = context(ss)
       const messages = [{ role: 'system', content: sessionSystemPrompt() }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
       const reply = await ask(app, ss, 'busy', messages, 180000)
       resetPrep(ss)
@@ -300,8 +300,8 @@ export function bindSession (app, root, on, val) {
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
       const messages = ss.liveHistory.length
-        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context() }) }]
-        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context() }) }]
+        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
+        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
       const reply = await ask(app, ss, 'liveBusy', messages, 120000)
       ss.liveResult = normalizeContinuation(extractJson(reply))
       ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
@@ -321,7 +321,7 @@ export function bindSession (app, root, on, val) {
     const j = journal()
     const session = j.getFlag(MODULE_ID, 'session')
     const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
-    const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context() }) }]
+    const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context(ss) }) }]
     const reply = await ask(app, ss, 'recapBusy', messages, 180000)
     await saveRecap(j, normalizeRecap(extractJson(reply)))
   }))
