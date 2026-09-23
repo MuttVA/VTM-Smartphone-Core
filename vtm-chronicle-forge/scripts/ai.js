@@ -189,6 +189,21 @@ function around (s, pos, radius = 120) {
   return `${from > 0 ? '…' : ''}${s.slice(from, pos)} <<HERE>> ${s.slice(pos, to)}${to < s.length ? '…' : ''}`
 }
 
+/**
+ * Fixes a small, well-known set of JSON syntax slips a model can make partway through an otherwise
+ * intact long reply — never a guess, only transformations that are ALWAYS invalid-JSON-to-valid-JSON
+ * (so this can't turn a genuinely different problem into a false "fixed"). Covers: a missing comma
+ * between a closing string/`}`/`]` and the next key (`"...collapses." "mien": "..."` — the exact
+ * shape a real reply hit); a missing comma between adjacent array objects (`}{`); and a trailing
+ * comma before `}`/`]` (the model overshooting the fix in the other direction).
+ */
+function repairJson (s) {
+  return s
+    .replace(/(["}\]])(\s+)"(\w+)"\s*:/g, '$1,$2"$3":')
+    .replace(/}(\s+){/g, '},$1{')
+    .replace(/,(\s*)([}\]])/g, '$1$2')
+}
+
 /** Pull the JSON object out of a reply, tolerating code fences and chatter around it. */
 export function extractJson (text) {
   let t = String(text).trim()
@@ -201,6 +216,11 @@ export function extractJson (text) {
   try {
     return JSON.parse(body)
   } catch (err) {
+    try {
+      const repaired = JSON.parse(repairJson(body))
+      console.warn(`${MODULE_ID} | The AI's JSON had a syntax slip (${err.message}) — repaired automatically.`)
+      return repaired
+    } catch { /* the repair didn't fix it either — fall through to the detailed error below */ }
     // Pinpoint exactly where JSON.parse choked, instead of a generic "it's broken somewhere".
     // "Unexpected end of JSON input", or a reported position that lands at/near the very end of
     // the text, both mean it ran off the end, i.e. truncated; a position well before the end
