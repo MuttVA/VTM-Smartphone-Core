@@ -182,6 +182,13 @@ export async function listModels () {
   }
 }
 
+/** A short window of `s` around `pos`, with the exact spot marked, for a parse-error message. */
+function around (s, pos, radius = 120) {
+  const from = Math.max(0, pos - radius)
+  const to = Math.min(s.length, pos + radius)
+  return `${from > 0 ? '…' : ''}${s.slice(from, pos)} <<HERE>> ${s.slice(pos, to)}${to < s.length ? '…' : ''}`
+}
+
 /** Pull the JSON object out of a reply, tolerating code fences and chatter around it. */
 export function extractJson (text) {
   let t = String(text).trim()
@@ -190,9 +197,21 @@ export function extractJson (text) {
   const start = t.indexOf('{')
   const end = t.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error("The AI's answer wasn't a JSON object. Try again.")
+  const body = t.slice(start, end + 1)
   try {
-    return JSON.parse(t.slice(start, end + 1))
+    return JSON.parse(body)
   } catch (err) {
-    throw new Error("The AI's answer was cut off or malformed. Try again, or pick a model that allows longer answers.")
+    // Pinpoint exactly where JSON.parse choked, instead of a generic "it's broken somewhere".
+    // "Unexpected end of JSON input", or a reported position that lands at/near the very end of
+    // the text, both mean it ran off the end, i.e. truncated; a position well before the end
+    // usually means something (like a stray reasoning fragment) broke the syntax there instead.
+    const m = /position (\d+)/.exec(err.message)
+    const pos = m ? Number(m[1]) : null
+    const where = (pos !== null && pos >= body.length - 1) || /end of JSON input/i.test(err.message)
+      ? `the reply ran out (${body.length.toLocaleString()} characters) before the JSON object was finished: …${body.slice(-200)}`
+      : pos !== null
+        ? `at character ${pos} of ${body.length.toLocaleString()}: ${around(body, pos)}`
+        : `${err.message} (${body.length.toLocaleString()} characters)`
+    throw new Error(`The AI's answer was cut off or malformed. Try again, or pick a model that allows longer answers. [${where}]`)
   }
 }
