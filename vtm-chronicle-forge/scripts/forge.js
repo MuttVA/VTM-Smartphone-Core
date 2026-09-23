@@ -112,7 +112,10 @@ Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
 
   // Connection settings are per-browser (client scope): the API key never goes into the world.
-  for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', '']]) {
+  // reasoningEffort is a pass-through for routers (e.g. OpenRouter) that expose a `reasoning`
+  // param for thinking-capable models — left blank, nothing is sent, so this is a no-op for
+  // any service/model that doesn't use it.
+  for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', ''], ['reasoningEffort', '']]) {
     game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
   }
 

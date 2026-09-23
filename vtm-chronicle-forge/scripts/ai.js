@@ -9,6 +9,8 @@
 
 export const MODULE_ID = 'vtm-chronicle-forge'
 
+export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
+
 export function getConnection () {
   const s = game.settings
   return {
@@ -16,7 +18,10 @@ export function getConnection () {
     apiKey: (s.get(MODULE_ID, 'apiKey') || '').trim(),
     model: (s.get(MODULE_ID, 'model') || '').trim(),
     notes: s.get(MODULE_ID, 'notes') || '',
-    maxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'maxTokens'))) || 0)
+    maxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'maxTokens'))) || 0),
+    // Blank = send nothing (the default, safe for any service). Only meaningful for a
+    // thinking-capable model behind a router that exposes a `reasoning` param (e.g. OpenRouter).
+    reasoningEffort: (s.get(MODULE_ID, 'reasoningEffort') || '').trim().toLowerCase()
   }
 }
 
@@ -89,7 +94,7 @@ export async function readStream (res, { onProgress, touch } = {}) {
 }
 
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
-  const { baseUrl, apiKey, model, maxTokens } = getConnection()
+  const { baseUrl, apiKey, model, maxTokens, reasoningEffort } = getConnection()
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   const controller = new AbortController()
   // When streaming this is an idle limit: it restarts whenever more of the reply arrives
@@ -101,8 +106,14 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   touch()
   // Newer OpenAI models want max_completion_tokens instead of max_tokens; switched automatically if the service says so
   let tokenKey = 'max_tokens'
+  // Passed through as-is; harmless for any service/model that doesn't recognize `reasoning` (it's
+  // simply ignored), but on a thinking-capable model behind a router like OpenRouter this is the
+  // only way to keep the model's own reasoning out of the visible reply — a model whose thinking
+  // got left off entirely can leak that reasoning INTO the answer instead of a separate channel,
+  // which looks exactly like "ignoring the requested length" from the outside.
+  const reasoning = REASONING_EFFORTS.includes(reasoningEffort) ? { effort: reasoningEffort } : null
   const send = async withJson => {
-    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(stream ? { stream: true } : {}) }
+    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },

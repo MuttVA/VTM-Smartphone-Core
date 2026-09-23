@@ -7,7 +7,7 @@
  * State lives on the app instance so it survives re-renders.
  */
 
-import { MODULE_ID, chat, getConnection, isConfigured, listModels } from './ai.js'
+import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels } from './ai.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
@@ -129,6 +129,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'model', val('model') ?? '')
       await s.set(MODULE_ID, 'notes', val('notes') ?? '')
       await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
+      await s.set(MODULE_ID, 'reasoningEffort', val('reasoningEffort') ?? '')
     }
     on('[data-act="save-connection"]', async () => {
       await saveConnection()
@@ -205,6 +206,9 @@ function connectionTab (st) {
     <label class="vtm-forge-label">Longest reply (tokens)</label>
     <input type="number" name="maxTokens" min="0" step="500" value="${c.maxTokens || ''}" placeholder="0 = the service's own limit">
     <p class="vtm-forge-hint">Book profiles are long. If a reply is cut off, raise this (for example 8000 to 16000, within what your model allows).</p>
+    <label class="vtm-forge-label">Reasoning effort</label>
+    <select name="reasoningEffort"><option value="" ${!c.reasoningEffort ? 'selected' : ''}>Don't send one (default)</option>${REASONING_EFFORTS.map(e => `<option value="${e}" ${c.reasoningEffort === e ? 'selected' : ''}>${e[0].toUpperCase()}${e.slice(1)}</option>`).join('')}</select>
+    <p class="vtm-forge-hint">Only matters for a thinking/reasoning model behind a router that reads this (e.g. OpenRouter with Claude, GPT's o-series). Leave it unset for anything else — it's simply not sent. If you're on such a model and replies run far longer than asked or ignore length instructions, its reasoning may be leaking into the visible answer instead of a separate channel; try "Low" or "Medium" here.</p>
     <label class="vtm-forge-label">Extra notes for this tool only</label>
     <textarea name="notes" rows="5" placeholder="Anything that should go with every request but isn't chronicle lore.">${esc(c.notes)}</textarea>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>
