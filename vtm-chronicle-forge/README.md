@@ -133,13 +133,17 @@ get reused instead of reinvented).
   requests leave the mechanics alone), then updates only the affected parts of
   the profile; the note under the form tells you exactly what was touched.
   **Tighten to length.** The AI is told a word count to aim for per section as
-  it writes, but a model can still run long — when it does, a **Tighten to
-  length** button appears (only when something actually is over). It works
-  out exactly which fields ran over their own target and by how much, and
-  asks the AI to shorten only those, by exactly that much, preserving every
-  named fact, canon tie, new-lore label and the whisper truth-ledger — a
-  compression pass on real text, not a second guess at a word count from a
-  blank page. Everything already in budget is left untouched.
+  it writes, but a model can still run long — often not because any one
+  section is bloated, but because a book-accurate profile legitimately has
+  many of them (a Prince-tier character's 8 schemes and 6 relationships add
+  up even when each one is reasonable on its own). A **Tighten to length**
+  button appears whenever the profile's real total is over target (it's
+  invisible otherwise): it scales every sizeable field down by the same
+  ratio needed to bring the whole profile to the middle of the target range,
+  and asks the AI to shorten exactly those fields by exactly that much —
+  preserving every named fact, canon tie, new-lore label and the whisper
+  truth-ledger. A compression pass on real, already-written text, not a
+  second guess at a word count from a blank page.
   **The cast chain.** A profile lists every named person it invented (sire,
   Touchstones, thralls, rivals). Each gets a **Full profile** or **Quick SPC**
   button, with the type adjustable. What the source profile already says

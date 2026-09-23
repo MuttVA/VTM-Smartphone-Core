@@ -187,32 +187,47 @@ export function buildProfilePatch (instruction, sheetJson = '') {
 const wordCount = s => (s || '').trim().split(/\s+/).filter(Boolean).length
 
 /**
- * An instruction for buildProfilePatch that asks the AI to shorten specific, named fields down to
- * their own section target — using the actual word count each one came in at, computed here, not a
- * fresh guess at a word count from a blank page. This is deliberately a COMPRESSION task (an
- * existing amount of text, cut by a known amount) rather than a second attempt at "write about N
- * words," because the first is something a model can do reliably and the second is exactly the
- * thing repeated prompt tuning already failed to fix. Returns '' when nothing is over its target.
+ * An instruction for buildProfilePatch that asks the AI to shorten specific, named fields — using
+ * the actual word count each one came in at, computed here, not a fresh guess at a word count from
+ * a blank page. This is deliberately a COMPRESSION task (an existing amount of text, cut by a known
+ * amount) rather than a second attempt at "write about N words," because the first is something a
+ * model can do reliably and the second is exactly the thing repeated prompt tuning already failed
+ * to fix. Returns '' when the profile is already within its overall target.
+ *
+ * A per-field cap alone MISSES the common failure mode here: a profile can have every single field
+ * sitting comfortably inside its own section target and still land 1,500+ words over the OVERALL
+ * target, simply because it has many items (a Prince-tier profile legitimately runs 8 schemes, 6
+ * relationships...). So this checks the real total first; once it's over, every field old enough to
+ * be worth trimming gets scaled down by the same ratio needed to bring the total to the middle of
+ * the target range — not just the handful of fields that individually happen to run over.
  */
 export function tightenInstruction (profile, detail = 'full') {
-  const w = WORDS[detail] ?? WORDS.full
-  const over = (label, text, range) => {
-    const hi = Number(range.split('-')[1])
-    const n = wordCount(text)
-    return n > hi ? `${label}: currently ~${n} words — cut it to about ${range}` : null
-  }
-  const lines = [
-    over('mortalDays', profile.mortalDays, w.mortalDays),
-    over('nights (Kindred Nights)', profile.nights, w.nights),
-    over('mask', profile.mask, w.maskMien),
-    over('mien', profile.mien, w.maskMien),
-    over('presentation', profile.presentation, w.presentation),
-    ...profile.schemes.map((s, i) => over(`schemes[${i}] ("${s.title}")`, s.text, w.scheme)),
-    ...profile.domain.map((d, i) => over(`domain[${i}] ("${d.name}")`, d.text, w.domain)),
-    ...profile.tools.map((t, i) => over(`tools[${i}] ("${t.name}")`, t.text, w.tool)),
-    ...profile.relationships.map((r, i) => over(`relationships[${i}] ("${r.name}")`, r.text, w.relationship)),
-    ...profile.whispers.map((wh, i) => over(`whispers[${i}] ("${wh.title}").text`, wh.text, w.whisper))
-  ].filter(Boolean)
+  const target = WORD_TARGET[detail] ?? WORD_TARGET.full
+  const goal = Math.round((target[0] + target[1]) / 2) // aim for the middle of the range, not just under the ceiling
+
+  const fields = [
+    ['mortalDays', profile.mortalDays],
+    ['nights (Kindred Nights)', profile.nights],
+    ['mask', profile.mask],
+    ['mien', profile.mien],
+    ['presentation', profile.presentation],
+    ...profile.schemes.map((s, i) => [`schemes[${i}] ("${s.title}")`, s.text]),
+    ...profile.domain.map((d, i) => [`domain[${i}] ("${d.name}")`, d.text]),
+    ...profile.tools.map((t, i) => [`tools[${i}] ("${t.name}")`, t.text]),
+    ...profile.relationships.map((r, i) => [`relationships[${i}] ("${r.name}")`, r.text]),
+    ...profile.whispers.map((wh, i) => [`whispers[${i}] ("${wh.title}").text`, wh.text])
+  ].map(([label, text]) => ({ label, n: wordCount(text) })).filter(f => f.n > 0)
+
+  const total = fields.reduce((sum, f) => sum + f.n, 0)
+  if (total <= target[1]) return '' // already within the stated range
+
+  const ratio = goal / total
+  const lines = fields
+    .filter(f => f.n > 30) // skip anything already brief — not worth asking to shrink further
+    .map(f => ({ ...f, cut: Math.max(25, Math.round(f.n * ratio)) }))
+    .filter(f => f.cut <= f.n - 10) // only list a field if there's a real cut to make
+    .map(f => `${f.label}: currently ~${f.n} words — cut to about ${f.cut}`)
   if (!lines.length) return ''
-  return `The prose ran long. Shorten ONLY the fields below, each to about the length given — do not touch anything not listed, and do not add new sections or entries:\n${lines.map(l => `- ${l}`).join('\n')}\nCut by trimming detail and tightening sentences, not by deleting whole ideas: each field must still read as a finished thought when you're done. Keep every fact that matters — named people, places, canon ties, new lore, mechanics (Advantage names and ratings exactly as given), and for whispers the Storyteller-only ledger (verdict/explanation/evidence/consequence) — you are shortening the WRITING, not removing substance.`
+
+  return `The profile as a whole is about ${total.toLocaleString()} words, over the ~${target[0].toLocaleString()}-${target[1].toLocaleString()} word target for a ${detail} profile — likely because it has many items (schemes, relationships...) that are each individually reasonable but add up. Shorten ONLY the fields below, each to about the length given — do not touch anything not listed, and do not add or remove any section or entry:\n${lines.map(l => `- ${l}`).join('\n')}\nCut by trimming detail and tightening sentences, not by deleting whole ideas: each field must still read as a finished thought when you're done. Keep every fact that matters — named people, places, canon ties, new lore, mechanics (Advantage names and ratings exactly as given), and for whispers the Storyteller-only ledger (verdict/explanation/evidence/consequence) — you are shortening the WRITING, not removing substance.`
 }
