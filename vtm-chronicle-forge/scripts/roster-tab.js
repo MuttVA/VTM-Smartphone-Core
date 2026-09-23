@@ -80,6 +80,7 @@ export function drawRoster (app) {
         <button type="button" data-act="open-actor" data-id="${a.id}" title="Open the sheet"><i class="fa-solid fa-file-lines"></i></button>
         ${editButton(a, meta)}
         ${meta.clonable ? `<button type="button" data-act="copy-toggle" data-id="${a.id}" title="Make more of this SPC"><i class="fa-solid fa-clone"></i></button>` : ''}
+        <button type="button" data-act="delete-actor" data-id="${a.id}" title="Delete this character"><i class="fa-solid fa-trash"></i></button>
       </li>${rs.copyFor === a.id ? `<li class="vtm-forge-copyform"><label class="vtm-forge-inline">Make <input type="number" name="copyCount" min="1" max="50" value="${rs.copyCount}"> more of ${esc(a.name)}</label><button type="button" class="vtm-forge-primary" data-act="copy-go" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make copies</button><button type="button" data-act="copy-toggle" data-id="${a.id}">Cancel</button></li>` : ''}`
     }).join('') || '<li class="vtm-forge-quiet">No characters yet.</li>'}</ul>
     <h4>Items made by the Forge</h4>
@@ -87,6 +88,7 @@ export function drawRoster (app) {
         <img src="${esc(i.img)}" alt="">
         <div class="vtm-forge-npc-text"><strong>${esc(i.name)}</strong><small>${esc(ITEM_KINDS[i.getFlag(MODULE_ID, 'kind')] ?? i.type)}</small></div>
         <button type="button" data-act="open-item" data-id="${i.id}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button>
+        <button type="button" data-act="delete-item" data-id="${i.id}" title="Delete this item"><i class="fa-solid fa-trash"></i></button>
       </li>`).join('') || '<li class="vtm-forge-quiet">Nothing yet.</li>'}</ul>
     <h4>Powers &amp; Unique Abilities <span class="vtm-forge-quiet">(your power compendium)</span></h4>
     <ul class="vtm-forge-roster">${
@@ -94,6 +96,7 @@ export function drawRoster (app) {
         : powers.map(p => `<li class="vtm-forge-npc">
         <div class="vtm-forge-npc-text"><strong>${esc(p.name)}</strong><small>${esc(ITEM_KINDS[p.kind] ?? 'Power')}</small></div>
         <button type="button" data-act="open-power" data-uuid="${esc(p.uuid)}" title="Open the item"><i class="fa-solid fa-file-lines"></i></button>
+        <button type="button" data-act="delete-power" data-uuid="${esc(p.uuid)}" data-name="${esc(p.name)}" title="Delete this power"><i class="fa-solid fa-trash"></i></button>
       </li>`).join('') || '<li class="vtm-forge-quiet">None yet, or no preferred power compendium is installed.</li>'
     }</ul>
     <h4>Lore <span class="vtm-forge-quiet">(locations, organizations/coteries, relationship webs)</span></h4>
@@ -104,6 +107,7 @@ export function drawRoster (app) {
         <div class="vtm-forge-npc-text"><strong>${esc(j.name)}</strong><small>${esc(LORE_KINDS[j.getFlag(MODULE_ID, 'loreKind')] ?? 'Lore')} · <span class="vtm-forge-ai">Forge</span></small></div>
         <button type="button" data-act="open-lore" data-id="${j.id}" title="Open the journal"><i class="fa-solid fa-file-lines"></i></button>
         ${canSave ? `<button type="button" data-act="lore-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
+        <button type="button" data-act="delete-journal" data-id="${j.id}" title="Delete this journal"><i class="fa-solid fa-trash"></i></button>
       </li>`
     }).join('') || '<li class="vtm-forge-quiet">No Lore yet.</li>'}</ul>
     <h4>Sessions <span class="vtm-forge-quiet">(co-Storyteller scripts, from the Session tab)</span></h4>
@@ -115,10 +119,14 @@ export function drawRoster (app) {
         <button type="button" data-act="open-lore" data-id="${j.id}" title="Open the journal"><i class="fa-solid fa-file-lines"></i></button>
         <button type="button" data-act="continue-session" data-id="${j.id}" title="Open in the Session tab"><i class="fa-solid fa-play"></i></button>
         ${recap ? `<button type="button" data-act="session-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact recap summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
+        <button type="button" data-act="delete-journal" data-id="${j.id}" title="Delete this journal"><i class="fa-solid fa-trash"></i></button>
       </li>`
     }).join('') || '<li class="vtm-forge-quiet">No sessions yet.</li>'}</ul>
   </section>`
 }
+
+/** The same "Delete X? This can't be undone." confirm used for the Chronicle Memory's own delete. */
+const confirmDelete = name => confirm(game.i18n.format(`${MODULE_ID}.ConfirmDeleteRoster`, { name }))
 
 export function bindRoster (app, root, on, val) {
   const rs = app.st.roster
@@ -137,6 +145,53 @@ export function bindRoster (app, root, on, val) {
   on('[data-act="open-item"]', (e, n) => game.items.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-power"]', async (e, n) => (await fromUuid(n.dataset.uuid))?.sheet.render(true))
   on('[data-act="open-lore"]', (e, n) => game.journal.get(n.dataset.id)?.sheet.render(true))
+
+  on('[data-act="delete-actor"]', async (e, n) => {
+    const actor = game.actors.get(n.dataset.id)
+    if (!actor || !confirmDelete(actor.name)) return
+    if (rs.copyFor === actor.id) rs.copyFor = ''
+    // Clear a stale reference if this actor was mid-edit on Create or Profile
+    if (app.st.create.editActorId === actor.id) app.st.create.editActorId = ''
+    if (app.st.profile.editActorId === actor.id) app.st.profile.editActorId = ''
+    await actor.delete()
+    rs.note = `Deleted "${actor.name}".`
+    redraw()
+  })
+  on('[data-act="delete-item"]', async (e, n) => {
+    const item = game.items.get(n.dataset.id)
+    if (!item || !confirmDelete(item.name)) return
+    await item.delete()
+    rs.note = `Deleted "${item.name}".`
+    redraw()
+  })
+  on('[data-act="delete-power"]', async (e, n) => {
+    const { uuid, name } = n.dataset
+    if (!confirmDelete(name)) return
+    try {
+      const doc = await fromUuid(uuid)
+      if (!doc) throw new Error("Couldn't find that item — it may already be gone.")
+      await doc.delete()
+      rs.powers = null // re-read the compendium on next draw so the list reflects the deletion
+      rs.note = `Deleted "${name}".`
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      rs.note = `Couldn't delete "${name}": ${err.message}`
+    }
+    redraw()
+  })
+  on('[data-act="delete-journal"]', async (e, n) => {
+    const journal = game.journal.get(n.dataset.id)
+    if (!journal || !confirmDelete(journal.name)) return
+    // Clear a stale reference if this was the session currently open on the Session tab
+    if (app.st.session.journalId === journal.id) {
+      app.st.session.journalId = ''
+      app.st.session.liveResult = null
+      app.st.session.liveHistory = []
+    }
+    await journal.delete()
+    rs.note = `Deleted "${journal.name}".`
+    redraw()
+  })
   on('[data-act="lore-save-memory"]', async (e, n) => {
     const journal = game.journal.get(n.dataset.id)
     const spec = journal?.getFlag(MODULE_ID, 'spec')

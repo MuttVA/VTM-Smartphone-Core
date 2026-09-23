@@ -102,7 +102,13 @@ get reused instead of reinvented).
    too (same "lorebook" summary as their own tab's button); a Session in
    progress gets a **Resume** button that jumps to the Session tab with it
    loaded. A Coterie the Lore tab created isn't listed here, since Coteries
-   already has its own dedicated management UI for that.
+   already has its own dedicated management UI for that. **Delete** is one
+   click away on every row — a character, an item, a power (even one filed in
+   a compendium), a Lore journal, a Session script — with a confirmation
+   first, since it can't be undone. Deleting a character or Session script
+   that's currently open for editing (on Create, Profile or the Session tab)
+   clears that reference too, so the other tab doesn't keep pointing at
+   something that's gone.
 
 ## What it can make
 
