@@ -17,6 +17,74 @@
 export const MODULE_ID = 'vtm-chronicle-coteries'
 const COTERIE_FLAG = 'isCoterieDossier'
 
+/**
+ * wod5e's own group Actor natively recognizes groupType "coterie"/"cell"/
+ * "pack" (its sheet swaps CSS/behavior per value, falling back to "mortal"
+ * styling for anything else) — "organization" rides that fallback on
+ * purpose, since this module never uses wod5e's native group sheet anyway.
+ * Kept as one table so the directory list, the create picker, and the
+ * Domain & Politics relabeling all draw from the same source instead of
+ * three separate switch statements drifting apart.
+ */
+export const GROUP_TYPES = {
+  coterie: {
+    id: 'coterie',
+    label: 'Coterie',
+    icon: 'fa-solid fa-people-group',
+    memberNounPlural: 'Members',
+    domainLabels: {
+      section: 'Domain & Politics',
+      sect: 'Sect',
+      rack: 'Rack',
+      haven: 'Haven',
+      havenTraits: 'Haven Merits & Flaws',
+      heat: 'Masquerade Heat'
+    }
+  },
+  cell: {
+    id: 'cell',
+    label: 'Cell',
+    icon: 'fa-solid fa-crosshairs',
+    memberNounPlural: 'Operatives',
+    domainLabels: {
+      section: 'Cell Operations',
+      sect: 'Network',
+      rack: 'Hunting Ground',
+      haven: 'Safehouse',
+      havenTraits: 'Safehouse Merits & Flaws',
+      heat: 'Scrutiny'
+    }
+  },
+  pack: {
+    id: 'pack',
+    label: 'Pack',
+    icon: 'fa-solid fa-paw',
+    memberNounPlural: 'Packmates',
+    domainLabels: {
+      section: 'Pack & Territory',
+      sect: 'Tribe & Auspices',
+      rack: 'Hunting Ground',
+      haven: 'Den',
+      havenTraits: 'Den Merits & Flaws',
+      heat: 'Notice'
+    }
+  },
+  organization: {
+    id: 'organization',
+    label: 'Organization',
+    icon: 'fa-solid fa-building-columns',
+    memberNounPlural: 'Members',
+    domainLabels: {
+      section: 'Organization & Standing',
+      sect: 'Affiliation',
+      rack: 'Turf',
+      haven: 'Headquarters',
+      havenTraits: 'HQ Merits & Flaws',
+      heat: 'Scrutiny'
+    }
+  }
+}
+
 export function isCoterieActor (actor) {
   return actor?.type === 'group' && actor.getFlag(MODULE_ID, COTERIE_FLAG) === true
 }
@@ -25,11 +93,24 @@ export function getAllCoterieActors () {
   return game.actors.filter(isCoterieActor)
 }
 
-export async function createCoterie (name) {
+/** Falls back to "coterie" for anything not in GROUP_TYPES — including groups created before this module tracked a type at all. */
+export function getGroupType (actor) {
+  const type = actor?.system?.groupType
+  return GROUP_TYPES[type] ? type : 'coterie'
+}
+
+/**
+ * `groupType` is an optional second argument (default "coterie") so this
+ * stays call-compatible with vtm-chronicle-forge's Lore tab, which creates
+ * a coterie via `game.coteries.createCoterie(spec.name)` — one positional
+ * argument, no awareness of group types.
+ */
+export async function createCoterie (name, groupType = 'coterie') {
+  const type = GROUP_TYPES[groupType] ? groupType : 'coterie'
   return Actor.create({
-    name: (name || '').trim() || game.i18n.localize(`${MODULE_ID}.NewCoterieDefaultName`),
+    name: (name || '').trim() || game.i18n.format(`${MODULE_ID}.NewGroupDefaultName`, { type: GROUP_TYPES[type].label }),
     type: 'group',
-    system: { groupType: 'coterie' },
+    system: { groupType: type },
     ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
     flags: { [MODULE_ID]: { [COTERIE_FLAG]: true } }
   })

@@ -1,7 +1,7 @@
 {
   "vtm-chronicle-coteries": {
     "WindowTitle": "Coteries",
-    "NewCoterieDefaultName": "New Coterie",
+    "NewGroupDefaultName": "New {type}",
     "ConfirmDeleteCoterie": "Delete \"{name}\" permanently? This can't be undone — its members will be unlinked, but their own character sheets are untouched.",
     "SelectACoterie": "Select a coterie from the list.",
     "NoCoteries": "No coteries yet.",

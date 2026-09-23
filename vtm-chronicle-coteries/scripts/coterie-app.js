@@ -12,6 +12,8 @@
 
 import {
   MODULE_ID,
+  GROUP_TYPES,
+  getGroupType,
   isCoterieActor,
   getAllCoterieActors,
   createCoterie,
@@ -23,7 +25,7 @@ import {
   getMemberRole,
   setMemberRole
 } from './coterie-data.js'
-import { readVampireData, getClanItem } from './actor-data.js'
+import { readMemberData, getMemberTypeLabel } from './actor-data.js'
 import { getHealthDollData } from './health-doll.js'
 import { getWillpowerEyeData } from './willpower-eye.js'
 import {
@@ -119,7 +121,8 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         const icon = visibility === 'member'
           ? 'fa-solid fa-star'
           : (visibility === 'gm' ? 'fa-solid fa-user-shield' : 'fa-regular fa-circle')
-        return { id: c.id, name: c.name, visibility, icon, isSelected: c.id === this.selectedId }
+        const typeInfo = GROUP_TYPES[getGroupType(c)]
+        return { id: c.id, name: c.name, visibility, icon, isSelected: c.id === this.selectedId, typeIcon: typeInfo.icon, typeLabel: typeInfo.label }
       })
       .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -131,6 +134,7 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         .map(uuid => fromUuidSync(uuid))
         .filter(Boolean)
       const memberCount = memberActors.length
+      const typeInfo = GROUP_TYPES[getGroupType(selectedActor)]
 
       selected = {
         id: selectedActor.id,
@@ -138,17 +142,22 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         visibility,
         isMember: visibility === 'member',
         isGMView: visibility === 'gm',
+        typeLabel: typeInfo.label,
+        domainLabels: typeInfo.domainLabels,
+        memberNounPlural: typeInfo.memberNounPlural,
         memberCount,
-        memberCountLabel: `${memberCount} member${memberCount === 1 ? '' : 's'}`
+        memberCountLabel: `${memberCount} ${memberCount === 1 ? typeInfo.memberNounPlural.replace(/s$/, '').toLowerCase() : typeInfo.memberNounPlural.toLowerCase()}`
       }
 
       if (visibility === 'gm' || visibility === 'member') {
         selected.memberCards = memberActors.map(actor => {
-          const data = readVampireData(actor)
+          const data = readMemberData(actor)
           const activeInjuries = getActiveInjuries(actor)
           return {
             ...data,
             uuid: actor.uuid,
+            isVampire: data.kind === 'vampire',
+            isHunter: data.kind === 'hunter',
             role: getMemberRole(selectedActor, actor.uuid),
             isExpanded: this.expandedIds.has(actor.uuid),
             healthDoll: { ...getHealthDollData(data.health), injuredRegions: getInjuredRegionsMap(activeInjuries) },
@@ -191,12 +200,20 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         selected.knownMembers = memberActors.map(actor => ({
           img: actor.img,
           name: actor.name,
-          clanName: getClanItem(actor)?.name ?? 'Unknown'
+          typeLabel: getMemberTypeLabel(actor)
         }))
       }
     }
 
-    return { isGM, coteries, selected, hasCoteries: coteries.length > 0, roleOptions: ROLE_OPTIONS, threatStatusOptions: THREAT_STATUS_OPTIONS }
+    return {
+      isGM,
+      coteries,
+      selected,
+      hasCoteries: coteries.length > 0,
+      roleOptions: ROLE_OPTIONS,
+      threatStatusOptions: THREAT_STATUS_OPTIONS,
+      groupTypeOptions: Object.values(GROUP_TYPES)
+    }
   }
 
   async _onRender (context, options) {
@@ -217,7 +234,8 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
     })
 
     root.querySelector('[data-action="create-coterie"]')?.addEventListener('click', async () => {
-      const created = await createCoterie()
+      const groupType = root.querySelector('.vtm-coteries-create-type-select')?.value || 'coterie'
+      const created = await createCoterie(undefined, groupType)
       if (created) {
         this.selectedId = created.id
         this.render()

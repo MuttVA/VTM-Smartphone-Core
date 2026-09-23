@@ -1,9 +1,9 @@
 <div class="vtm-coteries-domain-section">
-  <h3 class="vtm-coteries-domain-heading">Domain &amp; Politics</h3>
+  <h3 class="vtm-coteries-domain-heading">{{this.domainLabels.section}}</h3>
 
   <div class="vtm-coteries-domain-grid">
     <div class="vtm-coteries-form-row">
-      <label>Sect</label>
+      <label>{{this.domainLabels.sect}}</label>
       <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="sect" value="{{this.domain.sect}}" placeholder="e.g. Camarilla">
     </div>
     <div class="vtm-coteries-form-row">
@@ -11,7 +11,7 @@
       <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="territoryName" value="{{this.domain.territoryName}}" placeholder="e.g. Little Havana">
     </div>
     <div class="vtm-coteries-form-row">
-      <label>Rack</label>
+      <label>{{this.domainLabels.rack}}</label>
       <input type="text" class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="rack" value="{{this.domain.rack}}" placeholder="Feeding grounds">
     </div>
   </div>
@@ -22,12 +22,12 @@
   </div>
 
   <div class="vtm-coteries-form-row">
-    <label>Haven Description</label>
+    <label>{{this.domainLabels.haven}} Description</label>
     <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="havenDescription" rows="2">{{this.domain.havenDescription}}</textarea>
   </div>
 
   <div class="vtm-coteries-domain-subsection">
-    <label>Haven Merits &amp; Flaws</label>
+    <label>{{this.domainLabels.havenTraits}}</label>
     {{#if this.domain.havenTraits.length}}
     <div class="vtm-coteries-domain-list">
       {{#each this.domain.havenTraits}}
@@ -56,7 +56,7 @@
   </div>
 
   <div class="vtm-coteries-domain-heat-row">
-    <label>Masquerade Heat</label>
+    <label>{{this.domainLabels.heat}}</label>
     <div class="vtm-coteries-heat-stepper">
       <button type="button" class="vtm-coteries-chip-btn" data-action="heat-dec" data-coterie-id="{{this.id}}">−</button>
       <span class="vtm-coteries-heat-value">{{this.domain.heat}}</span>

@@ -130,9 +130,36 @@
   color: var(--vtm-cot-gold);
 }
 
-.vtm-coteries-create-btn {
+.vtm-coteries-list-name {
+  flex: 1 1 auto;
+}
+
+.vtm-coteries-list-type-icon {
+  width: auto !important;
+  opacity: 0.55;
+  font-size: 11px;
+  color: var(--vtm-cot-text) !important;
+}
+
+.vtm-coteries-create-row {
+  display: flex;
+  gap: 6px;
   margin-top: 10px;
-  padding: 8px;
+}
+
+.vtm-coteries-create-row select {
+  flex: 1 1 auto;
+  padding: 6px 4px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-cot-border);
+  background: var(--vtm-cot-black-soft);
+  color: var(--vtm-cot-text);
+  font-size: 11px;
+}
+
+.vtm-coteries-create-btn {
+  flex: 0 0 auto;
+  padding: 8px 10px;
   border-radius: 3px;
   border: 1px dashed var(--vtm-cot-border);
   background: none;
@@ -173,6 +200,18 @@
   letter-spacing: 1px;
   color: var(--vtm-cot-text);
   text-shadow: 0 0 18px rgba(192, 56, 76, 0.35);
+}
+
+.vtm-coteries-type-tag {
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--vtm-cot-gold);
+  opacity: 0.75;
+  text-shadow: none;
+  vertical-align: middle;
 }
 
 .vtm-coteries-badge {
@@ -428,6 +467,12 @@
 .vtm-coteries-member-stat-row {
   display: flex;
   gap: 14px;
+  font-size: 12px;
+  color: rgba(241, 232, 230, 0.8);
+}
+
+.vtm-coteries-member-edge {
+  margin: 0;
   font-size: 12px;
   color: rgba(241, 232, 230, 0.8);
 }

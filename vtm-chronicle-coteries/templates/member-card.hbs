@@ -4,8 +4,14 @@
     <div class="vtm-coteries-member-summary">
       <div class="vtm-coteries-member-name">{{this.name}}</div>
       <div class="vtm-coteries-member-meta">
+        {{#if this.isVampire}}
         {{#if this.clanName}}{{this.clanName}}{{else}}Unknown Clan{{/if}}
         {{#if this.generation}} · Gen {{this.generation}}{{/if}}
+        {{else if this.isHunter}}
+        Hunter
+        {{else}}
+        {{this.typeLabel}}
+        {{/if}}
       </div>
       <input type="text" class="vtm-coteries-role-input" list="vtm-coteries-role-options" value="{{this.role}}" placeholder="Role" data-action="set-role" data-actor-uuid="{{this.uuid}}">
     </div>
@@ -18,6 +24,7 @@
 
   {{#if this.isExpanded}}
   <div class="vtm-coteries-member-expanded">
+    {{#if this.isVampire}}
     <div class="vtm-coteries-member-stat-row">
       <span>Blood Potency {{this.bloodPotency}}</span>
       {{#if this.age}}<span>Age {{this.age}}</span>{{/if}}
@@ -49,6 +56,19 @@
       <option value="{{this.id}}">{{this.name}}</option>
       {{/each}}
     </select>
+    {{/if}}
+    {{/if}}
+    {{/if}}
+
+    {{#if this.isHunter}}
+    <div class="vtm-coteries-member-stat-row">
+      <span>Desperation {{this.desperation}}</span>
+      <span>Danger {{this.danger}}{{#if this.dangerMax}}/{{this.dangerMax}}{{/if}}</span>
+    </div>
+    {{#if this.edge}}
+    <p class="vtm-coteries-member-edge">Edge: {{this.edge}}</p>
+    {{else}}
+    <p class="vtm-coteries-empty">No Edge selected.</p>
     {{/if}}
     {{/if}}
 

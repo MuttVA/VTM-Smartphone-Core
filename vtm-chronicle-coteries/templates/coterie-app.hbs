@@ -17,16 +17,24 @@
       {{#each coteries}}
       <div class="vtm-coteries-list-item {{#if this.isSelected}}is-selected{{/if}}" data-action="select-coterie" data-coterie-id="{{this.id}}">
         <i class="{{this.icon}}"></i>
-        <span>{{this.name}}</span>
+        <span class="vtm-coteries-list-name">{{this.name}}</span>
+        <i class="vtm-coteries-list-type-icon {{this.typeIcon}}" title="{{this.typeLabel}}"></i>
       </div>
       {{else}}
       <p class="vtm-coteries-empty">No coteries yet.</p>
       {{/each}}
     </div>
     {{#if isGM}}
-    <button type="button" class="vtm-coteries-create-btn" data-action="create-coterie">
-      <i class="fa-solid fa-plus"></i> New Coterie
-    </button>
+    <div class="vtm-coteries-create-row">
+      <select class="vtm-coteries-create-type-select">
+        {{#each groupTypeOptions}}
+        <option value="{{this.id}}">{{this.label}}</option>
+        {{/each}}
+      </select>
+      <button type="button" class="vtm-coteries-create-btn" data-action="create-coterie">
+        <i class="fa-solid fa-plus"></i> New
+      </button>
+    </div>
     {{/if}}
   </div>
 
@@ -34,7 +42,7 @@
     {{#if selected}}
 
       <div class="vtm-coteries-detail-header">
-        <h2>{{selected.name}}</h2>
+        <h2>{{selected.name}} <span class="vtm-coteries-type-tag">{{selected.typeLabel}}</span></h2>
         <span class="vtm-coteries-badge vtm-coteries-badge--{{selected.visibility}}">
           {{#if selected.isGMView}}GM View{{else if selected.isMember}}Member{{else}}Known{{/if}}
         </span>
@@ -51,7 +59,7 @@
         </div>
 
         <div class="vtm-coteries-gm-row">
-          <label>Members ({{selected.memberCount}})</label>
+          <label>{{selected.memberNounPlural}} ({{selected.memberCount}})</label>
           {{#if selected.memberCards.length}}
           <div class="vtm-coteries-member-cards">
             {{#each selected.memberCards}}
@@ -117,7 +125,7 @@
 
       {{else}}
       <div class="vtm-coteries-known-view">
-        <p class="vtm-coteries-known-label">Sect: {{#if selected.knownDomain.sect}}{{selected.knownDomain.sect}}{{else}}Unknown{{/if}}</p>
+        <p class="vtm-coteries-known-label">{{selected.domainLabels.sect}}: {{#if selected.knownDomain.sect}}{{selected.knownDomain.sect}}{{else}}Unknown{{/if}}</p>
         <p class="vtm-coteries-known-label">Territory: {{#if selected.knownDomain.territoryName}}{{selected.knownDomain.territoryName}}{{else}}Unknown{{/if}}</p>
 
         {{#if selected.knownDomain.knownRumors}}
@@ -134,7 +142,7 @@
           <div class="vtm-coteries-known-member-row">
             <img src="{{this.img}}" alt="{{this.name}}">
             <span>{{this.name}}</span>
-            <span class="vtm-coteries-known-member-clan">{{this.clanName}}</span>
+            <span class="vtm-coteries-known-member-clan">{{this.typeLabel}}</span>
           </div>
           {{/each}}
         </div>

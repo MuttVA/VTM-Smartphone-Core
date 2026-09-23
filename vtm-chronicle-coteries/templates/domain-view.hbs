@@ -1,9 +1,9 @@
 <div class="vtm-coteries-domain-section">
-  <h3 class="vtm-coteries-domain-heading">Domain &amp; Politics</h3>
+  <h3 class="vtm-coteries-domain-heading">{{this.domainLabels.section}}</h3>
 
   <div class="vtm-coteries-domain-grid">
     <div class="vtm-coteries-domain-fact">
-      <span class="vtm-coteries-domain-fact-label">Sect</span>
+      <span class="vtm-coteries-domain-fact-label">{{this.domainLabels.sect}}</span>
       <span>{{#if this.domain.sect}}{{this.domain.sect}}{{else}}—{{/if}}</span>
     </div>
     <div class="vtm-coteries-domain-fact">
@@ -11,7 +11,7 @@
       <span>{{#if this.domain.territoryName}}{{this.domain.territoryName}}{{else}}—{{/if}}</span>
     </div>
     <div class="vtm-coteries-domain-fact">
-      <span class="vtm-coteries-domain-fact-label">Rack</span>
+      <span class="vtm-coteries-domain-fact-label">{{this.domainLabels.rack}}</span>
       <span>{{#if this.domain.rack}}{{this.domain.rack}}{{else}}—{{/if}}</span>
     </div>
   </div>
@@ -22,14 +22,14 @@
 
   {{#if this.domain.havenDescription}}
   <div class="vtm-coteries-domain-subsection">
-    <label>Haven</label>
+    <label>{{this.domainLabels.haven}}</label>
     <p class="vtm-coteries-domain-text">{{this.domain.havenDescription}}</p>
   </div>
   {{/if}}
 
   {{#if this.domain.havenTraits.length}}
   <div class="vtm-coteries-domain-subsection">
-    <label>Haven Merits &amp; Flaws</label>
+    <label>{{this.domainLabels.havenTraits}}</label>
     <div class="vtm-coteries-domain-list">
       {{#each this.domain.havenTraits}}
       <div class="vtm-coteries-domain-list-row">
@@ -44,7 +44,7 @@
   {{/if}}
 
   <div class="vtm-coteries-domain-fact">
-    <span class="vtm-coteries-domain-fact-label">Masquerade Heat</span>
+    <span class="vtm-coteries-domain-fact-label">{{this.domainLabels.heat}}</span>
     <span>{{this.domain.heat}}</span>
   </div>
   {{#if this.domain.heatNotes}}
