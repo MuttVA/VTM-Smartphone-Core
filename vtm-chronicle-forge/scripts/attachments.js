@@ -18,7 +18,11 @@
 const MAX_CHARS = 24000 // per text/PDF attachment — keeps one file from crowding out the memory and the request itself
 const MAX_IMAGE_EDGE = 1280 // px, long edge — keeps the base64 payload (and token cost) reasonable
 
-const TEXT_EXT = ['.txt', '.md', '.markdown']
+// .json covers a Foundry actor's own "Export Data" file — a raw document dump (name, system data,
+// items, but also plenty of noise: ids, ownership, sort keys, effects). It's read as plain text like
+// any other text file; the system prompts that use attachments already tell the AI to mine an export
+// for substance and ignore the internals rather than reproduce them (see e.g. prompts-charsum.js).
+const TEXT_EXT = ['.txt', '.md', '.markdown', '.json']
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif']
 
 /** 'pdf' | 'text' | 'image' | '' (not something the Forge can read) from a File's name/type. */
@@ -74,7 +78,7 @@ export async function imageDataUrl (file) {
 /** Read one File into an attachment record: { name, kind, text?, truncated?, dataUrl?, error? }. */
 export async function readAttachment (file) {
   const kind = attachmentKind(file)
-  if (!kind) return { name: file.name, kind: '', error: `"${file.name}" isn't a PDF, text file or image the Forge can read.` }
+  if (!kind) return { name: file.name, kind: '', error: `"${file.name}" isn't a PDF, text, JSON or image file the Forge can read.` }
   try {
     if (kind === 'pdf') {
       const text = await pdfText(file)

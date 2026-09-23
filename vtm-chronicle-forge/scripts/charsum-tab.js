@@ -19,7 +19,7 @@ import { attachRow, bindAttach } from './attach-ui.js'
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 
-const PLACEHOLDER = "Paste their backstory, an exported character sheet, session notes — anything that describes who they are. Attach a file below instead if that's easier."
+const PLACEHOLDER = "Paste their backstory, session notes — anything that describes who they are. Or attach a file below instead, including a Foundry actor's own \"Export Data\" .json file directly."
 
 export function newCharSumState () {
   return { request: '', attachments: [], busy: '', error: '', history: [], prepared: null, note: '' }

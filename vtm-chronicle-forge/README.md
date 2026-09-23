@@ -72,9 +72,10 @@ get reused instead of reinvented).
    service will actually produce is between you and that service.
 6. **Summarize tab**: adds a character who already exists — a PC, an
    established SPC like Mack — to the Chronicle Memory as a compact
-   "Character Summary." Paste their backstory, an exported character sheet,
-   session notes, or attach a file (the same PDF/text/image attachment
-   control every other tab has), and **Summarize**. This is the one generator
+   "Character Summary." Paste their backstory, session notes, or attach a
+   file — including Foundry's own actor "Export Data" `.json` file directly,
+   no need to copy anything out of it by hand first — and **Summarize**. This
+   is the one generator
    in Forge that does not invent: it faithfully compresses what you actually
    gave it — concept, established relationships, the history and facts that
    matter, any secrets or hooks the material itself states — and drops export
@@ -234,16 +235,21 @@ canon precedence, hard current-state locks and calibration numbers in the
 *Rules for the AI* section. Book profiles are long, so if a reply is cut off,
 raise **Longest reply** in the Connection tab.
 
-**Attach reference material.** Every generator (Create, Profile, Lore) has an
-"Attach a PDF, text file or image for reference" control. A PDF or text file
-has its text pulled out in your browser — using Foundry's own bundled pdf.js,
-so nothing extra is downloaded — and sent to the AI as reference material,
-exactly like the Chronicle Memory; this always works, whatever model you use,
-though a scanned/image-only PDF has no real text to extract. An image is sent
-to the AI directly, which only helps if your connected model actually accepts
-images (most current chat models do); the chip for an image says so, since
-whether your specific OpenAI-compatible router passes images through isn't
-something the Forge can know in advance. Either way, this only feeds
+**Attach reference material.** Every generator (Create, Profile, Session, Lore,
+Summarize) has an "Attach a PDF, text, JSON or image file for reference"
+control. A PDF, text or JSON file has its text pulled out in your browser —
+using Foundry's own bundled pdf.js for a PDF, so nothing extra is downloaded —
+and sent to the AI as reference material, exactly like the Chronicle Memory;
+this always works, whatever model you use, though a scanned/image-only PDF has
+no real text to extract. JSON is read as plain text; a Foundry actor's own
+"Export Data" file is exactly this, and works well on the Summarize tab
+without needing to manually copy anything out of it first — the AI is told to
+mine an export for the substance (bio, concept, established facts) and ignore
+the internals (ids, ownership, sort keys) rather than reproduce them. An image
+is sent to the AI directly, which only helps if your connected model actually
+accepts images (most current chat models do); the chip for an image says so,
+since whether your specific OpenAI-compatible router passes images through
+isn't something the Forge can know in advance. Either way, this only feeds
 description — the Forge doesn't generate portraits itself; see `portraitPrompt`
 and `tokenPrompt` in a book profile for that.
 
