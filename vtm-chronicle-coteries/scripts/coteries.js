@@ -215,4 +215,39 @@ Hooks.on('updateActor', (actor) => {
   }
 })
 
-Hooks.on('deleteActor', () => refreshOpenDirectory())
+/**
+ * Works around a wod5e bug (system/ui/wod-actor-directory.js): WoDActorDirectory
+ * only computes its `groups` list — which of the actors in the sidebar get the
+ * folder-icon/expand treatment — once, in its constructor. Any "group" actor
+ * created afterward (any group type, not just ours) never enters that list, so
+ * it renders as a plain actor row until the page is reloaded and the directory
+ * is rebuilt from scratch. Not something patchable from this module's own data
+ * — `.groups` lives on wod5e's sidebar class — so this keeps that one array in
+ * sync from the outside instead: a plain public property, feature-detected so
+ * a future wod5e refactor that removes or renames it just makes this a no-op
+ * rather than a crash. Applies to every group actor (wod5e's own filter is
+ * `actor.type === 'group'`, with no notion of "ours"), and to every client,
+ * since any connected user's own sidebar has the same stale snapshot.
+ */
+function syncActorDirectoryGroups () {
+  const directory = ui.actors
+  return Array.isArray(directory?.groups) ? directory : null
+}
+
+Hooks.on('createActor', (actor) => {
+  if (actor.type !== 'group') return
+  const directory = syncActorDirectoryGroups()
+  if (directory && !directory.groups.some(g => g.id === actor.id)) {
+    directory.groups.push(actor)
+    directory.render()
+  }
+})
+
+Hooks.on('deleteActor', (actor) => {
+  const directory = syncActorDirectoryGroups()
+  if (directory) {
+    const index = directory.groups.findIndex(g => g.id === actor.id)
+    if (index >= 0) directory.groups.splice(index, 1)
+  }
+  refreshOpenDirectory()
+})
