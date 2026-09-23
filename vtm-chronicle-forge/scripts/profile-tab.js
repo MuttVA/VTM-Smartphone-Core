@@ -266,6 +266,31 @@ const freshProfileMessages = (ps, sheet, context) => [
   { role: 'user', content: withAttachments(buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context }), ps.attachments) }
 ]
 
+/**
+ * Runs right after any fresh profile write or revision: if the result came back over its overall
+ * word target, silently tighten it once more before the Storyteller ever sees it. Without this, an
+ * over-length field's only fate was normalizeProfile's own hard per-field cap — a clean word-boundary
+ * clip(), but still a real sentence stopping cold mid-thought in what's meant to be finished prose.
+ * "Tighten to length" already existed as something to click after noticing this; this is the same
+ * call, just run automatically so noticing it is never necessary in the first place.
+ */
+async function autoTighten (app, ps) {
+  const instruction = tightenInstruction(ps.prepared.profile, ps.detail)
+  if (!instruction) return
+  ps.busy = 'Tightening the profile to length…'
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    // This step is a bonus, not the main event: leave the profile exactly as generated (over
+    // target, but complete and coherent) rather than turning a working generation into a visible
+    // error. The Tighten to length button stays available (the instruction is still non-empty) as
+    // a manual retry.
+    console.error(`${MODULE_ID} |`, err)
+  }
+}
+
 export function bindProfile (app, root, on, val) {
   const ps = app.st.profile
 
@@ -307,6 +332,7 @@ export function bindProfile (app, root, on, val) {
       ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
       await app.draw()
       ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))).profile
+      await autoTighten(app, ps)
     })
   }
   on('[data-act="generate"]', generate)
@@ -314,6 +340,7 @@ export function bindProfile (app, root, on, val) {
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {
     ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, context()))).profile
+    await autoTighten(app, ps)
     ps.results = []
   }))
 
@@ -344,6 +371,7 @@ export function bindProfile (app, root, on, val) {
         const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction, sheetJson) }], { patch: true })
         if (r.changed) {
           ps.prepared.profile = r.profile
+          await autoTighten(app, ps)
           said.push(`profile (${r.fields.join(', ')})`)
         }
       } else {
@@ -351,6 +379,7 @@ export function bindProfile (app, root, on, val) {
         ps.busy = 'Writing the profile…'
         await app.draw()
         ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, ps.prepared.sheet, context()))).profile
+        await autoTighten(app, ps)
         said.push('profile')
       }
       if (said.length) ps.results = [] // the content changed, so earlier "created" marks no longer apply

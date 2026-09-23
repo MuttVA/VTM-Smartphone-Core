@@ -164,7 +164,15 @@ get reused instead of reinvented).
   and asks the AI to shorten exactly those fields by exactly that much —
   preserving every named fact, canon tie, new-lore label and the whisper
   truth-ledger. A compression pass on real, already-written text, not a
-  second guess at a word count from a blank page.
+  second guess at a word count from a blank page. **This now runs
+  automatically** right after any fresh profile write or revision, before you
+  ever see the result — an over-length field's only fate used to be
+  normalizeProfile's own hard per-field cap: a clean word-boundary cut, but
+  still a real sentence stopping cold mid-thought and moving straight to the
+  next heading. The manual button still appears if the automatic pass didn't
+  fully close the gap (or failed — a failed auto-tighten never blocks the
+  profile itself, it just leaves the button available to retry), so nothing
+  is lost by it running quietly first.
   **The cast chain.** A profile lists every named person it invented (sire,
   Touchstones, thralls, rivals). Each gets a **Full profile** or **Quick SPC**
   button, with the type adjustable. What the source profile already says
