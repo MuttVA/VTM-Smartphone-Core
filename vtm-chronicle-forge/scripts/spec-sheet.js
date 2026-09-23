@@ -30,11 +30,51 @@ export const ACTOR_TYPE = { vampire: 'vampire', thinblood: 'vampire', ghoul: 'gh
 export const AGE_CLASSES = ['fledgling', 'neonate', 'ancilla', 'elder']
 
 /**
- * Discipline dots a character of each age class is expected to have AT MOST,
- * taken from the Storyteller's calibration rules ("Neonates ~6-10", "Ancillae
- * commonly ~10-12"). Exceeding it is only a warning; elders have no cap.
+ * How weak or deadly a character should be — independent of age class (a
+ * fledgling can be built unusually dangerous; a doddering elder can be built
+ * weak). Applies to every character type, not just vampires: a mortal or
+ * ghoul's Attributes and Skills follow it exactly the same way; Disciplines
+ * only apply where the character has any. Named "power TIER" (not "power
+ * level") to avoid colliding with a Discipline POWER's own level (1-5),
+ * which is an unrelated existing concept a few lines below.
+ *
+ * These are Forge-original approximations tuned with the Storyteller, the
+ * same way TIER_GUIDE in spec-spc.js is for quick SPCs — not a quote from
+ * the book's own (looser, PC-focused) priority system. `attributes` is a
+ * {dots: count} map that must total 9 (all 9 Attributes always get a
+ * rating); `skills.count` is a [lo, hi] target for how many Skills the
+ * character has rated at all, `skills.fives` the number of 5-dot Skills to
+ * aim for; `disciplines.total` is a [lo, hi] target for total Discipline
+ * dots (deadly's high end is a soft floor, not a ceiling — an elder with
+ * more than 18 is still "deadly"), `disciplines.max` the highest any single
+ * Discipline should reach.
  */
-export const DISCIPLINE_GUIDE = { neonate: 10, ancilla: 12 }
+export const POWER_TIERS = {
+  weak: {
+    label: 'Weak (bystander, easy mark)',
+    attributes: { 3: 3, 2: 4, 1: 2 },
+    skills: { count: [6, 8], fives: 0 },
+    disciplines: { total: [2, 4], max: 3 }
+  },
+  average: {
+    label: 'Average (professional, fledgling)',
+    attributes: { 4: 1, 3: 3, 2: 3, 1: 2 },
+    skills: { count: [10, 14], fives: 0 },
+    disciplines: { total: [5, 8], max: 4 }
+  },
+  strong: {
+    label: 'Strong (veteran, ancilla)',
+    attributes: { 5: 1, 4: 1, 3: 3, 2: 2, 1: 2 },
+    skills: { count: [14, 18], fives: 2 },
+    disciplines: { total: [9, 13], max: 5 }
+  },
+  deadly: {
+    label: 'Deadly (elder, master)',
+    attributes: { 5: 1, 4: 3, 3: 3, 2: 2 },
+    skills: { count: [16, 20], fives: 3 },
+    disciplines: { total: [14, 18], max: 5 }
+  }
+}
 
 const HAS_DISCIPLINES = ['vampire', 'thinblood', 'ghoul']
 
@@ -105,13 +145,18 @@ function normalizeFeatures (rawList, vocab, defaultKind, noteLabel) {
  * Clean up the AI's character sheet. `charType` (what the Storyteller asked
  * for) wins over what the AI says. Health and Willpower are derived here.
  */
-export function normalizeSheet (raw, vocab, { charType } = {}) {
+export function normalizeSheet (raw, vocab, { charType, powerTier } = {}) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return a character sheet.")
   const warnings = []
   const asked = str(raw.charType ?? raw.type).toLowerCase()
   const type = CHAR_TYPES[charType] ? charType : (CHAR_TYPES[asked] ? asked : 'vampire')
   const isVampire = type === 'vampire' || type === 'thinblood'
   const supernatural = HAS_DISCIPLINES.includes(type)
+  // What the Storyteller picked (via options) wins over whatever the AI echoed back, exactly like
+  // charType above — and it always resolves to a real tier (default 'average'), since every
+  // character gets rated Attributes and Skills, not just ones the Storyteller thought to specify.
+  const askedTier = str(raw.powerTier).toLowerCase()
+  const tier = POWER_TIERS[powerTier] ? powerTier : (POWER_TIERS[askedTier] ? askedTier : 'average')
 
   const attributes = normalizeAttributes(raw.attributes, vocab, warnings)
   const skills = normalizeSkills(raw.skills, vocab, warnings)
@@ -138,6 +183,7 @@ export function normalizeSheet (raw, vocab, { charType } = {}) {
     predatorType: isVampire ? str(raw.predatorType, 60) : '',
     predatorNote: isVampire ? str(raw.predatorNote, 600) : '',
     ageClass: isVampire && AGE_CLASSES.includes(str(raw.ageClass).toLowerCase()) ? str(raw.ageClass).toLowerCase() : '',
+    powerTier: tier,
     ambition: str(raw.ambition, 300),
     desire: str(raw.desire, 300),
     convictions: list(raw.convictions).slice(0, 5).map(c => ({ conviction: str(c?.conviction ?? c?.text, 300), touchstone: str(c?.touchstone, 300) })).filter(c => c.conviction),
@@ -214,16 +260,44 @@ export function nameWarnings (name, existingNames) {
 /** Calibration warnings from the Storyteller's rules. Pure; the sheet is never changed. */
 export function checkSheet (sheet, { existingNames = [] } = {}) {
   const w = []
-  const rated = [...Object.values(sheet.attributes), ...Object.values(sheet.skills).map(s => s.value)]
-  const high = rated.filter(v => v >= 4).length
-  if (rated.length && high / rated.length > 0.5) w.push(`${high} of ${rated.length} rated traits are 4 or 5 — more than half. Your rules want most Attributes and Skills at 1-3.`)
-  const fives = rated.filter(v => v >= 5).length
-  if (fives > 2) w.push(`${fives} traits are at 5 — your rules call 5 rare and defining.`)
+  const pt = POWER_TIERS[sheet.powerTier] ?? POWER_TIERS.average
+  const tierName = pt.label.split(' (')[0]
 
-  const dots = disciplineDots(sheet)
-  const cap = DISCIPLINE_GUIDE[sheet.ageClass]
-  if (cap && dots > cap) w.push(`${dots} Discipline dots is more than the ~${cap} your rules expect for a ${sheet.ageClass}. Fine if the concept justifies it.`)
+  // Attributes: the total and the count of 5s, against what the chosen power tier calls for. A
+  // loose tolerance on the total (the AI won't hit the exact per-rating counts), but a real miss —
+  // especially too many 5s — is worth flagging, the same job the old flat "half your traits are
+  // 4-5"/"more than two 5s" rule did, just scaled per tier instead of one fixed expectation for
+  // every character regardless of how weak or deadly they're meant to be.
+  const attrValues = Object.values(sheet.attributes)
+  const attrTotal = attrValues.reduce((s, v) => s + v, 0)
+  const attrExpected = Object.entries(pt.attributes).reduce((s, [dots, count]) => s + Number(dots) * count, 0)
+  if (Math.abs(attrTotal - attrExpected) > 3) w.push(`Attributes total ${attrTotal} dots; "${tierName}" targets about ${attrExpected}.`)
+  const attrFives = attrValues.filter(v => v >= 5).length
+  const attrExpectedFives = pt.attributes[5] ?? 0
+  if (attrFives > attrExpectedFives) w.push(`${attrFives} Attribute${attrFives === 1 ? '' : 's'} at 5 dots — "${tierName}" calls for ${attrExpectedFives}.`)
+
+  // Skills: looser still, since the Storyteller's rules leave WHICH skills entirely to the AI, and
+  // how many is a much more natural thing to vary than the Attribute spread. Only flag a count well
+  // under the tier's floor (the same "under 65% of target" idea the profile word-count check uses —
+  // here, under half), never over: more rated skills than the target is never really a problem.
+  const skillValues = Object.values(sheet.skills).map(s => s.value)
+  if (skillValues.length && skillValues.length < pt.skills.count[0] * 0.5) {
+    w.push(`Only ${skillValues.length} skills are rated; "${tierName}" targets about ${pt.skills.count[0]}-${pt.skills.count[1]}.`)
+  }
+  const skillFives = skillValues.filter(v => v >= 5).length
+  if (skillFives > pt.skills.fives + 1) w.push(`${skillFives} skills at 5 dots is more than "${tierName}" calls for.`)
+
+  // Disciplines: gated on charType (not "does the sheet have any"), so a supernatural character
+  // the AI left with zero Disciplines still gets flagged as under target, not silently skipped.
+  if (HAS_DISCIPLINES.includes(sheet.charType)) {
+    const dots = disciplineDots(sheet)
+    if (dots < pt.disciplines.total[0]) w.push(`${dots} Discipline dots is under the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
+    // "deadly"'s high end is a floor, not a ceiling (an elder with 20 dots is still deadly) — every
+    // other tier has a real ceiling worth flagging if blown past.
+    else if (sheet.powerTier !== 'deadly' && dots > pt.disciplines.total[1]) w.push(`${dots} Discipline dots is over the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
+  }
   for (const d of sheet.disciplines) {
+    if (d.dots > pt.disciplines.max) w.push(`${d.discipline} has ${d.dots} dots — over the ${pt.disciplines.max}-dot max "${tierName}" allows for any one Discipline.`)
     for (const p of d.powers) if (p.level > d.dots) w.push(`"${p.name}" is a level ${p.level} power but the character has only ${d.dots} dot${d.dots === 1 ? '' : 's'} in that Discipline.`)
   }
   if (sheet.charType === 'thinblood' && sheet.bloodPotency !== 0) w.push('A Thin-Blood should have Blood Potency 0.')

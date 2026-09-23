@@ -139,9 +139,21 @@ get reused instead of reinvented).
   If the prose fails, the sheet is kept and only the prose is retried. Health
   and Willpower are computed by the module (Stamina + 3; Composure +
   Resolve), and warnings flag the things your rules care about: too many
-  high traits, Discipline dots beyond the age class, a reused name or
-  surname, an Advantage rated in the prose that the sheet doesn't have, thin
-  prose, missing canon connections. The full profile and the Storyteller
+  high traits or 5s for the chosen **Power tier**, Discipline dots (total and
+  per-Discipline) outside that tier's targets, a reused name or surname, an
+  Advantage rated in the prose that the sheet doesn't have, thin prose,
+  missing canon connections.
+  **Power tier.** A dropdown — Weak, Average, Strong, Deadly — controlling
+  exactly how many Attributes land at each rating (all four presets sum to
+  9, e.g. Strong is one 5, one 4, three 3s, two 2s, two 1s), roughly how many
+  Skills get rated and how many of those hit 5, and the total Discipline
+  dots plus the highest any single Discipline should reach. It's independent
+  of Age Class — a fledgling can be built dangerous, an elder can be built
+  weak — and the same Forge-original-approximation philosophy as the Create
+  tab's Threat tier, tunable in `spec-sheet.js`'s `POWER_TIERS` if your table
+  wants different numbers. The AI is given the exact counts to hit (not a
+  vague "mostly low" impression), and the same numbers are what the
+  calibration warnings check the result against. The full profile and the Storyteller
   Utility block go into the actor's GM-only notes; the biography and
   appearance that players can see carry only the epitaph, quote, publicly
   known facts and Mien. A two-page journal (Book Profile plus a hidden

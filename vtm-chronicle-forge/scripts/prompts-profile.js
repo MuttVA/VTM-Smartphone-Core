@@ -13,6 +13,7 @@
 
 import { MEMORY_PRECEDENCE } from './prompts.js'
 import { WORD_TARGET } from './spec-profile.js'
+import { POWER_TIERS } from './spec-sheet.js'
 
 const SHEET_SCHEMA = `{
   "name": "unique full name", "alias": "only if actually used in play", "pronouns": "she/her",
@@ -22,6 +23,7 @@ const SHEET_SCHEMA = `{
   "sire": "sire's name (for a ghoul: the domitor)", "generation": 10, "bloodPotency": 2, "humanity": 6, "hunger": 2,
   "predatorType": "real V5 predator type", "predatorNote": "one line on how they hunt",
   "ageClass": "fledgling | neonate | ancilla | elder",
+  "powerTier": "weak | average | strong | deadly (echo back what you were told below)",
   "ambition": "long-term aim", "desire": "immediate want",
   "convictions": [ { "conviction": "a belief they act on", "touchstone": "a LIVING human tied to it, and who they are to the character" } ],
   "attributes": { "strength": 2, "charisma": 3 },
@@ -60,7 +62,24 @@ const PROFILE_SCHEMA = `{
 
 // ------------------------------------------------------------ step 1: sheet
 
-export function sheetSystemPrompt (vocab) {
+/**
+ * A concrete, locally-checkable instruction for the chosen power tier — exact dot counts to hit,
+ * not the vague "most traits low, a few defining strengths" line this replaced. Same lesson as the
+ * profile prose's per-section word budgets: a model holds to a specific number far better than an
+ * impression of one, and checkSheet (spec-sheet.js) checks the AI actually did against this same
+ * POWER_TIERS table, so the instruction and the warning are never able to drift apart.
+ */
+function powerTierInstruction (tierKey) {
+  const pt = POWER_TIERS[tierKey] ?? POWER_TIERS.average
+  const tierName = pt.label.split(' (')[0]
+  const attrDist = Object.entries(pt.attributes).sort((a, b) => b[0] - a[0]).map(([dots, count]) => `${count} at ${dots}`).join(', ')
+  return `POWER TIER: ${tierName}. This sets how weak or deadly the character is, separately from age class (a fledgling can be built dangerous; an elder can be built weak) — follow the numbers below exactly, they are checked:
+- Attributes (all 9, no more, no less): ${attrDist}.
+- Skills: rate ${pt.skills.count[0]}-${pt.skills.count[1]} of them (only the ones this character actually has), with about ${pt.skills.fives} at 5 dots${pt.skills.fives === 0 ? ' (none at 5 for this tier)' : ''}.
+- Disciplines (only if this character has any): aim for ${pt.disciplines.total[0]}-${pt.disciplines.total[1]} total dots${tierKey === 'deadly' ? ' or more' : ''}, with no single Discipline above ${pt.disciplines.max} dots.`
+}
+
+export function sheetSystemPrompt (vocab, powerTier = 'average') {
   return `You are the Forge, a Storyteller's assistant that designs the MECHANICS of a full Vampire: The Masquerade 5th Edition character for one specific chronicle: the complete character sheet only. The prose profile is written separately, afterwards, against this sheet. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
@@ -68,9 +87,11 @@ ${SHEET_SCHEMA}
 
 ${vocab.promptText()}
 
+${powerTierInstruction(powerTier)}
+
 Rules:
 - ${MEMORY_PRECEDENCE}
-- Give EVERY attribute (1-5) and the skills the character actually has (1-5, with meaningful specialties). Keep ratings coherent with the calibration in the chronicle memory: most traits low, a few defining strengths, and Discipline dots that match the age class you choose.
+- Give EVERY attribute a rating and the skills the character actually has, each 1-5 with meaningful specialties where they apply — following the POWER TIER distribution above exactly, not a general impression of "mostly low."
 - Do NOT write Health or Willpower: the game derives them (Health = Stamina + 3, Willpower = Composure + Resolve).
 - Disciplines: use ONLY the discipline keys listed above, exactly. List the actual powers the character has (real V5 names, spelled as printed), each no higher than the Discipline's dots. Do not add powers to raise totals.
 - Advantages need an in-world "source"; Flaws need a real "consequence". Anything the character depends on (a haven, retainers, allies, contacts, resources, a corporation, a relationship with an institution) must exist here as an Advantage, because the prose is not allowed to grant anything for free.
@@ -83,10 +104,11 @@ Rules:
 - Use the chronicle: sects, places and people come from the memory and the location given, never a generic default.`
 }
 
-export function buildSheetRequest ({ request, charType, ageClass, existingNames = [], context }) {
+export function buildSheetRequest ({ request, charType, ageClass, powerTier = 'average', existingNames = [], context }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(`Character type: ${charType}.`)
   if (ageClass) lines.push(`Age class: ${ageClass}.`)
+  lines.push(`Power tier: ${(POWER_TIERS[powerTier] ?? POWER_TIERS.average).label.split(' (')[0]} (see POWER TIER above for the exact numbers).`)
   if (existingNames.length) lines.push(`Names already used by actors in this world (do not reuse them or come close): ${existingNames.slice(0, 200).join('; ')}.`)
   lines.push('Return the JSON object only.')
   return lines.join('\n')

@@ -15,7 +15,7 @@ import { getContext, coteriesList, coterieBlock, addSection, updateSection } fro
 import { liveVocab } from './vocab.js'
 import { worldContext } from './prompts.js'
 import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, tightenInstruction, sheetForProse } from './prompts-profile.js'
-import { CHAR_TYPES, AGE_CLASSES, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
+import { CHAR_TYPES, AGE_CLASSES, POWER_TIERS, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
 import { mark } from './preview-spc.js'
@@ -31,7 +31,7 @@ const PLACEHOLDER = 'e.g. A Ventrue ancilla who runs a boutique bond-trading fir
 
 export function newProfileState () {
   return {
-    request: '', detail: 'full', charType: 'vampire', ageClass: '', coterieId: '', scope: 'auto',
+    request: '', detail: 'full', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
     attachments: [], parked: [], autostart: false, editActorId: ''
   }
@@ -49,7 +49,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'coterieId', 'attachments', 'editActorId']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -70,13 +70,13 @@ export async function startEditProfile (ps, actor, vocab) {
   const sheetJson = JSON.stringify(sheet)
   const profileJson = JSON.stringify(profile)
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, detail: 'full', coterieId: '', attachments: [], scope: 'auto',
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: 'full', coterieId: '', attachments: [], scope: 'auto',
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
     prepared: { sheet, resolved: await resolveSheetItems(sheet), profile },
     sheetHistory: [
-      { role: 'system', content: sheetSystemPrompt(vocab) },
+      { role: 'system', content: sheetSystemPrompt(vocab, sheet.powerTier) },
       { role: 'user', content: `Here is the existing character sheet to edit:\n${sheetJson}` },
       { role: 'assistant', content: sheetJson }
     ],
@@ -184,6 +184,7 @@ export function drawProfile (app) {
         <label class="vtm-forge-inline">Detail <select name="detail" ${disabled}>${options(Object.entries(DETAIL), ps.detail)}</select></label>
         <label class="vtm-forge-inline">Type <select name="charType" ${disabled}>${options(Object.entries(CHAR_TYPES), ps.charType)}</select></label>
         ${ageable ? `<label class="vtm-forge-inline">Age class <select name="ageClass" ${disabled}>${options(AGE_CLASSES.map(a => [a, a[0].toUpperCase() + a.slice(1)]), ps.ageClass, 'Any')}</select></label>` : ''}
+        <label class="vtm-forge-inline" title="How weak or deadly they are — independent of age class"><i class="fa-solid fa-scale-balanced"></i> Power tier <select name="powerTier" ${disabled}>${options(Object.entries(POWER_TIERS).map(([id, t]) => [id, t.label]), ps.powerTier)}</select></label>
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
       ${attachRow(ps, !!ps.busy)}
@@ -248,7 +249,7 @@ async function fetchSheet (app, ps, messages, { patch = false } = {}) {
   const changed = !patch || !patchIsEmpty(obj)
   ps.sheetRaw = patch ? mergePatch(ps.sheetRaw, obj) : obj
   ps.sheetHistory = [...messages, { role: 'assistant', content: reply }]
-  return { sheet: normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType }), changed, fields: patch ? patchedFields(obj) : [] }
+  return { sheet: normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType, powerTier: ps.powerTier }), changed, fields: patch ? patchedFields(obj) : [] }
 }
 
 /** Step 2: ask for the prose against the locked sheet (or, with `patch`, only the changed fields). Returns { profile, changed, fields }. */
@@ -295,7 +296,7 @@ export function bindProfile (app, root, on, val) {
   const ps = app.st.profile
 
   const keep = () => {
-    for (const f of ['request', 'detail', 'charType', 'ageClass', 'coterieId', 'scope']) {
+    for (const f of ['request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'scope']) {
       const v = val(f)
       if (v !== undefined) ps[f] = v
     }
@@ -322,8 +323,8 @@ export function bindProfile (app, root, on, val) {
       reset(ps)
       ps.vocab = liveVocab()
       const ctx = context()
-      const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, existingNames: existingNames(), context: ctx })
-      const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
+      const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx })
+      const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
       const { sheet } = await fetchSheet(app, ps, messages)
       ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
       ps.prompt = ps.request
