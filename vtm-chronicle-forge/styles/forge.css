@@ -418,6 +418,17 @@
 
 /* ---------- Previews ---------- */
 
+.vtm-forge-streaming {
+  border: 1px dashed var(--vtm-forge-gold);
+  opacity: 0.9;
+}
+
+.vtm-forge-streaming h3 i,
+.vtm-forge-streaming h4 i {
+  margin-left: 6px;
+  font-size: 0.8em;
+}
+
 .vtm-forge-preview h4 {
   margin: 8px 0 2px;
   font-family: 'VTM Forge Display', serif;

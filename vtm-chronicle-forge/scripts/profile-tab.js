@@ -223,7 +223,8 @@ const PROFILE_TIMEOUT = 300000
  */
 async function ask (app, ps, messages, timeout) {
   const base = ps.busy
-  const progress = n => {
+  const progress = text => {
+    const n = text.length
     const line = app.root?.querySelector('.vtm-forge-status')
     if (line) line.lastChild.textContent = ` ${base}${n ? ` (${n.toLocaleString()} characters so far)` : ''}`
   }

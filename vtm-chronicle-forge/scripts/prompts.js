@@ -170,12 +170,13 @@ export function buildItemRequest ({ request, kind, discipline, level, count, con
 
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
 
-/** World context for the prompt: the Chronicle Memory, this tool's notes, and the coterie/place chosen. */
-export function worldContext ({ memory = '', notes = '', place = '' }) {
+/** World context for the prompt: the Chronicle Memory, this tool's notes, the coterie/place chosen, and (Session tab only) the previous session's recap. */
+export function worldContext ({ memory = '', notes = '', place = '', previousSession = '' }) {
   const parts = []
   if (memory) parts.push(`CHRONICLE MEMORY (the Storyteller's reference for this chronicle; keep everything consistent with it)\n${memory}`)
   if (notes) parts.push(`${memory ? 'NOTES FOR THIS REQUEST' : 'CHRONICLE NOTES'}\n${notes}`)
   if (place) parts.push(`LOCATION / GROUP FOR THIS REQUEST\n${place}`)
+  if (previousSession) parts.push(`PREVIOUS SESSION (what actually happened last time — keep this new session consistent with it)\n${previousSession}`)
   return clip(parts.join('\n\n'), memory ? memory.length + 14000 : 9000)
 }
 

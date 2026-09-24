@@ -53,16 +53,23 @@ get reused instead of reinvented).
    the specific things these particular players tend to do, and a fallback
    for if the beat is skipped or ignored entirely so the plot never stalls),
    and broader Contingencies for a bigger derailment (an NPC dying early, a
-   plan collapsing). Preview, revise in plain words, then **Start this
-   session** turns it into a GM-only journal. **Live** — during play, **Log
-   it** freeform notes as things actually happen (instant, no AI call), and
-   ask **What happens next?** at any point for one fast call that reads the
-   plan, everything logged so far and the Chronicle Memory, and hands back
-   the next beat (or several, only when the moment genuinely branches).
-   **Wrap up** — turns the live log into a recap (what happened, key events,
-   open threads, canon connections, new lore), and an optional **Save to
-   Memory** adds a compact summary of it to the Chronicle Memory, the same
-   "lorebook" pattern the Lore and Profile tabs use. The whole document is
+   plan collapsing). The moment your last session was wrapped up, its recap
+   is folded into every later Generate/Revise/"What happens next?"/Wrap up
+   call automatically — no re-attaching a transcript, no manual reminding the
+   AI what happened. Every one of those calls also **streams live**: as the
+   reply arrives, a read-only preview builds itself up beat by beat (or
+   line by line for a recap) in the same cards you'll see once it's done, so
+   you're watching it get written rather than staring at a spinner. Preview,
+   revise in plain words, then **Start this session** turns it into a GM-only
+   journal. **Live** — during play, **Log it** freeform notes as things
+   actually happen (instant, no AI call), and ask **What happens next?** at
+   any point for one fast call that reads the plan, everything logged so far
+   and the Chronicle Memory, and hands back the next beat (or several, only
+   when the moment genuinely branches). **Wrap up** — turns the live log into
+   a recap (what happened, key events, open threads, canon connections, new
+   lore), and an optional **Save to Memory** adds a compact summary of it to
+   the Chronicle Memory, the same "lorebook" pattern the Lore and Profile
+   tabs use. The whole document is
    GM-only — even the read-aloud text is only ever performed live, never
    shown to players as a page. **Forge adds no content filtering of its
    own** here: the Chronicle Memory's own *Rules for the AI* section is

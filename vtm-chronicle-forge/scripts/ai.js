@@ -54,6 +54,9 @@ function explain (err, base) {
  * Read a streamed (server-sent events) reply. Streaming keeps bytes flowing
  * for the whole answer, so routers and proxies that cut a connection that sits
  * silent for minutes don't drop a long reply. `touch` restarts the idle timer.
+ * `onProgress` gets the full accumulated reply text so far on every chunk (not
+ * just its length), so a caller can show a live character count, attempt a
+ * best-effort partial-JSON preview, or both.
  */
 export async function readStream (res, { onProgress, touch } = {}) {
   if (!res.body?.getReader || /application\/json/i.test(res.headers?.get?.('content-type') ?? '')) {
@@ -88,7 +91,7 @@ export async function readStream (res, { onProgress, touch } = {}) {
         take(buffer.slice(0, i).trim())
         buffer = buffer.slice(i + 1)
       }
-      onProgress?.(content.length)
+      onProgress?.(content)
     }
     take(buffer.trim())
   } catch (err) {

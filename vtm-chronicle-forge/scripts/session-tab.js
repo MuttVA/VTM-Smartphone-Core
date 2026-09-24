@@ -23,7 +23,7 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { getContext, coteriesList, coterieBlock } from './memory.js'
 import { worldContext, buildRevision } from './prompts.js'
 import { sessionSystemPrompt, buildSessionRequest, continuationSystemPrompt, buildContinuationRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
-import { normalizeSession, checkSession, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog } from './spec-session.js'
+import { normalizeSession, checkSession, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
 import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
@@ -35,9 +35,9 @@ const PLACEHOLDER = 'e.g. The coterie confronts Sylas about the Blood Bond, in B
 export function newSessionState () {
   return {
     request: '', coterieId: '', attachments: [],
-    busy: '', error: '', history: [], prepared: null, prompt: '', place: '',
-    journalId: '', liveText: '', liveAsk: '', liveBusy: '', liveError: '', liveResult: null, liveHistory: [],
-    recapBusy: '', recapError: ''
+    busy: '', error: '', history: [], prepared: null, prompt: '', place: '', streamingPreview: null,
+    journalId: '', liveText: '', liveAsk: '', liveBusy: '', liveError: '', liveResult: null, liveHistory: [], liveStreamingPreview: null,
+    recapBusy: '', recapError: '', recapPreview: null
   }
 }
 
@@ -45,9 +45,75 @@ const resetPrep = ss => {
   ss.prepared = null
   ss.history = []
   ss.error = ''
+  ss.streamingPreview = null
 }
 
 const isSessionJournal = j => !!j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODULE_ID, 'kind') === 'session'
+
+/** The most recently WRAPPED session (has a saved recap), by creation order — the same ranking drawResumeList already uses. Null if none has been wrapped up yet. */
+function mostRecentWrappedJournal () {
+  const wrapped = game.journal.filter(j => isSessionJournal(j) && j.getFlag(MODULE_ID, 'recap'))
+    .sort((a, b) => (b.getFlag(MODULE_ID, 'at') ?? 0) - (a.getFlag(MODULE_ID, 'at') ?? 0))
+  return wrapped[0] ?? null
+}
+
+/**
+ * Best-effort: turns a still-streaming, syntactically-incomplete JSON reply
+ * into the smallest valid JSON parseable from what's arrived so far, by
+ * tracking open strings/objects/arrays and closing whatever's still open.
+ * Most ticks land mid-token (a dangling key with no value yet, a half-written
+ * number) and this still won't produce parseable JSON — that's fine, the
+ * caller just skips that tick and tries again on the next chunk.
+ */
+export function closePartialJson (text) {
+  const start = text.indexOf('{')
+  if (start < 0) return null
+  const body = text.slice(start)
+  let inString = false
+  let escape = false
+  const stack = []
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]
+    if (inString) {
+      if (escape) escape = false
+      else if (c === '\\') escape = true
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"') inString = true
+    else if (c === '{' || c === '[') stack.push(c)
+    else if (c === '}' || c === ']') stack.pop()
+  }
+  let closer = body
+  if (inString) closer += '"'
+  for (let i = stack.length - 1; i >= 0; i--) closer += stack[i] === '{' ? '}' : ']'
+  return closer
+}
+
+const PREVIEW_THROTTLE_MS = 400
+
+/**
+ * A throttled onText handler for ask(): best-effort parses the streaming
+ * reply and stores the live result under ss[key], redrawing at most every
+ * PREVIEW_THROTTLE_MS so a fast stream doesn't hammer the DOM with full
+ * redraws. The time gate is checked before any parsing work, not just before
+ * the redraw, so most ticks (which land well inside the throttle window) cost
+ * nothing beyond the check itself.
+ */
+function streamPreview (app, ss, key, normalizeFn) {
+  let lastDraw = 0
+  return text => {
+    const now = Date.now()
+    if (now - lastDraw < PREVIEW_THROTTLE_MS) return
+    const closed = closePartialJson(text)
+    if (!closed) return
+    let parsed
+    try { parsed = normalizeFn(JSON.parse(closed)) } catch { return }
+    ss[key] = parsed
+    lastDraw = now
+    app.draw()
+  }
+}
 
 // ------------------------------------------------------------------- drawing
 
@@ -65,8 +131,10 @@ function drawResumeList (ss) {
 function drawPrepForm (ss) {
   const busy = ss.busy ? 'disabled' : ''
   const where = coteriesList()
+  const lastSession = mostRecentWrappedJournal()
   return `<section class="vtm-forge-card">
     <p class="vtm-forge-hint">A co-Storyteller's script for one session: an opening to read aloud, beats with branches anticipating what the players do, and fallbacks so the plot never stalls. Entirely GM-only — even the read-aloud text is for you to perform, not to show.</p>
+    ${lastSession ? `<p class="vtm-forge-hint"><i class="fa-solid fa-link"></i> Continuing from "${esc(lastSession.name)}" — its recap is included automatically, so this stays consistent with what actually happened.</p>` : ''}
     <label class="vtm-forge-label">Describe the session</label>
     <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER)}" ${busy}>${esc(ss.request)}</textarea>
     ${where.length ? `<div class="vtm-forge-row"><label class="vtm-forge-inline">Where <select name="coterieId" ${busy}><option value="">Anywhere</option>${where.map(c => `<option value="${esc(c.id)}" ${c.id === ss.coterieId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div>` : ''}
@@ -110,6 +178,28 @@ function drawScriptPreview (ss) {
   </section>`
 }
 
+/** A read-only rendering of the script while it's still streaming in — the same beat cards as the finished preview, minus the revise/start-session actions since nothing is final yet. */
+function drawStreamingScript (s) {
+  return `<section class="vtm-forge-card vtm-forge-preview vtm-forge-streaming">
+    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.title)} <i class="fa-solid fa-spinner fa-spin vtm-forge-quiet"></i></h3>${s.premise ? `<small>${esc(s.premise)}</small>` : ''}</div></div>
+    ${s.opening ? `<h4>Opening (read aloud)</h4><blockquote>${esc(s.opening)}</blockquote>` : ''}
+    ${s.beats.map(beatPreview).join('')}
+  </section>`
+}
+
+/** The live "what happens next?" continuation, read-only, while it's still streaming in. */
+function drawStreamingContinuation (c) {
+  return `<div class="vtm-forge-cardlet vtm-forge-streaming"><h4><i class="fa-solid fa-bolt"></i> Next <i class="fa-solid fa-spinner fa-spin vtm-forge-quiet"></i></h4>
+    ${c.note ? `<p class="vtm-forge-quiet">${esc(c.note)}</p>` : ''}
+    ${c.beats.map((b, i) => beatPreview(b, i)).join('')}
+  </div>`
+}
+
+/** The recap, read-only, while it's still streaming in. */
+function drawStreamingRecap (r) {
+  return `<div class="vtm-forge-cardlet vtm-forge-book vtm-forge-streaming">${recapToHtml(r)}</div>`
+}
+
 function drawLiveBoard (app, journal) {
   const ss = app.st.session
   const session = journal.getFlag(MODULE_ID, 'session')
@@ -121,11 +211,11 @@ function drawLiveBoard (app, journal) {
     ${ss.liveResult.note ? `<p class="vtm-forge-quiet">${esc(ss.liveResult.note)}</p>` : ''}
     ${ss.liveResult.beats.map((b, i) => beatPreview(b, session.beats.length + i)).join('')}
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="use-continuation" ${busy}><i class="fa-solid fa-check"></i> Use this</button><button type="button" data-act="live-continue" ${busy}><i class="fa-solid fa-dice"></i> Try again</button><button type="button" data-act="discard-continuation">Discard</button></div>
-  </div>` : ''
+  </div>` : (ss.liveBusy && ss.liveStreamingPreview ? drawStreamingContinuation(ss.liveStreamingPreview) : '')
 
   const recapBlock = recap ? `<div class="vtm-forge-cardlet vtm-forge-book">${recapToHtml(recap)}
     <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add a compact summary to the Chronicle Memory"><i class="fa-solid fa-brain"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to Memory' : 'Save to Memory'}</button></div>
-  </div>` : ''
+  </div>` : (ss.recapBusy && ss.recapPreview ? drawStreamingRecap(ss.recapPreview) : '')
 
   return `<section class="vtm-forge-card">
     <div class="vtm-forge-row"><strong>${esc(journal.name)}</strong><span class="vtm-forge-quiet">${session.beats.length} beat${session.beats.length === 1 ? '' : 's'} planned</span>
@@ -163,7 +253,7 @@ export function drawSession (app) {
     ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
     ${ss.prepared ? '' : drawResumeList(ss)}
     ${drawPrepForm(ss)}
-    ${ss.prepared ? drawScriptPreview(ss) : ''}`
+    ${ss.busy && ss.streamingPreview ? drawStreamingScript(ss.streamingPreview) : (ss.prepared ? drawScriptPreview(ss) : '')}`
 }
 
 // ------------------------------------------------------------------ behaviour
@@ -183,12 +273,18 @@ async function run (app, busyKey, errorKey, label, work) {
   await app.draw()
 }
 
-/** A streamed reply with a live character count, and one automatic retry if the connection drops. */
-async function ask (app, ss, busyKey, messages, timeout) {
+/**
+ * A streamed reply with a live character count, and one automatic retry if
+ * the connection drops. `onText`, when given, also gets the full accumulated
+ * text on every chunk — used to drive the live structured preview.
+ */
+async function ask (app, ss, busyKey, messages, timeout, onText) {
   const base = ss[busyKey]
-  const progress = n => {
+  const progress = text => {
+    const n = text.length
     const line = app.root?.querySelector('.vtm-forge-status')
     if (line) line.lastChild.textContent = ` ${base}${n ? ` (${n.toLocaleString()} characters so far)` : ''}`
+    onText?.(text)
   }
   for (let attempt = 0; ; attempt++) {
     try {
@@ -202,7 +298,12 @@ async function ask (app, ss, busyKey, messages, timeout) {
 }
 
 const placeName = ss => coteriesList().find(c => c.id === ss.coterieId)?.name ?? ''
-const context = ss => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ss.coterieId) })
+/** The most recent wrapped session's recap, condensed — folded in automatically so a new session (or a live "what happens next?"/wrap-up) stays consistent with what actually happened last time. */
+const previousSessionBlock = () => {
+  const j = mostRecentWrappedJournal()
+  return j ? condenseRecap(j.getFlag(MODULE_ID, 'recap')) : ''
+}
+const context = ss => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ss.coterieId), previousSession: previousSessionBlock() })
 
 export function bindSession (app, root, on, val) {
   const ss = app.st.session
@@ -224,10 +325,11 @@ export function bindSession (app, root, on, val) {
       ss.error = 'Describe the session first.'
       return redraw()
     }
+    ss.streamingPreview = null
     return run(app, 'busy', 'error', 'Writing the session script…', async () => {
       const ctx = context(ss)
       const messages = [{ role: 'system', content: sessionSystemPrompt() }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
-      const reply = await ask(app, ss, 'busy', messages, 180000)
+      const reply = await ask(app, ss, 'busy', messages, 180000, streamPreview(app, ss, 'streamingPreview', normalizeSession))
       resetPrep(ss)
       ss.prepared = normalizeSession(extractJson(reply))
       ss.history = [...messages, { role: 'assistant', content: reply }]
@@ -245,11 +347,13 @@ export function bindSession (app, root, on, val) {
       ss.error = 'Say what to change first.'
       return redraw()
     }
+    ss.streamingPreview = null
     return run(app, 'busy', 'error', 'Revising…', async () => {
       const messages = [...ss.history, { role: 'user', content: buildRevision(instruction, 'the session script above') }]
-      const reply = await ask(app, ss, 'busy', messages, 180000)
+      const reply = await ask(app, ss, 'busy', messages, 180000, streamPreview(app, ss, 'streamingPreview', normalizeSession))
       ss.prepared = normalizeSession(extractJson(reply))
       ss.history = [...messages, { role: 'assistant', content: reply }]
+      ss.streamingPreview = null
     })
   })
 
@@ -270,6 +374,8 @@ export function bindSession (app, root, on, val) {
     ss.journalId = n.dataset.id
     ss.liveResult = null
     ss.liveHistory = []
+    ss.liveStreamingPreview = null
+    ss.recapPreview = null
     redraw()
   })
   on('[data-act="switch-session"]', () => {
@@ -278,6 +384,8 @@ export function bindSession (app, root, on, val) {
     ss.liveHistory = []
     ss.liveText = ''
     ss.liveAsk = ''
+    ss.liveStreamingPreview = null
+    ss.recapPreview = null
     redraw()
   })
   on('[data-act="open-journal"]', () => journal()?.sheet.render(true))
@@ -295,6 +403,7 @@ export function bindSession (app, root, on, val) {
   on('[data-act="live-continue"]', () => {
     const ask_ = val('liveAsk')?.trim() ?? ''
     ss.liveAsk = ask_
+    ss.liveStreamingPreview = null
     return run(app, 'liveBusy', 'liveError', 'Thinking it through…', async () => {
       const j = journal()
       const session = j.getFlag(MODULE_ID, 'session')
@@ -302,9 +411,10 @@ export function bindSession (app, root, on, val) {
       const messages = ss.liveHistory.length
         ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
         : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
-      const reply = await ask(app, ss, 'liveBusy', messages, 120000)
+      const reply = await ask(app, ss, 'liveBusy', messages, 120000, streamPreview(app, ss, 'liveStreamingPreview', normalizeContinuation))
       ss.liveResult = normalizeContinuation(extractJson(reply))
       ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
+      ss.liveStreamingPreview = null
     })
   })
   on('[data-act="use-continuation"]', () => run(app, 'liveBusy', 'liveError', 'Adding to the script…', async () => {
@@ -317,14 +427,18 @@ export function bindSession (app, root, on, val) {
     redraw()
   })
 
-  on('[data-act="wrap-up"]', () => run(app, 'recapBusy', 'recapError', 'Writing the recap…', async () => {
-    const j = journal()
-    const session = j.getFlag(MODULE_ID, 'session')
-    const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
-    const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context(ss) }) }]
-    const reply = await ask(app, ss, 'recapBusy', messages, 180000)
-    await saveRecap(j, normalizeRecap(extractJson(reply)))
-  }))
+  on('[data-act="wrap-up"]', () => {
+    ss.recapPreview = null
+    return run(app, 'recapBusy', 'recapError', 'Writing the recap…', async () => {
+      const j = journal()
+      const session = j.getFlag(MODULE_ID, 'session')
+      const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
+      const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context(ss) }) }]
+      const reply = await ask(app, ss, 'recapBusy', messages, 180000, streamPreview(app, ss, 'recapPreview', normalizeRecap))
+      await saveRecap(j, normalizeRecap(extractJson(reply)))
+      ss.recapPreview = null
+    })
+  })
   on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle Memory…', async () => {
     const j = journal()
     await saveRecapToMemory(j.getFlag(MODULE_ID, 'recap'))
