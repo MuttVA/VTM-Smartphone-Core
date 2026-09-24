@@ -40,7 +40,8 @@ function normalizeBeat (raw) {
       : { name: str(p?.name, 100), agenda: str(p?.agenda ?? p?.want, 300) })).filter(p => p.name),
     branches: list(raw.branches).slice(0, 5).map(b => ({
       label: str(b?.label ?? b?.if, 200),
-      outcome: str(b?.outcome ?? b?.then ?? b?.text, 1500)
+      outcome: str(b?.outcome ?? b?.then ?? b?.text, 1500),
+      roll: str(b?.roll ?? b?.dicePool ?? b?.pool, 200)
     })).filter(b => b.label && b.outcome),
     ifIgnored: str(raw.ifIgnored ?? raw.ignored, 800),
     secrets: str(raw.secrets, 1500),
@@ -109,7 +110,12 @@ export function checkSession (session) {
   if (!session.beats.length) w.push('No beats were written — there is nothing to run.')
   for (const b of session.beats) {
     if (!b.branches.length) w.push(`"${b.title}" has no branches — nothing anticipates what the players might do.`)
+    else if (b.branches.length < 3) w.push(`"${b.title}" only has ${b.branches.length} branch${b.branches.length === 1 ? '' : 'es'} — thin coverage of what the players might actually do.`)
     if (!b.ifIgnored) w.push(`"${b.title}" has no fallback for if the party skips or avoids it.`)
+  }
+  if (session.beats.length) {
+    const withSecrets = session.beats.filter(b => b.secrets).length
+    if (withSecrets < session.beats.length / 2) w.push(`Only ${withSecrets} of ${session.beats.length} beats carry a secret — this may be reading as surface-level.`)
   }
   if (!session.contingencies.length) w.push('No broader contingencies were written for a bigger derailment.')
   return w
@@ -123,7 +129,7 @@ export function summarizeSession (session) {
   if (session.opening) lines.push(`Opening: ${session.opening}`)
   session.beats.forEach((b, i) => {
     lines.push(`Beat ${i + 1}${b.live ? ' (added live)' : ''}: ${b.title}. ${b.setup}`)
-    if (b.branches.length) lines.push(`  Branches: ${b.branches.map(br => `${br.label} -> ${br.outcome}`).join(' | ')}`)
+    if (b.branches.length) lines.push(`  Branches: ${b.branches.map(br => `${br.label} -> ${br.outcome}${br.roll ? ` [Roll: ${br.roll}]` : ''}`).join(' | ')}`)
     if (b.ifIgnored) lines.push(`  If skipped: ${b.ifIgnored}`)
   })
   if (session.contingencies.length) lines.push(`Contingencies: ${session.contingencies.map(c => `${c.trigger ? `${c.trigger}: ` : ''}${c.response}`).join(' | ')}`)
@@ -144,7 +150,7 @@ function beatHtml (b, i) {
   if (b.setup) parts.push(`<p><strong>Setup:</strong></p>${paragraphs(b.setup)}`)
   if (b.readAloud) parts.push(`<blockquote>${paragraphs(b.readAloud)}</blockquote>`)
   if (b.participants.length) parts.push(`<p><strong>Present:</strong></p><ul>${b.participants.map(p => `<li><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</li>`).join('')}</ul>`)
-  if (b.branches.length) parts.push(`<p><strong>Branches:</strong></p><ul>${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}</li>`).join('')}</ul>`)
+  if (b.branches.length) parts.push(`<p><strong>Branches:</strong></p><ul>${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}${br.roll ? ` <em>(Roll: ${esc(br.roll)})</em>` : ''}</li>`).join('')}</ul>`)
   if (b.ifIgnored) parts.push(`<p><strong>If skipped:</strong> ${esc(b.ifIgnored)}</p>`)
   if (b.secrets) parts.push(`<p><strong>Secrets:</strong></p>${paragraphs(b.secrets)}`)
   return parts.join('')

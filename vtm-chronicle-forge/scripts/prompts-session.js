@@ -25,11 +25,11 @@ const SESSION_SCHEMA = `{
     {
       "title": "short scene title",
       "setup": "GM-only: what's really going on here, staging notes, what to watch for",
-      "readAloud": "optional: boxed text or key NPC lines to read verbatim when this beat comes up",
+      "readAloud": "boxed text and/or key NPC dialogue to read verbatim when this beat comes up — actual lines in quotes, not a description of what gets said",
       "participants": [ { "name": "an NPC/SPC present", "agenda": "what they want in this specific scene" } ],
-      "branches": [ { "label": "a specific way the players might approach this (talk, fight, sneak, flee, ignore, something unexpected)", "outcome": "GM-only: exactly what happens if they do this, and what it sets up next" } ],
+      "branches": [ { "label": "a specific way the players might approach this (talk, fight, sneak, flee, ignore, something unexpected)", "outcome": "GM-only: exactly what happens if they do this — including a line or two of actual NPC dialogue in quotes wherever someone would speak — and what it sets up next", "roll": "the dice pool and Difficulty this branch actually calls for, e.g. 'Persuasion + Charisma, Difficulty 3' or 'Athletics + Dexterity, Difficulty 2' — a real Attribute + Skill (or Discipline where one applies), omitted only when nothing is genuinely contested" } ],
       "ifIgnored": "what happens if the party skips or avoids this beat entirely — the plot does not stall waiting for them",
-      "secrets": "optional: extra GM-only truths that matter here but aren't common knowledge yet"
+      "secrets": "GM-only truths that matter here but aren't common knowledge yet — a lie, a hidden agenda, a fact that recontextualizes the scene"
     }
   ],
   "contingencies": [ { "trigger": "a bigger derailment, e.g. 'if they kill the informant before he talks', 'if they side with the rival faction'", "response": "how the session adapts" } ],
@@ -46,12 +46,15 @@ ${SESSION_SCHEMA}
 
 Rules:
 - ${MEMORY_PRECEDENCE}
-- Write 4-8 beats: enough to carry a real session, not padded. Each beat is a scene the Storyteller can run, not a plot summary.
-- "branches" are the actual point of this document: for each beat, anticipate the specific, different things these particular players tend to do (talk their way through, start a fight, split up, sneak, stall, walk away) and say exactly what happens for each — concrete outcomes the Storyteller can run on the fly, not vague guidance. Cover at least a direct approach, an indirect/careful one, and a hostile or refusal option where the scene allows it.
+- Write 4-8 beats: enough to carry a real session, not padded. Each beat is a scene the Storyteller can run in real detail, not a plot summary.
+- Give every beat 4-5 branches, not 2-3. Cover a direct approach, an indirect/careful one, a hostile or refusal option, AND at least one option specific to this exact scene (an NPC's actual weakness, a prop in the room, a rival faction's grudge) that a generic talk/fight/sneak list wouldn't produce on its own. A branch that just restates the obvious choice is wasted space.
+- Give every branch a "roll": a real dice pool (Attribute + Skill, or a Discipline where one genuinely applies) and a Difficulty, whenever the outcome is actually uncertain. Only omit it for a branch where nothing is contested — walking away, a plan that's already guaranteed to land.
+- Wherever an NPC speaks, write their actual line in quotes — in "readAloud" for planned dialogue, inline in a branch's "outcome" for a reaction to that branch. Never summarize a line as "she responds angrily" with no words given.
+- "secrets" is not optional in practice: nearly every beat should carry at least one GM-only truth the players don't know yet. Leave it blank only for a beat that's genuinely surface-level, like a straightforward fight with nothing hidden behind it.
 - "ifIgnored" is required on every beat: the plot must be able to continue even if the players never engage with it as planned.
 - "contingencies" cover derailments bigger than one beat — a plan collapsing, an NPC dying early, an alliance nobody expected. Give the Storyteller a real answer, not "improvise."
 - Use named people, places and factions from the Chronicle Memory wherever the session touches them; only invent what the memory doesn't already cover. Keep new NPCs' names distinct from anyone already in the memory or named in the request.
-- Be genuinely creative and specific: real stakes, real personalities, real consequences. A branch that just restates the obvious choice is wasted space.`
+- Be genuinely creative and specific: real stakes, real personalities, real consequences, real words spoken, real dice pools. A branch, roll, or secret that reads like a placeholder is wasted space.`
 }
 
 export function buildSessionRequest ({ request, context }) {
@@ -72,13 +75,13 @@ ${TONE_NOTE}
 
 The object follows this schema:
 ${CONTINUATION_SCHEMA}
-A Beat has the same shape used in the session script: title, setup, readAloud, participants, branches, ifIgnored, secrets — give every field that applies; a quick tactical beat may only need title/setup/readAloud without a full branch set.
+A Beat has the same shape used in the session script: title, setup, readAloud, participants, branches (each with label, outcome, and an optional roll — dice pool + Difficulty), ifIgnored, secrets — give every field that applies; a quick tactical beat may only need title/setup/readAloud without a full branch set.
 
 Rules:
 - ${MEMORY_PRECEDENCE}
 - Follow the ORIGINAL PLAN where the players haven't invalidated it, and depart from it cleanly where they have — never contradict what the live log says already happened.
 - If the Storyteller asked a specific question, answer it directly as the beat's setup/readAloud; if they didn't, give the single most useful next beat given everything logged.
-- Usually one beat is enough. Give more than one only when the moment genuinely branches immediately (e.g. a fight AND its social fallout).
+- Usually one beat is enough. Give more than one only when the moment genuinely branches immediately (e.g. a fight AND its social fallout). Don't force a full branch set just to match the prepped script's format — but wherever you do give a branch or dialogue, hold the same standard: a real dice pool for an actually-contested roll, and real quoted lines, not summarized ones.
 - Stay consistent with named people, places and current-state facts from the Chronicle Memory and the session's own plan.`
 }
 

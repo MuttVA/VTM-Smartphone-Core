@@ -48,12 +48,17 @@ get reused instead of reinvented).
    coterie, a real **Coterie** with its Domain & Politics filled in.
 5. **Session tab**: a co-Storyteller's session script, in three stages.
    **Prep** — describe the session and **Generate** a full branching script:
-   an opening to read aloud, 4-8 Beats (what's really going on, optional
-   read-aloud text, who's present and what they want, branches anticipating
-   the specific things these particular players tend to do, and a fallback
-   for if the beat is skipped or ignored entirely so the plot never stalls),
-   and broader Contingencies for a bigger derailment (an NPC dying early, a
-   plan collapsing). The moment your last session was wrapped up, its recap
+   an opening to read aloud, 4-8 Beats (what's really going on, dialogue to
+   read verbatim, who's present and what they want, 4-5 branches anticipating
+   the specific things these particular players tend to do — each with a
+   real dice pool and Difficulty wherever the outcome is actually contested,
+   and actual quoted NPC lines wherever someone speaks — plus a fallback for
+   if the beat is skipped or ignored entirely so the plot never stalls, and a
+   secret worth knowing behind nearly every beat), and broader Contingencies
+   for a bigger derailment (an NPC dying early, a plan collapsing). Thin
+   branch coverage or a script running low on secrets shows up as a
+   calibration warning on the preview, the same way Profile flags things
+   worth a second look. The moment your last session was wrapped up, its recap
    is folded into every later Generate/Revise/"What happens next?"/Wrap up
    call automatically — no re-attaching a transcript, no manual reminding the
    AI what happened. Every one of those calls also **streams live**: as the

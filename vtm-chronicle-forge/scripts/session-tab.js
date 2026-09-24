@@ -151,7 +151,7 @@ function beatPreview (b, i) {
     ${b.setup ? `<div class="vtm-forge-desc">${esc(b.setup)}</div>` : ''}
     ${b.readAloud ? `<blockquote>${esc(b.readAloud)}</blockquote>` : ''}
     ${b.participants.length ? `<p class="vtm-forge-extras">${b.participants.map(p => `<span><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</span>`).join(' · ')}</p>` : ''}
-    ${b.branches.length ? `<ul class="vtm-forge-items">${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}</li>`).join('')}</ul>` : ''}
+    ${b.branches.length ? `<ul class="vtm-forge-items">${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}${br.roll ? ` <span class="vtm-forge-quiet">(Roll: ${esc(br.roll)})</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${b.ifIgnored ? `<p class="vtm-forge-quiet"><strong>If skipped:</strong> ${esc(b.ifIgnored)}</p>` : ''}
     ${b.secrets ? `<p class="vtm-forge-quiet"><strong>Secrets:</strong> ${esc(b.secrets)}</p>` : ''}
   </div>`
