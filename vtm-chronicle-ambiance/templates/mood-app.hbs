@@ -1,0 +1,81 @@
+<div class="vtm-amb-app">
+  <div class="vtm-amb-header">
+    <span class="vtm-amb-now-playing">Now Playing: <strong>{{#if currentMoodName}}{{currentMoodName}}{{else}}Silence{{/if}}</strong></span>
+    <button type="button" class="vtm-amb-silence-btn" data-action="silence" {{#unless currentMoodName}}disabled{{/unless}}>
+      <i class="fa-solid fa-volume-xmark"></i> Silence
+    </button>
+  </div>
+
+  <div class="vtm-amb-palette">
+    {{#each presets}}
+    <button type="button" class="vtm-amb-mood-btn {{#if this.isActive}}is-active{{/if}}" style="--vtm-amb-accent: {{this.color}}" data-action="trigger-mood" data-preset-id="{{this.id}}">
+      <i class="{{this.icon}}"></i>
+      <span>{{this.name}}</span>
+    </button>
+    {{else}}
+    <p class="vtm-amb-empty">No moods yet — add one below.</p>
+    {{/each}}
+  </div>
+
+  <details class="vtm-amb-editor">
+    <summary>Edit Moods</summary>
+
+    <div class="vtm-amb-editor-list">
+      {{#each presets}}
+      <div class="vtm-amb-editor-row" data-preset-id="{{this.id}}">
+        <div class="vtm-amb-editor-grid">
+          <label>Name
+            <input type="text" class="vtm-amb-field" data-field="name" value="{{this.name}}">
+          </label>
+          <label>Icon <span class="vtm-amb-hint">(Font Awesome class)</span>
+            <input type="text" class="vtm-amb-field" data-field="icon" value="{{this.icon}}" placeholder="fa-solid fa-skull">
+          </label>
+          <label>Color
+            <input type="color" class="vtm-amb-field vtm-amb-color-field" data-field="color" value="{{this.color}}">
+          </label>
+          <label>Volume
+            <input type="range" class="vtm-amb-field" data-field="volume" min="0" max="1" step="0.05" value="{{this.volume}}">
+          </label>
+        </div>
+
+        <div class="vtm-amb-darkness-row">
+          <label class="vtm-amb-checkbox-label">
+            <input type="checkbox" class="vtm-amb-darkness-toggle" {{#if this.hasDarkness}}checked{{/if}}>
+            Change scene darkness
+          </label>
+          {{#if this.hasDarkness}}
+          <input type="range" class="vtm-amb-field" data-field="darkness" min="0" max="1" step="0.05" value="{{this.darkness}}">
+          {{/if}}
+        </div>
+
+        <div class="vtm-amb-tracks">
+          <label class="vtm-amb-tracks-label">Tracks</label>
+          {{#if this.tracks.length}}
+          <ul class="vtm-amb-track-list">
+            {{#each this.tracks}}
+            <li>
+              <span class="vtm-amb-track-name">{{this}}</span>
+              <button type="button" class="vtm-amb-track-remove" data-action="remove-track" data-track="{{this}}" title="Remove this track">✕</button>
+            </li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="vtm-amb-empty">No tracks yet.</p>
+          {{/if}}
+          <button type="button" class="vtm-amb-add-track-btn" data-action="add-track">
+            <i class="fa-solid fa-plus"></i> Add Track
+          </button>
+        </div>
+
+        <button type="button" class="vtm-amb-delete-btn" data-action="delete-preset">
+          <i class="fa-solid fa-trash"></i> Delete Mood
+        </button>
+      </div>
+      {{/each}}
+    </div>
+
+    <button type="button" class="vtm-amb-add-preset-btn" data-action="add-preset">
+      <i class="fa-solid fa-plus"></i> New Mood
+    </button>
+  </details>
+</div>

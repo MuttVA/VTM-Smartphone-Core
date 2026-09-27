@@ -1,0 +1,48 @@
+{
+  "id": "vtm-chronicle-ambiance",
+  "title": "VtM Chronicle Suite — Ambiance",
+  "description": "A GM-triggered mood engine. Pick a scene mood (Tense, Combat, Haven, Street, Ritual, or any you define) and it crossfades ambient audio and eases scene darkness to match, synced for every player at the table through real Foundry Playlists. Requires vtm-chronicle-core.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-core",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.1.0"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/ambiance.js"
+  ],
+  "styles": [
+    "styles/ambiance.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

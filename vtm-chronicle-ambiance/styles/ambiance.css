@@ -1,0 +1,337 @@
+/* ---------- Bundled font ----------
+   Cinzel (variable), SIL Open Font License 1.1 (see ../fonts/OFL.txt) —
+   the same display font the Coteries and Forge modules bundle. */
+
+@font-face {
+  font-family: 'VTM Ambiance Display';
+  src: url('../fonts/Cinzel-Variable.woff2') format('woff2');
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Palette (scoped, so nothing leaks into the rest of Foundry) ---------- */
+
+#vtm-ambiance-toggle,
+.vtm-amb-app {
+  --vtm-amb-black: #0a0607;
+  --vtm-amb-black-soft: #150c0e;
+  --vtm-amb-blood: #7d1f2b;
+  --vtm-amb-blood-bright: #c0384c;
+  --vtm-amb-gold: #c9a227;
+  --vtm-amb-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-amb-text: #f1e8e6;
+  --vtm-amb-text-dim: rgba(241, 232, 230, 0.5);
+  --vtm-amb-border: rgba(201, 162, 39, 0.22);
+}
+
+/* ---------- Persistent toggle (GM only) ---------- */
+
+#vtm-ambiance-toggle {
+  position: fixed;
+  top: 120px;
+  left: 16px;
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid var(--vtm-amb-gold);
+  background: radial-gradient(circle at 30% 20%, var(--vtm-amb-blood-bright), var(--vtm-amb-black-soft) 70%);
+  color: var(--vtm-amb-text);
+  font-size: 18px;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#vtm-ambiance-toggle:hover {
+  transform: scale(1.06);
+}
+
+#vtm-ambiance-toggle.dragging {
+  cursor: grabbing;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- App shell ---------- */
+
+.vtm-amb-app {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--vtm-amb-black);
+  color: var(--vtm-amb-text);
+  font-size: 13px;
+}
+
+.vtm-amb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--vtm-amb-border);
+}
+
+.vtm-amb-now-playing {
+  font-family: 'VTM Ambiance Display', serif;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  color: var(--vtm-amb-text-dim);
+}
+
+.vtm-amb-now-playing strong {
+  color: var(--vtm-amb-gold);
+  font-weight: 700;
+}
+
+.vtm-amb-silence-btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(192, 56, 76, 0.5);
+  background: none;
+  color: #ff6f7a;
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.vtm-amb-silence-btn:hover:not(:disabled) {
+  background: rgba(192, 56, 76, 0.14);
+  box-shadow: 0 0 10px rgba(192, 56, 76, 0.3);
+}
+
+.vtm-amb-silence-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ---------- Mood palette ---------- */
+
+.vtm-amb-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.vtm-amb-mood-btn {
+  --vtm-amb-accent: var(--vtm-amb-gold);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vtm-amb-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--vtm-amb-text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vtm-amb-mood-btn i {
+  font-size: 20px;
+  color: var(--vtm-amb-accent);
+}
+
+.vtm-amb-mood-btn span {
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-align: center;
+}
+
+.vtm-amb-mood-btn:hover {
+  border-color: var(--vtm-amb-accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.vtm-amb-mood-btn.is-active {
+  border-color: var(--vtm-amb-accent);
+  background: color-mix(in srgb, var(--vtm-amb-accent) 16%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--vtm-amb-accent) 45%, transparent);
+}
+
+.vtm-amb-empty {
+  grid-column: 1 / -1;
+  color: var(--vtm-amb-text-dim);
+  font-size: 12px;
+  margin: 0;
+}
+
+/* ---------- Editor ---------- */
+
+.vtm-amb-editor {
+  border-top: 1px solid var(--vtm-amb-border);
+  padding-top: 10px;
+}
+
+.vtm-amb-editor > summary {
+  cursor: pointer;
+  font-family: 'VTM Ambiance Display', serif;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--vtm-amb-gold);
+  margin-bottom: 8px;
+}
+
+.vtm-amb-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.vtm-amb-editor-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-amb-border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.vtm-amb-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.vtm-amb-editor-grid label,
+.vtm-amb-darkness-row label,
+.vtm-amb-tracks-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--vtm-amb-text-dim);
+}
+
+.vtm-amb-hint {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.vtm-amb-field {
+  padding: 5px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-amb-border);
+  background: var(--vtm-amb-black-soft);
+  color: var(--vtm-amb-text);
+  font-size: 12px;
+}
+
+.vtm-amb-color-field {
+  padding: 2px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.vtm-amb-darkness-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vtm-amb-checkbox-label {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px !important;
+}
+
+.vtm-amb-tracks-label {
+  margin-bottom: 2px;
+}
+
+.vtm-amb-track-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vtm-amb-track-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11px;
+}
+
+.vtm-amb-track-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtm-amb-track-remove {
+  flex: 0 0 auto;
+  border: none;
+  background: none;
+  color: rgba(255, 111, 122, 0.75);
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.vtm-amb-track-remove:hover {
+  color: #ff6f7a;
+}
+
+.vtm-amb-add-track-btn,
+.vtm-amb-add-preset-btn {
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px dashed var(--vtm-amb-border);
+  background: none;
+  color: var(--vtm-amb-text);
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+.vtm-amb-add-track-btn:hover,
+.vtm-amb-add-preset-btn:hover {
+  border-color: var(--vtm-amb-gold);
+  color: var(--vtm-amb-gold);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.vtm-amb-add-preset-btn {
+  width: 100%;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.vtm-amb-delete-btn {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(192, 56, 76, 0.5);
+  background: none;
+  color: #ff6f7a;
+  cursor: pointer;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.vtm-amb-delete-btn:hover {
+  background: rgba(192, 56, 76, 0.14);
+}
