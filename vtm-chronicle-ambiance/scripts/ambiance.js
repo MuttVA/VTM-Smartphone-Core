@@ -5,7 +5,7 @@
  * (a real Foundry Playlist the module owns) and mood-app.js for the window.
  */
 
-import { MODULE_ID, getPresets, triggerMood, silence } from './mood-data.js'
+import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './mood-app.js'
 
 const CORE_ID = 'vtm-chronicle-core'
@@ -127,6 +127,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     open: openAmbiance,
     getPresets,
     triggerMood,
+    skipTrack,
     silence
   }
 

@@ -1,9 +1,19 @@
 <div class="vtm-amb-app">
   <div class="vtm-amb-header">
-    <span class="vtm-amb-now-playing">Now Playing: <strong>{{#if currentMoodName}}{{currentMoodName}}{{else}}Silence{{/if}}</strong></span>
-    <button type="button" class="vtm-amb-silence-btn" data-action="silence" {{#unless currentMoodName}}disabled{{/unless}}>
-      <i class="fa-solid fa-volume-xmark"></i> Silence
-    </button>
+    <span class="vtm-amb-now-playing">
+      Now Playing: <strong>{{#if currentMoodName}}{{currentMoodName}}{{else}}Silence{{/if}}</strong>
+      {{#if trackPosition}}<span class="vtm-amb-track-position">({{trackPosition}})</span>{{/if}}
+    </span>
+    <div class="vtm-amb-header-actions">
+      {{#if canSkip}}
+      <button type="button" class="vtm-amb-skip-btn" data-action="skip-track" data-preset-id="{{currentMoodId}}" title="Skip to the next track in this mood">
+        <i class="fa-solid fa-forward-step"></i> Skip Track
+      </button>
+      {{/if}}
+      <button type="button" class="vtm-amb-silence-btn" data-action="silence" {{#unless currentMoodName}}disabled{{/unless}}>
+        <i class="fa-solid fa-volume-xmark"></i> Silence
+      </button>
+    </div>
   </div>
 
   <div class="vtm-amb-palette">
@@ -48,14 +58,20 @@
           {{/if}}
         </div>
 
+        <label class="vtm-amb-checkbox-label">
+          <input type="checkbox" class="vtm-amb-loop-toggle" {{#if this.loop}}checked{{/if}}>
+          Loop the current track
+        </label>
+
         <div class="vtm-amb-tracks">
-          <label class="vtm-amb-tracks-label">Tracks</label>
-          {{#if this.tracks.length}}
+          <label class="vtm-amb-tracks-label">Tracks <span class="vtm-amb-hint">(only one plays at a time — skip between them during play)</span></label>
+          {{#if this.trackRows.length}}
           <ul class="vtm-amb-track-list">
-            {{#each this.tracks}}
-            <li>
-              <span class="vtm-amb-track-name">{{this}}</span>
-              <button type="button" class="vtm-amb-track-remove" data-action="remove-track" data-track="{{this}}" title="Remove this track">✕</button>
+            {{#each this.trackRows}}
+            <li class="{{#if this.isCurrent}}is-current{{/if}}">
+              {{#if this.isCurrent}}<i class="fa-solid fa-play vtm-amb-track-playing-icon" title="Currently playing"></i>{{/if}}
+              <span class="vtm-amb-track-name">{{this.path}}</span>
+              <button type="button" class="vtm-amb-track-remove" data-action="remove-track" data-track="{{this.path}}" title="Remove this track">✕</button>
             </li>
             {{/each}}
           </ul>

@@ -1,11 +1,17 @@
 /**
  * VtM Chronicle Suite — Ambiance: mood data and playback
  *
- * A "mood" is a GM-defined preset (name, icon, accent color, one or more
- * audio tracks, an optional target scene darkness, a volume) stored as a
- * plain array in a world setting — there's no per-mood document, just data,
- * so the editor can add/reorder/delete freely without touching Foundry's
- * document layer at all.
+ * A "mood" is a GM-defined preset (name, icon, accent color, an ordered
+ * list of audio tracks, a loop setting, an optional target scene darkness,
+ * a volume) stored as a plain array in a world setting — there's no
+ * per-mood document, just data, so the editor can add/reorder/delete
+ * freely without touching Foundry's document layer at all.
+ *
+ * Only ONE of a mood's tracks plays at a time (`activeTrackIndex`, part of
+ * the preset itself) — a mood's track list is a rotation to skip through
+ * during play, not layers meant to play simultaneously. Triggering a mood
+ * fresh from the palette always starts at track 0; `skipTrack` advances
+ * the currently-active mood to the next one, wrapping around.
  *
  * Playback is built on a real Foundry Playlist the module owns (flagged
  * `managed: true` so it's found again after a reload without depending on
@@ -16,19 +22,20 @@
  * Sound object would only ever play for whoever called .play() locally.
  *
  * Each PlaylistSound's own `fade` field (milliseconds) is set once, so
- * Foundry's native per-client fade-in/fade-out on play/stop does the actual
+ * Foundry's native per-client fade-in/fade-out on play/stop does the audio
  * crossfade — this leans on tested core behavior rather than a hand-rolled
- * volume-stepping loop. The one thing this can't fully verify from outside
- * a running world is whether scene darkness eases smoothly on its own or
- * needs to be nudged — `fadeDarkness` passes `animateDarkness` as a update
- * option for that reason; if a live test shows it snapping instead of
- * easing, that's the first thing to revisit.
+ * one. Scene darkness is NOT handled the same way: a first version passed
+ * `animateDarkness` as an update option assuming Foundry would ease it
+ * natively, but that didn't actually transition smoothly in practice, so
+ * `fadeDarkness` below now drives it manually in small steps instead —
+ * fully within this module's control, not a guess about core behavior.
  */
 
 export const MODULE_ID = 'vtm-chronicle-ambiance'
 const MANAGED_FLAG = 'managed'
 const PLAYLIST_NAME = 'Chronicle Ambiance'
 export const FADE_MS = 2500
+const DARKNESS_STEPS = 20
 
 export function emptyPreset () {
   return {
@@ -37,6 +44,8 @@ export function emptyPreset () {
     icon: 'fa-solid fa-music',
     color: '#c9a227',
     tracks: [],
+    activeTrackIndex: 0,
+    loop: true,
     darkness: null,
     volume: 0.5
   }
@@ -66,7 +75,7 @@ export function getCurrentMoodId () {
   return game.settings.get(MODULE_ID, 'currentMood') || ''
 }
 
-/** Finds the module's own Playlist by flag (not by a fixed id, which wouldn't survive a world export/import), creating it once if it doesn't exist yet. SIMULTANEOUS mode disables Foundry's own auto-advance — this module decides exactly which sounds play, not the playlist itself. */
+/** Finds the module's own Playlist by flag (not by a fixed id, which wouldn't survive a world export/import), creating it once if it doesn't exist yet. SIMULTANEOUS mode disables Foundry's own auto-advance — this module decides exactly which single sound plays, not the playlist itself. */
 export async function ensurePlaylist () {
   const existing = game.playlists.find(p => p.getFlag(MODULE_ID, MANAGED_FLAG) === true)
   if (existing) return existing
@@ -78,7 +87,7 @@ export async function ensurePlaylist () {
   })
 }
 
-/** Ensures the playlist has a (silent, stopped) PlaylistSound for every track this preset references, and that each one's fade duration is set — creating whatever's missing, reusing whatever already exists by path so re-triggering a mood doesn't pile up duplicate sounds. */
+/** Ensures the playlist has a (silent, stopped) PlaylistSound for every track this preset references, and that each one's fade duration and repeat (loop) setting are current — creating whatever's missing, reusing whatever already exists by path so re-triggering a mood doesn't pile up duplicate sounds. */
 async function ensureSounds (playlist, preset) {
   const byPath = new Map(playlist.sounds.map(s => [s.path, s]))
   const missing = preset.tracks.filter(path => !byPath.has(path))
@@ -87,48 +96,81 @@ async function ensureSounds (playlist, preset) {
       name: path.split('/').pop() || path,
       path,
       playing: false,
-      repeat: true,
+      repeat: preset.loop ?? true,
       volume: 0,
       fade: FADE_MS
     })))
     for (const sound of created) byPath.set(sound.path, sound)
   }
-  const stale = preset.tracks.map(path => byPath.get(path)).filter(s => s && s.fade !== FADE_MS)
-  if (stale.length) await playlist.updateEmbeddedDocuments('PlaylistSound', stale.map(s => ({ _id: s.id, fade: FADE_MS })))
+  const stale = preset.tracks.map(path => byPath.get(path))
+    .filter(s => s && (s.fade !== FADE_MS || s.repeat !== (preset.loop ?? true)))
+  if (stale.length) await playlist.updateEmbeddedDocuments('PlaylistSound', stale.map(s => ({ _id: s.id, fade: FADE_MS, repeat: preset.loop ?? true })))
   return preset.tracks.map(path => byPath.get(path)).filter(Boolean)
 }
 
-/** Eases the current scene's darkness toward `target` — a no-op if there's no active scene or the preset leaves darkness alone (null/undefined). */
+/**
+ * Eases the current scene's darkness toward `target` in DARKNESS_STEPS
+ * increments over FADE_MS — driven entirely by this module (see the file
+ * header on why this replaced an assumption about native easing that
+ * didn't hold up). Every step is a real Scene#update, so every connected
+ * client sees the same staged transition, not just a local visual effect.
+ * Deliberately not awaited by its caller — the mood is already "triggered"
+ * (audio started, currentMood set) before darkness finishes easing.
+ */
 async function fadeDarkness (target) {
   if (target === null || target === undefined) return
   const scene = canvas?.scene
   if (!scene) return
-  await scene.update({ darkness: target }, { animateDarkness: FADE_MS })
+  const start = scene.darkness ?? 0
+  if (start === target) return
+  const stepMs = FADE_MS / DARKNESS_STEPS
+  for (let i = 1; i <= DARKNESS_STEPS; i++) {
+    const darkness = start + (target - start) * (i / DARKNESS_STEPS)
+    await scene.update({ darkness })
+    if (i < DARKNESS_STEPS) await new Promise(resolve => setTimeout(resolve, stepMs))
+  }
+}
+
+/** Stops every sound in the managed playlist except (optionally) one, and starts that one at the preset's configured volume — the shared core of both triggerMood and skipTrack, since both ultimately just mean "play this one track instead of whatever's playing now." */
+async function playTrackAt (playlist, preset, index) {
+  const sounds = await ensureSounds(playlist, preset)
+  const target = sounds[index]
+
+  const updates = playlist.sounds
+    .filter(s => s.playing && s.id !== target?.id)
+    .map(s => ({ _id: s.id, playing: false }))
+  if (target) updates.push({ _id: target.id, playing: true, volume: preset.volume ?? 0.5 })
+  if (updates.length) await playlist.updateEmbeddedDocuments('PlaylistSound', updates)
 }
 
 /**
- * The main trigger: brings in every track this mood references (fading in
- * to its configured volume) and stops anything from another mood that's
- * still playing (fading out) — both via each PlaylistSound's own `fade`
- * duration, all in one batched update per direction so every connected
- * client starts both transitions at the same moment. Also eases scene
- * darkness in parallel. GM-only in practice: only the GM-gated palette
- * calls this, since triggering playback requires owning the Playlist.
+ * The main trigger: starts this mood's first track (fading in) and stops
+ * whatever else was playing (fading out), both via each PlaylistSound's
+ * own `fade` duration so every connected client hears the same crossfade
+ * at the same moment. Also eases scene darkness in the background. GM-only
+ * in practice: only the GM-gated palette calls this.
  */
 export async function triggerMood (presetId) {
   const preset = getPresets().find(p => p.id === presetId)
   if (!preset) return
 
   const playlist = await ensurePlaylist()
-  const incoming = await ensureSounds(playlist, preset)
-  const incomingIds = new Set(incoming.map(s => s.id))
+  await playTrackAt(playlist, preset, 0)
+  await updatePreset(presetId, { activeTrackIndex: 0 })
 
-  const stopping = playlist.sounds.filter(s => s.playing && !incomingIds.has(s.id)).map(s => ({ _id: s.id, playing: false }))
-  const starting = incoming.map(s => ({ _id: s.id, playing: true, volume: preset.volume ?? 0.5 }))
-  const updates = [...stopping, ...starting]
-  if (updates.length) await playlist.updateEmbeddedDocuments('PlaylistSound', updates)
+  await game.settings.set(MODULE_ID, 'currentMood', presetId)
+  fadeDarkness(preset.darkness).catch(err => console.error(`${MODULE_ID} |`, err))
+}
 
-  await Promise.all([fadeDarkness(preset.darkness), game.settings.set(MODULE_ID, 'currentMood', presetId)])
+/** Advances the currently-active mood to its next track, wrapping around — a no-op if that mood isn't the one currently playing, or has fewer than two tracks to skip between. Leaves darkness and currentMood untouched; this only changes which track is heard. */
+export async function skipTrack (presetId) {
+  const preset = getPresets().find(p => p.id === presetId)
+  if (!preset || presetId !== getCurrentMoodId() || preset.tracks.length < 2) return
+
+  const nextIndex = ((preset.activeTrackIndex ?? 0) + 1) % preset.tracks.length
+  const playlist = await ensurePlaylist()
+  await playTrackAt(playlist, preset, nextIndex)
+  await updatePreset(presetId, { activeTrackIndex: nextIndex })
 }
 
 /** Fades out whatever the managed playlist is currently playing, without touching scene darkness (silence is about sound, not necessarily "reset the lighting too"). */

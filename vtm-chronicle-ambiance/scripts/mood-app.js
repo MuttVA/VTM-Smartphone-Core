@@ -16,6 +16,7 @@ import {
   removePreset,
   getCurrentMoodId,
   triggerMood,
+  skipTrack,
   silence
 } from './mood-data.js'
 
@@ -52,14 +53,25 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext () {
     const currentId = getCurrentMoodId()
-    const presets = getPresets().map(p => ({
-      ...p,
-      isActive: p.id === currentId,
-      hasDarkness: p.darkness !== null && p.darkness !== undefined
-    }))
+    const presets = getPresets().map(p => {
+      const isActive = p.id === currentId
+      return {
+        ...p,
+        isActive,
+        hasDarkness: p.darkness !== null && p.darkness !== undefined,
+        // Precomputed per-track "is this the one currently playing" flag, rather than
+        // comparing @index to activeTrackIndex in the template — safer than relying on
+        // a Handlebars helper (e.g. `eq`) being registered exactly as expected.
+        trackRows: p.tracks.map((path, index) => ({ path, isCurrent: isActive && index === (p.activeTrackIndex ?? 0) }))
+      }
+    })
+    const active = presets.find(p => p.isActive)
     return {
       presets,
-      currentMoodName: presets.find(p => p.isActive)?.name ?? '',
+      currentMoodId: currentId,
+      currentMoodName: active?.name ?? '',
+      canSkip: !!active && active.tracks.length > 1,
+      trackPosition: active && active.tracks.length > 1 ? `Track ${(active.activeTrackIndex ?? 0) + 1} of ${active.tracks.length}` : '',
       hasPresets: presets.length > 0
     }
   }
@@ -81,6 +93,11 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     root.querySelector('[data-action="silence"]')?.addEventListener('click', async () => {
       await silence()
+      this.render()
+    })
+
+    root.querySelector('[data-action="skip-track"]')?.addEventListener('click', async (event) => {
+      await skipTrack(event.currentTarget.dataset.presetId)
       this.render()
     })
 
@@ -118,6 +135,14 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })
     })
 
+    root.querySelectorAll('.vtm-amb-loop-toggle').forEach(cb => {
+      cb.addEventListener('change', async () => {
+        const row = cb.closest('[data-preset-id]')
+        await updatePreset(row.dataset.presetId, { loop: cb.checked })
+        this.render()
+      })
+    })
+
     root.querySelectorAll('[data-action="add-track"]').forEach(btn => {
       btn.addEventListener('click', () => {
         const presetId = btn.closest('[data-preset-id]').dataset.presetId
@@ -138,7 +163,9 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const row = btn.closest('[data-preset-id]')
         const preset = getPresets().find(p => p.id === row.dataset.presetId)
         if (!preset) return
-        await updatePreset(row.dataset.presetId, { tracks: preset.tracks.filter(t => t !== btn.dataset.track) })
+        const tracks = preset.tracks.filter(t => t !== btn.dataset.track)
+        const activeTrackIndex = Math.min(preset.activeTrackIndex ?? 0, Math.max(0, tracks.length - 1))
+        await updatePreset(row.dataset.presetId, { tracks, activeTrackIndex })
         this.render()
       })
     })

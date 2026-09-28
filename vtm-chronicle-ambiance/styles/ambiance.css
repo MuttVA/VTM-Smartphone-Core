@@ -89,6 +89,37 @@
   font-weight: 700;
 }
 
+.vtm-amb-track-position {
+  color: var(--vtm-amb-text-dim);
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.vtm-amb-header-actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.vtm-amb-skip-btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-amb-border);
+  background: none;
+  color: var(--vtm-amb-text);
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.vtm-amb-skip-btn:hover {
+  border-color: var(--vtm-amb-gold);
+  color: var(--vtm-amb-gold);
+  background: rgba(255, 255, 255, 0.03);
+}
+
 .vtm-amb-silence-btn {
   flex: 0 0 auto;
   padding: 6px 12px;
@@ -267,7 +298,6 @@
 .vtm-amb-track-list li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 4px 8px;
   border-radius: 3px;
@@ -275,7 +305,19 @@
   font-size: 11px;
 }
 
+.vtm-amb-track-list li.is-current {
+  background: var(--vtm-amb-gold-soft);
+  border: 1px solid var(--vtm-amb-border);
+}
+
+.vtm-amb-track-playing-icon {
+  flex: 0 0 auto;
+  color: var(--vtm-amb-gold);
+  font-size: 9px;
+}
+
 .vtm-amb-track-name {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -283,6 +325,7 @@
 
 .vtm-amb-track-remove {
   flex: 0 0 auto;
+  margin-left: auto;
   border: none;
   background: none;
   color: rgba(255, 111, 122, 0.75);
