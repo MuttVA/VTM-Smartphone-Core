@@ -156,14 +156,42 @@ function drawPrepForm (ss) {
 
 function beatPreview (b, i) {
   return `<div class="vtm-forge-feature">
-    <strong>${i + 1}. ${esc(b.title)}</strong>
+    <strong>${i + 1}. [${esc(b.id)}] ${esc(b.title)}</strong>
     ${b.location || b.mood ? `<p class="vtm-forge-quiet">${b.location ? `<i class="fa-solid fa-location-dot"></i> <strong>${esc(b.location.name)}</strong>${b.location.description ? ` — ${esc(b.location.description)}` : ''}` : ''}${b.location && b.mood ? ' · ' : ''}${b.mood ? `<i class="fa-solid fa-music"></i> ${esc(b.mood)}` : ''}</p>` : ''}
+    ${b.entryTrigger ? `<p class="vtm-forge-quiet"><strong>Enter when:</strong> ${esc(b.entryTrigger)}</p>` : ''}
+    ${b.question ? `<p class="vtm-forge-quiet"><strong>Asks:</strong> ${esc(b.question)}</p>` : ''}
     ${b.setup ? `<div class="vtm-forge-desc">${esc(b.setup)}</div>` : ''}
     ${b.readAloud ? `<blockquote>${esc(b.readAloud)}</blockquote>` : ''}
     ${b.participants.length ? `<p class="vtm-forge-extras">${b.participants.map(p => `<span><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</span>`).join(' · ')}</p>` : ''}
     ${b.branches.length ? `<ul class="vtm-forge-items">${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}${br.roll ? ` <span class="vtm-forge-quiet">(Roll: ${esc(br.roll)})</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${b.ifIgnored ? `<p class="vtm-forge-quiet"><strong>If skipped:</strong> ${esc(b.ifIgnored)}</p>` : ''}
+    ${b.clues.length ? `<p class="vtm-forge-quiet"><strong>Clues:</strong> ${b.clues.map(c => esc(c.evidence)).join(' · ')}</p>` : ''}
+    ${b.escalation.length ? `<p class="vtm-forge-quiet"><strong>Escalation:</strong> ${b.escalation.map(e => `${e.trigger ? `${esc(e.trigger)} → ` : ''}${esc(e.consequence)}`).join(' · ')}</p>` : ''}
+    ${b.exit ? `<p class="vtm-forge-quiet"><strong>Exit:</strong> ${b.exit.onSuccess ? `Success — ${esc(b.exit.onSuccess)}` : ''}${b.exit.onSuccess && b.exit.onFailure ? ' · ' : ''}${b.exit.onFailure ? `Failure — ${esc(b.exit.onFailure)}` : ''}</p>` : ''}
+    ${b.encounterNote ? `<p class="vtm-forge-quiet"><strong>Module:</strong> ${esc(b.encounterNote)}</p>` : ''}
     ${b.secrets ? `<p class="vtm-forge-quiet"><strong>Secrets:</strong> ${esc(b.secrets)}</p>` : ''}
+  </div>`
+}
+
+function dashboardPreview (d) {
+  if (!d) return ''
+  const row = (label, value) => (value ? `<p><strong>${label}:</strong> ${esc(value)}</p>` : '')
+  return `<div class="vtm-forge-cardlet"><h4><i class="fa-solid fa-gauge"></i> Live-Session Dashboard</h4>
+    ${row('Start', d.start)}${row('Central tension', d.centralTension)}${row('Opportunity', d.opportunity)}${row('Stakes', d.stakes)}${row('First question', d.firstQuestion)}
+    ${d.essentialFacts.length ? `<p><strong>Essential facts:</strong></p><ul class="vtm-forge-items">${d.essentialFacts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    ${row('Time budget', d.timeBudget)}${row('Safe cuts', d.safeCuts)}
+    ${d.stoppingPoints.length ? `<p class="vtm-forge-quiet"><strong>Fair stopping points:</strong> ${d.stoppingPoints.map(esc).join(' · ')}</p>` : ''}
+  </div>`
+}
+
+function npcDossierPreview (n) {
+  const line = (label, value) => (value ? `<span><strong>${label}:</strong> ${esc(value)}</span>` : '')
+  return `<div class="vtm-forge-feature">
+    <strong>${esc(n.name)}${n.role ? ` — ${esc(n.role)}` : ''}</strong>
+    ${n.portrayal ? `<div class="vtm-forge-desc">${esc(n.portrayal)}</div>` : ''}
+    <p class="vtm-forge-extras">${[line('Appearance', n.appearance), line('Voice', n.voice), line('Wants', n.want), line('Needs', n.need), line('Fears', n.fear)].filter(Boolean).join(' · ')}</p>
+    ${n.leverage ? `<p class="vtm-forge-quiet"><strong>Leverage:</strong> ${esc(n.leverage)}</p>` : ''}
+    ${n.lines.length ? `<p class="vtm-forge-quiet"><strong>Lines:</strong> ${n.lines.map(l => `“${esc(l)}”`).join(' / ')}</p>` : ''}
   </div>`
 }
 
@@ -174,10 +202,16 @@ function drawScriptPreview (ss) {
   return `<section class="vtm-forge-card vtm-forge-preview">
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.title)}</h3>${s.premise ? `<small>${esc(s.premise)}</small>` : ''}</div></div>
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${dashboardPreview(s.dashboard)}
+    ${s.groundTruth.length ? `<h4>What's Actually Happening (ST only)</h4><ul class="vtm-forge-items">${s.groundTruth.map(g => `<li>${g.actor ? `<strong>${esc(g.actor)}:</strong> ` : ''}${esc(g.goal)}${g.action ? ` — currently: ${esc(g.action)}` : ''}${g.vulnerability ? ` <span class="vtm-forge-quiet">(vulnerable: ${esc(g.vulnerability)})</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${s.opening ? `<h4>Opening (read aloud)</h4><blockquote>${esc(s.opening)}</blockquote>` : ''}
     ${s.beats.map(beatPreview).join('')}
     ${s.contingencies.length ? `<h4>Contingencies</h4><ul class="vtm-forge-items">${s.contingencies.map(c => `<li>${c.trigger ? `<strong>${esc(c.trigger)}:</strong> ` : ''}${esc(c.response)}</li>`).join('')}</ul>` : ''}
-    ${s.npcNotes.length ? `<h4>NPC Voice Notes</h4><ul class="vtm-forge-items">${s.npcNotes.map(n => `<li><strong>${esc(n.name)}</strong>${n.voice ? `: ${esc(n.voice)}` : ''}</li>`).join('')}</ul>` : ''}
+    ${s.hooks.length ? `<h4>Hooks</h4><ul class="vtm-forge-items">${s.hooks.map(h => `<li>${esc(h.hook)}${h.firstStep ? ` — first step: ${esc(h.firstStep)}` : ''} <span class="vtm-forge-quiet">(${esc(h.status)})</span></li>`).join('')}</ul>` : ''}
+    ${s.clocks.length ? `<h4>Pressure Clocks</h4><ul class="vtm-forge-items">${s.clocks.map(c => `<li><strong>${esc(c.name)}</strong> (${c.progress}/${c.segments})${c.advanceOn ? ` — advances on: ${esc(c.advanceOn)}` : ''}</li>`).join('')}</ul>` : ''}
+    ${s.npcNotes.length ? `<h4>SPC Reference</h4>${s.npcNotes.map(npcDossierPreview).join('')}` : ''}
+    ${s.endings.length ? `<h4>Possible Endings</h4><ul class="vtm-forge-items">${s.endings.map(e => `<li><strong>${e.type[0].toUpperCase()}${e.type.slice(1)}${e.trigger ? ` (${esc(e.trigger)})` : ''}:</strong> ${esc(e.readAloud)}</li>`).join('')}</ul>` : ''}
+    ${s.assets.length ? `<h4>Assets</h4><ul class="vtm-forge-items">${s.assets.map(a => `<li>${esc(a.name)}${a.purpose ? ` — ${esc(a.purpose)}` : ''}</li>`).join('')}</ul>` : ''}
     <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
       <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. add a beat where they have to deal with the Sheriff first, make the fight branch bloodier" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
@@ -193,6 +227,7 @@ function drawScriptPreview (ss) {
 function drawStreamingScript (s) {
   return `<section class="vtm-forge-card vtm-forge-preview vtm-forge-streaming">
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.title)} <i class="fa-solid fa-spinner fa-spin vtm-forge-quiet"></i></h3>${s.premise ? `<small>${esc(s.premise)}</small>` : ''}</div></div>
+    ${dashboardPreview(s.dashboard)}
     ${s.opening ? `<h4>Opening (read aloud)</h4><blockquote>${esc(s.opening)}</blockquote>` : ''}
     ${s.beats.map(beatPreview).join('')}
   </section>`

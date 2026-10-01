@@ -1,14 +1,27 @@
 /**
  * VtM Chronicle Suite — Forge: session scripts
  *
- * Pure logic, no Foundry calls. A "Session Script" is a co-Storyteller's prep
- * document: an opening to read aloud, a sequence of Beats (what's really
- * going on, what to read aloud, who's present and what they want, branches
- * anticipating what the players might do and what happens for each, and a
- * fallback if the beat gets skipped entirely), and a few broader
- * Contingencies for bigger derailments. Nothing here is safe to read to
- * players as-is — even the "read aloud" text is meant to be performed live by
- * the Storyteller, not shown to them — so the whole document is GM-only.
+ * Pure logic, no Foundry calls. A "Session Outline" is a co-Storyteller's
+ * prep document, adapted from a much larger manual GM-prep framework down to
+ * what one AI call can reliably produce in full: a live-session dashboard
+ * (the one-glance "how do I run this" summary), a ground-truth layer (what's
+ * really happening, independent of the PCs), full SPC dossiers, a sequence
+ * of Beats — each a scene with a location/mood, branches anticipating what
+ * the players do, clues, an escalation ladder and an exit — a hook register,
+ * pressure clocks, and several ending variants. Nothing here is safe to read
+ * to players as-is — even the read-aloud text is meant to be performed live
+ * by the Storyteller, not shown to them — so the whole document is GM-only.
+ *
+ * Deliberately NOT included, because they'd either bloat a single AI call
+ * past the point models stay coherent or duplicate something Forge already
+ * does elsewhere: a literal branching scene GRAPH (beats stay a sequence;
+ * "entryTrigger" says when a beat is entered, which is enough to run non-
+ * linearly without the AI maintaining a graph), per-PC character-state
+ * tracking (Chronicle Memory and the previous session's recap already carry
+ * continuity), separate dialogue-branch/action-branch numbering (one
+ * "branches" list covers both — the prompt asks for a mix), full encounter-
+ * module checklists (one short "encounterNote" per beat instead), and an
+ * end-of-session record (that's what Wrap Up/Recap already is).
  *
  * A session is also LIVE: during play, the Storyteller logs short notes as
  * things actually happen (pure local writes, no AI), and can ask "what
@@ -33,15 +46,33 @@ const normalizeLocation = raw => {
   return name ? { name, description: str(raw.description ?? raw.sensory, 500) } : null
 }
 
+const normalizeClue = raw => (typeof raw === 'string'
+  ? { evidence: str(raw, 400), access: '', supports: '', reliability: '' }
+  : { evidence: str(raw?.evidence ?? raw?.clue, 400), access: str(raw?.access, 200), supports: str(raw?.supports ?? raw?.conclusion, 300), reliability: str(raw?.reliability ?? raw?.source, 150) })
+
+const normalizeEscalationStep = raw => (typeof raw === 'string'
+  ? { trigger: '', consequence: str(raw, 400) }
+  : { trigger: str(raw?.trigger, 200), consequence: str(raw?.consequence ?? raw?.response, 400) })
+
+const normalizeExit = raw => {
+  if (!raw || typeof raw !== 'object') return null
+  const onSuccess = str(raw.onSuccess ?? raw.success, 500)
+  const onFailure = str(raw.onFailure ?? raw.failure, 500)
+  return (onSuccess || onFailure) ? { onSuccess, onFailure } : null
+}
+
 /** One beat: a scene the Storyteller has prepped, with branches anticipating what the players do. */
 function normalizeBeat (raw) {
   if (!raw || typeof raw !== 'object') return null
   const title = str(raw.title ?? raw.name, 160)
   if (!title) return null
   return {
+    id: /^[A-Za-z0-9._-]{1,12}$/.test(raw.id) ? raw.id : '', // filled in with S01/S02... by normalizeSession if blank
     title,
     location: normalizeLocation(raw.location),
     mood: str(raw.mood ?? raw.ambiance, 60),
+    entryTrigger: str(raw.entryTrigger ?? raw.entry ?? raw.trigger, 300),
+    question: str(raw.question ?? raw.stakesQuestion, 300),
     setup: str(raw.setup ?? raw.staging, 3000),
     readAloud: str(raw.readAloud ?? raw.boxText, 2000),
     participants: list(raw.participants ?? raw.npcs).slice(0, 6).map(p => (typeof p === 'string'
@@ -54,6 +85,10 @@ function normalizeBeat (raw) {
     })).filter(b => b.label && b.outcome),
     ifIgnored: str(raw.ifIgnored ?? raw.ignored, 800),
     secrets: str(raw.secrets, 1500),
+    clues: list(raw.clues).slice(0, 5).map(normalizeClue).filter(c => c.evidence),
+    escalation: list(raw.escalation).slice(0, 4).map(normalizeEscalationStep).filter(e => e.consequence),
+    exit: normalizeExit(raw.exit),
+    encounterNote: str(raw.encounterNote ?? raw.module, 500),
     live: !!raw.live // set only by appendContinuation, marking a beat added mid-session rather than prepped
   }
 }
@@ -62,20 +97,100 @@ const normalizeContingency = raw => (typeof raw === 'string'
   ? { trigger: '', response: str(raw, 800) }
   : { trigger: str(raw?.trigger ?? raw?.if, 200), response: str(raw?.response ?? raw?.then, 1200) })
 
-const normalizeNpcNote = raw => (typeof raw === 'string'
-  ? { name: str(raw, 100), voice: '' }
-  : { name: str(raw?.name, 100), voice: str(raw?.voice ?? raw?.note, 300) })
+/** A full SPC dossier — enough to run the character at the table without flipping back to their full sheet. Every field is optional: a bit-part NPC may only need a name and a voice note. */
+const normalizeNpcNote = raw => {
+  if (typeof raw === 'string') return { name: str(raw, 100), role: '', portrayal: '', appearance: '', voice: '', want: '', need: '', fear: '', leverage: '', lines: [] }
+  return {
+    name: str(raw?.name, 100),
+    role: str(raw?.role, 150),
+    portrayal: str(raw?.portrayal ?? raw?.tablePortrayal, 200),
+    appearance: str(raw?.appearance, 400),
+    voice: str(raw?.voice ?? raw?.note, 300),
+    want: str(raw?.want ?? raw?.immediateWant, 250),
+    need: str(raw?.need ?? raw?.deeperNeed, 250),
+    fear: str(raw?.fear, 250),
+    leverage: str(raw?.leverage ?? raw?.offers, 400),
+    lines: strings(raw?.lines ?? raw?.readyLines, 200).slice(0, 3)
+  }
+}
 
-/** Clean up whatever the AI returned for a full session script. */
+const normalizeGroundTruth = raw => (typeof raw === 'string'
+  ? { actor: '', goal: str(raw, 400), action: '', resources: '', vulnerability: '' }
+  : { actor: str(raw?.actor ?? raw?.faction, 150), goal: str(raw?.goal, 400), action: str(raw?.action ?? raw?.currentAction, 400), resources: str(raw?.resources, 300), vulnerability: str(raw?.vulnerability ?? raw?.weakness, 300) })
+
+const normalizeHook = raw => (typeof raw === 'string'
+  ? { hook: str(raw, 400), whyTheyCare: '', firstStep: '', status: 'immediate' }
+  : { hook: str(raw?.hook ?? raw?.text, 400), whyTheyCare: str(raw?.whyTheyCare ?? raw?.reason, 300), firstStep: str(raw?.firstStep ?? raw?.nextStep, 300), status: ['immediate', 'next-session', 'long-term'].includes(raw?.status) ? raw.status : 'immediate' })
+
+const normalizeClock = raw => (typeof raw === 'string'
+  ? null
+  : {
+      name: str(raw?.name, 150),
+      segments: Math.max(2, Math.min(12, Math.floor(Number(raw?.segments)) || 6)),
+      progress: Math.max(0, Math.floor(Number(raw?.progress)) || 0),
+      advanceOn: str(raw?.advanceOn ?? raw?.trigger, 300),
+      completion: str(raw?.completion ?? raw?.effect, 400)
+    })
+
+const ENDING_TYPES = ['success', 'setback', 'quiet']
+const normalizeEnding = raw => {
+  if (!raw || typeof raw !== 'object') return null
+  const readAloud = str(raw.readAloud, 1500)
+  if (!readAloud) return null
+  return {
+    type: ENDING_TYPES.includes(raw.type) ? raw.type : 'success',
+    trigger: str(raw.trigger, 300),
+    readAloud,
+    resolves: str(raw.resolves, 400),
+    carriesForward: str(raw.carriesForward ?? raw.nextSession, 400)
+  }
+}
+
+const normalizeAsset = raw => (typeof raw === 'string'
+  ? { name: str(raw, 150), purpose: '', sceneRef: '' }
+  : { name: str(raw?.name, 150), purpose: str(raw?.purpose, 250), sceneRef: str(raw?.sceneRef ?? raw?.scene, 60) })
+
+const normalizeDashboard = raw => {
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    start: str(raw.start, 400),
+    centralTension: str(raw.centralTension ?? raw.tension, 300),
+    opportunity: str(raw.opportunity, 300),
+    stakes: str(raw.stakes, 300),
+    firstQuestion: str(raw.firstQuestion, 250),
+    essentialFacts: strings(raw.essentialFacts ?? raw.facts, 250).slice(0, 6),
+    timeBudget: str(raw.timeBudget, 250),
+    safeCuts: str(raw.safeCuts, 300),
+    stoppingPoints: strings(raw.stoppingPoints ?? raw.fairStops, 200).slice(0, 3)
+  }
+}
+
+/** Clean up whatever the AI returned for a full session outline. */
 export function normalizeSession (raw) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return a session script.")
+  const beats = list(raw.beats).slice(0, 12).map(normalizeBeat).filter(Boolean)
+  const usedIds = new Set(beats.map(b => b.id).filter(Boolean))
+  let auto = 0
+  for (const b of beats) {
+    if (b.id) continue
+    let id
+    do { auto += 1; id = `S${String(auto).padStart(2, '0')}` } while (usedIds.has(id))
+    b.id = id
+    usedIds.add(id)
+  }
   return {
     title: str(raw.title, 160) || 'Untitled Session',
     premise: str(raw.premise ?? raw.summary, 1200),
     opening: str(raw.opening ?? raw.coldOpen, 2000),
-    beats: list(raw.beats).slice(0, 12).map(normalizeBeat).filter(Boolean),
+    dashboard: normalizeDashboard(raw.dashboard),
+    groundTruth: list(raw.groundTruth ?? raw.whatsReallyHappening).slice(0, 6).map(normalizeGroundTruth).filter(g => g.goal),
+    beats,
     contingencies: list(raw.contingencies).slice(0, 6).map(normalizeContingency).filter(c => c.response),
-    npcNotes: list(raw.npcNotes ?? raw.npcs).slice(0, 12).map(normalizeNpcNote).filter(n => n.name)
+    npcNotes: list(raw.npcNotes ?? raw.npcs).slice(0, 12).map(normalizeNpcNote).filter(n => n.name),
+    hooks: list(raw.hooks).slice(0, 8).map(normalizeHook).filter(h => h.hook),
+    clocks: list(raw.clocks).slice(0, 5).map(normalizeClock).filter(Boolean),
+    endings: list(raw.endings).slice(0, 4).map(normalizeEnding).filter(Boolean),
+    assets: list(raw.assets).slice(0, 8).map(normalizeAsset).filter(a => a.name)
   }
 }
 
@@ -112,7 +227,7 @@ export const normalizeLiveEntry = text => ({ at: Date.now(), text: str(text, 200
 
 // ---------------------------------------------------------------- checks
 
-/** Calibration warnings, pure; the script is never changed. */
+/** Calibration warnings, pure; the script is never changed. Doubles as the "final quality check" the outline format calls for — expressed as code, not as something the AI has to self-report. */
 export function checkSession (session) {
   const w = []
   if (!session.opening) w.push('No opening (cold-open read-aloud) was written.')
@@ -129,6 +244,10 @@ export function checkSession (session) {
     if (withLocation < session.beats.length / 2) w.push(`Only ${withLocation} of ${session.beats.length} beats have a concrete location — this may be reading as placeless.`)
   }
   if (!session.contingencies.length) w.push('No broader contingencies were written for a bigger derailment.')
+  if (!session.dashboard) w.push('No live-session dashboard — nothing to glance at before the table sits down.')
+  if (!session.groundTruth.length) w.push('No ground truth written — what\'s really happening behind the scenes is undefined.')
+  if (!session.hooks.length) w.push('No hooks were registered — nothing seeds what comes after this session.')
+  if (session.endings.length < 2) w.push(`Only ${session.endings.length} ending variant${session.endings.length === 1 ? '' : 's'} — aim for at least 2-3 (a success, a setback, a quiet beat).`)
   return w
 }
 
@@ -138,12 +257,15 @@ export function checkSession (session) {
 export function summarizeSession (session) {
   const lines = [`${session.title}${session.premise ? ` — ${session.premise}` : ''}`]
   if (session.opening) lines.push(`Opening: ${session.opening}`)
+  if (session.dashboard?.centralTension) lines.push(`Central tension: ${session.dashboard.centralTension}`)
   session.beats.forEach((b, i) => {
-    lines.push(`Beat ${i + 1}${b.live ? ' (added live)' : ''}: ${b.title}${b.location ? ` — ${b.location.name}` : ''}. ${b.setup}`)
+    lines.push(`Beat ${i + 1} (${b.id})${b.live ? ' (added live)' : ''}: ${b.title}${b.location ? ` — ${b.location.name}` : ''}. ${b.setup}`)
     if (b.branches.length) lines.push(`  Branches: ${b.branches.map(br => `${br.label} -> ${br.outcome}${br.roll ? ` [Roll: ${br.roll}]` : ''}`).join(' | ')}`)
     if (b.ifIgnored) lines.push(`  If skipped: ${b.ifIgnored}`)
   })
   if (session.contingencies.length) lines.push(`Contingencies: ${session.contingencies.map(c => `${c.trigger ? `${c.trigger}: ` : ''}${c.response}`).join(' | ')}`)
+  if (session.hooks.length) lines.push(`Hooks: ${session.hooks.map(h => h.hook).join(' | ')}`)
+  if (session.clocks.length) lines.push(`Clocks: ${session.clocks.map(c => `${c.name} (${c.progress}/${c.segments})`).join(' | ')}`)
   return lines.join('\n')
 }
 
@@ -157,14 +279,50 @@ const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).map(t => t.tri
 
 /** One beat as HTML — read-aloud text set off in a blockquote so it's unmistakable at the table. */
 function beatHtml (b, i) {
-  const parts = [`<h3>${i + 1}. ${esc(b.title)}${b.live ? ' <em>(added live)</em>' : ''}</h3>`]
+  const parts = [`<h3>${i + 1}. [${esc(b.id)}] ${esc(b.title)}${b.live ? ' <em>(added live)</em>' : ''}</h3>`]
   if (b.location || b.mood) parts.push(`<p class="vtm-forge-quiet">${b.location ? `<strong>${esc(b.location.name)}</strong>${b.location.description ? ` — ${esc(b.location.description)}` : ''}` : ''}${b.location && b.mood ? ' · ' : ''}${b.mood ? `Mood: ${esc(b.mood)}` : ''}</p>`)
+  if (b.entryTrigger) parts.push(`<p><strong>Enter when:</strong> ${esc(b.entryTrigger)}</p>`)
+  if (b.question) parts.push(`<p><strong>This scene asks:</strong> ${esc(b.question)}</p>`)
   if (b.setup) parts.push(`<p><strong>Setup:</strong></p>${paragraphs(b.setup)}`)
   if (b.readAloud) parts.push(`<blockquote>${paragraphs(b.readAloud)}</blockquote>`)
   if (b.participants.length) parts.push(`<p><strong>Present:</strong></p><ul>${b.participants.map(p => `<li><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</li>`).join('')}</ul>`)
   if (b.branches.length) parts.push(`<p><strong>Branches:</strong></p><ul>${b.branches.map(br => `<li><strong>${esc(br.label)}:</strong> ${esc(br.outcome)}${br.roll ? ` <em>(Roll: ${esc(br.roll)})</em>` : ''}</li>`).join('')}</ul>`)
   if (b.ifIgnored) parts.push(`<p><strong>If skipped:</strong> ${esc(b.ifIgnored)}</p>`)
+  if (b.clues.length) parts.push(`<p><strong>Clues:</strong></p><ul>${b.clues.map(c => `<li>${esc(c.evidence)}${c.access ? ` <em>(${esc(c.access)})</em>` : ''}${c.supports ? ` — supports: ${esc(c.supports)}` : ''}</li>`).join('')}</ul>`)
+  if (b.escalation.length) parts.push(`<p><strong>Escalation if ignored/mishandled:</strong></p><ul>${b.escalation.map(e => `<li>${e.trigger ? `<strong>${esc(e.trigger)}:</strong> ` : ''}${esc(e.consequence)}</li>`).join('')}</ul>`)
+  if (b.exit) parts.push(`<p><strong>Exit:</strong> ${b.exit.onSuccess ? `Success — ${esc(b.exit.onSuccess)}` : ''}${b.exit.onSuccess && b.exit.onFailure ? ' · ' : ''}${b.exit.onFailure ? `Failure — ${esc(b.exit.onFailure)}` : ''}</p>`)
+  if (b.encounterNote) parts.push(`<p><strong>Module note:</strong> ${esc(b.encounterNote)}</p>`)
   if (b.secrets) parts.push(`<p><strong>Secrets:</strong></p>${paragraphs(b.secrets)}`)
+  return parts.join('')
+}
+
+function npcNoteHtml (n) {
+  const parts = [`<p><strong>${esc(n.name)}</strong>${n.role ? ` — ${esc(n.role)}` : ''}</p>`]
+  const line = (label, value) => { if (value) parts.push(`<p class="vtm-forge-quiet">${label}: ${esc(value)}</p>`) }
+  line('Portrayal', n.portrayal)
+  line('Appearance', n.appearance)
+  line('Voice', n.voice)
+  line('Wants', n.want)
+  line('Needs', n.need)
+  line('Fears', n.fear)
+  line('Leverage', n.leverage)
+  if (n.lines.length) parts.push(`<p class="vtm-forge-quiet">Lines: ${n.lines.map(l => `“${esc(l)}”`).join(' / ')}</p>`)
+  return parts.join('')
+}
+
+function dashboardHtml (d) {
+  if (!d) return ''
+  const parts = ['<h3>Live-Session Dashboard</h3>']
+  const row = (label, value) => { if (value) parts.push(`<p><strong>${label}:</strong> ${esc(value)}</p>`) }
+  row('Start', d.start)
+  row('Central tension', d.centralTension)
+  row('Opportunity', d.opportunity)
+  row('Stakes', d.stakes)
+  row('First question', d.firstQuestion)
+  if (d.essentialFacts.length) parts.push(`<p><strong>Essential facts:</strong></p><ul>${d.essentialFacts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`)
+  row('Time budget', d.timeBudget)
+  row('Safe cuts', d.safeCuts)
+  if (d.stoppingPoints.length) parts.push(`<p><strong>Fair stopping points:</strong> ${d.stoppingPoints.map(esc).join(' · ')}</p>`)
   return parts.join('')
 }
 
@@ -172,6 +330,11 @@ function beatHtml (b, i) {
 export function sessionToHtml (session) {
   const parts = [`<h2>${esc(session.title)}</h2>`]
   if (session.premise) parts.push(`<p><em>${esc(session.premise)}</em></p>`)
+  parts.push(dashboardHtml(session.dashboard))
+  if (session.groundTruth.length) {
+    parts.push('<h3>What\'s Actually Happening (ST only)</h3>')
+    parts.push(...session.groundTruth.map(g => `<p>${g.actor ? `<strong>${esc(g.actor)}:</strong> ` : ''}${esc(g.goal)}${g.action ? ` — currently: ${esc(g.action)}` : ''}${g.vulnerability ? ` <em>(vulnerable: ${esc(g.vulnerability)})</em>` : ''}</p>`))
+  }
   if (session.opening) parts.push('<h3>Opening (read aloud)</h3>', `<blockquote>${paragraphs(session.opening)}</blockquote>`)
   parts.push(...session.beats.map(beatHtml))
   if (session.contingencies.length) {
@@ -179,7 +342,11 @@ export function sessionToHtml (session) {
     parts.push(...session.contingencies.map(c => `<li>${c.trigger ? `<strong>${esc(c.trigger)}:</strong> ` : ''}${esc(c.response)}</li>`))
     parts.push('</ul>')
   }
-  if (session.npcNotes.length) parts.push('<h3>NPC Voice Notes</h3><ul>', ...session.npcNotes.map(n => `<li><strong>${esc(n.name)}</strong>${n.voice ? `: ${esc(n.voice)}` : ''}</li>`), '</ul>')
+  if (session.hooks.length) parts.push('<h3>Hooks</h3><ul>', ...session.hooks.map(h => `<li>${esc(h.hook)}${h.firstStep ? ` — first step: ${esc(h.firstStep)}` : ''} <em>(${esc(h.status)})</em></li>`), '</ul>')
+  if (session.clocks.length) parts.push('<h3>Pressure Clocks</h3><ul>', ...session.clocks.map(c => `<li><strong>${esc(c.name)}</strong> (${c.progress}/${c.segments})${c.advanceOn ? ` — advances on: ${esc(c.advanceOn)}` : ''}${c.completion ? ` — on completion: ${esc(c.completion)}` : ''}</li>`), '</ul>')
+  if (session.npcNotes.length) parts.push('<h3>SPC Reference</h3>', ...session.npcNotes.map(npcNoteHtml))
+  if (session.endings.length) parts.push('<h3>Possible Endings</h3>', ...session.endings.map(e => `<p><strong>${e.type[0].toUpperCase()}${e.type.slice(1)}${e.trigger ? ` (${esc(e.trigger)})` : ''}:</strong> ${esc(e.readAloud)}${e.carriesForward ? ` <em>Carries forward: ${esc(e.carriesForward)}</em>` : ''}</p>`))
+  if (session.assets.length) parts.push('<h3>Assets</h3><ul>', ...session.assets.map(a => `<li>${esc(a.name)}${a.purpose ? ` — ${esc(a.purpose)}` : ''}</li>`), '</ul>')
   return parts.join('')
 }
 

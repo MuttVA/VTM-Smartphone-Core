@@ -53,50 +53,74 @@ get reused instead of reinvented).
    clipped clause per entry/hook/secret, not the full write-up, so saving many
    of these doesn't balloon the size of every future request), and, for a
    coterie, a real **Coterie** with its Domain & Politics filled in.
-5. **Session tab**: a co-Storyteller's session script, in three stages.
-   **Prep** — describe the session and **Generate** a full branching script:
-   an opening to read aloud, 5-9 Beats (what's really going on, dialogue to
-   read verbatim, a specific named **location** with a sensory-grounded line —
-   never just "a room" — a **mood** tag for that scene's feel, who's present
-   and what they want, 4-5 branches anticipating the specific things these
-   particular players tend to do — each with a real dice pool and Difficulty
-   wherever the outcome is actually contested, and actual quoted NPC lines
-   wherever someone speaks — plus a fallback for if the beat is skipped or
-   ignored entirely so the plot never stalls, and a secret worth knowing
-   behind nearly every beat), and broader Contingencies for a bigger
-   derailment (an NPC dying early, a plan collapsing). The script is asked to
-   weave itself into one story, not a checklist — at least one deliberate
-   callback (an object, a promise, a name from an early beat resurfacing with
-   new weight later). If **VtM Chronicle Suite — Ambiance** is active, the
-   mood tags are pulled from your own configured moods there, so each beat
-   names a real one-click soundscape instead of a generic guess. Thin branch
-   coverage, a script running low on secrets, or beats missing a concrete
-   location all show up as calibration warnings on the preview, the same way
+5. **Session tab**: a co-Storyteller's session **outline**, in three stages.
+   **Prep** — describe the session and **Generate** a complete, table-ready
+   outline (adapted from a much larger manual GM-prep framework down to what
+   one AI call can reliably produce in full):
+   - A **live-session dashboard**: the exact start (place, time, who's
+     present), the one-sentence central tension, what the characters can
+     gain, what's at risk, an opening question to put to the players,
+     3-6 essential facts to have at hand, a rough time budget, what's safe to
+     cut if you're running long, and 2-3 fair stopping points.
+   - **What's actually happening**, independent of the PCs: each faction or
+     NPC's real goal, current action, resources, and the genuine weakness a
+     clever approach could exploit.
+   - **5-9 Beats**, each a full scene: a specific named **location** with a
+     sensory-grounded line (never just "a room"), a **mood** tag, when the
+     scene is entered and the one question it's really asking, dialogue to
+     read verbatim, who's present and what they want, 4-5 branches mixing
+     talk/bargain/threaten/investigate/power-use/withdrawal — each with a
+     real dice pool and Difficulty wherever genuinely contested, and actual
+     quoted NPC lines wherever someone speaks — a fallback if the beat is
+     skipped, a secret worth knowing, clues where there's something to find,
+     an escalation ladder for if it's mishandled, and what changes on success
+     versus failure. Depth scales to what each beat actually needs — a
+     straightforward scene doesn't get padded with clues and an escalation
+     ladder it doesn't call for.
+   - Full **SPC dossiers** — portrayal, appearance, voice, what they want vs.
+     what they actually need, fears, leverage, and 2-3 ready lines — sized to
+     how much the NPC matters; a bit-part character still just gets a name
+     and a voice note.
+   - A **hook register** (status: immediate / next-session / long-term),
+     **pressure clocks**, and at least 2-3 **ending variants** (a success, a
+     setback, a quiet beat) so the night has somewhere real to land.
+   - Broader **Contingencies** for a derailment bigger than one beat (a plan
+     collapsing, an NPC dying early, an alliance nobody expected).
+   
+   The outline is asked to weave itself into one story, not a checklist — at
+   least one deliberate callback (an object, a promise, a name from an early
+   beat resurfacing with new weight later). If **VtM Chronicle Suite —
+   Ambiance** is active, mood tags are pulled from your own configured moods
+   there, so each beat names a real one-click soundscape instead of a generic
+   guess. Thin branch coverage, a script running low on secrets or concrete
+   locations, a missing dashboard or ground truth, no hooks, or fewer than 2
+   endings all show up as calibration warnings on the preview, the same way
    Profile flags things worth a second look. The moment your last session was
-   wrapped up, its recap
-   is folded into every later Generate/Revise/"What happens next?"/Wrap up
-   call automatically — no re-attaching a transcript, no manual reminding the
-   AI what happened. Every one of those calls also **streams live**: as the
-   reply arrives, a read-only preview builds itself up beat by beat (or
-   line by line for a recap) in the same cards you'll see once it's done, so
-   you're watching it get written rather than staring at a spinner. Preview,
-   revise in plain words, then **Start this session** turns it into a GM-only
-   journal. **Live** — during play, **Log it** freeform notes as things
-   actually happen (instant, no AI call), and ask **What happens next?** at
-   any point for one fast call that reads the plan, everything logged so far
-   and the Chronicle Memory, and hands back the next beat (or several, only
-   when the moment genuinely branches). **Wrap up** — turns the live log into
-   a recap (what happened, key events, open threads, canon connections, new
-   lore), and an optional **Save to Memory** adds a compact summary of it to
-   the Chronicle Memory, the same "lorebook" pattern the Lore and Profile
-   tabs use. The whole document is
-   GM-only — even the read-aloud text is only ever performed live, never
-   shown to players as a page. **Forge adds no content filtering of its
-   own** here: the Chronicle Memory's own *Rules for the AI* section is
-   where you set your table's tone and content boundaries (action, gore,
-   romance, drama, horror, humor, explicit or mundane), and the Session tab
-   is told to write to that, not to a generic default. What the connected AI
-   service will actually produce is between you and that service.
+   wrapped up, its recap is folded into every later Generate/Revise/"What
+   happens next?"/Wrap up call automatically — no re-attaching a transcript,
+   no manual reminding the AI what happened. Every one of those calls also
+   **streams live**: as the reply arrives, a read-only preview builds itself
+   up beat by beat (or line by line for a recap) in the same cards you'll see
+   once it's done, so you're watching it get written rather than staring at a
+   spinner. Preview, revise in plain words, then **Start this session** turns
+   it into a GM-only journal. **Live** — during play, **Log it** freeform
+   notes as things actually happen (instant, no AI call), and ask **What
+   happens next?** at any point for one fast call that reads the plan,
+   everything logged so far and the Chronicle Memory, and hands back the next
+   beat (or several, only when the moment genuinely branches) — a quick
+   tactical beat doesn't need the outline's full depth, just what that
+   moment actually calls for. **Wrap up** — turns the live log into a recap
+   (what happened, key events, open threads, canon connections, new lore),
+   and an optional **Save to Memory** adds a compact summary of it to the
+   Chronicle Memory, the same "lorebook" pattern the Lore and Profile tabs
+   use. The whole document is GM-only — even the read-aloud text is only
+   ever performed live, never shown to players as a page. **Forge adds no
+   content filtering of its own** here: the Chronicle Memory's own *Rules
+   for the AI* section is where you set your table's tone and content
+   boundaries (action, gore, romance, drama, horror, humor, explicit or
+   mundane), and the Session tab is told to write to that, not to a generic
+   default. What the connected AI service will actually produce is between
+   you and that service.
 6. **Co-GM tab**: a running chat, not a generate/preview/create flow — ask
    anything useful mid-session ("what would Sylas do if confronted right
    now," "remind me what a bestial failure does," "give me a quick NPC for
