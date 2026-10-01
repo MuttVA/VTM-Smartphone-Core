@@ -230,6 +230,17 @@ export const normalizeLiveEntry = text => ({ at: Date.now(), text: str(text, 200
 /** Calibration warnings, pure; the script is never changed. Doubles as the "final quality check" the outline format calls for — expressed as code, not as something the AI has to self-report. */
 export function checkSession (session) {
   const w = []
+  // A beat with nothing but a title/location is never deliberate — a real beat always has at
+  // least a setup. The far more likely explanation is that the AI's reply was cut off mid-stream
+  // (a dropped connection or a reply-length limit the service didn't report) right as it reached
+  // this beat, and the JSON-repair safety net closed up whatever arrived into valid-but-incomplete
+  // JSON instead of failing loudly. Naming that cause (not just "thin content") is worth leading
+  // with, since it tells the GM to retry rather than to write the missing parts by hand.
+  const emptyBeats = session.beats.filter(b => !b.setup && !b.readAloud && !b.branches.length && !b.ifIgnored)
+  if (emptyBeats.length) {
+    const rest = emptyBeats.length - 1
+    w.push(`"${emptyBeats[0].title}"${rest ? ` and ${rest} other beat${rest > 1 ? 's' : ''}` : ''} ha${emptyBeats.length > 1 ? 've' : 's'} almost no content (just a title/location) — this usually means the AI's reply was cut off partway through, not that it forgot. Try again, or raise "Longest reply" in the Connection tab.`)
+  }
   if (!session.opening) w.push('No opening (cold-open read-aloud) was written.')
   if (!session.beats.length) w.push('No beats were written — there is nothing to run.')
   for (const b of session.beats) {

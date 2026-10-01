@@ -316,7 +316,10 @@ export function extractJson (text) {
   if (fenced) t = fenced[1].trim()
   const start = t.indexOf('{')
   const end = t.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error("The AI's answer wasn't a JSON object. Try again.")
+  if (start < 0 || end <= start) {
+    const preview = t ? (t.length > 400 ? `${t.slice(0, 400)}…` : t) : '(empty reply)'
+    throw new Error(`The AI's answer wasn't a JSON object. Try again, or pick a model that reliably follows a "reply with JSON only" instruction — a complex request can make a model explain itself in prose instead of complying. [what it said: ${preview}]`)
+  }
   const body = t.slice(start, end + 1)
   try {
     return JSON.parse(body)
