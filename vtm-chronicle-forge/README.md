@@ -116,7 +116,11 @@ get reused instead of reinvented).
    everything logged so far and the Chronicle Memory, and hands back the next
    beat (or several, only when the moment genuinely branches) — a quick
    tactical beat doesn't need the outline's full depth, just what that
-   moment actually calls for. **Wrap up** — turns the live log into a recap
+   moment actually calls for. If a request pushes a beat long (dictating a
+   whole list verbatim, say) and the reply gets cut off mid-sentence before
+   finishing, a **Continue** button appears next to **Use this** — it asks
+   the AI to finish just that beat rather than re-asking for the whole thing
+   and risking the same cutoff again. **Wrap up** — turns the live log into a recap
    (what happened, key events, open threads, canon connections, new lore),
    and an optional **Save to Memory** adds a compact summary of it to the
    Chronicle Memory, the same "lorebook" pattern the Lore and Profile tabs

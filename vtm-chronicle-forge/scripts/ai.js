@@ -309,8 +309,16 @@ function repairBracketImbalance (s) {
   return out
 }
 
-/** Pull the JSON object out of a reply, tolerating code fences and chatter around it. */
-export function extractJson (text) {
+/**
+ * Pull the JSON object out of a reply, tolerating code fences and chatter around it.
+ * `onRepaired`, when given, is called (with no arguments) whenever the JSON only parsed after one
+ * of the repair strategies below ran — i.e. the reply was NOT syntactically clean JSON on arrival.
+ * That's not necessarily a problem (a missing comma repairs perfectly safely), but it is the same
+ * class of slip that a genuinely cut-off reply produces, so a caller generating something long
+ * enough to risk truncation (a live table result, say) can use it to offer a "continue this" option
+ * rather than silently trusting a reply that needed patching back together.
+ */
+export function extractJson (text, { onRepaired } = {}) {
   let t = String(text).trim()
   const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
   if (fenced) t = fenced[1].trim()
@@ -345,6 +353,7 @@ export function extractJson (text) {
       try {
         const repaired = JSON.parse(attempt)
         console.warn(`${MODULE_ID} | The AI's JSON had a syntax slip (${err.message}) — repaired automatically.`)
+        onRepaired?.()
         return repaired
       } catch { /* try the next strategy */ }
     }

@@ -133,6 +133,7 @@ Rules:
 - Follow the ORIGINAL PLAN where the players haven't invalidated it, and depart from it cleanly where they have — never contradict what the live log says already happened.
 - If the Storyteller asked a specific question, answer it directly as the beat's setup/readAloud; if they didn't, give the single most useful next beat given everything logged.
 - Usually one beat is enough. Give more than one only when the moment genuinely branches immediately (e.g. a fight AND its social fallout). Don't force a full branch set just to match the prepped script's format — but wherever you do give a branch or dialogue, hold the same standard: a real dice pool for an actually-contested roll, and real quoted lines, not summarized ones.
+- If the request calls for something inherently long — dictating a whole list verbatim, a lengthy monologue — budget for it: a tighter version of that dictation that still leaves room to finish the beat's branches/escalation/secrets beats an exhaustive one that runs out of space before the beat is actually done. An unfinished beat is worse than a slightly shorter one.
 - Stay consistent with named people, places and current-state facts from the Chronicle Memory and the session's own plan.`
 }
 
@@ -142,6 +143,21 @@ export function buildContinuationRequest ({ scriptSummary, liveLog, ask, context
   lines.push(`REQUEST\n${ask.trim() || "What's the natural next beat, given everything logged so far?"}`)
   lines.push('Return the JSON object only.')
   return lines.join('\n')
+}
+
+/**
+ * Appended to the live conversation (system prompt, the original ask, and the cut-off reply itself,
+ * still sitting in history) when a live "what happens next?" beat got cut off mid-generation — same
+ * idea as buildContinueCutOffRequest, scaled to the live schema's single beat instead of a full
+ * outline. Asking for a short correction, not a full re-ask, matters even more here: the table is
+ * waiting on this.
+ */
+export function buildContinueLiveRequest () {
+  return [
+    "Your reply above was cut off before it finished — a dropped connection or a length limit, not a mistake in what you already wrote. Finish it.",
+    'Give ONE complete, corrected version of that same beat (same id if it had one) — it replaces the cut-off one. Keep what was already good; just finish what was missing, and keep it tighter than last time if a long dictation is what ate the space.',
+    'Reply with the same {"beats":[...]} shape as before, containing only that one corrected beat. Return the JSON object only.'
+  ].join('\n')
 }
 
 // ------------------------------------------------------------------ recap

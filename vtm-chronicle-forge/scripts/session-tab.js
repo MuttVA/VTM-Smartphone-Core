@@ -22,8 +22,8 @@
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { getContext, coteriesList, coterieBlock } from './memory.js'
 import { worldContext, buildRevision } from './prompts.js'
-import { sessionSystemPrompt, buildSessionRequest, buildContinueCutOffRequest, continuationSystemPrompt, buildContinuationRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
-import { normalizeSession, checkSession, incompleteBeats, mergeSessionContinuation, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
+import { sessionSystemPrompt, buildSessionRequest, buildContinueCutOffRequest, continuationSystemPrompt, buildContinuationRequest, buildContinueLiveRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
+import { normalizeSession, checkSession, incompleteBeats, mergeSessionContinuation, mergeBeats, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
 import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
@@ -45,7 +45,7 @@ export function newSessionState () {
   return {
     request: '', coterieId: '', attachments: [],
     busy: '', error: '', history: [], prepared: null, prompt: '', place: '', streamingPreview: null,
-    journalId: '', liveText: '', liveAsk: '', liveBusy: '', liveError: '', liveResult: null, liveHistory: [], liveStreamingPreview: null,
+    journalId: '', liveText: '', liveAsk: '', liveBusy: '', liveError: '', liveResult: null, liveTruncated: false, liveHistory: [], liveStreamingPreview: null,
     recapBusy: '', recapError: '', recapPreview: null
   }
 }
@@ -256,8 +256,13 @@ function drawLiveBoard (app, journal) {
 
   const liveResult = ss.liveResult ? `<div class="vtm-forge-cardlet"><h4><i class="fa-solid fa-bolt"></i> Next</h4>
     ${ss.liveResult.note ? `<p class="vtm-forge-quiet">${esc(ss.liveResult.note)}</p>` : ''}
+    ${ss.liveTruncated ? '<p class="vtm-forge-error"><i class="fa-solid fa-triangle-exclamation"></i> This looks like it was cut off partway through (a dropped connection or a length limit) — use Continue below to finish it rather than losing what\'s already good.</p>' : ''}
     ${ss.liveResult.beats.map((b, i) => beatPreview(b, session.beats.length + i)).join('')}
-    <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="use-continuation" ${busy}><i class="fa-solid fa-check"></i> Use this</button><button type="button" data-act="live-continue" ${busy}><i class="fa-solid fa-dice"></i> Try again</button><button type="button" data-act="discard-continuation">Discard</button></div>
+    <div class="vtm-forge-row">
+      ${ss.liveTruncated ? `<button type="button" class="vtm-forge-primary" data-act="continue-live-beat" ${busy}><i class="fa-solid fa-forward"></i> Continue</button>` : ''}
+      <button type="button" ${ss.liveTruncated ? '' : 'class="vtm-forge-primary"'} data-act="use-continuation" ${busy}><i class="fa-solid fa-check"></i> Use this</button>
+      <button type="button" data-act="live-continue" ${busy}><i class="fa-solid fa-dice"></i> Try again</button><button type="button" data-act="discard-continuation">Discard</button>
+    </div>
   </div>` : (ss.liveBusy && ss.liveStreamingPreview ? drawStreamingContinuation(ss.liveStreamingPreview) : '')
 
   const recapBlock = recap ? `<div class="vtm-forge-cardlet vtm-forge-book">${recapToHtml(recap)}
@@ -431,6 +436,7 @@ export function bindSession (app, root, on, val) {
   on('[data-act="resume-session"]', (e, n) => {
     ss.journalId = n.dataset.id
     ss.liveResult = null
+    ss.liveTruncated = false
     ss.liveHistory = []
     ss.liveStreamingPreview = null
     ss.recapPreview = null
@@ -439,6 +445,7 @@ export function bindSession (app, root, on, val) {
   on('[data-act="switch-session"]', () => {
     ss.journalId = ''
     ss.liveResult = null
+    ss.liveTruncated = false
     ss.liveHistory = []
     ss.liveText = ''
     ss.liveAsk = ''
@@ -462,26 +469,43 @@ export function bindSession (app, root, on, val) {
     const ask_ = val('liveAsk')?.trim() ?? ''
     ss.liveAsk = ask_
     ss.liveStreamingPreview = null
+    ss.liveTruncated = false
     return run(app, 'liveBusy', 'liveError', 'Thinking it through…', async () => {
       const j = journal()
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
+      const existingIds = session.beats.map(b => b.id)
       const messages = ss.liveHistory.length
         ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
         : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
-      const reply = await ask(app, ss, 'liveBusy', messages, 120000, streamPreview(app, ss, 'liveStreamingPreview', normalizeContinuation))
-      ss.liveResult = normalizeContinuation(extractJson(reply))
+      const reply = await ask(app, ss, 'liveBusy', messages, 120000, streamPreview(app, ss, 'liveStreamingPreview', raw => normalizeContinuation(raw, existingIds)))
+      ss.liveResult = normalizeContinuation(extractJson(reply, { onRepaired: () => { ss.liveTruncated = true } }), existingIds)
       ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
       ss.liveStreamingPreview = null
+    })
+  })
+  on('[data-act="continue-live-beat"]', () => {
+    return run(app, 'liveBusy', 'liveError', 'Finishing that beat…', async () => {
+      const j = journal()
+      const session = j.getFlag(MODULE_ID, 'session')
+      const existingIds = [...session.beats.map(b => b.id), ...ss.liveResult.beats.map(b => b.id)]
+      const messages = [...ss.liveHistory, { role: 'user', content: buildContinueLiveRequest() }]
+      ss.liveTruncated = false
+      const reply = await ask(app, ss, 'liveBusy', messages, 120000)
+      const addition = normalizeContinuation(extractJson(reply, { onRepaired: () => { ss.liveTruncated = true } }), existingIds)
+      ss.liveResult = { ...ss.liveResult, beats: mergeBeats(ss.liveResult.beats, addition.beats).slice(0, 4), note: ss.liveResult.note || addition.note }
+      ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
     })
   })
   on('[data-act="use-continuation"]', () => run(app, 'liveBusy', 'liveError', 'Adding to the script…', async () => {
     await appendContinuation(journal(), ss.liveResult)
     ss.liveResult = null
+    ss.liveTruncated = false
     ss.liveHistory = []
   }))
   on('[data-act="discard-continuation"]', () => {
     ss.liveResult = null
+    ss.liveTruncated = false
     redraw()
   })
 

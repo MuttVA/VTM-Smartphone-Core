@@ -205,6 +205,21 @@ const dedupe = (arr, keyOf) => {
 }
 
 /**
+ * Replace-by-id-or-append: folds freshly-generated beats onto an existing list, replacing a beat
+ * that shares an id (a corrected, finished version of one that was cut off) rather than duplicating
+ * it. Shared by mergeSessionContinuation and the live "continue this beat" action.
+ */
+export function mergeBeats (original, addition) {
+  const beats = [...original]
+  for (const nb of addition) {
+    const i = beats.findIndex(b => b.id && b.id === nb.id)
+    if (i >= 0) beats[i] = nb
+    else beats.push(nb)
+  }
+  return beats
+}
+
+/**
  * Fold a "continue where you left off" reply into a session that was cut off partway through.
  * `continuation` is itself a normalizeSession()-shaped object, but represents only the NEW
  * content the AI was asked for: a corrected replacement for the last beat if it was left
@@ -214,19 +229,13 @@ const dedupe = (arr, keyOf) => {
  * already given despite being asked not to.
  */
 export function mergeSessionContinuation (original, continuation) {
-  const beats = [...original.beats]
-  for (const nb of continuation.beats) {
-    const i = beats.findIndex(b => b.id === nb.id)
-    if (i >= 0) beats[i] = nb
-    else beats.push(nb)
-  }
   return {
     title: original.title,
     premise: original.premise,
     opening: original.opening,
     dashboard: original.dashboard ?? continuation.dashboard,
     groundTruth: dedupe([...original.groundTruth, ...continuation.groundTruth], g => g.goal).slice(0, 6),
-    beats: beats.slice(0, 12),
+    beats: mergeBeats(original.beats, continuation.beats).slice(0, 12),
     contingencies: dedupe([...original.contingencies, ...continuation.contingencies], c => c.response).slice(0, 6),
     npcNotes: dedupe([...original.npcNotes, ...continuation.npcNotes], n => n.name).slice(0, 12),
     hooks: dedupe([...original.hooks, ...continuation.hooks], h => h.hook).slice(0, 8),
@@ -236,8 +245,12 @@ export function mergeSessionContinuation (original, continuation) {
   }
 }
 
-/** The AI's reply to "what happens next?": one or more new Beats to append, plus an optional short note. */
-export function normalizeContinuation (raw) {
+/**
+ * The AI's reply to "what happens next?": one or more new Beats to append, plus an optional short
+ * note. `existingIds` (the session's current beat ids) seeds auto-numbering so a live beat never
+ * collides with one already on the plan — same scheme normalizeSession uses for the initial outline.
+ */
+export function normalizeContinuation (raw, existingIds = []) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return a continuation.")
   const beats = list(raw.beats).slice(0, 4).map(normalizeBeat).filter(Boolean)
   if (!beats.length) {
@@ -245,7 +258,16 @@ export function normalizeContinuation (raw) {
     const single = normalizeBeat(raw)
     if (single) beats.push(single)
   }
-  for (const b of beats) b.live = true
+  const usedIds = new Set([...existingIds.filter(Boolean), ...beats.map(b => b.id).filter(Boolean)])
+  let auto = 0
+  for (const b of beats) {
+    b.live = true
+    if (b.id) continue
+    let id
+    do { auto += 1; id = `S${String(auto).padStart(2, '0')}` } while (usedIds.has(id))
+    b.id = id
+    usedIds.add(id)
+  }
   return { beats, note: str(raw.note ?? raw.explanation, 500) }
 }
 
