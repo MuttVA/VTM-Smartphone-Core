@@ -264,6 +264,51 @@ function escapeStrayQuotes (s) {
   return out
 }
 
+/**
+ * The third slip, seen on very long/deeply-nested replies (a full Session
+ * Outline, with beats nested inside beats nested inside branches/clues/
+ * escalation arrays, is exactly the shape that invites this): the model
+ * closes one bracket too early or too late somewhere in a long run of
+ * closers, e.g. closing an array (`]`) before closing the object it was
+ * still inside (`}`) — `"...poisons you."]}]}],"hooks":...` where a `}`
+ * was owed before that first `]`. A missing-comma or stray-quote fix can't
+ * help here; the structure itself is unbalanced.
+ *
+ * Walks the text tracking a stack of open `{`/`[` (string/escape aware, same
+ * technique as closePartialJson/escapeStrayQuotes). A closing bracket that
+ * doesn't match what's actually open is dropped — it's already invalid
+ * sitting there, so removing it only ever moves the text toward valid JSON,
+ * never away from it. Whatever is still open at the very end gets closed,
+ * the same fallback closePartialJson uses for a still-streaming reply.
+ */
+function repairBracketImbalance (s) {
+  let out = ''
+  let inString = false
+  let escape = false
+  const stack = []
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (inString) {
+      out += c
+      if (escape) escape = false
+      else if (c === '\\') escape = true
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"') { inString = true; out += c; continue }
+    if (c === '{' || c === '[') { stack.push(c); out += c; continue }
+    if (c === '}' || c === ']') {
+      const expected = c === '}' ? '{' : '['
+      if (stack.length && stack[stack.length - 1] === expected) { stack.pop(); out += c }
+      // else: this closer doesn't match anything currently open — drop it silently
+      continue
+    }
+    out += c
+  }
+  for (let i = stack.length - 1; i >= 0; i--) out += stack[i] === '{' ? '}' : ']'
+  return out
+}
+
 /** Pull the JSON object out of a reply, tolerating code fences and chatter around it. */
 export function extractJson (text) {
   let t = String(text).trim()
@@ -280,7 +325,19 @@ export function extractJson (text) {
     // before AND after the comma repairs since either slip can mask the other:
     // an unescaped quote can look like a missing-comma boundary, and a genuinely
     // missing comma can make an otherwise-fine quote look "stray" to the walker.
-    const attempts = [repairJson(body), escapeStrayQuotes(body), escapeStrayQuotes(repairJson(body)), repairJson(escapeStrayQuotes(body))]
+    // Bracket-imbalance repair runs after stray-quote escaping (it needs correct
+    // string boundaries to track nesting right) and is tried both alone and
+    // combined with the others, since a long/deeply-nested reply can combine a
+    // structural slip with a comma or quote one.
+    const attempts = [
+      repairJson(body),
+      escapeStrayQuotes(body),
+      escapeStrayQuotes(repairJson(body)),
+      repairJson(escapeStrayQuotes(body)),
+      repairBracketImbalance(body),
+      repairBracketImbalance(escapeStrayQuotes(body)),
+      repairJson(repairBracketImbalance(escapeStrayQuotes(body)))
+    ]
     for (const attempt of attempts) {
       try {
         const repaired = JSON.parse(attempt)
