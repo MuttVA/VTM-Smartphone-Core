@@ -44,7 +44,8 @@ function preview (cs) {
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.name)}</h3></div></div>
     <div class="vtm-forge-book">${paragraphs(s.summary)}</div>
     ${existing ? `<p class="vtm-forge-hint"><i class="fa-solid fa-circle-info"></i> "${esc(existing.title)}" already exists in the Chronicle Memory — saving will update it in place, not create a duplicate.</p>` : ''}
-    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+    <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
+      <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. add that she's the Prince's informant, trim the mortal years" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="save-memory" ${busy}><i class="fa-solid fa-brain"></i> ${existing ? 'Update in Memory' : 'Add to Memory'}</button>

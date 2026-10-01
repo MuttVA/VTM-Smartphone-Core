@@ -65,7 +65,8 @@ export function itemsPreview (items, hits, vocab, { kept, actors = [], addTo = '
   const keptCount = multiple ? kept.size : items.length
   return `<section class="vtm-forge-card vtm-forge-preview">
     ${items.map((item, i) => itemCard(item, hits[i], i, vocab, { multiple, kept: kept.has(i) })).join('')}
-    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+    <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
+      <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make it cost two Rouse checks, add a Wits + Awareness pool, raise it to level 4" ${busy ? 'disabled' : ''}><button type="button" data-act="revise" ${busy ? 'disabled' : ''}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <label class="vtm-forge-inline">Also add to <select name="addTo"><option value="">— nobody —</option>${actors.map(a => `<option value="${esc(a.id)}" ${a.id === addTo ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>

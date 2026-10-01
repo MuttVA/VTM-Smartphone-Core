@@ -442,8 +442,47 @@
 .vtm-forge-head {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
+}
+
+.vtm-forge-portrait-picker {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.vtm-forge-portrait-thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--vtm-forge-border);
+  background: var(--vtm-forge-black-soft);
+}
+
+.vtm-forge-portrait-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vtm-forge-portrait-actions button {
+  font-size: 9px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-forge-border);
+  background: none;
+  color: var(--vtm-forge-text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vtm-forge-portrait-actions button:hover {
+  border-color: var(--vtm-forge-gold);
+  color: var(--vtm-forge-gold);
 }
 
 .vtm-forge-headtext h3 {
@@ -585,12 +624,23 @@
 }
 
 .vtm-forge-refine {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--vtm-forge-border);
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--vtm-forge-border);
+  border-left: 3px solid var(--vtm-forge-gold);
+  border-radius: 3px;
+  background: var(--vtm-forge-gold-soft);
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.vtm-forge-refine .vtm-forge-label {
+  color: var(--vtm-forge-gold);
+}
+
+.vtm-forge-refine .vtm-forge-hint {
+  margin: 0 0 2px;
 }
 
 .vtm-forge-actions {

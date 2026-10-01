@@ -35,10 +35,17 @@ get reused instead of reinvented).
    (GM only)*. Starter sections are empty prompts — nothing is invented for you.
 3. **Create tab**: pick what to make, describe it, optionally choose a threat
    tier / Discipline / level / coterie, and **Generate**. You get a preview
-   showing every number as it will be written. **Change something** by typing
-   it in plain words ("make her a Ventrue", "cost two Rouse checks") — the
-   whole conversation is sent back, so revisions keep everything else. Then
-   **Create**.
+   showing every number as it will be written, with an **"Not quite right?"**
+   box right there: describe a change in plain words ("make her a Ventrue",
+   "cost two Rouse checks") and the whole conversation is sent back, so a
+   revision keeps everything else as-is — no need to start over. For an SPC,
+   **Upload Portrait** lets you pick an image from your own computer (via
+   Foundry's own file browser, which supports a direct upload, not just
+   existing Data files) to use as both the actor's portrait and its token art;
+   skip it and a plain default is used instead. Then **Create**. Roster's
+   pencil icon on any Forge-made actor pulls it back into Create (or Profile)
+   to revise it the same way, in place — editing never clobbers a portrait you
+   didn't touch this time, even if you change other things.
 4. **Lore tab**: generate chronicle lore — a **location**, an **organization or
    coterie**, or a **web of relationships** — with the same describe / preview /
    revise flow. A result can become a GM-only **journal**, a compact "lorebook"
@@ -170,7 +177,9 @@ get reused instead of reinvented).
   appearance that players can see carry only the epitaph, quote, publicly
   known facts and Mien. A two-page journal (Book Profile plus a hidden
   Storyteller Utility page) and **Copy book text** (Markdown, with or without
-  the utility block) are one click away.
+  the utility block) are one click away. **Upload Portrait**, next to the
+  name, works the same way as Create's — your own image becomes the actor's
+  portrait and token art, or skip it for the default.
   **Revising is surgical.** When you ask for a change, the AI is asked for
   only the fields that change, and those are merged into what it already
   wrote: a tweak to one relationship costs a small reply, and everything else

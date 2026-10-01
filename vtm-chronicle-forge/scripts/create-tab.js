@@ -25,14 +25,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: ''
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: ''
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', autostart: true })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true })
 }
 
 /**
@@ -48,7 +48,7 @@ export async function startEditSpc (cs, actor, vocab) {
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
-    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [],
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '',
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     prepared: { spec, resolved: await resolveSpcItems(spec) },
     history: [
@@ -136,7 +136,7 @@ export function drawCreate (app, info) {
   if (cs.created) result = createdCard(cs)
   else if (cs.prepared && cs.vocab) {
     result = cs.mode === 'spc'
-      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId })
+      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId, portraitPath: cs.portraitPath })
       : itemsPreview(cs.prepared.items, cs.prepared.hits, cs.vocab, { kept: cs.kept, actors, addTo: cs.addTo, busy: !!cs.busy })
   }
 
@@ -245,6 +245,20 @@ export function bindCreate (app, root, on, val) {
     cs.showContext = !cs.showContext
     redraw()
   })
+  on('[data-act="pick-portrait"]', () => {
+    new FilePicker({
+      type: 'image',
+      current: cs.portraitPath,
+      callback: path => {
+        cs.portraitPath = path
+        redraw()
+      }
+    }).render(true)
+  })
+  on('[data-act="clear-portrait"]', () => {
+    cs.portraitPath = ''
+    redraw()
+  })
 
   const generate = () => {
     keep()
@@ -291,7 +305,7 @@ export function bindCreate (app, root, on, val) {
     keep()
     const editing = cs.mode === 'spc' && cs.editActorId
     return run(app, editing ? 'Saving changes…' : cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
-      const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place }
+      const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place, img: cs.portraitPath }
       if (cs.mode === 'spc') {
         if (editing) {
           const actor = game.actors.get(cs.editActorId)

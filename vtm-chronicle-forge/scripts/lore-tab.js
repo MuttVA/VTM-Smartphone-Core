@@ -71,7 +71,8 @@ function preview (ls) {
       ${g.secrets ? `<h4>Secrets</h4>${paragraphs(g.secrets)}` : ''}${entriesHtml(g.entries)}
       ${g.hooks.length ? `<h4>Hooks</h4><ul class="vtm-forge-items">${g.hooks.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}</div>` : ''}
     ${ls.results.length ? `<ul class="vtm-forge-results">${ls.results.map(r => `<li><i class="fa-solid fa-circle-check"></i> ${esc(r.text)}${r.action ? ` <button type="button" data-act="${r.action}" data-id="${esc(r.id)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button>` : ''}</li>`).join('')}</ul>` : ''}
-    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+    <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
+      <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make the owner a Toreador, add a rival across the street, tone down the violence" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="create-journal" ${busy || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>

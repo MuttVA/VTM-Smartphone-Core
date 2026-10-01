@@ -109,7 +109,7 @@ export function privateNotes (sheet, profile, vocab) {
 // -------------------------------------------------------------------- actor
 
 /** The complete actor data with items embedded. */
-export async function buildProfileActor (sheet, profile, { vocab, resolved, folder, place, prompt, model } = {}) {
+export async function buildProfileActor (sheet, profile, { vocab, resolved, folder, place, prompt, model, img } = {}) {
   const items = []
   const meta = { vocab, prompt, model, place }
   const embed = async (hit, generate) => {
@@ -129,20 +129,21 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
   return {
     name: sheet.name,
     type: sheet.actorType,
-    img: 'icons/svg/mystery-man.svg',
+    ...(img ? { img } : {}),
     ...(folder ? { folder } : {}),
     system,
     items,
-    prototypeToken: { name: sheet.alias || sheet.name, actorLink: true, disposition: 0, displayName: 20 },
+    prototypeToken: { name: sheet.alias || sheet.name, actorLink: true, disposition: 0, displayName: 20, ...(img ? { texture: { src: img } } : {}) },
     // The sheet and profile ride along as flags (not just their rendered notes), so Roster's "Edit"
     // can pull this actor back into the Profile tab later without reverse-engineering HTML.
     flags: { [MODULE_ID]: { generated: true, kind: 'profile', charType: sheet.charType, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', sheet, profile } }
   }
 }
 
+/** A brand-new actor always gets SOME portrait — the GM's upload if they picked one this time, otherwise Foundry's own default — since there's no prior image to preserve. */
 export async function createProfileActor (sheet, profile, options) {
   const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
-  const data = await buildProfileActor(sheet, profile, { ...options, folder })
+  const data = await buildProfileActor(sheet, profile, { ...options, folder, img: options?.img || 'icons/svg/mystery-man.svg' })
   return Actor.create(data)
 }
 
@@ -152,13 +153,23 @@ export async function createProfileActor (sheet, profile, options) {
  * (deleted, then recreated), same trade-off as updateSpcActor. Refuses if the
  * character type changed (vampire/ghoul/mortal is the actor's real Document
  * type in Foundry and can't be changed after creation) — make a new one instead.
+ *
+ * img/prototypeToken are only included in the update when the GM explicitly
+ * picked a new portrait this time (`data.img` truthy) — same reasoning as
+ * updateSpcActor: an edit pass that didn't touch the portrait must never
+ * reset it to a default or stomp a separately-customized token image.
  */
 export async function updateProfileActor (actor, sheet, profile, options = {}) {
   if (sheet.actorType !== actor.type) throw new Error(`Can't change ${actor.name} from a ${actor.type} to a ${sheet.actorType} — Foundry doesn't allow an actor's type to change after creation. Create a new actor instead.`)
   const data = await buildProfileActor(sheet, profile, options)
   const currentItemIds = Array.from(actor.items, i => i.id)
   if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
-  await actor.update({ name: data.name, img: data.img, system: data.system, prototypeToken: data.prototypeToken, flags: data.flags })
+  await actor.update({
+    name: data.name,
+    system: data.system,
+    flags: data.flags,
+    ...(data.img ? { img: data.img, prototypeToken: data.prototypeToken } : {})
+  })
   if (data.items.length) await actor.createEmbeddedDocuments('Item', data.items)
   return actor
 }

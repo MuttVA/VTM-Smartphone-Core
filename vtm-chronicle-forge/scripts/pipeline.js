@@ -36,8 +36,8 @@ export async function prepareItems (raw, vocab, { mode, kind } = {}) {
   return { items, hits }
 }
 
-export async function commitSpc ({ spec, resolved }, { vocab, prompt, model, place, qty = 1 }) {
-  const actor = await createSpc(spec, { vocab, resolved, prompt, model, place })
+export async function commitSpc ({ spec, resolved }, { vocab, prompt, model, place, img, qty = 1 }) {
+  const actor = await createSpc(spec, { vocab, resolved, prompt, model, place, img })
   const group = qty > 1 ? await makeCopies(actor, qty - 1, { numberFirst: true }) : []
   return { actor, group }
 }

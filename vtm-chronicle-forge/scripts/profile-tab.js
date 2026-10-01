@@ -33,7 +33,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'full', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: ''
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: ''
   }
 }
 
@@ -49,7 +49,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -70,7 +70,7 @@ export async function startEditProfile (ps, actor, vocab) {
   const sheetJson = JSON.stringify(sheet)
   const profileJson = JSON.stringify(profile)
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: 'full', coterieId: '', attachments: [], scope: 'auto',
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: 'full', coterieId: '', attachments: [], portraitPath: '', scope: 'auto',
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -144,14 +144,23 @@ function preview (ps) {
     book = `<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> The character sheet is ready, but its profile hasn't been written yet. <button type="button" data-act="write-profile" ${busy}><i class="fa-solid fa-feather-pointed"></i> Write the profile</button></p>`
   }
 
+  const portrait = `<div class="vtm-forge-portrait-picker">
+    <img class="vtm-forge-portrait-thumb" src="${esc(ps.portraitPath || 'icons/svg/mystery-man.svg')}" alt="">
+    <div class="vtm-forge-portrait-actions">
+      <button type="button" data-act="pick-portrait" ${busy}><i class="fa-solid fa-upload"></i> ${ps.portraitPath ? 'Change Portrait' : 'Upload Portrait'}</button>
+      ${ps.portraitPath ? `<button type="button" data-act="clear-portrait" ${busy}>Use Default</button>` : ''}
+    </div>
+  </div>`
+
   return `<section class="vtm-forge-card vtm-forge-preview">
-    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(sheet.name)}${sheet.alias ? ` <small>“${esc(sheet.alias)}”</small>` : ''}</h3><small>${esc(summarizeSheet(sheet))}${sheet.concept ? ` · ${esc(sheet.concept)}` : ''}</small></div></div>
+    <div class="vtm-forge-head">${portrait}<div class="vtm-forge-headtext"><h3>${esc(sheet.name)}${sheet.alias ? ` <small>“${esc(sheet.alias)}”</small>` : ''}</h3><small>${esc(summarizeSheet(sheet))}${sheet.concept ? ` · ${esc(sheet.concept)}` : ''}</small></div></div>
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     ${itemTicks(ps.prepared, vocab)}
     ${book}
     ${castCard(ps)}
     ${ps.results.length ? `<ul class="vtm-forge-results">${ps.results.map(r => `<li><i class="fa-solid fa-circle-check"></i> ${esc(r.text)}${r.action ? ` <button type="button" data-act="${r.action}" data-id="${esc(r.id)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button>` : ''}</li>`).join('')}</ul>` : ''}
-    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+    <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
+      <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make her Toreador, give her a rival in the Anarchs, trim the mortal years" ${busy}>
         <select name="scope" ${busy} title="Only the parts that need to change are rewritten"><option value="auto" ${ps.scope === 'auto' ? 'selected' : ''}>Let the Forge decide</option><option value="prose" ${ps.scope === 'prose' ? 'selected' : ''}>Profile text only</option></select>
         <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div>
@@ -307,12 +316,27 @@ export function bindProfile (app, root, on, val) {
     return app.draw()
   }
   const context = () => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ps.coterieId) })
-  const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place })
+  const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath })
 
   bindAttach(ps, on, redraw)
 
   // The type decides which other fields exist, so a change redraws
   on('[name="charType"]', () => redraw(), 'change')
+
+  on('[data-act="pick-portrait"]', () => {
+    new FilePicker({
+      type: 'image',
+      current: ps.portraitPath,
+      callback: path => {
+        ps.portraitPath = path
+        redraw()
+      }
+    }).render(true)
+  })
+  on('[data-act="clear-portrait"]', () => {
+    ps.portraitPath = ''
+    redraw()
+  })
 
   const generate = () => {
     keep()

@@ -19,7 +19,7 @@ export const mark = hit => (hit
 
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 
-export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, editing = false } = {}) {
+export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, editing = false, portraitPath = '' } = {}) {
   const skillName = id => vocab.label(`skills.${id}`)
   const discName = id => vocab.disciplines.find(d => d.id === id)?.name ?? id
   const p = spec.standardPools
@@ -44,15 +44,24 @@ export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, edit
   const features = spec.features.length ? `<h4>Merits, flaws and backgrounds</h4><ul class="vtm-forge-items">${spec.features.map(f => `<li>${esc(f.name)} <em>(${f.kind}, ${f.points})</em> ${mark(featureHits.get(f))}</li>`).join('')}</ul>` : ''
   const gear = spec.gear.length ? `<h4>Gear</h4><ul class="vtm-forge-items">${spec.gear.map(g => `<li>${esc(g.name)} <em>(${g.kind}${g.kind === 'weapon' ? `, ${g.weaponType}, value ${g.weaponValue}` : g.kind === 'armor' ? `, armor ${g.armorValue}` : ''})</em> ${mark(gearHits.get(g))}</li>`).join('')}</ul>` : ''
 
+  const portrait = `<div class="vtm-forge-portrait-picker">
+    <img class="vtm-forge-portrait-thumb" src="${esc(portraitPath || 'icons/svg/mystery-man.svg')}" alt="">
+    <div class="vtm-forge-portrait-actions">
+      <button type="button" data-act="pick-portrait" ${busy ? 'disabled' : ''}><i class="fa-solid fa-upload"></i> ${portraitPath ? 'Change Portrait' : 'Upload Portrait'}</button>
+      ${portraitPath ? `<button type="button" data-act="clear-portrait" ${busy ? 'disabled' : ''}>Use Default</button>` : ''}
+    </div>
+  </div>`
+
   return `<section class="vtm-forge-card vtm-forge-preview">
-    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(spec.name)}</h3><small>${esc(spec.title)}${spec.title ? ' · ' : ''}${SPC_TYPES[spec.spcType]} · ${esc(TIER_GUIDE[spec.tier].label)}</small></div></div>
+    <div class="vtm-forge-head">${portrait}<div class="vtm-forge-headtext"><h3>${esc(spec.name)}</h3><small>${esc(spec.title)}${spec.title ? ' · ' : ''}${SPC_TYPES[spec.spcType]} · ${esc(TIER_GUIDE[spec.tier].label)}</small></div></div>
     ${spec.summary ? `<p class="vtm-forge-summary">${esc(spec.summary)}</p>` : ''}
     ${spec.warnings.length ? `<ul class="vtm-forge-warnlist">${spec.warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     <div class="vtm-forge-core"><span><b>Physical</b> ${p.physical}</span><span><b>Social</b> ${p.social}</span><span><b>Mental</b> ${p.mental}</span><span><b>Health</b> ${spec.health}</span><span><b>Willpower</b> ${spec.willpower}</span><span><b>Difficulty</b> ${spec.generalDifficulty.normal} / ${spec.generalDifficulty.strongest}</span></div>
     ${spec.exceptionalPools.length ? `<p class="vtm-forge-line"><strong>Exceptional pools</strong> ${spec.exceptionalPools.map(e => `${esc(skillName(e.skill))} ${e.value}`).join(', ')}</p>` : ''}
     ${vampire}${disciplines}${traits}${features}${gear}
     ${bio || hooks ? `<h4>Biography</h4>${bio}${hooks}` : ''}
-    <div class="vtm-forge-refine"><label class="vtm-forge-label">Change something</label>
+    <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
+      <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
       <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make her a Ventrue, drop her Willpower, give her a Guild contact" ${busy ? 'disabled' : ''}><button type="button" data-act="revise" ${busy ? 'disabled' : ''}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">${editing ? '' : `<label class="vtm-forge-check" title="Create this many separate actors with the same stats">How many <input type="number" name="qty" min="1" max="30" value="${qty}" ${busy ? 'disabled' : ''}></label>`}<button type="button" class="vtm-forge-primary" data-act="create" ${busy ? 'disabled' : ''}><i class="fa-solid ${editing ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${editing ? 'Save changes' : 'Create SPC'}</button><button type="button" data-act="regenerate" ${busy ? 'disabled' : ''}><i class="fa-solid fa-dice"></i> Try a different one</button><button type="button" data-act="discard">Discard</button></div>
   </section>`

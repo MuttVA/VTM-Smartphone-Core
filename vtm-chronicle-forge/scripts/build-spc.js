@@ -55,7 +55,7 @@ export function biographyParts (spec, resolved, place) {
 }
 
 /** The complete actor data, with items embedded. */
-export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model } = {}) {
+export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model, img } = {}) {
   const isVampire = spec.spcType === 'vampire'
   const isSupernatural = isVampire || spec.spcType === 'ghoul'
   const items = []
@@ -109,20 +109,21 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
   return {
     name: spec.name,
     type: 'spc',
-    img: 'icons/svg/mystery-man.svg',
+    ...(img ? { img } : {}),
     ...(folder ? { folder } : {}),
     system,
     items,
-    prototypeToken: { name: spec.name, actorLink: false, disposition: 0, displayName: 20 },
+    prototypeToken: { name: spec.name, actorLink: false, disposition: 0, displayName: 20, ...(img ? { texture: { src: img } } : {}) },
     // The spec itself rides along as a flag (not just its rendered stats), so Roster's "Edit" can
     // pull this actor back into the Create tab later without trying to reverse-engineer it from the sheet.
     flags: { [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '', spec } }
   }
 }
 
+/** A brand-new actor always gets SOME portrait — the GM's upload if they picked one this time, otherwise Foundry's own default — since there's no prior image to preserve. */
 export async function createSpc (spec, options) {
   const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
-  const data = await buildActorData(spec, { ...options, folder })
+  const data = await buildActorData(spec, { ...options, folder, img: options?.img || 'icons/svg/mystery-man.svg' })
   return Actor.create(data)
 }
 
@@ -132,12 +133,22 @@ export async function createSpc (spec, options) {
  * then recreated from the new spec) rather than reconciled item by item, so
  * this is for "the Storyteller edited/revised this character in the Forge",
  * not for preserving hand-tweaks made directly on an individual item after creation.
+ *
+ * img/prototypeToken are only included in the update when the GM explicitly
+ * picked a new portrait this time (`data.img` truthy) — an edit/revise pass
+ * that didn't touch the portrait must never reset it back to a default or
+ * stomp a token image the GM customized separately from the portrait.
  */
 export async function updateSpcActor (actor, spec, options = {}) {
   const data = await buildActorData(spec, options)
   const currentItemIds = Array.from(actor.items, i => i.id)
   if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
-  await actor.update({ name: data.name, img: data.img, system: data.system, prototypeToken: data.prototypeToken, flags: data.flags })
+  await actor.update({
+    name: data.name,
+    system: data.system,
+    flags: data.flags,
+    ...(data.img ? { img: data.img, prototypeToken: data.prototypeToken } : {})
+  })
   if (data.items.length) await actor.createEmbeddedDocuments('Item', data.items)
   return actor
 }
