@@ -32,6 +32,15 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
 const PLACEHOLDER = 'e.g. The coterie confronts Sylas about the Blood Bond, in Blood Bound during a private event Calla is hosting — I want it to be able to go either into a fight or a negotiation depending on how they play it.'
 
+/** The GM's own configured Ambiance moods, if that module is installed and active — so the session prompt can ask for a mood that's actually usable with one click, instead of a generic guess. Never throws: Ambiance being absent, inactive, or mid-reload are all just "no options". */
+export function ambianceMoodOptions () {
+  try {
+    return game.modules.get('vtm-chronicle-ambiance')?.api?.getPresets()?.map(p => p.name).filter(Boolean) ?? []
+  } catch {
+    return []
+  }
+}
+
 export function newSessionState () {
   return {
     request: '', coterieId: '', attachments: [],
@@ -148,6 +157,7 @@ function drawPrepForm (ss) {
 function beatPreview (b, i) {
   return `<div class="vtm-forge-feature">
     <strong>${i + 1}. ${esc(b.title)}</strong>
+    ${b.location || b.mood ? `<p class="vtm-forge-quiet">${b.location ? `<i class="fa-solid fa-location-dot"></i> <strong>${esc(b.location.name)}</strong>${b.location.description ? ` — ${esc(b.location.description)}` : ''}` : ''}${b.location && b.mood ? ' · ' : ''}${b.mood ? `<i class="fa-solid fa-music"></i> ${esc(b.mood)}` : ''}</p>` : ''}
     ${b.setup ? `<div class="vtm-forge-desc">${esc(b.setup)}</div>` : ''}
     ${b.readAloud ? `<blockquote>${esc(b.readAloud)}</blockquote>` : ''}
     ${b.participants.length ? `<p class="vtm-forge-extras">${b.participants.map(p => `<span><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</span>`).join(' · ')}</p>` : ''}
@@ -329,7 +339,7 @@ export function bindSession (app, root, on, val) {
     ss.streamingPreview = null
     return run(app, 'busy', 'error', 'Writing the session script…', async () => {
       const ctx = context(ss)
-      const messages = [{ role: 'system', content: sessionSystemPrompt() }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
+      const messages = [{ role: 'system', content: sessionSystemPrompt(ambianceMoodOptions()) }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
       const reply = await ask(app, ss, 'busy', messages, 180000, streamPreview(app, ss, 'streamingPreview', normalizeSession))
       resetPrep(ss)
       ss.prepared = normalizeSession(extractJson(reply))

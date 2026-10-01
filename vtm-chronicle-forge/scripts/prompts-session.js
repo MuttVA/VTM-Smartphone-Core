@@ -19,11 +19,13 @@ const TONE_NOTE = "This is a private, GM-only planning document for an adult tab
 
 const SESSION_SCHEMA = `{
   "title": "short session title",
-  "premise": "one paragraph: what this session is about, the stakes, the tone",
-  "opening": "the cold open, written to be read aloud verbatim — a scene, not a summary",
+  "premise": "one paragraph: what this session is about, the stakes, the tone, and its emotional core — the one thing it's really about underneath the plot",
+  "opening": "the cold open, written to be read aloud verbatim — a scene, not a summary, grounded in specific sensory detail",
   "beats": [
     {
       "title": "short scene title",
+      "location": { "name": "a specific, named place", "description": "one sensory-grounded line — what's seen, heard, smelled, felt here, not a generic label" },
+      "mood": "a short tag for this scene's feel, used to cue music/lighting at the table",
       "setup": "GM-only: what's really going on here, staging notes, what to watch for",
       "readAloud": "boxed text and/or key NPC dialogue to read verbatim when this beat comes up — actual lines in quotes, not a description of what gets said",
       "participants": [ { "name": "an NPC/SPC present", "agenda": "what they want in this specific scene" } ],
@@ -36,7 +38,10 @@ const SESSION_SCHEMA = `{
   "npcNotes": [ { "name": "a recurring NPC/SPC in this session", "voice": "a one-line reminder: voice, mannerism, what they want overall (skip anyone already well-established in the Chronicle Memory)" } ]
 }`
 
-export function sessionSystemPrompt () {
+export function sessionSystemPrompt (moodOptions = []) {
+  const moodGuidance = moodOptions.length
+    ? `Pick "mood" from the Storyteller's own configured moods for this chronicle: ${moodOptions.join(', ')}. Use whichever is the closest fit for that scene; don't invent a new one.`
+    : `"mood" is a short, evocative tag for the scene's feel (e.g. "Tense Negotiation", "Combat", "Haven", "Street", "Ritual") — the Storyteller may use this to cue music or lighting.`
   return `You are the Forge, a co-Storyteller's assistant that writes a full session script for one specific Vampire: The Masquerade 5th Edition chronicle — the Storyteller's own prep document, not something read by players. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
 
 ${TONE_NOTE}
@@ -46,15 +51,18 @@ ${SESSION_SCHEMA}
 
 Rules:
 - ${MEMORY_PRECEDENCE}
-- Write 4-8 beats: enough to carry a real session, not padded. Each beat is a scene the Storyteller can run in real detail, not a plot summary.
+- Write 5-9 beats: enough to carry a full, substantial session, not padded. Each beat is a scene the Storyteller can run in real detail, not a plot summary.
+- Every beat needs a "location": a specific, named place with one sensory-grounded line — never just "a room," "the street," or "outside." Reuse a place from the Chronicle Memory when the scene is set somewhere already established; invent a specific one otherwise.
+- ${moodGuidance}
 - Give every beat 4-5 branches, not 2-3. Cover a direct approach, an indirect/careful one, a hostile or refusal option, AND at least one option specific to this exact scene (an NPC's actual weakness, a prop in the room, a rival faction's grudge) that a generic talk/fight/sneak list wouldn't produce on its own. A branch that just restates the obvious choice is wasted space.
 - Give every branch a "roll": a real dice pool (Attribute + Skill, or a Discipline where one genuinely applies) and a Difficulty, whenever the outcome is actually uncertain. Only omit it for a branch where nothing is contested — walking away, a plan that's already guaranteed to land.
 - Wherever an NPC speaks, write their actual line in quotes — in "readAloud" for planned dialogue, inline in a branch's "outcome" for a reaction to that branch. Never summarize a line as "she responds angrily" with no words given.
 - "secrets" is not optional in practice: nearly every beat should carry at least one GM-only truth the players don't know yet. Leave it blank only for a beat that's genuinely surface-level, like a straightforward fight with nothing hidden behind it.
 - "ifIgnored" is required on every beat: the plot must be able to continue even if the players never engage with it as planned.
+- Weave the beats into ONE story, not a checklist of disconnected scenes: build in at least one deliberate callback — an object, a promise, a name, a detail established in an early beat — that resurfaces with new weight in a later one. A later beat should feel like it's paying off something planted earlier, not arriving cold.
 - "contingencies" cover derailments bigger than one beat — a plan collapsing, an NPC dying early, an alliance nobody expected. Give the Storyteller a real answer, not "improvise."
 - Use named people, places and factions from the Chronicle Memory wherever the session touches them; only invent what the memory doesn't already cover. Keep new NPCs' names distinct from anyone already in the memory or named in the request.
-- Be genuinely creative and specific: real stakes, real personalities, real consequences, real words spoken, real dice pools. A branch, roll, or secret that reads like a placeholder is wasted space.`
+- Be genuinely creative and specific: real stakes, real personalities, real consequences, real words spoken, real dice pools, real sensory texture. A branch, roll, secret, or location that reads like a placeholder is wasted space.`
 }
 
 export function buildSessionRequest ({ request, context }) {
@@ -75,7 +83,7 @@ ${TONE_NOTE}
 
 The object follows this schema:
 ${CONTINUATION_SCHEMA}
-A Beat has the same shape used in the session script: title, setup, readAloud, participants, branches (each with label, outcome, and an optional roll — dice pool + Difficulty), ifIgnored, secrets — give every field that applies; a quick tactical beat may only need title/setup/readAloud without a full branch set.
+A Beat has the same shape used in the session script: title, location (name + a sensory line), mood, setup, readAloud, participants, branches (each with label, outcome, and an optional roll — dice pool + Difficulty), ifIgnored, secrets — give every field that applies; a quick tactical beat may only need title/setup/readAloud without a full branch set, location or mood.
 
 Rules:
 - ${MEMORY_PRECEDENCE}

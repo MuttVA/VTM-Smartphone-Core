@@ -26,6 +26,13 @@ const strings = (v, max = 400) => list(v).map(x => str(x, max)).filter(Boolean)
 
 // ------------------------------------------------------------------ beats
 
+const normalizeLocation = raw => {
+  if (!raw) return null
+  if (typeof raw === 'string') return str(raw, 120) ? { name: str(raw, 120), description: '' } : null
+  const name = str(raw.name, 120)
+  return name ? { name, description: str(raw.description ?? raw.sensory, 500) } : null
+}
+
 /** One beat: a scene the Storyteller has prepped, with branches anticipating what the players do. */
 function normalizeBeat (raw) {
   if (!raw || typeof raw !== 'object') return null
@@ -33,6 +40,8 @@ function normalizeBeat (raw) {
   if (!title) return null
   return {
     title,
+    location: normalizeLocation(raw.location),
+    mood: str(raw.mood ?? raw.ambiance, 60),
     setup: str(raw.setup ?? raw.staging, 3000),
     readAloud: str(raw.readAloud ?? raw.boxText, 2000),
     participants: list(raw.participants ?? raw.npcs).slice(0, 6).map(p => (typeof p === 'string'
@@ -64,7 +73,7 @@ export function normalizeSession (raw) {
     title: str(raw.title, 160) || 'Untitled Session',
     premise: str(raw.premise ?? raw.summary, 1200),
     opening: str(raw.opening ?? raw.coldOpen, 2000),
-    beats: list(raw.beats).slice(0, 10).map(normalizeBeat).filter(Boolean),
+    beats: list(raw.beats).slice(0, 12).map(normalizeBeat).filter(Boolean),
     contingencies: list(raw.contingencies).slice(0, 6).map(normalizeContingency).filter(c => c.response),
     npcNotes: list(raw.npcNotes ?? raw.npcs).slice(0, 12).map(normalizeNpcNote).filter(n => n.name)
   }
@@ -116,6 +125,8 @@ export function checkSession (session) {
   if (session.beats.length) {
     const withSecrets = session.beats.filter(b => b.secrets).length
     if (withSecrets < session.beats.length / 2) w.push(`Only ${withSecrets} of ${session.beats.length} beats carry a secret — this may be reading as surface-level.`)
+    const withLocation = session.beats.filter(b => b.location).length
+    if (withLocation < session.beats.length / 2) w.push(`Only ${withLocation} of ${session.beats.length} beats have a concrete location — this may be reading as placeless.`)
   }
   if (!session.contingencies.length) w.push('No broader contingencies were written for a bigger derailment.')
   return w
@@ -128,7 +139,7 @@ export function summarizeSession (session) {
   const lines = [`${session.title}${session.premise ? ` — ${session.premise}` : ''}`]
   if (session.opening) lines.push(`Opening: ${session.opening}`)
   session.beats.forEach((b, i) => {
-    lines.push(`Beat ${i + 1}${b.live ? ' (added live)' : ''}: ${b.title}. ${b.setup}`)
+    lines.push(`Beat ${i + 1}${b.live ? ' (added live)' : ''}: ${b.title}${b.location ? ` — ${b.location.name}` : ''}. ${b.setup}`)
     if (b.branches.length) lines.push(`  Branches: ${b.branches.map(br => `${br.label} -> ${br.outcome}${br.roll ? ` [Roll: ${br.roll}]` : ''}`).join(' | ')}`)
     if (b.ifIgnored) lines.push(`  If skipped: ${b.ifIgnored}`)
   })
@@ -147,6 +158,7 @@ const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).map(t => t.tri
 /** One beat as HTML — read-aloud text set off in a blockquote so it's unmistakable at the table. */
 function beatHtml (b, i) {
   const parts = [`<h3>${i + 1}. ${esc(b.title)}${b.live ? ' <em>(added live)</em>' : ''}</h3>`]
+  if (b.location || b.mood) parts.push(`<p class="vtm-forge-quiet">${b.location ? `<strong>${esc(b.location.name)}</strong>${b.location.description ? ` — ${esc(b.location.description)}` : ''}` : ''}${b.location && b.mood ? ' · ' : ''}${b.mood ? `Mood: ${esc(b.mood)}` : ''}</p>`)
   if (b.setup) parts.push(`<p><strong>Setup:</strong></p>${paragraphs(b.setup)}`)
   if (b.readAloud) parts.push(`<blockquote>${paragraphs(b.readAloud)}</blockquote>`)
   if (b.participants.length) parts.push(`<p><strong>Present:</strong></p><ul>${b.participants.map(p => `<li><strong>${esc(p.name)}</strong>${p.agenda ? `: ${esc(p.agenda)}` : ''}</li>`).join('')}</ul>`)

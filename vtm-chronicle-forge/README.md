@@ -55,17 +55,25 @@ get reused instead of reinvented).
    coterie, a real **Coterie** with its Domain & Politics filled in.
 5. **Session tab**: a co-Storyteller's session script, in three stages.
    **Prep** — describe the session and **Generate** a full branching script:
-   an opening to read aloud, 4-8 Beats (what's really going on, dialogue to
-   read verbatim, who's present and what they want, 4-5 branches anticipating
-   the specific things these particular players tend to do — each with a
-   real dice pool and Difficulty wherever the outcome is actually contested,
-   and actual quoted NPC lines wherever someone speaks — plus a fallback for
-   if the beat is skipped or ignored entirely so the plot never stalls, and a
-   secret worth knowing behind nearly every beat), and broader Contingencies
-   for a bigger derailment (an NPC dying early, a plan collapsing). Thin
-   branch coverage or a script running low on secrets shows up as a
-   calibration warning on the preview, the same way Profile flags things
-   worth a second look. The moment your last session was wrapped up, its recap
+   an opening to read aloud, 5-9 Beats (what's really going on, dialogue to
+   read verbatim, a specific named **location** with a sensory-grounded line —
+   never just "a room" — a **mood** tag for that scene's feel, who's present
+   and what they want, 4-5 branches anticipating the specific things these
+   particular players tend to do — each with a real dice pool and Difficulty
+   wherever the outcome is actually contested, and actual quoted NPC lines
+   wherever someone speaks — plus a fallback for if the beat is skipped or
+   ignored entirely so the plot never stalls, and a secret worth knowing
+   behind nearly every beat), and broader Contingencies for a bigger
+   derailment (an NPC dying early, a plan collapsing). The script is asked to
+   weave itself into one story, not a checklist — at least one deliberate
+   callback (an object, a promise, a name from an early beat resurfacing with
+   new weight later). If **VtM Chronicle Suite — Ambiance** is active, the
+   mood tags are pulled from your own configured moods there, so each beat
+   names a real one-click soundscape instead of a generic guess. Thin branch
+   coverage, a script running low on secrets, or beats missing a concrete
+   location all show up as calibration warnings on the preview, the same way
+   Profile flags things worth a second look. The moment your last session was
+   wrapped up, its recap
    is folded into every later Generate/Revise/"What happens next?"/Wrap up
    call automatically — no re-attaching a transcript, no manual reminding the
    AI what happened. Every one of those calls also **streams live**: as the
@@ -89,7 +97,20 @@ get reused instead of reinvented).
    romance, drama, horror, humor, explicit or mundane), and the Session tab
    is told to write to that, not to a generic default. What the connected AI
    service will actually produce is between you and that service.
-6. **Summarize tab**: adds a character who already exists — a PC, an
+6. **Co-GM tab**: a running chat, not a generate/preview/create flow — ask
+   anything useful mid-session ("what would Sylas do if confronted right
+   now," "remind me what a bestial failure does," "give me a quick NPC for
+   this") and the reply **streams in** as plain prose, staying consistent
+   with your Chronicle Memory. It's a genuine conversation: follow-up
+   questions remember what you already asked, without re-sending the whole
+   chronicle each time. No live table state (tokens, HP, combat) is gathered
+   — this chronicle rarely uses combat, so Chronicle Memory and the
+   conversation itself are context enough. Each answer carries two actions:
+   **Save to Memory** files it as a new Chronicle Memory section, and **Turn
+   into NPC** hands it straight to Create's SPC generator — the same handoff
+   Profile's cast list already uses. **New Conversation** clears the thread
+   when you want fresh context.
+7. **Summarize tab**: adds a character who already exists — a PC, an
    established SPC like Mack — to the Chronicle Memory as a compact
    "Character Summary." Paste their backstory, session notes, or attach a
    file — including Foundry's own actor "Export Data" `.json` file directly,
@@ -104,7 +125,7 @@ get reused instead of reinvented).
    instead, refreshing that one section in place rather than creating a
    duplicate. Saved as its own Memory section ("Character: Name"), toggle,
    edit or delete it any time from the Memory tab like any other section.
-7. **Roster tab**: every character the Forge has a hand in — quick SPCs from
+8. **Roster tab**: every character the Forge has a hand in — quick SPCs from
    the Create tab and full book characters from the Profile tab, together —
    every item, power and Unique Ability it has made, every **Lore** journal
    (Location, Organization/Coterie, Relationships web), and every **Session**

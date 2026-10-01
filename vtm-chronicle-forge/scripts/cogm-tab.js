@@ -1,0 +1,162 @@
+/**
+ * VtM Chronicle Suite — Forge: the Co-GM tab
+ *
+ * A running chat thread for live play, not a generate/preview/create flow:
+ * the Storyteller asks anything, the reply streams in as plain prose, and
+ * each answer carries two actions — Save to Memory (files it as a new
+ * Chronicle Memory section) and Turn into NPC (hands it to Create's SPC
+ * generator, the same handoff Profile's cast list already uses). No table
+ * state (tokens/combat/HP) is gathered — this chronicle rarely uses combat,
+ * and Chronicle Memory plus the conversation itself is context enough.
+ */
+
+import { MODULE_ID, chat, getConnection, isConfigured } from './ai.js'
+import { getContext, coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
+import { worldContext } from './prompts.js'
+import { cogmSystemPrompt, buildCoGmRequest } from './prompts-cogm.js'
+import { startSpc } from './create-tab.js'
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).map(t => t.trim()).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')
+
+const PLACEHOLDER = 'e.g. What would Sylas do if the coterie confronted him about the ledger right now?'
+
+export function newCoGmState () {
+  return { history: [], message: '', coterieId: '', busy: '', error: '', streamingReply: '', notes: [] }
+}
+
+const options = (list, selected, any) => `${any ? `<option value="">${any}</option>` : ''}${list.map(([v, l]) => `<option value="${esc(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}`
+
+function bubble (entry, i) {
+  if (entry.role !== 'assistant') {
+    return `<div class="vtm-forge-cogm-msg vtm-forge-cogm-user"><strong>You</strong><p>${esc(entry.display ?? entry.content)}</p></div>`
+  }
+  return `<div class="vtm-forge-cogm-msg vtm-forge-cogm-assistant">
+    <strong>Co-GM</strong>
+    <div class="vtm-forge-book">${paragraphs(entry.content)}</div>
+    <div class="vtm-forge-row vtm-forge-cogm-actions">
+      <button type="button" data-act="cogm-save-memory" data-idx="${i}" ${entry.saved ? 'disabled' : ''}><i class="fa-solid fa-brain"></i> ${entry.saved ? 'Saved to Memory' : 'Save to Memory'}</button>
+      <button type="button" data-act="cogm-to-npc" data-idx="${i}"><i class="fa-solid fa-user-secret"></i> Turn into NPC</button>
+    </div>
+  </div>`
+}
+
+export function drawCoGm (app) {
+  const cs = app.st.cogm
+  const configured = isConfigured()
+  const where = coteriesList()
+  const thread = cs.history.map(bubble).join('')
+  const streaming = cs.busy && cs.streamingReply
+    ? `<div class="vtm-forge-cogm-msg vtm-forge-cogm-assistant vtm-forge-streaming"><strong>Co-GM <i class="fa-solid fa-spinner fa-spin vtm-forge-quiet"></i></strong><div class="vtm-forge-book">${paragraphs(cs.streamingReply)}</div></div>`
+    : ''
+
+  return `
+    ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
+    <section class="vtm-forge-card">
+      <p class="vtm-forge-hint">Ask anything useful during play — a quick NPC, a rules ruling, a complication, a line of dialogue. Answers stay consistent with your Chronicle Memory. This is a running conversation: follow-up questions remember what you already asked.</p>
+      ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${cs.history.length ? 'disabled title="Set before the first question — start a New Conversation to change it"' : ''}>${options(where.map(c => [c.id, c.name]), cs.coterieId, 'Anywhere')}</select></label>` : ''}
+    </section>
+    <section class="vtm-forge-card vtm-forge-cogm-thread">
+      ${thread || streaming ? `${thread}${streaming}` : '<p class="vtm-forge-quiet">Nothing asked yet.</p>'}
+    </section>
+    <section class="vtm-forge-card">
+      <textarea name="message" rows="2" placeholder="${esc(PLACEHOLDER)}" ${cs.busy ? 'disabled' : ''}>${esc(cs.message)}</textarea>
+      <div class="vtm-forge-row">
+        <button type="button" class="vtm-forge-primary" data-act="cogm-ask" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-paper-plane"></i> Ask</button>
+        ${cs.history.length ? `<button type="button" data-act="cogm-new" ${cs.busy ? 'disabled' : ''}>New Conversation</button>` : ''}
+      </div>
+      ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
+      ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
+    </section>`
+}
+
+// ------------------------------------------------------------------ behaviour
+
+async function run (app, work) {
+  const cs = app.st.cogm
+  cs.busy = 'Thinking it through…'
+  cs.error = ''
+  cs.streamingReply = ''
+  await app.draw()
+  try {
+    await work()
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+    cs.error = err.message
+  }
+  cs.busy = ''
+  cs.streamingReply = ''
+  await app.draw()
+}
+
+export function bindCoGm (app, root, on, val) {
+  const cs = app.st.cogm
+  const redraw = () => app.draw()
+
+  const keep = () => {
+    const m = val('message')
+    if (m !== undefined) cs.message = m
+    const c = val('coterieId')
+    if (c !== undefined) cs.coterieId = c
+  }
+
+  on('[name="coterieId"]', () => keep(), 'change')
+
+  const ask = () => {
+    keep()
+    const message = cs.message.trim()
+    if (!message) {
+      cs.error = 'Ask something first.'
+      return redraw()
+    }
+    return run(app, async () => {
+      const isFirst = cs.history.length === 0
+      const context = isFirst ? worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(cs.coterieId) }) : ''
+      const content = buildCoGmRequest(message, context)
+      // The system prompt is resent every turn (not just the first) — cs.history only ever holds
+      // user/assistant turns, so a conversation that's grown past turn 1 would otherwise lose the
+      // model's instructions entirely after the opening exchange.
+      const messages = [
+        { role: 'system', content: cogmSystemPrompt() },
+        ...cs.history.map(({ display, saved, ...m }) => m),
+        { role: 'user', content }
+      ]
+      cs.history.push({ role: 'user', content, display: message })
+      cs.message = ''
+
+      const progress = text => {
+        cs.streamingReply = text
+        const line = app.root?.querySelector('.vtm-forge-status')
+        if (line) line.lastChild.textContent = ` Thinking it through… (${text.length.toLocaleString()} characters so far)`
+      }
+      const reply = await chat(messages, { json: false, stream: true, timeout: 120000, onProgress: progress })
+      cs.history.push({ role: 'assistant', content: reply, saved: false })
+    })
+  }
+  on('[data-act="cogm-ask"]', ask)
+
+  on('[data-act="cogm-new"]', () => {
+    cs.history = []
+    cs.error = ''
+    redraw()
+  })
+
+  on('[data-act="cogm-save-memory"]', async (e, n) => {
+    const entry = cs.history[Number(n.dataset.idx)]
+    if (!entry || entry.role !== 'assistant') return
+    const question = cs.history[Number(n.dataset.idx) - 1]?.display ?? 'Co-GM note'
+    const title = `Co-GM: ${question.length > 60 ? `${question.slice(0, 60)}…` : question}`
+    const page = await addSection(title)
+    await updateSection(page.id, { text: entry.content })
+    entry.saved = true
+    redraw()
+  })
+
+  on('[data-act="cogm-to-npc"]', (e, n) => {
+    const entry = cs.history[Number(n.dataset.idx)]
+    if (!entry || entry.role !== 'assistant') return
+    startSpc(app.st.create, { request: entry.content, coterieId: cs.coterieId })
+    app.st.tab = 'create'
+    app.draw({ resetScroll: true })
+  })
+}
