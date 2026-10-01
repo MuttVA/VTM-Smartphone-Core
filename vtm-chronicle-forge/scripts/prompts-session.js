@@ -95,6 +95,23 @@ export function buildSessionRequest ({ request, context }) {
   return [context, '', `REQUEST\n${request.trim()}`, 'Return the JSON object only.'].join('\n')
 }
 
+/**
+ * Appended to the ORIGINAL conversation (system prompt, request, and the cut-off reply itself,
+ * still sitting in history) to ask for only what's still missing — never the whole object again,
+ * since re-asking for a full rewrite risks hitting the same length limit a second time. The model
+ * sees its own truncated reply as the previous turn, so "continue it" has a direct referent.
+ */
+export function buildContinueCutOffRequest (lastBeatId) {
+  return [
+    "Your reply above was cut off before it finished — a dropped connection or a length limit, not a mistake in what you already wrote. Continue it.",
+    lastBeatId
+      ? `If the beat "${lastBeatId}" above is unfinished, give ONE complete corrected version of it (same id) as the first entry in "beats" below — it replaces the cut-off one. Then continue with whatever comes after.`
+      : 'Continue with whatever the outline still needs.',
+    'Reply with a JSON object containing ONLY the new or corrected content — just the top-level keys that still need it (e.g. "beats" for new/corrected beats, and any of "dashboard", "groundTruth", "hooks", "clocks", "endings", "assets", "npcNotes", "contingencies" that are still missing). Do not repeat anything already complete above.',
+    'Return the JSON object only.'
+  ].join('\n')
+}
+
 // ------------------------------------------------------------------ live
 
 const CONTINUATION_SCHEMA = `{

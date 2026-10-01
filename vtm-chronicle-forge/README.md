@@ -95,7 +95,14 @@ get reused instead of reinvented).
    guess. Thin branch coverage, a script running low on secrets or concrete
    locations, a missing dashboard or ground truth, no hooks, or fewer than 2
    endings all show up as calibration warnings on the preview, the same way
-   Profile flags things worth a second look. The moment your last session was
+   Profile flags things worth a second look. If a beat comes back with
+   nothing but a title and location, that almost always means the reply was
+   cut off mid-stream (a dropped connection, or a length limit the service
+   didn't report) rather than the AI forgetting — a **Continue from where it
+   left off** button appears in that case and asks for only the missing
+   pieces (the unfinished beat, plus anything after it), instead of
+   re-generating the whole outline and risking the same cutoff twice. The
+   moment your last session was
    wrapped up, its recap is folded into every later Generate/Revise/"What
    happens next?"/Wrap up call automatically — no re-attaching a transcript,
    no manual reminding the AI what happened. Every one of those calls also

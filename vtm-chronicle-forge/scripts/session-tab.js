@@ -22,8 +22,8 @@
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { getContext, coteriesList, coterieBlock } from './memory.js'
 import { worldContext, buildRevision } from './prompts.js'
-import { sessionSystemPrompt, buildSessionRequest, continuationSystemPrompt, buildContinuationRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
-import { normalizeSession, checkSession, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
+import { sessionSystemPrompt, buildSessionRequest, buildContinueCutOffRequest, continuationSystemPrompt, buildContinuationRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
+import { normalizeSession, checkSession, incompleteBeats, mergeSessionContinuation, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
 import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
@@ -202,6 +202,7 @@ function drawScriptPreview (ss) {
   return `<section class="vtm-forge-card vtm-forge-preview">
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.title)}</h3>${s.premise ? `<small>${esc(s.premise)}</small>` : ''}</div></div>
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${incompleteBeats(s).length ? `<div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="continue-generation" ${busy}><i class="fa-solid fa-forward"></i> Continue from where it left off</button></div>` : ''}
     ${dashboardPreview(s.dashboard)}
     ${s.groundTruth.length ? `<h4>What's Actually Happening (ST only)</h4><ul class="vtm-forge-items">${s.groundTruth.map(g => `<li>${g.actor ? `<strong>${esc(g.actor)}:</strong> ` : ''}${esc(g.goal)}${g.action ? ` — currently: ${esc(g.action)}` : ''}${g.vulnerability ? ` <span class="vtm-forge-quiet">(vulnerable: ${esc(g.vulnerability)})</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${s.opening ? `<h4>Opening (read aloud)</h4><blockquote>${esc(s.opening)}</blockquote>` : ''}
@@ -385,6 +386,17 @@ export function bindSession (app, root, on, val) {
   }
   on('[data-act="generate"]', generate)
   on('[data-act="regenerate"]', generate)
+
+  on('[data-act="continue-generation"]', () => {
+    const lastBeatId = incompleteBeats(ss.prepared)[0]?.id ?? ''
+    return run(app, 'busy', 'error', 'Continuing the session script…', async () => {
+      const messages = [...ss.history, { role: 'user', content: buildContinueCutOffRequest(lastBeatId) }]
+      const reply = await ask(app, ss, 'busy', messages, 180000)
+      const addition = normalizeSession(extractJson(reply))
+      ss.prepared = mergeSessionContinuation(ss.prepared, addition)
+      ss.history = [...messages, { role: 'assistant', content: reply }]
+    })
+  })
 
   on('[data-act="revise"]', () => {
     keep()

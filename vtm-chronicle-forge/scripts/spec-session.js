@@ -194,6 +194,48 @@ export function normalizeSession (raw) {
   }
 }
 
+const dedupe = (arr, keyOf) => {
+  const seen = new Set()
+  return arr.filter(x => {
+    const k = keyOf(x)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/**
+ * Fold a "continue where you left off" reply into a session that was cut off partway through.
+ * `continuation` is itself a normalizeSession()-shaped object, but represents only the NEW
+ * content the AI was asked for: a corrected replacement for the last beat if it was left
+ * unfinished (matched by id), any further beats, and whatever top-level sections `original` was
+ * still missing. Concatenating lists and re-applying normalizeSession's own caps keeps this safe
+ * even if both halves are near the limit; de-duping guards against the model repeating something
+ * already given despite being asked not to.
+ */
+export function mergeSessionContinuation (original, continuation) {
+  const beats = [...original.beats]
+  for (const nb of continuation.beats) {
+    const i = beats.findIndex(b => b.id === nb.id)
+    if (i >= 0) beats[i] = nb
+    else beats.push(nb)
+  }
+  return {
+    title: original.title,
+    premise: original.premise,
+    opening: original.opening,
+    dashboard: original.dashboard ?? continuation.dashboard,
+    groundTruth: dedupe([...original.groundTruth, ...continuation.groundTruth], g => g.goal).slice(0, 6),
+    beats: beats.slice(0, 12),
+    contingencies: dedupe([...original.contingencies, ...continuation.contingencies], c => c.response).slice(0, 6),
+    npcNotes: dedupe([...original.npcNotes, ...continuation.npcNotes], n => n.name).slice(0, 12),
+    hooks: dedupe([...original.hooks, ...continuation.hooks], h => h.hook).slice(0, 8),
+    clocks: dedupe([...original.clocks, ...continuation.clocks], c => c.name).slice(0, 5),
+    endings: dedupe([...original.endings, ...continuation.endings], e => e.readAloud).slice(0, 4),
+    assets: dedupe([...original.assets, ...continuation.assets], a => a.name).slice(0, 8)
+  }
+}
+
 /** The AI's reply to "what happens next?": one or more new Beats to append, plus an optional short note. */
 export function normalizeContinuation (raw) {
   if (!raw || typeof raw !== 'object') throw new Error("The AI didn't return a continuation.")
@@ -227,16 +269,20 @@ export const normalizeLiveEntry = text => ({ at: Date.now(), text: str(text, 200
 
 // ---------------------------------------------------------------- checks
 
+/**
+ * Beats with nothing but a title/location — never deliberate, since a real beat always has at
+ * least a setup. The far more likely explanation is that the AI's reply was cut off mid-stream (a
+ * dropped connection or a reply-length limit the service didn't report) right as it reached this
+ * beat, and the JSON-repair safety net closed up whatever arrived into valid-but-incomplete JSON
+ * instead of failing loudly. Exported so the Session tab can offer a "Continue" action precisely
+ * when this fires, not just warn about it.
+ */
+export const incompleteBeats = session => session.beats.filter(b => !b.setup && !b.readAloud && !b.branches.length && !b.ifIgnored)
+
 /** Calibration warnings, pure; the script is never changed. Doubles as the "final quality check" the outline format calls for — expressed as code, not as something the AI has to self-report. */
 export function checkSession (session) {
   const w = []
-  // A beat with nothing but a title/location is never deliberate — a real beat always has at
-  // least a setup. The far more likely explanation is that the AI's reply was cut off mid-stream
-  // (a dropped connection or a reply-length limit the service didn't report) right as it reached
-  // this beat, and the JSON-repair safety net closed up whatever arrived into valid-but-incomplete
-  // JSON instead of failing loudly. Naming that cause (not just "thin content") is worth leading
-  // with, since it tells the GM to retry rather than to write the missing parts by hand.
-  const emptyBeats = session.beats.filter(b => !b.setup && !b.readAloud && !b.branches.length && !b.ifIgnored)
+  const emptyBeats = incompleteBeats(session)
   if (emptyBeats.length) {
     const rest = emptyBeats.length - 1
     w.push(`"${emptyBeats[0].title}"${rest ? ` and ${rest} other beat${rest > 1 ? 's' : ''}` : ''} ha${emptyBeats.length > 1 ? 've' : 's'} almost no content (just a title/location) — this usually means the AI's reply was cut off partway through, not that it forgot. Try again, or raise "Longest reply" in the Connection tab.`)
