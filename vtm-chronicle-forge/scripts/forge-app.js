@@ -12,6 +12,7 @@ import { getContext, getSections, getSettings, measure, mountMemoryEditor, coter
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
 import { newLoreState, drawLore, bindLore } from './lore-tab.js'
+import { newEncounterState, drawEncounter, bindEncounter } from './encounter-tab.js'
 import { newProfileState, drawProfile, bindProfile } from './profile-tab.js'
 import { newSessionState, drawSession, bindSession } from './session-tab.js'
 import { newCharSumState, drawCharSum, bindCharSum } from './charsum-tab.js'
@@ -27,6 +28,7 @@ const TABS = [
   ['session', 'Session', 'fa-clapperboard'],
   ['cogm', 'Co-GM', 'fa-comments'],
   ['lore', 'Lore', 'fa-scroll'],
+  ['encounter', 'Hooks', 'fa-dice-d20'],
   ['charsum', 'Summarize', 'fa-file-import'],
   ['roster', 'Roster', 'fa-users'],
   ['memory', 'Memory', 'fa-brain'],
@@ -34,7 +36,7 @@ const TABS = [
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), encounter: newEncounterState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -87,6 +89,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (st.tab === 'session') body = drawSession(this)
     else if (st.tab === 'cogm') body = drawCoGm(this)
     else if (st.tab === 'lore') body = drawLore(this)
+    else if (st.tab === 'encounter') body = drawEncounter(this)
     else if (st.tab === 'charsum') body = drawCharSum(this)
     else if (st.tab === 'roster') body = drawRoster(this)
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
@@ -117,6 +120,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.tab === 'session') bindSession(this, root, on, val)
     if (st.tab === 'cogm') bindCoGm(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
+    if (st.tab === 'encounter') bindEncounter(this, root, on, val)
     if (st.tab === 'charsum') bindCharSum(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
 
@@ -180,7 +184,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 /** Save what's typed in the Create or Lore form before a tab switch redraws it away. */
 function keepForm (app, val) {
-  const state = { create: app.st.create, profile: app.st.profile, session: app.st.session, lore: app.st.lore, charsum: app.st.charsum, cogm: app.st.cogm }[app.st.tab]
+  const state = { create: app.st.create, profile: app.st.profile, session: app.st.session, lore: app.st.lore, encounter: app.st.encounter, charsum: app.st.charsum, cogm: app.st.cogm }[app.st.tab]
   if (!state) return
   for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass', 'message']) {
     const v = val(f)

@@ -33,6 +33,14 @@ get reused instead of reinvented).
 2. **Memory tab**: a long, editable, GM-only summary of your chronicle, sent
    with every request. It lives in a GM-only journal, *VtM Chronicle Memory
    (GM only)*. Starter sections are empty prompts — nothing is invented for you.
+   **Add a Recap** lets you upload a PDF or text file straight from your
+   computer — a past session's recap, notes, anything — and its full text
+   (extracted client-side, no extra upload anywhere) becomes its own new
+   section, titled after the filename. Since every enabled section is sent
+   with every request, a recap you add this way is used whenever the Forge
+   generates anything — Session, Lore, Create, Hooks, all of it — the same as
+   a section you wrote by hand: trim it, retitle it, or switch it off like any
+   other.
 3. **Create tab**: pick what to make, describe it, optionally choose a threat
    tier / Discipline / level / coterie, and **Generate**. You get a preview
    showing every number as it will be written, with an **"Not quite right?"**
@@ -53,7 +61,18 @@ get reused instead of reinvented).
    clipped clause per entry/hook/secret, not the full write-up, so saving many
    of these doesn't balloon the size of every future request), and, for a
    coterie, a real **Coterie** with its Domain & Politics filled in.
-5. **Session tab**: a co-Storyteller's session **outline**, in three stages.
+5. **Hooks tab**: quick Storyteller inspiration — not a prepared document like
+   Lore or Session, just 3-5 short **hooks** (a forward-looking thread),
+   **encounters** (something with teeth to run right now) and **scenes** (a
+   vivid moment, conflict optional), grounded in your Chronicle Memory and
+   readable/runnable in under two minutes each. Describe what you're after or
+   leave it blank for a surprise; **Give me more** adds another batch without
+   losing the ones already shown, so you can pick through options rather than
+   commit to one. Nothing is built or filed automatically — **Save to Memory**
+   on the ones worth keeping adds a compact line as a new Memory section, so a
+   hook you actually use seeds every later generation the same way a saved
+   Lore entry does.
+6. **Session tab**: a co-Storyteller's session **outline**, in three stages.
    **Prep** — describe the session and **Generate** a complete, table-ready
    outline (adapted from a much larger manual GM-prep framework down to what
    one AI call can reliably produce in full):
@@ -132,7 +151,7 @@ get reused instead of reinvented).
    mundane), and the Session tab is told to write to that, not to a generic
    default. What the connected AI service will actually produce is between
    you and that service.
-6. **Co-GM tab**: a running chat, not a generate/preview/create flow — ask
+7. **Co-GM tab**: a running chat, not a generate/preview/create flow — ask
    anything useful mid-session ("what would Sylas do if confronted right
    now," "remind me what a bestial failure does," "give me a quick NPC for
    this") and the reply **streams in** as plain prose, staying consistent
@@ -145,7 +164,7 @@ get reused instead of reinvented).
    into NPC** hands it straight to Create's SPC generator — the same handoff
    Profile's cast list already uses. **New Conversation** clears the thread
    when you want fresh context.
-7. **Summarize tab**: adds a character who already exists — a PC, an
+8. **Summarize tab**: adds a character who already exists — a PC, an
    established SPC like Mack — to the Chronicle Memory as a compact
    "Character Summary." Paste their backstory, session notes, or attach a
    file — including Foundry's own actor "Export Data" `.json` file directly,
@@ -160,7 +179,7 @@ get reused instead of reinvented).
    instead, refreshing that one section in place rather than creating a
    duplicate. Saved as its own Memory section ("Character: Name"), toggle,
    edit or delete it any time from the Memory tab like any other section.
-8. **Roster tab**: every character the Forge has a hand in — quick SPCs from
+9. **Roster tab**: every character the Forge has a hand in — quick SPCs from
    the Create tab and full book characters from the Profile tab, together —
    every item, power and Unique Ability it has made, every **Lore** journal
    (Location, Organization/Coterie, Relationships web), and every **Session**

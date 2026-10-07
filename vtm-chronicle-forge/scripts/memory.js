@@ -11,6 +11,7 @@
  */
 
 import { MODULE_ID } from './ai.js'
+import { pdfText } from './attachments.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -107,6 +108,31 @@ export async function addSection (title = 'New section') {
 
 export async function removeSection (id) {
   await findJournal()?.pages.get(id)?.delete()
+}
+
+/**
+ * Turn uploaded recap files into new Memory sections — a PDF's text is extracted client-side
+ * (Foundry's own pdf.js, see attachments.js), anything else is read as plain text. Each file
+ * becomes its own section (full text, not condensed), titled after the filename, so it flows into
+ * every later generation via getContext() exactly like a hand-written section, and the Storyteller
+ * can trim/retitle/switch it off the same way. A file with no extractable text (a scanned PDF) is
+ * reported as failed rather than creating an empty section.
+ */
+export async function addSectionsFromFiles (files) {
+  const added = []
+  const failed = []
+  for (const file of files) {
+    try {
+      const text = (file.name.toLowerCase().endsWith('.pdf') ? await pdfText(file) : await file.text()).trim()
+      if (!text) { failed.push({ name: file.name, reason: 'no readable text — it may be a scanned or image-only PDF' }); continue }
+      const page = await addSection(file.name.replace(/\.[^./]+$/, ''))
+      await updateSection(page.id, { text })
+      added.push(page)
+    } catch (err) {
+      failed.push({ name: file.name, reason: err.message })
+    }
+  }
+  return { added, failed }
 }
 
 /** Swap a section with its neighbour (dir -1 up, +1 down). */
@@ -211,6 +237,7 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   let note = ''
   let openId = null
   let total = null
+  let busy = false
 
   const draw = () => {
     const sections = getSections()
@@ -225,12 +252,14 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
           <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button><button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
         <textarea data-f="text" rows="10" placeholder="${esc(s.hint)}">${esc(s.text)}</textarea>
       </details>`).join('')}</div>
-      <div class="vtm-forge-row"><button type="button" data-act="add"><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button></div>
+      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button>
+        <label class="vtm-forge-filepick ${busy ? 'disabled' : ''}" title="Each file becomes its own new section (full text, not summarized), so it's sent with every request and you can trim, retitle or switch it off like any other section"><i class="fa-solid fa-file-pdf"></i> Add a Recap (PDF or text)<input type="file" data-act="upload-recap" accept=".pdf,.txt,.md,.markdown" multiple ${busy ? 'disabled' : ''}></label></div>
       <div class="vtm-forge-row">
         ${coteriesAvailable()
           ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources) to the memory, as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
           : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}
         <label class="vtm-forge-check">Limit <input type="number" data-s="maxChars" min="4000" step="4000" value="${settings.maxChars}"> characters</label></div>
+      ${busy ? '<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> Reading…</p>' : ''}
       ${note ? `<p class="vtm-forge-hint">${esc(note)}</p>` : ''}
     </div>`
     bind()
@@ -272,6 +301,23 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       draw()
     })
     host.querySelector('[data-act="open-journal"]').addEventListener('click', () => findJournal()?.sheet.render(true))
+    host.querySelector('[data-act="upload-recap"]').addEventListener('change', async e => {
+      const files = [...e.target.files]
+      e.target.value = ''
+      if (!files.length) return
+      busy = true
+      note = ''
+      draw()
+      const { added, failed } = await addSectionsFromFiles(files)
+      busy = false
+      if (added.length) openId = added.at(-1).id
+      refreshSize()
+      note = [
+        added.length ? `Added ${added.map(p => `"${p.name}"`).join(', ')} as new section${added.length === 1 ? '' : 's'} — full text, not summarized. Trim, retitle or switch any of them off below.` : '',
+        failed.length ? `Couldn't read: ${failed.map(f => `"${f.name}" (${f.reason})`).join(', ')}.` : ''
+      ].filter(Boolean).join(' ')
+      draw()
+    })
     host.querySelectorAll('[data-s]').forEach(input =>
       input.addEventListener('change', async () => {
         const key = input.dataset.s
