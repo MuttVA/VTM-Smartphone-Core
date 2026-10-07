@@ -13,8 +13,9 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { getContext, coteriesList, coterieBlock } from './memory.js'
 import { worldContext } from './prompts.js'
 import { encounterSystemPrompt, buildEncounterRequest, buildMoreEncountersRequest } from './prompts-encounter.js'
-import { ENCOUNTER_KINDS, normalizeEncounterBatch } from './spec-encounter.js'
+import { ENCOUNTER_KINDS, normalizeEncounterBatch, encounterRequestText } from './spec-encounter.js'
 import { saveEncounterItemToMemory } from './build-encounter.js'
+import { startSession } from './session-tab.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -27,7 +28,7 @@ export function newEncounterState () {
 
 // ------------------------------------------------------------------- drawing
 
-function itemCard (it) {
+function itemCard (it, disabled) {
   return `<div class="vtm-forge-feature" data-uid="${esc(it.uid)}">
     <strong><i class="fa-solid ${KIND_ICON[it.kind]}"></i> ${esc(ENCOUNTER_KINDS[it.kind])}: ${esc(it.title)}</strong>
     ${it.location ? `<p class="vtm-forge-quiet"><i class="fa-solid fa-location-dot"></i> ${esc(it.location)}</p>` : ''}
@@ -35,7 +36,10 @@ function itemCard (it) {
     ${it.setup ? `<p>${esc(it.setup)}</p>` : ''}
     ${it.complication ? `<p><strong>Complication:</strong> ${esc(it.complication)}</p>` : ''}
     ${it.tieIn ? `<p class="vtm-forge-quiet"><strong>Ties to:</strong> ${esc(it.tieIn)}</p>` : ''}
-    <div class="vtm-forge-row"><button type="button" data-act="save-item" data-uid="${esc(it.uid)}" ${it.saved ? 'disabled' : ''}><i class="fa-solid fa-brain"></i> ${it.saved ? 'Saved to Memory' : 'Save to Memory'}</button></div>
+    <div class="vtm-forge-row">
+      <button type="button" data-act="save-item" data-uid="${esc(it.uid)}" ${it.saved ? 'disabled' : disabled}><i class="fa-solid fa-brain"></i> ${it.saved ? 'Saved to Memory' : 'Save to Memory'}</button>
+      <button type="button" data-act="expand-item" data-uid="${esc(it.uid)}" ${disabled} title="Switches to the Session tab and writes a full outline — branches, secrets, rolls, dialogue — built around this ${esc(ENCOUNTER_KINDS[it.kind].toLowerCase())}"><i class="fa-solid fa-scroll"></i> Expand into full outline</button>
+    </div>
   </div>`
 }
 
@@ -47,7 +51,7 @@ export function drawEncounter (app) {
   return `
     ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
     <section class="vtm-forge-card">
-      <p class="vtm-forge-hint">Quick Storyteller inspiration grounded in your Chronicle Memory — not a prepared document. Read it, run it cold, or save the ones worth keeping.</p>
+      <p class="vtm-forge-hint">Quick Storyteller inspiration grounded in your Chronicle Memory — not a prepared document. Read it, run it cold, save the ones worth keeping, or expand one into a full session.</p>
       <label class="vtm-forge-label">Describe what you need (optional)</label>
       <textarea name="request" rows="3" placeholder="e.g. something involving the Second Inquisition, or leave blank for a surprise" ${disabled}>${esc(es.request)}</textarea>
       ${where.length ? `<div class="vtm-forge-row"><label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}><option value="">Anywhere</option>${where.map(c => `<option value="${esc(c.id)}" ${c.id === es.coterieId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div>` : ''}
@@ -55,7 +59,7 @@ export function drawEncounter (app) {
       ${es.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(es.busy)}</p>` : ''}
       ${es.error ? `<p class="vtm-forge-error">${esc(es.error)}</p>` : ''}
     </section>
-    ${es.items.length ? `<section class="vtm-forge-card vtm-forge-preview">${es.items.map(itemCard).join('')}</section>` : ''}`
+    ${es.items.length ? `<section class="vtm-forge-card vtm-forge-preview">${es.items.map(it => itemCard(it, disabled)).join('')}</section>` : ''}`
 }
 
 // ------------------------------------------------------------------ behaviour
@@ -111,6 +115,14 @@ export function bindEncounter (app, root, on, val) {
       await saveEncounterItemToMemory(item)
       item.saved = true
     })
+  })
+
+  on('[data-act="expand-item"]', (e, n) => {
+    const item = es.items.find(it => it.uid === n.dataset.uid)
+    if (!item) return
+    startSession(app.st.session, { request: encounterRequestText(item), coterieId: es.coterieId })
+    app.st.tab = 'session'
+    app.draw({ resetScroll: true })
   })
 
   on('[data-act="discard"]', () => {

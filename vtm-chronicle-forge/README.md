@@ -71,7 +71,13 @@ get reused instead of reinvented).
    commit to one. Nothing is built or filed automatically — **Save to Memory**
    on the ones worth keeping adds a compact line as a new Memory section, so a
    hook you actually use seeds every later generation the same way a saved
-   Lore entry does.
+   Lore entry does. If one of them deserves more than two minutes,
+   **Expand into full outline** hands it straight to the Session tab as a
+   fixed premise (its location, setup, complication and tie-in carried over
+   so the outline builds around them instead of inventing something else) and
+   starts writing immediately — the same full branching outline (secrets,
+   dice pools, dialogue, an escalation ladder, exit conditions) Session
+   produces from a hand-typed request.
 6. **Session tab**: a co-Storyteller's session **outline**, in three stages.
    **Prep** — describe the session and **Generate** a complete, table-ready
    outline (adapted from a much larger manual GM-prep framework down to what

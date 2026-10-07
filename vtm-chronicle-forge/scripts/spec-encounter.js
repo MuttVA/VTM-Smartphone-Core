@@ -48,3 +48,23 @@ export function summarizeEncounterItem (item) {
   const body = [item.pitch, item.setup, item.complication && `Complication: ${item.complication}`].filter(Boolean).join(' ')
   return [`${ENCOUNTER_KINDS[item.kind]}: ${item.title}`, item.location && `(${item.location})`, body, item.tieIn && `Ties to: ${item.tieIn}.`].filter(Boolean).join(' ')
 }
+
+/**
+ * Seeds a full Session Outline request from one hook/encounter/scene, for the
+ * Hooks tab's "Expand into full outline" handoff. What this item already
+ * decided (location, setup, complication, tie-in) is stated as fixed, so the
+ * outline builds a full session around it rather than inventing a different
+ * premise that happens to share a title.
+ */
+export function encounterRequestText (item) {
+  const facts = [
+    item.location && `Location: ${item.location}`,
+    item.setup,
+    item.complication && `Complication: ${item.complication}`,
+    item.tieIn && `Ties to: ${item.tieIn}`
+  ].filter(Boolean)
+  return [
+    `Build a full session around this ${item.kind}: "${item.title}".${item.pitch ? ` ${item.pitch}` : ''}`,
+    facts.length ? `What's already decided is fixed — build the outline around it, not a different premise:\n- ${facts.join('\n- ')}` : ''
+  ].filter(Boolean).join('\n')
+}

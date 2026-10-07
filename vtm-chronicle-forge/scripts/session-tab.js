@@ -57,6 +57,25 @@ const resetPrep = ss => {
   ss.streamingPreview = null
 }
 
+/**
+ * Fill in the Prep form (e.g. from a Hooks tab item) and generate as soon as
+ * the tab is shown. Also leaves any currently-active live session (same reset
+ * "switch-session" does) — non-destructively, Resume still finds it — so the
+ * new request is what actually shows once the tab is drawn.
+ */
+export function startSession (ss, { request, coterieId }) {
+  resetPrep(ss)
+  ss.journalId = ''
+  ss.liveResult = null
+  ss.liveTruncated = false
+  ss.liveHistory = []
+  ss.liveText = ''
+  ss.liveAsk = ''
+  ss.liveStreamingPreview = null
+  ss.recapPreview = null
+  Object.assign(ss, { request, coterieId: coterieId ?? '', attachments: [], autostart: true })
+}
+
 const isSessionJournal = j => !!j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODULE_ID, 'kind') === 'session'
 
 /** The most recently WRAPPED session (has a saved recap), by creation order — the same ranking drawResumeList already uses. Null if none has been wrapped up yet. */
@@ -527,4 +546,9 @@ export function bindSession (app, root, on, val) {
     await markRecapSavedToMemory(j)
   }))
 
+  // Sent here from the Hooks tab's "Expand into full outline": start writing right away
+  if (ss.autostart) {
+    ss.autostart = false
+    setTimeout(generate, 0)
+  }
 }
