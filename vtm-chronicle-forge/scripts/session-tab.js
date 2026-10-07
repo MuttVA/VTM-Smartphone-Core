@@ -308,7 +308,10 @@ function drawLiveBoard (app, journal) {
   </section>
   <section class="vtm-forge-card">
     <h4><i class="fa-solid fa-flag-checkered"></i> Wrap up</h4>
-    <div class="vtm-forge-row"><button type="button" data-act="wrap-up" ${busy || ss.recapBusy ? 'disabled' : ''}><i class="fa-solid fa-scroll"></i> ${recap ? 'Regenerate recap' : 'Wrap up session'}</button></div>
+    <div class="vtm-forge-row">
+      <button type="button" data-act="wrap-up" ${busy || ss.recapBusy ? 'disabled' : ''}><i class="fa-solid fa-scroll"></i> ${recap ? 'Regenerate recap' : 'Wrap up session'}</button>
+      <button type="button" data-act="discard-session" ${busy || ss.recapBusy ? 'disabled' : ''} title="Permanently deletes this session's script, live log and any recap"><i class="fa-solid fa-trash"></i> Discard session</button>
+    </div>
     ${ss.recapBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ss.recapBusy)}</p>` : ''}
     ${ss.recapError ? `<p class="vtm-forge-error">${esc(ss.recapError)}</p>` : ''}
     ${recapBlock}
@@ -471,6 +474,22 @@ export function bindSession (app, root, on, val) {
     ss.liveStreamingPreview = null
     ss.recapPreview = null
     redraw()
+  })
+  on('[data-act="discard-session"]', () => {
+    const j = journal()
+    if (!j) return
+    if (!confirm(game.i18n.format(`${MODULE_ID}.ConfirmDeleteSession`, { name: j.name }))) return
+    return run(app, 'liveBusy', 'liveError', 'Discarding…', async () => {
+      await j.delete()
+      ss.journalId = ''
+      ss.liveResult = null
+      ss.liveTruncated = false
+      ss.liveHistory = []
+      ss.liveText = ''
+      ss.liveAsk = ''
+      ss.liveStreamingPreview = null
+      ss.recapPreview = null
+    })
   })
   on('[data-act="open-journal"]', () => journal()?.sheet.render(true))
 

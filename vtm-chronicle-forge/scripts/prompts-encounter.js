@@ -33,6 +33,7 @@ Rules:
 - ${MEMORY_PRECEDENCE}
 - Give 3-5 items. Mix "hook" (a forward-looking thread to plant, not resolve tonight), "encounter" (something with teeth to run right now — a confrontation, a complication, a cost) and "scene" (a vivid moment that doesn't need conflict to be worth running) — vary the mix rather than defaulting to one kind every time.
 - Ground at least half of them in named people, places or factions already in the Chronicle Memory, so they feel like part of THIS chronicle, not a generic draw; invent freely for the rest, using real Miami geography and climate.
+- Don't default to existing SPCs out of caution. A brand-new named character — with their own want, voice and stake in the scene — is very often the better call, especially when the existing cast doesn't have anyone who actually fits; invent one freely whenever the hook calls for it. Reusing an established NPC is good when it deepens an existing thread, not a box to tick.
 - Keep every item tight enough to read and run in under two minutes: a real complication or stake is required — an item with nothing at risk isn't worth the slot. No branching, no stat blocks, no multi-scene structure; that's what the Session and Create tabs are for.
 - Be specific and vivid, never generic: a named person with a want, a real place, a concrete complication — not "a mysterious stranger" or "something goes wrong."`
 }

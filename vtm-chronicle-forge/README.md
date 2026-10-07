@@ -65,7 +65,10 @@ get reused instead of reinvented).
    Lore or Session, just 3-5 short **hooks** (a forward-looking thread),
    **encounters** (something with teeth to run right now) and **scenes** (a
    vivid moment, conflict optional), grounded in your Chronicle Memory and
-   readable/runnable in under two minutes each. Describe what you're after or
+   readable/runnable in under two minutes each. It reaches for an established
+   NPC when that deepens an existing thread, but isn't shy about inventing a
+   brand-new named character when the hook is better served by one — reusing
+   the cast isn't a goal in itself. Describe what you're after or
    leave it blank for a surprise; **Give me more** adds another batch without
    losing the ones already shown, so you can pick through options rather than
    commit to one. Nothing is built or filed automatically — **Save to Memory**
@@ -149,7 +152,10 @@ get reused instead of reinvented).
    (what happened, key events, open threads, canon connections, new lore),
    and an optional **Save to Memory** adds a compact summary of it to the
    Chronicle Memory, the same "lorebook" pattern the Lore and Profile tabs
-   use. The whole document is GM-only — even the read-aloud text is only
+   use. **Discard session** is the other way out: when a session isn't worth
+   wrapping up (a false start, a test run), it permanently deletes the
+   script, live log and any recap — asks for confirmation first, same as
+   deleting anything else in the Forge. The whole document is GM-only — even the read-aloud text is only
    ever performed live, never shown to players as a page. **Forge adds no
    content filtering of its own** here: the Chronicle Memory's own *Rules
    for the AI* section is where you set your table's tone and content
