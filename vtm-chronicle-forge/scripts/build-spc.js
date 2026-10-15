@@ -20,6 +20,35 @@ import { buildItemData, ensureFolder } from './build-item.js'
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 const section = (label, text) => (text ? `<h3>${label}</h3>${paragraphs(text)}` : '')
+const line = (label, value) => (value ? `<p><strong>${label}:</strong> ${esc(value)}</p>` : '')
+
+/**
+ * Hunter Perks and Werewolf Gifts, for a NEWLY INVENTED one (a real compendium match is copied
+ * wholesale instead — see `embed` in buildActorData — so these only need to look reasonable on
+ * their own, not match any particular convention). Icons reuse the same generic item-default icon
+ * build-item.js falls back to elsewhere in this module; wod5e ships no Edge/Gift-specific ones.
+ */
+const perkItemData = (perk, edgeId) => ({
+  name: perk.name,
+  type: 'perk',
+  img: 'systems/wod5e/assets/icons/items/item-default.svg',
+  system: { edge: edgeId, description: paragraphs(perk.description), bonuses: [] }
+})
+
+const giftItemData = (power, giftId) => ({
+  name: power.name,
+  type: 'gift',
+  img: 'systems/wod5e/assets/icons/items/item-default.svg',
+  system: {
+    giftType: giftId,
+    level: power.level,
+    cost: power.cost,
+    willpowercost: power.willpowerCost,
+    renown: power.renown,
+    description: [paragraphs(power.description), line('Cost', `${power.cost} Rage${power.willpowerCost ? ` + ${power.willpowerCost} Willpower` : ''}`), line('Renown', power.renown[0].toUpperCase() + power.renown.slice(1))].join(''),
+    bonuses: []
+  }
+})
 
 /**
  * Look up what the spec names in the world/compendiums. Returns the same
@@ -31,22 +60,39 @@ export async function resolveSpcItems (spec) {
   for (const d of spec.disciplines) {
     for (const power of d.powers) powers.push({ spec: power, discipline: d.discipline, hit: await findItem(power.name, 'power', { discipline: d.discipline }) })
   }
+  const perks = []
+  for (const e of spec.edges) {
+    for (const perk of e.perks) perks.push({ spec: perk, edge: e.edge, hit: await findItem(perk.name, 'perk') })
+  }
+  const gifts = []
+  for (const g of spec.gifts) {
+    for (const power of g.powers) gifts.push({ spec: power, gift: g.gift, hit: await findItem(power.name, 'gift') })
+  }
   const features = []
   for (const f of spec.features) features.push({ spec: f, hit: await findItem(f.name, f.kind) })
   const gear = []
   for (const g of spec.gear) gear.push({ spec: g, hit: await findItem(g.name, g.kind) })
   const clan = spec.vampire?.clan ? { name: spec.vampire.clan, hit: await findItem(spec.vampire.clan, 'clan') } : null
   const predator = spec.vampire?.predatorType ? { name: spec.vampire.predatorType, hit: await findItem(spec.vampire.predatorType, 'predatorType') } : null
-  return { powers, features, gear, clan, predator }
+  return { powers, perks, gifts, features, gear, clan, predator }
 }
 
 /** The biography as the actor's public bio, appearance, and GM-only notes. */
 export function biographyParts (spec, resolved, place) {
   const b = spec.bio
   const v = spec.vampire
+  const h = spec.hunter
+  const w = spec.werewolf
   const facts = []
   if (place) facts.push(`<p><strong>Found at:</strong> ${esc(place)}</p>`)
   if (v?.predatorType && !resolved?.predator?.hit) facts.push(`<p><strong>Predator type:</strong> ${esc(v.predatorType)}</p>`)
+  // Creed/Drive (Hunter) and Auspice/Tribe (Werewolf) are never a mechanical Item on an SPC — wod5e
+  // excludes those Item types from the `spc` actor type outright — so they're flavor facts here,
+  // same treatment as a predator type with no compendium match.
+  if (h?.creed) facts.push(`<p><strong>Creed:</strong> ${esc(h.creed)}</p>`)
+  if (h?.drive) facts.push(`<p><strong>Drive:</strong> ${esc(h.drive)}</p>`)
+  if (w?.auspice) facts.push(`<p><strong>Auspice:</strong> ${esc(w.auspice)}</p>`)
+  if (w?.tribe) facts.push(`<p><strong>Tribe:</strong> ${esc(w.tribe)}</p>`)
   return {
     biography: [spec.summary ? `<p><em>${esc(spec.summary)}</em></p>` : '', ...facts, section('Personality', b.personality), section('History', b.history)].join(''),
     appearance: paragraphs(b.appearance),
@@ -57,7 +103,9 @@ export function biographyParts (spec, resolved, place) {
 /** The complete actor data, with items embedded. */
 export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model, img } = {}) {
   const isVampire = spec.spcType === 'vampire'
-  const isSupernatural = isVampire || spec.spcType === 'ghoul'
+  const isVampireType = isVampire || spec.spcType === 'ghoul'
+  const isHunter = spec.spcType === 'hunter'
+  const isWerewolf = spec.spcType === 'werewolf'
   const items = []
   const meta = { vocab, prompt, model, place }
 
@@ -68,6 +116,8 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
   }
 
   for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta))
+  for (const p of resolved?.perks ?? []) await embed(p.hit, () => perkItemData(p.spec, p.edge))
+  for (const g of resolved?.gifts ?? []) await embed(g.hit, () => giftItemData(g.spec, g.gift))
   for (const f of resolved?.features ?? []) await embed(f.hit, () => buildItemData(f.spec, meta))
   for (const g of resolved?.gear ?? []) await embed(g.hit, () => buildItemData(g.spec, meta))
 
@@ -84,7 +134,7 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
   const bio = biographyParts(spec, resolved, place)
   const system = {
     spcType: spec.spcType,
-    settings: { enableDisciplines: isSupernatural, generalDifficultyEnabled: true },
+    settings: { enableDisciplines: isVampireType, enableEdges: isHunter, enableGifts: isWerewolf, generalDifficultyEnabled: true },
     standarddicepools: Object.fromEntries(Object.entries(spec.standardPools).map(([k, value]) => [k, { value }])),
     exceptionaldicepools: Object.fromEntries(spec.exceptionalPools.map(e => [e.skill, { value: e.value, active: true }])),
     generaldifficulty: { normal: spec.generalDifficulty.normal, strongest: spec.generalDifficulty.strongest },
@@ -96,7 +146,7 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
     privatenotes: bio.privatenotes
   }
 
-  if (isSupernatural) {
+  if (isVampireType) {
     const v = spec.vampire
     system.headers.sire = v.sire
     if (isVampire) system.headers.generation = v.generation
@@ -104,6 +154,17 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
     system.humanity = { value: v.humanity, stains: 0 }
     if (isVampire) system.blood = { potency: v.bloodPotency }
     system.disciplines = Object.fromEntries(spec.disciplines.map(d => [d.discipline, { value: d.dots, visible: true }]))
+  } else if (isHunter) {
+    const h = spec.hunter
+    system.despair = { value: h.despair ? 1 : 0 }
+    system.desperation = { value: h.desperation }
+    system.danger = { value: h.danger, max: 5 }
+    system.edges = Object.fromEntries(spec.edges.map(e => [e.edge, { value: e.dots, visible: true }]))
+  } else if (isWerewolf) {
+    const w = spec.werewolf
+    system.rage = { value: w.rage, max: 5 }
+    system.renown = { glory: { value: w.renown.glory }, honor: { value: w.renown.honor }, wisdom: { value: w.renown.wisdom } }
+    system.gifts = Object.fromEntries(spec.gifts.map(g => [g.gift, { value: g.dots, visible: true }]))
   }
 
   return {

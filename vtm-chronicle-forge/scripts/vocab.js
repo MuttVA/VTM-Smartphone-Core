@@ -51,14 +51,19 @@ function makeResolver (entries) {
 }
 
 /**
- * @param {{attributes: {id,name,type?}[], skills: {id,name,type?}[], disciplines: {id,name}[]}} lists (type: physical | social | mental)
+ * @param {{attributes: {id,name,type?}[], skills: {id,name,type?}[], disciplines: {id,name}[], edges: {id,name}[], gifts: {id,name}[]}} lists (type: physical | social | mental)
  */
-export function buildVocab ({ attributes = [], skills = [], disciplines = [] } = {}) {
+export function buildVocab ({ attributes = [], skills = [], disciplines = [], edges = [], gifts = [] } = {}) {
   const poolDisciplines = disciplines.filter(d => !NOT_POOL_DISCIPLINES.includes(d.id))
   const attribute = makeResolver(attributes)
   const skill = makeResolver(skills)
   const discipline = makeResolver(disciplines)
   const poolDiscipline = makeResolver(poolDisciplines)
+  // Hunter's Edges and Werewolf's Gifts are each a fixed, hardcoded category enum in wod5e (not a
+  // world-customizable registry the way Disciplines are) — but still read live via the same
+  // WOD5E.Edges/WOD5E.Gifts API Disciplines use, so a world that DOES add custom ones is covered too.
+  const edge = makeResolver(edges)
+  const gift = makeResolver(gifts)
 
   const nameOf = new Map([
     ...attributes.map(a => [`attributes.${a.id}`, a.name]),
@@ -106,9 +111,13 @@ export function buildVocab ({ attributes = [], skills = [], disciplines = [] } =
     attributes,
     skills,
     disciplines,
+    edges,
+    gifts,
     resolveAttribute: attribute,
     resolveSkill: skill,
     resolveDiscipline: discipline,
+    resolveEdge: edge,
+    resolveGift: gift,
     poolPath,
     selector,
     label,
@@ -116,7 +125,9 @@ export function buildVocab ({ attributes = [], skills = [], disciplines = [] } =
     promptText: () => [
       `ATTRIBUTES (use these exact keys): ${attributes.map(a => a.id).join(', ')}`,
       `SKILLS (use these exact keys): ${skills.map(s => s.id).join(', ')}`,
-      `DISCIPLINES (use the key before "=" exactly; a plain word means key and name are the same): ${listText(disciplines)}`
+      `DISCIPLINES (use the key before "=" exactly; a plain word means key and name are the same): ${listText(disciplines)}`,
+      `HUNTER EDGE CATEGORIES (use the key before "=" exactly; only for a hunter character): ${listText(edges)}`,
+      `WEREWOLF GIFT CATEGORIES (use the key before "=" exactly; only for a werewolf character — note this mixes auspices, tribes, "native" and "rite" in one flat list, same as wod5e itself): ${listText(gifts)}`
     ].join('\n')
   }
 }
@@ -127,6 +138,8 @@ export function liveVocab () {
   return buildVocab({
     attributes: read(WOD5E.Attributes),
     skills: read(WOD5E.Skills),
-    disciplines: read(WOD5E.Disciplines)
+    disciplines: read(WOD5E.Disciplines),
+    edges: read(WOD5E.Edges),
+    gifts: read(WOD5E.Gifts)
   })
 }

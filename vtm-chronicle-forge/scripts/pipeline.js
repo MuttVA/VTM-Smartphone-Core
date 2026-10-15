@@ -21,8 +21,8 @@ export const MODES = {
   gear: { label: 'Gear', icon: 'fa-toolbox', kinds: ['weapon', 'armor', 'gear'], fallback: 'gear' }
 }
 
-export async function prepareSpc (raw, vocab) {
-  const spec = normalizeSpc(raw, vocab)
+export async function prepareSpc (raw, vocab, { spcType } = {}) {
+  const spec = normalizeSpc(raw, vocab, { spcType })
   const resolved = await resolveSpcItems(spec)
   return { spec, resolved }
 }

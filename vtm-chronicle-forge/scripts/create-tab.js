@@ -203,7 +203,9 @@ async function accept (cs, reply, vocab) {
   const raw = extractJson(reply)
   cs.vocab = vocab
   if (cs.mode === 'spc') {
-    cs.prepared = await prepareSpc(raw, vocab)
+    // The Storyteller's own Type choice (if any) wins over whatever the AI decided — the dropdown
+    // is a hard constraint on the finished character, not just a hint the AI might not follow.
+    cs.prepared = await prepareSpc(raw, vocab, { spcType: cs.spcType })
   } else {
     cs.prepared = await prepareItems(raw, vocab, { mode: cs.mode, kind: forcedKind(cs) })
     cs.kept = new Set(cs.prepared.items.map((_, i) => i))

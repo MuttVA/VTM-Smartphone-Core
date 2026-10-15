@@ -31,11 +31,14 @@ export const norm = name =>
  */
 const PREFERRED_LABELS = ['disciplines redux']
 
-/** Lower is better: the world's own items and preferred packs, then the VtM compendium, then other packs, then the wod5e system's. */
+/** Compendium module ids whose packs are treated as the preferred, canonical source for their splat — ranked with the VtM compendium, same tier, below the world's own items. */
+const PREFERRED_COMPENDIUMS = ['vampire-the-masquerade-5e-compendium', 'hunter-the-reckoning-5e-compendium', 'werewolf-the-apocalypse-5e-compendium']
+
+/** Lower is better: the world's own items and preferred packs, then the splat compendiums, then other packs, then the wod5e system's. */
 export const rank = (collection, label = '') => {
   if (collection === 'world') return 0
   if (PREFERRED_LABELS.includes(String(label).trim().toLowerCase())) return 0
-  if (collection.startsWith('vampire-the-masquerade-5e-compendium.')) return 1
+  if (PREFERRED_COMPENDIUMS.some(id => collection.startsWith(`${id}.`))) return 1
   if (collection.startsWith('wod5e.')) return 3
   return 2
 }
@@ -50,7 +53,17 @@ const TYPES = {
   armor: ['armor'],
   gear: ['gear', 'weapon', 'armor'],
   clan: ['clan'],
-  predatorType: ['predatorType']
+  predatorType: ['predatorType'],
+  // Hunter: an SPC can only ever hold `perk` (Creed/Drive are excluded from the spc actor type by
+  // wod5e itself), but a full Profile actor (real `hunter` document type) can hold all four.
+  perk: ['perk'],
+  creed: ['creed'],
+  drive: ['drive'],
+  // Werewolf: same split — an SPC can only hold `gift`; a full Profile actor (real `werewolf`
+  // document type) can also hold Tribe/Auspice.
+  gift: ['gift'],
+  tribe: ['tribe'],
+  auspice: ['auspice']
 }
 
 let indexPromise = null

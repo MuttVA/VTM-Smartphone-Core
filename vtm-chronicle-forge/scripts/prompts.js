@@ -31,7 +31,7 @@ const SPC_SCHEMA = `{
   "name": "string",
   "title": "short role or epithet, e.g. 'Fixer for the Ventrue court'",
   "summary": "one sentence pitch",
-  "spcType": "mortal | ghoul | vampire",
+  "spcType": "mortal | ghoul | vampire | hunter | werewolf",
   "tier": "minor | competent | dangerous | elite",
   "standardPools": { "physical": 4, "social": 3, "mental": 3 },
   "exceptionalPools": [ { "skill": "brawl", "value": 7 } ],
@@ -40,6 +40,10 @@ const SPC_SCHEMA = `{
   "willpower": 5,
   "vampire": { "clan": "Nosferatu", "generation": 10, "bloodPotency": 2, "hunger": 2, "humanity": 6, "predatorType": "Sandman", "sire": "name (for a ghoul, put the domitor here)" },
   "disciplines": [ { "discipline": "obfuscate", "dots": 3, "powers": [ { "name": "Cloak of Shadows", "level": 1, "cost": 0, "system": "short rules text (only needed if you invent the power)" } ] } ],
+  "hunter": { "creed": "e.g. 'Avenger', 'Defender', 'Innocent', 'Judge', 'Martyr', 'Redeemer', 'Visionary' — flavor only, not a mechanical trait", "drive": "what pulls them back into the hunt", "desperation": 2, "danger": 1, "despair": false },
+  "edges": [ { "edge": "an Edge category key from the list below", "dots": 2, "perks": [ { "name": "a real Perk name under that Edge, or an invented one", "description": "short rules/flavor text (only needed if you invent it)" } ] } ],
+  "werewolf": { "auspice": "ragabash | theurge | philodox | galliard | ahroun", "tribe": "a real Garou tribe, e.g. 'Silver Fangs', 'Bone Gnawers', 'Black Furies'", "rage": 3, "renown": { "glory": 1, "honor": 1, "wisdom": 1 } },
+  "gifts": [ { "gift": "a Gift category key from the list below (an auspice, a tribe, 'native', or 'rite')", "dots": 2, "powers": [ { "name": "a real Gift name of that category, or an invented one", "level": 1, "cost": 1, "willpowerCost": 0, "renown": "glory | honor | wisdom", "description": "short rules/flavor text (only needed if you invent it)" } ] } ],
   "traits": [ { "name": "Special ability or trait", "dice": 6, "text": "what it does" } ],
   "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "points": 2, "text": "how it shows up", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "gear": [ { "kind": "weapon", "name": "Glock 19", "weaponType": "ranged", "weaponValue": 3, "text": "concealable" }, { "kind": "armor", "name": "Kevlar vest", "armorValue": 2 }, { "kind": "gear", "name": "Burner phone" } ],
@@ -60,12 +64,14 @@ ${tierTable()}
 Rules:
 - ${MEMORY_PRECEDENCE}
 - An SPC is a Storyteller character, not a full player sheet: give three STANDARD pools (physical, social, mental) and a few EXCEPTIONAL pools (a skill key and a total dice pool) only where the character is notably good. Do not write attribute or skill dots.
-- Pick the tier that fits and keep the numbers inside its range; exceptional pools sit above the standard pools. Everyday people are "minor", and have no Disciplines.
-- Only vampires and ghouls have Disciplines. Use ONLY the discipline keys listed above, exactly. "dots" is the rating 1-5. A power's "level" can never exceed the dots in its Discipline. List the powers the character actually uses (usually 1-4 in total); do not list every power up to their dots.
-- Use real V5 power, merit, flaw and background names, spelled exactly as printed, so they can be found in the game's compendium. Only write "system" text for a power you invented.
-- A feature's "grants" is RARE: only set it when the merit/background is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary merit/background.
+- Pick the tier that fits and keep the numbers inside its range; exceptional pools sit above the standard pools. Everyday people are "minor", and have no Disciplines/Edges/Gifts.
+- "spcType" determines everything below it — fill in ONLY the block(s) that match it (vampire+disciplines for vampire/ghoul, hunter+edges for hunter, werewolf+gifts for werewolf) and leave the others out entirely. If a specific type was requested, write that type — never substitute a different one because it seems to fit the concept better.
+- Vampires/ghouls — Disciplines: use ONLY the discipline keys listed above, exactly. "dots" is the rating 1-5. A power's "level" can never exceed the dots in its Discipline. List the powers the character actually uses (usually 1-4 in total); do not list every power up to their dots. Use real V5 power names, spelled exactly as printed, so they can be found in the game's compendium. Only write "system" text for a power you invented.
 - Vampires: use real V5 clans and predator types; do not invent new clans or core Disciplines. Generation is a number (13 is the youngest, lower is older); Blood Potency 0-10 should be consistent with generation and age (fledglings and neonates low, elders higher); Hunger usually 1-3; Humanity 1-10.
 - Ghouls: put the domitor in "vampire.sire"; give no generation or Blood Potency.
+- Hunters — Edges: use ONLY the Edge category keys listed above, exactly, in "edges[].edge" (never the Creed). "dots" is a 1-5 rating in that Edge category; list only the Perks the character actually has (usually 1-3 total across all Edges), using real Hunter: the Reckoning Perk names where one fits, spelled exactly as printed, so it can be found in the game's compendium — invent one (with a short "description") only when nothing real fits. "creed" is flavor only (a Creed grants no mechanical Edge access by itself in this system) — pick a real one or invent a fitting title. Desperation and Danger are each 0-5; "despair" is true only for a hunter who has fully broken.
+- Werewolves — Gifts: use ONLY the Gift category keys listed above, exactly, in "gifts[].gift" — note these mix auspices (ragabash/theurge/philodox/galliard/ahroun), tribes, "native" and "rite" in one flat list. "dots" is a 1-5 rating in that Gift category; list only the Gifts the character actually has (usually 1-3 total), using real Werewolf: the Apocalypse Gift names where one fits, spelled exactly as printed, so it can be found in the game's compendium — invent one (with level/cost/description) only when nothing real fits. A Gift's "level" is its rank (1-5, rarely above the category's own dots); "cost" is Rage dice to activate (usually 0-2); "renown" is whichever of glory/honor/wisdom the Gift's roll draws on. "auspice" and "tribe" are flavor only here (not mechanical items on this kind of character) — use real Garou tribes/auspices. Rage is 1-5; Renown (glory/honor/wisdom) is usually 0-3 for an SPC.
+- A feature's "grants" is RARE: only set it when the merit/background is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary merit/background.
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
 - Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Secrets and hooks must tie into that chronicle's people and places.
 - Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. Keep rules text short and precise; keep flavour vivid.`

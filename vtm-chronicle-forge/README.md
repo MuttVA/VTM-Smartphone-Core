@@ -47,13 +47,22 @@ get reused instead of reinvented).
    box right there: describe a change in plain words ("make her a Ventrue",
    "cost two Rouse checks") and the whole conversation is sent back, so a
    revision keeps everything else as-is — no need to start over. For an SPC,
-   **Upload Portrait** lets you pick an image from your own computer (via
-   Foundry's own file browser, which supports a direct upload, not just
-   existing Data files) to use as both the actor's portrait and its token art;
-   skip it and a plain default is used instead. Then **Create**. Roster's
-   pencil icon on any Forge-made actor pulls it back into Create (or Profile)
-   to revise it the same way, in place — editing never clobbers a portrait you
-   didn't touch this time, even if you change other things.
+   **Type** is **Mortal, Ghoul, Vampire, Hunter or Werewolf** — whichever you
+   pick is what gets built: the AI is told to write that type, and the finished
+   actor's real `spcType` is forced to match even if a reply somehow drifts, so
+   the Type you chose is always the type on the sheet. A Hunter gets Creed,
+   Drive, Desperation, Danger and Edges with their Perks; a Werewolf gets
+   Auspice, Tribe, Rage, Renown and Gifts — both reuse a real Perk/Gift from
+   the **Hunter: the Reckoning** / **Werewolf: the Apocalypse** 5e compendiums
+   (when you have them installed and active) the same way a Vampire's
+   Discipline powers already reuse the VtM compendium, inventing one only when
+   nothing real fits. **Upload Portrait** lets you pick an image from your own
+   computer (via Foundry's own file browser, which supports a direct upload,
+   not just existing Data files) to use as both the actor's portrait and its
+   token art; skip it and a plain default is used instead. Then **Create**.
+   Roster's pencil icon on any Forge-made actor pulls it back into Create (or
+   Profile) to revise it the same way, in place — editing never clobbers a
+   portrait you didn't touch this time, even if you change other things.
 4. **Lore tab**: generate chronicle lore — a **location**, an **organization or
    coterie**, or a **web of relationships** — with the same describe / preview /
    revise flow. A result can become a GM-only **journal**, a compact "lorebook"
