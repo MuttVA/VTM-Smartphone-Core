@@ -228,12 +228,19 @@ get reused instead of reinvented).
 
 ## What it can make
 
-- **SPC** (mortal, ghoul or vampire): standard and exceptional dice pools,
-  general difficulty, Health and Willpower; for vampires and ghouls, clan,
-  generation, Blood Potency, Hunger, Humanity, Disciplines with named powers;
-  merits, flaws, traits, gear; a biography, with GM-only secrets and hooks
-  kept in the GM notes, never the public biography. Built as a real `spc`
-  actor with embedded items, with its Disciplines section switched on.
+- **SPC** (mortal, ghoul, vampire, Hunter or Werewolf): standard and
+  exceptional dice pools, general difficulty, Health and Willpower; for
+  vampires and ghouls, clan, generation, Blood Potency, Hunger, Humanity,
+  Disciplines with named powers; for Hunters, Creed, Drive, Desperation,
+  Danger and Edges with named Perks; for Werewolves, Auspice, Tribe, Rage,
+  Renown and Gifts with named powers — Perks/Gifts reuse a real one from the
+  Hunter: the Reckoning / Werewolf: the Apocalypse compendiums when one
+  matches; merits, flaws, traits, gear; a biography, with GM-only secrets and
+  hooks kept in the GM notes, never the public biography. Built as a real
+  `spc` actor with embedded items, with the matching section (Disciplines,
+  Edges or Gifts) switched on. Whichever Type you pick is what gets built —
+  it's a hard constraint on the finished actor's real `spcType`, not just a
+  hint the AI might not follow.
 - **Book profile** (Profile tab): a full character in the standard of a city
   sourcebook: a complete sheet (all Attributes, Skills with specialties,
   Disciplines with named powers, Advantages with in-world sources, Flaws with
@@ -247,9 +254,16 @@ get reused instead of reinvented).
   ceiling, at 2,700-3,300 words, so a Forge-written major SPC comes out at
   least as detailed as the book's own Prince, not merely matching it.
   Vampires (and Thin-Bloods, at Blood
-  Potency 0), ghouls and mortals are built as real `vampire` / `ghoul` /
-  `mortal` actors, because only those sheets hold Attributes, Skills and
-  Touchstones. **Two AI calls** per profile: the sheet first, then the prose
+  Potency 0), ghouls, mortals, Hunters and Werewolves are all built as their
+  own real actor type (`vampire` / `ghoul` / `mortal` / `hunter` / `werewolf`
+  — unlike the SPC's single `spc` type with an internal splat flag, a full
+  profile becomes the genuine dedicated document), because only those sheets
+  hold Attributes, Skills and Touchstones. A Hunter or Werewolf profile gets
+  the same mechanics as their SPC (Creed/Drive/Desperation/Danger/Edges, or
+  Auspice/Tribe/Rage/Renown/Gifts) — and because they're a real actor type
+  here, not an `spc`, a matched Creed or Tribe from the compendiums is
+  embedded as a genuine item too, not just flavor text. **Two AI calls** per
+  profile: the sheet first, then the prose
   written against it as locked data, so the text cannot contradict the numbers.
   If the prose fails, the sheet is kept and only the prose is retried. Health
   and Willpower are computed by the module (Stamina + 3; Composure +

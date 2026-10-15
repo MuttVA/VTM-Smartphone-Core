@@ -58,7 +58,7 @@ export function establishedFacts (member, sheet, profile) {
 
 /** The request for the next character in the chain, carrying the established facts with it. */
 export function castRequestText (member, sheet, profile) {
-  const source = [sheet.clan || (sheet.charType === 'ghoul' ? 'ghoul' : sheet.charType === 'mortal' ? 'mortal' : ''), sheet.sect, sheet.concept].filter(Boolean).join(', ')
+  const source = [sheet.clan || { ghoul: 'ghoul', mortal: 'mortal', hunter: 'hunter', werewolf: 'werewolf' }[sheet.charType] || '', sheet.sect, sheet.concept].filter(Boolean).join(', ')
   const facts = establishedFacts(member, sheet, profile).join('\n- ').slice(0, 2400)
   return [
     `Create ${member.name}${member.role ? `, ${member.role}` : ''}. ${member.brief}`,

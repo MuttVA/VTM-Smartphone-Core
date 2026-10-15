@@ -19,13 +19,19 @@
  */
 
 import { normalizeItem } from './spec-item.js'
-import { normalizeDisciplines, ordinal } from './spec-spc.js'
+import { normalizeDisciplines, normalizeEdges, normalizeGifts, ordinal } from './spec-spc.js'
 import { groupByType } from './vocab.js'
 
-export const CHAR_TYPES = { vampire: 'Vampire', thinblood: 'Thin-Blood', ghoul: 'Ghoul', mortal: 'Mortal' }
+export const CHAR_TYPES = { vampire: 'Vampire', thinblood: 'Thin-Blood', ghoul: 'Ghoul', mortal: 'Mortal', hunter: 'Hunter', werewolf: 'Werewolf' }
 
-/** The wod5e actor type each character type is built as (a Thin-Blood is a vampire actor with Blood Potency 0). */
-export const ACTOR_TYPE = { vampire: 'vampire', thinblood: 'vampire', ghoul: 'ghoul', mortal: 'mortal' }
+/**
+ * The wod5e actor type each character type is built as (a Thin-Blood is a vampire actor with Blood
+ * Potency 0). Unlike Create's SPC (always Foundry type "spc", splat told apart by its own spcType
+ * field), a full Profile becomes the REAL dedicated actor type — Hunter and Werewolf included — so
+ * Creed/Drive and Auspice/Tribe (excluded from "spc" by wod5e) are genuine embeddable Items here,
+ * not flavor text the way they have to be on an SPC.
+ */
+export const ACTOR_TYPE = { vampire: 'vampire', thinblood: 'vampire', ghoul: 'ghoul', mortal: 'mortal', hunter: 'hunter', werewolf: 'werewolf' }
 
 export const AGE_CLASSES = ['fledgling', 'neonate', 'ancilla', 'elder']
 
@@ -77,6 +83,10 @@ export const POWER_TIERS = {
 }
 
 const HAS_DISCIPLINES = ['vampire', 'thinblood', 'ghoul']
+
+/** Which "power group" field (and its dots budget against POWER_TIERS) a charType uses — all three share the same {dots, powers/perks} shape. */
+const POWER_GROUPS = { vampire: 'disciplines', thinblood: 'disciplines', ghoul: 'disciplines', hunter: 'edges', werewolf: 'gifts' }
+const powerGroup = sheet => sheet[POWER_GROUPS[sheet.charType]] ?? []
 
 const str = (v, max = 4000) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).slice(0, max))
 const list = v => (Array.isArray(v) ? v : v ? [v] : [])
@@ -152,6 +162,8 @@ export function normalizeSheet (raw, vocab, { charType, powerTier } = {}) {
   const type = CHAR_TYPES[charType] ? charType : (CHAR_TYPES[asked] ? asked : 'vampire')
   const isVampire = type === 'vampire' || type === 'thinblood'
   const supernatural = HAS_DISCIPLINES.includes(type)
+  const isHunter = type === 'hunter'
+  const isWerewolf = type === 'werewolf'
   // What the Storyteller picked (via options) wins over whatever the AI echoed back, exactly like
   // charType above — and it always resolves to a real tier (default 'average'), since every
   // character gets rated Attributes and Skills, not just ones the Storyteller thought to specify.
@@ -193,12 +205,29 @@ export function normalizeSheet (raw, vocab, { charType, powerTier } = {}) {
     health: attributes.stamina + 3,
     willpower: attributes.composure + attributes.resolve,
     disciplines: supernatural ? normalizeDisciplines(raw.disciplines, vocab, warnings) : [],
+    hunter: null,
+    edges: [],
+    werewolf: null,
+    gifts: [],
     advantages: normalizeFeatures(raw.advantages ?? raw.merits, vocab, 'merit', 'Source'),
     flaws: normalizeFeatures(raw.flaws, vocab, 'flaw', 'Consequence'),
     distinctions: strings(raw.distinctions, 300).slice(0, 6),
     equipment: list(raw.equipment ?? raw.gear).slice(0, 12).map(x => normalizeItem(typeof x === 'string' ? { name: x } : x, vocab)).filter(x => ['weapon', 'armor', 'gear'].includes(x.kind)),
     dicePools: [],
     warnings
+  }
+
+  if (isHunter) {
+    const h = raw.hunter ?? {}
+    // Creed/Drive ARE real embeddable Items here (unlike on Create's SPC) — see build-profile.js —
+    // but still normalized here as plain flavor text; resolveSheetItems looks up a compendium match.
+    sheet.hunter = { creed: str(h.creed, 60), drive: str(h.drive, 400), desperation: int(h.desperation, 0, 5, 1), danger: int(h.danger, 0, 5, 1), despair: !!h.despair }
+    sheet.edges = normalizeEdges(raw.edges, vocab, warnings)
+  } else if (isWerewolf) {
+    const w = raw.werewolf ?? {}
+    const r = w.renown ?? {}
+    sheet.werewolf = { auspice: str(w.auspice, 60), tribe: str(w.tribe, 60), rage: int(w.rage, 1, 5, 3), renown: { glory: int(r.glory, 0, 5, 1), honor: int(r.honor, 0, 5, 1), wisdom: int(r.wisdom, 0, 5, 1) } }
+    sheet.gifts = normalizeGifts(raw.gifts, vocab, warnings)
   }
 
   for (const p of list(raw.dicePools).slice(0, 8)) {
@@ -287,22 +316,28 @@ export function checkSheet (sheet, { existingNames = [] } = {}) {
   const skillFives = skillValues.filter(v => v >= 5).length
   if (skillFives > pt.skills.fives + 1) w.push(`${skillFives} skills at 5 dots is more than "${tierName}" calls for.`)
 
-  // Disciplines: gated on charType (not "does the sheet have any"), so a supernatural character
-  // the AI left with zero Disciplines still gets flagged as under target, not silently skipped.
-  if (HAS_DISCIPLINES.includes(sheet.charType)) {
-    const dots = disciplineDots(sheet)
-    if (dots < pt.disciplines.total[0]) w.push(`${dots} Discipline dots is under the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
+  // Disciplines/Edges/Gifts: gated on charType (not "does the sheet have any"), so a character who
+  // should have powers but the AI left with zero still gets flagged as under target, not silently
+  // skipped. All three share the same {dots, powers/perks} shape (see powerGroup/POWER_GROUPS), so
+  // one check covers all three splats.
+  const POWER_NOUN = { vampire: 'Discipline', thinblood: 'Discipline', ghoul: 'Discipline', hunter: 'Edge', werewolf: 'Gift' }
+  if (POWER_NOUN[sheet.charType]) {
+    const group = powerGroup(sheet)
+    const noun = POWER_NOUN[sheet.charType]
+    const dots = group.reduce((sum, d) => sum + d.dots, 0)
+    if (dots < pt.disciplines.total[0]) w.push(`${dots} ${noun} dots is under the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
     // "deadly"'s high end is a floor, not a ceiling (an elder with 20 dots is still deadly) — every
     // other tier has a real ceiling worth flagging if blown past.
-    else if (sheet.powerTier !== 'deadly' && dots > pt.disciplines.total[1]) w.push(`${dots} Discipline dots is over the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
-  }
-  for (const d of sheet.disciplines) {
-    if (d.dots > pt.disciplines.max) w.push(`${d.discipline} has ${d.dots} dots — over the ${pt.disciplines.max}-dot max "${tierName}" allows for any one Discipline.`)
-    for (const p of d.powers) if (p.level > d.dots) w.push(`"${p.name}" is a level ${p.level} power but the character has only ${d.dots} dot${d.dots === 1 ? '' : 's'} in that Discipline.`)
+    else if (sheet.powerTier !== 'deadly' && dots > pt.disciplines.total[1]) w.push(`${dots} ${noun} dots is over the ~${pt.disciplines.total[0]}-${pt.disciplines.total[1]} "${tierName}" targets.`)
+    for (const d of group) {
+      const label = d.discipline ?? d.edge ?? d.gift
+      if (d.dots > pt.disciplines.max) w.push(`${label} has ${d.dots} dots — over the ${pt.disciplines.max}-dot max "${tierName}" allows for any one ${noun}.`)
+      for (const p of d.powers ?? d.perks ?? []) if (p.level > d.dots) w.push(`"${p.name}" is a level ${p.level} power but the character has only ${d.dots} dot${d.dots === 1 ? '' : 's'} in that ${noun}.`)
+    }
   }
   if (sheet.charType === 'thinblood' && sheet.bloodPotency !== 0) w.push('A Thin-Blood should have Blood Potency 0.')
 
-  if (HAS_DISCIPLINES.includes(sheet.charType) || sheet.charType === 'mortal') {
+  if (HAS_DISCIPLINES.includes(sheet.charType) || sheet.charType === 'mortal' || sheet.charType === 'hunter' || sheet.charType === 'werewolf') {
     if (!sheet.convictions.length) w.push('No Conviction / Touchstone pairs were written.')
     for (const c of sheet.convictions) if (!c.touchstone) w.push(`The Conviction "${c.conviction.slice(0, 50)}" has no Touchstone.`)
   }
@@ -337,6 +372,17 @@ export function traitLines (sheet, vocab) {
     add('Blood Potency', sheet.bloodPotency)
     add('Predator Type', sheet.predatorType)
   }
+  if (sheet.hunter) {
+    add('Creed', sheet.hunter.creed)
+    add('Drive', sheet.hunter.drive)
+    add('Desperation / Danger', `${sheet.hunter.desperation} / ${sheet.hunter.danger}${sheet.hunter.despair ? ' (Despair)' : ''}`)
+  }
+  if (sheet.werewolf) {
+    add('Auspice', sheet.werewolf.auspice)
+    add('Tribe', sheet.werewolf.tribe)
+    add('Rage', sheet.werewolf.rage)
+    add('Renown', `Glory ${sheet.werewolf.renown.glory}, Honor ${sheet.werewolf.renown.honor}, Wisdom ${sheet.werewolf.renown.wisdom}`)
+  }
 
   const attrs = groupByType(vocab.attributes)
   add('Attributes', ['physical', 'social', 'mental'].map(g => `${g[0].toUpperCase()}${g.slice(1)}: ${attrs[g].map(a => `${a.name} ${sheet.attributes[a.id] ?? 1}`).join(', ')}`).join('; '))
@@ -347,6 +393,8 @@ export function traitLines (sheet, vocab) {
   add('Skills', ['physical', 'social', 'mental'].map(g => [g, skillText(g)]).filter(([, t]) => t).map(([g, t]) => `${g[0].toUpperCase()}${g.slice(1)}: ${t}`).join('; '))
 
   add('Disciplines and Powers', sheet.disciplines.map(d => `${nameOf(vocab.disciplines, d.discipline)} ${d.dots}${d.powers.length ? ` (${d.powers.map(p => p.name).join(', ')})` : ''}`).join('; '))
+  add('Edges and Perks', sheet.edges.map(e => `${nameOf(vocab.edges, e.edge)} ${e.dots}${e.perks.length ? ` (${e.perks.map(p => p.name).join(', ')})` : ''}`).join('; '))
+  add('Gifts', sheet.gifts.map(g => `${nameOf(vocab.gifts, g.gift)} ${g.dots}${g.powers.length ? ` (${g.powers.map(p => p.name).join(', ')})` : ''}`).join('; '))
   add('Advantages', [...sheet.advantages.map(a => `${a.name} ${a.points}${a.note ? ` (${a.note})` : ''}`), ...sheet.distinctions].join('; '))
   add('Flaws', sheet.flaws.map(f => `${f.name} ${f.points}${f.note ? ` (${f.note})` : ''}`).join('; '))
   add('Equipment', sheet.equipment.map(e => `${e.name}${e.kind === 'weapon' ? ` (weapon ${e.weaponValue})` : e.kind === 'armor' ? ` (armor ${e.armorValue})` : ''}`).join('; '))
@@ -360,6 +408,8 @@ export function summarizeSheet (sheet) {
   if (sheet.clan) bits.push(sheet.clan)
   if (sheet.generation) bits.push(`${sheet.generation} generation`)
   if (sheet.charType === 'vampire') bits.push(`Blood Potency ${sheet.bloodPotency}`)
+  if (sheet.hunter?.creed) bits.push(sheet.hunter.creed)
+  if (sheet.werewolf?.tribe) bits.push(sheet.werewolf.tribe)
   bits.push(`Health ${sheet.health}`, `Willpower ${sheet.willpower}`)
   return bits.join(' · ')
 }

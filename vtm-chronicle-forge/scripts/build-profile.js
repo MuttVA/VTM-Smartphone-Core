@@ -19,6 +19,7 @@
 import { MODULE_ID } from './ai.js'
 import { findItem, itemData } from './packs.js'
 import { buildItemData, ensureFolder } from './build-item.js'
+import { perkItemData, giftItemData } from './build-spc.js'
 import { profileBlocks, blocksToHtml, blocksToMarkdown } from './spec-profile.js'
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -27,11 +28,27 @@ const htmlFormat = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.HTML ?? 1
 
 // ------------------------------------------------------------------ resolve
 
-/** Look up what the sheet names in the world/compendiums, keeping a `hit` (or null) beside each. */
+/**
+ * Look up what the sheet names in the world/compendiums, keeping a `hit` (or null) beside each.
+ * Unlike Create's SPC, Creed/Tribe/Auspice CAN be real embedded Items here (the actor's real
+ * Foundry type is "hunter"/"werewolf", not "spc", which is the one wod5e excludes them from) — but
+ * their own data models carry fields (a Creed's own Edges/Drives/Desperation text, a Tribe's patron
+ * spirit) this module has no source material to responsibly invent, so buildProfileActor only
+ * embeds one when a REAL compendium match exists; otherwise it stays flavor text in the biography,
+ * same as it already is for Create's SPC.
+ */
 export async function resolveSheetItems (sheet) {
   const powers = []
   for (const d of sheet.disciplines) {
     for (const power of d.powers) powers.push({ spec: power, discipline: d.discipline, hit: await findItem(power.name, 'power', { discipline: d.discipline }) })
+  }
+  const perks = []
+  for (const e of sheet.edges) {
+    for (const perk of e.perks) perks.push({ spec: perk, edge: e.edge, hit: await findItem(perk.name, 'perk') })
+  }
+  const gifts = []
+  for (const g of sheet.gifts) {
+    for (const power of g.powers) gifts.push({ spec: power, gift: g.gift, hit: await findItem(power.name, 'gift') })
   }
   const advantages = []
   for (const f of [...sheet.advantages, ...sheet.flaws]) advantages.push({ spec: f, hit: await findItem(f.name, f.kind) })
@@ -39,7 +56,10 @@ export async function resolveSheetItems (sheet) {
   for (const g of sheet.equipment) equipment.push({ spec: g, hit: await findItem(g.name, g.kind) })
   const clan = sheet.clan ? { name: sheet.clan, hit: await findItem(sheet.clan, 'clan') } : null
   const predator = sheet.predatorType ? { name: sheet.predatorType, hit: await findItem(sheet.predatorType, 'predatorType') } : null
-  return { powers, advantages, equipment, clan, predator }
+  const creed = sheet.hunter?.creed ? { name: sheet.hunter.creed, hit: await findItem(sheet.hunter.creed, 'creed') } : null
+  const tribe = sheet.werewolf?.tribe ? { name: sheet.werewolf.tribe, hit: await findItem(sheet.werewolf.tribe, 'tribe') } : null
+  const auspice = sheet.werewolf?.auspice ? { name: sheet.werewolf.auspice, hit: await findItem(sheet.werewolf.auspice, 'auspice') } : null
+  return { powers, perks, gifts, advantages, equipment, clan, predator, creed, tribe, auspice }
 }
 
 // ------------------------------------------------------------- actor system
@@ -75,6 +95,15 @@ export function sheetSystemData (sheet, notes = {}) {
     system.headers[sheet.charType === 'ghoul' ? 'domitor' : 'sire'] = sheet.sire
     system.humanity = { value: sheet.humanity, stains: 0 }
     system.disciplines = Object.fromEntries(sheet.disciplines.map(d => [d.discipline, { value: d.dots, visible: true }]))
+  } else if (sheet.charType === 'hunter') {
+    system.despair = { value: sheet.hunter.despair ? 1 : 0 }
+    system.desperation = { value: sheet.hunter.desperation }
+    system.danger = { value: sheet.hunter.danger, max: 5 }
+    system.edges = Object.fromEntries(sheet.edges.map(e => [e.edge, { value: e.dots, visible: true }]))
+  } else if (sheet.charType === 'werewolf') {
+    system.rage = { value: sheet.werewolf.rage, max: 5 }
+    system.renown = { glory: { value: sheet.werewolf.renown.glory }, honor: { value: sheet.werewolf.renown.honor }, wisdom: { value: sheet.werewolf.renown.wisdom } }
+    system.gifts = Object.fromEntries(sheet.gifts.map(g => [g.gift, { value: g.dots, visible: true }]))
   }
   if (isVampire) {
     system.headers.generation = sheet.generation
@@ -117,14 +146,27 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
     if (data) items.push(data)
   }
   for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta))
+  for (const p of resolved?.perks ?? []) await embed(p.hit, () => perkItemData(p.spec, p.edge))
+  for (const g of resolved?.gifts ?? []) await embed(g.hit, () => giftItemData(g.spec, g.gift))
   for (const f of resolved?.advantages ?? []) await embed(f.hit, () => buildItemData(f.spec, meta))
   for (const g of resolved?.equipment ?? []) await embed(g.hit, () => buildItemData(g.spec, meta))
   if (sheet.clan) await embed(resolved?.clan?.hit, () => ({ name: sheet.clan, type: 'clan', img: 'systems/wod5e/assets/icons/items/feature.svg', system: { description: '', bane: '' } }))
   if (resolved?.predator?.hit) await embed(resolved.predator.hit, () => null)
+  // Creed/Tribe only ever come from a real compendium match (see resolveSheetItems) — their own
+  // data models carry fields this module has no source material to invent. Auspice's schema is
+  // just a description, so (like clan/predator) it's safe to generate a bare one when uncaught.
+  if (resolved?.creed?.hit) await embed(resolved.creed.hit, () => null)
+  if (resolved?.tribe?.hit) await embed(resolved.tribe.hit, () => null)
+  if (sheet.werewolf?.auspice) await embed(resolved?.auspice?.hit, () => ({ name: sheet.werewolf.auspice, type: 'auspice', img: 'systems/wod5e/assets/icons/items/feature.svg', system: { description: '' } }))
 
   const pub = publicNotes(sheet, profile)
-  const predatorFallback = sheet.predatorType && !resolved?.predator?.hit ? `<p><strong>Predator type:</strong> ${esc(sheet.predatorType)}${sheet.predatorNote ? ` — ${esc(sheet.predatorNote)}` : ''}</p>` : ''
-  const system = sheetSystemData(sheet, { biography: pub.biography + predatorFallback, appearance: pub.appearance, privatenotes: privateNotes(sheet, profile, vocab) })
+  const facts = [
+    sheet.predatorType && !resolved?.predator?.hit ? `<p><strong>Predator type:</strong> ${esc(sheet.predatorType)}${sheet.predatorNote ? ` — ${esc(sheet.predatorNote)}` : ''}</p>` : '',
+    sheet.hunter?.creed && !resolved?.creed?.hit ? `<p><strong>Creed:</strong> ${esc(sheet.hunter.creed)}</p>` : '',
+    sheet.hunter?.drive ? `<p><strong>Drive:</strong> ${esc(sheet.hunter.drive)}</p>` : '',
+    sheet.werewolf?.tribe && !resolved?.tribe?.hit ? `<p><strong>Tribe:</strong> ${esc(sheet.werewolf.tribe)}</p>` : ''
+  ].join('')
+  const system = sheetSystemData(sheet, { biography: pub.biography + facts, appearance: pub.appearance, privatenotes: privateNotes(sheet, profile, vocab) })
 
   return {
     name: sheet.name,

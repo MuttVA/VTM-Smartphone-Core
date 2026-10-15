@@ -17,10 +17,10 @@ import { POWER_TIERS } from './spec-sheet.js'
 
 const SHEET_SCHEMA = `{
   "name": "unique full name", "alias": "only if actually used in play", "pronouns": "she/her",
-  "charType": "vampire | thinblood | ghoul | mortal",
+  "charType": "vampire | thinblood | ghoul | mortal | hunter | werewolf",
   "concept": "short concept", "apparentAge": "34", "actualAge": "78", "born": "1947", "embraced": "1981",
   "clan": "real V5 clan (vampires only)", "sect": "Camarilla, Anarch, Independent...", "coterie": "coterie, institution or role if relevant",
-  "sire": "sire's name (for a ghoul: the domitor)", "generation": 10, "bloodPotency": 2, "humanity": 6, "hunger": 2,
+  "sire": "sire's name (for a ghoul: the domitor; vampire/ghoul only)", "generation": 10, "bloodPotency": 2, "humanity": 6, "hunger": 2,
   "predatorType": "real V5 predator type", "predatorNote": "one line on how they hunt",
   "ageClass": "fledgling | neonate | ancilla | elder",
   "powerTier": "weak | average | strong | deadly (echo back what you were told below)",
@@ -29,6 +29,10 @@ const SHEET_SCHEMA = `{
   "attributes": { "strength": 2, "charisma": 3 },
   "skills": { "brawl": { "value": 2, "specialties": ["Grappling"] }, "streetwise": 3 },
   "disciplines": [ { "discipline": "obfuscate", "dots": 3, "powers": [ { "name": "Cloak of Shadows", "level": 1, "cost": 0, "system": "short rules text, only if you invented the power" } ] } ],
+  "hunter": { "creed": "e.g. 'Avenger', 'Defender', 'Innocent', 'Judge', 'Martyr', 'Redeemer', 'Visionary'", "drive": "what pulls them back into the hunt", "desperation": 2, "danger": 1, "despair": false },
+  "edges": [ { "edge": "an Edge category key (hunter only)", "dots": 2, "perks": [ { "name": "a real Perk name under that Edge, or an invented one", "description": "short rules/flavor text, only if invented" } ] } ],
+  "werewolf": { "auspice": "ragabash | theurge | philodox | galliard | ahroun", "tribe": "a real Garou tribe, e.g. 'Silver Fangs', 'Bone Gnawers'", "rage": 3, "renown": { "glory": 1, "honor": 1, "wisdom": 1 } },
+  "gifts": [ { "gift": "a Gift category key (werewolf only): an auspice, a tribe, 'native', or 'rite'", "dots": 2, "powers": [ { "name": "a real Gift name of that category, or an invented one", "level": 1, "cost": 1, "willpowerCost": 0, "renown": "glory | honor | wisdom", "description": "short rules/flavor text, only if invented" } ] } ],
   "advantages": [ { "kind": "merit | background", "name": "Contacts", "points": 2, "source": "the in-world reason they have it", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "flaws": [ { "name": "Enemy", "points": 1, "consequence": "what it actually costs them" } ],
   "distinctions": ["Loresheet, Status, Mawla or faction distinction, if relevant"],
@@ -49,7 +53,7 @@ const PROFILE_SCHEMA = `{
   "mask": "cover identity, records, obligations, what scrutiny it cannot survive",
   "mien": "how they look and move; no camera instructions",
   "presentation": "what changes when hunting, angry, frightened, performing status, or using the Blush of Life",
-  "cast": [ { "name": "", "role": "Sire | Touchstone | Retainer | Rival ...", "type": "vampire | thinblood | ghoul | mortal", "importance": "major | minor", "brief": "who they are in one or two sentences, consistent with what this profile says about them" } ],
+  "cast": [ { "name": "", "role": "Sire | Touchstone | Retainer | Rival ...", "type": "vampire | thinblood | ghoul | mortal | hunter | werewolf", "importance": "major | minor", "brief": "who they are in one or two sentences, consistent with what this profile says about them" } ],
   "canonConnections": ["established people, factions, places, events and current-state facts used"],
   "newLore": ["every new person, business, place, event, secret or institution this proposes"],
   "knowledge": { "public": "", "rumor": "", "faction": "", "pcKnown": "", "spcBelief": "", "stOnly": "" },
@@ -76,11 +80,11 @@ function powerTierInstruction (tierKey) {
   return `POWER TIER: ${tierName}. This sets how weak or deadly the character is, separately from age class (a fledgling can be built dangerous; an elder can be built weak) — follow the numbers below exactly, they are checked:
 - Attributes (all 9, no more, no less): ${attrDist}.
 - Skills: rate ${pt.skills.count[0]}-${pt.skills.count[1]} of them (only the ones this character actually has), with about ${pt.skills.fives} at 5 dots${pt.skills.fives === 0 ? ' (none at 5 for this tier)' : ''}.
-- Disciplines (only if this character has any): aim for ${pt.disciplines.total[0]}-${pt.disciplines.total[1]} total dots${tierKey === 'deadly' ? ' or more' : ''}, with no single Discipline above ${pt.disciplines.max} dots.`
+- Disciplines/Edges/Gifts (whichever this character's type actually has, if any): aim for ${pt.disciplines.total[0]}-${pt.disciplines.total[1]} total dots${tierKey === 'deadly' ? ' or more' : ''}, with no single Discipline/Edge/Gift category above ${pt.disciplines.max} dots.`
 }
 
 export function sheetSystemPrompt (vocab, powerTier = 'average') {
-  return `You are the Forge, a Storyteller's assistant that designs the MECHANICS of a full Vampire: The Masquerade 5th Edition character for one specific chronicle: the complete character sheet only. The prose profile is written separately, afterwards, against this sheet. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
+  return `You are the Forge, a Storyteller's assistant that designs the MECHANICS of a full Vampire: The Masquerade 5th Edition character — including Hunter: the Reckoning and Werewolf: the Apocalypse characters, where the request calls for one — for one specific chronicle: the complete character sheet only. The prose profile is written separately, afterwards, against this sheet. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
 ${SHEET_SCHEMA}
@@ -93,7 +97,10 @@ Rules:
 - ${MEMORY_PRECEDENCE}
 - Give EVERY attribute a rating and the skills the character actually has, each 1-5 with meaningful specialties where they apply — following the POWER TIER distribution above exactly, not a general impression of "mostly low."
 - Do NOT write Health or Willpower: the game derives them (Health = Stamina + 3, Willpower = Composure + Resolve).
+- "charType" determines everything below it — fill in ONLY the block(s) that match it (disciplines for vampire/thinblood/ghoul, hunter+edges for hunter, werewolf+gifts for werewolf) and leave the others out entirely. If a specific type was requested, write that type — never substitute a different one because it seems to fit the concept better.
 - Disciplines: use ONLY the discipline keys listed above, exactly. List the actual powers the character has (real V5 names, spelled as printed), each no higher than the Discipline's dots. Do not add powers to raise totals.
+- Hunters — Edges: use ONLY the Edge category keys listed above, exactly, in "edges[].edge" (never the Creed). List only the Perks the character actually has, using real Hunter: the Reckoning Perk names where one fits, spelled exactly as printed — invent one (with a short "description") only when nothing real fits. "creed" is flavor (pick a real Creed or invent a fitting title); Desperation and Danger are each 0-5; "despair" is true only for a hunter who has fully broken.
+- Werewolves — Gifts: use ONLY the Gift category keys listed above, exactly, in "gifts[].gift" — these mix auspices (ragabash/theurge/philodox/galliard/ahroun), tribes, "native" and "rite" in one flat list. List only the Gifts the character actually has, using real Werewolf: the Apocalypse Gift names where one fits, spelled exactly as printed — invent one (with level/cost/description) only when nothing real fits. A Gift's "level" is its rank (rarely above the category's own dots); "cost" is Rage dice to activate (usually 0-2); "renown" is whichever of glory/honor/wisdom the Gift's roll draws on. "auspice"/"tribe" are flavor (use real Garou tribes/auspices); Rage is 1-5; Renown (glory/honor/wisdom) is usually 1-3.
 - Advantages need an in-world "source"; Flaws need a real "consequence". Anything the character depends on (a haven, retainers, allies, contacts, resources, a corporation, a relationship with an institution) must exist here as an Advantage, because the prose is not allowed to grant anything for free.
 - An Advantage's "grants" is RARE: only set it when the Advantage is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary Advantage — the sheet's own "disciplines" list is where a character's actual Discipline dots belong.
 - Convictions each pair with a Touchstone who is a living human. Use real V5 clans and predator types; never invent new clans or core Disciplines.
@@ -159,7 +166,7 @@ Rules:
 - ${MEMORY_PRECEDENCE}
 - Write finished sourcebook prose in confident third person. Never explain the process, and never call the character an "NPC".
 - The locked sheet is the truth. The prose may not grant powers, allies, havens, wealth or influence the sheet lacks, and must not contradict its name, dates, clan, generation, Blood Potency, sect, ratings or convictions.
-- For a ghoul or mortal, "nights" covers their nights in the World of Darkness (supernatural exposure, employer or domitor). Do not invent a sire, generation, Blood Potency, predator type or Disciplines for a character who cannot have them.
+- For a ghoul or mortal, "nights" covers their nights in the World of Darkness (supernatural exposure, employer or domitor). For a Hunter, "mortalDays" is life before the hunt and "nights" is their time active in it — Drive, Creed, close calls, what Desperation and Danger look like for them. For a Werewolf, "mortalDays" is life before the First Change and "nights" is their life as Garou — Auspice, Tribe, packmates, their place in the Litany. Do not invent a sire, generation, Blood Potency, predator type, Disciplines, or an Embrace for a character who cannot have them.
 - Imitate the usefulness of city-sourcebook profiles, never another book's wording, characters or phrasing.
 - Use the chronicle: neighborhoods, travel constraints, humidity, storms, language, food, music, property pressure and night labor should be specific to Miami, never a generic vampire transplanted under palm trees. Respect the cultures depicted; do not flatten them into accents or stereotypes.
 - ${sectionJobs(detail)}
@@ -169,6 +176,8 @@ ${LENGTH[detail] ?? LENGTH.full}`
 /** The sheet as compact JSON the prose step can read (names, not registry keys; empty fields dropped). */
 export function sheetForProse (sheet, vocab) {
   const disciplineName = id => vocab.disciplines.find(d => d.id === id)?.name ?? id
+  const edgeName = id => vocab.edges.find(e => e.id === id)?.name ?? id
+  const giftName = id => vocab.gifts.find(g => g.id === id)?.name ?? id
   const data = {
     name: sheet.name, alias: sheet.alias, pronouns: sheet.pronouns, type: sheet.charType,
     apparentAge: sheet.apparentAge, actualAge: sheet.actualAge, born: sheet.born, embraced: sheet.embraced,
@@ -179,6 +188,10 @@ export function sheetForProse (sheet, vocab) {
     skills: Object.fromEntries(Object.entries(sheet.skills).map(([id, s]) => [vocab.label(`skills.${id}`), s.specialties.length ? `${s.value} (${s.specialties.join(', ')})` : s.value])),
     health: sheet.health, willpower: sheet.willpower,
     disciplines: sheet.disciplines.map(d => ({ discipline: disciplineName(d.discipline), dots: d.dots, powers: d.powers.map(p => p.name) })),
+    creed: sheet.hunter?.creed, drive: sheet.hunter?.drive, desperation: sheet.hunter?.desperation, danger: sheet.hunter?.danger, despair: sheet.hunter?.despair || undefined,
+    edges: sheet.edges.map(e => ({ edge: edgeName(e.edge), dots: e.dots, perks: e.perks.map(p => p.name) })),
+    auspice: sheet.werewolf?.auspice, tribe: sheet.werewolf?.tribe, rage: sheet.werewolf?.rage, renown: sheet.werewolf?.renown,
+    gifts: sheet.gifts.map(g => ({ gift: giftName(g.gift), dots: g.dots, powers: g.powers.map(p => p.name) })),
     advantages: sheet.advantages.map(a => ({ name: a.name, points: a.points, source: a.note })),
     flaws: sheet.flaws.map(f => ({ name: f.name, points: f.points, consequence: f.note })),
     distinctions: sheet.distinctions, equipment: sheet.equipment.map(e => e.name)
@@ -190,7 +203,7 @@ export function buildProfileRequest ({ request, detail, sheetJson, context }) {
   return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Detail level: ${detail === 'supporting' ? 'supporting profile' : 'full book profile'}.`, 'Return the JSON object only.'].join('\n')
 }
 
-const PATCH_RULES = 'Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.'
+const PATCH_RULES = 'Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, edges, gifts, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.'
 
 /** Revising the SHEET: only the changed fields come back, and are merged into the sheet already written. */
 export function buildSheetPatch (instruction) {

@@ -28,14 +28,14 @@ const line = (label, value) => (value ? `<p><strong>${label}:</strong> ${esc(val
  * their own, not match any particular convention). Icons reuse the same generic item-default icon
  * build-item.js falls back to elsewhere in this module; wod5e ships no Edge/Gift-specific ones.
  */
-const perkItemData = (perk, edgeId) => ({
+export const perkItemData = (perk, edgeId) => ({
   name: perk.name,
   type: 'perk',
   img: 'systems/wod5e/assets/icons/items/item-default.svg',
   system: { edge: edgeId, description: paragraphs(perk.description), bonuses: [] }
 })
 
-const giftItemData = (power, giftId) => ({
+export const giftItemData = (power, giftId) => ({
   name: power.name,
   type: 'gift',
   img: 'systems/wod5e/assets/icons/items/item-default.svg',
