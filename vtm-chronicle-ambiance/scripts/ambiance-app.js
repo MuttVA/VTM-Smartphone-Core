@@ -559,13 +559,14 @@ export class AmbianceApp {
     root.querySelector('[data-action="seek-forward"]')?.addEventListener('click', () => this._seekRelative(10))
     this._bindSeekBar(root)
 
-    root.querySelector('[data-action="toggle-mute"]')?.addEventListener('click', async () => {
+    const toggleMute = async () => {
       const muted = !(game.settings.get(MODULE_ID, 'jukeboxMuted') ?? false)
       await game.settings.set(MODULE_ID, 'jukeboxMuted', muted)
       const player = getYouTubePlayer()
       if (muted) player?.mute?.(); else player?.unMute?.()
       this.render()
-    })
+    }
+    root.querySelector('[data-action="toggle-mute"]')?.addEventListener('click', toggleMute)
 
     const presetSelect = root.querySelector('.vtm-jb-preset-select')
     if (presetSelect) {
@@ -584,6 +585,44 @@ export class AmbianceApp {
         game.settings.set(MODULE_ID, 'jukeboxVolume', v)
         volumeRow?.style.setProperty('--vol-percent', `${v}%`)
       })
+
+      // Car Radio's volume control is a rotary-styled knob only ~40px
+      // across — dragging the native range input's own (horizontal) drag
+      // axis inside that tiny circle was the "finicky" part, since a
+      // couple of pixels of horizontal movement swings the whole 0-100
+      // range. A vertical drag anywhere on the knob computes the new value
+      // instead (push up to raise it, like a fader), then just sets
+      // .value and fires the same 'input' handling above. The real
+      // <input> stays in the tab order for keyboard/screen-reader use —
+      // only pointer dragging is rerouted (see the matching pointer-events
+      // rule in ambiance.css) — and a drag short enough to look like a
+      // plain click still toggles mute, same as clicking the icon does
+      // outside Car Radio.
+      if (volumeRow) {
+        volumeRow.addEventListener('pointerdown', (event) => {
+          if (root.querySelector('.vtm-jbx-body')?.dataset.mode !== 'car-radio') return
+          event.preventDefault()
+          volumeRow.setPointerCapture(event.pointerId)
+          const startY = event.clientY
+          const startValue = Number(volume.value)
+          let moved = false
+
+          const onMove = (moveEvent) => {
+            const dy = startY - moveEvent.clientY
+            if (Math.abs(dy) > 3) moved = true
+            volume.value = Math.max(0, Math.min(100, Math.round(startValue + dy / 1.5)))
+            volume.dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove)
+            window.removeEventListener('pointerup', onUp)
+            volumeRow.releasePointerCapture(event.pointerId)
+            if (!moved) toggleMute()
+          }
+          window.addEventListener('pointermove', onMove)
+          window.addEventListener('pointerup', onUp)
+        })
+      }
     }
 
     root.querySelector('.vtm-jbx-enable-audio')?.addEventListener('click', () => {
