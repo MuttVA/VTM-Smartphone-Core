@@ -8,7 +8,7 @@
 
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './ambiance-app.js'
-import { initJukebox } from './jukebox-data.js'
+import { initJukebox, isJukeboxJournal } from './jukebox-data.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -110,9 +110,13 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'presets', { scope: 'world', config: false, type: Array, default: [] })
   game.settings.register(MODULE_ID, 'currentMood', { scope: 'world', config: false, type: String, default: '' })
 
-  // Jukebox — shared across every client. Only the GM ever writes these directly;
-  // a player's action in Car Radio mode gets there via a socket relay instead (see
-  // jukebox-data.js), since Foundry itself only lets the GM write a world setting.
+  // jukeboxPlaylists/jukeboxNowPlaying are LEGACY — an earlier version stored the
+  // Jukebox's shared data here, world-scope (GM-write-only), before it moved onto a
+  // real JournalEntry (see jukebox-data.js) so Car Radio could grant players real
+  // write access through Foundry's own document ownership instead of a GM relay.
+  // Still registered (required for game.settings.get to work at all) purely so
+  // ensureJournal() can migrate any data left over from that version, once, into
+  // the new journal the first time it's created.
   game.settings.register(MODULE_ID, 'jukeboxPlaylists', { scope: 'world', config: false, type: Array, default: [] })
   game.settings.register(MODULE_ID, 'jukeboxNowPlaying', { scope: 'world', config: false, type: Object, default: {} })
   game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
@@ -170,10 +174,17 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 // the GM) needs to redraw the window when it changes, not only when THIS
 // client caused the change — e.g. a player who just queued a track needs to
 // see it land, and everyone needs to see a track actually start/skip/end.
+// .isOpen on both guards against popping the window open for someone who
+// has it closed — this should only refresh a window that's already showing.
+// Playlists/now-playing live on the shared journal now; mode/preset/fx/
+// volume/mute are still plain settings (jukeboxMode/jukeboxPreset/
+// jukeboxFxOn/jukeboxMuted/jukeboxVolume — the "jukebox" prefix check below
+// deliberately still catches all of those).
 Hooks.on('updateSetting', (setting) => {
-  // .isOpen guards against popping the window open for someone who has it
-  // closed — this should only refresh a window that's already showing.
   if (app?.isOpen && setting.key.startsWith(`${MODULE_ID}.jukebox`)) app.render()
+})
+Hooks.on('updateJournalEntry', (doc) => {
+  if (app?.isOpen && isJukeboxJournal(doc)) app.render()
 })
 
 Hooks.once('ready', () => {

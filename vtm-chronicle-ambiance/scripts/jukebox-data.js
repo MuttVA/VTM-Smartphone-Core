@@ -1,36 +1,48 @@
 /**
  * VtM Chronicle Suite — Ambiance: the Jukebox's shared state
  *
- * Unlike moods (mood-data.js), which only the GM ever triggers, Car Radio
- * mode means a plain player's click has to be able to change shared state
- * — and Foundry only lets the GM write a world-scope setting directly. So
- * every mutating action goes through `requestAction`: a GM applies it
- * straight away, a player instead emits it on the module's own socket
- * channel, and ANY connected GM client applies it there and lets the
- * resulting setting change replicate back to everyone — including the
- * player who asked for it. (An earlier version gated this on Foundry's
- * `activeGM` election, same as the auto-advance case below — but that
- * election can resolve in ways that don't match "the GM who's actually
- * sitting at the keyboard" closely enough to risk it blocking a player's
- * request entirely. Worth revisiting if a table regularly runs two GMs
- * online at once, since without that gate a single request could in
- * principle get double-applied by both.)
+ * Playlists and now-playing state live as flags on a real Foundry
+ * JournalEntry this module owns, NOT a world Setting — unlike moods
+ * (mood-data.js, GM-only by convention), Car Radio mode means a plain
+ * player's click has to be able to change this data, and Foundry's world
+ * Settings can only ever be written by a GM, full stop, with no exception.
+ * A real Document's ownership, on the other hand, is exactly the
+ * mechanism Foundry already uses to let a player edit their own character
+ * — so `setMode('carRadio')` grants every player OWNER on this journal,
+ * and `setMode('jukebox')` drops them back to read-only OBSERVER. Once
+ * that's in place, a player's write is a completely normal, directly-
+ * applied Document update, checked and allowed by Foundry's own server —
+ * nothing routed through the GM's client at all.
  *
- * Auto-advancing a track that just ended is different: EVERY client's
- * local hidden player reaches "ended" at roughly the same moment, so that
- * one specifically still needs the activeGM gate — otherwise two GMs
- * online would each independently advance the queue, skipping twice.
+ * An earlier version routed a player's action through the GM's client
+ * over a socket (since that's the only thing a plain Setting allows), but
+ * raw Foundry sockets have no return value and fail completely silently
+ * if the relaying GM doesn't end up applying it for any reason — which
+ * is exactly what made a player's queued track just quietly never show
+ * up. Moving the data itself off Settings and onto a document a player
+ * can legitimately own removes the need for a relay (and that failure
+ * mode) entirely.
+ *
+ * Auto-advancing a track that just ended is a different problem: EVERY
+ * client's local hidden player reaches "ended" at roughly the same
+ * moment, so exactly one of them needs to be the one that acts on it, or
+ * the queue skips twice. That's plain `game.user.isGM` now (this suite
+ * assumes one GM at a table) rather than Foundry's `activeGM` election,
+ * which turned out not to reliably resolve to "the GM who's actually
+ * here" in practice — worth revisiting with a steadier signal if a table
+ * ever regularly runs two GMs online at once.
  *
  * Playback itself is a hidden per-client YouTube IFrame player (see
- * youtube-player.js) kept in sync by watching this module's own
- * `jukeboxNowPlaying` world setting — not a real Foundry Playlist, since
- * nothing here is a local audio file Foundry's audio layer can serve.
+ * youtube-player.js) kept in sync by watching this journal — not a real
+ * Foundry Playlist, since nothing here is a local audio file Foundry's
+ * audio layer can serve.
  */
 
 import { MODULE_ID } from './mood-data.js'
 import { ensureYouTubePlayer, getYouTubePlayer } from './youtube-player.js'
 
-const SOCKET = `module.${MODULE_ID}`
+const JOURNAL_FLAG = 'jukeboxStore'
+const JOURNAL_NAME = 'Chronicle Jukebox (do not delete)'
 
 export const PRESETS = [
   { id: 'neon-nights', name: 'Neon Nights — 90s Miami Synthwave' },
@@ -71,14 +83,70 @@ export async function fetchYouTubeMeta (videoId) {
   }
 }
 
-// --------------------------------------------------------------- settings
+// ------------------------------------------------------------- the store
+
+let journal = null
+
+/** True once this client has resolved (or created) the shared journal — reads before that return empty defaults rather than guessing. */
+export function isJukeboxReady () {
+  return !!journal
+}
+
+/**
+ * Finds the module's own JournalEntry by flag (not a fixed id, so it
+ * survives a world export/import — same pattern mood-data.js uses for its
+ * managed Playlist). Only a GM ever creates it (players can't create
+ * world documents by default), so a player connecting before the GM ever
+ * has just sees empty state until the GM's own client creates it — which
+ * in practice means "the GM loaded the world first," true for every real
+ * session. If an existing `jukeboxPlaylists`/`jukeboxNowPlaying` world
+ * setting has data from before this module stored things this way, that
+ * data is migrated into the new journal once, on creation, so testing
+ * done under the old storage isn't lost.
+ */
+async function ensureJournal () {
+  if (journal?.id && game.journal?.has(journal.id)) return journal
+  const existing = game.journal.find(j => j.getFlag(MODULE_ID, JOURNAL_FLAG) === true)
+  if (existing) { journal = existing; return journal }
+  if (!game.user.isGM) return null
+
+  const legacyPlaylists = game.settings.get(MODULE_ID, 'jukeboxPlaylists')
+  const legacyNowPlaying = game.settings.get(MODULE_ID, 'jukeboxNowPlaying')
+
+  journal = await JournalEntry.create({
+    name: JOURNAL_NAME,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    flags: {
+      [MODULE_ID]: {
+        [JOURNAL_FLAG]: true,
+        playlists: Array.isArray(legacyPlaylists) && legacyPlaylists.length ? legacyPlaylists : [],
+        nowPlaying: legacyNowPlaying ?? emptyNowPlaying()
+      }
+    }
+  })
+  return journal
+}
+
+// A player's client may finish initializing before the GM's has created
+// the journal — this picks it up the moment it does appear, instead of
+// that player being stuck on empty state until their next reload.
+Hooks.on('createJournalEntry', (doc) => {
+  if (!journal && doc.getFlag(MODULE_ID, JOURNAL_FLAG) === true) journal = doc
+})
+
+/** Whether `doc` is this module's own shared journal — exported so ambiance.js can tell a generic `updateJournalEntry` hook apart from any other journal in the world without reaching into this module's own module-private `journal` variable. */
+export function isJukeboxJournal (doc) {
+  return doc?.getFlag(MODULE_ID, JOURNAL_FLAG) === true
+}
 
 export function getPlaylists () {
-  return game.settings.get(MODULE_ID, 'jukeboxPlaylists') ?? []
+  return journal?.getFlag(MODULE_ID, 'playlists') ?? []
 }
 
 async function savePlaylists (playlists) {
-  await game.settings.set(MODULE_ID, 'jukeboxPlaylists', playlists)
+  const j = await ensureJournal()
+  if (!j) return
+  await j.setFlag(MODULE_ID, 'playlists', playlists)
 }
 
 function emptyNowPlaying () {
@@ -86,11 +154,13 @@ function emptyNowPlaying () {
 }
 
 export function getNowPlaying () {
-  return { ...emptyNowPlaying(), ...(game.settings.get(MODULE_ID, 'jukeboxNowPlaying') ?? {}) }
+  return { ...emptyNowPlaying(), ...(journal?.getFlag(MODULE_ID, 'nowPlaying') ?? {}) }
 }
 
 async function saveNowPlaying (patch) {
-  await game.settings.set(MODULE_ID, 'jukeboxNowPlaying', { ...getNowPlaying(), ...patch })
+  const j = await ensureJournal()
+  if (!j) return
+  await j.setFlag(MODULE_ID, 'nowPlaying', { ...getNowPlaying(), ...patch })
 }
 
 export function getMode () {
@@ -102,7 +172,7 @@ export function getPreset () {
   return PRESETS.some(p => p.id === stored) ? stored : PRESETS[0].id
 }
 
-/** Whether the CURRENT client is allowed to drive playback/queue — always the GM, and everyone else only once the GM has switched to Car Radio mode. */
+/** Whether the CURRENT client is allowed to drive playback/queue — always the GM, and everyone else only once the GM has switched to Car Radio mode (which is also what actually grants them OWNER on the journal — this is a UI-gating convenience, not the real security boundary; Foundry's own document ownership is). */
 export function canOperate () {
   return game.user.isGM || getMode() === 'carRadio'
 }
@@ -111,7 +181,10 @@ export function canOperate () {
 // Creating, naming and deleting whole playlists stays GM-only even in Car
 // Radio mode — that's table prep, not something a passenger reaches over
 // and changes. "Full radio control" is about the queue that's already
-// playing, not the library behind it.
+// playing, not the library behind it. (Everyone keeps OBSERVER on the
+// journal even in Jukebox mode, which is why these functions still work
+// for a GM reading it, but not why a GM can WRITE to it — the GM bypasses
+// ownership checks entirely, same as for any document in the world.)
 
 /** Whether this video is already queued in this playlist — checked client-side before even asking, so the UI can warn instead of silently no-op-ing. */
 export function isDuplicateTrack (playlistId, videoId) {
@@ -145,9 +218,13 @@ export async function deletePlaylist (playlistId) {
   if (getNowPlaying().playlistId === playlistId) await stopAll()
 }
 
+/** Also grants/revokes every player's write access to the journal — Car Radio's "players get full control" is enforced here, by Foundry's own document ownership, not by anything client-side. */
 export async function setMode (mode) {
   if (!game.user.isGM) return
   await game.settings.set(MODULE_ID, 'jukeboxMode', mode)
+  const j = await ensureJournal()
+  const level = mode === 'carRadio' ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
+  if (j && j.ownership.default !== level) await j.update({ 'ownership.default': level })
 }
 
 export async function setPreset (preset) {
@@ -156,8 +233,10 @@ export async function setPreset (preset) {
 }
 
 // ------------------------------------------------------- shared mutations
-// Everything below is reachable by a plain player in Car Radio mode, so
-// it's always called through requestAction rather than directly.
+// Everything below is reachable by a plain player once Car Radio mode has
+// granted them OWNER on the journal (see setMode) — requestAction is just
+// a thin wrapper now, not a GM/player fork, since the actual permission
+// check happens server-side on the document write itself.
 
 /**
  * Queuing a track has never actually needed a playlist to already exist —
@@ -290,9 +369,9 @@ async function seek (seconds) {
   await saveNowPlaying(now.isPlaying ? { positionMs, startedAt: Date.now() } : { positionMs })
 }
 
-/** Called back by the hidden player when a track finishes. Only the elected activeGM client acts on it — every client's player reaches "ended" at roughly the same moment, so only one of them should actually decide what's next (unlike the player-relay socket listener below, which deliberately has no such gate — see the file header). */
+/** Called back by the hidden player when a track finishes. Only the GM's client acts on it — every client's player reaches "ended" at roughly the same moment, so exactly one of them needs to decide what's next, or the queue skips twice. */
 async function handleTrackEnded () {
-  if (game.users.activeGM?.id !== game.userId) return
+  if (!game.user.isGM) return
   const now = getNowPlaying()
   if (now.loopMode === 'one') { await play(now.playlistId, now.trackIndex); return }
   await advance(1)
@@ -312,69 +391,28 @@ const ACTIONS = {
   seek: ({ seconds }) => seek(seconds)
 }
 
-async function applyAction (type, payload) {
-  const handler = ACTIONS[type]
-  if (!handler) { console.warn(`${MODULE_ID} | Unknown jukebox action "${type}"`); return }
-  await handler(payload ?? {})
-}
-
-const ACK_TIMEOUT_MS = 4000
-const pendingAcks = new Map() // requestId -> resolver, only ever populated on the requesting (non-GM) client
-
 /**
- * The single entry point the UI calls for every queue/transport action. A
- * GM applies it immediately; anyone else (only reachable at all when Car
- * Radio mode is on — see canOperate) relays it over the socket instead,
- * for whichever GM client is currently elected to actually apply it.
- *
- * Foundry's own sockets have no return value and fail completely silently
- * if no GM happens to be connected at that moment — which is exactly what
- * made a player's queued track just quietly never show up, with nothing
- * telling them why. This now waits (briefly) for the applying GM to send
- * an acknowledgement back over the same channel, and warns the player
- * directly if none arrives in time, instead of leaving them guessing.
+ * The single entry point the UI calls for every queue/transport action.
+ * Used to fork between a direct GM write and a socket relay for anyone
+ * else — now it's just a permission-UX check plus a direct write for
+ * everyone, since Car Radio mode grants a player real document ownership
+ * (see setMode) rather than routing through the GM's client at all.
  */
 export async function requestAction (type, payload = {}) {
   if (!canOperate()) {
     ui.notifications.warn('Car Radio isn\'t open for requests right now — ask the GM to switch to it.')
     return { ok: false, reason: 'not-permitted' }
   }
-  if (game.user.isGM) { await applyAction(type, payload); return { ok: true } }
-
-  const requestId = foundry.utils.randomID()
-  console.debug(`${MODULE_ID} | Jukebox: sending "${type}" request ${requestId} over the socket`)
-  game.socket.emit(SOCKET, { kind: 'request', type, payload, requestId })
-
-  const result = await new Promise((resolve) => {
-    const timer = setTimeout(() => { pendingAcks.delete(requestId); resolve({ ok: false, reason: 'no-gm' }) }, ACK_TIMEOUT_MS)
-    pendingAcks.set(requestId, (ok) => { clearTimeout(timer); resolve({ ok }) })
-  })
-
-  if (!result.ok) {
-    console.warn(`${MODULE_ID} | Jukebox: request ${requestId} got no acknowledgement within ${ACK_TIMEOUT_MS}ms`)
-    ui.notifications.warn('No GM appears to be connected right now, so that didn\'t go through — ask them to open Foundry and try again.')
+  const handler = ACTIONS[type]
+  if (!handler) { console.warn(`${MODULE_ID} | Unknown jukebox action "${type}"`); return { ok: false, reason: 'unknown-action' } }
+  try {
+    await handler(payload ?? {})
+    return { ok: true }
+  } catch (err) {
+    console.error(`${MODULE_ID} | Jukebox action "${type}" failed`, err)
+    ui.notifications.warn('That didn\'t go through — see the browser console for details.')
+    return { ok: false, reason: 'error' }
   }
-  return result
-}
-
-function registerSocketListener () {
-  game.socket.on(SOCKET, (message) => {
-    if (message.kind === 'ack') {
-      console.debug(`${MODULE_ID} | Jukebox: received ack for request ${message.requestId} (ok: ${message.ok})`)
-      pendingAcks.get(message.requestId)?.(message.ok)
-      pendingAcks.delete(message.requestId)
-      return
-    }
-
-    if (!game.user.isGM) return
-    console.debug(`${MODULE_ID} | Jukebox: applying relayed "${message.type}" request ${message.requestId} from the socket`)
-    applyAction(message.type, message.payload)
-      .then(() => game.socket.emit(SOCKET, { kind: 'ack', requestId: message.requestId, ok: true }))
-      .catch(err => {
-        console.error(`${MODULE_ID} | Jukebox action from socket failed`, err)
-        game.socket.emit(SOCKET, { kind: 'ack', requestId: message.requestId, ok: false })
-      })
-  })
 }
 
 // ------------------------------------------------------------ player sync
@@ -406,14 +444,14 @@ function syncPlayerToState () {
   else player.pauseVideo()
 }
 
-/** Starts the persistent hidden player and the socket relay for this client — called once at module ready, independent of whether the Jukebox window is even open, so background playback (and Car Radio relaying) survives the GM closing the app. */
+/** Starts the persistent hidden player for this client and resolves the shared journal — called once at module ready, independent of whether the Jukebox window is even open, so background playback survives the GM closing the app. */
 export async function initJukebox () {
-  registerSocketListener()
+  await ensureJournal()
   const player = await ensureYouTubePlayer({ onEnded: () => handleTrackEnded().catch(err => console.error(`${MODULE_ID} |`, err)) })
   player.setVolume?.(game.settings.get(MODULE_ID, 'jukeboxVolume') ?? 70)
   if (game.settings.get(MODULE_ID, 'jukeboxMuted')) player.mute?.()
-  Hooks.on('updateSetting', (setting) => {
-    if (setting.key === `${MODULE_ID}.jukeboxNowPlaying`) syncPlayerToState()
+  Hooks.on('updateJournalEntry', (doc) => {
+    if (doc.id === journal?.id) syncPlayerToState()
   })
   syncPlayerToState()
 }

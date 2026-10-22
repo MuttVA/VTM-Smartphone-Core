@@ -85,11 +85,12 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   skipping, going back, reordering, pausing, looping, all of it. Creating,
   naming or deleting whole playlists stays GM-only in either layout —
   that's table prep, not something a passenger reaches over and changes.
-  A player's action can only ever reach the Jukebox through a connected
-  GM's own client (Foundry doesn't let anyone else write shared state
-  directly), so if no GM is online when a player tries to queue or
-  control something, they get a clear warning saying so within a few
-  seconds, rather than the action just silently going nowhere.
+  "Full control" is real Foundry document ownership, not a GM relay —
+  switching to Car Radio grants every player OWNER permission on the
+  journal the Jukebox stores its data in (the same mechanism that lets a
+  player edit their own character sheet), so their actions write directly
+  and work the instant they take effect, with no dependency on any
+  particular client being online to shepherd them through.
 - Per-client volume and mute (bottom of the Now Playing column) — not
   synced, since everyone's own speakers are their own call. If your
   browser blocked autoplay for this session, a small "click to enable
@@ -110,6 +111,12 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   NOT GM-only — the toggle is visible to every connected player (if
   Car Radio mode is off, it's a read-only "what's playing" view; Car
   Radio is what gives them actual controls).
+- The Jukebox's shared data lives on a JournalEntry named "Chronicle
+  Jukebox (do not delete)" that the module creates for itself the first
+  time it's needed. It'll show up in everyone's Journal sidebar (document
+  ownership controls who can read/write it, not whether it's listed) —
+  deleting it would lose every playlist, so it's named accordingly; the
+  module recreates an empty one if it's ever gone.
 - Deliberately **not** built in this pass, to keep the rebuild itself
   solid rather than spreading thin across a dozen features at once:
   a request-approval/voting pipeline for Car Radio (it's full-control or
