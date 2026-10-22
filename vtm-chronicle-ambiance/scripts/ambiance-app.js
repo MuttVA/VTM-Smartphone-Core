@@ -88,6 +88,7 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _progressTimer = null
   _seeking = false
   _draggedTrackId = null
+  _positioned = false
 
   /**
    * The editor <details> re-renders closed, and the "paste a link" input
@@ -199,6 +200,21 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _onRender (context) {
     const root = this.element
+
+    // A frameless app (window.frame: false) doesn't get Foundry's own
+    // auto-centering — left to itself it was landing pinned to the right
+    // edge of the screen, with the whole left column off-canvas. Centered
+    // by hand instead, once, the first time this instance ever opens; a
+    // later re-render leaves wherever the GM has since dragged it alone.
+    if (!this._positioned) {
+      this._positioned = true
+      const width = this.position.width || 980
+      const height = this.position.height || 640
+      this.setPosition({
+        left: Math.max(8, Math.round((window.innerWidth - width) / 2)),
+        top: Math.max(8, Math.round((window.innerHeight - height) / 2))
+      })
+    }
 
     if (this._editorOpen) {
       const details = root.querySelector('.vtm-amb-editor')
