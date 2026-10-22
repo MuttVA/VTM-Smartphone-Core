@@ -1,0 +1,129 @@
+.vtm-cfx-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.vtm-cfx-intro {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+  line-height: 1.5;
+}
+
+.vtm-cfx-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border-light-tertiary, #782e22);
+}
+
+.vtm-cfx-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.vtm-cfx-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.vtm-cfx-btn-primary {
+  font-weight: 600;
+}
+
+.vtm-cfx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vtm-cfx-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border-light-tertiary, #782e22);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.vtm-cfx-rule-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vtm-cfx-name {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.vtm-cfx-rule-controls {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.vtm-cfx-icon-btn {
+  border: 1px solid transparent;
+  background: none;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.vtm-cfx-icon-btn:hover {
+  border-color: var(--color-border-light-tertiary, #782e22);
+}
+
+.vtm-cfx-delete:hover {
+  color: #ff6f7a;
+}
+
+.vtm-cfx-rule-grid {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 8px;
+}
+
+.vtm-cfx-rule-grid label,
+.vtm-cfx-effects-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.75;
+}
+
+.vtm-cfx-effects-label textarea {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  resize: vertical;
+}
+
+.vtm-cfx-validation {
+  font-size: 10px;
+  font-family: var(--font-mono, monospace);
+  opacity: 0.8;
+  word-break: break-all;
+}
+
+.vtm-cfx-validation.has-error {
+  color: #ff6f7a;
+  opacity: 1;
+}
+
+.vtm-cfx-empty {
+  opacity: 0.7;
+  font-size: 12px;
+}

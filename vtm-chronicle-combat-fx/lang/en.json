@@ -1,0 +1,14 @@
+{
+  "vtm-chronicle-combat-fx": {
+    "RulesMenu": {
+      "Name": "Combat FX Rules",
+      "Label": "Configure Rules",
+      "Hint": "Decide which Sequencer/JB2A effect plays for which weapon, Discipline, Gift or Edge."
+    },
+    "errors": {
+      "CoreMissing": "VtM Chronicle Suite — Combat FX requires the VtM Chronicle Suite — Core module to be active.",
+      "WrongSystem": "VtM Chronicle Suite — Combat FX requires the wod5e game system (this world is running \"{actual}\").",
+      "SequencerMissing": "VtM Chronicle Suite — Combat FX requires the Sequencer module to be active."
+    }
+  }
+}
