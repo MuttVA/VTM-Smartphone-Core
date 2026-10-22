@@ -64,7 +64,8 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   "now playing" state keeps them all pointed at the same video and
   position; there's no video window, just the title, channel, a
   YouTube-sourced thumbnail, and an animated equalizer.
-- **Six complete visual presets** (gear icon, top right) — each one
+- **Six complete visual presets** (gear icon, top right — GM-only, so
+  that icon isn't shown to players at all) — each one
   restyles the whole interface (background, panels, borders, glow,
   scanlines, radius, typography), not just an accent color:
   **Neon Nights** (90s Miami synthwave), **Blood Opera** (a dark, gilded
@@ -84,6 +85,11 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   skipping, going back, reordering, pausing, looping, all of it. Creating,
   naming or deleting whole playlists stays GM-only in either layout —
   that's table prep, not something a passenger reaches over and changes.
+  A player's action can only ever reach the Jukebox through a connected
+  GM's own client (Foundry doesn't let anyone else write shared state
+  directly), so if no GM is online when a player tries to queue or
+  control something, they get a clear warning saying so within a few
+  seconds, rather than the action just silently going nowhere.
 - Per-client volume and mute (bottom of the Now Playing column) — not
   synced, since everyone's own speakers are their own call. If your
   browser blocked autoplay for this session, a small "click to enable

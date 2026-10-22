@@ -16,9 +16,9 @@
 
     <div class="vtm-jbx-header-actions">
       <button type="button" class="vtm-jbx-icon-btn {{#unless jukebox.fxOn}}is-active{{/unless}}" data-action="toggle-fx" title="Toggle decorative effects (scanlines, glow, motion)"><i class="fa-solid fa-lightbulb"></i></button>
+      {{#if isGM}}
       <div class="vtm-jbx-settings-wrap">
         <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-settings" title="Settings"><i class="fa-solid fa-gear"></i></button>
-        {{#if isGM}}
         <div class="vtm-jbx-settings-pop" hidden>
           <label>Style
             <select class="vtm-jb-preset-select">
@@ -29,8 +29,8 @@
           </label>
           <button type="button" class="vtm-jbx-settings-link" data-action="open-moods"><i class="fa-solid fa-music"></i> Mood Palette</button>
         </div>
-        {{/if}}
       </div>
+      {{/if}}
       <button type="button" class="vtm-jbx-icon-btn" data-action="open-youtube" title="Open the current track on YouTube" {{#unless jukebox.title}}disabled{{/unless}}><i class="fa-solid fa-up-right-from-square"></i></button>
       <button type="button" class="vtm-jbx-icon-btn vtm-jbx-close-btn" data-action="close-app" title="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>

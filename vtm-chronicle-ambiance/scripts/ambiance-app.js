@@ -529,7 +529,14 @@ export class AmbianceApp {
       button.disabled = true
       showMessage('Looking up...', false)
       const meta = await fetchYouTubeMeta(videoId)
-      await requestAction('addTrack', { playlistId: this._jbActivePlaylistId, videoId, meta, addedBy: game.user.name })
+      const result = await requestAction('addTrack', { playlistId: this._jbActivePlaylistId, videoId, meta, addedBy: game.user.name })
+      if (result?.ok === false) {
+        // requestAction already popped a ui.notifications warning for this —
+        // leave what they typed in place so they aren't stuck retyping it.
+        button.disabled = false
+        showMessage('', false)
+        return
+      }
       input.value = ''
       this.render()
     })

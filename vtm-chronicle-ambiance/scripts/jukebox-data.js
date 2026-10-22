@@ -309,23 +309,56 @@ async function applyAction (type, payload) {
   await handler(payload ?? {})
 }
 
+const ACK_TIMEOUT_MS = 4000
+const pendingAcks = new Map() // requestId -> resolver, only ever populated on the requesting (non-GM) client
+
 /**
  * The single entry point the UI calls for every queue/transport action. A
  * GM applies it immediately; anyone else (only reachable at all when Car
  * Radio mode is on — see canOperate) relays it over the socket instead,
  * for whichever GM client is currently elected to actually apply it.
+ *
+ * Foundry's own sockets have no return value and fail completely silently
+ * if no GM happens to be connected at that moment — which is exactly what
+ * made a player's queued track just quietly never show up, with nothing
+ * telling them why. This now waits (briefly) for the applying GM to send
+ * an acknowledgement back over the same channel, and warns the player
+ * directly if none arrives in time, instead of leaving them guessing.
  */
 export async function requestAction (type, payload = {}) {
-  if (!canOperate()) return
-  if (game.user.isGM) { await applyAction(type, payload); return }
-  game.socket.emit(SOCKET, { type, payload })
+  if (!canOperate()) return { ok: false, reason: 'not-permitted' }
+  if (game.user.isGM) { await applyAction(type, payload); return { ok: true } }
+
+  const requestId = foundry.utils.randomID()
+  game.socket.emit(SOCKET, { kind: 'request', type, payload, requestId })
+
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => { pendingAcks.delete(requestId); resolve({ ok: false, reason: 'no-gm' }) }, ACK_TIMEOUT_MS)
+    pendingAcks.set(requestId, (ok) => { clearTimeout(timer); resolve({ ok }) })
+  })
+
+  if (!result.ok) {
+    ui.notifications.warn('No GM appears to be connected right now, so that didn\'t go through — ask them to open Foundry and try again.')
+  }
+  return result
 }
 
 function registerSocketListener () {
-  game.socket.on(SOCKET, ({ type, payload }) => {
+  game.socket.on(SOCKET, (message) => {
+    if (message.kind === 'ack') {
+      pendingAcks.get(message.requestId)?.(message.ok)
+      pendingAcks.delete(message.requestId)
+      return
+    }
+
     if (!game.user.isGM) return
     if (game.users.activeGM && game.users.activeGM.id !== game.userId) return
-    applyAction(type, payload).catch(err => console.error(`${MODULE_ID} | Jukebox action from socket failed`, err))
+    applyAction(message.type, message.payload)
+      .then(() => game.socket.emit(SOCKET, { kind: 'ack', requestId: message.requestId, ok: true }))
+      .catch(err => {
+        console.error(`${MODULE_ID} | Jukebox action from socket failed`, err)
+        game.socket.emit(SOCKET, { kind: 'ack', requestId: message.requestId, ok: false })
+      })
   })
 }
 
