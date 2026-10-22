@@ -1,12 +1,20 @@
 /**
  * VtM Chronicle Suite — Ambiance: the window
  *
- * A frameless ApplicationV2 — `window.frame: false` strips Foundry's own
- * title bar/border entirely, so this is a genuinely standalone prop
- * instead of a form sitting inside Foundry's window chrome. That means
- * this file owns everything the frame used to give for free: dragging
- * (via the custom header, `_bindWindowChrome`), resizing (the corner
- * handle), and closing (the header's own ✕).
+ * NOT an ApplicationV2. Two attempts at an ApplicationV2 with
+ * `window.frame: false` both still opened pinned off-screen — something in
+ * Foundry's own position handling doesn't cooperate with a frameless app,
+ * and fighting it with setPosition() overrides after the fact didn't hold
+ * up. This follows the pattern this suite's own sibling project
+ * (vtm-chronicle-phone) and the DnD Slate modules both already use for a
+ * genuinely standalone window: a plain `<div>` appended straight to
+ * `document.body`, positioned with CSS (`left/top: 50%` +
+ * `transform: translate(-50%, -50%)` to center by default, swapped for
+ * explicit pixel values the moment it's actually dragged or resized — the
+ * same "cancel the centering transform" trick those shells use), rendered
+ * with Foundry's own `renderTemplate()` (the same renderer
+ * HandlebarsApplicationMixin uses internally, just called directly) rather
+ * than through the Application lifecycle at all.
  *
  * Two tabs share the window: the original Mood palette (unchanged — see
  * mood-data.js) and the Jukebox (see jukebox-data.js for the shared,
@@ -50,96 +58,132 @@ import {
 
 import { getYouTubePlayer } from './youtube-player.js'
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
-
+const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/ambiance-app.hbs`
 const MIN_WIDTH = 760
 const MIN_HEIGHT = 560
-const DRAG_THRESHOLD = 4
 
 function fmtTime (seconds) {
   const s = Math.max(0, Math.floor(seconds || 0))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
-  static DEFAULT_OPTIONS = {
-    id: 'vtm-ambiance-app',
-    tag: 'div',
-    window: {
-      frame: false,
-      positioned: true,
-      title: 'vtm-chronicle-ambiance.WindowTitle',
-      icon: 'fa-solid fa-music'
-    },
-    position: {
-      width: 980,
-      height: 640
-    }
-  }
-
-  static PARTS = {
-    body: {
-      template: `modules/${MODULE_ID}/templates/ambiance-app.hbs`
-    }
-  }
-
+export class AmbianceApp {
+  el = null
   tab = 'jukebox'
   _jbActivePlaylistId = null
   _progressTimer = null
   _seeking = false
   _draggedTrackId = null
-  _positioned = false
 
-  /**
-   * The editor <details> re-renders closed, and the "paste a link" input
-   * re-renders empty, unless captured before the DOM is replaced and
-   * restored after — same "preserve what the GM was doing across a
-   * redraw" approach Coteries uses for its own scroll position. The add-
-   * track input matters more here than it did for moods: with shared
-   * Jukebox state, a re-render can land at any moment because of someone
-   * ELSE's action (another player queuing a song, a track just ending),
-   * not only this client's own.
-   */
-  async render (options) {
-    if (this.element) {
-      this._editorOpen = this.element.querySelector('.vtm-amb-editor')?.open ?? false
-      const addInput = this.element.querySelector('.vtm-jb-add-input')
-      this._addInputValue = addInput?.value ?? ''
-      this._addInputFocused = document.activeElement === addInput
-      this._playlistSearch = this.element.querySelector('.vtm-jbx-playlist-search')?.value ?? ''
-      this._settingsOpen = !this.element.querySelector('.vtm-jbx-settings-pop')?.hidden
-    }
-    const result = await super.render(options)
-    // Applied AFTER super.render() fully resolves, deliberately — a first attempt
-    // set this from inside _onRender and it got overwritten anyway, which only
-    // makes sense if Foundry's own position handling runs sometime after that
-    // hook fires. Checked (not just set-once) on every render, since a resize or
-    // some later step could, in principle, shove it back off-screen again too.
-    // The extra requestAnimationFrame call is a second attempt at the same fix,
-    // in case whatever is clobbering it runs on a later frame than this one.
-    this._clampToViewport()
-    requestAnimationFrame(() => this._clampToViewport())
-    return result
+  get isOpen () {
+    return !!this.el && !this.el.hidden
   }
 
-  /** window.frame:false means Foundry's own auto-centering (which leans on the frame it no longer renders) doesn't apply — left alone the window was landing pinned to the right edge with its left column off-canvas. Re-centers only when the window is mostly off-screen, so a GM's own deliberate drag near an edge is left alone. */
-  _clampToViewport () {
-    const width = this.position.width || 980
-    const height = this.position.height || 640
-    const left = this.position.left ?? 0
-    const top = this.position.top ?? 0
-    const offscreen = (left + width) < 80 || left > (window.innerWidth - 80) || (top + height) < 40 || top > (window.innerHeight - 40)
-    if (this._positioned && !offscreen) return
-    this._positioned = true
-    this.setPosition({
-      left: Math.max(8, Math.round((window.innerWidth - width) / 2)),
-      top: Math.max(8, Math.round((window.innerHeight - height) / 2))
+  /** Creates the permanent frame element once — appended straight to document.body, never recreated or removed, exactly like the hidden YouTube player and the toggle button. Only its *contents* (via render()) and its hidden attribute (via open()/close()) ever change after this. */
+  _ensureCreated () {
+    if (this.el) return
+    this.el = document.createElement('div')
+    this.el.id = 'vtm-ambiance-frame'
+    this.el.hidden = true
+    document.body.appendChild(this.el)
+
+    const savedPos = game.settings.get(MODULE_ID, 'jukeboxWindowPos')
+    if (savedPos?.left && savedPos?.top) {
+      this.el.style.left = savedPos.left
+      this.el.style.top = savedPos.top
+      this.el.style.transform = 'none'
+    }
+    const savedSize = game.settings.get(MODULE_ID, 'jukeboxWindowSize')
+    if (savedSize?.width && savedSize?.height) {
+      this.el.style.width = savedSize.width
+      this.el.style.height = savedSize.height
+    }
+
+    this._bindFrameChrome()
+  }
+
+  /**
+   * Dragging (from the header, excluding its own buttons/inputs/selects)
+   * and resizing (from the corner handle) — bound ONCE, directly on the
+   * permanent frame element via delegation, rather than re-bound on every
+   * render like the rest of this file's listeners. The header and resize
+   * handle both get torn down and recreated by every render() (same as
+   * everything else in the template), so binding on the stable parent is
+   * what keeps a drag or resize gesture from being cut off mid-motion by a
+   * sync update landing at the wrong moment.
+   */
+  _bindFrameChrome () {
+    let mode = null // 'drag' | 'resize'
+    let startX, startY, originLeft, originTop, originWidth, originHeight, pointerId
+
+    this.el.addEventListener('pointerdown', (event) => {
+      const onHandle = event.target.closest('.vtm-jbx-resize-handle')
+      const onHeader = event.target.closest('.vtm-jbx-header')
+      if (!onHandle && !onHeader) return
+      if (onHeader && event.target.closest('button, select, input, a')) return
+
+      mode = onHandle ? 'resize' : 'drag'
+      event.preventDefault()
+      pointerId = event.pointerId
+      this.el.setPointerCapture(pointerId)
+
+      // First real drag/resize cancels the CSS-centered default (left/top:
+      // 50% + transform: translate(-50%, -50%)) in favor of explicit pixel
+      // values, from wherever it actually currently sits on screen.
+      const rect = this.el.getBoundingClientRect()
+      this.el.style.left = `${rect.left}px`
+      this.el.style.top = `${rect.top}px`
+      this.el.style.transform = 'none'
+
+      startX = event.clientX
+      startY = event.clientY
+      originLeft = rect.left
+      originTop = rect.top
+      originWidth = rect.width
+      originHeight = rect.height
+
+      const onMove = (moveEvent) => {
+        if (mode === 'drag') {
+          this.el.style.left = `${originLeft + (moveEvent.clientX - startX)}px`
+          this.el.style.top = `${originTop + (moveEvent.clientY - startY)}px`
+        } else {
+          this.el.style.width = `${Math.max(MIN_WIDTH, originWidth + (moveEvent.clientX - startX))}px`
+          this.el.style.height = `${Math.max(MIN_HEIGHT, originHeight + (moveEvent.clientY - startY))}px`
+        }
+      }
+      const onUp = async () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        this.el.releasePointerCapture(pointerId)
+        if (mode === 'drag') await game.settings.set(MODULE_ID, 'jukeboxWindowPos', { left: this.el.style.left, top: this.el.style.top })
+        else await game.settings.set(MODULE_ID, 'jukeboxWindowSize', { width: this.el.style.width, height: this.el.style.height })
+        mode = null
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
     })
   }
 
-  async close (options) {
+  /** Re-centers only if the frame is mostly off-screen (e.g. a saved position from a since-resized display) — a GM's own deliberate drag near an edge is left alone. */
+  _clampToViewport () {
+    const rect = this.el.getBoundingClientRect()
+    const offscreen = rect.right < 80 || rect.left > window.innerWidth - 80 || rect.bottom < 40 || rect.top > window.innerHeight - 40
+    if (!offscreen) return
+    this.el.style.left = `${Math.max(8, Math.round((window.innerWidth - rect.width) / 2))}px`
+    this.el.style.top = `${Math.max(8, Math.round((window.innerHeight - rect.height) / 2))}px`
+    this.el.style.transform = 'none'
+  }
+
+  async open () {
+    this._ensureCreated()
+    this.el.hidden = false
+    this._clampToViewport()
+    await this.render()
+  }
+
+  close () {
     if (this._progressTimer) { clearInterval(this._progressTimer); this._progressTimer = null }
-    return super.close(options)
+    if (this.el) this.el.hidden = true
   }
 
   async _prepareContext () {
@@ -223,8 +267,29 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  async _onRender (context) {
-    const root = this.element
+  /**
+   * The editor <details> re-renders closed, and the "paste a link" input
+   * re-renders empty, unless captured before the DOM is replaced and
+   * restored after — same "preserve what the GM was doing across a
+   * redraw" approach Coteries uses for its own scroll position. The add-
+   * track input matters more here than it did for moods: with shared
+   * Jukebox state, a re-render can land at any moment because of someone
+   * ELSE's action (another player queuing a song, a track just ending),
+   * not only this client's own.
+   */
+  async render () {
+    if (!this.el) return
+    const root = this.el
+
+    this._editorOpen = root.querySelector('.vtm-amb-editor')?.open ?? false
+    const addInput = root.querySelector('.vtm-jb-add-input')
+    this._addInputValue = addInput?.value ?? ''
+    this._addInputFocused = document.activeElement === addInput
+    this._playlistSearch = root.querySelector('.vtm-jbx-playlist-search')?.value ?? ''
+    this._settingsOpen = !root.querySelector('.vtm-jbx-settings-pop')?.hidden
+
+    const context = await this._prepareContext()
+    root.innerHTML = await foundry.applications.handlebars.renderTemplate(TEMPLATE_PATH, context)
 
     if (this._editorOpen) {
       const details = root.querySelector('.vtm-amb-editor')
@@ -232,10 +297,10 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     if (this._addInputValue) {
-      const addInput = root.querySelector('.vtm-jb-add-input')
-      if (addInput) {
-        addInput.value = this._addInputValue
-        if (this._addInputFocused) addInput.focus()
+      const freshInput = root.querySelector('.vtm-jb-add-input')
+      if (freshInput) {
+        freshInput.value = this._addInputValue
+        if (this._addInputFocused) freshInput.focus()
       }
     }
 
@@ -263,70 +328,15 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _switchTab (tab) {
     this.tab = tab
-    this._applyTabVisibility(this.element)
+    this._applyTabVisibility(this.el)
   }
 
   // --------------------------------------------------------- window chrome
-  // Everything the Foundry frame used to provide for free, hand-rolled
-  // because `window.frame: false` removes it — same draggable-via-
-  // pointer-capture pattern already used for the toggle buttons, just
-  // driving ApplicationV2#setPosition instead of raw CSS.
+  // Drag and resize are bound once in _bindFrameChrome (see above) — only
+  // the simple one-shot actions below get rebound on every render, same as
+  // the rest of this file.
 
   _bindWindowChrome (root, context) {
-    const header = root.querySelector('.vtm-jbx-header')
-    if (header && !header.dataset.vtmBound) {
-      header.dataset.vtmBound = '1'
-      header.addEventListener('pointerdown', (event) => {
-        if (event.target.closest('button, select, input, a')) return
-        event.preventDefault()
-        const pointerId = event.pointerId
-        header.setPointerCapture(pointerId)
-        const startX = event.clientX
-        const startY = event.clientY
-        const originLeft = this.position.left
-        const originTop = this.position.top
-
-        const onMove = (moveEvent) => {
-          this.setPosition({ left: originLeft + (moveEvent.clientX - startX), top: originTop + (moveEvent.clientY - startY) })
-        }
-        const onUp = () => {
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onUp)
-          header.releasePointerCapture(pointerId)
-        }
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
-      })
-    }
-
-    const handle = root.querySelector('.vtm-jbx-resize-handle')
-    if (handle && !handle.dataset.vtmBound) {
-      handle.dataset.vtmBound = '1'
-      handle.addEventListener('pointerdown', (event) => {
-        event.preventDefault()
-        const pointerId = event.pointerId
-        handle.setPointerCapture(pointerId)
-        const startX = event.clientX
-        const startY = event.clientY
-        const originWidth = this.position.width
-        const originHeight = this.position.height
-
-        const onMove = (moveEvent) => {
-          this.setPosition({
-            width: Math.max(MIN_WIDTH, originWidth + (moveEvent.clientX - startX)),
-            height: Math.max(MIN_HEIGHT, originHeight + (moveEvent.clientY - startY))
-          })
-        }
-        const onUp = () => {
-          window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onUp)
-          handle.releasePointerCapture(pointerId)
-        }
-        window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
-      })
-    }
-
     root.querySelector('[data-action="close-app"]')?.addEventListener('click', () => this.close())
 
     root.querySelectorAll('[data-action="set-mode"]').forEach(btn => {

@@ -85,9 +85,13 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   synced, since everyone's own speakers are their own call. If your
   browser blocked autoplay for this session, a small "click to enable
   audio" prompt appears; one click unsticks it.
-- The window itself is a standalone prop, not a Foundry dialog: drag it
-  by its own header, resize it from the corner handle, close it with its
-  own ✕ — there's no Foundry title bar at all.
+- The window itself is a standalone prop, not a Foundry dialog: it's a
+  plain element appended straight to the page (the same technique
+  vtm-chronicle-phone and the DnD Slate modules use for their own shells,
+  not a Foundry ApplicationV2 window at all — an ApplicationV2 attempt at
+  this kept opening pinned off-screen and wasn't fixable from the outside).
+  Drag it by its own header, resize it from the corner handle, close it
+  with its own ✕ — there's no Foundry title bar anywhere.
 
 ## Scope notes
 

@@ -20,7 +20,7 @@ let togglePosition = null
 
 function openAmbiance () {
   if (!app) app = new AmbianceApp()
-  app.render(true)
+  app.open()
 }
 
 // ------------------------------------------------------------ toggle button
@@ -127,6 +127,11 @@ Hooks.once('init', () => {
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
+
+  // The Jukebox window's own position/size (it's a plain body-appended div,
+  // not an ApplicationV2, so it keeps track of this itself — see ambiance-app.js).
+  game.settings.register(MODULE_ID, 'jukeboxWindowPos', { scope: 'client', config: false, type: Object, default: null })
+  game.settings.register(MODULE_ID, 'jukeboxWindowSize', { scope: 'client', config: false, type: Object, default: null })
 })
 
 Hooks.once(`${CORE_ID}.ready`, () => {
@@ -166,9 +171,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 // client caused the change — e.g. a player who just queued a track needs to
 // see it land, and everyone needs to see a track actually start/skip/end.
 Hooks.on('updateSetting', (setting) => {
-  // .rendered guards against popping the window open for someone who has it
+  // .isOpen guards against popping the window open for someone who has it
   // closed — this should only refresh a window that's already showing.
-  if (app?.rendered && setting.key.startsWith(`${MODULE_ID}.jukebox`)) app.render()
+  if (app?.isOpen && setting.key.startsWith(`${MODULE_ID}.jukebox`)) app.render()
 })
 
 Hooks.once('ready', () => {

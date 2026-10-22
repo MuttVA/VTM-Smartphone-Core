@@ -381,24 +381,21 @@
 }
 
 /* =====================================================================
-   JUKEBOX — a frameless, standalone prop (window.frame: false in
-   ambiance-app.js — there is no Foundry window chrome to theme here,
-   this IS the whole window)
+   JUKEBOX — a standalone prop, NOT a Foundry window at all: a plain div
+   appended straight to document.body (see ambiance-app.js), same pattern
+   this suite's own vtm-chronicle-phone and the DnD Slate modules use for
+   a genuinely frameless shell. This IS the whole window; there's no
+   Foundry chrome anywhere to theme.
    ===================================================================== */
 
-/* Foundry still wraps the template in its own .application element (id
-   #vtm-ambiance-app) even with frame:false — zeroed out so .vtm-jbx-root
-   fills it edge to edge instead of sitting inside a padded box. */
-#vtm-ambiance-app {
-  padding: 0 !important;
-  background: none !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-#vtm-ambiance-app .window-content {
-  padding: 0 !important;
-  overflow: visible !important;
+#vtm-ambiance-frame {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 980px;
+  height: 640px;
+  z-index: 90;
 }
 
 /* ---------- Hidden YouTube host (youtube-player.js) ---------- */
