@@ -109,7 +109,32 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._playlistSearch = this.element.querySelector('.vtm-jbx-playlist-search')?.value ?? ''
       this._settingsOpen = !this.element.querySelector('.vtm-jbx-settings-pop')?.hidden
     }
-    return super.render(options)
+    const result = await super.render(options)
+    // Applied AFTER super.render() fully resolves, deliberately — a first attempt
+    // set this from inside _onRender and it got overwritten anyway, which only
+    // makes sense if Foundry's own position handling runs sometime after that
+    // hook fires. Checked (not just set-once) on every render, since a resize or
+    // some later step could, in principle, shove it back off-screen again too.
+    // The extra requestAnimationFrame call is a second attempt at the same fix,
+    // in case whatever is clobbering it runs on a later frame than this one.
+    this._clampToViewport()
+    requestAnimationFrame(() => this._clampToViewport())
+    return result
+  }
+
+  /** window.frame:false means Foundry's own auto-centering (which leans on the frame it no longer renders) doesn't apply — left alone the window was landing pinned to the right edge with its left column off-canvas. Re-centers only when the window is mostly off-screen, so a GM's own deliberate drag near an edge is left alone. */
+  _clampToViewport () {
+    const width = this.position.width || 980
+    const height = this.position.height || 640
+    const left = this.position.left ?? 0
+    const top = this.position.top ?? 0
+    const offscreen = (left + width) < 80 || left > (window.innerWidth - 80) || (top + height) < 40 || top > (window.innerHeight - 40)
+    if (this._positioned && !offscreen) return
+    this._positioned = true
+    this.setPosition({
+      left: Math.max(8, Math.round((window.innerWidth - width) / 2)),
+      top: Math.max(8, Math.round((window.innerHeight - height) / 2))
+    })
   }
 
   async close (options) {
@@ -200,21 +225,6 @@ export class AmbianceApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _onRender (context) {
     const root = this.element
-
-    // A frameless app (window.frame: false) doesn't get Foundry's own
-    // auto-centering — left to itself it was landing pinned to the right
-    // edge of the screen, with the whole left column off-canvas. Centered
-    // by hand instead, once, the first time this instance ever opens; a
-    // later re-render leaves wherever the GM has since dragged it alone.
-    if (!this._positioned) {
-      this._positioned = true
-      const width = this.position.width || 980
-      const height = this.position.height || 640
-      this.setPosition({
-        left: Math.max(8, Math.round((window.innerWidth - width) / 2)),
-        top: Math.max(8, Math.round((window.innerHeight - height) / 2))
-      })
-    }
 
     if (this._editorOpen) {
       const details = root.querySelector('.vtm-amb-editor')
