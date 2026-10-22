@@ -1,0 +1,214 @@
+<div class="vtm-amb-app">
+  <nav class="vtm-amb-tabs">
+    {{#if isGM}}<button type="button" class="vtm-amb-tab-btn" data-tab="moods"><i class="fa-solid fa-music"></i> Moods</button>{{/if}}
+    <button type="button" class="vtm-amb-tab-btn" data-tab="jukebox"><i class="fa-solid fa-compact-disc"></i> Jukebox</button>
+  </nav>
+
+  {{#if isGM}}
+  <div class="vtm-amb-tab-panel" data-tab="moods">
+    <div class="vtm-amb-header">
+      <span class="vtm-amb-now-playing">
+        Now Playing: <strong>{{#if currentMoodName}}{{currentMoodName}}{{else}}Silence{{/if}}</strong>
+        {{#if trackPosition}}<span class="vtm-amb-track-position">({{trackPosition}})</span>{{/if}}
+      </span>
+      <div class="vtm-amb-header-actions">
+        {{#if canSkip}}
+        <button type="button" class="vtm-amb-skip-btn" data-action="skip-track" data-preset-id="{{currentMoodId}}" title="Skip to the next track in this mood">
+          <i class="fa-solid fa-forward-step"></i> Skip Track
+        </button>
+        {{/if}}
+        <button type="button" class="vtm-amb-silence-btn" data-action="silence" {{#unless currentMoodName}}disabled{{/unless}}>
+          <i class="fa-solid fa-volume-xmark"></i> Silence
+        </button>
+      </div>
+    </div>
+
+    <div class="vtm-amb-palette">
+      {{#each presets}}
+      <button type="button" class="vtm-amb-mood-btn {{#if this.isActive}}is-active{{/if}}" style="--vtm-amb-accent: {{this.color}}" data-action="trigger-mood" data-preset-id="{{this.id}}">
+        <i class="{{this.icon}}"></i>
+        <span>{{this.name}}</span>
+      </button>
+      {{else}}
+      <p class="vtm-amb-empty">No moods yet — add one below.</p>
+      {{/each}}
+    </div>
+
+    <details class="vtm-amb-editor">
+      <summary>Edit Moods</summary>
+
+      <div class="vtm-amb-editor-list">
+        {{#each presets}}
+        <div class="vtm-amb-editor-row" data-preset-id="{{this.id}}">
+          <div class="vtm-amb-editor-grid">
+            <label>Name
+              <input type="text" class="vtm-amb-field" data-field="name" value="{{this.name}}">
+            </label>
+            <label>Icon <span class="vtm-amb-hint">(Font Awesome class)</span>
+              <input type="text" class="vtm-amb-field" data-field="icon" value="{{this.icon}}" placeholder="fa-solid fa-skull">
+            </label>
+            <label>Color
+              <input type="color" class="vtm-amb-field vtm-amb-color-field" data-field="color" value="{{this.color}}">
+            </label>
+            <label>Volume
+              <input type="range" class="vtm-amb-field" data-field="volume" min="0" max="1" step="0.05" value="{{this.volume}}">
+            </label>
+          </div>
+
+          <div class="vtm-amb-darkness-row">
+            <label class="vtm-amb-checkbox-label">
+              <input type="checkbox" class="vtm-amb-darkness-toggle" {{#if this.hasDarkness}}checked{{/if}}>
+              Change scene darkness
+            </label>
+            {{#if this.hasDarkness}}
+            <input type="range" class="vtm-amb-field" data-field="darkness" min="0" max="1" step="0.05" value="{{this.darkness}}">
+            {{/if}}
+          </div>
+
+          <label class="vtm-amb-checkbox-label">
+            <input type="checkbox" class="vtm-amb-loop-toggle" {{#if this.loop}}checked{{/if}}>
+            Loop the current track
+          </label>
+
+          <div class="vtm-amb-tracks">
+            <label class="vtm-amb-tracks-label">Tracks <span class="vtm-amb-hint">(only one plays at a time — skip between them during play)</span></label>
+            {{#if this.trackRows.length}}
+            <ul class="vtm-amb-track-list">
+              {{#each this.trackRows}}
+              <li class="{{#if this.isCurrent}}is-current{{/if}}">
+                {{#if this.isCurrent}}<i class="fa-solid fa-play vtm-amb-track-playing-icon" title="Currently playing"></i>{{/if}}
+                <span class="vtm-amb-track-name">{{this.path}}</span>
+                <button type="button" class="vtm-amb-track-remove" data-action="remove-track" data-track="{{this.path}}" title="Remove this track">✕</button>
+              </li>
+              {{/each}}
+            </ul>
+            {{else}}
+            <p class="vtm-amb-empty">No tracks yet.</p>
+            {{/if}}
+            <button type="button" class="vtm-amb-add-track-btn" data-action="add-track">
+              <i class="fa-solid fa-plus"></i> Add Track
+            </button>
+          </div>
+
+          <button type="button" class="vtm-amb-delete-btn" data-action="delete-preset">
+            <i class="fa-solid fa-trash"></i> Delete Mood
+          </button>
+        </div>
+        {{/each}}
+      </div>
+
+      <button type="button" class="vtm-amb-add-preset-btn" data-action="add-preset">
+        <i class="fa-solid fa-plus"></i> New Mood
+      </button>
+    </details>
+  </div>
+  {{/if}}
+
+  <div class="vtm-amb-tab-panel" data-tab="jukebox">
+    <div class="vtm-jb-panel" data-mode="{{jukebox.modeClass}}" data-preset="{{jukebox.preset}}">
+
+      <div class="vtm-jb-face">
+        <div class="vtm-jb-display">
+          <div class="vtm-jb-art-frame">
+            {{#if jukebox.art}}<img class="vtm-jb-art" src="{{jukebox.art}}" alt="">{{else}}<i class="fa-solid fa-compact-disc vtm-jb-art-placeholder"></i>{{/if}}
+            <div class="vtm-jb-vis {{#if jukebox.isPlaying}}is-playing{{/if}}"><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+          <div class="vtm-jb-display-text">
+            <div class="vtm-jb-title">{{jukebox.title}}</div>
+            <div class="vtm-jb-author">{{jukebox.author}}</div>
+            <div class="vtm-jb-progress"><div class="vtm-jb-progress-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="vtm-jb-transport">
+          <button type="button" class="vtm-jb-btn" data-action="prev" title="Previous" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-backward-step"></i></button>
+          <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="Play / Pause" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid {{jukebox.playIcon}}"></i></button>
+          <button type="button" class="vtm-jb-btn" data-action="next" title="Next" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-forward-step"></i></button>
+          <button type="button" class="vtm-jb-btn vtm-jb-loop-btn {{#if jukebox.loopLabel}}is-active{{/if}}" data-action="cycle-loop" title="Loop: off / all / one" {{#unless jukebox.canOperate}}disabled{{/unless}}>
+            <i class="fa-solid fa-repeat"></i>{{#if jukebox.loopLabel}}<span class="vtm-jb-loop-tag">{{jukebox.loopLabel}}</span>{{/if}}
+          </button>
+          <label class="vtm-jb-volume" title="Volume (just for your own speakers — not synced)">
+            <i class="fa-solid fa-volume-high"></i>
+            <input type="range" class="vtm-jb-volume-slider" min="0" max="100" step="1">
+          </label>
+        </div>
+      </div>
+
+      <div class="vtm-jb-body">
+        <div class="vtm-jb-playlists">
+          <div class="vtm-jb-playlists-header">
+            <span>Playlists</span>
+            {{#if jukebox.isGM}}<button type="button" class="vtm-jb-icon-btn" data-action="new-playlist" title="New playlist"><i class="fa-solid fa-plus"></i></button>{{/if}}
+          </div>
+          <ul class="vtm-jb-playlist-list">
+            {{#each jukebox.playlists}}
+            <li class="vtm-jb-playlist-row {{#if this.active}}is-active{{/if}} {{#if this.nowPlaying}}is-now-playing{{/if}}">
+              <span class="vtm-jb-playlist-name" data-action="select-playlist" data-playlist-id="{{this.id}}">
+                {{#if this.nowPlaying}}<i class="fa-solid fa-volume-high"></i>{{/if}} {{this.name}} <small>({{this.count}})</small>
+              </span>
+              {{#if ../jukebox.isGM}}
+              <span class="vtm-jb-playlist-actions">
+                <button type="button" class="vtm-jb-icon-btn" data-action="rename-playlist" data-playlist-id="{{this.id}}" title="Rename"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" class="vtm-jb-icon-btn" data-action="delete-playlist" data-playlist-id="{{this.id}}" title="Delete"><i class="fa-solid fa-trash"></i></button>
+              </span>
+              {{/if}}
+            </li>
+            {{else}}
+            <li class="vtm-jb-empty">No playlists yet{{#if jukebox.isGM}} — add one{{/if}}.</li>
+            {{/each}}
+          </ul>
+        </div>
+
+        <div class="vtm-jb-queue">
+          <div class="vtm-jb-queue-header"><span>{{jukebox.activePlaylistName}}</span></div>
+
+          {{#if jukebox.canAddTrack}}
+          <form class="vtm-jb-add-form" data-action="add-track-form">
+            <input type="text" class="vtm-jb-add-input" placeholder="Paste a YouTube link...">
+            <button type="submit" class="vtm-jb-add-btn"><i class="fa-solid fa-plus"></i> Queue It</button>
+          </form>
+          {{/if}}
+
+          <ul class="vtm-jb-track-list">
+            {{#each jukebox.tracks}}
+            <li class="vtm-jb-track-row {{#if this.current}}is-current{{/if}}">
+              {{#if this.thumbnail}}<img class="vtm-jb-track-art" src="{{this.thumbnail}}" alt="">{{else}}<i class="fa-solid fa-music vtm-jb-track-art-placeholder"></i>{{/if}}
+              <span class="vtm-jb-track-info" data-action="jump-track" data-index="{{this.index}}">
+                <span class="vtm-jb-track-title">{{this.title}}</span>
+                {{#if this.addedBy}}<span class="vtm-jb-track-added">added by {{this.addedBy}}</span>{{/if}}
+              </span>
+              {{#if ../jukebox.canEditQueue}}
+              <span class="vtm-jb-track-actions">
+                <button type="button" class="vtm-jb-icon-btn" data-action="move-track" data-direction="-1" data-track-id="{{this.id}}" title="Move up"><i class="fa-solid fa-caret-up"></i></button>
+                <button type="button" class="vtm-jb-icon-btn" data-action="move-track" data-direction="1" data-track-id="{{this.id}}" title="Move down"><i class="fa-solid fa-caret-down"></i></button>
+                <button type="button" class="vtm-jb-icon-btn" data-action="remove-track" data-track-id="{{this.id}}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+              </span>
+              {{/if}}
+            </li>
+            {{else}}
+            <li class="vtm-jb-empty">{{#if jukebox.hasActivePlaylist}}No tracks queued yet.{{else}}Pick or create a playlist.{{/if}}</li>
+            {{/each}}
+          </ul>
+        </div>
+      </div>
+
+      {{#if jukebox.isGM}}
+      <div class="vtm-jb-settings">
+        <label>Style
+          <select class="vtm-jb-preset-select">
+            {{#each jukebox.presetOptions}}
+            <option value="{{this.id}}">{{this.name}}</option>
+            {{/each}}
+          </select>
+        </label>
+        <label>Layout
+          <select class="vtm-jb-mode-select">
+            <option value="jukebox">Jukebox</option>
+            <option value="carRadio">Car Radio (players get full control)</option>
+          </select>
+        </label>
+      </div>
+      {{/if}}
+    </div>
+  </div>
+</div>

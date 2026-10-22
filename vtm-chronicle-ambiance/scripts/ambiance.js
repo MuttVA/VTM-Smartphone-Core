@@ -1,12 +1,14 @@
 /**
  * VtM Chronicle Suite — Ambiance
  *
- * A GM-only mood engine. See mood-data.js for the storage/playback model
- * (a real Foundry Playlist the module owns) and mood-app.js for the window.
+ * A GM-only mood engine (see mood-data.js) plus a Jukebox that's no longer
+ * GM-only (see jukebox-data.js) — both live in the one window opened by the
+ * toggle button below (see ambiance-app.js).
  */
 
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
-import { AmbianceApp } from './mood-app.js'
+import { AmbianceApp } from './ambiance-app.js'
+import { initJukebox } from './jukebox-data.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -108,20 +110,41 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'presets', { scope: 'world', config: false, type: Array, default: [] })
   game.settings.register(MODULE_ID, 'currentMood', { scope: 'world', config: false, type: String, default: '' })
 
+  // Jukebox — shared across every client. Only the GM ever writes these directly;
+  // a player's action in Car Radio mode gets there via a socket relay instead (see
+  // jukebox-data.js), since Foundry itself only lets the GM write a world setting.
+  game.settings.register(MODULE_ID, 'jukeboxPlaylists', { scope: 'world', config: false, type: Array, default: [] })
+  game.settings.register(MODULE_ID, 'jukeboxNowPlaying', { scope: 'world', config: false, type: Object, default: {} })
+  game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
+  game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'neon-nights' })
+
+  // Jukebox volume is a per-client preference, not shared state — everyone's hidden
+  // player is playing the same track, but each person's own speakers are their own call.
+  game.settings.register(MODULE_ID, 'jukeboxVolume', { scope: 'client', config: false, type: Number, default: 70 })
+
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
 })
 
 Hooks.once(`${CORE_ID}.ready`, () => {
-  // Ambiance is a GM tool: nothing is added for players, same as Forge.
+  // The Jukebox needs a hidden player and a socket listener running on EVERY
+  // connected client, GM or player — synced playback, and a player's own
+  // actions in Car Radio mode, both depend on it — unlike the rest of this
+  // module (the Mood engine and the toggle button that opens the window),
+  // which stays GM-only below, same as Forge.
+  initJukebox().catch(err => console.error(`${MODULE_ID} | Jukebox init failed`, err))
+
+  // The toggle/window is open to everyone now (a player needs it to use the
+  // Jukebox), but re-renders itself GM-only for the Mood tab — see isGM in
+  // ambiance-app.js's _prepareContext.
+  injectToggleButton()
+
   if (!game.user.isGM) return
 
   if (game.system.id !== REQUIRED_SYSTEM) {
     ui.notifications.error(game.i18n.format(`${MODULE_ID}.errors.WrongSystem`, { actual: game.system.id }))
     return
   }
-
-  injectToggleButton()
 
   game.modules.get(MODULE_ID).api = {
     open: openAmbiance,
@@ -133,6 +156,16 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Ambiance' })
   console.log(`${MODULE_ID} | Ready`)
+})
+
+// Jukebox state is shared across the whole table, so every client (not just
+// the GM) needs to redraw the window when it changes, not only when THIS
+// client caused the change — e.g. a player who just queued a track needs to
+// see it land, and everyone needs to see a track actually start/skip/end.
+Hooks.on('updateSetting', (setting) => {
+  // .rendered guards against popping the window open for someone who has it
+  // closed — this should only refresh a window that's already showing.
+  if (app?.rendered && setting.key.startsWith(`${MODULE_ID}.jukebox`)) app.render()
 })
 
 Hooks.once('ready', () => {

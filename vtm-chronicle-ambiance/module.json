@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-ambiance",
   "title": "VtM Chronicle Suite — Ambiance",
-  "description": "A GM-triggered mood engine. Pick a scene mood (Tense, Combat, Haven, Street, Ritual, or any you define) and it crossfades ambient audio and eases scene darkness to match, synced for every player at the table through real Foundry Playlists. Requires vtm-chronicle-core.",
-  "version": "0.2.0",
+  "description": "A GM-triggered mood engine (crossfading ambient audio and scene darkness through real Foundry Playlists) plus a Jukebox: queue YouTube links into playlists, synced for everyone at the table, with four visual presets and an optional Car Radio mode where players get full control. Requires vtm-chronicle-core.",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
