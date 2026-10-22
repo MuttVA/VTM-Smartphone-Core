@@ -1,10 +1,12 @@
 # VtM Chronicle Suite — Ambiance
 
 Two music tools in one window: a GM-triggered **mood engine** for ambient
-scene audio, and a **Jukebox** for queuing up actual songs — paste a
-YouTube link, build playlists, skip through them, loop them — synced for
-everyone at the table, with four visual presets and an optional Car Radio
-mode where players get to drive.
+scene audio, and a **Jukebox** — a standalone prop window (no Foundry
+title bar; it's its own thing, draggable and resizable by its own custom
+header and corner handle) for queuing up actual songs. Paste a YouTube
+link, build playlists, skip through them, loop them, drag-reorder the
+queue — synced for everyone at the table, with six complete visual
+presets and a Car Radio layout where players get full control.
 
 Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
 
@@ -41,46 +43,70 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
 
 ## Jukebox
 
-- A second tab in the same window. Paste a YouTube link into the queue box
-  and it's added to whichever playlist you're browsing — title, channel
-  and thumbnail come from YouTube's own public lookup automatically.
-- Transport controls (Previous / Play-Pause / Next / Loop) work exactly
-  like any media player. **Loop** cycles Off → All → One. Clicking any
-  track in the queue jumps straight to it.
+- Opens as a three-column layout: **Playlists** (search, covers taken
+  from each playlist's first track) on the left, **Now Playing** (big
+  art, title, an animated equalizer, a click-and-drag seek bar, Shuffle /
+  Previous / Back 10s / Play / Forward 10s / Next / Loop, volume) in the
+  center, and **Up Next** (the current queue, drag-and-drop reorderable,
+  with "Add from YouTube" at the bottom) on the right. A status bar along
+  the bottom shows who's driving, whether requests are open, how many
+  players are connected, and the current preset.
+- Paste a YouTube link into the queue box and it's added to whichever
+  playlist you're browsing — title, channel and thumbnail come from
+  YouTube's own public lookup automatically; a duplicate already in that
+  playlist is caught before it's even submitted.
 - Playback is genuinely synced: whoever presses Play, everyone connected
   hears the same track at (roughly) the same position — it's not a local
-  preview. Under the hood, every client runs its own hidden YouTube
-  player and a shared "now playing" state keeps them all pointed at the
-  same video and position; there's no video window, just the title,
-  channel, a YouTube-sourced thumbnail, and an animated VU-meter-style
-  display.
-- **Four visual presets** (GM-only, in the settings row at the bottom of
-  the Jukebox tab): **Neon Nights** (90s synthwave, Miami-at-night neon),
-  **Elysium Lounge** (a dark, gilded nightclub), **Static & Shadows**
-  (desaturated, a flicker of found-footage paranoia), and **Underground
-  Pulse** (acid-green industrial club pulse).
-- **Layout** (also GM-only) switches between **Jukebox** (a tall cabinet
-  with a sidebar of playlists) and **Car Radio** (a horizontal dashboard
-  with playlists as a row of preset buttons) — and Car Radio mode also
-  hands players full control of the queue: adding tracks, skipping,
-  going back, reordering, pausing, looping, all of it. Creating/naming/
-  deleting whole playlists stays GM-only in either layout — that's table
-  prep, not something a passenger reaches over and changes.
-- Volume is per-client (top right of the transport row) — not synced,
-  since everyone's own speakers are their own call.
-- A browser only allows audio to start playing programmatically after
-  that browser tab has seen a real click; this module primes the player
-  on your first click anywhere in the window, which covers the common
-  case, but if audio doesn't start on a fresh session, one more click
-  anywhere in Foundry should unstick it.
+  preview. Every client runs its own hidden YouTube player and a shared
+  "now playing" state keeps them all pointed at the same video and
+  position; there's no video window, just the title, channel, a
+  YouTube-sourced thumbnail, and an animated equalizer.
+- **Six complete visual presets** (gear icon, top right) — each one
+  restyles the whole interface (background, panels, borders, glow,
+  scanlines, radius, typography), not just an accent color:
+  **Neon Nights** (90s Miami synthwave), **Blood Opera** (a dark, gilded
+  nightclub), **Second Inquisition** (functional surveillance-gear
+  green/amber), **The Blue Room** (a contemporary cobalt nightclub),
+  **Shadowlands** (desaturated, faintly decayed, a slow flicker), and
+  **Meridian Clinical** (a frosted-glass, clinical, light theme — the one
+  preset that isn't dark). The lightbulb icon next to it turns off every
+  decorative effect (scanlines, glow, motion) at once, for a client that
+  wants it plain; the window also respects your OS's reduced-motion
+  setting automatically.
+- **Jukebox / Car Radio** (the pill switch in the header, GM-only):
+  **Jukebox** is the three-column layout above. **Car Radio** reshapes
+  the same window into a horizontal dashboard — a wide LCD-style display,
+  a rotary volume knob, playlists as a row of preset chips — and ALSO
+  hands players full control of the current queue: adding tracks,
+  skipping, going back, reordering, pausing, looping, all of it. Creating,
+  naming or deleting whole playlists stays GM-only in either layout —
+  that's table prep, not something a passenger reaches over and changes.
+- Per-client volume and mute (bottom of the Now Playing column) — not
+  synced, since everyone's own speakers are their own call. If your
+  browser blocked autoplay for this session, a small "click to enable
+  audio" prompt appears; one click unsticks it.
+- The window itself is a standalone prop, not a Foundry dialog: drag it
+  by its own header, resize it from the corner handle, close it with its
+  own ✕ — there's no Foundry title bar at all.
 
 ## Scope notes
 
-- The Mood tab, and the toggle it needs to reach the window, is GM-only,
-  same as Forge. The Jukebox tab is NOT — the toggle is visible to every
-  connected player (if they have nothing to do there, it's just a
-  read-only "what's playing" view; Car Radio mode is what gives them
-  actual controls).
+- The Mood tab is GM-only (reachable from the gear-icon settings menu,
+  since the header's Jukebox/Car Radio switch is a different thing — the
+  Jukebox's own layout, not which tool you're in). The Jukebox itself is
+  NOT GM-only — the toggle is visible to every connected player (if
+  Car Radio mode is off, it's a read-only "what's playing" view; Car
+  Radio is what gives them actual controls).
+- Deliberately **not** built in this pass, to keep the rebuild itself
+  solid rather than spreading thin across a dozen features at once:
+  a request-approval/voting pipeline for Car Radio (it's full-control or
+  nothing, there's no "Locked / Requests / Pass the Aux / Vote" tiering),
+  bulk-importing a whole YouTube playlist URL at once, JSON export/import
+  with schema migration or undo, pop-out/mini-player window tiers, and
+  per-track metadata beyond what's needed to display it (tags, notes,
+  custom overrides, start/end trim points). "Listeners" in the status bar
+  means currently-connected Foundry users, not an opt-in listener roster.
+  Auto-advance is always on (not a toggle).
 - No macro/hotbar shortcut is built yet, but the public API below makes one
   easy to add.
 

@@ -118,9 +118,12 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
   game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'neon-nights' })
 
-  // Jukebox volume is a per-client preference, not shared state — everyone's hidden
-  // player is playing the same track, but each person's own speakers are their own call.
+  // Jukebox volume/mute/decorative-effects are per-client preferences, not shared
+  // state — everyone's hidden player is playing the same track, but each person's
+  // own speakers (and whether they want the neon/scanline/motion effects) are their own call.
   game.settings.register(MODULE_ID, 'jukeboxVolume', { scope: 'client', config: false, type: Number, default: 70 })
+  game.settings.register(MODULE_ID, 'jukeboxMuted', { scope: 'client', config: false, type: Boolean, default: false })
+  game.settings.register(MODULE_ID, 'jukeboxFxOn', { scope: 'client', config: false, type: Boolean, default: true })
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })

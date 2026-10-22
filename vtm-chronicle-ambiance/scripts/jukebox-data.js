@@ -24,10 +24,12 @@ import { ensureYouTubePlayer, getYouTubePlayer } from './youtube-player.js'
 const SOCKET = `module.${MODULE_ID}`
 
 export const PRESETS = [
-  { id: 'neon-nights', name: 'Neon Nights (90s Synthwave)' },
-  { id: 'elysium-lounge', name: 'Elysium Lounge' },
-  { id: 'static-and-shadows', name: 'Static & Shadows' },
-  { id: 'underground-pulse', name: 'Underground Pulse' }
+  { id: 'neon-nights', name: 'Neon Nights — 90s Miami Synthwave' },
+  { id: 'blood-opera', name: 'Blood Opera' },
+  { id: 'second-inquisition', name: 'Second Inquisition' },
+  { id: 'the-blue-room', name: 'The Blue Room' },
+  { id: 'shadowlands', name: 'Shadowlands' },
+  { id: 'meridian-clinical', name: 'Meridian Clinical' }
 ]
 
 const YOUTUBE_ID_RE = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
@@ -71,7 +73,7 @@ async function savePlaylists (playlists) {
 }
 
 function emptyNowPlaying () {
-  return { playlistId: '', trackIndex: -1, isPlaying: false, positionMs: 0, startedAt: 0, loopMode: 'off' }
+  return { playlistId: '', trackIndex: -1, isPlaying: false, positionMs: 0, startedAt: 0, loopMode: 'off', shuffle: false }
 }
 
 export function getNowPlaying () {
@@ -87,7 +89,8 @@ export function getMode () {
 }
 
 export function getPreset () {
-  return game.settings.get(MODULE_ID, 'jukeboxPreset') || PRESETS[0].id
+  const stored = game.settings.get(MODULE_ID, 'jukeboxPreset')
+  return PRESETS.some(p => p.id === stored) ? stored : PRESETS[0].id
 }
 
 /** Whether the CURRENT client is allowed to drive playback/queue — always the GM, and everyone else only once the GM has switched to Car Radio mode. */
@@ -100,6 +103,16 @@ export function canOperate () {
 // Radio mode — that's table prep, not something a passenger reaches over
 // and changes. "Full radio control" is about the queue that's already
 // playing, not the library behind it.
+
+/** Whether this video is already queued in this playlist — checked client-side before even asking, so the UI can warn instead of silently no-op-ing. */
+export function isDuplicateTrack (playlistId, videoId) {
+  return getPlaylists().find(p => p.id === playlistId)?.tracks.some(t => t.videoId === videoId) ?? false
+}
+
+/** A playlist's "cover" for the library list — its first track's thumbnail, since playlists don't have their own art. */
+export function playlistCover (playlist) {
+  return playlist?.tracks[0]?.thumbnail ?? ''
+}
 
 export function emptyPlaylist (name = 'New Playlist') {
   return { id: foundry.utils.randomID(), name, tracks: [] }
@@ -137,7 +150,8 @@ export async function setPreset (preset) {
 
 async function addTrack (playlistId, videoId, meta, addedBy) {
   const playlists = getPlaylists()
-  if (!playlists.some(p => p.id === playlistId)) return
+  const playlist = playlists.find(p => p.id === playlistId)
+  if (!playlist || playlist.tracks.some(t => t.videoId === videoId)) return
   const track = {
     id: foundry.utils.randomID(),
     videoId,
@@ -167,6 +181,19 @@ async function reorderTrack (playlistId, trackId, direction) {
     if (i < 0 || j < 0 || j >= p.tracks.length) return p
     const tracks = p.tracks.slice()
     ;[tracks[i], tracks[j]] = [tracks[j], tracks[i]]
+    return { ...p, tracks }
+  }))
+}
+
+/** Drag-and-drop's version of reorderTrack — moves a track to an absolute position rather than swapping with one neighbor. */
+async function reorderTrackTo (playlistId, trackId, toIndex) {
+  await savePlaylists(getPlaylists().map(p => {
+    if (p.id !== playlistId) return p
+    const from = p.tracks.findIndex(t => t.id === trackId)
+    if (from < 0) return p
+    const tracks = p.tracks.slice()
+    const [moved] = tracks.splice(from, 1)
+    tracks.splice(Math.max(0, Math.min(toIndex, tracks.length)), 0, moved)
     return { ...p, tracks }
   }))
 }
@@ -202,12 +229,20 @@ async function togglePlayPause (fallbackPlaylistId) {
   if (playlist) await play(playlist.id, 0)
 }
 
-/** Next/previous within the now-playing playlist, wrapping around — "off" loop only stops rather than wrapping when advancing PAST the last track, so manual next/prev still feel free to use. */
+/** Next/previous within the now-playing playlist. Shuffle (if on) just picks a different random track, ignoring direction entirely — "off" loop only stops rather than wrapping when advancing PAST the last track in sequential order, so manual next/prev still feel free to use. */
 async function advance (direction) {
   const now = getNowPlaying()
   const playlist = getPlaylists().find(p => p.id === now.playlistId)
   if (!playlist?.tracks.length) return
   const count = playlist.tracks.length
+
+  if (now.shuffle && count > 1) {
+    let nextIndex = now.trackIndex
+    while (nextIndex === now.trackIndex) nextIndex = Math.floor(Math.random() * count)
+    await play(now.playlistId, nextIndex)
+    return
+  }
+
   const atEnd = direction > 0 && now.trackIndex === count - 1
   if (atEnd && now.loopMode === 'off') { await stopAll(); return }
   const nextIndex = (now.trackIndex + direction + count) % count
@@ -218,6 +253,18 @@ async function cycleLoop () {
   const order = ['off', 'all', 'one']
   const now = getNowPlaying()
   await saveNowPlaying({ loopMode: order[(order.indexOf(now.loopMode) + 1) % order.length] })
+}
+
+async function toggleShuffle () {
+  await saveNowPlaying({ shuffle: !getNowPlaying().shuffle })
+}
+
+/** Jumps to an absolute position in the current track — the progress bar's click/drag, and the rewind/forward-10s buttons, both resolve to this. Clamping to the track's actual duration happens in ambiance-app.js, the only place that knows it (this module never talks to the player directly). */
+async function seek (seconds) {
+  const now = getNowPlaying()
+  if (now.trackIndex < 0) return
+  const positionMs = Math.max(0, seconds) * 1000
+  await saveNowPlaying(now.isPlaying ? { positionMs, startedAt: Date.now() } : { positionMs })
 }
 
 /** Called back by the hidden player when a track finishes. Only the elected activeGM client acts on it, same reasoning as the socket gate below — every client's player reaches "ended" at roughly the same moment, so only one of them should actually decide what's next. */
@@ -232,11 +279,14 @@ const ACTIONS = {
   addTrack: ({ playlistId, videoId, meta, addedBy }) => addTrack(playlistId, videoId, meta, addedBy),
   removeTrack: ({ playlistId, trackId }) => removeTrack(playlistId, trackId),
   reorderTrack: ({ playlistId, trackId, direction }) => reorderTrack(playlistId, trackId, direction),
+  reorderTrackTo: ({ playlistId, trackId, toIndex }) => reorderTrackTo(playlistId, trackId, toIndex),
   jumpToTrack: ({ playlistId, trackIndex }) => play(playlistId, trackIndex),
   togglePlayPause: ({ playlistId }) => togglePlayPause(playlistId),
   next: () => advance(1),
   prev: () => advance(-1),
-  cycleLoop: () => cycleLoop()
+  cycleLoop: () => cycleLoop(),
+  toggleShuffle: () => toggleShuffle(),
+  seek: ({ seconds }) => seek(seconds)
 }
 
 async function applyAction (type, payload) {
@@ -299,6 +349,7 @@ export async function initJukebox () {
   registerSocketListener()
   const player = await ensureYouTubePlayer({ onEnded: () => handleTrackEnded().catch(err => console.error(`${MODULE_ID} |`, err)) })
   player.setVolume?.(game.settings.get(MODULE_ID, 'jukeboxVolume') ?? 70)
+  if (game.settings.get(MODULE_ID, 'jukeboxMuted')) player.mute?.()
   Hooks.on('updateSetting', (setting) => {
     if (setting.key === `${MODULE_ID}.jukeboxNowPlaying`) syncPlayerToState()
   })
