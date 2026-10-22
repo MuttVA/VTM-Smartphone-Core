@@ -521,8 +521,9 @@ export class AmbianceApp {
 
       const videoId = parseYouTubeId(input.value)
       if (!videoId) { showMessage("That doesn't look like a YouTube link.", true); return }
-      if (!this._jbActivePlaylistId) { showMessage('Pick or create a playlist first.', true); return }
-      if (isDuplicateTrack(this._jbActivePlaylistId, videoId)) { showMessage('Already queued in this playlist.', true); return }
+      // No playlist picked yet? addTrack below finds-or-creates a default
+      // "Quick Queue" rather than requiring playlist admin before a first song.
+      if (this._jbActivePlaylistId && isDuplicateTrack(this._jbActivePlaylistId, videoId)) { showMessage('Already queued in this playlist.', true); return }
 
       const button = form.querySelector('.vtm-jb-add-btn')
       button.disabled = true

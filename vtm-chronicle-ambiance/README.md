@@ -54,7 +54,10 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
 - Paste a YouTube link into the queue box and it's added to whichever
   playlist you're browsing — title, channel and thumbnail come from
   YouTube's own public lookup automatically; a duplicate already in that
-  playlist is caught before it's even submitted.
+  playlist is caught before it's even submitted. No playlist to browse
+  yet? That's fine — the first link you paste with none selected lands in
+  an auto-created "Quick Queue" playlist instead of asking you to set one
+  up first; rename or organize it later if you want to.
 - Playback is genuinely synced: whoever presses Play, everyone connected
   hears the same track at (roughly) the same position — it's not a local
   preview. Every client runs its own hidden YouTube player and a shared

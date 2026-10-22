@@ -114,6 +114,8 @@ export function playlistCover (playlist) {
   return playlist?.tracks[0]?.thumbnail ?? ''
 }
 
+const DEFAULT_PLAYLIST_NAME = 'Quick Queue'
+
 export function emptyPlaylist (name = 'New Playlist') {
   return { id: foundry.utils.randomID(), name, tracks: [] }
 }
@@ -148,10 +150,22 @@ export async function setPreset (preset) {
 // Everything below is reachable by a plain player in Car Radio mode, so
 // it's always called through requestAction rather than directly.
 
+/**
+ * Queuing a track has never actually needed a playlist to already exist —
+ * if `playlistId` doesn't resolve to one (nothing was selected/created
+ * yet), this reuses or auto-creates a "Quick Queue" playlist instead of
+ * refusing, so pasting a link is never gated behind playlist admin first.
+ * `default: true` marks it (not its name, which the GM is free to rename)
+ * so this keeps finding the same one on later calls.
+ */
 async function addTrack (playlistId, videoId, meta, addedBy) {
-  const playlists = getPlaylists()
-  const playlist = playlists.find(p => p.id === playlistId)
-  if (!playlist || playlist.tracks.some(t => t.videoId === videoId)) return
+  let playlists = getPlaylists()
+  let playlist = playlists.find(p => p.id === playlistId)
+  if (!playlist) {
+    playlist = playlists.find(p => p.default) ?? { ...emptyPlaylist(DEFAULT_PLAYLIST_NAME), default: true }
+    if (!playlists.some(p => p.id === playlist.id)) playlists = [...playlists, playlist]
+  }
+  if (playlist.tracks.some(t => t.videoId === videoId)) return
   const track = {
     id: foundry.utils.randomID(),
     videoId,
@@ -161,7 +175,7 @@ async function addTrack (playlistId, videoId, meta, addedBy) {
     thumbnail: meta?.thumbnail ?? '',
     addedBy: addedBy ?? ''
   }
-  await savePlaylists(playlists.map(p => (p.id === playlistId ? { ...p, tracks: [...p.tracks, track] } : p)))
+  await savePlaylists(playlists.map(p => (p.id === playlist.id ? { ...p, tracks: [...p.tracks, track] } : p)))
 }
 
 async function removeTrack (playlistId, trackId) {
