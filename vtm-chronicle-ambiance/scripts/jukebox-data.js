@@ -6,11 +6,20 @@
  * — and Foundry only lets the GM write a world-scope setting directly. So
  * every mutating action goes through `requestAction`: a GM applies it
  * straight away, a player instead emits it on the module's own socket
- * channel, and whichever client Foundry has elected as the `activeGM`
- * applies it there and lets the resulting setting change replicate back to
- * everyone — including the player who asked for it. The same gate decides
- * which client is allowed to auto-advance a track that just ended, so two
- * GMs online at once don't race each other into skipping twice.
+ * channel, and ANY connected GM client applies it there and lets the
+ * resulting setting change replicate back to everyone — including the
+ * player who asked for it. (An earlier version gated this on Foundry's
+ * `activeGM` election, same as the auto-advance case below — but that
+ * election can resolve in ways that don't match "the GM who's actually
+ * sitting at the keyboard" closely enough to risk it blocking a player's
+ * request entirely. Worth revisiting if a table regularly runs two GMs
+ * online at once, since without that gate a single request could in
+ * principle get double-applied by both.)
+ *
+ * Auto-advancing a track that just ended is different: EVERY client's
+ * local hidden player reaches "ended" at roughly the same moment, so that
+ * one specifically still needs the activeGM gate — otherwise two GMs
+ * online would each independently advance the queue, skipping twice.
  *
  * Playback itself is a hidden per-client YouTube IFrame player (see
  * youtube-player.js) kept in sync by watching this module's own
@@ -281,7 +290,7 @@ async function seek (seconds) {
   await saveNowPlaying(now.isPlaying ? { positionMs, startedAt: Date.now() } : { positionMs })
 }
 
-/** Called back by the hidden player when a track finishes. Only the elected activeGM client acts on it, same reasoning as the socket gate below — every client's player reaches "ended" at roughly the same moment, so only one of them should actually decide what's next. */
+/** Called back by the hidden player when a track finishes. Only the elected activeGM client acts on it — every client's player reaches "ended" at roughly the same moment, so only one of them should actually decide what's next (unlike the player-relay socket listener below, which deliberately has no such gate — see the file header). */
 async function handleTrackEnded () {
   if (game.users.activeGM?.id !== game.userId) return
   const now = getNowPlaying()
@@ -326,10 +335,14 @@ const pendingAcks = new Map() // requestId -> resolver, only ever populated on t
  * directly if none arrives in time, instead of leaving them guessing.
  */
 export async function requestAction (type, payload = {}) {
-  if (!canOperate()) return { ok: false, reason: 'not-permitted' }
+  if (!canOperate()) {
+    ui.notifications.warn('Car Radio isn\'t open for requests right now — ask the GM to switch to it.')
+    return { ok: false, reason: 'not-permitted' }
+  }
   if (game.user.isGM) { await applyAction(type, payload); return { ok: true } }
 
   const requestId = foundry.utils.randomID()
+  console.debug(`${MODULE_ID} | Jukebox: sending "${type}" request ${requestId} over the socket`)
   game.socket.emit(SOCKET, { kind: 'request', type, payload, requestId })
 
   const result = await new Promise((resolve) => {
@@ -338,6 +351,7 @@ export async function requestAction (type, payload = {}) {
   })
 
   if (!result.ok) {
+    console.warn(`${MODULE_ID} | Jukebox: request ${requestId} got no acknowledgement within ${ACK_TIMEOUT_MS}ms`)
     ui.notifications.warn('No GM appears to be connected right now, so that didn\'t go through — ask them to open Foundry and try again.')
   }
   return result
@@ -346,13 +360,14 @@ export async function requestAction (type, payload = {}) {
 function registerSocketListener () {
   game.socket.on(SOCKET, (message) => {
     if (message.kind === 'ack') {
+      console.debug(`${MODULE_ID} | Jukebox: received ack for request ${message.requestId} (ok: ${message.ok})`)
       pendingAcks.get(message.requestId)?.(message.ok)
       pendingAcks.delete(message.requestId)
       return
     }
 
     if (!game.user.isGM) return
-    if (game.users.activeGM && game.users.activeGM.id !== game.userId) return
+    console.debug(`${MODULE_ID} | Jukebox: applying relayed "${message.type}" request ${message.requestId} from the socket`)
     applyAction(message.type, message.payload)
       .then(() => game.socket.emit(SOCKET, { kind: 'ack', requestId: message.requestId, ok: true }))
       .catch(err => {

@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-ambiance",
   "title": "VtM Chronicle Suite — Ambiance",
   "description": "A GM-triggered mood engine (crossfading ambient audio and scene darkness through real Foundry Playlists) plus a Jukebox: a standalone synthwave/gothic/clinical prop window with six visual presets, YouTube playlists synced for everyone at the table, drag-reorderable queues, and a Car Radio layout where players get full control. Requires vtm-chronicle-core.",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
