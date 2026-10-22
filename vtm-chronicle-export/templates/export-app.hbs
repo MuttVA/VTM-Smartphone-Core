@@ -1,0 +1,35 @@
+<div class="vtm-export-app">
+  <div class="vtm-export-header">
+    <input type="text" class="vtm-export-search" placeholder="Filter by name, folder or type...">
+    <div class="vtm-export-header-actions">
+      <button type="button" class="vtm-export-select-btn" data-action="select-all">Select All Shown</button>
+      <button type="button" class="vtm-export-select-btn" data-action="select-none">Select None</button>
+    </div>
+  </div>
+
+  <div class="vtm-export-list">
+    {{#each folders}}
+    <div class="vtm-export-folder">
+      <div class="vtm-export-folder-name"><i class="fa-solid fa-folder"></i> {{this.name}}</div>
+      {{#each this.actors}}
+      <label class="vtm-export-row" data-name="{{this.name}}" data-type="{{this.typeLabel}}" data-folder="{{../name}}">
+        <input type="checkbox" class="vtm-export-check" data-actor-id="{{this.id}}" {{#if this.checked}}checked{{/if}}>
+        <img class="vtm-export-img" src="{{this.img}}" alt="">
+        <span class="vtm-export-name">{{this.name}}</span>
+        <span class="vtm-export-type">{{this.typeLabel}}</span>
+      </label>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="vtm-export-empty">{{#unless hasActors}}This world has no Actors yet.{{else}}No actors here.{{/unless}}</p>
+    {{/each}}
+  </div>
+
+  <div class="vtm-export-footer">
+    <span class="vtm-export-count">{{selectedCount}} selected</span>
+    <button type="button" class="vtm-export-go-btn" data-action="export" {{#unless selectedCount}}disabled{{/unless}}>
+      <i class="fa-solid fa-file-export"></i> Export Selected
+    </button>
+    <p class="vtm-export-hint">Files save to your browser's download folder — one JSON per Actor, exactly like Foundry's own right-click "Export Data."</p>
+  </div>
+</div>

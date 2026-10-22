@@ -1,0 +1,231 @@
+/* ---------- Bundled font ----------
+   Cinzel (variable), SIL Open Font License 1.1 (see ../fonts/OFL.txt) —
+   the same display font the Coteries/Forge/Ambiance modules bundle. */
+
+@font-face {
+  font-family: 'VTM Export Display';
+  src: url('../fonts/Cinzel-Variable.woff2') format('woff2');
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Palette (scoped, so nothing leaks into the rest of Foundry) ---------- */
+
+#vtm-export-toggle,
+.vtm-export-app {
+  --vtm-exp-black: #0a0607;
+  --vtm-exp-black-soft: #150c0e;
+  --vtm-exp-blood: #7d1f2b;
+  --vtm-exp-blood-bright: #c0384c;
+  --vtm-exp-gold: #c9a227;
+  --vtm-exp-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-exp-text: #f1e8e6;
+  --vtm-exp-text-dim: rgba(241, 232, 230, 0.5);
+  --vtm-exp-border: rgba(201, 162, 39, 0.22);
+}
+
+/* ---------- Persistent toggle (GM only) ---------- */
+
+#vtm-export-toggle {
+  position: fixed;
+  top: 172px;
+  left: 16px;
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1px solid var(--vtm-exp-gold);
+  background: radial-gradient(circle at 30% 20%, var(--vtm-exp-blood-bright), var(--vtm-exp-black-soft) 70%);
+  color: var(--vtm-exp-text);
+  font-size: 18px;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#vtm-export-toggle:hover {
+  transform: scale(1.06);
+}
+
+#vtm-export-toggle.dragging {
+  cursor: grabbing;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- App shell ---------- */
+
+.vtm-export-app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  height: 100%;
+  overflow: hidden;
+  background: var(--vtm-exp-black);
+  color: var(--vtm-exp-text);
+  font-size: 13px;
+}
+
+.vtm-export-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--vtm-exp-border);
+}
+
+.vtm-export-search {
+  flex: 1 1 auto;
+  padding: 7px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-exp-border);
+  background: var(--vtm-exp-black-soft);
+  color: var(--vtm-exp-text);
+  font-size: 12px;
+}
+
+.vtm-export-header-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.vtm-export-select-btn {
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-exp-border);
+  background: none;
+  color: var(--vtm-exp-text);
+  cursor: pointer;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.vtm-export-select-btn:hover {
+  border-color: var(--vtm-exp-gold);
+  color: var(--vtm-exp-gold);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ---------- List ---------- */
+
+.vtm-export-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vtm-export-folder-name {
+  font-family: 'VTM Export Display', serif;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--vtm-exp-gold);
+  margin-bottom: 6px;
+}
+
+.vtm-export-folder-name i {
+  font-size: 10px;
+  margin-right: 4px;
+}
+
+.vtm-export-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.vtm-export-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.vtm-export-check {
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.vtm-export-img {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid var(--vtm-exp-border);
+}
+
+.vtm-export-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtm-export-type {
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--vtm-exp-text-dim);
+  border: 1px solid var(--vtm-exp-border);
+  border-radius: 3px;
+  padding: 2px 6px;
+}
+
+.vtm-export-empty {
+  color: var(--vtm-exp-text-dim);
+  font-size: 12px;
+  margin: 0;
+}
+
+/* ---------- Footer ---------- */
+
+.vtm-export-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vtm-exp-border);
+}
+
+.vtm-export-count {
+  color: var(--vtm-exp-text-dim);
+  font-size: 11px;
+}
+
+.vtm-export-go-btn {
+  padding: 7px 14px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-exp-gold);
+  background: radial-gradient(circle at 30% 20%, var(--vtm-exp-blood-bright), var(--vtm-exp-black-soft) 70%);
+  color: var(--vtm-exp-text);
+  cursor: pointer;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.vtm-export-go-btn:hover:not(:disabled) {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--vtm-exp-gold) 45%, transparent);
+}
+
+.vtm-export-go-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.vtm-export-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 10px;
+  color: var(--vtm-exp-text-dim);
+}
