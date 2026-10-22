@@ -104,10 +104,42 @@ export function isJukeboxReady () {
  * data is migrated into the new journal once, on creation, so testing
  * done under the old storage isn't lost.
  */
+function ownershipLevelForMode (mode) {
+  return mode === 'carRadio' ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
+}
+
+/**
+ * Corrects the journal's ownership if it doesn't match the current mode
+ * setting, GM-only (only a GM can actually write ownership). This is what
+ * actually grants/revokes a player's write access — setMode() just calls
+ * it after flipping the setting. It's ALSO called every time ensureJournal
+ * resolves the journal, which matters for exactly one real scenario: the
+ * journal is new (this module didn't store things this way before), but
+ * the mode setting might not be — if Car Radio was already switched on
+ * before this version shipped, the setting still correctly says "carRadio"
+ * and the UI shows it as already active, so there's no reason for the GM
+ * to click it again and no other trigger for setMode() to ever re-run.
+ * Without this, a table in that exact situation would create a journal
+ * that defaults to read-only forever, with nothing visibly wrong in the
+ * UI to explain why player writes still don't work.
+ */
+async function reconcileOwnership () {
+  if (!game.user.isGM || !journal) return
+  const level = ownershipLevelForMode(getMode())
+  if (journal.ownership.default !== level) await journal.update({ 'ownership.default': level })
+}
+
 async function ensureJournal () {
-  if (journal?.id && game.journal?.has(journal.id)) return journal
+  if (journal?.id && game.journal?.has(journal.id)) {
+    await reconcileOwnership()
+    return journal
+  }
   const existing = game.journal.find(j => j.getFlag(MODULE_ID, JOURNAL_FLAG) === true)
-  if (existing) { journal = existing; return journal }
+  if (existing) {
+    journal = existing
+    await reconcileOwnership()
+    return journal
+  }
   if (!game.user.isGM) return null
 
   const legacyPlaylists = game.settings.get(MODULE_ID, 'jukeboxPlaylists')
@@ -115,7 +147,7 @@ async function ensureJournal () {
 
   journal = await JournalEntry.create({
     name: JOURNAL_NAME,
-    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+    ownership: { default: ownershipLevelForMode(getMode()) },
     flags: {
       [MODULE_ID]: {
         [JOURNAL_FLAG]: true,
@@ -222,9 +254,7 @@ export async function deletePlaylist (playlistId) {
 export async function setMode (mode) {
   if (!game.user.isGM) return
   await game.settings.set(MODULE_ID, 'jukeboxMode', mode)
-  const j = await ensureJournal()
-  const level = mode === 'carRadio' ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
-  if (j && j.ownership.default !== level) await j.update({ 'ownership.default': level })
+  await ensureJournal() // reconciles ownership against the new mode as part of resolving it
 }
 
 export async function setPreset (preset) {
