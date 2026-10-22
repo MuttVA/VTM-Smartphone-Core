@@ -15,19 +15,27 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   pattern as the Forge and Ambiance toggles.
 - Tick whichever Actors you want (or **Select All Shown** after filtering
   by name, folder or type), then **Export Selected**.
-- Each ticked Actor is exported exactly the way Foundry's own right-click
-  "Export Data" exports it — real `Actor#exportToJSON`, same file format,
-  same filename pattern — just looped over your whole selection instead of
-  one Actor. Downloads are staggered slightly so the browser doesn't treat
-  a burst of files as something to block.
-- Where the files land is up to your browser's download settings, not this
-  module (Foundry runs in a browser even when hosted locally, so a module
-  can't pick an arbitrary folder on its own) — **put it in a folder** by
-  pointing your browser's download location at the folder you want before
-  exporting, or by batch-moving them afterward. If your browser is set to
-  "ask where to save each file," it'll ask once per Actor; turning that off
-  (Chrome: Settings → Downloads) lets a whole batch land together with no
-  prompts.
+- Each ticked Actor's JSON is written directly into a **`vtm-chronicle-exports`**
+  folder inside this world's Data directory, via Foundry's own FilePicker
+  upload API — not a browser download. Same data Foundry's own right-click
+  "Export Data" would give you (the actor's full source data, via the
+  stable `Document#toObject`, with world-specific folder/sort/ownership
+  stripped), same filename pattern (`fvtt-Actor-<name>-<id>.json`), just
+  looped over your whole selection and dropped straight into a folder
+  instead of one Actor at a time.
+- **An earlier version of this module called Foundry's own
+  `Actor#exportToJSON` directly, which triggers a browser-style file
+  download per Actor. In Foundry's desktop app that opens a native Save-As
+  window per file, and firing a whole batch of those in a row crashed
+  Foundry.** This version never triggers a download or any OS dialog at
+  all — it's a normal server-side file write, so nothing pops up and
+  nothing piles up.
+- Find the folder at `Data/vtm-chronicle-exports/` under wherever this
+  world's Data directory lives (for a local install, that's your
+  `FoundryVTT/Data/vtm-chronicle-exports/` folder on disk — fully
+  Explorer-browsable). On a hosted server, it's in that server's Data
+  directory instead; use Foundry's own file browser (or the server's file
+  manager) to reach it there.
 - The exported JSON is a real Foundry Actor file — reimport any of them
   with Foundry's own "Import Data" on an Actor, or with a World's Actors
   tab import, the same as a file you'd exported by hand.

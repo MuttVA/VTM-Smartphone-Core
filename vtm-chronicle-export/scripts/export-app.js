@@ -142,14 +142,14 @@ export class ExportApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const originalLabel = btn.innerHTML
       ui.notifications.info(game.i18n.format(`${MODULE_ID}.ExportStarted`, { count: actors.length }))
 
-      const { done, failed } = await exportActors(actors, (n, total) => {
+      const { done, failed, folder } = await exportActors(actors, (n, total) => {
         btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${n} / ${total}`
       })
 
       btn.innerHTML = originalLabel
       btn.disabled = this.checked.size === 0
-      if (failed) ui.notifications.warn(game.i18n.format(`${MODULE_ID}.ExportPartial`, { done, failed }))
-      else ui.notifications.info(game.i18n.format(`${MODULE_ID}.ExportDone`, { count: done }))
+      if (failed) ui.notifications.warn(game.i18n.format(`${MODULE_ID}.ExportPartial`, { done, failed, folder }))
+      else ui.notifications.info(game.i18n.format(`${MODULE_ID}.ExportDone`, { count: done, folder }))
     })
   }
 }

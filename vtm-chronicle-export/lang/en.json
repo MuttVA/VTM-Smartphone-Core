@@ -4,8 +4,8 @@
     "ToggleTitle": "Export — batch-download Actors",
     "SelectedCount": "{count} selected",
     "ExportStarted": "Exporting {count} Actors...",
-    "ExportDone": "Exported {count} Actors.",
-    "ExportPartial": "Exported {done} Actors — {failed} failed (see console).",
+    "ExportDone": "Exported {count} Actors to the \"{folder}\" folder in this world's Data directory.",
+    "ExportPartial": "Exported {done} Actors to \"{folder}\" — {failed} failed (see console).",
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Export requires the VtM Chronicle Suite — Core module to be active.",
       "WrongSystem": "VtM Chronicle Suite — Export requires the wod5e game system (this world is running \"{actual}\")."
