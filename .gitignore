@@ -1,2 +1,9 @@
 .DS_Store
 Thumbs.db
+
+# Claude Code session-local files (worktrees, local settings) — not project content
+.claude/
+
+# Working scratch notes / manual safety backups — superseded by git history once a module is tracked
+minds-theater-wod5e-backup-procedural-20261027/
+battle-mode-summary-for-chatgpt.md
