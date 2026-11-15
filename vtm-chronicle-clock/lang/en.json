@@ -1,0 +1,8 @@
+{
+  "vtm-chronicle-clock": {
+    "warnings": {
+      "NeedsCalendar": "The clock needs vtm-chronicle-phone-calendar",
+      "NeedsWeather": "Needs vtm-chronicle-phone-weather for weather"
+    }
+  }
+}

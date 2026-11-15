@@ -1,0 +1,70 @@
+/* Chronicle Clock: a small glass pill, black and blood-red (the same family as the Phone's own --vtm-phone-accent) */
+.vtm-clock {
+  --vtc-accent-rgb: 138, 42, 58;
+  --vtc-accent-rgb-bright: 178, 58, 78;
+  --vtc-text: #f0e4e6;
+  --vtc-text-bright: #ffffff;
+  --vtc-muted: rgba(240, 228, 230, 0.62);
+  --vtc-line: rgba(var(--vtc-accent-rgb), 0.38);
+  position: fixed; z-index: 70;
+  min-width: 190px; max-width: 320px;
+  border-radius: 14px; border: 1px solid var(--vtc-line);
+  background: color-mix(in srgb, #0a0708 90%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  color: var(--vtc-text);
+  font: 13px/1.25 system-ui, sans-serif;
+  user-select: none;
+}
+.vtm-clock .vtc-pill {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; cursor: grab;
+}
+.vtm-clock.vtc-locked .vtc-pill { cursor: pointer; }
+.vtm-clock .vtc-wicon { color: rgb(var(--vtc-accent-rgb-bright)); font-size: 15px; width: 18px; text-align: center; }
+.vtm-clock .vtc-time { font-size: 17px; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; color: var(--vtc-text-bright); }
+.vtm-clock .vtc-short { letter-spacing: 0.02em; color: var(--vtc-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.vtm-clock .vtc-temp { color: var(--vtc-muted); font-size: 12px; flex: none; }
+.vtm-clock .vtc-note { color: var(--vtc-muted); font-size: 12px; flex: 1; }
+.vtm-clock button {
+  font: inherit; color: inherit; width: auto; height: auto; min-height: 0; margin: 0; line-height: 1.2;
+}
+.vtm-clock .vtc-ic {
+  border: 0; background: transparent; padding: 2px 4px; border-radius: 6px; cursor: pointer;
+  color: var(--vtc-muted); font-size: 11px; opacity: 0.55;
+}
+.vtm-clock .vtc-ic:hover { opacity: 1; background: rgba(var(--vtc-accent-rgb), 0.18); }
+.vtm-clock:not(:hover):not(.vtc-open) .vtc-lock { opacity: 0; }
+
+.vtm-clock .vtc-panel {
+  border-top: 1px solid var(--vtc-line); padding: 8px 12px 10px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.vtm-clock .vtc-long { font-size: 14.5px; color: var(--vtc-text-bright); }
+.vtm-clock .vtc-meta { color: var(--vtc-muted); font-size: 12px; }
+.vtm-clock .vtc-weather { display: flex; align-items: center; gap: 8px; }
+.vtm-clock .vtc-weather > i { color: rgb(var(--vtc-accent-rgb-bright)); width: 18px; text-align: center; }
+
+.vtm-clock .vtc-wgrid { display: flex; flex-wrap: wrap; gap: 4px; }
+.vtm-clock .vtc-wopt {
+  width: 28px; height: 28px; min-height: 0; min-width: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; border: 1px solid var(--vtc-line); background: rgba(255, 255, 255, 0.04); cursor: pointer; color: var(--vtc-muted);
+}
+.vtm-clock .vtc-wopt:hover { color: var(--vtc-text); border-color: rgba(var(--vtc-accent-rgb-bright), 0.6); }
+.vtm-clock .vtc-wopt.on { color: var(--vtc-text-bright); background: rgba(var(--vtc-accent-rgb), 0.3); border-color: rgb(var(--vtc-accent-rgb-bright)); }
+
+.vtm-clock .vtc-temp-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--vtc-muted); }
+.vtm-clock .vtc-temp-now { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.vtm-clock .vtc-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.vtm-clock .vtc-step {
+  padding: 3px 8px; border-radius: 7px; cursor: pointer; font-size: 12px;
+  border: 1px solid var(--vtc-line); background: rgba(255, 255, 255, 0.04); color: var(--vtc-text);
+}
+.vtm-clock .vtc-step:hover, .vtm-clock .vtc-step.on { border-color: rgb(var(--vtc-accent-rgb-bright)); background: rgba(var(--vtc-accent-rgb), 0.3); }
+.vtm-clock .vtc-step i { font-size: 10px; }
+.vtm-clock .vtc-run { border-color: rgba(var(--vtc-accent-rgb-bright), 0.5); }
+
+.vtm-clock .vtc-indoors { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; margin: 0; }
+.vtm-clock .vtc-indoors input { margin: 0 2px 0 4px; accent-color: rgb(var(--vtc-accent-rgb-bright)); }
+.vtm-clock .vtc-muted { color: var(--vtc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
