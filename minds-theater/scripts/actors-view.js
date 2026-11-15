@@ -1,0 +1,173 @@
+// The Actors picker: a search box, a filter, and the world's Actors as tiles. One component for the Library (click = put on stage), the Groups editor (click = add to the group) and picking
+// someone from the Stage tab. The rules are actors.js.
+
+import { actorTiles, actorCounts, actorUuidFromDrop, groupByFolder, shelvesItself } from "./actors.js";
+import { backStyle } from "./suite.js";
+
+// The Actors in their Foundry folders, each folder folding shut (remembered on this computer)
+const FOLDS_KEY = "minds-theater.actorFolds";
+const loadFolds = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "[]")); } catch { return new Set(); } };
+const saveFolds = (set) => { try { localStorage.setItem(FOLDS_KEY, JSON.stringify([...set])); } catch { /* not kept: fine */ } };
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/**
+ * Draw the picker into `root`. `host` keeps the search and filter between draws. `api`:
+ *   actors()                      the Actors to choose from (the world's)
+ *   primary: { label, icon }      what clicking a tile does, as words ("Put on stage", "Add to the group")
+ *   choose(tile, event)           do it
+ *   portraits(tile)               open that Actor's portrait suite
+ *   addToShelf(uuid), removeFromShelf(tile)   the Actors are the ones put on the shelf: drop an Actor here to add one, the cross takes one off
+ *   compact                       a smaller grid (inside the Groups editor)
+ *   world()                       every Actor in the world, for the "not on the shelf yet" nudge
+ *   addManyToShelf(uuids)         put several Actors on the shelf in one go
+ */
+export function mountActors(root, host, api) {
+  host.q ??= "";
+  host.kind ??= "all";
+  host.withArt ??= false;
+  host.limit ??= 120;
+  host.byFolder ??= true;
+  host.closed ??= loadFolds();
+
+  const tileHtml = (t) => `<div class="ac-tile" data-uuid="${esc(t.uuid)}" draggable="true" tabindex="0" role="button" title="${esc(api.primary.label)}: ${esc(t.name)}">
+          <span class="ac-pic" style="${esc(backStyle(t.back))}"><img src="${esc(t.src)}" alt="" loading="lazy" draggable="false"></span>
+          <span class="ac-name">${esc(t.name)}</span>
+          ${t.kind === "npc" ? `<span class="ac-tag">NPC</span>` : ""}
+          ${t.suite ? `<span class="ac-suite" title="${t.suite} ${t.suite === 1 ? "portrait" : "portraits"} in their suite"><i class="fa-solid fa-image-portrait"></i> ${t.suite}</span>` : ""}
+          <button type="button" class="ac-edit" data-portraits title="Portraits (their suite)"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="ac-remove" data-remove title="Take off this shelf (the Actor itself is not touched)"><i class="fa-solid fa-xmark"></i></button>
+        </div>`;
+  /** The grid, or (by folder) one folding section a folder. While searching every folder is open. */
+  const gridHtml = (tiles, emptyText) => {
+    if (!tiles.length) return `<div class="ac-grid"><p class="ac-empty">${emptyText}</p></div>`;
+    const groups = host.byFolder && !api.compact ? groupByFolder(tiles) : null;
+    if (!groups || (groups.length === 1 && !groups[0].folder)) return `<div class="ac-grid">${tiles.map((t) => tileHtml(t)).join("")}</div>`;
+    const searching = !!String(host.q ?? "").trim();
+    return `<div class="ac-folders">${groups.map((g) => {
+      const open = searching || !host.closed.has(g.folder);
+      return `<section class="ac-folder ${open ? "" : "shut"}">
+        <button type="button" class="ac-fhead" data-fold="${esc(g.folder)}" aria-expanded="${open}" title="${open ? "Fold it shut" : "Open it"}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid fa-folder${open ? "-open" : ""}"></i><span class="ac-fname">${esc(g.folder || "No folder")}</span><span class="ac-count">${g.tiles.length}</span></button>
+        ${open ? `<div class="ac-grid">${g.tiles.map((t) => tileHtml(t)).join("")}</div>` : ""}
+      </section>`;
+    }).join("")}</div>`;
+  };
+
+  const draw = () => {
+    const actors = api.actors();
+    const counts = actorCounts(actors);
+    const { tiles, total, all } = actorTiles(actors, { q: host.q, kind: host.kind, withArt: host.withArt, limit: host.limit });
+    // the world's Actors not on the shelf yet (the ones made before new Actors came by themselves)
+    const world = api.world ? [...api.world()] : [];
+    const onShelf = new Set(actors.map((a) => a.uuid ?? `Actor.${a.id}`));
+    const missing = api.compact ? [] : world.filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`));
+    const chip = (id, label, n) => `<button type="button" class="ac-chip ${host.kind === id ? "on" : ""}" data-kind="${id}">${label} <span class="ac-count">${n}</span></button>`;
+    root.innerHTML = `<div class="ac-wrap ${api.compact ? "compact" : ""}">
+      <div class="ac-bar">
+        <input type="search" class="ac-search" data-q placeholder="Search your Actors…" value="${esc(host.q)}" aria-label="Search your Actors" autocomplete="off">
+        <span class="ac-chips" role="group" aria-label="Which Actors">${chip("all", "All", counts.all)}${chip("character", "Characters", counts.character)}${chip("npc", "NPCs", counts.npc)}</span>
+        <label class="ac-check" title="Actors that only have the mystery man for a picture"><input type="checkbox" data-art ${host.withArt ? "checked" : ""}> Only with a picture</label>
+        ${api.compact ? "" : `<label class="ac-check" title="Group them by their folders in Foundry's Actors sidebar"><input type="checkbox" data-byfolder ${host.byFolder ? "checked" : ""}> By folder</label>
+        ${host.byFolder ? `<span class="ac-folds"><button type="button" class="ac-link" data-folds="open">Open all</button> · <button type="button" class="ac-link" data-folds="shut">Fold all</button></span>` : ""}`}
+      </div>
+      ${missing.length && api.addManyToShelf ? `<p class="ac-note ac-missing"><i class="fa-solid fa-user-plus"></i> <span>${missing.length} ${missing.length === 1 ? "Actor in the world is" : "Actors in the world are"} not on the shelf. New ones come by themselves.</span> <button type="button" class="ac-btn" data-shelve-missing>Add ${missing.length === 1 ? "it" : `all ${missing.length}`}</button></p>` : ""}
+      <p class="ac-note">${total === all ? `${all} ${all === 1 ? "Actor" : "Actors"}` : `${total} of ${all} Actors`}${total > tiles.length ? ` (showing the first ${tiles.length}: search to narrow it down)` : ""}. Click one to <b>${esc(api.primary.label.toLowerCase())}</b>. They come as their default portrait.</p>
+      ${all === 0 ? `<div class="ac-shelf-empty"><i class="fa-solid fa-user-plus"></i><p><b>Nothing here yet.</b></p><p>Drag an Actor from the <b>Actors</b> sidebar into this area to put them here. Only the Actors you put here are offered.</p></div>` : ""}
+      ${gridHtml(tiles, all ? "No Actor matches that." : "")}
+      ${total > tiles.length ? `<div class="ac-more"><button type="button" class="ac-btn" data-more>Show more</button></div>` : ""}
+    </div>`;
+    wire(tiles);
+  };
+
+  const wire = (tiles) => {
+    const byUuid = new Map(tiles.map((t) => [t.uuid, t]));
+    const search = root.querySelector("[data-q]");
+    search.addEventListener("input", (e) => {
+      host.q = e.target.value;
+      host.limit = 120;
+      const caret = e.target.selectionStart;
+      draw();
+      const box = root.querySelector("[data-q]");
+      box?.focus();
+      box?.setSelectionRange(caret, caret);
+    });
+    root.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { host.kind = b.dataset.kind; host.limit = 120; draw(); }));
+    root.querySelector("[data-art]")?.addEventListener("change", (e) => { host.withArt = e.target.checked; draw(); });
+    root.querySelector("[data-more]")?.addEventListener("click", () => { host.limit += 120; draw(); });
+    root.querySelector("[data-byfolder]")?.addEventListener("change", (e) => { host.byFolder = e.target.checked; draw(); });
+    root.querySelectorAll("[data-fold]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.fold;
+      if (host.closed.has(k)) host.closed.delete(k);
+      else host.closed.add(k);
+      saveFolds(host.closed);
+      draw();
+    }));
+    root.querySelectorAll("[data-folds]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.folds === "open") host.closed.clear();
+      else for (const g of groupByFolder(tiles)) host.closed.add(g.folder);
+      saveFolds(host.closed);
+      draw();
+    }));
+    root.querySelector("[data-shelve-missing]")?.addEventListener("click", async () => {
+      const onShelf = new Set(api.actors().map((a) => a.uuid ?? `Actor.${a.id}`));
+      const uuids = (api.world ? [...api.world()] : []).filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`)).map((a) => a.uuid ?? `Actor.${a.id}`);
+      await api.addManyToShelf?.(uuids);
+      draw();
+    });
+    root.querySelectorAll(".ac-tile").forEach((el) => {
+      const tile = byUuid.get(el.dataset.uuid);
+      el.addEventListener("click", (ev) => {
+        if (ev.target.closest("[data-portraits], [data-remove]")) return;
+        api.choose(tile, ev);
+      });
+      el.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          api.choose(tile, ev);
+        }
+      });
+      el.querySelector("[data-portraits]")?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        api.portraits(tile);
+      });
+      el.querySelector("[data-remove]")?.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        await api.removeFromShelf(tile);
+        draw();
+      });
+      // the tile can be dragged like an Actor from the sidebar: onto the stage list, into the Groups editor...
+      el.addEventListener("dragstart", (ev) => {
+        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: "Actor", uuid: tile.uuid }));
+        ev.dataTransfer.effectAllowed = "copy";
+      });
+    });
+  };
+
+  // an Actor dragged from the sidebar onto the picker is put on the shelf
+  const dropZone = root;
+  dropZone.addEventListener("dragover", (ev) => {
+    if (api.addToShelf) {
+      ev.preventDefault();
+      dropZone.classList.add("ac-over");
+    }
+  });
+  dropZone.addEventListener("dragleave", (ev) => { if (!dropZone.contains(ev.relatedTarget)) dropZone.classList.remove("ac-over"); });
+  dropZone.addEventListener("drop", async (ev) => {
+    dropZone.classList.remove("ac-over");
+    if (!api.addToShelf) return;
+    let data = null;
+    try {
+      data = JSON.parse(ev.dataTransfer.getData("text/plain"));
+    } catch (err) {
+      return;
+    }
+    const uuid = actorUuidFromDrop(data);
+    if (!uuid) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    await api.addToShelf(uuid);
+    draw();
+  });
+
+  draw();
+}
