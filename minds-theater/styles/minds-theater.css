@@ -339,8 +339,6 @@ body.mt-hide-players #players {
   transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 #mt-bubble:hover { transform: scale(1.07); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(255, 210, 122, 0.45); }
-#mt-bubble.mt-drag-live { cursor: grabbing; transform: scale(1.1); }
-#mt-bubble.mt-drag-locked { cursor: pointer; }
 #mt-bubble.mt-live::after {
   content: ""; position: absolute; inset: -6px; border-radius: 50%;
   border: 2px solid rgba(255, 210, 122, 0.8);
@@ -353,15 +351,34 @@ body.mt-hide-players #players {
 #mt-bubble.mt-live .mt-bubble-dot { display: block; }
 #mt-bubble.mt-previewing { border-color: #8cc8ff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 14px rgba(120, 190, 255, 0.6); }
 
+/* A player's own small button for their portraits: same family as the GM's bubble, a touch smaller. */
+#mt-player-bubble {
+  position: fixed; z-index: 95;
+  width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center;
+  color: #f8ecd0; font-size: 18px;
+  background: radial-gradient(circle at 35% 30%, #6a4a9e, #2a1840 70%);
+  border: 2px solid rgba(255, 210, 122, 0.75);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(255, 210, 122, 0.2);
+  cursor: pointer; user-select: none; touch-action: none;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+#mt-player-bubble:hover { transform: scale(1.07); }
+
+#mt-bubble.mt-drag-live, #mt-player-bubble.mt-drag-live { cursor: grabbing; transform: scale(1.1); }
+#mt-bubble.mt-drag-locked, #mt-player-bubble.mt-drag-locked { cursor: pointer; }
+
 /* The small lock toggle every draggable panel gets (see draggable.js): hidden until hovered, so it doesn't clutter a 52px bubble at rest. */
-#mt-bubble .mt-drag-lock {
+#mt-bubble .mt-drag-lock, #mt-player-bubble .mt-drag-lock {
   position: absolute; bottom: -4px; right: -4px; width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center; font-size: 9px; background: #1b1028; border: 1.5px solid rgba(255, 210, 122, 0.6); color: #f8ecd0;
   opacity: 0; transition: opacity 0.15s; cursor: pointer;
 }
-#mt-bubble:hover .mt-drag-lock, #mt-bubble.mt-drag-locked .mt-drag-lock { opacity: 1; }
-#mt-bubble.mt-drag-locked .mt-drag-lock { background: #a12542; border-color: #a12542; }
+#mt-bubble:hover .mt-drag-lock, #mt-bubble.mt-drag-locked .mt-drag-lock, #mt-player-bubble:hover .mt-drag-lock, #mt-player-bubble.mt-drag-locked .mt-drag-lock { opacity: 1; }
+#mt-bubble.mt-drag-locked .mt-drag-lock, #mt-player-bubble.mt-drag-locked .mt-drag-lock { background: #a12542; border-color: #a12542; }
 @keyframes mt-pulse { 0% { transform: scale(0.95); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
+
+.minds-theater-panel .mt-pa-caps, .minds-theater-panel .mt-pa-users { display: grid; gap: 4px; padding-left: 4px; }
 
 /* The player bubble's quick portrait shelf */
 #mt-shelf {

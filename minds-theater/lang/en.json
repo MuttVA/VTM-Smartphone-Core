@@ -4,8 +4,6 @@
   "MINDSTHEATER.Settings.uploadFolder.hint": "Where files you upload to the Mind's Theater library are stored in your Foundry data.",
   "MINDSTHEATER.Settings.showBubble.name": "Show the Mind's Theater bubble",
   "MINDSTHEATER.Settings.showBubble.hint": "The floating button that opens the Mind's Theater panel (GM only).",
-  "MINDSTHEATER.Settings.playerPortraitAccess.name": "Players manage their own portraits",
-  "MINDSTHEATER.Settings.playerPortraitAccess.hint": "Lets a player who owns an Actor open its Portraits window themselves (right-click the Actor in the sidebar): add, rename, reorder and remove portraits, choose the default, and customize each one's look. While that Actor is on stage, the player can also drag it to reposition, Shift+scroll to resize, and (in a Shadow Box) Alt+drag/Alt+scroll to crop and zoom — and switch which portrait it's wearing from the Portraits window's \"Use on stage\" button.",
   "MINDSTHEATER.Settings.hideFigureIcons.name": "Hide figure hover icons",
   "MINDSTHEATER.Settings.hideFigureIcons.hint": "Hides the small hover controls on stage figures (the portrait-cycle arrows, the \"ask for the spotlight\" hand) on your own screen only. A raised hand already in use still shows — this only hides the controls, not an active status."
 }

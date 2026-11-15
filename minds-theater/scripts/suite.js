@@ -4,9 +4,6 @@
 
 import { MODULE_ID, backOf, boxOf, defaultBox, defaultArrivals, BOX_SHAPES, BOX_FRAMES, faceFlipFor } from "./state.js";
 
-/** The GM, or the Actor's owner when the GM has turned on "Players manage their own portraits". */
-export const canEditSuite = (actor) => game.user.isGM || (!!actor?.isOwner && !!game.settings.get(MODULE_ID, "playerPortraitAccess"));
-
 export const SUITE_KEY = "portraits";
 export const DEFAULT_KEY = "defaultPortrait";
 export const MAX_PORTRAITS = 40;
@@ -243,18 +240,18 @@ export function actorOfFigure(figure) {
   }
 }
 
-/** Keep the suite on the Actor (the GM, or its owner once player access is on). */
+/** Keep the suite on the Actor (GM, or the Actor's owner). */
 export async function saveSuite(actor, list) {
-  if (!canEditSuite(actor)) throw new Error("You don't have permission to change this Actor's portraits.");
+  if (!game.user.isGM && !actor?.isOwner) throw new Error("Only the GM and the Actor's owner can change its portraits.");
   const clean = normalizeSuite(list);
   if (clean.length) await actor.setFlag(MODULE_ID, SUITE_KEY, clean);
   else await actor.unsetFlag(MODULE_ID, SUITE_KEY);
   return clean;
 }
 
-/** Keep which portrait is the Actor's default (the GM, or its owner once player access is on): "portrait" or a suite portrait's id; "" puts it back to their own portrait. */
+/** Keep which portrait is the Actor's default (GM, or the Actor's owner): "portrait" or a suite portrait's id; "" puts it back to their own portrait. */
 export async function saveDefault(actor, key) {
-  if (!canEditSuite(actor)) throw new Error("You don't have permission to change this Actor's portraits.");
+  if (!game.user.isGM && !actor?.isOwner) throw new Error("Only the GM and the Actor's owner can change its portraits.");
   if (key) await actor.setFlag(MODULE_ID, DEFAULT_KEY, String(key));
   else await actor.unsetFlag(MODULE_ID, DEFAULT_KEY);
 }

@@ -97,6 +97,7 @@ export function mountSuite(root, state, actor, api) {
   const selectedOwn = () => own.find(([k]) => k === state.sel) ?? null;
   if (!selected() && !selectedOwn()) state.sel = defaultKey() || list[0]?.id || null;
   const arrivals = () => api.arrivals?.() ?? {};
+  const caps = api.caps ?? { wear: true, look: true, art: true }; // a player has only what the GM has allowed
 
   const setDefault = async (key) => {
     // choosing the one that is the default already, when it was chosen, goes back to automatic (their own portrait)
@@ -185,7 +186,7 @@ export function mountSuite(root, state, actor, api) {
           <h3>${esc(name)}</h3>
           <p class="su-hint">This is the Actor's own picture, so it cannot be named or given its own look. Add it to the suite to do that.</p>
           <div class="su-actions">${defaultBar(key)}<button type="button" class="su-btn primary" data-addown><i class="fa-solid fa-plus"></i> Add to the suite</button>
-          <button type="button" class="su-btn" data-use ${api.onStage(uuid) ? "" : "disabled"}><i class="fa-solid fa-users-viewfinder"></i> Use on the stage now</button></div>
+          <button type="button" class="su-btn" data-use ${api.onStage(uuid) && caps.wear ? "" : "disabled"}><i class="fa-solid fa-users-viewfinder"></i> Use on the stage now</button></div>
         </div></div>`;
     }
     const i = list.findIndex((x) => x.id === p.id);
@@ -196,16 +197,17 @@ export function mountSuite(root, state, actor, api) {
         <input type="text" class="su-title" value="${esc(p.name)}" data-rename aria-label="Name">
         <div class="su-actions">
           ${defaultBar(p.id)}
-          <button type="button" class="su-btn primary" data-use ${api.onStage(uuid) ? "" : "disabled"} title="${api.onStage(uuid) ? "Put this on everyone on the stage who is this actor" : "They are not on the stage"}"><i class="fa-solid fa-users-viewfinder"></i> Use on the stage now</button>
+          <button type="button" class="su-btn primary" data-use ${api.onStage(uuid) && caps.wear ? "" : "disabled"} title="${api.onStage(uuid) ? "Put this on everyone on the stage who is this actor" : "They are not on the stage"}"><i class="fa-solid fa-users-viewfinder"></i> Use on the stage now</button>
           <button type="button" class="su-ico" data-move="-1" ${i ? "" : "disabled"} title="Earlier"><i class="fa-solid fa-arrow-left"></i></button>
           <button type="button" class="su-ico" data-move="1" ${i < list.length - 1 ? "" : "disabled"} title="Later"><i class="fa-solid fa-arrow-right"></i></button>
           <button type="button" class="su-ico danger" data-remove title="Take out of the suite"><i class="fa-solid fa-trash"></i></button>
         </div>
-        ${lookControls(p, eff)}
+        ${caps.look ? lookControls(p, eff) : `<p class="su-hint">The GM has not allowed changing how portraits look.</p>`}
       </div></div>`;
   };
 
   const library = () => {
+    if (!caps.art) return "";
     const q = (state.search ?? "").trim().toLowerCase();
     const items = api.library().filter((e) => e.kind !== "video" && (!q || e.name.toLowerCase().includes(q))).slice(0, 80);
     return `<details class="su-add" ${state.addOpen || state.pickBack ? "open" : ""}>
@@ -228,10 +230,10 @@ export function mountSuite(root, state, actor, api) {
         <span class="su-avatar">${dsrc ? `<img src="${esc(dsrc)}" alt="">` : ""}</span>
         <div class="su-htext"><h2>${esc(actor.name)}</h2><p>${list.length} ${list.length === 1 ? "portrait" : "portraits"} in the suite${api.onStage(uuid) ? " · on the stage now" : ""}</p>
           <p class="su-defline"><i class="fa-solid fa-star"></i> Default: <b>${esc(nameOf(dkey) || "none")}</b> <span>(what the Actors picker shows, and what arrives when they are put on the stage)</span></p>
-          <label class="su-entrance"><i class="fa-solid fa-person-walking-arrow-right"></i> Entrance <select data-entrance>
+          ${caps.look ? `<label class="su-entrance"><i class="fa-solid fa-person-walking-arrow-right"></i> Entrance <select data-entrance>
             <option value="">Use the table's default</option>
             ${Object.entries(ENTRANCES).map(([k, v]) => `<option value="${k}" ${entrancePref === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
-          </select> <span>(remembered for next time they're put on stage, instead of the table's usual one)</span></label>
+          </select> <span>(remembered for next time they're put on stage, instead of the table's usual one)</span></label>` : ""}
         </div>
         <p class="su-hint su-intro">Click the <i class="fa-regular fa-star"></i> on a portrait to make it the default. Right-click them on the stage, then <b>Portrait</b>, to switch.</p>
       </header>
@@ -245,6 +247,7 @@ export function mountSuite(root, state, actor, api) {
   };
 
   const add = async (entries) => {
+    if (!caps.art) return;
     let added = 0;
     let last = null;
     for (const e of entries) {

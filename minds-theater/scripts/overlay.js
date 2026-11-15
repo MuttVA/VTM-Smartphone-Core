@@ -4,9 +4,9 @@ import { handleDrop, addToLibrary } from "./library.js";
 import { imageUrlFromDrop, entryFromWebImage } from "./web-drop.js";
 import { vtmCalendarApi, dateLine } from "./calendar-link.js";
 import { choicesFor, actorOfFigure } from "./suite.js";
-import { ownFigure, requestFigureChange } from "./player-stage.js";
 import { showPreview, hidePreview } from "./preview.js";
 import { EXT } from "./extension-registry.js";
+import { myCaps, iOwn, requestOp } from "./player-socket.js";
 import { applyDecorations, resetDecorations } from "./decorations.js";
 
 const CORNERS = ["tl", "tr", "bl", "br"];
@@ -192,7 +192,7 @@ export class TheaterOverlay {
     r.classList.toggle("mt-cover-ui", !!state.display.coverUi);
     r.style.zIndex = state.display.coverUi ? "90" : String(this.baseZ ?? 0);
     r.classList.toggle("mt-is-gm", game.user.isGM);
-    r.classList.toggle("mt-player-steer", !game.user.isGM && !!game.settings.get(MODULE_ID, "playerPortraitAccess"));
+    r.classList.toggle("mt-player-steer", !game.user.isGM && !!myCaps());
     r.classList.toggle("mt-hide-icons", !!game.settings.get(MODULE_ID, "hideFigureIcons"));
     r.classList.toggle("mt-preview", game.user.isGM && isPreview());
     r.style.setProperty("--mt-gm-opacity", game.user.isGM ? String(state.display.gmOpacity ?? 1) : "1");
@@ -512,10 +512,8 @@ export class TheaterOverlay {
         handBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
         handBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          const id = el.dataset.id;
-          const fig = ownFigure(id);
-          if (!fig) return;
-          requestFigureChange(actorOfFigure(fig), "hand", { on: !fig.handRaised }, fig.id);
+          const fig = getState().fg.find((a) => a.id === el.dataset.id);
+          if (fig && !game.user.isGM && myCaps()?.hand && iOwn(fig)) requestOp({ op: "hand", figureId: fig.id, on: !fig.handRaised });
         });
         el.appendChild(handBtn);
         // Quick portrait cycling: hover reveals small arrows that step through the suite without opening anything
@@ -683,7 +681,7 @@ export class TheaterOverlay {
     el.classList.toggle("mt-receded", f.state === "receded");
     el.classList.toggle("mt-focus", !!isFocus);
     el.classList.toggle("mt-dimmed", !!focus && !isFocus && f.state === "shown");
-    const mine = !game.user.isGM && ownFigure(f.id) === f;
+    const mine = !game.user.isGM && this.#mayAct(f);
     el.classList.toggle("mt-mine", mine);
     // A player's own figure, faded out, is otherwise invisible and unclickable — there'd be nothing left to right-click to fade back in. A faint ghost, seen only on
     // their own screen (the figure's real state is still "hidden" for everyone else), keeps the way back reachable.
@@ -694,6 +692,13 @@ export class TheaterOverlay {
     const name = el.querySelector(".mt-name");
     name.textContent = f.name ?? "";
     name.classList.toggle("mt-show-name", !!state.display.showNames && !!isFocus && !!f.name);
+  }
+
+  /** Can I (a player) do anything to this person? Only to my own, and only what the GM has allowed. */
+  #mayAct(f) {
+    if (game.user.isGM) return true;
+    const caps = myCaps();
+    return !!caps && (caps.move || caps.wear || caps.look) && iOwn(f);
   }
 
   /* -------------------------------------------- */
@@ -873,21 +878,24 @@ export class TheaterOverlay {
           sep,
           item("remove", "fa-solid fa-trash", "Remove from stage", { danger: true })
         ].join("")
-      : [
-          // A player's own figure: just self-presentation. No spotlight (ask for it instead — the raised-hand button), no Cut-out/Shadow Box, no portrait (the hover arrows
-          // and the bubble's shelf already cover that), no group and no director-only actions.
-          head,
-          f.state === "hidden" ? item("show", "fa-solid fa-eye", "Fade in") : item("hide", "fa-solid fa-eye-slash", "Fade out"),
-          item("recede", "fa-solid fa-circle-half-stroke", f.state === "receded" ? "Bring back from the background" : "Fade to the background"),
-          sep,
-          item("flip", "fa-solid fa-arrows-left-right", "Flip"),
-          sizeLayer,
-          entrance,
-          sep,
-          actor ? item("suite-edit", "fa-solid fa-image-portrait", "Manage portraits…") : "",
-          sep,
-          item("remove", "fa-solid fa-trash", "Leave the stage", { danger: true })
-        ].join("");
+      : (() => {
+          // A player's own figure: just self-presentation, and only what the GM has allowed. No portrait (the hover arrows and the bubble's shelf already cover that), no
+          // group and no director-only actions.
+          const caps = myCaps() ?? {};
+          return [
+            head,
+            caps.look ? (f.state === "hidden" ? item("show", "fa-solid fa-eye", "Fade in") : item("hide", "fa-solid fa-eye-slash", "Fade out")) : "",
+            caps.look ? item("recede", "fa-solid fa-circle-half-stroke", f.state === "receded" ? "Bring back from the background" : "Fade to the background") : "",
+            sep,
+            caps.look ? item("flip", "fa-solid fa-arrows-left-right", "Flip") : "",
+            caps.look ? sizeLayer : "",
+            caps.look ? entrance : "",
+            sep,
+            actor ? item("suite-edit", "fa-solid fa-image-portrait", "Manage portraits…") : "",
+            sep,
+            caps.move ? item("remove", "fa-solid fa-trash", "Leave the stage", { danger: true }) : ""
+          ].join("");
+        })();
     const menu = document.createElement("div");
     menu.id = "mt-ctx";
     menu.innerHTML = html;
@@ -907,7 +915,20 @@ export class TheaterOverlay {
       if (isGM) {
         if (op === "panel") return game.modules.get(MODULE_ID).api?.open?.();
         commit((st) => figureOp(st, id, op, value), { delay: 0 });
-      } else requestFigureChange(actor, "figureOp", { op, value }, id);
+        return;
+      }
+      // a player's choice goes to the GM's screen, in player-access.js's own op vocabulary
+      const req = { figureId: id };
+      if (op === "flip") req.op = "flip";
+      else if (op === "size-up" || op === "size-down") Object.assign(req, { op: "look", patch: { h: Math.max(15, Math.min(120, Number(f.h ?? 70) + (op === "size-up" ? 8 : -8))) } });
+      else if (op === "show") Object.assign(req, { op: "state", state: "shown" });
+      else if (op === "hide") Object.assign(req, { op: "state", state: "hidden" });
+      else if (op === "recede") Object.assign(req, { op: "state", state: f.state === "receded" ? "shown" : "receded" });
+      else if (op === "front" || op === "back") Object.assign(req, { op: "layer", dir: op });
+      else if (op === "enter") Object.assign(req, { op: "enter", value });
+      else if (op === "remove") req.op = "remove";
+      else return;
+      requestOp(req);
     });
     menu.addEventListener("contextmenu", (ev) => ev.preventDefault());
     // pointing at a portrait's name opens it large beside the menu
@@ -997,8 +1018,9 @@ export class TheaterOverlay {
     let drag = null;
     // Mid-drag, not just on release, so a watcher sees the figure glide instead of snapping into place at the end.
     // Own throttle (not commit()'s debounce) so this actually reaches other screens promptly during the drag.
-    const syncPosition = (members, actor, { final = false } = {}) => {
+    const syncPosition = (members, { final = false } = {}) => {
       const pos = members.map((m) => ({ id: m.id, x: Math.round(parseFloat(m.el.style.left) * 10) / 10, y: Math.round(parseFloat(m.el.style.top) * 10) / 10 }));
+      if (!pos.length) return;
       if (game.user.isGM) {
         commit((s) => {
           for (const p of pos) {
@@ -1008,42 +1030,38 @@ export class TheaterOverlay {
           if (final) faceTheMiddle(s); // whoever faces the middle by themselves turns to face it from where they were dropped — once, at the end
         }, { delay: 0 });
       } else {
-        requestFigureChange(actor, "position", { x: pos[0].x, y: pos[0].y }, pos[0].id);
+        requestOp({ op: "move", figureId: pos[0].id, x: pos[0].x, y: pos[0].y });
       }
     };
     host.addEventListener("pointerdown", (ev) => {
       const el = ev.target.closest(".mt-actor");
       if (!el || ev.button !== 0) return;
-      const me = ownFigure(el.dataset.id);
-      if (!me) {
-        if (!game.user.isGM && !this._mtAccessWarned) {
-          const f = getState().fg.find((x) => x.id === el.dataset.id);
-          const owns = f && actorOfFigure(f)?.isOwner;
-          if (owns && !game.settings.get(MODULE_ID, "playerPortraitAccess")) {
-            this._mtAccessWarned = true;
-            ui.notifications.warn("Mind's Theater: ask your GM to turn on \"Players manage their own portraits\" in Settings before you can move yourself on stage.");
-          }
-        }
-        return;
-      }
       const isGM = game.user.isGM;
+      if (!isGM) {
+        // a player moves (or, with Alt, crops) only their own person, and only if the GM has allowed it
+        const mine = getState().fg.find((a) => a.id === el.dataset.id);
+        const caps = myCaps();
+        const cropping = ev.altKey && el.classList.contains("mt-boxed");
+        if (!mine || !caps || !iOwn(mine) || !(cropping ? caps.look : caps.move)) return;
+      }
       ev.preventDefault();
       el.setPointerCapture(ev.pointerId);
       if (ev.altKey && el.classList.contains("mt-boxed")) {
         // Alt+drag inside a Shadow Box: move the crop, not the box
         const s = getCropState(el);
-        drag = { crop: true, el, id: el.dataset.id, actor: actorOfFigure(me), startX: ev.clientX, startY: ev.clientY, ...s, moved: false };
+        drag = { crop: true, el, id: el.dataset.id, startX: ev.clientX, startY: ev.clientY, ...s, moved: false };
         el.classList.add("mt-cropping");
         return;
       }
       // Everyone in the same group moves along, unless the group is set to move one at a time; hold Ctrl for the other of the two (GM only — a player only ever moves their own figure)
       const st = getState();
-      const ids = isGM ? movers(st, me, ev.ctrlKey).map((a) => a.id) : [el.dataset.id];
+      const me = st.fg.find((a) => a.id === el.dataset.id);
+      const ids = me && isGM ? movers(st, me, ev.ctrlKey).map((a) => a.id) : [el.dataset.id];
       const members = ids
         .map((mid) => this.actorEls.get(mid))
         .filter(Boolean)
         .map((mel) => ({ el: mel, id: mel.dataset.id, x: parseFloat(mel.style.left), y: parseFloat(mel.style.top) }));
-      drag = { el, id: el.dataset.id, actor: actorOfFigure(me), members, startX: ev.clientX, startY: ev.clientY, moved: false };
+      drag = { el, id: el.dataset.id, members, startX: ev.clientX, startY: ev.clientY, moved: false };
       for (const m of members) m.el.classList.add("mt-dragging");
     });
     host.addEventListener("pointermove", (ev) => {
@@ -1080,7 +1098,7 @@ export class TheaterOverlay {
     const end = () => {
       if (!drag) return;
       if (drag.crop) {
-        const { el, id, actor, cx, cy, moved } = drag;
+        const { el, id, cx, cy, moved } = drag;
         el.classList.remove("mt-cropping");
         drag = null;
         if (!moved) return;
@@ -1090,21 +1108,23 @@ export class TheaterOverlay {
             const f = s.fg.find((a) => a.id === id);
             if (f) f.box = { ...boxOf(f), cropX, cropY };
           });
-        } else requestFigureChange(actor, "crop", { cropX, cropY }, id);
+        } else requestOp({ op: "look", figureId: id, patch: { box: { cropX, cropY } } });
         return;
       }
-      const { members, actor, moved } = drag;
+      const { members, moved } = drag;
       for (const m of members) m.el.classList.remove("mt-dragging");
       drag = null;
       if (!moved) return;
-      syncPosition(members, actor, { final: true });
+      syncPosition(members, { final: true });
     };
     host.addEventListener("pointerup", end);
     host.addEventListener("pointercancel", end);
     // Right-click someone: a menu of everything you can do to them
     host.addEventListener("contextmenu", (ev) => {
       const el = ev.target.closest(".mt-actor");
-      if (!el || !ownFigure(el.dataset.id)) return;
+      if (!el) return;
+      const f = getState().fg.find((a) => a.id === el.dataset.id);
+      if (!f || !this.#mayAct(f)) return;
       ev.preventDefault();
       ev.stopPropagation();
       this.#openFigureMenu(el.dataset.id, ev.clientX, ev.clientY);
@@ -1129,11 +1149,14 @@ export class TheaterOverlay {
       (ev) => {
         const el = ev.target.closest(".mt-actor");
         if (!el) return;
-        const me = ownFigure(el.dataset.id);
-        if (!me) return;
         const id = el.dataset.id;
         const isGM = game.user.isGM;
-        const actor = () => actorOfFigure(me);
+        if (!isGM) {
+          const mine = getState().fg.find((a) => a.id === id);
+          if (!mine || !myCaps()?.look || !iOwn(mine)) return;
+        }
+        const fig = getState().fg.find((a) => a.id === id);
+        if (!fig) return;
         if (ev.altKey && el.classList.contains("mt-boxed")) {
           // Alt+wheel inside a Shadow Box: zoom the picture
           ev.preventDefault();
@@ -1147,8 +1170,8 @@ export class TheaterOverlay {
               }
             }, { delay: 120 });
           } else {
-            const b = boxOf(me);
-            requestFigureChange(actor(), "zoom", { zoom: Math.round(clamp((Number(b.zoom) || 1) + step, 1, 4) * 100) / 100 }, id);
+            const zoom = Math.round(clamp((Number(boxOf(fig).zoom) || 1) + step, 1, 4) * 100) / 100;
+            this.#playerSteer(el, id, "zoom", zoom, () => el.style.setProperty("--mt-zoom", String(zoom)), { box: { zoom } });
           }
           return;
         }
@@ -1161,11 +1184,27 @@ export class TheaterOverlay {
             if (f) f.h = clamp((Number(f.h) || 70) + step, 10, 160);
           });
         } else {
-          requestFigureChange(actor(), "resize", { h: clamp((Number(me.h) || 70) + step, 10, 160) }, id);
+          const h = clamp((Number(this._steerH?.get(id) ?? fig.h) || 70) + step, 15, 120);
+          this.#playerSteer(el, id, "h", h, () => (el.style.height = `${h}vh`), { h });
         }
       },
       { passive: false }
     );
+  }
+
+  /** A player's wheel steering of their own person: shown at once on their own screen, sent to the GM's screen once the wheel stops. */
+  #playerSteer(el, id, kind, value, preview, patch) {
+    preview();
+    (this._steerH ??= new Map()).set(id, kind === "h" ? value : this._steerH.get(id));
+    const pending = (this._steerT ??= new Map());
+    const key = `${id}:${kind}`;
+    clearTimeout(pending.get(key));
+    pending.set(key, setTimeout(() => {
+      pending.delete(key);
+      this._steerH?.delete(id);
+      requestOp({ op: "look", figureId: id, patch });
+      setTimeout(() => this.lastState && this.apply(this.lastState), 1500);
+    }, 220));
   }
 }
 
@@ -1197,16 +1236,20 @@ function clamp(n, a, b) {
   return Math.min(b, Math.max(a, n));
 }
 
-/** Step this one figure to the next/previous (dir ±1) portrait in its Actor's suite (wrapping). No-op if it isn't steerable, or there's nothing to cycle to. */
+/** Step this one figure to the next or previous portrait of its Actor's suite (dir 1 or -1, wrapping). The GM does it; a player asks the GM's screen. Nothing if it cannot be done. */
 function cyclePortrait(id, dir) {
-  const fig = ownFigure(id);
+  const fig = getState().fg.find((a) => a.id === id);
   if (!fig) return;
   const actor = actorOfFigure(fig);
+  if (!actor) return;
+  const isGM = game.user.isGM;
+  if (!isGM && !(myCaps()?.wear && iOwn(fig))) return;
   const list = choicesFor(fig, actor);
   if (list.length < 2) return;
   const i = Math.max(0, list.findIndex((c) => c.current));
   const next = list[(i + dir + list.length) % list.length];
-  requestFigureChange(actor, "wear", { key: next.key }, id);
+  if (isGM) commit((st) => figureOp(st, id, "portrait", next.src), { delay: 0 });
+  else requestOp({ op: "wear", figureId: id, src: next.src });
 }
 
 export function cssFont(name) {

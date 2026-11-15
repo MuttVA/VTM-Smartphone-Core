@@ -27,6 +27,7 @@ import { setBackstage, isBackstage } from "./backstage.js";
 import { stripHtml, wireStrip } from "./scene-strip.js";
 import { followNow, dateLine, calendarApi, calendarPreset } from "./run-control.js";
 import { twinOfSrc } from "./lib-view.js";
+import { normalizeAccess, CAPABILITIES } from "./player-access.js";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -765,6 +766,18 @@ export class TheaterPanel extends ApplicationV2 {
         </div>
       </div>
       <div class="mt-box">
+        <h3><i class="fa-solid fa-users"></i> Players and their portraits</h3>
+        ${(() => {
+          const a = normalizeAccess(game.settings.get(MODULE_ID, "playerAccess"));
+          const users = game.users.filter((u) => !u.isGM);
+          return `<label class="mt-check"><input type="checkbox" data-pa="enabled" ${a.enabled ? "checked" : ""}/> Let players manage their own portraits</label>
+            <p class="mt-muted mt-tiny">Only the Actors they own, and only what you allow below. They get a <i class="fa-solid fa-image-portrait"></i> button for their portrait suite, can right-click and drag their own person on the stage, and their changes are done on your screen (you must be connected). Everything else on the stage stays yours.</p>
+            ${a.enabled ? `<div class="mt-pa-caps">${Object.entries(CAPABILITIES).map(([k, label]) => `<label class="mt-check"><input type="checkbox" data-pa="${k}" ${a[k] ? "checked" : ""}/> ${esc(label)}</label>`).join("")}</div>
+            <div class="mt-pa-users"><span class="mt-muted mt-tiny">Which players</span>${users.map((u) => `<label class="mt-check"><input type="checkbox" data-pa-user="${u.id}" ${a.users[u.id] === false ? "" : "checked"}/> ${esc(u.name)}</label>`).join("") || `<span class="mt-muted mt-tiny">No players in this world.</span>`}</div>
+            <p class="mt-muted mt-tiny">Adding new art uses Foundry's own file permissions: a player needs "Upload New Files" to upload, or "Use File Browser" to pick a file (Game Settings, Configure Permissions). They can always choose from your Library.</p>` : ""}`;
+        })()}
+      </div>
+      <div class="mt-box">
         <h3><i class="fa-solid fa-plug"></i> Connected modules</h3>
         ${(() => {
           const list = EXT.connected();
@@ -896,6 +909,12 @@ export class TheaterPanel extends ApplicationV2 {
       el.addEventListener(el.type === "range" || el.type === "text" || el.type === "color" ? "input" : "change", handler);
       if (el.type === "text") el.addEventListener("change", handler);
     });
+    root.querySelectorAll("[data-pa], [data-pa-user]").forEach((el) => el.addEventListener("change", async () => {
+      const a = normalizeAccess(game.settings.get(MODULE_ID, "playerAccess"));
+      if (el.dataset.pa) a[el.dataset.pa] = el.checked;
+      else a.users[el.dataset.paUser] = el.checked;
+      await game.settings.set(MODULE_ID, "playerAccess", a);
+    }));
     root.querySelectorAll("[data-fg]").forEach((el) => {
       const evt = el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(evt, () => {

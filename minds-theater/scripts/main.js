@@ -7,8 +7,9 @@ import { EXT } from "./extension-registry.js";
 import { API_VERSION, diffState, isEmptyDiff, setExt, getExt, cleanPatch } from "./extensions.js";
 import { applyPreset } from "./groups.js";
 import { defineSuiteEditor } from "./suite-view.js";
-import { canEditSuite, choicesFor, defaultPortraitOf, saveDefault, applyPortrait } from "./suite.js";
-import { registerPlayerStageSocket, requestFigureChange, requestAddSelf } from "./player-stage.js";
+import { choicesFor, defaultPortraitOf, saveDefault, applyPortrait } from "./suite.js";
+import { DEFAULT_ACCESS } from "./player-access.js";
+import { registerSocket, requestOp, myCaps } from "./player-socket.js";
 import { registerDraggableSetting, makeDraggable } from "./draggable.js";
 import { defaultArrivals } from "./state.js";
 import { dropEntries } from "./drop.js";
@@ -184,15 +185,13 @@ Hooks.once("init", () => {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: (v) => (v ? createBubble() : document.getElementById("mt-bubble")?.remove())
   });
-  game.settings.register(MODULE_ID, "playerPortraitAccess", {
-    name: "MINDSTHEATER.Settings.playerPortraitAccess.name",
-    hint: "MINDSTHEATER.Settings.playerPortraitAccess.hint",
-    scope: "world", config: true, type: Boolean, default: false,
-    onChange: (v) => {
-      if (game.user.isGM) return;
-      if (v) createPlayerBubble();
-      else document.getElementById("mt-bubble")?.remove();
-      overlay.apply(getState()); // re-check whether figures should be clickable for this player, right away
+  // what players may do with their own portraits (the Display tab's "Players" box); the world setting, so it is the GM's
+  game.settings.register(MODULE_ID, "playerAccess", {
+    scope: "world", config: false, type: Object, default: DEFAULT_ACCESS(),
+    onChange: () => {
+      if (getState()) overlay.apply(getState());
+      refreshPlayerBubble();
+      if (PANEL?.rendered) PANEL.render();
     }
   });
   game.settings.register(MODULE_ID, "hideFigureIcons", {
@@ -238,9 +237,9 @@ Hooks.once("ready", () => {
     try { trackRecent(prev, s); } catch (err) { console.warn("minds-theater | couldn't note the pictures used", err); }
     announce(prev, s, info ?? {});
   });
-  if (game.user.isGM) registerPlayerStageSocket();
   if (game.user.isGM && game.settings.get(MODULE_ID, "showBubble")) createBubble();
-  if (!game.user.isGM && game.settings.get(MODULE_ID, "playerPortraitAccess")) createPlayerBubble();
+  registerSocket();
+  refreshPlayerBubble();
   updateBubble(state);
   refreshLiveBar();
   migrateToActs().then(() => refreshLiveBar()).catch((err) => console.warn("minds-theater | couldn't move the saved scenes into Acts", err));
@@ -447,34 +446,53 @@ function wireLockButton(panel, drag) {
   sync();
 }
 
-/** The Actor this player manages: their assigned character (User Configuration) if they own it, else the one Actor they own, if there's exactly one. */
-function myActor() {
-  const char = game.user.character;
-  if (char?.isOwner) return char;
-  const owned = game.actors.filter((a) => a.isOwner);
-  return owned.length === 1 ? owned[0] : null;
+/** The characters this player owns (what they can manage). */
+function ownedActors() {
+  const mine = game.actors.filter((a) => a.isOwner);
+  const characters = mine.filter((a) => a.type === "character");
+  return characters.length ? characters : mine;
 }
 
-/** A small floating button for a player (shown once Settings → "Players manage their own portraits" is on): opens their own Portraits window. */
-function createPlayerBubble() {
-  if (game.user.isGM || document.getElementById("mt-bubble")) return;
-  const b = document.createElement("div");
-  b.id = "mt-bubble";
+/** The character this player manages: their assigned one (User Configuration) if they own it, else the only one they own; with several, they are asked. */
+async function pickMyActor() {
+  const char = game.user.character;
+  if (char?.isOwner) return char;
+  const list = ownedActors();
+  if (list.length === 1) return list[0];
+  if (!list.length) return null;
+  const id = await foundry.applications.api.DialogV2.wait({
+    window: { title: "My portraits" },
+    content: "<p>Whose portraits?</p>",
+    buttons: list.slice(0, 8).map((a) => ({ action: a.id, label: a.name, callback: () => a.id })),
+    rejectClose: false
+  }).catch(() => null);
+  return id ? game.actors.get(id) : null;
+}
+
+/** A player's button for their portraits: there when the GM has allowed it and they own someone, gone when not. Click for a shelf of their portraits; drag to move it; lock it in place. */
+function refreshPlayerBubble() {
+  if (game.user.isGM) return;
+  let b = document.getElementById("mt-player-bubble");
+  if (!myCaps() || !ownedActors().length) {
+    b?.remove();
+    return;
+  }
+  if (b) return;
+  b = document.createElement("div");
+  b.id = "mt-player-bubble";
   b.setAttribute("role", "button");
-  b.setAttribute("aria-label", "Open your Portraits");
-  b.dataset.tooltip = "Your Portraits (Mind's Theater)";
+  b.setAttribute("aria-label", "My portraits");
+  b.dataset.tooltip = "My portraits";
   b.innerHTML = `<i class="fa-solid fa-image-portrait"></i><button type="button" class="mt-drag-lock" data-tooltip="Lock in place"><i class="fa-solid fa-lock-open"></i></button>`;
   document.body.appendChild(b);
-
   const drag = makeDraggable(b, b, "playerBubble", {
-    defaultX: 25, defaultY: Math.round(window.innerHeight * 0.8) - 26,
-    onClick: () => {
-      const actor = myActor();
-      if (!actor) {
-        ui.notifications.warn("Mind's Theater: ask your GM to set your character (User Configuration) or give you Owner on it, so you can manage your portraits.");
-        return;
-      }
-      togglePortraitShelf(actor, b);
+    defaultX: 25,
+    defaultY: Math.round(window.innerHeight * 0.8) - 80,
+    onClick: async () => {
+      const actor = await pickMyActor();
+      if (!actor) return ui.notifications.warn("Mind's Theater: ask your GM to set your character (User Configuration) or give you Owner on it, so you can manage your portraits.");
+      if (myCaps()?.wear) togglePortraitShelf(actor, b);
+      else openSuite(actor);
     }
   });
   wireLockButton(b, drag);
@@ -518,7 +536,7 @@ function togglePortraitShelf(actor, anchor) {
     img.alt = "";
     item.appendChild(img);
     item.addEventListener("click", async () => {
-      if (onStageFig) requestFigureChange(actor, "wear", { key: e.key });
+      if (onStageFig) requestOp({ op: "wear", figureId: onStageFig.id, src: e.src });
       else await saveDefault(actor, e.key === "portrait" ? "" : e.key);
       panel.remove();
     });
@@ -592,11 +610,12 @@ Hooks.on("chatMessage", (log, message) => {
 let SuiteEditor = null;
 const editors = new Map();
 
-/** Open an Actor's portrait suite editor: the GM, or (once Settings → Mind's Theater → "Players manage their own portraits" is on) the Actor's own owner. */
+/** Open an Actor's portrait suite editor: the GM, or (once the GM has allowed it) the Actor's own owner. */
 function openSuite(actorOrUuid) {
+  if (!game.user.isGM && !myCaps()) return ui.notifications.warn("Mind's Theater: the GM has not given players access to their portraits.");
   const actor = typeof actorOrUuid === "string" ? fromUuidSync(actorOrUuid) : actorOrUuid;
   if (!actor || actor.documentName !== "Actor") return ui.notifications.warn("Mind's Theater: that person isn't an actor, so they have no portraits to keep.");
-  if (!canEditSuite(actor)) return ui.notifications.warn("Mind's Theater: you don't have permission to manage this Actor's portraits.");
+  if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn("Mind's Theater: you can only change the portraits of your own characters.");
   SuiteEditor ??= defineSuiteEditor();
   let win = editors.get(actor.id);
   if (!win?.rendered) {
@@ -604,7 +623,14 @@ function openSuite(actorOrUuid) {
       library: () => getLibrary(),
       entriesFromDrop: (ev) => dropEntries(ev),
       pickFile: () => pickFile(),
-      useOnStage: (uuid, portrait) => requestFigureChange(actor, "wear", { key: portrait.id ?? "portrait" }),
+      // a player's screen cannot write the stage: it asks the GM's (which checks the portrait is theirs)
+      useOnStage: (uuid, portrait) => {
+        if (game.user.isGM) return commit((s) => s.fg.filter((f) => f.actorUuid === uuid).forEach((f) => applyPortrait(f, portrait)), { delay: 0 });
+        for (const f of getState().fg.filter((a) => a.actorUuid === uuid)) requestOp({ op: "wear", figureId: f.id, src: portrait.src });
+      },
+      get caps() {
+        return myCaps() ?? { wear: false, look: false, art: false };
+      },
       arrivals: () => ({ ...defaultArrivals(), ...(getState().arrivals ?? {}) }),
       onStage: (uuid) => getState().fg.some((f) => f.actorUuid === uuid),
       wearing: (uuid) => new Set(getState().fg.filter((f) => f.actorUuid === uuid).map((f) => f.src))
@@ -631,22 +657,22 @@ function actorStageOptions(options) {
     {
       name: "Put on stage (Mind's Theater)",
       icon: '<i class="fa-solid fa-masks-theater"></i>',
-      condition: (li) => canEditSuite(actorOf(li)),
+      condition: (li) => game.user.isGM || (!!myCaps() && (myCaps().move || myCaps().wear) && !!actorOf(li)?.isOwner),
       callback: (li) => {
         const actor = actorOf(li);
         if (game.user.isGM) {
           const e = actorEntry(actor);
           if (e) addManyToStage([e]), stageNote(1);
-        } else {
-          requestAddSelf(actor);
-          ui.notifications.info(`Mind's Theater: putting ${actor?.name ?? "you"} on stage…`);
+        } else if (actor) {
+          requestOp({ op: "add-self", actorUuid: actor.uuid });
+          ui.notifications.info(`Mind's Theater: putting ${actor.name} on the stage…`);
         }
       }
     },
     {
       name: "Portraits… (Mind's Theater)",
       icon: '<i class="fa-solid fa-image-portrait"></i>',
-      condition: (li) => canEditSuite(actorOf(li)),
+      condition: (li) => game.user.isGM || (!!myCaps() && !!actorOf(li)?.isOwner),
       callback: (li) => openSuite(actorOf(li))
     }
   );
