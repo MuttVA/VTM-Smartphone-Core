@@ -246,6 +246,11 @@ Hooks.once('init', () => {
     type: Object,
     default: {}
   })
+
+  // Exposed so other suite modules (the Chronicle Clock) can read and set
+  // the shared weather, and show it with the same icon/condition list as
+  // this module's own Weather app, without depending on internals.
+  game.modules.get(MODULE_ID).api = { CONDITIONS, getWeatherState, setWeatherState, getWeatherDisplay }
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {

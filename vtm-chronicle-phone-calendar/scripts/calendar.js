@@ -83,7 +83,24 @@ async function advanceTime (unit, amount) {
   if (unit === 'hour') date.setHours(date.getHours() + amount)
   else if (unit === 'day') date.setDate(date.getDate() + amount)
   else if (unit === 'week') date.setDate(date.getDate() + (amount * 7))
+  else if (unit === 'month') date.setMonth(date.getMonth() + amount)
   await setState({ anchor: fromDate(date), anchorReal: Date.now() })
+}
+
+/** Jump forward (or back, for a negative value) by a raw number of seconds — the primitive behind "+10 min"-style shortcuts that don't line up with a whole hour/day/week/month. */
+async function advanceSeconds (seconds) {
+  const date = getCurrentDate()
+  date.setSeconds(date.getSeconds() + seconds)
+  await setState({ anchor: fromDate(date), anchorReal: Date.now() })
+}
+
+/** Jump to the next time the clock reads `hour:minute` — today if that's still ahead, else tomorrow. For "To dusk"/"To dawn"-style shortcuts, with no named "moment" of its own to look up. */
+async function advanceToHour (hour, minute = 0) {
+  const date = getCurrentDate()
+  const target = new Date(date)
+  target.setHours(hour, minute, 0, 0)
+  if (target <= date) target.setDate(target.getDate() + 1)
+  await setState({ anchor: fromDate(target), anchorReal: Date.now() })
 }
 
 async function toggleRunning () {
@@ -327,9 +344,21 @@ Hooks.once('init', () => {
     }
   })
 
-  // Exposed so other suite modules (e.g. Weather, for seasonal defaults) can
-  // read the chronicle's current date without depending on internals.
-  game.modules.get(MODULE_ID).api = { getCurrentDate }
+  // Exposed so other suite modules (e.g. Weather, for seasonal defaults; the
+  // Chronicle Clock, for its time-step controls) can read and drive the
+  // chronicle's date without depending on internals.
+  game.modules.get(MODULE_ID).api = {
+    getCurrentDate,
+    advanceTime,
+    advanceSeconds,
+    advanceToHour,
+    setExactDate,
+    toggleRunning,
+    isRunning: () => getState().running,
+    formatTime,
+    formatDateFull,
+    formatDateShort
+  }
 })
 
 Hooks.on('updateJournalEntry', (journal) => {
