@@ -5,6 +5,7 @@ import { imageUrlFromDrop, entryFromWebImage } from "./web-drop.js";
 import { vtmCalendarApi, dateLine } from "./calendar-link.js";
 import { choicesFor, actorOfFigure } from "./suite.js";
 import { showPreview, hidePreview } from "./preview.js";
+import { portraitGridHtml, wirePortraitGrid } from "./portrait-pick.js";
 import { EXT } from "./extension-registry.js";
 import { myCaps, iOwn, requestOp } from "./player-socket.js";
 import { applyDecorations, resetDecorations } from "./decorations.js";
@@ -862,8 +863,7 @@ export class TheaterOverlay {
           f.mode === "box" ? item("mode-cutout", "fa-solid fa-person", "Switch to Cut-out") : item("mode-box", "fa-regular fa-square", "Switch to Shadow Box"),
           actor
             ? sub("fa-solid fa-image-portrait", "Portrait",
-                wears.map((c) => item("portrait", c.current ? "fa-solid fa-check" : "fa-regular fa-circle", esc(c.name), { value: c.src, on: c.current, thumb: c.src })).join("") +
-                (wears.length ? sep : "") + item("suite-edit", "fa-solid fa-pen", "Manage portraits…"))
+                (wears.length ? portraitGridHtml(wears) + sep : "") + item("suite-edit", "fa-solid fa-pen", "Manage portraits…"))
             : "",
           sizeLayer,
           entrance,
@@ -906,6 +906,7 @@ export class TheaterOverlay {
     menu.style.top = `${Math.max(6, Math.min(y, window.innerHeight - r.height - 6))}px`;
     if (x + r.width * 2 > window.innerWidth) menu.classList.add("mt-ctx-left"); // flyouts open to the left near the right edge
     this._menu = menu;
+    if (menu.querySelector(".mt-pgrid")) wirePortraitGrid(menu); // number keys 1-9 pick a portrait while the menu is open
     menu.addEventListener("click", (ev) => {
       const btn = ev.target.closest(".mt-ctx-item[data-op]");
       if (!btn) return;
