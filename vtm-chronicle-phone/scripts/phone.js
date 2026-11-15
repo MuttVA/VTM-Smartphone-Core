@@ -1928,6 +1928,10 @@ Hooks.once('ready', async () => {
   }
 
   await phone.inject()
+  if (phone.toggleEl) phone.toggleEl.style.display = core.api.hideButtons() ? 'none' : ''
+  Hooks.on(core.api.HIDE_BUTTONS_HOOK, () => {
+    if (phone.toggleEl) phone.toggleEl.style.display = core.api.hideButtons() ? 'none' : ''
+  })
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
   phone.ensureCropUploadDirectory()
 

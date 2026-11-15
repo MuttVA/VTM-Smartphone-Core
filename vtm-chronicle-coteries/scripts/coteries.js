@@ -111,6 +111,12 @@ function injectToggleButton () {
   })
 }
 
+/** The Chronicle Suite's one shared "hide every module's floating button" toggle (vtm-chronicle-core), checked here instead of this module keeping its own show/hide setting. */
+function applyButtonVisibility () {
+  const button = document.getElementById('vtm-coteries-toggle')
+  if (button) button.style.display = game.modules.get(CORE_ID)?.api?.hideButtons() ? 'none' : ''
+}
+
 /** Re-renders the directory window only if it's actually open, so an unrelated actor update elsewhere in the world doesn't do any work. */
 function refreshOpenDirectory () {
   if (directoryApp?.rendered) directoryApp.render()
@@ -195,6 +201,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   }
 
   injectToggleButton()
+  applyButtonVisibility()
+  const hideHook = game.modules.get(CORE_ID)?.api?.HIDE_BUTTONS_HOOK
+  if (hideHook) Hooks.on(hideHook, applyButtonVisibility)
 
   game.modules.get(MODULE_ID).api = CoteriesAPI
   game.coteries = CoteriesAPI

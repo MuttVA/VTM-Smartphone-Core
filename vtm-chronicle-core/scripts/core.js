@@ -89,8 +89,26 @@ Hooks.once('init', () => {
     default: ''
   })
 
+  // One shared toggle every suite module's floating launcher button checks, instead of each module needing its own show/hide setting. Each module keeps working as normal —
+  // this only hides the little icon that opens it. It's client-scoped, so Foundry's own `updateSetting` hook (world-settings documents only) never fires for it — the
+  // setting's own onChange fires a plain Hook instead, which every sibling module listens for on this same client.
+  game.settings.register(SUITE_ID, 'hideSuiteButtons', {
+    name: `${SUITE_ID}.settings.HideSuiteButtons.Name`,
+    hint: `${SUITE_ID}.settings.HideSuiteButtons.Hint`,
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: (v) => Hooks.callAll(ChronicleSuite.HIDE_BUTTONS_HOOK, v)
+  })
+
   game.modules.get(SUITE_ID).api = ChronicleSuite
 })
+
+/** True when the player has asked to hide every Chronicle Suite module's floating button. Sibling modules call this, and listen for `Hooks.on(ChronicleSuite.HIDE_BUTTONS_HOOK, ...)`
+ * to react live, instead of each maintaining its own show/hide setting. */
+ChronicleSuite.hideButtons = () => game.settings.get(SUITE_ID, 'hideSuiteButtons')
+ChronicleSuite.HIDE_BUTTONS_HOOK = `${SUITE_ID}.hideSuiteButtonsChanged`
 
 Hooks.once('ready', () => {
   if (!ChronicleSuite.isSystemActive()) {

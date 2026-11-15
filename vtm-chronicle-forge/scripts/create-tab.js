@@ -154,6 +154,7 @@ export function drawCreate (app, info) {
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
       ${optionRows(cs, vocab)}
       ${attachRow(cs, !!cs.busy)}
+      ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
@@ -264,9 +265,14 @@ export function bindCreate (app, root, on, val) {
 
   const generate = () => {
     keep()
+    const hasImage = cs.attachments.some(a => a.kind === 'image' && a.dataUrl)
     if (!cs.request.trim()) {
-      cs.error = 'Describe what you need first.'
-      return redraw()
+      if (cs.mode === 'spc' && hasImage) {
+        cs.request = 'Build this SPC from the attached portrait alone: infer their likely concept, role, age and personality from what the image shows, and invent a fitting name.'
+      } else {
+        cs.error = cs.mode === 'spc' ? 'Describe what you need, or attach a portrait and leave this blank to build the SPC from the image alone.' : 'Describe what you need first.'
+        return redraw()
+      }
     }
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
       const vocab = liveVocab()
