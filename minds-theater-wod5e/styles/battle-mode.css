@@ -1,0 +1,494 @@
+/* Battle Mode: restrained modern-gothic Miami. The overlay sits above the Theater but never blocks it — only its own panels capture clicks, everything else passes through
+   to the stage underneath (background, figures, existing drag) untouched. */
+
+#mt-battle-mode {
+  position: fixed; inset: 0; z-index: 91; pointer-events: none;
+  display: none;
+  font-family: "Signika", sans-serif; color: #e4e0dc;
+  --bm-ink: #09090d; --bm-panel: rgba(12, 12, 17, 0.88); --bm-text: #e4e0dc; --bm-muted: #aaa5a2;
+  --bm-steel: #68656b; --bm-crimson: #a12542; --bm-rage: #bd965d; --bm-cool: #789ea7;
+}
+#mt-battle-mode.mt-bm-showing { display: block; }
+
+#mt-battle-mode .mt-bm-topbar {
+  position: absolute; top: 1.2vh; left: 50%; transform: translateX(-50%); pointer-events: auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 14px; border-radius: 999px; background: var(--bm-panel); border: 1px solid var(--bm-steel);
+  font-family: "Modesto Condensed", serif; letter-spacing: 0.08em; font-size: 13px;
+}
+#mt-battle-mode .mt-bm-brand { color: var(--bm-muted); text-transform: uppercase; cursor: grab; user-select: none; }
+#mt-battle-mode [data-drag].mt-drag-live .mt-bm-brand, #mt-battle-mode [data-drag].mt-drag-live h3 { cursor: grabbing; }
+#mt-battle-mode [data-drag].mt-drag-locked .mt-bm-brand, #mt-battle-mode [data-drag].mt-drag-locked h3 { cursor: default; }
+#mt-battle-mode .mt-bm-toggle-btn {
+  display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none;
+  font: inherit; letter-spacing: inherit; cursor: pointer; padding: 0;
+}
+#mt-battle-mode .mt-bm-toggle-btn.mt-bm-on { color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-toggle-btn.mt-bm-off { color: var(--bm-muted); }
+#mt-battle-mode .mt-bm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bm-crimson); box-shadow: 0 0 6px var(--bm-crimson); }
+#mt-battle-mode .mt-bm-toggle-btn.mt-bm-off .mt-bm-dot { background: var(--bm-muted); box-shadow: none; }
+#mt-battle-mode .mt-bm-turn-readout { display: inline-flex; align-items: center; gap: 6px; color: var(--bm-rage); font-size: 12px; }
+#mt-battle-mode .mt-bm-tr-body { display: flex; flex-direction: column; line-height: 1.25; }
+#mt-battle-mode .mt-bm-tr-line { color: var(--bm-text); font-size: 13px; letter-spacing: 0.02em; }
+#mt-battle-mode .mt-bm-tr-arrow { color: var(--bm-muted); margin: 0 1px; }
+#mt-battle-mode .mt-bm-tr-state { color: var(--bm-muted); font-size: 10px; text-transform: none; letter-spacing: normal; font-family: "Signika", sans-serif; }
+
+#mt-battle-mode .mt-bm-col { position: absolute; top: 6vh; bottom: 14vh; width: 15vw; min-width: 190px; max-width: 260px; pointer-events: auto; overflow-y: auto; }
+#mt-battle-mode .mt-bm-left { left: 1vw; }
+#mt-battle-mode .mt-bm-right { right: 1vw; }
+#mt-battle-mode .mt-bm-neutrals { position: absolute; bottom: 1.2vh; left: 50%; transform: translateX(-50%); pointer-events: auto; max-width: 60vw; }
+
+#mt-battle-mode h3 {
+  margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-family: "Modesto Condensed", serif; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--bm-muted); border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 4px; cursor: grab; user-select: none;
+}
+#mt-battle-mode .mt-bm-neutrals h3 { justify-content: center; position: relative; }
+#mt-battle-mode .mt-bm-neutrals h3 .mt-drag-lock { position: absolute; right: 0; }
+
+/* The small lock toggle every draggable Battle Mode panel gets, matching Mind's Theater's own bubbles */
+#mt-battle-mode .mt-drag-lock {
+  width: 16px; height: 16px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 8px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
+}
+#mt-battle-mode .mt-drag-lock:hover { filter: brightness(1.3); }
+#mt-battle-mode [data-drag].mt-drag-locked .mt-drag-lock { background: var(--bm-crimson); border-color: var(--bm-crimson); color: #fff; }
+#mt-battle-mode .mt-bm-cards { display: flex; flex-direction: column; gap: 8px; }
+#mt-battle-mode .mt-bm-neutrals .mt-bm-cards { flex-direction: row; }
+#mt-battle-mode .mt-bm-empty { color: var(--bm-muted); font-size: 11px; font-style: italic; }
+
+#mt-battle-mode .mt-bm-card {
+  position: relative; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer;
+  background: var(--bm-panel); border: 1px solid transparent; transition: border-color 0.12s, transform 0.12s;
+}
+#mt-battle-mode .mt-bm-card:hover { border-color: var(--bm-steel); transform: translateY(-1px); }
+#mt-battle-mode .mt-bm-card.mt-bm-sel { border-color: var(--bm-crimson); box-shadow: 0 0 0 1px var(--bm-crimson); }
+#mt-battle-mode .mt-bm-card.mt-bm-turn-card { border-color: var(--bm-rage); box-shadow: 0 0 0 1px var(--bm-rage); }
+#mt-battle-mode .mt-bm-card.mt-bm-sel.mt-bm-turn-card { box-shadow: 0 0 0 1px var(--bm-crimson), 0 0 0 3px var(--bm-rage); }
+/* Dashed, distinct from .mt-bm-sel's solid crimson box-shadow ring, so a figure that's both selected and the current public target still reads as two different things. */
+#mt-battle-mode .mt-bm-card.mt-bm-target-card { border: 1px dashed var(--bm-crimson); }
+/* While the dock's target chip is in "click a portrait" mode (overlay.js's startPicking) — every card becomes a valid pick, flagged with a dashed affordance. */
+#mt-battle-mode .mt-bm-card.mt-bm-pickable { cursor: crosshair; border-color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-card.mt-bm-pickable:hover { box-shadow: 0 0 0 1px var(--bm-crimson); }
+/* The actual on-stage portraits are valid picks too (startPicking() also listens there) — same crosshair affordance, applied stage-wide via the class redraw() toggles. */
+#minds-theater.mt-bm-picking .mt-actor { cursor: crosshair; }
+#minds-theater.mt-bm-picking .mt-actor:hover { filter: brightness(1.1); }
+#mt-battle-mode .mt-bm-card img { width: 42px; height: 42px; border-radius: 4px; object-fit: cover; flex: none; }
+#mt-battle-mode .mt-bm-neutrals .mt-bm-card { flex-direction: column; width: 72px; }
+#mt-battle-mode .mt-bm-neutrals .mt-bm-card img { width: 56px; height: 56px; }
+#mt-battle-mode .mt-bm-name { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* .mt-bm-name's flex:1/min-width:0 ellipsis trick is built for the row-direction Coterie/Opposition cards — in the neutrals row the card is column-direction,
+   so flex:1 governs height, not width, and a long name's nowrap text just overflows its 72px box into its row-neighbor instead of being clipped. Force it
+   block-level at the card's own width and let it wrap onto up to two lines instead of truncating — a bystander's full name stays readable rather than
+   "Viviane D. Lest…", and two names can never run into each other since each is now contained within its own fixed-width column. */
+#mt-battle-mode .mt-bm-neutrals .mt-bm-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; width: 100%;
+  overflow: hidden; white-space: normal; overflow-wrap: break-word; text-overflow: ellipsis;
+  font-size: 11px; line-height: 1.2; text-align: center;
+}
+#mt-battle-mode .mt-bm-side {
+  flex: none; font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-turn-btn {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 9px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-turn-btn:hover { border-color: var(--bm-rage); color: var(--bm-rage); }
+#mt-battle-mode .mt-bm-turn-btn.mt-bm-on { background: var(--bm-rage); border-color: var(--bm-rage); color: #1a1409; }
+
+/* The dock's own "who am I targeting" row — Target/Self/Clear, right above the Attack/Powers/Roll/Actions buttons. Supersedes the old per-card crosshair button. */
+#mt-battle-mode .mt-bm-target-chip { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
+#mt-battle-mode .mt-bm-target-chip-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 5px 7px; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--bm-steel); color: var(--bm-text); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#mt-battle-mode .mt-bm-target-chip-main:hover { border-color: var(--bm-crimson); color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-target-chip-main.mt-bm-on { background: var(--bm-crimson); border-color: var(--bm-crimson); color: #fff; }
+#mt-battle-mode .mt-bm-target-chip-self {
+  flex: none; font-size: 10px; letter-spacing: 0.03em; padding: 5px 8px; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-target-chip-self:hover { border-color: var(--bm-crimson); color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-target-chip-self.mt-bm-on { background: var(--bm-crimson); border-color: var(--bm-crimson); color: #fff; }
+#mt-battle-mode .mt-bm-target-chip-clear {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--bm-steel); background: transparent;
+  color: var(--bm-muted); cursor: pointer; line-height: 1;
+}
+#mt-battle-mode .mt-bm-target-chip-clear:hover { color: var(--bm-crimson); border-color: var(--bm-crimson); }
+
+/* The dock's active-persistent-powers row — a chip per active Discipline/Gift/Edge aura, each in its own color, with its own × to turn it off. */
+#mt-battle-mode .mt-bm-dock-powers { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+#mt-battle-mode .mt-bm-dock-power {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 3px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--pc, var(--bm-cool)) 20%, transparent); border: 1px solid var(--pc, var(--bm-cool)); color: var(--bm-text);
+}
+#mt-battle-mode .mt-bm-dock-power-off { background: transparent; border: none; color: inherit; cursor: pointer; font-size: 11px; line-height: 1; padding: 0; }
+#mt-battle-mode .mt-bm-dock-power-off:hover { color: var(--bm-crimson); }
+
+#mt-battle-mode .mt-bm-dock {
+  /* left/top are set in JS (positionDock()), tracking the selected portrait's real on-screen position directly, not laid out by CSS */
+  position: fixed; width: 15vw; min-width: 190px; max-width: 260px; pointer-events: auto;
+  padding: 10px; border-radius: 8px; background: var(--bm-panel); border: 1px solid var(--bm-steel);
+}
+#mt-battle-mode .mt-bm-dock-hidden { color: var(--bm-muted); font-size: 12px; font-style: italic; margin: 0; }
+#mt-battle-mode .mt-bm-dock-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#mt-battle-mode .mt-bm-dock-head img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
+#mt-battle-mode .mt-bm-dock-head h2 { margin: 0; font-family: "Modesto Condensed", serif; font-size: 16px; letter-spacing: 0.04em; }
+
+#mt-battle-mode .mt-bm-resources { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+#mt-battle-mode .mt-bm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+#mt-battle-mode .mt-bm-row > span { color: var(--bm-muted); flex: none; }
+#mt-battle-mode .mt-bm-boxes, #mt-battle-mode .mt-bm-dots { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+#mt-battle-mode .mt-bm-box {
+  width: 13px; height: 13px; border: 1px solid var(--bm-steel); border-radius: 2px; display: grid; place-items: center;
+  font-size: 10px; line-height: 1; color: var(--bm-text);
+}
+#mt-battle-mode .mt-bm-box.mt-bm-agg { background: var(--bm-crimson); border-color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-box.mt-bm-sup { color: var(--bm-muted); }
+#mt-battle-mode .mt-bm-dot2 { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--bm-steel); }
+#mt-battle-mode .mt-bm-dot2.mt-bm-dot2-on.mt-bm-hunger { background: var(--bm-crimson); border-color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-dot2.mt-bm-dot2-on.mt-bm-rage { background: var(--bm-rage); border-color: var(--bm-rage); }
+#mt-battle-mode .mt-bm-frenzy { margin: 2px 0 0; font-size: 11px; color: var(--bm-crimson); font-weight: 600; }
+
+#mt-battle-mode .mt-bm-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+#mt-battle-mode .mt-bm-actions.mt-bm-actions-4 { grid-template-columns: repeat(4, 1fr); }
+#mt-battle-mode .mt-bm-actions button {
+  font-size: 11px; padding: 6px 4px; border-radius: 5px; border: 1px solid var(--bm-steel); background: rgba(255, 255, 255, 0.05);
+  color: var(--bm-text); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-actions button.mt-bm-attack { background: var(--bm-crimson); border-color: var(--bm-crimson); }
+#mt-battle-mode .mt-bm-actions button:hover { filter: brightness(1.15); }
+#mt-battle-mode .mt-bm-reroll {
+  display: block; width: 100%; font-size: 11px; padding: 5px; border-radius: 5px; margin-bottom: 6px;
+  background: transparent; border: 1px solid var(--bm-cool); color: var(--bm-cool); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-reroll:hover { background: color-mix(in srgb, var(--bm-cool) 15%, transparent); }
+#mt-battle-mode .mt-bm-sheet {
+  width: 100%; font-size: 11px; padding: 5px; border-radius: 5px; background: transparent; border: 1px solid var(--bm-steel);
+  color: var(--bm-muted); cursor: pointer;
+}
+
+#mt-bm-picker {
+  position: fixed; z-index: 96; width: 240px; max-height: 50vh; overflow-y: auto; padding: 6px;
+  border-radius: 6px; background: #0c0c11; border: 1px solid #68656b;
+}
+#mt-bm-picker .mt-bm-pick {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px; border-radius: 4px;
+  background: transparent; border: none; color: #e4e0dc; font-size: 12px; cursor: pointer;
+}
+#mt-bm-picker .mt-bm-pick:hover { background: rgba(255, 255, 255, 0.08); }
+#mt-bm-picker .mt-bm-pick img { width: 22px; height: 22px; border-radius: 3px; object-fit: cover; flex: none; }
+#mt-bm-picker .mt-bm-pick-empty { margin: 0; padding: 6px; font-size: 11px; color: #aaa5a2; font-style: italic; }
+/* The werewolf actions flyout marks whichever form the actor is currently in — same crimson idiom as a selected formation card (.mt-bm-sel). */
+#mt-bm-picker .mt-bm-pick.mt-bm-pick-active { border: 1px solid #a12542; box-shadow: inset 0 0 0 1px #a12542; }
+
+/* The editable dice-pool flyout (pool-editor.js), opened after picking an Attack/Discipline/Gift/Edge — same dark-panel chrome as #mt-bm-picker. */
+#mt-bm-pool-editor {
+  position: fixed; z-index: 96; width: 260px; max-height: 60vh; overflow-y: auto; padding: 8px;
+  border-radius: 6px; background: #0c0c11; border: 1px solid #68656b; font-family: "Signika", sans-serif; color: #e4e0dc;
+}
+#mt-bm-pool-editor .mt-bm-pe-head { font-family: "Modesto Condensed", serif; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #aaa5a2; margin-bottom: 6px; }
+#mt-bm-pool-editor .mt-bm-pe-name {
+  display: block; width: 100%; margin-bottom: 6px; padding: 4px 6px; font-size: 12.5px; font-family: "Modesto Condensed", serif; letter-spacing: 0.03em;
+  border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-pool-editor .mt-bm-pe-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+#mt-bm-pool-editor .mt-bm-pe-row { display: flex; align-items: center; gap: 4px; }
+#mt-bm-pool-editor .mt-bm-pe-select {
+  flex: 1; min-width: 0; font-size: 11.5px; padding: 3px 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-pool-editor .mt-bm-pe-remove {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #68656b; background: transparent; color: #aaa5a2; cursor: pointer; line-height: 1;
+}
+#mt-bm-pool-editor .mt-bm-pe-remove:hover { color: #a12542; border-color: #a12542; }
+#mt-bm-pool-editor .mt-bm-pe-add {
+  display: block; width: 100%; margin-bottom: 6px; padding: 5px; font-size: 11px; border-radius: 5px; border: 1px dashed #68656b;
+  background: transparent; color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-pool-editor .mt-bm-pe-add:hover { border-color: #a12542; color: #e4e0dc; }
+#mt-bm-pool-editor .mt-bm-pe-fx {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 4px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+#mt-bm-pool-editor .mt-bm-pe-fx-label { flex: 1; min-width: 0; font-size: 11px; color: #e4e0dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mt-bm-pool-editor .mt-bm-pe-fx-match { color: #aaa5a2; font-style: italic; }
+#mt-bm-pool-editor .mt-bm-pe-fx-change, #mt-bm-pool-editor .mt-bm-pe-fx-off {
+  flex: none; padding: 4px 8px; font-size: 10px; border-radius: 4px; border: 1px solid #68656b; background: transparent; color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-pool-editor .mt-bm-pe-fx-change:hover, #mt-bm-pool-editor .mt-bm-pe-fx-off:hover { border-color: #a12542; color: #e4e0dc; }
+#mt-bm-pool-editor .mt-bm-pe-fx-promote {
+  display: block; width: 100%; margin-bottom: 6px; padding: 4px; font-size: 10px; border-radius: 4px; border: 1px dashed #789ea7;
+  background: transparent; color: #789ea7; cursor: pointer;
+}
+#mt-bm-pool-editor .mt-bm-pe-fx-promote:hover { background: color-mix(in srgb, #789ea7 15%, transparent); }
+#mt-bm-pool-editor .mt-bm-pe-fx-tags { display: block; margin-bottom: 8px; }
+#mt-bm-pool-editor .mt-bm-pe-fx-tags span { display: block; font-size: 9.5px; color: #aaa5a2; margin-bottom: 2px; }
+#mt-bm-pool-editor .mt-bm-pe-fx-tags input {
+  width: 100%; font-size: 11px; padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-pool-editor .mt-bm-pe-buttons { display: flex; gap: 5px; }
+#mt-bm-pool-editor .mt-bm-pe-buttons button { flex: 1; padding: 6px 4px; font-size: 11.5px; font-weight: 600; border-radius: 5px; cursor: pointer; }
+#mt-bm-pool-editor .mt-bm-pe-roll { border: 1px solid #a12542; background: #a12542; color: #fff; }
+#mt-bm-pool-editor .mt-bm-pe-roll:hover { filter: brightness(1.15); }
+#mt-bm-pool-editor .mt-bm-pe-save { border: 1px solid #789ea7; background: transparent; color: #789ea7; }
+#mt-bm-pool-editor .mt-bm-pe-save:hover { background: color-mix(in srgb, #789ea7 15%, transparent); }
+#mt-bm-pool-editor .mt-bm-pe-delete { border: 1px solid #68656b; background: transparent; color: #aaa5a2; }
+#mt-bm-pool-editor .mt-bm-pe-delete:hover { border-color: #a12542; color: #a12542; }
+
+/* The Willpower-reroll die-selection flyout (reroll.js) — same chrome again, plus toggleable die chips. */
+#mt-bm-reroll {
+  position: fixed; z-index: 96; width: 200px; padding: 8px; border-radius: 6px; background: #0c0c11; border: 1px solid #68656b;
+  font-family: "Signika", sans-serif; color: #e4e0dc;
+}
+#mt-bm-reroll .mt-bm-reroll-head { font-family: "Modesto Condensed", serif; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #aaa5a2; margin-bottom: 6px; }
+#mt-bm-reroll .mt-bm-reroll-dice { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+#mt-bm-reroll .mt-bm-die {
+  width: 28px; height: 28px; border-radius: 5px; border: 1px solid #68656b; background: rgba(255, 255, 255, 0.06); color: #e4e0dc;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+#mt-bm-reroll .mt-bm-die-advanced { border-color: #bd965d; color: #bd965d; }
+#mt-bm-reroll .mt-bm-die.selected { background: #a12542; border-color: #a12542; color: #fff; }
+#mt-bm-reroll .mt-bm-die-advanced.selected { background: #bd965d; border-color: #bd965d; color: #0c0c11; }
+#mt-bm-reroll .mt-bm-reroll-confirm {
+  display: block; width: 100%; padding: 6px; font-size: 12px; font-weight: 600; border-radius: 5px; border: 1px solid #789ea7;
+  background: transparent; color: #789ea7; cursor: pointer;
+}
+#mt-bm-reroll .mt-bm-reroll-confirm:not(:disabled):hover { background: color-mix(in srgb, #789ea7 15%, transparent); }
+#mt-bm-reroll .mt-bm-reroll-confirm:disabled { opacity: 0.4; cursor: default; }
+
+/* Battle Mode keeps every on-stage card flat — Mind's Theater's own 3D "curve" tilt (set inline, per figure, by its own drag code) looks mismatched against the dock's
+   flat rectangular panel sitting right below it. !important is needed because the inline style it's overriding otherwise outranks an external stylesheet rule. */
+#minds-theater.mt-bm-skin .mt-actor { --mt-curve: 0deg !important; }
+
+/* The small per-figure badge (decorators.register), drawn on the ordinary Theater figures themselves. Extra clearance beyond Mind's Theater's own 0.8vh slot padding,
+   since the Shadow Box frame's star-border SVG (.mt-frame, inset:0, overflow:visible) bleeds slightly past the figure's own edge and would otherwise collide with these. */
+.mt-bm-badge { display: flex; gap: 2px; pointer-events: none; margin-bottom: 0.6vh; }
+.mt-bm-bdot { width: 1.1vh; height: 1.1vh; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; }
+.mt-bm-bdot.mt-bm-hunger.on { background: #a12542; border-color: #a12542; }
+.mt-bm-bdot.mt-bm-rage.on { background: #bd965d; border-color: #bd965d; }
+.mt-bm-badge.mt-bm-badge-frenzy { filter: drop-shadow(0 0 0.8vh rgba(161, 37, 66, 0.85)); animation: mt-bm-frenzy-pulse 1.4s ease-in-out infinite; }
+
+/* Health/Willpower, drawn below the portrait the same way Hunger/Rage draw above it. margin-top matches .mt-bm-badge's margin-bottom, for the same reason (frame glyph clearance). */
+.mt-bm-hpwp { display: flex; flex-direction: column; gap: 0.3vh; align-items: center; pointer-events: none; margin-top: 0.6vh; }
+.mt-bm-btrack { display: flex; gap: 0.25vh; }
+.mt-bm-bbox { width: 1vh; height: 1vh; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 1px; background: transparent; }
+.mt-bm-btrack.mt-bm-wp .mt-bm-bbox { border-color: rgba(120, 158, 167, 0.55); }
+.mt-bm-bbox.agg { background: #a12542; border-color: #a12542; }
+.mt-bm-bbox.sup { background: rgba(255, 255, 255, 0.35); }
+@keyframes mt-bm-frenzy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* Turn/target decorators (overlay.js's registerDecorations) — drawn on the actual Theater figures themselves, in Mind's Theater's "over"/"above" slots, visible to
+   every connected client the same way the Hunger/Rage/HP-WP badges already are. */
+.mt-bm-turn-ring { position: absolute; inset: -1%; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 2px #bd965d, 0 0 1.5vh rgba(189, 150, 93, 0.65); }
+.mt-bm-target-ring {
+  position: absolute; inset: -1%; border-radius: 4px; pointer-events: none;
+  box-shadow: 0 0 0 2px #a12542, 0 0 2vh rgba(161, 37, 66, 0.75);
+  animation: mt-bm-target-pulse 1.6s ease-in-out infinite;
+}
+@keyframes mt-bm-target-pulse { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+/* Its own dark circular backplate, separate from the resource dots above the portrait, so it doesn't crowd them and reads as a distinct "this is who's targeted"
+   marker rather than another status dot. */
+.mt-bm-target-icon {
+  display: flex; justify-content: center; align-items: center; pointer-events: none; width: 3.2vh; height: 3.2vh; margin-left: auto;
+  border-radius: 50%; background: rgba(9, 9, 13, 0.85); border: 1px solid rgba(161, 37, 66, 0.6);
+  color: #a12542; font-size: 1.7vh;
+  filter: drop-shadow(0 0 0.6vh rgba(161, 37, 66, 0.85));
+  animation: mt-bm-target-bob 1.8s ease-in-out infinite;
+}
+@keyframes mt-bm-target-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.6vh); } }
+
+/* The nameplate (overlay.js's registerDecorations, "below" slot, order:5 — stacks above .mt-bm-hpwp's order:10) — a readable "who" alongside the ring/ankh's
+   color-coded "what's happening." Shown for every on-stage figure while Battle Mode is active, pills added only when applicable. */
+.mt-bm-nameplate {
+  display: inline-flex; align-items: center; gap: 0.5vh; pointer-events: none; margin-top: 0.4vh;
+  padding: 0.35vh 0.9vh; border-radius: 999px; background: rgba(9, 9, 13, 0.82); border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: "Modesto Condensed", serif; letter-spacing: 0.03em; white-space: nowrap;
+}
+.mt-bm-np-name { font-size: 1.5vh; color: #e4e0dc; }
+.mt-bm-np-pill {
+  font-size: 1vh; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15vh 0.6vh; border-radius: 999px; font-weight: 600;
+}
+.mt-bm-np-acting { background: #bd965d; color: #1a1409; }
+.mt-bm-np-target { background: #a12542; color: #fff; }
+.mt-bm-np-self { background: #a12542; color: #fff; }
+
+/* Persistent Discipline/Gift/Edge auras (overlay.js's registerDecorations, "over" slot) — public, stacked concentric glowing rings, one per currently-active
+   preset, each in its own color. Lasts exactly as long as adapter.js's activePowersOf says to; nothing here has its own timer. */
+.mt-bm-power-auras { position: absolute; inset: 0; pointer-events: none; }
+.mt-bm-power-ring {
+  position: absolute; inset: calc(-1% - var(--pi, 0) * 1.4%); border-radius: 4px; pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--pc, #789ea7), 0 0 1.8vh color-mix(in srgb, var(--pc, #789ea7) 65%, transparent);
+  animation: mt-bm-power-pulse 2.6s ease-in-out infinite; animation-delay: calc(var(--pi, 0) * -0.4s);
+}
+@keyframes mt-bm-power-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* The attack-animation layer (effects.js) — a dedicated body-level overlay, independent of #mt-battle-mode's own innerHTML churn on every redraw(). JB2A-style
+   effects are black-background/additive-composite video, not real alpha (confirmed by probing an installed sample) — mix-blend-mode:screen on the video element
+   itself is what makes the black drop out; an image keeps normal compositing so it can use real alpha transparency if it has any. */
+#mt-bm-fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 93; }
+.mt-bm-fx-item { position: fixed; pointer-events: none; object-fit: contain; filter: drop-shadow(0 0 1.2vh rgba(0, 0, 0, 0.6)); }
+.mt-bm-fx-video { mix-blend-mode: screen; }
+/* The bundled procedural engine's own canvas (vendor/portrait-fx.js) sits above the legacy media layer so a mixed session (some presets procedural, some
+   still legacy media) never has the canvas clipped underneath a clip. */
+.mt-original-fx-surface { z-index: 94 !important; }
+
+/* Skip effects / Replay — small icon buttons in the topbar, next to the ON/OFF toggle, GM-only. */
+#mt-battle-mode .mt-bm-fx-skip, #mt-battle-mode .mt-bm-fx-replay {
+  background: transparent; border: none; color: var(--bm-muted); cursor: pointer; font-size: 12px; padding: 0;
+}
+#mt-battle-mode .mt-bm-fx-skip:hover, #mt-battle-mode .mt-bm-fx-replay:hover { color: var(--bm-crimson); }
+
+/* A brief "Replay" badge (effects.js's showReplayBadge) so a cosmetic replay never reads as a second real attack. */
+#mt-bm-replay-badge {
+  position: fixed; top: 1.2vh; left: 50%; transform: translateX(-50%) translateY(-6px); z-index: 95; pointer-events: none;
+  padding: 5px 12px; border-radius: 999px; background: rgba(12, 12, 17, 0.92); border: 1px solid #a12542; color: #e4e0dc;
+  font-family: "Modesto Condensed", serif; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#mt-bm-replay-badge.mt-bm-on { opacity: 1; transform: translateX(-50%) translateY(0); }
+#mt-bm-replay-badge i { color: #a12542; margin-right: 5px; }
+
+/* ---------------- the Effect Library picker modal ---------------- */
+
+#mt-bm-fx-library {
+  position: fixed; z-index: 97; width: min(560px, 92vw); max-height: min(78vh, 640px); overflow: hidden; display: flex; flex-direction: column;
+  border-radius: 8px; background: #0c0c11; border: 1px solid #68656b; font-family: "Signika", sans-serif; color: #e4e0dc;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+#mt-bm-fx-library .mt-bm-fxlib-head {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-family: "Modesto Condensed", serif;
+  letter-spacing: 0.06em; text-transform: uppercase; font-size: 13px; color: #aaa5a2; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+#mt-bm-fx-library .mt-bm-fxlib-close { background: transparent; border: none; color: #aaa5a2; font-size: 16px; cursor: pointer; line-height: 1; }
+#mt-bm-fx-library .mt-bm-fxlib-close:hover { color: #a12542; }
+#mt-bm-fx-library .mt-bm-fxlib-tools { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+#mt-bm-fx-library .mt-bm-fxlib-search {
+  width: 100%; font-size: 12px; padding: 5px 8px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-fx-library .mt-bm-fxlib-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#mt-bm-fx-library .mt-bm-fxlib-chip {
+  font-size: 10px; letter-spacing: 0.03em; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid #68656b;
+  color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-fx-library .mt-bm-fxlib-chip.mt-bm-on { background: #a12542; border-color: #a12542; color: #fff; }
+#mt-bm-fx-library .mt-bm-fxlib-rules-toggle {
+  align-self: flex-start; font-size: 10px; padding: 3px 8px; border-radius: 999px; background: transparent; border: 1px dashed #68656b;
+  color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-fx-library .mt-bm-fxlib-rules-toggle:hover { border-color: #789ea7; color: #789ea7; }
+#mt-bm-fx-library .mt-bm-fxlib-rules { margin: 0 12px 8px; padding: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid #68656b; }
+#mt-bm-fx-library .mt-bm-fxlib-rules-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: #aaa5a2; margin-bottom: 6px;
+}
+#mt-bm-fx-library .mt-bm-fxlib-rules-head .mt-bm-fxlib-rules-toggle { align-self: auto; }
+#mt-bm-fx-library .mt-bm-fxlib-empty-rules { font-size: 10.5px; color: #aaa5a2; font-style: italic; margin: 0 0 6px; }
+#mt-bm-fx-library .mt-bm-fxlib-rule { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; padding: 3px 0; }
+#mt-bm-fx-library .mt-bm-fxlib-rule em { color: #789ea7; font-style: normal; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-del { flex: none; background: transparent; border: none; color: #aaa5a2; cursor: pointer; font-size: 13px; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-del:hover { color: #a12542; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-add { display: flex; gap: 4px; margin-top: 6px; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-add input, #mt-bm-fx-library .mt-bm-fxlib-rule-add select {
+  font-size: 10.5px; padding: 3px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-fx-library .mt-bm-fxlib-rule-match { flex: 1; min-width: 0; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-priority { width: 44px; }
+#mt-bm-fx-library .mt-bm-fxlib-rule-addbtn {
+  flex: none; font-size: 10px; padding: 3px 8px; border-radius: 4px; border: 1px solid #789ea7; background: transparent; color: #789ea7; cursor: pointer;
+}
+#mt-bm-fx-library .mt-bm-fxlib-grid {
+  flex: 1; min-height: 120px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding: 10px 12px;
+}
+#mt-bm-fx-library .mt-bm-fxlib-empty { grid-column: 1 / -1; color: #aaa5a2; font-size: 11px; font-style: italic; }
+#mt-bm-fx-library .mt-bm-fxlib-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; cursor: pointer; color: #e4e0dc;
+}
+#mt-bm-fx-library .mt-bm-fxlib-card:hover { border-color: #68656b; }
+#mt-bm-fx-library .mt-bm-fxlib-card.mt-bm-sel { border-color: #a12542; box-shadow: 0 0 0 1px #a12542; }
+#mt-bm-fx-library .mt-bm-fxlib-swatch {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: #0c0c11;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--sw) 70%, white), var(--sw));
+}
+#mt-bm-fx-library .mt-bm-fxlib-name { font-size: 10px; text-align: center; line-height: 1.2; }
+#mt-bm-fx-library .mt-bm-fxlib-star {
+  position: absolute; top: 3px; right: 3px; font-size: 9px; color: rgba(255, 255, 255, 0.3); cursor: pointer; padding: 2px;
+}
+#mt-bm-fx-library .mt-bm-fxlib-star.mt-bm-on { color: #bd965d; }
+#mt-bm-fx-library .mt-bm-fxlib-preview {
+  position: relative; height: 92px; margin: 0 12px; border-radius: 6px; background: #000; border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; flex: none;
+}
+#mt-bm-fx-library .mt-bm-fxlib-dummy {
+  position: absolute; top: 14px; width: 54px; height: 64px; border-radius: 4px; background: linear-gradient(160deg, #3a3340, #17141b);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+#mt-bm-fx-library #mt-bm-fxlib-dummy-a { left: 20px; } #mt-bm-fx-library #mt-bm-fxlib-dummy-b { right: 20px; }
+#mt-bm-fx-library .mt-bm-fxlib-outcome { display: flex; gap: 5px; padding: 6px 12px 0; }
+#mt-bm-fx-library .mt-bm-fxlib-outbtn {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; background: transparent; border: 1px solid #68656b;
+  color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-fx-library .mt-bm-fxlib-outbtn.mt-bm-on { background: #789ea7; border-color: #789ea7; color: #0c0c11; }
+#mt-bm-fx-library .mt-bm-fxlib-media-note { margin: 0; font-size: 10.5px; color: #aaa5a2; font-style: italic; }
+#mt-bm-fx-library .mt-bm-fxlib-buttons { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 12px; }
+#mt-bm-fx-library .mt-bm-fxlib-buttons button {
+  flex: 1; min-width: 70px; padding: 6px 4px; font-size: 11px; font-weight: 600; border-radius: 5px; cursor: pointer; border: 1px solid #68656b;
+  background: transparent; color: #e4e0dc;
+}
+#mt-bm-fx-library .mt-bm-fxlib-use { border-color: #a12542; background: #a12542; }
+#mt-bm-fx-library .mt-bm-fxlib-use:disabled, #mt-bm-fx-library .mt-bm-fxlib-preview-again:disabled { opacity: .4; cursor: default; }
+#mt-bm-fx-library .mt-bm-fxlib-auto { border-color: #789ea7; color: #789ea7; }
+#mt-bm-fx-library .mt-bm-fxlib-off:hover { border-color: #a12542; color: #a12542; }
+
+/* The dock's "Set up character" control for a figure with no Actor linked yet (overlay.js's dockHtml early-return branch). */
+#mt-battle-mode .mt-bm-dock-setup {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 8px;
+  padding: 7px; font-size: 11.5px; font-weight: 600; border-radius: 5px; border: 1px solid var(--bm-crimson);
+  background: transparent; color: var(--bm-crimson); cursor: pointer;
+}
+#mt-battle-mode .mt-bm-dock-setup:hover { background: color-mix(in srgb, var(--bm-crimson) 15%, transparent); }
+
+/* ---------------- the drop-to-Actor-setup wizard (actor-setup.js) — same dark-panel/flyout chrome as #mt-bm-pool-editor/#mt-bm-fx-library ---------------- */
+
+#mt-bm-actor-setup {
+  position: fixed; z-index: 98; width: 300px; max-height: 70vh; overflow-y: auto; padding: 10px;
+  border-radius: 8px; background: #0c0c11; border: 1px solid #68656b; font-family: "Signika", sans-serif; color: #e4e0dc;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+#mt-bm-actor-setup .mt-bm-as-head {
+  display: flex; align-items: center; gap: 7px; font-family: "Modesto Condensed", serif; letter-spacing: 0.04em;
+  font-size: 14px; color: #e4e0dc; margin-bottom: 6px;
+}
+#mt-bm-actor-setup .mt-bm-as-head i { color: #a12542; }
+#mt-bm-actor-setup .mt-bm-as-sub { margin: 0 0 10px; font-size: 11.5px; color: #aaa5a2; }
+#mt-bm-actor-setup .mt-bm-as-choice {
+  display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 6px; padding: 8px 10px; font-size: 12px;
+  border-radius: 5px; border: 1px solid #68656b; background: rgba(255, 255, 255, 0.04); color: #e4e0dc; cursor: pointer; text-align: left;
+}
+#mt-bm-actor-setup .mt-bm-as-choice:hover { border-color: #a12542; }
+#mt-bm-actor-setup .mt-bm-as-choice i { color: #a12542; width: 14px; text-align: center; }
+#mt-bm-actor-setup .mt-bm-as-back {
+  display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 0; font-size: 11px; background: transparent;
+  border: none; color: #aaa5a2; cursor: pointer;
+}
+#mt-bm-actor-setup .mt-bm-as-back:hover { color: #e4e0dc; }
+#mt-bm-actor-setup .mt-bm-as-search {
+  width: 100%; margin-bottom: 6px; padding: 5px 7px; font-size: 11.5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06);
+  border: 1px solid #68656b; color: #e4e0dc;
+}
+#mt-bm-actor-setup .mt-bm-as-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+#mt-bm-actor-setup .mt-bm-as-actor {
+  display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 4px; border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03); color: #e4e0dc; cursor: pointer; text-align: left;
+}
+#mt-bm-actor-setup .mt-bm-as-actor:hover { border-color: #a12542; }
+#mt-bm-actor-setup .mt-bm-as-actor img { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; flex: none; }
+#mt-bm-actor-setup .mt-bm-as-actor-info { display: flex; flex-direction: column; min-width: 0; }
+#mt-bm-actor-setup .mt-bm-as-actor-name { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mt-bm-actor-setup .mt-bm-as-actor-type { font-size: 9.5px; color: #aaa5a2; text-transform: capitalize; }
+#mt-bm-actor-setup .mt-bm-as-empty { font-size: 11px; color: #aaa5a2; font-style: italic; }
+#mt-bm-actor-setup .mt-bm-as-field { display: block; margin-bottom: 8px; }
+#mt-bm-actor-setup .mt-bm-as-field span { display: block; font-size: 10px; color: #aaa5a2; margin-bottom: 2px; }
+#mt-bm-actor-setup .mt-bm-as-field input, #mt-bm-actor-setup .mt-bm-as-field select {
+  width: 100%; font-size: 12px; padding: 5px 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
+}

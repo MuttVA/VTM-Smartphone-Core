@@ -1,0 +1,48 @@
+{
+  "id": "minds-theater-wod5e",
+  "title": "Mind's Theater — Battle Mode (WoD5e)",
+  "description": "A restrained, cinematic combat companion for Mind's Theater, for Vampire/Werewolf/Hunter 5th Edition (wod5e). Assign Allies, Enemies and Neutrals on the stage; a compact dock shows each selected character's native resources and lets them Attack, use Disciplines/Gifts/Edges, or Roll — with an editable dice pool before every roll — all through wod5e's own native dialogs and rolls, never a parallel dice engine. Vampire/Werewolf also get native Rouse/Frenzy/Form-change actions and a Willpower reroll. The GM marks whose turn it is; players (or the GM) target their own characters, including Self, from the dock's own target chip. 18 of the 23 built-in combat animations play real JB2A clips, the rest stay code-generated — chosen automatically via a deterministic Auto-resolver, or assigned by hand — frozen to the target and outcome at roll time, visible to the whole table. A successful Discipline/Gift/Edge activation can leave a lasting, colored aura on the portrait until toggled off. Dropping a new, unlinked portrait onto the stage now offers to link it to an existing Actor, create a new one, or leave it as decoration.",
+  "version": "0.8.0",
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ],
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "minds-theater",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.17.1"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/battle-mode.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ]
+}
