@@ -1,25 +1,55 @@
 # VtM Chronicle Suite
 
 A set of Foundry VTT modules for running Vampire: The Masquerade 5th Edition
-chronicles on the **WoD5e** system, built for Foundry V14+.
+chronicles on the **WoD5e** system, built for Foundry V14+, plus a
+system-agnostic theater-of-the-mind staging tool and its WoD5e combat
+companion.
 
 Each module lives in its own folder here and installs into Foundry
-separately. Install them in the order listed — each depends on the one
-before it.
+separately.
 
-| Module | Status | What it's for |
-|---|---|---|
-| [vtm-chronicle-core](vtm-chronicle-core/README.md) | done | Shared API, module registry, and settings the rest of the suite builds on |
-| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | done | A persistent in-character smartphone HUD (shell + app-registry) |
-| [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | done | Contacts app for the phone |
-| [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | done | Notes app for the phone |
-| [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | done | In-character chronicle date/time (GM-controlled), drives the phone's clock |
-| [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | done | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
-| vtm-chronicle-phone-messages | planned | In-character text messages, GM can send as any NPC |
-| vtm-chronicle-phone-map | planned | Live Google Maps embed (needs your own Google Maps API key) |
-| vtm-chronicle-phone-relationships | planned | Relationship tracker app |
+## The Phone
 
-Also discussed, not started — lower priority than the phone apps above:
+A persistent in-character smartphone HUD, built app-by-app on top of a shared
+shell and app registry. Install `vtm-chronicle-core`, then
+`vtm-chronicle-phone`, then whichever apps you want.
+
+| Module | What it's for |
+|---|---|
+| [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle |
+| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen, pop-out browser |
+| [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
+| [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
+| [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
+| [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Private rich-text Notes app per player |
+| [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
+| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer |
+| [vtm-chronicle-phone-map](vtm-chronicle-phone-map/README.md) | Shared live map — pins and labeled routes/territories, synced instantly, free OSM tiles |
+
+## Beyond the phone
+
+| Module | What it's for |
+|---|---|
+| [vtm-chronicle-clock](vtm-chronicle-clock/README.md) | A small floating pill, independent of the Phone, always showing the chronicle's time/date/weather — jump time, set weather, set the date; bridges to FXMaster for on-map weather |
+| [vtm-chronicle-ambiance](vtm-chronicle-ambiance/README.md) | GM-triggered mood engine (crossfading ambient audio + scene darkness via real Playlists) plus a standalone Jukebox prop window with six visual presets |
+| [vtm-chronicle-coteries](vtm-chronicle-coteries/README.md) | Live chronicle-facing group dossier for Coteries/Cells/Packs/Organizations — not a party sheet |
+| [vtm-chronicle-combat-fx](vtm-chronicle-combat-fx/README.md) | Auto-plays a Sequencer/JB2A effect attacker→target on a successful weapon/Discipline/Gift/Edge roll, via a GM-editable rule table |
+| [vtm-chronicle-forge](vtm-chronicle-forge/README.md) | GM-only AI content generator — describe an SPC/power/merit/item in plain words (or just attach a portrait), it writes it using an editable Chronicle Memory |
+| [vtm-chronicle-export](vtm-chronicle-export/README.md) | Batch-export Actors to native Foundry Actor JSON via a checklist UI |
+
+## Mind's Theater
+
+A separate, system-agnostic theater-of-the-mind staging tool — full-screen
+cut-outs/Shadow Boxes, spotlighting, entrance styles, grouping, lighting/
+mist/time-of-day, title cards, saved presets — plus an optional WoD5e combat
+companion.
+
+| Module | What it's for |
+|---|---|
+| [minds-theater](minds-theater/README.md) | The theater-of-the-mind stage itself |
+| [minds-theater-wod5e](minds-theater-wod5e/README.md) | "Battle Mode" — Allies/Enemies/Neutrals assignment, a privacy-aware resource dock, freeform turn marking, portrait-level hit FX, for WoD5e |
+
+## Not started / lower priority
 
 - **Chronicle compendium** — your own NPCs/coterie/locations (rules content
   like Clans/Disciplines is already covered by the
@@ -29,5 +59,8 @@ Also discussed, not started — lower priority than the phone apps above:
 - **GM dashboard tools** — chronicle-specific tracking beyond your existing
   `gm-screen`/`monks-tokenbar`/etc.
 
-Install `vtm-chronicle-core` first, then `vtm-chronicle-phone`, then whichever
-phone apps you want — each module's README has install steps.
+## A note on this repo's layout
+
+This repo is the source of truth for every module above, but the *live*
+Foundry install (`FoundryVTT/Data/modules/...`) is a separate, manually
+synced copy — pulling this repo doesn't update a running game by itself.
