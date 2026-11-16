@@ -1,0 +1,141 @@
+<div class="vtm-feed">
+  {{!-- Masquerade heat: public meter, GM drives it --}}
+  <section class="vtm-feed-heat vtm-feed-heat--{{heat.level}} {{#if heat.hot}}is-hot{{/if}} {{#if heat.flare}}is-flaring{{/if}}">
+    <div class="vtm-feed-heat-row">
+      <span class="vtm-feed-heat-label"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-phone-feed.Heat.Label"}}</span>
+      <span class="vtm-feed-heat-tier">{{heat.tier}}</span>
+    </div>
+    <div class="vtm-feed-heat-bar" role="meter" aria-valuemin="0" aria-valuemax="5" aria-valuenow="{{heat.level}}">
+      {{#each heat.segments}}<span class="vtm-feed-heat-seg {{#if this.on}}is-on{{/if}}"></span>{{/each}}
+    </div>
+    {{#if isGM}}
+    <div class="vtm-feed-heat-gm">
+      <button type="button" class="vtm-feed-icon-btn" data-action="heat-down" title="{{localize "vtm-chronicle-phone-feed.Heat.Lower"}}" {{#unless heat.canLower}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
+      <input type="text" data-field="heat-note" maxlength="140" value="{{heat.noteDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Heat.NotePlaceholder"}}">
+      <button type="button" class="vtm-feed-icon-btn" data-action="heat-up" title="{{localize "vtm-chronicle-phone-feed.Heat.Raise"}}" {{#unless heat.canRaise}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
+    </div>
+    {{else if heat.note}}
+    <p class="vtm-feed-heat-note">{{heat.note}}</p>
+    {{/if}}
+    {{#if heat.breach}}<p class="vtm-feed-heat-banner"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "vtm-chronicle-phone-feed.Heat.BreachBanner"}}</p>{{/if}}
+  </section>
+
+  {{!-- Composer --}}
+  {{#if composer.canPost}}
+  <section class="vtm-feed-composer {{#if composer.breaking}}is-breaking{{/if}}">
+    {{#if composer.isPersona}}
+    <div class="vtm-feed-persona">
+      <button type="button" class="vtm-feed-avatar vtm-feed-avatar--pick" data-action="persona-avatar" title="{{localize "vtm-chronicle-phone-feed.Composer.AttachImage"}}">
+        {{#if composer.personaAvatar}}<img src="{{composer.personaAvatar}}" alt="">{{else}}<span>{{composer.personaInitials}}</span>{{/if}}
+      </button>
+      <div class="vtm-feed-persona-fields">
+        <span class="vtm-feed-persona-label">{{localize "vtm-chronicle-phone-feed.Composer.AsPersona"}}</span>
+        <input type="text" data-field="persona-name" maxlength="40" value="{{composer.persona.name}}" placeholder="{{localize "vtm-chronicle-phone-feed.Composer.PersonaName"}}">
+        <div class="vtm-feed-handle-input"><span>@</span><input type="text" data-field="persona-handle" maxlength="20" value="{{composer.persona.handle}}" placeholder="{{localize "vtm-chronicle-phone-feed.Composer.PersonaHandle"}}"></div>
+      </div>
+    </div>
+    {{else if composer.me}}
+    <div class="vtm-feed-persona vtm-feed-persona--me">
+      <span class="vtm-feed-avatar">{{#if composer.me.avatar}}<img src="{{composer.me.avatar}}" alt="">{{else}}<span>{{composer.me.initials}}</span>{{/if}}</span>
+      <div class="vtm-feed-author"><strong>{{composer.me.name}}</strong><span>@{{composer.me.handle}}</span></div>
+    </div>
+    {{/if}}
+
+    <textarea data-field="draft" rows="3" maxlength="{{composer.max}}" placeholder="{{localize "vtm-chronicle-phone-feed.Composer.Placeholder"}}">{{composer.draft}}</textarea>
+
+    {{#if composer.image}}
+    <div class="vtm-feed-attachment">
+      <img src="{{composer.image}}" alt="">
+      <button type="button" class="vtm-feed-icon-btn" data-action="remove-image" title="{{localize "vtm-chronicle-phone-feed.Composer.RemoveImage"}}"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    {{/if}}
+
+    <div class="vtm-feed-composer-bar">
+      <button type="button" class="vtm-feed-icon-btn" data-action="attach-image" title="{{localize "vtm-chronicle-phone-feed.Composer.AttachImage"}}"><i class="fa-regular fa-image"></i></button>
+      {{#if composer.isPersona}}
+      <label class="vtm-feed-breaking-toggle" title="{{localize "vtm-chronicle-phone-feed.Composer.Breaking"}}">
+        <input type="checkbox" data-field="breaking" {{#if composer.breaking}}checked{{/if}}>
+        <i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}
+      </label>
+      {{/if}}
+      <span class="vtm-feed-counter" data-role="counter"></span>
+      <button type="button" class="vtm-feed-post-btn" data-action="post">{{localize "vtm-chronicle-phone-feed.Composer.Post"}}</button>
+    </div>
+  </section>
+  {{else}}
+  <p class="vtm-feed-no-identity">{{noIdentityText}}</p>
+  {{/if}}
+
+  {{!-- Feed --}}
+  <section class="vtm-feed-list">
+    {{#each posts}}
+    <article class="vtm-feed-post {{#if this.isBreaking}}is-breaking{{/if}} {{#if this.isPinned}}is-pinned{{/if}} {{#if this.isScrubbed}}is-scrubbed{{/if}} {{#if this.isBreach}}is-breach{{/if}} {{#if this.isTrending}}is-trending{{/if}}" data-id="{{this.id}}">
+      {{#if this.hidden}}
+      <p class="vtm-feed-scrubbed"><i class="fa-solid fa-ban"></i> {{localize "vtm-chronicle-phone-feed.Post.Scrubbed"}}</p>
+      {{else}}
+      {{#if this.isPinned}}<div class="vtm-feed-flag"><i class="fa-solid fa-thumbtack"></i> {{localize "vtm-chronicle-phone-feed.Post.Pinned"}}</div>{{/if}}
+      <header class="vtm-feed-post-head">
+        <span class="vtm-feed-avatar">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+        <div class="vtm-feed-author">
+          <strong>{{this.author.name}}</strong>
+          <span>@{{this.author.handle}} · {{this.timeLabel}}</span>
+        </div>
+        <div class="vtm-feed-tags">
+          {{#if this.isBreaking}}<span class="vtm-feed-chip vtm-feed-chip--breaking"><i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</span>{{/if}}
+          {{#if this.isBreach}}<span class="vtm-feed-chip vtm-feed-chip--breach"><i class="fa-solid fa-eye"></i> {{localize "vtm-chronicle-phone-feed.Post.BreachTag"}}</span>{{/if}}
+          {{#if this.isTrending}}<span class="vtm-feed-chip vtm-feed-chip--trending"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-phone-feed.Post.TrendingTag"}}</span>{{/if}}
+        </div>
+      </header>
+
+      {{#if this.isScrubbed}}<p class="vtm-feed-scrubbed vtm-feed-scrubbed--gm"><i class="fa-solid fa-eye-slash"></i> {{localize "vtm-chronicle-phone-feed.Post.ScrubbedGm"}}</p>{{/if}}
+      {{#if this.html}}<div class="vtm-feed-text">{{{this.html}}}</div>{{/if}}
+      {{#if this.image}}<button type="button" class="vtm-feed-image" data-action="image" data-src="{{this.image}}"><img src="{{this.image}}" alt=""></button>{{/if}}
+
+      <footer class="vtm-feed-actions">
+        <button type="button" class="vtm-feed-action {{#if this.liked}}is-liked{{/if}}" data-action="like" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Like"}}" {{#unless this.canInteract}}disabled{{/unless}}>
+          <i class="{{#if this.liked}}fa-solid{{else}}fa-regular{{/if}} fa-heart"></i> {{#if this.likeCount}}{{this.likeCount}}{{/if}}
+        </button>
+        <button type="button" class="vtm-feed-action {{#if this.expanded}}is-open{{/if}}" data-action="toggle-replies" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Replies"}}">
+          <i class="fa-regular fa-comment"></i> {{#if this.replyCount}}{{this.replyCount}}{{/if}}
+        </button>
+        <span class="vtm-feed-spacer"></span>
+        {{#if this.canDelete}}
+        <button type="button" class="vtm-feed-action" data-action="delete" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Delete"}}"><i class="fa-regular fa-trash-can"></i></button>
+        {{/if}}
+        {{#if this.isGM}}
+        <button type="button" class="vtm-feed-action {{#if this.isPinned}}is-on{{/if}}" data-action="pin" data-id="{{this.id}}" title="{{#if this.isPinned}}{{localize "vtm-chronicle-phone-feed.Post.Unpin"}}{{else}}{{localize "vtm-chronicle-phone-feed.Post.Pin"}}{{/if}}"><i class="fa-solid fa-thumbtack"></i></button>
+        <button type="button" class="vtm-feed-action {{#if this.isBreach}}is-on is-danger{{/if}}" data-action="breach" data-id="{{this.id}}" title="{{#if this.isBreach}}{{localize "vtm-chronicle-phone-feed.Post.UnmarkBreach"}}{{else}}{{localize "vtm-chronicle-phone-feed.Post.MarkBreach"}}{{/if}}"><i class="fa-solid fa-eye"></i></button>
+        <button type="button" class="vtm-feed-action {{#if this.isScrubbed}}is-on{{/if}}" data-action="scrub" data-id="{{this.id}}" title="{{#if this.isScrubbed}}{{localize "vtm-chronicle-phone-feed.Post.Restore"}}{{else}}{{localize "vtm-chronicle-phone-feed.Post.Scrub"}}{{/if}}"><i class="fa-solid fa-eraser"></i></button>
+        <button type="button" class="vtm-feed-action" data-action="gm-delete" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Delete"}}"><i class="fa-regular fa-trash-can"></i></button>
+        {{/if}}
+      </footer>
+
+      {{#if this.expanded}}
+      <div class="vtm-feed-replies">
+        {{#each this.replies}}
+        <div class="vtm-feed-reply">
+          <span class="vtm-feed-avatar vtm-feed-avatar--sm">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+          <div class="vtm-feed-reply-body">
+            <div class="vtm-feed-author"><strong>{{this.author.name}}</strong><span>· {{this.timeLabel}}</span></div>
+            <div class="vtm-feed-text">{{{this.html}}}</div>
+          </div>
+          {{#if this.canDelete}}
+          <button type="button" class="vtm-feed-action" data-action="delete-reply" data-post="{{../id}}" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Delete"}}"><i class="fa-solid fa-xmark"></i></button>
+          {{/if}}
+        </div>
+        {{/each}}
+        {{#if this.canInteract}}
+        <div class="vtm-feed-reply-compose">
+          <input type="text" data-field="reply" data-id="{{this.id}}" maxlength="500" value="{{this.replyDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Composer.ReplyPlaceholder"}}">
+          <button type="button" class="vtm-feed-icon-btn" data-action="reply" data-id="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Composer.Reply"}}"><i class="fa-solid fa-paper-plane"></i></button>
+        </div>
+        {{/if}}
+      </div>
+      {{/if}}
+      {{/if}}
+    </article>
+    {{else}}
+    <p class="vtm-phone-empty">{{localize "vtm-chronicle-phone-feed.Post.Empty"}}</p>
+    {{/each}}
+  </section>
+</div>

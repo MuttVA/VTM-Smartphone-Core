@@ -1,0 +1,60 @@
+{
+  "vtm-chronicle-phone-feed": {
+    "AppLabel": "Nightfeed",
+    "Composer": {
+      "Placeholder": "What's happening tonight?",
+      "ReplyPlaceholder": "Reply…",
+      "Post": "Post",
+      "Reply": "Reply",
+      "AsPersona": "Posting as",
+      "PersonaName": "Name (e.g. Biscayne Wire)",
+      "PersonaHandle": "handle",
+      "Breaking": "Breaking news",
+      "AttachImage": "Attach image",
+      "RemoveImage": "Remove image",
+      "NoIdentity": "You need an assigned character to post on Nightfeed.",
+      "TooLong": "Posts are limited to {max} characters."
+    },
+    "Heat": {
+      "Label": "Masquerade",
+      "Raise": "Raise heat",
+      "Lower": "Lower heat",
+      "NotePlaceholder": "What the city is saying (optional)",
+      "Tier0": "Silent",
+      "Tier1": "Murmurs",
+      "Tier2": "Chatter",
+      "Tier3": "Trending",
+      "Tier4": "Viral",
+      "Tier5": "Breach",
+      "Notify": "Masquerade heat: {tier}",
+      "BreachBanner": "The city is talking. Someone will come asking."
+    },
+    "Post": {
+      "Like": "Like",
+      "Replies": "Replies",
+      "Delete": "Delete",
+      "Pin": "Pin to top",
+      "Unpin": "Unpin",
+      "Scrub": "Scrub",
+      "Restore": "Restore",
+      "MarkBreach": "Mark as Masquerade breach",
+      "UnmarkBreach": "Clear breach mark",
+      "Pinned": "Pinned",
+      "BreakingTag": "Breaking",
+      "BreachTag": "Breach",
+      "Scrubbed": "This post is no longer available.",
+      "ScrubbedGm": "Scrubbed. Only the GM can see the original.",
+      "Empty": "Nothing on the feed yet. The night is young.",
+      "TrendingTag": "Trending"
+    },
+    "Notify": {
+      "NewPost": "{name} posted",
+      "Breaking": "Breaking: {name}",
+      "Reply": "{name} replied to your post"
+    },
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
+      "NoStore": "Nightfeed isn't ready yet. A GM needs to log in once so the feed can be set up."
+    }
+  }
+}
