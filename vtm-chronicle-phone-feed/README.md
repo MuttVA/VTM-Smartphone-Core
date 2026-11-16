@@ -17,7 +17,7 @@ talking about things it shouldn't be.
 - You can delete your own posts and replies.
 - **Profiles.** Tap any name or avatar to open that account: banner, bio,
   posts, followers, following, a photo grid and a fame bar. Edit your own
-  bio and banner from **Edit profile**; open yours with the person icon.
+  handle, bio and banner from **Edit profile**; open yours with the person icon.
 - **Follow** accounts, and switch the feed between **For you**,
   **Following** and **Photos**. Trending `#tags` sit under the tabs; tap one
   to filter.
@@ -90,6 +90,14 @@ Forge key lives; players never touch it.
   that post instead of drawn from the built-in list. One small request per
   post, no Chronicle Memory sent. Turn it off with the *Nightfeed: AI fan
   comments* setting; without Forge the built-in lines are used.
+- **Accounts for Forge characters:** when Forge creates an SPC or
+  character, the AI decides whether they'd be on Nightfeed at all (plenty
+  of Kindred aren't) and, if so, writes a handle, a public bio and a
+  follower count that fits who they are. It never sees their secrets or
+  history, since the profile is public. A batch of copies ("Thug ×5") gets
+  one decision, not five. On any character's profile, the GM's wand button
+  writes (or rewrites) the account for an existing Actor. Turn the
+  automatic part off with *Nightfeed: accounts for Forge characters*.
 - **Sum up the feed into Chronicle Memory** (in the City reacts panel):
   writes a short section, *Nightfeed: what the city is saying*, covering
   the big stories, who's famous, and anything brushing the Masquerade.
@@ -113,6 +121,7 @@ await feed.post({                    // GM only
 feed.getProfile(actorId)            // followers, tier, verified, bio…
 await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
+feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Actor
 ```
 
 ## Storage

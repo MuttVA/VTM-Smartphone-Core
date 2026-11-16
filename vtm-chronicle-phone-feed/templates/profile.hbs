@@ -17,6 +17,9 @@
     <div class="vtm-feed-profile-head">
       <span class="vtm-feed-avatar vtm-feed-avatar--lg">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span>
       <div class="vtm-feed-profile-actions">
+        {{#if canAi}}
+        <button type="button" class="vtm-feed-icon-btn" data-action="ai-profile" title="{{localize "vtm-chronicle-phone-feed.Npc.Write"}}" {{#if aiBusy}}disabled{{/if}}><i class="fa-solid {{#if aiBusy}}fa-spinner fa-spin{{else}}fa-wand-magic-sparkles{{/if}}"></i></button>
+        {{/if}}
         {{#if canEdit}}
         <button type="button" class="vtm-feed-pill {{#if editing}}is-on{{/if}}" data-action="edit-profile">{{#if editing}}{{localize "vtm-chronicle-phone-feed.Profile.Cancel"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Edit"}}{{/if}}</button>
         {{/if}}
@@ -32,6 +35,9 @@
     </div>
 
     {{#if editing}}
+    {{#if canEditHandle}}
+    <div class="vtm-feed-handle-input"><span>@</span><input type="text" data-field="handle" maxlength="20" value="{{handleDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Composer.PersonaHandle"}}"></div>
+    {{/if}}
     <textarea data-field="bio" rows="3" maxlength="{{bioMax}}" placeholder="{{localize "vtm-chronicle-phone-feed.Profile.BioPlaceholder"}}">{{bioDraft}}</textarea>
     {{#if isGM}}
     <div class="vtm-feed-gm-fields">

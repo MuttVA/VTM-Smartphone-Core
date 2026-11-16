@@ -121,6 +121,10 @@
       "AiFans": {
         "Name": "Nightfeed: AI fan comments",
         "Hint": "When Forge's AI connection is set up, fan comments are written for each post instead of using built-in lines. One small request per post that gets comments; runs in the GM's browser."
+      },
+      "NpcSocials": {
+        "Name": "Nightfeed: accounts for Forge characters",
+        "Hint": "When Forge creates an SPC or character, the AI decides whether they'd be on Nightfeed and writes their handle, public bio and follower count. Copies made in one batch share one decision."
       }
     },
     "City": {
@@ -143,6 +147,12 @@
       "NotReady": "Set up the AI connection in Forge (Connection tab) to write city posts.",
       "NoForge": "Enable VtM Chronicle Suite — Forge to have the AI write city posts and fan comments.",
       "Empty": "The AI didn't return any posts. Try again or describe the event in more detail."
+    },
+    "Npc": {
+      "Write": "Write this account with AI (handle, bio, followers)",
+      "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
+      "NoAccount": "Nightfeed: {name} stays off social media.",
+      "Failed": "Nightfeed couldn't write an account for {name}. See the console."
     }
   }
 }

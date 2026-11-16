@@ -31,7 +31,7 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial } from './forge-link.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -56,6 +56,11 @@ const DRIP_MS = 2 * 60 * 1000
 /** Posts with an AI fan-comment request in flight. */
 const aiFanInFlight = new Set()
 let aiFanWarned = false
+/** Actors waiting for an AI-written Nightfeed account (GM client only). */
+const socialQueue = []
+let socialBusy = false
+/** Forge spec name -> when we last queued it, so a batch of copies ("Thug ×5") gets one account, not five. */
+const recentSpecs = new Map()
 
 /** contentEl -> per-screen UI state (drafts, view, expanded threads), so a live re-render never loses what someone is typing. */
 const openScreens = new Map()
@@ -222,7 +227,7 @@ function authorOf (entry) {
   return {
     key: entry.authorActorId,
     name,
-    handle: slugHandle(name),
+    handle: getProfiles()[entry.authorActorId]?.handle || slugHandle(name),
     avatar: img && img !== DEFAULT_IMG ? img : null,
     initials: initialsOf(name),
     verified: isVerified(entry.authorActorId)
@@ -386,6 +391,8 @@ function captureDrafts (contentEl, screen) {
   if (heatNote) screen.heatNoteDraft = heatNote.value
   const bio = root.querySelector('[data-field="bio"]')
   if (bio) screen.bioDraft = bio.value
+  const handleField = root.querySelector('[data-field="handle"]')
+  if (handleField) screen.handleDraft = handleField.value
   const followers = root.querySelector('[data-field="followers"]')
   if (followers) screen.followersDraft = followers.value
   const cityEvent = root.querySelector('[data-field="city-event"]')
@@ -535,6 +542,10 @@ async function renderFeed (contentEl, context) {
       canEdit: isGM || (isMe && !!identity?.actorId),
       editing: screen.editingProfile,
       bioDraft: screen.bioDraft ?? profile.bio,
+      handleDraft: screen.handleDraft ?? profile.handle,
+      canEditHandle: !screen.profileKey.startsWith('p_'),
+      canAi: isGM && !screen.profileKey.startsWith('p_') && forgeReady(),
+      aiBusy: socialQueue.includes(screen.profileKey),
       followersDraft: screen.followersDraft ?? profile.followers,
       bioMax: BIO_LEN,
       photos: posts.filter(p => p.image && !p.scrubbed).slice(0, 12).map(p => ({ id: p.id, image: p.image })),
@@ -701,6 +712,8 @@ async function saveProfile (contentEl, screen) {
   const changes = {}
   const bio = root.querySelector('[data-field="bio"]')
   if (bio) changes[`profiles.${key}.bio`] = bio.value.trim().slice(0, BIO_LEN)
+  const handle = root.querySelector('[data-field="handle"]')
+  if (handle && !key.startsWith('p_')) changes[`profiles.${key}.handle`] = handle.value.trim() ? slugHandle(handle.value) : ''
   if (game.user.isGM) {
     const followers = root.querySelector('[data-field="followers"]')
     if (followers && followers.value !== '') {
@@ -714,6 +727,7 @@ async function saveProfile (contentEl, screen) {
   }
   screen.editingProfile = false
   screen.bioDraft = null
+  screen.handleDraft = null
   screen.followersDraft = null
   await writeStore(changes)
 }
@@ -898,6 +912,10 @@ function wireFeed (contentEl, context, screen, identity) {
           captureDrafts(contentEl, screen)
           writeStore({ [`profiles.${screen.profileKey}.banner`]: path })
         })
+      case 'ai-profile':
+        if (!game.user.isGM || !screen.profileKey || screen.profileKey.startsWith('p_')) return
+        queueSocial(screen.profileKey, { force: true })
+        return renderFeed(contentEl, context)
       case 'remove-banner':
         if (!screen.profileKey) return
         return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
@@ -1103,6 +1121,82 @@ async function aiFanPass (postId) {
   } finally {
     aiFanInFlight.delete(postId)
   }
+}
+
+/** What we can tell the AI about an Actor: Forge's own spec when it made them, otherwise the basics. */
+function npcBrief (actor) {
+  const flags = actor.flags?.['vtm-chronicle-forge'] ?? {}
+  const spec = flags.spec ?? {}
+  const sheet = flags.sheet ?? {}
+  const strip = html => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  return {
+    name: actor.name,
+    title: spec.title ?? sheet.title ?? '',
+    type: spec.spcType ?? sheet.charType ?? actor.type ?? '',
+    clan: spec.vampire?.clan ?? sheet.clan ?? '',
+    summary: spec.summary ?? sheet.summary ?? '',
+    concept: spec.bio?.concept ?? sheet.concept ?? '',
+    personality: spec.bio?.personality ?? '',
+    appearance: spec.bio?.appearance ?? '',
+    ambition: spec.bio?.ambition ?? '',
+    // Deliberately not secrets or history: the result is a public profile.
+    notes: spec.summary ? '' : strip(actor.system?.description ?? actor.system?.biography).slice(0, 600)
+  }
+}
+
+function queueSocial (actorId, { force = false } = {}) {
+  if (!isActiveGM() || !forgeReady()) return
+  if (socialQueue.includes(actorId)) return
+  if (!force && getProfiles()[actorId]?.social) return
+  socialQueue.push(actorId)
+  runSocialQueue()
+}
+
+async function runSocialQueue () {
+  if (socialBusy) return
+  socialBusy = true
+  try {
+    while (socialQueue.length) {
+      const actorId = socialQueue[0]
+      const actor = game.actors.get(actorId)
+      if (actor) {
+        try {
+          const social = await writeNpcSocial(npcBrief(actor))
+          const real = realFollowerKeys(getProfiles()[actorId]).length
+          await writeStore(social.hasAccount
+            ? {
+                [`profiles.${actorId}.social`]: 'forge',
+                [`profiles.${actorId}.bio`]: social.bio,
+                [`profiles.${actorId}.handle`]: social.handle,
+                [`profiles.${actorId}.crowdFollowers`]: Math.max(0, social.followers - real)
+              }
+            : { [`profiles.${actorId}.social`]: 'none' }, { quiet: true })
+          ui.notifications.info(social.hasAccount
+            ? L('Npc.Created', { name: actor.name, handle: social.handle || slugHandle(actor.name), count: compact(social.followers) })
+            : L('Npc.NoAccount', { name: actor.name }))
+        } catch (err) {
+          console.error(`${MODULE_ID} | NPC account for ${actor.name} failed`, err)
+          ui.notifications.warn(L('Npc.Failed', { name: actor.name }))
+        }
+      }
+      socialQueue.shift()
+      refreshOpenViews()
+    }
+  } finally {
+    socialBusy = false
+  }
+}
+
+/** Forge just made an SPC or character: give them a Nightfeed account (once per batch of copies). */
+function onActorCreated (actor) {
+  if (!isActiveGM() || !game.settings.get(MODULE_ID, 'npcSocials')) return
+  const flags = actor.flags?.['vtm-chronicle-forge']
+  if (!flags?.generated || !['spc', 'profile'].includes(flags.kind)) return
+  const batchKey = `${flags.kind}:${flags.spec?.name ?? flags.sheet?.name ?? actor.name}`
+  const last = recentSpecs.get(batchKey) ?? 0
+  recentSpecs.set(batchKey, Date.now())
+  if (Date.now() - last < 60 * 1000) return
+  queueSocial(actor.id)
 }
 
 // ------------------------------------------------------------------ the city (engagement waves)
@@ -1370,6 +1464,15 @@ Hooks.once('init', () => {
     default: '1'
   })
 
+  game.settings.register(MODULE_ID, 'npcSocials', {
+    name: `${MODULE_ID}.Settings.NpcSocials.Name`,
+    hint: `${MODULE_ID}.Settings.NpcSocials.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
   game.settings.register(MODULE_ID, 'aiFans', {
     name: `${MODULE_ID}.Settings.AiFans.Name`,
     hint: `${MODULE_ID}.Settings.AiFans.Hint`,
@@ -1398,6 +1501,8 @@ Hooks.on('updateJournalEntry', (journal) => {
   refreshOpenViews()
   phoneRef?.refreshHomeScreens()
 })
+
+Hooks.on('createActor', (actor) => onActorCreated(actor))
 
 Hooks.on('createJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
@@ -1434,6 +1539,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     getProfile: key => buildProfile(key),
     setFollowers,
     boost: boostPost,
+    /** GM: have the AI write (or rewrite) a Nightfeed account for this Actor. */
+    writeSocial: actorId => queueSocial(actorId, { force: true }),
     flop: flopPost,
     TIERS
   }

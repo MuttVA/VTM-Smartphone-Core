@@ -117,3 +117,34 @@ Summarize it for the Storyteller's reference in at most 220 words: the stories t
   await api.upsertSection(MEMORY_TITLE, text)
   return MEMORY_TITLE
 }
+
+/**
+ * A Nightfeed account for an NPC: whether they'd have one at all, and if so
+ * a handle, a public bio and a believable follower count.
+ * @param {object} npc - name, title, summary, type, clan, concept, personality, appearance, ambition
+ * @returns {Promise<{hasAccount: boolean, handle: string, bio: string, followers: number}>}
+ */
+export async function writeNpcSocial (npc) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const lines = Object.entries(npc)
+    .filter(([, v]) => v && String(v).trim())
+    .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
+    .join('\n')
+  const prompt = `A character in the chronicle:
+${lines}
+
+Decide how this character presents on the city's social network, "Nightfeed".
+- Many Kindred avoid social media entirely (old, paranoid, or careful about the Masquerade); others use a mortal-facing persona. Mortals usually have an account. Decide what fits this character.
+- The bio is what strangers see: public-facing, in the character's own voice or their persona's, at most 150 characters. Never reveal supernatural secrets in it.
+- The handle is lowercase letters and digits only, at most 20 characters.
+- Followers should fit who they are in the city: a nobody has tens or hundreds; a local name has thousands; a club owner, artist or public figure has tens of thousands; only real celebrities have hundreds of thousands.
+Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234}`
+  const reply = await api.ask(prompt, { system: VOICE, json: true, temperature: 0.9 })
+  return {
+    hasAccount: reply?.hasAccount !== false,
+    handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
+    bio: String(reply?.bio ?? '').trim().slice(0, 160),
+    followers: Math.max(0, Math.min(5000000, Math.round(Number(reply?.followers) || 0)))
+  }
+}
