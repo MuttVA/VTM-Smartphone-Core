@@ -13,6 +13,7 @@
 import { MODULE_ID, chat, getConnection, isConfigured } from './ai.js'
 import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { requestContext, followUpContext } from './context.js'
+import { presentNames } from './cast-world.js'
 import { cogmSystemPrompt, buildCoGmRequest } from './prompts-cogm.js'
 import { startSpc } from './create-tab.js'
 
@@ -114,9 +115,11 @@ export function bindCoGm (app, root, on, val) {
       // The first message carries the world; each later one carries only what newly bears on it
       // (passages not sent before), so a long conversation stays consistent without resending everything
       cs.sentKeys ??= new Set()
+      // the people on the scene you're looking at come along (once each in a conversation)
+      const present = presentNames()
       const got = isFirst
-        ? await requestContext({ about: message, place: coterieBlock(cs.coterieId) })
-        : await followUpContext({ about: [message, cs.history.filter(m => m.role === 'user').slice(-2).map(m => m.display).join('\n')].join('\n'), skip: cs.sentKeys })
+        ? await requestContext({ about: message, place: coterieBlock(cs.coterieId), present })
+        : await followUpContext({ about: [message, cs.history.filter(m => m.role === 'user').slice(-2).map(m => m.display).join('\n')].join('\n'), skip: cs.sentKeys, present })
       for (const k of got.keys) cs.sentKeys.add(k)
       const content = buildCoGmRequest(message, got.text, { followUp: !isFirst })
       // The system prompt is resent every turn (not just the first) — cs.history only ever holds

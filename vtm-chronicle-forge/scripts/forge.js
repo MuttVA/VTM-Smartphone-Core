@@ -13,6 +13,7 @@ import { getContext, getSections } from './memory.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
+import { registerCastJournal, castOfWorld, syncCastJournal } from './cast-world.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -171,6 +172,11 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       return commitItems(items, meta, actorId)
     }
   }
+
+  // The Cast journal: one page per place or coterie, kept in step with the sheets (active GM)
+  registerCastJournal()
+  game.modules.get(MODULE_ID).api.cast = castOfWorld
+  game.modules.get(MODULE_ID).api.rebuildCastJournal = syncCastJournal
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Forge' })
   console.log(`${MODULE_ID} | Ready`)

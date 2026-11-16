@@ -526,3 +526,44 @@ Phase 1, part 2. **Not yet tried in Foundry.**
   pass. The panel was drawn in headless Chrome. **Not checked:** the digest
   written by a real model, and the panel in Foundry.
 
+
+## 0.27.0 (2026-11-16): the cast of the chronicle
+
+Phase 2. **Not yet tried in Foundry.**
+
+- **The cast index.** Everyone with a story among your actors (anything the
+  Forge made, any actor with a biography or GM notes, and the players'
+  characters) is one line: name, what they are (concept, clan, sect),
+  where (the place the Forge made them for, else their coterie in the
+  Coteries module, else a Forge lore journal that lists them among a
+  location's People or an organization's Members), and how they stand with
+  the coterie (set in the Cast panel, else the token's disposition: friendly
+  is an ally, hostile an enemy). Numbered copies, nameless stat blocks and
+  group actors are left out.
+- **Every request** gets the people it bears on: those it names (a full
+  name, or a distinctive first or last name), those of a place or coterie it
+  names (the chosen coterie's text counts), and for the Co-GM those with a
+  token on the scene you're looking at; at most 16. Each named one comes with
+  up to 2,200 characters of their own sheet (ambition, desire, sire, ties,
+  biography, GM notes and secrets), the passages that bear on the request;
+  the others a short paragraph; 8,000 characters in all. Everyone else goes
+  as names only (1,500 characters), so a new character is never a near-copy
+  or a reused name. Co-GM follow-ups get only the people not sent yet.
+- **The Cast journal**, *VtM Chronicle Cast (GM only)*: one page per place
+  or coterie, each person linked to their sheet with a card (who, wants,
+  ties, secret, hook). Rebuilt by the active GM a few seconds after an actor
+  or Forge lore journal changes (never for health or Hunger). It is a view of
+  the sheets: edit a sheet, not the page. It is never sent to the AI.
+- **Memory tab, Cast panel**: switch it off, set how many people and how
+  much of their sheets a request carries, and for each person set Where,
+  their stance, or leave them out. "Try a request" now shows the story so
+  far, past-session passages and the cast too.
+- Files: `scripts/world-cast.js` (pure), `scripts/cast-world.js`;
+  `memory.js`, `context.js`, `prompts.js`, `libraries.js`, `cogm-tab.js`,
+  `forge.js`, `forge-app.js`, `styles/forge-memory.css`. The API gains
+  `cast()` and `rebuildCastJournal()`.
+- Checks: `node tests/forge-cast-test.mjs` (42 checks: who is in the cast,
+  what a request gets, follow-ups, budgets, the journal's pages, the world
+  read with stand-in actors and coteries, the GM's Where and stance). The
+  earlier checks still pass. The panel was drawn in headless Chrome.
+  **Not checked:** in Foundry, and with a real model.

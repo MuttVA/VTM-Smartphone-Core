@@ -16,6 +16,8 @@ import { composeMemory } from './retrieval.js'
 import { LORE_DEFAULTS, RULES_DEFAULTS, getLore, getRules, loreJournals, rulesAvailable } from './libraries.js'
 import { historyContext, ensureHistory, findHistory, historySettings, setHistorySettings, getRecaps, getDigest, setDigest, addRecap, addRecapsFromFiles, updateRecap, removeRecap, moveRecap, writeDigest } from './history.js'
 import { isConfigured } from './ai.js'
+import { castContext, castOfWorld, setCastFlags, findCastJournal, syncCastJournal } from './cast-world.js'
+import { CAST_DEFAULTS, STANCES } from './world-cast.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -98,7 +100,8 @@ export function getSettings () {
     mode: f('mode') === 'full' ? 'full' : 'lean',
     leanChars: Number(f('leanChars')) || DEFAULT_LEAN_CHARS,
     lore: { ...LORE_DEFAULTS, off: [], on: [], ...(f('lore') ?? {}) },
-    rules: { ...RULES_DEFAULTS, ...(f('rules') ?? {}) }
+    rules: { ...RULES_DEFAULTS, ...(f('rules') ?? {}) },
+    cast: { ...CAST_DEFAULTS, ...(f('cast') ?? {}) }
   }
 }
 
@@ -274,11 +277,12 @@ export function getContext ({ request = '', mode } = {}) {
  * `skip` (a Set of passage keys) leaves out passages already sent in this conversation; the keys
  * of what was sent this time come back in `keys`.
  */
-export async function gatherContext ({ request = '', skip, followUp = false } = {}) {
-  if (!game.user.isGM) return { memory: '', story: '', past: '', lore: '', rules: '', keys: [], stats: null }
+export async function gatherContext ({ request = '', skip, followUp = false, present = [] } = {}) {
+  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', lore: '', rules: '', keys: [], stats: null }
   const settings = getSettings()
   const mem = composeMemory(contextSections(), { request, mode: settings.mode, leanChars: settings.leanChars, maxChars: settings.maxChars, skip: skip ?? new Set(), followUp })
   const history = historyContext(request, { skip, followUp })
+  const cast = castContext(request, settings.cast, { present, skip, followUp })
   const lore = getLore(request, settings.lore, { skip })
   let rules = { text: '', picks: [] }
   try { rules = await getRules(request, settings.rules, { skip }) } catch (err) { console.warn(`${MODULE_ID} | Rules library`, err) }
@@ -286,10 +290,11 @@ export async function gatherContext ({ request = '', skip, followUp = false } = 
     memory: mem.text,
     story: history.story,
     past: history.passages,
+    cast: cast.text,
     lore: lore.text,
     rules: rules.text,
-    keys: [...mem.keys, ...history.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
-    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, lore: lore.picks, rules: rules.picks }
+    keys: [...mem.keys, ...history.keys, ...cast.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
+    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, lore: lore.picks, rules: rules.picks }
   }
 }
 
@@ -309,7 +314,7 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   let openId = null
   let busy = false
   let trial = { request: '', result: null, busy: false }
-  let libOpen = { history: false, lore: false, rules: false, trial: false, story: false }
+  let libOpen = { history: false, cast: false, lore: false, rules: false, trial: false, story: false }
   let digestBusy = ''
   await ensureHistory()
 
@@ -351,6 +356,31 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       </details>`
   }
 
+  const castPanel = () => {
+    const cs = getSettings().cast
+    let people = []
+    try { people = castOfWorld({ all: true }).filter(e => !e.pc) } catch (err) { console.warn(`${MODULE_ID} | cast`, err) }
+    const hidden = id => !!game.actors.get(id)?.getFlag(MODULE_ID, 'castHidden')
+    const sent = people.filter(e => !hidden(e.id)).length
+    const from = { gm: 'set here', sheet: 'from the sheet or coterie', journal: 'from a lore journal' }
+    return `<details class="vtm-forge-mem-section vtm-forge-lib" data-lib="cast" ${libOpen.cast ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-users"></i> Cast: the people of the chronicle</span><small>${cs.use ? `${sent} of ${people.length} people` : 'off'}</small></summary>
+        <p class="vtm-forge-hint">Everyone with a story among your actors, one line each (what they are, where, how they stand with the coterie). A request gets the people it names, those of the place or coterie it names, and for the Co-GM those on the scene you're looking at, with the parts of their own sheets (GM notes too) that bear on it. Everyone else goes as names only, so the AI ties new characters to them instead of inventing near-copies. The journal <em>VtM Chronicle Cast (GM only)</em> lists them by place for you, rebuilt as the sheets change.</p>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-check"><input type="checkbox" data-c="use" ${cs.use ? 'checked' : ''}> Send the cast</label>
+          <label class="vtm-forge-check">People per request <input type="number" data-c="max" min="1" max="40" step="1" value="${cs.max}"></label>
+          <label class="vtm-forge-check" title="How much of their sheets one request may carry">Their sheets up to <input type="number" data-c="budget" min="0" step="1000" value="${cs.budget}"> chars</label>
+          <label class="vtm-forge-check" title="The names-only list of everyone else; 0 leaves it out">Names list up to <input type="number" data-c="roster" min="0" step="500" value="${cs.roster}"> chars</label></div>
+        <ul class="vtm-forge-lib-list vtm-forge-cast-list">${people.map(e => `<li class="${hidden(e.id) ? '' : 'on'}" data-cast="${e.id}">
+          <label class="vtm-forge-check" title="Send this person when a request bears on them"><input type="checkbox" data-cf="send" ${hidden(e.id) ? '' : 'checked'}> ${esc(e.name)}</label><small>${esc(e.what)}</small>
+          <span class="vtm-forge-cast-edit"><input type="text" data-cf="castPlace" value="${esc(game.actors.get(e.id)?.getFlag(MODULE_ID, 'castPlace') ?? '')}" placeholder="${esc(e.place ? `${e.place} (${from[e.placeFrom] ?? 'found'})` : 'Where (place or coterie)')}">
+          <select data-cf="stance" title="How they stand with the coterie">${['', ...STANCES].map(o => `<option value="${o}" ${(game.actors.get(e.id)?.getFlag(MODULE_ID, 'stance') ?? '') === o ? 'selected' : ''}>${o ? o[0].toUpperCase() + o.slice(1) : e.stance && !game.actors.get(e.id)?.getFlag(MODULE_ID, 'stance') ? `Stance (token: ${e.stance})` : 'Stance'}</option>`).join('')}</select></span></li>`).join('') || '<li class="vtm-forge-quiet">No one yet. Characters made in the Create and Book Profile tabs join the cast, and so does any actor with a biography or GM notes.</li>'}</ul>
+        <div class="vtm-forge-row">
+          <button type="button" data-act="cast-rebuild" title="Rebuild the Cast journal from the sheets now"><i class="fa-solid fa-rotate"></i> Rebuild the Cast journal</button>
+          <button type="button" data-act="open-cast" ${findCastJournal() ? '' : 'disabled'} title="Open the Cast journal"><i class="fa-solid fa-book-open"></i></button></div>
+      </details>`
+  }
+
   const draw = () => {
     const sections = getSections()
     const settings = getSettings()
@@ -384,6 +414,8 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
           : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}</div>
 
       ${historyPanel()}
+
+      ${castPanel()}
 
       <details class="vtm-forge-mem-section vtm-forge-lib" data-lib="lore" ${libOpen.lore ? 'open' : ''}>
         <summary><span><i class="fa-solid fa-books"></i> Lore library: your journals</span><small>${inLib.length} journal${inLib.length === 1 ? '' : 's'} in · ${settings.lore.passages > 0 ? `${settings.lore.passages} passages, ${Number(settings.lore.maxChars).toLocaleString()} chars a request` : 'off'}</small></summary>
@@ -542,6 +574,28 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
     }
     host.querySelectorAll('[data-l]').forEach(input => input.addEventListener('change', () => saveLib('lore', { [input.dataset.l]: Math.max(0, Math.floor(Number(input.value)) || 0) })))
     host.querySelectorAll('[data-r]').forEach(input => input.addEventListener('change', () => saveLib('rules', { [input.dataset.r]: input.type === 'checkbox' ? input.checked : Math.max(1, Math.floor(Number(input.value)) || 1) })))
+    host.querySelectorAll('[data-c]').forEach(input => input.addEventListener('change', () => saveLib('cast', { [input.dataset.c]: input.type === 'checkbox' ? input.checked : Math.max(input.dataset.c === 'max' ? 1 : 0, Math.floor(Number(input.value)) || 0) })))
+    host.querySelectorAll('[data-cast]').forEach(li => {
+      const id = li.dataset.cast
+      li.querySelectorAll('[data-cf]').forEach(input => input.addEventListener('change', async () => {
+        const k = input.dataset.cf
+        await setCastFlags(id, k === 'send' ? { castHidden: !input.checked } : { [k]: input.value.trim() })
+        note = 'Saved.'
+        changed()
+        draw()
+      }))
+    })
+    host.querySelector('[data-act="open-cast"]')?.addEventListener('click', () => findCastJournal()?.sheet.render(true))
+    host.querySelector('[data-act="cast-rebuild"]')?.addEventListener('click', async () => {
+      try {
+        const j = await syncCastJournal()
+        note = `The Cast journal is rebuilt: ${j?.pages.size ?? 0} page${j?.pages.size === 1 ? '' : 's'}.`
+      } catch (err) {
+        console.error(`${MODULE_ID} |`, err)
+        note = `Couldn't rebuild the Cast journal: ${err.message}`
+      }
+      draw()
+    })
     host.querySelectorAll('[data-j]').forEach(input => input.addEventListener('change', () => {
       const s = getSettings().lore
       const j = loreJournals(s).find(x => x.id === input.dataset.j)
@@ -564,11 +618,11 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       try {
         const got = await gatherContext({ request: trial.request })
         const st = got.stats
-        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
+        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
         const text = parts.join('\n\n') || '(nothing)'
         trial.result = {
           text,
-          summary: `About ${measure(text).tokens.toLocaleString()} tokens: the memory (${st.mode === 'lean' ? `lean, ${st.sections} of ${st.of} sections` : 'everything'}, ${st.memoryChars.toLocaleString()} chars), ${st.lore.length} journal passage${st.lore.length === 1 ? '' : 's'}${st.lore.length ? ` (${[...new Set(st.lore.map(p => p.title))].join('; ')})` : ''} and ${st.rules.length} rules entr${st.rules.length === 1 ? 'y' : 'ies'}${st.rules.length ? ` (${[...new Set(st.rules.map(p => p.title.split(' › ').at(-1)))].join('; ')})` : ''}. The Connection tab's notes and the chosen coterie are added to a real request.`
+          summary: `About ${measure(text).tokens.toLocaleString()} tokens: the memory (${st.mode === 'lean' ? `lean, ${st.sections} of ${st.of} sections` : 'everything'}, ${st.memoryChars.toLocaleString()} chars)${st.storyChars ? ', the story so far' : ''}${st.past?.length ? `, ${st.past.length} past-session passage${st.past.length === 1 ? '' : 's'}` : ''}${st.cast?.length ? `, ${st.cast.length} of the cast (${st.cast.map(p => p.name).join('; ')})` : ''}, ${st.lore.length} journal passage${st.lore.length === 1 ? '' : 's'}${st.lore.length ? ` (${[...new Set(st.lore.map(p => p.title))].join('; ')})` : ''} and ${st.rules.length} rules entr${st.rules.length === 1 ? 'y' : 'ies'}${st.rules.length ? ` (${[...new Set(st.rules.map(p => p.title.split(' › ').at(-1)))].join('; ')})` : ''}. The Connection tab's notes and the chosen coterie are added to a real request.`
         }
       } catch (err) {
         trial.result = { text: '', summary: `Couldn't read the libraries: ${err.message}` }

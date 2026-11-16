@@ -102,3 +102,37 @@
   margin: 8px 12px 12px;
   box-sizing: border-box;
 }
+
+/* 0.27.0: the Cast panel */
+.vtm-forge-cast-list {
+  max-height: 340px;
+}
+
+.vtm-forge-cast-list li {
+  flex-wrap: wrap;
+}
+
+.vtm-forge-cast-list li small {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtm-forge-cast-edit {
+  display: flex;
+  gap: 6px;
+  flex: 1 0 100%;
+}
+
+.vtm-forge-cast-edit input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+}
+
+.vtm-forge-cast-edit select {
+  flex: 0 0 170px;
+  height: 26px;
+}
