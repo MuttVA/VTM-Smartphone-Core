@@ -1,0 +1,68 @@
+<aside class="nd-side">
+  <nav class="nd-tabs">
+    {{#each tabs}}<button type="button" data-tab="{{id}}" class="{{#if active}}active{{/if}}">{{label}}</button>{{/each}}
+  </nav>
+  <div class="nd-side-body vtmc-scroll">
+    {{#if isClocks}}
+      <div class="nd-clocks">
+        {{#each clocks}}
+        <div class="nd-clock{{#if done}} done{{/if}}" data-clock="{{id}}">
+          <svg viewBox="0 0 60 60" class="nd-face">{{#each slices}}<path class="nd-slice{{#if on}} on{{/if}}" data-n="{{index}}" d="{{d}}"></path>{{/each}}</svg>
+          <input type="text" class="nd-clock-name" value="{{name}}">
+          <span class="nd-clock-count">{{filled}} / {{size}}</span>
+          <span class="nd-clock-btns">
+            <button type="button" data-clock-act="minus"><i class="fa-solid fa-minus"></i></button>
+            <button type="button" data-clock-act="plus"><i class="fa-solid fa-plus"></i></button>
+            <button type="button" data-clock-act="remove"><i class="fa-solid fa-trash"></i></button>
+          </span>
+        </div>
+        {{else}}
+        <p class="nd-empty">{{localize "vtm-chronicle-nightdesk.clocks.Empty"}}</p>
+        {{/each}}
+      </div>
+      <button type="button" class="vtmc-btn nd-wide" data-nd="add-clock"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-nightdesk.clocks.New"}}</button>
+    {{/if}}
+
+    {{#if isNotes}}
+      <textarea class="nd-notes" placeholder="{{localize "vtm-chronicle-nightdesk.notes.Placeholder"}}">{{notes}}</textarea>
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.notes.Hint"}}</p>
+    {{/if}}
+
+    {{#if isLibrary}}
+      <div class="nd-search-row">
+        <input type="search" class="nd-search vtmc-input" value="{{query}}" placeholder="{{localize "vtm-chronicle-nightdesk.library.Placeholder"}}">
+        <span class="nd-scope">
+          <button type="button" data-scope="library" class="{{#if scopeLibrary}}active{{/if}}">{{localize "vtm-chronicle-nightdesk.library.Library"}}</button>
+          <button type="button" data-scope="all" class="{{#unless scopeLibrary}}active{{/unless}}">{{localize "vtm-chronicle-nightdesk.library.All"}}</button>
+        </span>
+      </div>
+      {{#if scopeLibrary}}{{#unless hasLibrary}}<p class="nd-hint">{{localize "vtm-chronicle-nightdesk.library.NoLibrary"}}</p>{{/unless}}{{/if}}
+      <ul class="nd-hits">
+        {{#each results}}
+        <li class="nd-hit" draggable="true" data-uuid="{{uuid}}" data-doc="{{doc}}">
+          <i class="fa-solid {{icon}}"></i>
+          <span class="nd-hit-name">{{name}}<small>{{#if path}}{{path}}{{else}}{{pack}}{{/if}}</small></span>
+          {{#if type}}<span class="nd-hit-type">{{type}}</span>{{/if}}
+        </li>
+        {{else}}
+        {{#if searched}}<li class="nd-empty">{{localize "vtm-chronicle-nightdesk.library.None"}}</li>{{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.library.Hint"}}</li>{{/if}}
+        {{/each}}
+      </ul>
+    {{/if}}
+
+    {{#if isLog}}
+      {{#if hasBeast}}
+      <ul class="nd-log">
+        {{#each log}}
+        <li class="k-{{kind}}"><i class="fa-solid {{icon}}"></i><span class="nd-log-text"><strong>{{actorName}}</strong> {{title}}</span><time>{{when}}</time></li>
+        {{else}}
+        <li class="nd-empty">{{localize "vtm-chronicle-nightdesk.log.Empty"}}</li>
+        {{/each}}
+      </ul>
+      <button type="button" class="vtmc-btn vtmc-btn--ghost nd-wide" data-nd="clear-log"><i class="fa-solid fa-broom"></i> {{localize "vtm-chronicle-nightdesk.log.Clear"}}</button>
+      {{else}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.log.NeedsBeast"}}</p>
+      {{/if}}
+    {{/if}}
+  </div>
+</aside>

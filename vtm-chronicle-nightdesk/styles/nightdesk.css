@@ -1,0 +1,195 @@
+/* VtM Chronicle Suite — Night Desk. Local --nd-* tokens alias the suite's shared --vtmc-* design tokens (vtm-chronicle-core DESIGN.md), with fallbacks for when Core's styles aren't loaded. */
+
+#vtm-nightdesk,
+#vtm-nightdesk-toggle {
+  --nd-bg: var(--vtmc-ink, #0f0a0c);
+  --nd-panel: var(--vtmc-surface, rgba(255, 255, 255, 0.035));
+  --nd-panel-hover: var(--vtmc-surface-hover, rgba(255, 255, 255, 0.06));
+  --nd-line: var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  --nd-text: var(--vtmc-text, #f3ebed);
+  --nd-dim: var(--vtmc-text-dim, rgba(243, 235, 237, 0.6));
+  --nd-faint: var(--vtmc-text-faint, rgba(243, 235, 237, 0.35));
+  --nd-accent: var(--vtmc-accent, #ff3355);
+  --nd-accent-rgb: var(--vtmc-accent-rgb, 255, 51, 85);
+  --nd-blood: var(--vtmc-blood-bright, #e0304a);
+  --nd-gold: var(--vtmc-gold, #c9a227);
+  --nd-violet: var(--vtmc-neon-violet, #b06cff);
+  --nd-warn: var(--vtmc-warn, #f0a030);
+  --nd-radius: var(--vtmc-radius-m, 11px);
+  --nd-font: var(--vtmc-font-ui, "Inter", "Segoe UI", system-ui, sans-serif);
+  --nd-display: var(--vtmc-font-display, "Cinzel", serif);
+  --nd-dur: var(--vtmc-dur, 220ms);
+}
+
+/* ---------------- launcher ---------------- */
+
+#vtm-nightdesk-toggle {
+  position: fixed; z-index: 60; width: 44px; height: 44px; border-radius: 50%; cursor: grab; touch-action: none;
+  color: var(--nd-text); font-size: 18px;
+  background: radial-gradient(circle at 30% 25%, rgba(var(--nd-accent-rgb), 0.55), #14070b 72%);
+  border: 1px solid rgba(var(--nd-accent-rgb), 0.6);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), 0 0 12px rgba(var(--nd-accent-rgb), 0.25);
+}
+#vtm-nightdesk-toggle.dragging { cursor: grabbing; transform: scale(1.08); }
+
+/* ---------------- window layout ---------------- */
+
+#vtm-nightdesk .window-content {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px; padding: 12px; overflow: hidden;
+  background: var(--nd-bg); color: var(--nd-text); font-family: var(--nd-font);
+}
+#vtm-nightdesk .nd-night { grid-column: 1 / -1; }
+#vtm-nightdesk .nd-roster { grid-column: 1; overflow-y: auto; min-height: 0; }
+#vtm-nightdesk .nd-side { grid-column: 2; min-height: 0; display: flex; flex-direction: column; }
+
+#vtm-nightdesk button { font-family: inherit; }
+#vtm-nightdesk .nd-empty, #vtm-nightdesk .nd-hint { color: var(--nd-faint); font-size: 12px; list-style: none; }
+
+/* ---------------- night bar ---------------- */
+
+#vtm-nightdesk .nd-night {
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 10px 14px;
+  background: linear-gradient(90deg, rgba(var(--nd-accent-rgb), 0.12), transparent 60%), var(--nd-panel);
+  border: 1px solid var(--nd-line); border-radius: var(--nd-radius);
+}
+#vtm-nightdesk .nd-title { display: flex; flex-direction: column; }
+#vtm-nightdesk .nd-eyebrow { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--nd-accent); }
+#vtm-nightdesk .nd-title h2 { margin: 0; border: 0; font-family: var(--nd-display); font-size: 20px; color: var(--nd-text); }
+#vtm-nightdesk .nd-when { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#vtm-nightdesk .nd-time { font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+#vtm-nightdesk .nd-date, #vtm-nightdesk .nd-weather { font-size: 12px; color: var(--nd-dim); }
+#vtm-nightdesk .nd-jumps { display: inline-flex; gap: 4px; }
+#vtm-nightdesk .nd-jumps button { width: 26px; height: 26px; line-height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--nd-line); background: transparent; color: var(--nd-dim); }
+#vtm-nightdesk .nd-jumps button:hover { color: var(--nd-text); border-color: rgba(var(--nd-accent-rgb), 0.6); }
+#vtm-nightdesk .nd-heat { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--nd-dim); }
+#vtm-nightdesk .nd-heat-row { display: flex; gap: 8px; justify-content: space-between; }
+#vtm-nightdesk .nd-heat-pips { display: inline-flex; gap: 2px; }
+#vtm-nightdesk .nd-heat-pips i { width: 8px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); }
+#vtm-nightdesk .nd-heat-pips i.on { background: var(--nd-warn); box-shadow: 0 0 6px var(--nd-warn); }
+#vtm-nightdesk .nd-night-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+#vtm-nightdesk .nd-night-actions button,
+#vtm-nightdesk .nd-wide {
+  height: 30px; line-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
+  color: var(--nd-text); background: var(--nd-panel); border: 1px solid var(--nd-line);
+  transition: background var(--nd-dur), border-color var(--nd-dur);
+}
+#vtm-nightdesk .nd-night-actions button:hover, #vtm-nightdesk .nd-wide:hover { background: var(--nd-panel-hover); border-color: rgba(var(--nd-accent-rgb), 0.5); }
+#vtm-nightdesk .nd-night-actions button[data-nd="dawn"] { background: rgba(var(--nd-accent-rgb), 0.22); border-color: rgba(var(--nd-accent-rgb), 0.6); }
+#vtm-nightdesk .nd-wide { width: 100%; margin-top: 8px; }
+
+/* ---------------- roster ---------------- */
+
+#vtm-nightdesk .nd-roster {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; align-content: start; padding: 2px;
+  border-radius: var(--nd-radius); transition: box-shadow var(--nd-dur);
+}
+#vtm-nightdesk .nd-roster.drop { box-shadow: inset 0 0 0 2px rgba(var(--nd-accent-rgb), 0.5); }
+#vtm-nightdesk .nd-drop-hint { grid-column: 1 / -1; font-size: 11px; color: var(--nd-faint); text-align: center; margin: 4px 0; }
+
+#vtm-nightdesk .nd-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  background: var(--nd-panel); border: 1px solid var(--nd-line); border-radius: var(--nd-radius);
+  transition: border-color var(--nd-dur), box-shadow var(--nd-dur);
+}
+#vtm-nightdesk .nd-card:hover { border-color: rgba(var(--nd-accent-rgb), 0.35); }
+#vtm-nightdesk .nd-card.is-hungry { box-shadow: inset 0 0 30px rgba(224, 48, 74, 0.12); }
+#vtm-nightdesk .nd-card.is-frenzy { border-color: var(--nd-blood); box-shadow: 0 0 18px rgba(224, 48, 74, 0.35), inset 0 0 30px rgba(224, 48, 74, 0.2); }
+
+#vtm-nightdesk .nd-card-head { display: flex; gap: 10px; align-items: center; }
+#vtm-nightdesk .nd-card-head img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--nd-line); cursor: pointer; flex: none; }
+#vtm-nightdesk .nd-id { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#vtm-nightdesk .nd-id strong { font-family: var(--nd-display); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vtm-nightdesk .nd-id > span { font-size: 11px; color: var(--nd-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vtm-nightdesk .nd-player::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--nd-faint); margin-right: 4px; vertical-align: 1px; }
+#vtm-nightdesk .nd-player.online::before { background: #4cd38a; box-shadow: 0 0 4px #4cd38a; }
+#vtm-nightdesk .nd-badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+#vtm-nightdesk .nd-badge { font-size: 10px; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; cursor: pointer; white-space: nowrap; }
+#vtm-nightdesk .nd-badge.danger { color: var(--nd-blood); }
+#vtm-nightdesk .nd-badge.violet { color: var(--nd-violet); }
+#vtm-nightdesk .nd-badge.warn { color: var(--nd-warn); cursor: default; }
+#vtm-nightdesk .nd-x { width: 22px; height: 22px; line-height: 20px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid var(--nd-line); color: var(--nd-dim); font-size: 10px; }
+
+#vtm-nightdesk .nd-row { display: flex; align-items: center; gap: 8px; }
+#vtm-nightdesk .nd-label { width: 66px; flex: none; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--nd-faint); }
+#vtm-nightdesk .nd-bp { width: auto; margin-left: auto; }
+#vtm-nightdesk .nd-num { font-size: 12px; color: var(--nd-dim); font-variant-numeric: tabular-nums; margin-left: auto; }
+#vtm-nightdesk .nd-num em { color: var(--nd-gold); font-style: normal; }
+
+#vtm-nightdesk .nd-pips { display: inline-flex; gap: 5px; }
+#vtm-nightdesk .nd-pip {
+  width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(224, 48, 74, 0.45);
+  transition: background var(--nd-dur), box-shadow var(--nd-dur), transform var(--nd-dur);
+}
+#vtm-nightdesk .nd-pip:hover { transform: scale(1.15); }
+#vtm-nightdesk .nd-pip.on { background: radial-gradient(circle at 35% 30%, #ff6b7d, #8e0f22 75%); box-shadow: 0 0 8px rgba(224, 48, 74, 0.6); }
+
+#vtm-nightdesk .nd-humanity, #vtm-nightdesk .nd-track { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+#vtm-nightdesk .nd-humanity i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.2); }
+#vtm-nightdesk .nd-humanity i.dot { background: var(--nd-text); border-color: var(--nd-text); }
+#vtm-nightdesk .nd-humanity i.stain { background: repeating-linear-gradient(45deg, var(--nd-gold) 0 2px, transparent 2px 4px); border-color: var(--nd-gold); }
+#vtm-nightdesk .nd-track i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.2); position: relative; }
+#vtm-nightdesk .nd-track i.sup { background: linear-gradient(135deg, transparent 45%, var(--nd-dim) 45% 55%, transparent 55%); }
+#vtm-nightdesk .nd-track i.agg { background: linear-gradient(135deg, transparent 45%, var(--nd-blood) 45% 55%, transparent 55%), linear-gradient(45deg, transparent 45%, var(--nd-blood) 45% 55%, transparent 55%); border-color: var(--nd-blood); }
+
+#vtm-nightdesk .nd-actions { display: flex; gap: 4px; margin-top: 2px; }
+#vtm-nightdesk .nd-actions button {
+  flex: 1; height: 28px; line-height: 26px; padding: 0; border-radius: 8px; font-size: 12px; cursor: pointer;
+  color: var(--nd-dim); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--nd-line);
+  transition: color var(--nd-dur), background var(--nd-dur), border-color var(--nd-dur);
+}
+#vtm-nightdesk .nd-actions button:hover { color: var(--nd-text); background: rgba(var(--nd-accent-rgb), 0.16); border-color: rgba(var(--nd-accent-rgb), 0.5); }
+
+/* ---------------- side panel ---------------- */
+
+#vtm-nightdesk .nd-side { background: var(--nd-panel); border: 1px solid var(--nd-line); border-radius: var(--nd-radius); overflow: hidden; }
+#vtm-nightdesk .nd-tabs { display: flex; border-bottom: 1px solid var(--nd-line); flex: none; }
+#vtm-nightdesk .nd-tabs button {
+  flex: 1; height: 34px; border: 0; border-radius: 0; background: transparent; color: var(--nd-dim); font-size: 12px; cursor: pointer;
+  border-bottom: 2px solid transparent; transition: color var(--nd-dur), border-color var(--nd-dur);
+}
+#vtm-nightdesk .nd-tabs button.active { color: var(--nd-text); border-bottom-color: var(--nd-accent); }
+#vtm-nightdesk .nd-side-body { flex: 1; overflow-y: auto; padding: 10px; min-height: 0; }
+
+#vtm-nightdesk .nd-clocks { display: flex; flex-direction: column; gap: 8px; }
+#vtm-nightdesk .nd-clock { display: grid; grid-template-columns: 52px 1fr auto; grid-template-rows: auto auto; gap: 2px 8px; align-items: center; padding: 6px; border-radius: 8px; border: 1px solid var(--nd-line); }
+#vtm-nightdesk .nd-face { grid-row: 1 / 3; width: 52px; height: 52px; }
+#vtm-nightdesk .nd-slice { fill: rgba(255, 255, 255, 0.05); stroke: var(--nd-bg); stroke-width: 1.5; cursor: pointer; transition: fill var(--nd-dur); }
+#vtm-nightdesk .nd-slice:hover { fill: rgba(var(--nd-accent-rgb), 0.35); }
+#vtm-nightdesk .nd-slice.on { fill: var(--nd-accent); }
+#vtm-nightdesk .nd-clock.done .nd-face { filter: drop-shadow(0 0 6px rgba(var(--nd-accent-rgb), 0.7)); }
+#vtm-nightdesk .nd-clock-name { grid-column: 2 / 4; background: transparent; border: 0; border-bottom: 1px solid transparent; color: var(--nd-text); font-size: 13px; height: 22px; padding: 0; }
+#vtm-nightdesk .nd-clock-name:focus { border-bottom-color: var(--nd-accent); box-shadow: none; }
+#vtm-nightdesk .nd-clock-count { font-size: 11px; color: var(--nd-dim); font-variant-numeric: tabular-nums; }
+#vtm-nightdesk .nd-clock-btns { display: inline-flex; gap: 3px; }
+#vtm-nightdesk .nd-clock-btns button { width: 22px; height: 22px; line-height: 20px; padding: 0; font-size: 10px; border-radius: 6px; background: transparent; border: 1px solid var(--nd-line); color: var(--nd-dim); }
+
+#vtm-nightdesk .nd-notes { width: 100%; min-height: 360px; height: calc(100% - 30px); resize: vertical; background: rgba(0, 0, 0, 0.25); color: var(--nd-text); border: 1px solid var(--nd-line); border-radius: 8px; padding: 10px; font-family: var(--nd-font); font-size: 13px; line-height: 1.5; }
+
+#vtm-nightdesk .nd-search-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+#vtm-nightdesk .nd-search { width: 100%; height: 32px; border-radius: 999px; padding: 0 14px; background: rgba(0, 0, 0, 0.3); color: var(--nd-text); border: 1px solid var(--nd-line); }
+#vtm-nightdesk .nd-search:focus { border-color: rgba(var(--nd-accent-rgb), 0.6); box-shadow: 0 0 0 3px rgba(var(--nd-accent-rgb), 0.15); }
+#vtm-nightdesk .nd-scope { display: flex; gap: 4px; }
+#vtm-nightdesk .nd-scope button { flex: 1; height: 24px; line-height: 22px; font-size: 11px; border-radius: 999px; background: transparent; border: 1px solid var(--nd-line); color: var(--nd-dim); cursor: pointer; }
+#vtm-nightdesk .nd-scope button.active { color: var(--nd-text); border-color: rgba(var(--nd-accent-rgb), 0.6); background: rgba(var(--nd-accent-rgb), 0.12); }
+#vtm-nightdesk .nd-hits, #vtm-nightdesk .nd-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#vtm-nightdesk .nd-hit { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; transition: background var(--nd-dur); }
+#vtm-nightdesk .nd-hit:hover { background: var(--nd-panel-hover); }
+#vtm-nightdesk .nd-hit > i { color: var(--nd-faint); width: 14px; text-align: center; }
+#vtm-nightdesk .nd-hit-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; }
+#vtm-nightdesk .nd-hit-name small { font-size: 10.5px; color: var(--nd-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vtm-nightdesk .nd-hit-type { font-size: 10px; color: var(--nd-dim); border: 1px solid var(--nd-line); border-radius: 999px; padding: 1px 6px; }
+
+#vtm-nightdesk .nd-log li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--nd-line); font-size: 12px; }
+#vtm-nightdesk .nd-log li > i { color: var(--nd-dim); text-align: center; }
+#vtm-nightdesk .nd-log li.k-messy > i { color: #ff8a3d; }
+#vtm-nightdesk .nd-log li.k-bestial > i, #vtm-nightdesk .nd-log li.k-frenzy > i, #vtm-nightdesk .nd-log li.k-degeneration > i { color: var(--nd-blood); }
+#vtm-nightdesk .nd-log li.k-compulsion > i { color: var(--nd-violet); }
+#vtm-nightdesk .nd-log li.k-stain > i, #vtm-nightdesk .nd-log li.k-remorse > i { color: var(--nd-gold); }
+#vtm-nightdesk .nd-log time { font-size: 10.5px; color: var(--nd-faint); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  #vtm-nightdesk .window-content { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) 300px; }
+  #vtm-nightdesk .nd-side { grid-column: 1; }
+}

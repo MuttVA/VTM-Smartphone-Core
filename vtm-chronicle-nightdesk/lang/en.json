@@ -1,0 +1,55 @@
+{
+  "vtm-chronicle-nightdesk": {
+    "WindowTitle": "Night Desk",
+    "GMOnly": "The Night Desk is for the Storyteller.",
+    "keybinding": { "Name": "Open the Night Desk", "Hint": "Opens the Storyteller's night dashboard." },
+    "tabs": { "clocks": "Clocks", "notes": "Notes", "library": "Library", "log": "Tonight" },
+    "night": {
+      "Night": "Night",
+      "Heat": "Coterie Heat",
+      "ToDusk": "Jump to dusk",
+      "ToMidnight": "Jump to midnight",
+      "ToDawn": "Jump to dawn",
+      "Dusk": "Dusk",
+      "Dawn": "Dawn",
+      "Frenzy": "Frenzy test",
+      "Remorse": "Remorse",
+      "DuskTitle": "Night {night}",
+      "DuskClear": "Clear last night's log before starting?",
+      "Begins": "Night {night} begins",
+      "Ends": "Night {night} ends",
+      "Quiet": "A quiet night. The Beast barely stirred."
+    },
+    "roster": {
+      "Empty": "No player characters yet. Give your players characters, or drop an Actor here.",
+      "DropHint": "Drop an Actor here to keep them on the desk tonight.",
+      "Unpin": "Take off the desk",
+      "EndFrenzy": "End Frenzy",
+      "Rouse": "Rouse the Blood",
+      "Slake": "Slake Hunger",
+      "Frenzy": "Call a Frenzy test",
+      "Compulsion": "Roll a Compulsion",
+      "Stain": "Mark Stains",
+      "Unstain": "Remove a Stain",
+      "Remorse": "Roll Remorse now"
+    },
+    "slake": { "Title": "Slake: {name}", "Amount": "Hunger slaked", "Source": "Where from (optional)", "Ok": "Slake" },
+    "clocks": { "New": "New clock", "Name": "Name", "Size": "Segments", "Add": "Add", "Empty": "No clocks yet. Track a rival's plan, a ticking Masquerade breach, the Prince's patience." },
+    "notes": { "Placeholder": "Tonight's beats, names to drop, things the players don't know yet…", "Hint": "Saved for the whole chronicle when you click away. Only GMs see this." },
+    "library": {
+      "Placeholder": "Search: Celerity 3, Haven, Ventrue, shotgun…",
+      "Library": "Chronicle Library",
+      "All": "All compendiums",
+      "NoLibrary": "The Chronicle Library module isn't active in this world. Switch to All compendiums, or turn it on.",
+      "None": "Nothing matches.",
+      "Hint": "Search powers, merits, clans, gear and lore. Click to open; drag onto a sheet to add it."
+    },
+    "log": {
+      "Empty": "Nothing yet tonight.",
+      "Clear": "Clear tonight's log",
+      "ClearTitle": "Clear the log",
+      "ClearBody": "Remove every entry from tonight's log? The chat cards stay.",
+      "NeedsBeast": "The night log comes from The Beast module. Turn it on to see Messy Criticals, Frenzies and Stains here."
+    }
+  }
+}

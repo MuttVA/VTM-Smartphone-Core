@@ -1,0 +1,16 @@
+{
+  "id": "vtm-chronicle-beast",
+  "title": "VtM Chronicle Suite — The Beast",
+  "description": "Hunger, Frenzy, Stains and Compulsions played out at the table: reads every vampire roll for Messy Criticals and Bestial Failures, rolls Compulsions, lets the GM call Frenzy tests that pop up on the player's own screen, marks Stains against your chronicle's Tenets with Degeneration on overflow, runs end-of-night Remorse, and darkens each player's screen edges as their Hunger rises. Works on top of wod5e's own sheet fields; requires vtm-chronicle-core.",
+  "version": "0.1.0",
+  "compatibility": { "minimum": "14", "verified": "14" },
+  "relationships": {
+    "systems": [ { "id": "wod5e", "type": "system", "compatibility": { "minimum": "5.3.0" } } ],
+    "requires": [ { "id": "vtm-chronicle-core", "type": "module", "compatibility": { "minimum": "0.1.0" } } ]
+  },
+  "socket": true,
+  "esmodules": [ "scripts/main.js" ],
+  "styles": [ "styles/beast.css" ],
+  "languages": [ { "lang": "en", "name": "English", "path": "lang/en.json" } ],
+  "authors": [ { "name": "genny" } ]
+}

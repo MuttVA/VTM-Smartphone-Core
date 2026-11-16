@@ -1,0 +1,78 @@
+{
+  "vtm-chronicle-beast": {
+    "errors": { "CoreMissing": "The Beast works best with VtM Chronicle Suite — Core active (its plain Rouse check is the fallback when wod5e's own can't be reached)." },
+    "notify": {
+      "PromptSent": "Asked {user} to make the call for {name}.",
+      "NoKindred": "No Kindred found: give a player a vampire character, or put a vampire token on the scene."
+    },
+    "settings": {
+      "cardVisibility": { "Name": "Who sees Beast cards", "Hint": "Messy Criticals, Frenzies, Stains, Remorse and Compulsions post a short card. Show it to everyone, or only to the GM and that character's owners.", "Owners": "GM and the character's owners", "Public": "Everyone" },
+      "autoCompulsion": { "Name": "Roll Compulsions automatically", "Hint": "On a Bestial Failure, roll the Compulsion at once instead of giving the GM a button." },
+      "autoHungerFrenzy": { "Name": "Hunger Frenzy test automatically", "Hint": "When a Rouse fails at Hunger 5, send the player a Hunger Frenzy test at once instead of asking the GM first." },
+      "degenerationDamage": { "Name": "Degeneration deals Willpower damage", "Hint": "When Stains overflow the Humanity track, mark one Aggravated Willpower per overflowing Stain." },
+      "announceHunger": { "Name": "Log every Hunger change", "Hint": "Write each Hunger change to the night log the Night Desk shows. Hunger 5 is always announced." },
+      "tenets": { "Name": "Chronicle Tenets", "Hint": "One per line. These are the choices on the Stain window." },
+      "vignette": { "Name": "Hunger vignette", "Hint": "Darken and redden the edges of your screen as your character's Hunger rises, with a banner for an active Compulsion or Frenzy." }
+    },
+    "banner": { "Frenzy": "Frenzy", "FrenzyLine": "The Beast has the wheel. Play it, or spend Willpower to claw back a turn." },
+    "roll": {
+      "Messy": "Messy Critical",
+      "MessyHint": "It worked, but the Beast chose the way. The GM picks the ugly detail, or rolls a Compulsion.",
+      "Bestial": "Bestial Failure",
+      "BestialHint": "The failure has teeth: the GM can turn it into a Compulsion."
+    },
+    "hunger": {
+      "AtFive": "Hunger 5",
+      "AtFiveHint": "No more Rouse checks without a cost: the next failure means a Hunger Frenzy test.",
+      "RouseAtFive": "Rouse failed at Hunger 5",
+      "RouseAtFiveHint": "There's no Hunger left to give. Call a Hunger Frenzy test?",
+      "Slaked": "Slaked {n} Hunger"
+    },
+    "frenzy": {
+      "PromptTitle": "{name}: the Beast rises",
+      "PoolLine": "Resist with {pool} dice (Willpower + a third of Humanity) against Difficulty {diff}.",
+      "Resist": "Resist",
+      "Surrender": "Let it out",
+      "Held": "Frenzy resisted",
+      "Lost": "{trigger} Frenzy",
+      "LostHint": "Frenzy is set on the sheet. It lasts until the scene ends or the trigger is gone; spend Willpower for a turn of control.",
+      "End": "End Frenzy",
+      "Ended": "The Frenzy ends",
+      "CallTitle": "Call for a Frenzy test",
+      "CallHunger": "Call Hunger Frenzy test",
+      "Call": "Call it",
+      "Trigger": "Trigger",
+      "Difficulty": "Difficulty",
+      "Reason": "What they read (optional)"
+    },
+    "stain": {
+      "Title": "{n} Stain(s)",
+      "DialogTitle": "Stains: {name}",
+      "Count": "Stains",
+      "Against": "Against",
+      "Conviction": "A Conviction (write it in the note)",
+      "Note": "Note",
+      "Apply": "Mark it",
+      "Degeneration": "Degeneration",
+      "DegenerationLine": "{n} Stain(s) had nowhere to go. The character is Impaired until Remorse or a scene of real atonement.",
+      "DegenerationDamage": "{n} Aggravated Willpower marked."
+    },
+    "remorse": {
+      "PromptTitle": "{name}: Remorse",
+      "PoolLine": "{stains} Stain(s) tonight. Roll {pool} dice: any success keeps your Humanity.",
+      "Roll": "Roll Remorse",
+      "Later": "Not yet",
+      "Kept": "Remorse: Humanity holds",
+      "Lost": "Remorse: Humanity slips",
+      "Cleared": "Stains cleared.",
+      "NoStains": "{name} has no Stains to answer for.",
+      "NobodyStained": "Nobody has Stains tonight."
+    },
+    "compulsion": {
+      "Title": "Compulsion: {label}",
+      "Roll": "Roll Compulsion",
+      "Resolve": "Compulsion resolved",
+      "Resolved": "{label} resolved"
+    }
+  }
+}

@@ -1,0 +1,122 @@
+/* VtM Chronicle Suite — The Beast. Local --vtm-beast-* tokens alias the suite's shared --vtmc-* design tokens (vtm-chronicle-core DESIGN.md), with fallbacks for when Core's styles aren't loaded. */
+
+.vtm-beast-card,
+.vtm-beast-dialog,
+#vtm-beast-vignette,
+#vtm-beast-banner {
+  --vtm-beast-ink: var(--vtmc-text, #f3e9e7);
+  --vtm-beast-dim: var(--vtmc-text-dim, rgba(243, 233, 231, 0.62));
+  --vtm-beast-panel: var(--vtmc-ink, #120a0c);
+  --vtm-beast-panel-2: var(--vtmc-ink-2, #1c1013);
+  --vtm-beast-line: var(--vtmc-line, rgba(255, 255, 255, 0.09));
+  --vtm-beast-blood: var(--vtmc-blood, #b3263a);
+  --vtm-beast-blood-hot: var(--vtmc-blood-bright, #ff4d63);
+  --vtm-beast-ember: #ff8a3d;
+  --vtm-beast-calm: var(--vtmc-neon-cyan, #7fb7c9);
+  --vtm-beast-bone: var(--vtmc-gold, #d8c7a6);
+  --vtm-beast-violet: var(--vtmc-neon-violet, #b06cff);
+  --vtm-beast-radius: var(--vtmc-radius-m, 10px);
+  --vtm-beast-font: var(--vtmc-font-ui, "Inter", "Segoe UI", system-ui, sans-serif);
+  --vtm-beast-display: var(--vtmc-font-display, "Cinzel", serif);
+}
+
+/* ---------------- chat cards ---------------- */
+
+.vtm-beast-card {
+  --accent: var(--vtm-beast-blood);
+  font-family: var(--vtm-beast-font);
+  color: var(--vtm-beast-ink);
+  background: linear-gradient(160deg, var(--vtm-beast-panel-2), var(--vtm-beast-panel) 70%);
+  border: 1px solid var(--vtm-beast-line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--vtm-beast-radius);
+  padding: 10px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 40px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.vtm-beast-card.vtm-beast-messy { --accent: var(--vtm-beast-ember); }
+.vtm-beast-card.vtm-beast-bestial,
+.vtm-beast-card.vtm-beast-frenzy,
+.vtm-beast-card.vtm-beast-degeneration { --accent: var(--vtm-beast-blood-hot); }
+.vtm-beast-card.vtm-beast-calm { --accent: var(--vtm-beast-calm); }
+.vtm-beast-card.vtm-beast-stain,
+.vtm-beast-card.vtm-beast-remorse { --accent: var(--vtm-beast-bone); }
+.vtm-beast-card.vtm-beast-compulsion { --accent: var(--vtm-beast-violet); }
+
+.vtm-beast-card header { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+.vtm-beast-card header img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1px solid var(--accent); flex: none; }
+.vtm-beast-card h3 { margin: 0; border: 0; font-family: var(--vtm-beast-display); font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.vtm-beast-card h3 i { margin-right: 4px; }
+.vtm-beast-card .who { font-size: 11px; color: var(--vtm-beast-dim); }
+.vtm-beast-card p { margin: 4px 0; font-size: 12.5px; line-height: 1.45; }
+.vtm-beast-card p.quote,
+.vtm-beast-prompt p.quote { font-style: italic; color: var(--vtm-beast-dim); }
+.vtm-beast-card strong { color: var(--vtm-beast-ink); font-weight: 600; }
+.vtm-beast-card .dice { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.vtm-beast-card .die { min-width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 5px; font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, 0.06); color: var(--vtm-beast-dim); }
+.vtm-beast-card .die.hit { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--vtm-beast-ink); }
+.vtm-beast-card .die.crit { background: var(--accent); color: #140708; }
+.vtm-beast-card footer { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.vtm-beast-card footer button {
+  flex: 1 1 auto; font-size: 12px; line-height: 26px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  color: var(--vtm-beast-ink); background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.vtm-beast-card footer button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.vtm-beast-card footer button:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------------- dialogs ---------------- */
+
+.vtm-beast-dialog .window-content { background: linear-gradient(160deg, var(--vtm-beast-panel-2), var(--vtm-beast-panel)); color: var(--vtm-beast-ink); font-family: var(--vtm-beast-font); }
+.vtm-beast-form { display: flex; flex-direction: column; gap: 10px; }
+.vtm-beast-form .row { display: flex; gap: 10px; }
+.vtm-beast-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--vtm-beast-dim); flex: 1; }
+.vtm-beast-form .picks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow: auto; }
+.vtm-beast-form .pick { flex-direction: row; align-items: center; gap: 6px; flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--vtm-beast-line); border-radius: 999px; color: var(--vtm-beast-ink); cursor: pointer; }
+.vtm-beast-form .pick img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 0; }
+.vtm-beast-form .pick:has(input:checked) { border-color: var(--vtm-beast-blood-hot); background: rgba(179, 38, 58, 0.22); }
+.vtm-beast-prompt p { margin: 6px 0; }
+
+/* ---------------- the Hunger vignette ---------------- */
+
+#vtm-beast-vignette {
+  --h: 0;
+  position: fixed; inset: 0; pointer-events: none; z-index: 30;
+  opacity: 0; transition: opacity 1.2s ease, box-shadow 1.2s ease;
+  box-shadow: inset 0 0 calc(40px + var(--h) * 40px) calc(var(--h) * 14px) rgba(110, 0, 14, calc(0.12 + var(--h) * 0.1));
+}
+#vtm-beast-vignette.on { opacity: 1; }
+#vtm-beast-vignette[data-hunger="1"] { --h: 1; }
+#vtm-beast-vignette[data-hunger="2"] { --h: 2; }
+#vtm-beast-vignette[data-hunger="3"] { --h: 3; }
+#vtm-beast-vignette[data-hunger="4"] { --h: 4; }
+#vtm-beast-vignette[data-hunger="5"] { --h: 5; animation: vtm-beast-heartbeat 1.6s ease-in-out infinite; }
+#vtm-beast-vignette.frenzy { --h: 5; box-shadow: inset 0 0 260px 90px rgba(170, 10, 20, 0.7); animation: vtm-beast-heartbeat 0.9s ease-in-out infinite; }
+#vtm-beast-vignette.pulse::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 0, 25, 0.35)); animation: vtm-beast-flash 1.4s ease-out forwards; }
+
+@keyframes vtm-beast-heartbeat { 0%, 100% { opacity: 0.8; } 12% { opacity: 1; } 24% { opacity: 0.85; } 36% { opacity: 1; } }
+@keyframes vtm-beast-flash { from { opacity: 1; } to { opacity: 0; } }
+
+body.vtmc-reduce-motion #vtm-beast-vignette,
+body.vtmc-reduce-motion #vtm-beast-vignette.frenzy { animation: none; }
+body.vtmc-reduce-motion #vtm-beast-vignette.pulse::after { animation: none; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  #vtm-beast-vignette, #vtm-beast-vignette.frenzy { animation: none; }
+  #vtm-beast-vignette.pulse::after { animation: none; opacity: 0; }
+}
+
+/* ---------------- the Compulsion / Frenzy banner ---------------- */
+
+#vtm-beast-banner {
+  position: fixed; top: 12px; left: 50%; z-index: 70; transform: translate(-50%, -140%);
+  display: flex; gap: 10px; align-items: center; max-width: min(520px, 90vw); padding: 8px 12px;
+  font-family: var(--vtm-beast-font); color: var(--vtm-beast-ink);
+  background: rgba(18, 10, 12, 0.92); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 77, 99, 0.45); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+#vtm-beast-banner.on { transform: translate(-50%, 0); }
+#vtm-beast-banner > i { color: var(--vtm-beast-blood-hot); font-size: 18px; }
+#vtm-beast-banner div { display: flex; flex-direction: column; font-size: 12px; line-height: 1.35; }
+#vtm-beast-banner strong { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+#vtm-beast-banner span { color: var(--vtm-beast-dim); }
+#vtm-beast-banner button { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--vtm-beast-line); background: transparent; color: var(--vtm-beast-ink); cursor: pointer; }

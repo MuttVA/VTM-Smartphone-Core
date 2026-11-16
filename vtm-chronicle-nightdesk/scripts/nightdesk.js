@@ -1,0 +1,117 @@
+// VtM Chronicle Suite — Night Desk. The Storyteller's dashboard for running a night: every player's Kindred at a glance (Hunger, Humanity and Stains, Health, Willpower,
+// Frenzy, Compulsions) with one-click Beast actions, the chronicle's date, weather and coterie Heat, progress clocks, notes, a search across the Chronicle Library compendiums,
+// and the night's log of Beast events. GM only. See desk-data.js for what it reads and desk-app.js for the window.
+
+import { MODULE_ID, BEAST_ID, rosterUuids, clearIndexCache } from './desk-data.js'
+import { NightDeskApp } from './desk-app.js'
+
+const CORE_ID = 'vtm-chronicle-core'
+const SIZE = 44
+const DRAG = 6
+
+let app = null
+
+function open () {
+  if (!game.user.isGM) return ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.GMOnly`))
+  if (!app) app = new NightDeskApp()
+  app.render(true)
+  game.modules.get(CORE_ID)?.api?.ui?.sound?.('open')
+}
+
+const refresh = (parts) => { if (app?.rendered) app.render(parts ? { parts } : undefined) }
+
+/* ---------------- the floating launcher (GM only), same drag pattern as the rest of the suite ---------------- */
+
+function clamp (x, y) {
+  return {
+    x: Math.min(Math.max(x, 8), Math.max(8, window.innerWidth - SIZE - 8)),
+    y: Math.min(Math.max(y, 8), Math.max(8, window.innerHeight - SIZE - 8))
+  }
+}
+
+function injectButton () {
+  if (document.getElementById('vtm-nightdesk-toggle')) return
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.id = 'vtm-nightdesk-toggle'
+  btn.className = 'vtmc-fab'
+  btn.title = game.i18n.localize(`${MODULE_ID}.WindowTitle`)
+  btn.innerHTML = '<i class="fa-solid fa-moon"></i>'
+  document.body.appendChild(btn)
+
+  const saved = game.settings.get(MODULE_ID, 'togglePosition')
+  let pos = clamp(Number(saved?.x ?? 16), Number(saved?.y ?? 72))
+  const place = () => { btn.style.left = `${pos.x}px`; btn.style.top = `${pos.y}px` }
+  place()
+  window.addEventListener('resize', () => { pos = clamp(pos.x, pos.y); place() })
+
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    const id = e.pointerId
+    btn.setPointerCapture(id)
+    const sx = e.clientX
+    const sy = e.clientY
+    const ox = pos.x
+    const oy = pos.y
+    let moved = false
+    const move = (m) => {
+      const dx = m.clientX - sx
+      const dy = m.clientY - sy
+      if (Math.hypot(dx, dy) > DRAG) { moved = true; btn.classList.add('dragging') }
+      if (moved) { pos = clamp(ox + dx, oy + dy); place() }
+    }
+    const up = async () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      btn.releasePointerCapture(id)
+      btn.classList.remove('dragging')
+      if (moved) await game.settings.set(MODULE_ID, 'togglePosition', pos)
+      else open()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  })
+}
+
+function applyButtonVisibility () {
+  const btn = document.getElementById('vtm-nightdesk-toggle')
+  if (btn) btn.style.display = game.modules.get(CORE_ID)?.api?.hideButtons?.() ? 'none' : ''
+}
+
+/* ---------------- setup ---------------- */
+
+Hooks.once('init', () => {
+  game.settings.register(MODULE_ID, 'desk', { scope: 'world', config: false, type: Object, default: {}, onChange: () => refresh() })
+  game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
+
+  game.keybindings.register(MODULE_ID, 'open', {
+    name: `${MODULE_ID}.keybinding.Name`,
+    hint: `${MODULE_ID}.keybinding.Hint`,
+    editable: [{ key: 'KeyN', modifiers: ['Shift'] }],
+    restricted: true,
+    onDown: () => { open(); return true }
+  })
+
+  game.modules.get(MODULE_ID).api = { open, refresh }
+})
+
+Hooks.once('ready', () => {
+  if (game.system.id !== 'wod5e' || !game.user.isGM) return
+  injectButton()
+  applyButtonVisibility()
+  const hide = game.modules.get(CORE_ID)?.api?.HIDE_BUTTONS_HOOK
+  if (hide) Hooks.on(hide, applyButtonVisibility)
+  if (!game.modules.get(BEAST_ID)?.active) console.info(`${MODULE_ID} | The Beast isn't active: the roster shows tracks but no Beast actions or night log.`)
+
+  // The roster redraws only when one of its own characters changes; the Beast's log and Tenets redraw the side panel; the chronicle clock ticks the top bar once a minute.
+  Hooks.on('updateActor', (actor) => { if (rosterUuids().has(actor.uuid)) refresh(['roster']) })
+  for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => { if (item.parent && rosterUuids().has(item.parent.uuid)) refresh(['roster']) })
+  Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
+  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key)) refresh(['night']) })
+  Hooks.on('updateActor', (actor) => { if (actor.type === 'group') refresh(['night']) })
+  Hooks.on('createCompendium', clearIndexCache)
+  setInterval(() => refresh(['night']), 60000)
+
+  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Night Desk' })
+  console.log(`${MODULE_ID} | Ready — Shift+N or game.modules.get('${MODULE_ID}').api.open()`)
+})

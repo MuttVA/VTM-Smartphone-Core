@@ -1,0 +1,32 @@
+<header class="nd-night">
+  <div class="nd-title">
+    <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Night"}} {{night.night}}</span>
+    <h2>{{night.chronicle}}</h2>
+  </div>
+  <div class="nd-when">
+    {{#if night.time}}<span class="nd-time">{{night.time}}</span><span class="nd-date">{{night.date}}</span>{{/if}}
+    {{#if night.weather}}<span class="nd-weather"><i class="{{night.weather.icon}}"></i> {{night.weather.temp}}° {{night.weather.condition}}</span>{{/if}}
+    {{#if night.hasCalendar}}
+    <span class="nd-jumps">
+      <button type="button" data-nd="jump" data-hour="18" title="{{localize "vtm-chronicle-nightdesk.night.ToDusk"}}"><i class="fa-solid fa-sun-plant-wilt"></i></button>
+      <button type="button" data-nd="jump" data-hour="0" title="{{localize "vtm-chronicle-nightdesk.night.ToMidnight"}}"><i class="fa-solid fa-moon"></i></button>
+      <button type="button" data-nd="jump" data-hour="6" title="{{localize "vtm-chronicle-nightdesk.night.ToDawn"}}"><i class="fa-solid fa-sun"></i></button>
+    </span>
+    {{/if}}
+  </div>
+  {{#if night.coteries.length}}
+  <div class="nd-heat">
+    {{#each night.coteries}}
+    <span class="nd-heat-row" title="{{localize "vtm-chronicle-nightdesk.night.Heat"}}"><span>{{name}}</span><span class="nd-heat-pips">{{#each heatPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></span>
+    {{/each}}
+  </div>
+  {{/if}}
+  <div class="nd-night-actions">
+    <button type="button" class="vtmc-btn" data-nd="dusk"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.Dusk"}}</button>
+    {{#if hasBeast}}
+    <button type="button" class="vtmc-btn" data-nd="frenzy-all"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.night.Frenzy"}}</button>
+    <button type="button" class="vtmc-btn" data-nd="remorse-all"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.night.Remorse"}}</button>
+    <button type="button" class="vtmc-btn vtmc-btn--primary" data-nd="dawn"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.Dawn"}}</button>
+    {{/if}}
+  </div>
+</header>
