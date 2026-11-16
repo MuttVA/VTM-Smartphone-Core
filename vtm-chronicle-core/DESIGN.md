@@ -26,7 +26,11 @@ Core ships it all in `styles/chronicle-ui.css` and `scripts/ui.js`.
 6. **Respect motion settings.** Use the `--vtmc-dur*` tokens for transitions
    (they drop to 0 under Reduce motion) and put `vtmc-anim` on anything with
    a looping animation.
-7. **Sounds** go through `api.ui.sound(name)`, never your own audio files,
+7. **Derive on your own element.** If you build a custom property from an
+   accent token (`--my-edge: rgba(var(--vtmc-accent-rgb), .4)`), declare it
+   on your module's element, not `:root`, or it won't follow the player's
+   accent (CSS resolves it where it's declared).
+8. **Sounds** go through `api.ui.sound(name)`, never your own audio files,
    so one volume slider controls them all.
 
 ## Tokens (stable: never renamed or removed, only added to)

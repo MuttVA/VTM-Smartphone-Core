@@ -16,7 +16,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 
 | Module | What it's for |
 |---|---|
-| [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle |
+| [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle, and **Chronicle UI**, the one look (fonts, glass, accent, motion, sounds) every module shares ([DESIGN.md](vtm-chronicle-core/DESIGN.md)) |
 | [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen, pop-out browser |
 | [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
 | [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
