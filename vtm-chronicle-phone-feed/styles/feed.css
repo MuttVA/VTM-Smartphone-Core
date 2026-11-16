@@ -407,6 +407,9 @@
   border-radius: 14px;
   background: var(--feed-card);
   border: 1px solid var(--feed-line);
+}
+
+.vtm-feed-post.is-fresh {
   animation: vtm-feed-in 0.25s ease-out;
 }
 
@@ -560,14 +563,6 @@
   color: var(--feed-pink);
 }
 
-.vtm-feed-action.is-liked i {
-  animation: vtm-feed-pop 0.3s ease-out;
-}
-
-@keyframes vtm-feed-pop {
-  50% { transform: scale(1.35); }
-}
-
 .vtm-feed-action.is-open,
 .vtm-feed-action.is-on {
   color: var(--feed-ink);
@@ -617,4 +612,431 @@
 .vtm-feed-reply-compose input[type="text"] {
   flex: 1 1 auto;
   border-radius: 999px;
+}
+
+/* ---------- Nav, tabs, trending ---------- */
+
+.vtm-feed-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vtm-feed-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vtm-feed-tab {
+  flex: 1 1 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--feed-dim);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 4px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.vtm-feed-tab.is-active {
+  background: linear-gradient(150deg, var(--feed-pink), var(--feed-violet));
+  color: #fff;
+}
+
+.vtm-feed-trending,
+.vtm-feed-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vtm-feed-trending-label {
+  color: var(--feed-pink);
+  font-size: 11px;
+}
+
+.vtm-feed-trend {
+  flex: 0 0 auto;
+  border: 1px solid var(--feed-line);
+  border-radius: 999px;
+  background: rgba(255, 45, 111, 0.08);
+  color: #ff8fb3;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+  width: auto;
+  line-height: 1.2;
+}
+
+.vtm-feed-filter .vtm-feed-tag {
+  font-size: 13px;
+}
+
+.vtm-feed-tag[data-action] {
+  cursor: pointer;
+}
+
+.vtm-feed-verified {
+  color: #4fb3ff;
+  font-size: 0.85em;
+}
+
+.vtm-feed-back {
+  border: none;
+  background: none;
+  color: var(--feed-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+  width: auto;
+}
+
+/* Author names and avatars are buttons now (they open profiles). */
+button.vtm-feed-author,
+button.vtm-feed-embed-head {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: auto;
+  line-height: inherit;
+}
+
+button.vtm-feed-avatar {
+  cursor: pointer;
+}
+
+/* ---------- Reposts & quotes ---------- */
+
+.vtm-feed-embed {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.vtm-feed-embed--missing {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--feed-dim);
+}
+
+.vtm-feed-embed-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.vtm-feed-embed-head span:last-child {
+  color: var(--feed-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vtm-feed-embed .vtm-feed-text {
+  font-size: 12px;
+}
+
+.vtm-feed-embed-close {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+
+.vtm-feed-action.is-static {
+  cursor: default;
+}
+
+.vtm-feed-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-left: 4px;
+  background: var(--feed-pink);
+  box-shadow: 0 0 6px var(--feed-pink);
+  animation: vtm-feed-pulse 1.4s ease-in-out infinite;
+}
+
+.vtm-feed-gm-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -4px -4px 0;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.vtm-feed-gm-tools .vtm-feed-action {
+  font-size: 10.5px;
+}
+
+.vtm-feed-action--boost:hover:not(:disabled) {
+  color: #ffd34d;
+}
+
+.vtm-feed-reply.is-fan {
+  opacity: 0.85;
+}
+
+.vtm-feed-reply.is-fan .vtm-feed-avatar {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- Photo grid ---------- */
+
+.vtm-feed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.vtm-feed-grid .vtm-phone-empty {
+  grid-column: 1 / -1;
+}
+
+.vtm-feed-grid-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: zoom-in;
+  width: auto;
+}
+
+.vtm-feed-grid-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: none;
+}
+
+/* ---------- Profile ---------- */
+
+.vtm-feed-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--feed-card);
+  border: 1px solid var(--feed-line);
+  padding: 0 12px 12px;
+}
+
+.vtm-feed-banner {
+  position: relative;
+  height: 86px;
+  margin: 0 -12px;
+  background: linear-gradient(135deg, #3a0f2c, #1b1240 60%, #0f1a2e);
+  background-size: cover;
+  background-position: center;
+}
+
+.vtm-feed-banner-tools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 5px;
+}
+
+.vtm-feed-banner-tools .vtm-feed-icon-btn {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.vtm-feed-profile-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: -30px;
+}
+
+.vtm-feed-avatar--lg {
+  flex-basis: 64px;
+  width: 64px;
+  height: 64px;
+  font-size: 20px;
+  box-shadow: 0 0 0 3px #17121a;
+}
+
+.vtm-feed-profile--tier3 .vtm-feed-avatar--lg,
+.vtm-feed-profile--tier4 .vtm-feed-avatar--lg {
+  box-shadow: 0 0 0 3px #17121a, 0 0 0 5px var(--feed-pink), 0 0 16px rgba(255, 45, 111, 0.5);
+}
+
+.vtm-feed-profile-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.vtm-feed-pill {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: none;
+  color: var(--feed-ink);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 12px;
+  cursor: pointer;
+  width: auto;
+  line-height: 1.2;
+}
+
+.vtm-feed-pill.is-primary {
+  border-color: transparent;
+  background: linear-gradient(150deg, var(--feed-pink), var(--feed-violet));
+  color: #fff;
+}
+
+.vtm-feed-pill.is-on,
+.vtm-feed-pill.is-following {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vtm-feed-profile-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.vtm-feed-profile-name strong {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.vtm-feed-profile-name span {
+  font-size: 11px;
+  color: var(--feed-dim);
+}
+
+.vtm-feed-bio {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.vtm-feed-gm-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.vtm-feed-gm-fields label {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--feed-dim);
+}
+
+.vtm-feed-gm-fields input,
+.vtm-feed-gm-fields select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--feed-line);
+  border-radius: 8px;
+  color: var(--feed-ink);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.vtm-feed-save {
+  align-self: flex-end;
+}
+
+.vtm-feed-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  padding: 8px 0 2px;
+  border-top: 1px solid var(--feed-line);
+}
+
+.vtm-feed-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.vtm-feed-stats strong {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.vtm-feed-stats span {
+  font-size: 10px;
+  color: var(--feed-dim);
+}
+
+.vtm-feed-fame {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vtm-feed-fame-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.vtm-feed-fame-tier {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #ffd34d;
+}
+
+.vtm-feed-fame-next {
+  font-size: 10px;
+  color: var(--feed-dim);
+  text-align: right;
+}
+
+.vtm-feed-fame-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.vtm-feed-fame-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--feed-pink), #ffd34d);
 }

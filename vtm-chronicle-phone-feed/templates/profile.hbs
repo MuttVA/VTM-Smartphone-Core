@@ -1,0 +1,81 @@
+<div class="vtm-feed vtm-feed--profile">
+  {{> vtm-feed-heat}}
+
+  <nav class="vtm-feed-nav">
+    <button type="button" class="vtm-feed-back" data-action="back"><i class="fa-solid fa-chevron-left"></i> {{localize "vtm-chronicle-phone-feed.Profile.Back"}}</button>
+  </nav>
+
+  <section class="vtm-feed-profile vtm-feed-profile--tier{{profile.tier}}">
+    <div class="vtm-feed-banner" {{#if profile.banner}}style="background-image: url('{{profile.banner}}')"{{/if}}>
+      {{#if editing}}
+      <div class="vtm-feed-banner-tools">
+        <button type="button" class="vtm-feed-icon-btn" data-action="banner" title="{{localize "vtm-chronicle-phone-feed.Profile.Banner"}}"><i class="fa-regular fa-image"></i></button>
+        {{#if profile.banner}}<button type="button" class="vtm-feed-icon-btn" data-action="remove-banner" title="{{localize "vtm-chronicle-phone-feed.Profile.RemoveBanner"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+      </div>
+      {{/if}}
+    </div>
+    <div class="vtm-feed-profile-head">
+      <span class="vtm-feed-avatar vtm-feed-avatar--lg">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span>
+      <div class="vtm-feed-profile-actions">
+        {{#if canEdit}}
+        <button type="button" class="vtm-feed-pill {{#if editing}}is-on{{/if}}" data-action="edit-profile">{{#if editing}}{{localize "vtm-chronicle-phone-feed.Profile.Cancel"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Edit"}}{{/if}}</button>
+        {{/if}}
+        {{#if canFollow}}
+        <button type="button" class="vtm-feed-pill {{#if following}}is-following{{else}}is-primary{{/if}}" data-action="follow">{{#if following}}{{localize "vtm-chronicle-phone-feed.Profile.Following"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Follow"}}{{/if}}</button>
+        {{/if}}
+      </div>
+    </div>
+
+    <div class="vtm-feed-profile-name">
+      <strong>{{profile.name}}{{#if profile.verified}} <i class="fa-solid fa-circle-check vtm-feed-verified"></i>{{/if}}</strong>
+      <span>@{{profile.handle}}</span>
+    </div>
+
+    {{#if editing}}
+    <textarea data-field="bio" rows="3" maxlength="{{bioMax}}" placeholder="{{localize "vtm-chronicle-phone-feed.Profile.BioPlaceholder"}}">{{bioDraft}}</textarea>
+    {{#if isGM}}
+    <div class="vtm-feed-gm-fields">
+      <label>{{localize "vtm-chronicle-phone-feed.Profile.Followers"}}<input type="number" min="0" step="1" data-field="followers" value="{{followersDraft}}"></label>
+      <label>{{localize "vtm-chronicle-phone-feed.Profile.Verified"}}
+        <select data-field="verified">
+          <option value="auto" {{#if (eq profile.verifiedSetting "auto")}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.Profile.VerifiedAuto"}}</option>
+          <option value="yes" {{#if (eq profile.verifiedSetting "yes")}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.Profile.VerifiedYes"}}</option>
+          <option value="no" {{#if (eq profile.verifiedSetting "no")}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.Profile.VerifiedNo"}}</option>
+        </select>
+      </label>
+    </div>
+    {{/if}}
+    <button type="button" class="vtm-feed-post-btn vtm-feed-save" data-action="save-profile">{{localize "vtm-chronicle-phone-feed.Profile.Save"}}</button>
+    {{else if profile.bio}}
+    <p class="vtm-feed-bio">{{profile.bio}}</p>
+    {{/if}}
+
+    <div class="vtm-feed-stats">
+      <div><strong>{{profile.postCount}}</strong><span>{{localize "vtm-chronicle-phone-feed.Profile.Posts"}}</span></div>
+      <div><strong>{{profile.followersLabel}}</strong><span>{{localize "vtm-chronicle-phone-feed.Profile.Followers"}}</span></div>
+      <div><strong>{{profile.following}}</strong><span>{{localize "vtm-chronicle-phone-feed.Profile.FollowingCount"}}</span></div>
+    </div>
+
+    <div class="vtm-feed-fame">
+      <div class="vtm-feed-fame-row">
+        <span class="vtm-feed-fame-tier"><i class="fa-solid fa-star"></i> {{profile.tierLabel}}</span>
+        <span class="vtm-feed-fame-next">{{profile.nextLabel}}</span>
+      </div>
+      <div class="vtm-feed-fame-bar"><span style="width: {{profile.progress}}%"></span></div>
+    </div>
+  </section>
+
+  {{#if photos.length}}
+  <section class="vtm-feed-grid">
+    {{#each photos}}<button type="button" class="vtm-feed-grid-cell" data-action="image" data-src="{{this.image}}"><img src="{{this.image}}" alt=""></button>{{/each}}
+  </section>
+  {{/if}}
+
+  <section class="vtm-feed-list">
+    {{#each posts}}
+    {{> vtm-feed-post this}}
+    {{else}}
+    <p class="vtm-phone-empty">{{localize "vtm-chronicle-phone-feed.Profile.NoPosts"}}</p>
+    {{/each}}
+  </section>
+</div>

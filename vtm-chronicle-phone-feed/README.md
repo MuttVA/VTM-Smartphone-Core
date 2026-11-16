@@ -15,6 +15,35 @@ talking about things it shouldn't be.
   to your posts, and whenever the Masquerade heat goes up.
 - The app icon shows a badge for posts you haven't seen yet.
 - You can delete your own posts and replies.
+- **Profiles.** Tap any name or avatar to open that account: banner, bio,
+  posts, followers, following, a photo grid and a fame bar. Edit your own
+  bio and banner from **Edit profile**; open yours with the person icon.
+- **Follow** accounts, and switch the feed between **For you**,
+  **Following** and **Photos**. Trending `#tags` sit under the tabs; tap one
+  to filter.
+- **Repost** a post as-is, or add your own words to quote it.
+
+## Fame
+
+Four players can't be each other's audience, so the city is. Every new post
+gets a wave of likes, reposts, new followers and a few fan comments that
+trickles in over 2–5 minutes (the pink dot means the city is still
+reacting). How big the wave is depends on the account's followers, whether
+there's a photo, and whether it's Breaking news. Big accounts reach more
+people but grow more slowly, so climbing high takes the story's help.
+
+| Tier | Followers |
+|---|---|
+| Unknown | 0 |
+| Local | 500 |
+| Rising | 5K |
+| Influencer | 50K (verified check) |
+| Celebrity | 500K |
+
+Players get a lock-screen notification when their character reaches a new
+tier. What fame *means* in play (invites, brand DMs, being recognized, any
+Fame dots) is up to the GM; nothing changes the character sheet.
+
 
 ## For the GM
 
@@ -29,6 +58,15 @@ Nightfeed is listed under **Chronicle Settings** in the GM Panel.
   see "This post is no longer available" and its replies disappear; you
   still see the original and can restore it), *mark as breach*, and
   *delete*.
+- **Boost** (rocket) on any post: it blew up. Likes, reposts and followers
+  climb for the next few minutes; Boost again to go properly viral.
+  **Flop** (down arrow) stops a wave where it is.
+- **Set followers and verified** on any profile (players' or your personas')
+  from **Edit profile**, e.g. give a news outlet 120K followers from the
+  start.
+- **Settings:** *Audience growth* (Slow, Normal, Fast, Wild) and *Fan
+  comments* (on/off) under Configure Settings. The simulated audience only
+  runs while a GM is logged in.
 - **Masquerade heat (0–5):** Silent, Murmurs, Chatter, Trending, Viral,
   Breach. Raise and lower it with − and +, and add a short public note
   ("Clips of the Wynwood fire are everywhere"). Marking a post as a breach
@@ -48,11 +86,14 @@ await feed.post({                    // GM only
   breaking: true
 })
 // or post as an NPC: feed.post({ actorId: '…', text: '…' })
+feed.getProfile(actorId)            // followers, tier, verified, bio…
+await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
+await feed.boost(postId)            // GM only; also feed.flop(postId)
 ```
 
 ## Storage
 
-Posts live as flags on one shared JournalEntry named **Nightfeed** (created
+Posts and profiles live as flags on one shared JournalEntry named **Nightfeed** (created
 by the GM the first time they log in with this enabled, owned by everyone so
 players can post without a GM relay). Each write targets one post's path, so
 two people posting at once don't overwrite each other. Don't delete that

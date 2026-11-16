@@ -1,0 +1,19 @@
+<section class="vtm-feed-heat vtm-feed-heat--{{heat.level}} {{#if heat.hot}}is-hot{{/if}} {{#if heat.flare}}is-flaring{{/if}}">
+  <div class="vtm-feed-heat-row">
+    <span class="vtm-feed-heat-label"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-phone-feed.Heat.Label"}}</span>
+    <span class="vtm-feed-heat-tier">{{heat.tier}}</span>
+  </div>
+  <div class="vtm-feed-heat-bar" role="meter" aria-valuemin="0" aria-valuemax="5" aria-valuenow="{{heat.level}}">
+    {{#each heat.segments}}<span class="vtm-feed-heat-seg {{#if this.on}}is-on{{/if}}"></span>{{/each}}
+  </div>
+  {{#if isGM}}
+  <div class="vtm-feed-heat-gm">
+    <button type="button" class="vtm-feed-icon-btn" data-action="heat-down" title="{{localize "vtm-chronicle-phone-feed.Heat.Lower"}}" {{#unless heat.canLower}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
+    <input type="text" data-field="heat-note" maxlength="140" value="{{heat.noteDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Heat.NotePlaceholder"}}">
+    <button type="button" class="vtm-feed-icon-btn" data-action="heat-up" title="{{localize "vtm-chronicle-phone-feed.Heat.Raise"}}" {{#unless heat.canRaise}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
+  </div>
+  {{else if heat.note}}
+  <p class="vtm-feed-heat-note">{{heat.note}}</p>
+  {{/if}}
+  {{#if heat.breach}}<p class="vtm-feed-heat-banner"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "vtm-chronicle-phone-feed.Heat.BreachBanner"}}</p>{{/if}}
+</section>

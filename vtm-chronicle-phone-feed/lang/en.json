@@ -13,7 +13,9 @@
       "AttachImage": "Attach image",
       "RemoveImage": "Remove image",
       "NoIdentity": "You need an assigned character to post on Nightfeed.",
-      "TooLong": "Posts are limited to {max} characters."
+      "TooLong": "Posts are limited to {max} characters.",
+      "QuotePlaceholder": "Add a comment, or just repost…",
+      "CancelQuote": "Cancel repost"
     },
     "Heat": {
       "Label": "Masquerade",
@@ -45,7 +47,12 @@
       "Scrubbed": "This post is no longer available.",
       "ScrubbedGm": "Scrubbed. Only the GM can see the original.",
       "Empty": "Nothing on the feed yet. The night is young.",
-      "TrendingTag": "Trending"
+      "TrendingTag": "Trending",
+      "Repost": "Repost",
+      "Reposted": "{name} reposted",
+      "Live": "The city is reacting",
+      "EmptyFollowing": "Nobody you follow has posted yet. Tap a name to see their profile and follow them.",
+      "EmptyPhotos": "No photos yet."
     },
     "Notify": {
       "NewPost": "{name} posted",
@@ -55,6 +62,62 @@
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
       "NoStore": "Nightfeed isn't ready yet. A GM needs to log in once so the feed can be set up."
+    },
+    "Tabs": {
+      "all": "For you",
+      "following": "Following",
+      "photos": "Photos",
+      "ClearTag": "Clear filter"
+    },
+    "Profile": {
+      "Mine": "My profile",
+      "Back": "Feed",
+      "Edit": "Edit profile",
+      "Cancel": "Cancel",
+      "Save": "Save",
+      "Follow": "Follow",
+      "Following": "Following",
+      "FollowingCount": "Following",
+      "Followers": "Followers",
+      "Posts": "Posts",
+      "BioPlaceholder": "Bio (who are you, after dark?)",
+      "Banner": "Change banner",
+      "RemoveBanner": "Remove banner",
+      "Verified": "Verified",
+      "VerifiedAuto": "Auto",
+      "VerifiedYes": "Always",
+      "VerifiedNo": "Never",
+      "NoPosts": "No posts yet."
+    },
+    "Fame": {
+      "Tier0": "Unknown",
+      "Tier1": "Local",
+      "Tier2": "Rising",
+      "Tier3": "Influencer",
+      "Tier4": "Celebrity",
+      "Next": "{count} followers to {tier}",
+      "Top": "As famous as it gets",
+      "NotifyTitle": "You're {tier} on Nightfeed",
+      "NotifyBody": "{count} followers and counting."
+    },
+    "Gm": {
+      "Boost": "Boost: this post blew up",
+      "Flop": "Flop: the city scrolls past",
+      "Boosted": "Boosted. Heading for about {likes} likes."
+    },
+    "Settings": {
+      "Growth": {
+        "Name": "Nightfeed: audience growth",
+        "Hint": "How quickly the simulated city likes, reposts and follows. Faster suits chronicles where fame is a main thread.",
+        "Slow": "Slow",
+        "Normal": "Normal",
+        "Fast": "Fast",
+        "Wild": "Wild"
+      },
+      "FanComments": {
+        "Name": "Nightfeed: fan comments",
+        "Hint": "Let throwaway city accounts leave short comments on posts as they get attention."
+      }
     }
   }
 }
