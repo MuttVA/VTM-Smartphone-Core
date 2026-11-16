@@ -13,7 +13,8 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { coteriesList, coterieBlock } from './memory.js'
 import { requestContext } from './context.js'
 import { encounterSystemPrompt, buildEncounterRequest, buildMoreEncountersRequest } from './prompts-encounter.js'
-import { ENCOUNTER_KINDS, normalizeEncounterBatch, encounterRequestText } from './spec-encounter.js'
+import { ENCOUNTER_KINDS, normalizeEncounterBatch, encounterRequestText, summarizeEncounterItem } from './spec-encounter.js'
+import { addThread } from './register-world.js'
 import { saveEncounterItemToMemory } from './build-encounter.js'
 import { startSession } from './session-tab.js'
 
@@ -38,6 +39,7 @@ function itemCard (it, disabled) {
     ${it.tieIn ? `<p class="vtm-forge-quiet"><strong>Ties to:</strong> ${esc(it.tieIn)}</p>` : ''}
     <div class="vtm-forge-row">
       <button type="button" data-act="save-item" data-uid="${esc(it.uid)}" ${it.saved ? 'disabled' : disabled}><i class="fa-solid fa-brain"></i> ${it.saved ? 'Saved to Memory' : 'Save to Memory'}</button>
+      <button type="button" data-act="keep-thread" data-uid="${esc(it.uid)}" ${it.kept ? 'disabled' : disabled} title="Keep it in the Register as a dormant thread: every request then knows it, and the AI may plant a small sign of it, until you mark it open"><i class="fa-solid fa-route"></i> ${it.kept ? 'Kept as a thread' : 'Keep as a thread'}</button>
       <button type="button" data-act="expand-item" data-uid="${esc(it.uid)}" ${disabled} title="Switches to the Session tab and writes a full outline — branches, secrets, rolls, dialogue — built around this ${esc(ENCOUNTER_KINDS[it.kind].toLowerCase())}"><i class="fa-solid fa-scroll"></i> Expand into full outline</button>
     </div>
   </div>`
@@ -113,6 +115,15 @@ export function bindEncounter (app, root, on, val) {
     return run(app, 'Saving to the Chronicle Memory…', async () => {
       await saveEncounterItemToMemory(item)
       item.saved = true
+    })
+  })
+
+  on('[data-act="keep-thread"]', (e, n) => {
+    const item = es.items.find(it => it.uid === n.dataset.uid)
+    if (!item) return
+    return run(app, 'Keeping it as a thread…', async () => {
+      await addThread({ title: item.title, status: 'dormant', detail: summarizeEncounterItem(item).slice(0, 1500), ties: [item.location, item.tieIn].filter(Boolean), source: 'the Hooks tab' })
+      item.kept = true
     })
   })
 

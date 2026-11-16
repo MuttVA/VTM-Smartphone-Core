@@ -10,7 +10,8 @@
 
 import { MODULE_ID } from './ai.js'
 import { castOfWorld } from './cast-world.js'
-import { normalizeOrg, normalizeBoon, orgFromLore, membersOf, boonsOf, namesOf, claims, recordMarkdown, ledgerMarkdown, registerFor, orgKey, REGISTER_DEFAULTS } from './register.js'
+import { normalizeOrg, normalizeBoon, orgFromLore, membersOf, boonsOf, namesOf, claims, recordMarkdown, ledgerMarkdown, registerFor, orgKey, stepStanding, advanceClock, REGISTER_DEFAULTS } from './register.js'
+import { normalizeThread, threadsFor, pressuresFor, threadsMarkdown, personNoteHtml, THREAD_DEFAULTS } from './threads.js'
 
 const MARKER = 'isRegister'
 const NAME = 'VtM Chronicle Register (GM only)'
@@ -119,4 +120,94 @@ export function registerContext (request, settings = REGISTER_DEFAULTS, { castPi
     console.warn(`${MODULE_ID} | the Register`, err)
     return { text: '', picked: [], boons: 0, keys: [] }
   }
+}
+
+// ------------------------------------------------------------------ threads
+
+const THREADS = 'Story threads'
+export const getThreads = () => (findRegister()?.getFlag(MODULE_ID, 'threads') ?? []).map(normalizeThread)
+
+/** Save the threads, and their page. */
+export async function saveThreads (threads) {
+  const j = await ensureRegister()
+  const now = Date.now()
+  const list = threads.map(normalizeThread).map(t => ({ ...t, id: t.id || foundry.utils.randomID(), at: t.at || now }))
+  await j.unsetFlag(MODULE_ID, 'threads')
+  await j.setFlag(MODULE_ID, 'threads', list)
+  const page = j.pages.find(p => p.getFlag(MODULE_ID, 'threadsPage'))
+  const text = { format: MARKDOWN, markdown: threadsMarkdown(list), content: '' }
+  if (page) await page.update({ text })
+  else await j.createEmbeddedDocuments('JournalEntryPage', [{ name: THREADS, type: 'text', sort: 1, text, flags: { [MODULE_ID]: { threadsPage: true } } }])
+  return list
+}
+
+/** Keep one more thread (a hook kept for later is dormant). */
+export async function addThread (raw) {
+  const t = normalizeThread({ ...raw, at: Date.now(), updated: Date.now() })
+  await saveThreads([...getThreads(), t])
+  return t
+}
+
+/** What the threads give one request (see threadsFor), and the pressures when asked for (the Co-GM, the Session tab). */
+export function threadsContext (request, settings = THREAD_DEFAULTS, { skip, pressures = false } = {}) {
+  const s = { ...THREAD_DEFAULTS, ...settings }
+  if (s.use === false || !findRegister()) return { text: '', keys: [], open: 0, dormant: 0, pressures: '' }
+  try {
+    const got = threadsFor(getThreads(), request, { open: s.open, dormant: s.dormant, lineMax: s.lineMax, skip: skip ?? new Set() })
+    const press = pressures ? pressuresFor({ orgs: getOrgs(), boons: getBoons() }, s.pressures) : ''
+    return { ...got, pressures: press }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | threads`, err)
+    return { text: '', keys: [], open: 0, dormant: 0, pressures: '' }
+  }
+}
+
+/**
+ * Apply the recap proposals the Storyteller ticked (rows from recapProposals). Returns { done: [labels], failed: [labels] }.
+ * A thread is added or updated; an organization's standing steps and its clock advances; a boon is added or its status changes;
+ * a person gets a line at the end of their GM notes.
+ */
+export async function applyProposals (rows, { title = 'Session' } = {}) {
+  const done = []
+  const failed = []
+  const threadRows = rows.filter(r => r.kind === 'thread')
+  if (threadRows.length) {
+    const list = getThreads()
+    const now = Date.now()
+    for (const r of threadRows) {
+      const i = r.data.id ? list.findIndex(t => t.id === r.data.id) : -1
+      const t = normalizeThread({ ...r.data, source: r.data.source || title, updated: now })
+      if (i >= 0) list[i] = { ...list[i], ...t, id: list[i].id, at: list[i].at }
+      else list.push({ ...t, at: now })
+      done.push(r.label)
+    }
+    await saveThreads(list)
+  }
+  for (const r of rows.filter(r => r.kind === 'org')) {
+    const o = getOrg(r.data.id) ?? getOrgs().find(x => claims(x, r.data.name))
+    if (!o) { failed.push(r.label); continue }
+    let next = o
+    if (r.data.standing) next = stepStanding(next, r.data.standing)
+    if (r.data.clock) next = advanceClock(next)
+    await saveOrg({ ...next, id: o.id })
+    done.push(r.label)
+  }
+  const boonRows = rows.filter(r => r.kind === 'boon')
+  if (boonRows.length) {
+    const list = getBoons()
+    for (const r of boonRows) {
+      const i = r.data.id ? list.findIndex(b => b.id === r.data.id) : -1
+      if (i >= 0) list[i] = { ...list[i], status: r.data.status }
+      else list.push({ ...r.data, id: '', at: Date.now() })
+      done.push(r.label)
+    }
+    await saveBoons(list)
+  }
+  for (const r of rows.filter(r => r.kind === 'person')) {
+    const a = game.actors.find(x => x.name === r.data.name)
+    if (!a) { failed.push(r.label); continue }
+    await a.update({ 'system.privatenotes': `${a.system?.privatenotes ?? ''}${personNoteHtml(title, r.data.note)}` })
+    done.push(r.label)
+  }
+  return { done, failed }
 }

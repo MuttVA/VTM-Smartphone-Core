@@ -345,3 +345,54 @@
 .vtm-forge-ledger td:nth-child(3),
 .vtm-forge-ledger td:nth-child(5) { width: 95px; }
 .vtm-forge-ledger td:last-child { width: 32px; }
+
+/* 0.29.0: threads, pressures, recap proposals */
+.vtm-forge-threads {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vtm-forge-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--vtm-forge-gold, #c9a227);
+  background: var(--vtmc-surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.vtm-forge-thread.dormant { border-left-color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.5)); }
+.vtm-forge-thread.resolved { border-left-color: transparent; opacity: 0.6; }
+.vtm-forge-thread input[data-thf="title"] { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.vtm-forge-thread select { flex: 0 0 110px; }
+.vtm-forge-thread small,
+.vtm-forge-proposals small { color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.5)); }
+.vtm-forge-thread button { flex: 0 0 auto; width: 28px; min-height: 28px; padding: 0; }
+
+.vtm-forge-pressures ul,
+.vtm-forge-proposals ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.vtm-forge-pressures li { color: var(--vtm-forge-blood-bright, #c0384c); }
+.vtm-forge-pressures li span,
+.vtm-forge-pressures li { line-height: 1.4; }
+
+.vtm-forge-proposals {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vtm-forge-border, rgba(201, 162, 39, 0.22));
+}
+
+.vtm-forge-proposals ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vtm-forge-proposals li { display: flex; flex-direction: column; gap: 2px; }
+.vtm-forge-proposals li small { margin-left: 24px; }
+.vtm-forge-change { color: var(--vtm-forge-gold, #c9a227); margin-left: 6px; }
+.vtm-forge-thread .vtm-forge-row { flex-wrap: nowrap; }
+.vtm-forge-thread .vtm-forge-row input[data-thf="title"] { width: auto; }
+.vtm-forge-pressures h4 { margin: 0 0 4px; }

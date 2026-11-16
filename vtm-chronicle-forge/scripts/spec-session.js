@@ -280,7 +280,9 @@ export function normalizeRecap (raw) {
     keyEvents: strings(raw.keyEvents, 300).slice(0, 10),
     openThreads: strings(raw.openThreads ?? raw.threads, 300).slice(0, 8),
     canonConnections: strings(raw.canonConnections, 400).slice(0, 12),
-    newLore: strings(raw.newLore, 400).slice(0, 12)
+    newLore: strings(raw.newLore, 400).slice(0, 12),
+    // 0.29.0: what the session changed, proposed (threads, organizations, boons, people); nothing is applied until ticked
+    proposed: Object.fromEntries(['threads', 'organizations', 'boons', 'people'].map(k => [k, list(raw[k]).filter(x => x && typeof x === 'object').slice(0, 16)]))
   }
 }
 

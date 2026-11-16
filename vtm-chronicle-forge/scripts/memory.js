@@ -18,7 +18,8 @@ import { historyContext, ensureHistory, findHistory, historySettings, setHistory
 import { isConfigured } from './ai.js'
 import { castContext, castOfWorld, setCastFlags, findCastJournal, syncCastJournal } from './cast-world.js'
 import { CAST_DEFAULTS, STANCES } from './world-cast.js'
-import { registerContext } from './register-world.js'
+import { registerContext, threadsContext } from './register-world.js'
+import { THREAD_DEFAULTS } from './threads.js'
 import { REGISTER_DEFAULTS } from './register.js'
 
 const MARKER = 'isMemory'
@@ -104,7 +105,8 @@ export function getSettings () {
     lore: { ...LORE_DEFAULTS, off: [], on: [], ...(f('lore') ?? {}) },
     rules: { ...RULES_DEFAULTS, ...(f('rules') ?? {}) },
     cast: { ...CAST_DEFAULTS, ...(f('cast') ?? {}) },
-    register: { ...REGISTER_DEFAULTS, ...(f('register') ?? {}) }
+    register: { ...REGISTER_DEFAULTS, ...(f('register') ?? {}) },
+    threads: { use: true, ...THREAD_DEFAULTS, ...(f('threads') ?? {}) }
   }
 }
 
@@ -280,12 +282,13 @@ export function getContext ({ request = '', mode } = {}) {
  * `skip` (a Set of passage keys) leaves out passages already sent in this conversation; the keys
  * of what was sent this time come back in `keys`.
  */
-export async function gatherContext ({ request = '', skip, followUp = false, present = [] } = {}) {
-  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', register: '', lore: '', rules: '', keys: [], stats: null }
+export async function gatherContext ({ request = '', skip, followUp = false, present = [], pressures = false } = {}) {
+  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', register: '', threads: '', pressures: '', lore: '', rules: '', keys: [], stats: null }
   const settings = getSettings()
   const mem = composeMemory(contextSections(), { request, mode: settings.mode, leanChars: settings.leanChars, maxChars: settings.maxChars, skip: skip ?? new Set(), followUp })
   const history = historyContext(request, { skip, followUp })
   const cast = castContext(request, settings.cast, { present, skip, followUp })
+  const threads = threadsContext(request, settings.threads, { skip, pressures })
   const register = registerContext(request, settings.register, { castPicked: cast.picked.map(p => p.name), skip, followUp })
   const lore = getLore(request, settings.lore, { skip })
   let rules = { text: '', picks: [] }
@@ -296,10 +299,12 @@ export async function gatherContext ({ request = '', skip, followUp = false, pre
     past: history.passages,
     cast: cast.text,
     register: register.text,
+    threads: threads.text,
+    pressures: threads.pressures,
     lore: lore.text,
     rules: rules.text,
-    keys: [...mem.keys, ...history.keys, ...cast.keys, ...register.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
-    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, orgs: register.picked, boons: register.boons, lore: lore.picks, rules: rules.picks }
+    keys: [...mem.keys, ...history.keys, ...cast.keys, ...register.keys, ...threads.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
+    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, orgs: register.picked, boons: register.boons, threads: threads.open + threads.dormant, pressures: !!threads.pressures, lore: lore.picks, rules: rules.picks }
   }
 }
 
@@ -623,7 +628,7 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       try {
         const got = await gatherContext({ request: trial.request })
         const st = got.stats
-        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.register, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
+        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.register, got.threads, got.pressures, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
         const text = parts.join('\n\n') || '(nothing)'
         trial.result = {
           text,

@@ -611,3 +611,42 @@ Phase 3. **Not yet tried in Foundry.**
   request gets, follow-ups, the pages, saving with stand-in journals). The
   earlier checks still pass. The tab and the ledger were drawn in headless
   Chrome. **Not checked:** in Foundry, and with a real model.
+
+## 0.29.0 (2026-11-16): story threads, pressures, and recaps that propose
+
+Phase 4. **Not yet tried in Foundry.**
+
+- **Story threads** in the Register tab's new **Threads** view: the
+  chronicle's open questions, each with a status (Open, Dormant: kept for
+  later, Resolved), where it stands, and who and what it involves. Kept in
+  the Register journal (a *Story threads* page kept in step).
+- **Every request** gets the open threads (the 12 most recently changed)
+  and the dormant ones that bear on it (at most 6, marked "not in play yet:
+  plant a small sign where it fits; never bring one to a head"). Resolved
+  threads are not sent. Co-GM follow-ups get only the ones not sent yet.
+- **Pressures**, for the Co-GM (every message) and the Session tab: each
+  organization whose next move is one step from due or due ("COMES DUE
+  now"), and each boon that has been called in. The Threads view shows them
+  under "Pressing now".
+- **The recap proposes; nothing changes until you tick it.** Wrapping up a
+  session now tells the AI the threads, where each organization stands and
+  the boons in play, and asks what this session changed: new and changed
+  threads; an organization's standing (one step at most) and its next move
+  (one segment); new boons and boons called in, paid or broken; a line for a
+  person. Under the recap, **What this session changed, proposed** lists
+  each with a box (all unticked) and why. **Apply the ticked changes**
+  writes them (threads and boons to the Register, standing and clocks to the
+  organization, a dated line at the end of the person's GM notes) and says
+  what it did; **Dismiss the rest** clears the others. Proposals are only
+  made for organizations you have and people in the cast.
+- **The Hooks tab** has **Keep as a thread** on each hook, encounter or
+  scene: a dormant thread in the Register.
+- Files: `scripts/threads.js` (pure); `register-world.js`, `register-tab.js`,
+  `memory.js`, `context.js`, `prompts.js`, `prompts-session.js`,
+  `spec-session.js`, `session-tab.js`, `cogm-tab.js`, `encounter-tab.js`,
+  `forge-app.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-threads-test.mjs` (33 checks: what a request
+  gets, pressures, the recap's standing block and prompt, the proposals,
+  applying them to stand-in journals and an actor). The earlier checks still
+  pass. The Threads view was drawn in headless Chrome. **Not checked:** in
+  Foundry, and the proposals a real model writes.

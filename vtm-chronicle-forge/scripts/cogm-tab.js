@@ -118,8 +118,8 @@ export function bindCoGm (app, root, on, val) {
       // the people on the scene you're looking at come along (once each in a conversation)
       const present = presentNames()
       const got = isFirst
-        ? await requestContext({ about: message, place: coterieBlock(cs.coterieId), present })
-        : await followUpContext({ about: [message, cs.history.filter(m => m.role === 'user').slice(-2).map(m => m.display).join('\n')].join('\n'), skip: cs.sentKeys, present })
+        ? await requestContext({ about: message, place: coterieBlock(cs.coterieId), present, pressures: true })
+        : await followUpContext({ about: [message, cs.history.filter(m => m.role === 'user').slice(-2).map(m => m.display).join('\n')].join('\n'), skip: cs.sentKeys, present, pressures: true })
       for (const k of got.keys) cs.sentKeys.add(k)
       const content = buildCoGmRequest(message, got.text, { followUp: !isFirst })
       // The system prompt is resent every turn (not just the first) — cs.history only ever holds

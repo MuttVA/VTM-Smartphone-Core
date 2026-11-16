@@ -11,7 +11,8 @@
  */
 
 import { castOfWorld } from './cast-world.js'
-import { getOrgs, saveOrg, deleteOrg, getBoons, saveBoons, adoptable, peopleOf, findRegister } from './register-world.js'
+import { getOrgs, saveOrg, deleteOrg, getBoons, saveBoons, adoptable, peopleOf, findRegister, getThreads, saveThreads } from './register-world.js'
+import { STATUSES, pressuresFor } from './threads.js'
 import { STANDING, standingName, CATEGORIES, RELATIONS, CLOCK_SIZES, BOON_LEVELS, BOON_STATUS, stepStanding, advanceClock, resetClock, clockDue, boonsOf, namesOf, liveBoon, boonLine } from './register.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -28,13 +29,15 @@ export function drawRegister (app) {
   const rs = app.st.register
   const orgs = getOrgs()
   const boons = getBoons()
+  const threads = getThreads()
   const head = `<div class="vtm-forge-modes">
       <button type="button" class="vtm-forge-mode ${rs.view === 'orgs' ? 'active' : ''}" data-rv="orgs"><i class="fa-solid fa-landmark"></i> Organizations (${orgs.length})</button>
       <button type="button" class="vtm-forge-mode ${rs.view === 'boons' ? 'active' : ''}" data-rv="boons"><i class="fa-solid fa-scale-unbalanced"></i> Boons ledger (${boons.filter(liveBoon).length} in play)</button>
+      <button type="button" class="vtm-forge-mode ${rs.view === 'threads' ? 'active' : ''}" data-rv="threads"><i class="fa-solid fa-route"></i> Threads (${threads.filter(t => t.status === 'open').length} open)</button>
       ${findRegister() ? '<button type="button" data-ract="open-journal" title="Open the Register journal"><i class="fa-solid fa-book-open"></i></button>' : ''}</div>
     <p class="vtm-forge-quiet">The chronicle's organizations and debts, kept by you. Every request is told every organization's name, the records of the ones it bears on (named, or the group of someone it names), and the boons between the people it names. Their secrets are never sent. Kept in the GM-only journal <em>VtM Chronicle Register (GM only)</em>.</p>
     ${rs.note ? `<p class="vtm-forge-hint">${esc(rs.note)}</p>` : ''}`
-  return `<div class="vtm-forge-register">${head}${rs.view === 'boons' ? drawLedger(boons, orgs) : drawOrgs(rs, orgs, boons)}</div>`
+  return `<div class="vtm-forge-register">${head}${rs.view === 'boons' ? drawLedger(boons, orgs) : rs.view === 'threads' ? drawThreads(rs, threads, orgs, boons) : drawOrgs(rs, orgs, boons)}</div>`
 }
 
 function drawOrgs (rs, orgs, boons) {
@@ -95,6 +98,20 @@ function dossier (o, boons) {
     ${theirs.owes.length || theirs.owed.length ? `<label class="vtm-forge-label">Boons</label><ul class="vtm-forge-reg-boonlist">${[...theirs.owes, ...theirs.owed].map(b => `<li class="${liveBoon(b) ? '' : 'settled'}">${esc(boonLine(b))}</li>`).join('')}</ul>` : ''}
     ${field('notes', 'Notes', 2)}
     <div class="vtm-forge-row vtm-forge-reg-foot">${o.source ? `<small>Adopted from ${esc(o.source)}.</small>` : ''}<button type="button" data-ract="delete" class="vtm-forge-danger"><i class="fa-solid fa-trash"></i> Delete</button></div>`
+}
+
+function drawThreads (rs, threads, orgs, boons) {
+  const press = pressuresFor({ orgs, boons })
+  const show = rs.threadFilter ?? 'live'
+  const shown = threads.map((t, i) => ({ t, i })).filter(({ t }) => show === 'all' || (show === 'live' ? t.status !== 'resolved' : t.status === show))
+  const row = ({ t, i }) => `<li data-thread="${i}" class="vtm-forge-thread ${t.status}">
+      <div class="vtm-forge-row"><input type="text" data-thf="title" value="${esc(t.title)}"><select data-thf="status">${opts(STATUSES, t.status)}</select><button type="button" data-ract="thread-remove" title="Delete this thread"><i class="fa-solid fa-xmark"></i></button></div>
+      <textarea data-thf="detail" rows="2" placeholder="Where it stands now and what could happen next">${esc(t.detail)}</textarea>
+      <input type="text" data-thf="ties" value="${esc(t.ties.join('; '))}" placeholder="Who and what it involves, separated by ;">${t.source ? `<small>From ${esc(t.source)}</small>` : ''}</li>`
+  return `${press ? `<div class="vtm-forge-cardlet vtm-forge-pressures"><h4><i class="fa-solid fa-hourglass-half"></i> Pressing now</h4><ul>${press.split('\n').slice(1).map(l => `<li>${esc(l.replace(/^- /, ''))}</li>`).join('')}</ul><small>The Co-GM and the Session tab are told these with every request.</small></div>` : ''}
+    <p class="vtm-forge-quiet">The chronicle's open questions. Every request is told the open threads, and the dormant ones (kept for later) that bear on it. A session's wrap-up proposes new and changed threads; the Hooks tab can keep a hook as a dormant thread.</p>
+    <div class="vtm-forge-row"><select data-rf="thread-filter">${opts([['live', 'Open and dormant'], ['open', 'Open'], ['dormant', 'Dormant'], ['resolved', 'Resolved'], ['all', 'All']], show)}</select><button type="button" data-ract="thread-add"><i class="fa-solid fa-plus"></i> Add a thread</button></div>
+    <ul class="vtm-forge-threads">${shown.map(row).join('') || '<li class="vtm-forge-quiet">No threads here yet.</li>'}</ul>`
 }
 
 function drawLedger (boons, orgs) {
@@ -204,6 +221,24 @@ export function bindRegister (app, root, on) {
     rs.selected = ''
     rs.note = `Deleted "${o.name}".`
     redraw()
+  })
+
+  // the threads
+  const saveTh = async (fn, note = 'Saved.') => {
+    await saveThreads(fn(getThreads()))
+    rs.note = note
+    redraw()
+  }
+  on('[data-rf="thread-filter"]', (e, n) => { rs.threadFilter = n.value; redraw() }, 'change')
+  on('[data-ract="thread-add"]', () => saveTh(t => [{ title: 'A new thread', status: 'open', updated: Date.now() }, ...t], 'A new thread: name it and say where it stands.'))
+  on('[data-thf]', (e, n) => {
+    const i = Number(n.closest('[data-thread]').dataset.thread)
+    const k = n.dataset.thf
+    return saveTh(list => list.map((t, x) => (x === i ? { ...t, [k]: k === 'ties' ? n.value.split(';') : n.value, updated: Date.now() } : t)))
+  }, 'change')
+  on('[data-ract="thread-remove"]', (e, n) => {
+    const i = Number(n.closest('[data-thread]').dataset.thread)
+    return saveTh(list => list.filter((t, x) => x !== i), 'Deleted.')
   })
 
   // the ledger

@@ -203,7 +203,7 @@ function usageFooter () {
   const u = lastUsage()
   const c = lastContext
   if (!u && !c) return ''
-  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.storyChars ? ', the story so far' : ''}${c.past?.length ? `, ${c.past.length} past-session passage${c.past.length === 1 ? '' : 's'}` : ''}${c.cast?.length ? `, ${c.cast.length} of the cast` : ''}${c.orgs?.length ? `, ${c.orgs.length} organization${c.orgs.length === 1 ? '' : 's'}` : ''}${c.boons ? `, ${c.boons} boon${c.boons === 1 ? '' : 's'}` : ''}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
+  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.storyChars ? ', the story so far' : ''}${c.past?.length ? `, ${c.past.length} past-session passage${c.past.length === 1 ? '' : 's'}` : ''}${c.cast?.length ? `, ${c.cast.length} of the cast` : ''}${c.orgs?.length ? `, ${c.orgs.length} organization${c.orgs.length === 1 ? '' : 's'}` : ''}${c.boons ? `, ${c.boons} boon${c.boons === 1 ? '' : 's'}` : ''}${c.threads ? `, ${c.threads} thread${c.threads === 1 ? '' : 's'}` : ''}${c.pressures ? ', the pressures' : ''}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
   const cost = u ? (u.none ? 'the service reported no token count' : usageLine(u)) : ''
   return `<div class="vtm-forge-usage"><i class="fa-solid fa-gauge-simple"></i> Last request: ${esc([ctx, cost].filter(Boolean).join(' · '))}</div>`
 }
