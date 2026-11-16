@@ -1040,3 +1040,119 @@ button.vtm-feed-avatar {
   border-radius: inherit;
   background: linear-gradient(90deg, var(--feed-pink), #ffd34d);
 }
+
+/* ---------- City reacts (GM, Forge AI) ---------- */
+
+.vtm-feed-icon-btn.is-on {
+  background: linear-gradient(150deg, var(--feed-pink), var(--feed-violet));
+  color: #fff;
+}
+
+.vtm-feed-city {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(123, 60, 240, 0.45);
+  background: linear-gradient(180deg, rgba(123, 60, 240, 0.12), rgba(255, 45, 111, 0.04));
+}
+
+.vtm-feed-city.is-busy {
+  opacity: 0.85;
+}
+
+.vtm-feed-city-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.vtm-feed-city-head strong {
+  font-size: 12px;
+}
+
+.vtm-feed-city-head i {
+  color: #b48cff;
+}
+
+.vtm-feed-city-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vtm-feed-city-bar select {
+  height: 28px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--feed-line);
+  border-radius: 8px;
+  color: var(--feed-ink);
+  font-size: 11px;
+  width: auto;
+}
+
+.vtm-feed-city .vtm-feed-post-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.vtm-feed-city-note,
+.vtm-feed-city-error {
+  margin: 0;
+  font-size: 11px;
+  color: var(--feed-dim);
+}
+
+.vtm-feed-city-error {
+  color: #ff8a8a;
+}
+
+.vtm-feed-city-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vtm-feed-city-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.vtm-feed-city-who {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 5px;
+  align-items: center;
+}
+
+.vtm-feed-city-who input[type="text"] {
+  padding: 4px 7px;
+  font-size: 11px;
+}
+
+.vtm-feed-city-who .vtm-feed-handle-input input[type="text"] {
+  padding-left: 18px;
+}
+
+.vtm-feed-city-memory {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: #b48cff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+  width: auto;
+}
+
+.vtm-feed-city-memory:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}

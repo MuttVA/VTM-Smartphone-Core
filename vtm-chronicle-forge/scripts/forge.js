@@ -7,9 +7,10 @@
  * modules (Bestiary / Essence / Memory), merged into one module with tabs.
  */
 
-import { MODULE_ID } from './ai.js'
+import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { ForgeApp } from './forge-app.js'
-import { getContext, getSections } from './memory.js'
+import { getContext, getSections, addSection, updateSection } from './memory.js'
+import { worldContext } from './prompts.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
@@ -158,6 +159,33 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     open: openForge,
     getContext,
     getSections,
+    /** True when this browser has an AI connection set up (the key lives only in the GM's browser). */
+    isConfigured,
+    /**
+     * One request to the GM's AI connection, for other suite modules (e.g. Nightfeed). The
+     * Chronicle Memory and the Connection tab's notes are sent as context unless withMemory is
+     * false. GM-only. With json: true the reply is parsed (and repaired) into an object.
+     *   await api.ask('Write three tweets about…', { system: 'You write…', json: true })
+     */
+    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000 } = {}) {
+      if (!game.user.isGM) throw new Error('The Forge AI connection is GM-only.')
+      if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+      const context = withMemory ? worldContext({ memory: getContext(), notes: getConnection().notes }) : ''
+      const messages = [
+        { role: 'system', content: [system, context].filter(Boolean).join('\n\n') || 'You are a helpful assistant.' },
+        { role: 'user', content: String(prompt) }
+      ]
+      const text = await chat(messages, { json, temperature, timeout })
+      return json ? extractJson(text) : text
+    },
+    /** Adds a Chronicle Memory section with this title, or replaces the text of the one that already has it. GM-only. */
+    async upsertSection (title, text, { enabled } = {}) {
+      if (!game.user.isGM) throw new Error('The Chronicle Memory is GM-only.')
+      const existing = getSections().find(sec => sec.title === title)
+      const id = existing?.id ?? (await addSection(title)).id
+      await updateSection(id, { text, ...(enabled === undefined ? {} : { enabled }) })
+      return id
+    },
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without
      * spending a request. mode: 'spc' | 'power' | 'feature' | 'gear'; raw: the JSON object.

@@ -422,3 +422,17 @@ table, and/or put house rules in the *Rules for the AI* memory section.
 - A generated character is a starting point: you are the final word on balance.
 - For testing without spending a request, from the console:
   `game.modules.get('vtm-chronicle-forge').api.createFromSpec('spc', { name: 'Thug', spcType: 'mortal', tier: 'minor' })`
+
+## For other modules
+
+`game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:
+
+- `isConfigured()`: whether this browser has an AI connection set up.
+- `ask(prompt, { system, json, temperature, withMemory, timeout })`: one
+  request through the Forge connection, with the Chronicle Memory as
+  context unless `withMemory: false`. With `json: true` the reply comes
+  back as a parsed object. Nightfeed uses this for city posts and fan
+  comments.
+- `upsertSection(title, text)`: adds a Chronicle Memory section with that
+  title, or replaces the text of the existing one.
+

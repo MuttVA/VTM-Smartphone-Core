@@ -31,6 +31,7 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
+import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory } from './forge-link.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -47,6 +48,14 @@ const TEMPLATE_DIR = `modules/${MODULE_ID}/templates`
 
 let phoneRef = null
 let tickTimer = null
+
+/** City-reaction drafts waiting to be dripped onto the feed one at a time (GM client only, lost on reload). */
+const dripQueue = []
+let dripTimer = null
+const DRIP_MS = 2 * 60 * 1000
+/** Posts with an AI fan-comment request in flight. */
+const aiFanInFlight = new Set()
+let aiFanWarned = false
 
 /** contentEl -> per-screen UI state (drafts, view, expanded threads), so a live re-render never loses what someone is typing. */
 const openScreens = new Map()
@@ -355,7 +364,8 @@ function screenFor (contentEl, context) {
       draft: '',
       replyDrafts: {},
       breaking: false,
-      image: null
+      image: null,
+      city: { open: false, event: '', count: 4, busy: false, error: '', drafts: [] }
     }
     openScreens.set(contentEl, screen)
   }
@@ -378,6 +388,16 @@ function captureDrafts (contentEl, screen) {
   if (bio) screen.bioDraft = bio.value
   const followers = root.querySelector('[data-field="followers"]')
   if (followers) screen.followersDraft = followers.value
+  const cityEvent = root.querySelector('[data-field="city-event"]')
+  if (cityEvent) screen.city.event = cityEvent.value
+  const cityCount = root.querySelector('[data-field="city-count"]')
+  if (cityCount) screen.city.count = Number(cityCount.value) || 4
+  for (const [field, prop] of [['city-text', 'text'], ['city-name', 'name'], ['city-handle', 'handle']]) {
+    root.querySelectorAll(`[data-field="${field}"]`).forEach(el => {
+      const draft = screen.city.drafts[Number(el.dataset.id)]
+      if (draft) draft[prop] = el.value
+    })
+  }
 
   const active = document.activeElement
   if (active && root.contains(active) && active.dataset.field) {
@@ -557,6 +577,7 @@ async function renderFeed (contentEl, context) {
         quote: screen.quoteOf ? buildEmbed(getPost(screen.quoteOf), isGM) : null,
         me: identity?.actorId ? authorOf({ authorActorId: identity.actorId }) : null
       },
+      city: isGM && identity?.persona ? cityContext(screen) : null,
       posts: posts.map(p => buildPostView(p, identity, screen, isGM)),
       emptyText: L(screen.tab === 'following' ? 'Post.EmptyFollowing' : 'Post.Empty'),
       noIdentityText: L('Composer.NoIdentity')
@@ -568,6 +589,21 @@ async function renderFeed (contentEl, context) {
   wireFeed(contentEl, context, screen, identity)
   restoreFocus(contentEl, focus)
   markSeen(context)
+}
+
+function cityContext (screen) {
+  const c = screen.city
+  return {
+    open: c.open,
+    installed: !!forgeApi(),
+    ready: forgeReady(),
+    event: c.event,
+    counts: [2, 3, 4, 5, 6, 8].map(n => ({ n, selected: n === c.count })),
+    busy: c.busy,
+    error: c.error,
+    drafts: c.drafts.map((d, i) => ({ ...d, i })),
+    queued: dripQueue.length
+  }
 }
 
 function refreshOpenViews () {
@@ -733,6 +769,11 @@ function wireFeed (contentEl, context, screen, identity) {
     root.querySelector('.vtm-feed-composer')?.classList.toggle('is-breaking', screen.breaking)
   })
 
+  root.querySelectorAll('[data-field="city-breaking"]').forEach(el => el.addEventListener('change', (event) => {
+    const draft = screen.city.drafts[Number(el.dataset.id)]
+    if (draft) draft.breaking = event.currentTarget.checked
+  }))
+
   root.querySelector('[data-field="heat-note"]')?.addEventListener('change', (event) => {
     screen.heatNoteDraft = null
     setHeat({ note: event.currentTarget.value.trim().slice(0, 140) })
@@ -863,6 +904,7 @@ function wireFeed (contentEl, context, screen, identity) {
     }
 
     if (!game.user.isGM) return
+    if (action.startsWith('city-')) return cityAction(action, button, contentEl, context, screen)
     switch (action) {
       case 'heat-up':
         return setHeat({ level: Math.min(HEAT_MAX, getHeat().level + 1) })
@@ -886,6 +928,181 @@ function wireFeed (contentEl, context, screen, identity) {
       }
     }
   })
+}
+
+// ------------------------------------------------------------------ the city (Forge AI)
+
+/** GM personas that have posted, so the AI can reuse existing outlets. */
+function knownAccounts () {
+  const seen = new Map()
+  for (const post of getAllPosts().sort((a, b) => b.created - a.created)) {
+    if (post.deleted || !post.persona || post.crowd === true) continue
+    const handle = post.persona.handle || slugHandle(post.persona.name)
+    if (!seen.has(handle)) seen.set(handle, { name: post.persona.name, handle })
+  }
+  return [...seen.values()].slice(0, 15)
+}
+
+const postDraft = draft => apiPost({
+  persona: { name: draft.name, handle: draft.handle || slugHandle(draft.name) },
+  text: draft.text,
+  breaking: draft.breaking
+})
+
+function startDrip () {
+  if (dripTimer) return
+  dripTimer = setInterval(async () => {
+    const next = dripQueue.shift()
+    if (next) await postDraft(next).catch(err => console.error(`${MODULE_ID} | drip post failed`, err))
+    if (!dripQueue.length) {
+      clearInterval(dripTimer)
+      dripTimer = null
+    }
+    refreshOpenViews()
+  }, DRIP_MS)
+}
+
+async function cityAction (action, button, contentEl, context, screen) {
+  const city = screen.city
+  captureDrafts(contentEl, screen)
+  const rerender = () => renderFeed(contentEl, context)
+  switch (action) {
+    case 'city-toggle':
+      city.open = !city.open
+      city.error = ''
+      return rerender()
+    case 'city-write': {
+      if (!city.event.trim() || city.busy) return
+      if (!forgeReady()) {
+        city.error = L('City.NotReady')
+        return rerender()
+      }
+      city.busy = true
+      city.error = ''
+      await rerender()
+      try {
+        const heat = getHeat()
+        const drafts = await writeCityReaction(city.event, {
+          count: city.count,
+          accounts: knownAccounts(),
+          heat: { ...heat, tier: L(`Heat.Tier${heat.level}`) }
+        })
+        city.drafts = drafts.map(d => ({ ...d, handle: slugHandle(d.handle || d.name) }))
+        if (!drafts.length) city.error = L('City.Empty')
+      } catch (err) {
+        console.error(`${MODULE_ID} | city reaction failed`, err)
+        city.error = err.message
+      }
+      city.busy = false
+      return rerender()
+    }
+    case 'city-remove':
+      city.drafts.splice(Number(button.dataset.id), 1)
+      return rerender()
+    case 'city-clear':
+      city.drafts = []
+      return rerender()
+    case 'city-post-all': {
+      const drafts = city.drafts.filter(d => d.text?.trim())
+      city.drafts = []
+      for (const draft of drafts) await postDraft(draft)
+      return rerender()
+    }
+    case 'city-drip': {
+      const drafts = city.drafts.filter(d => d.text?.trim())
+      if (!drafts.length) return
+      city.drafts = []
+      await postDraft(drafts.shift())
+      dripQueue.push(...drafts)
+      if (dripQueue.length) startDrip()
+      ui.notifications.info(L('City.Dripping', { count: dripQueue.length }))
+      return rerender()
+    }
+    case 'city-stop-drip':
+      dripQueue.length = 0
+      if (dripTimer) clearInterval(dripTimer)
+      dripTimer = null
+      return rerender()
+    case 'city-memory': {
+      if (city.busy) return
+      city.busy = true
+      city.error = ''
+      await rerender()
+      try {
+        const title = await syncMemory(memoryDigest(), { useAi: forgeReady() })
+        ui.notifications.info(L('City.MemorySaved', { title }))
+      } catch (err) {
+        console.error(`${MODULE_ID} | memory sync failed`, err)
+        city.error = err.message
+      }
+      city.busy = false
+      return rerender()
+    }
+  }
+}
+
+/** A plain-text digest of what matters on the feed, for the Chronicle Memory. */
+function memoryDigest () {
+  const lines = []
+  const heat = getHeat()
+  lines.push(`Masquerade heat: ${heat.level}/5 (${L(`Heat.Tier${heat.level}`)})${heat.note ? `: ${heat.note}` : ''}`)
+
+  const keys = new Set([...Object.keys(getProfiles()), ...getAllPosts().map(profileKeyOf).filter(Boolean)])
+  const accounts = [...keys].map(k => buildProfile(k)).filter(p => p.followers > 0 || p.postCount > 0)
+    .sort((a, b) => b.followers - a.followers).slice(0, 12)
+  if (accounts.length) {
+    lines.push('', 'Accounts:')
+    for (const a of accounts) lines.push(`- ${a.name} (@${a.handle}): ${a.followersLabel} followers, ${a.tierLabel}${a.verified ? ', verified' : ''}${a.bio ? `. Bio: ${a.bio}` : ''}`)
+  }
+
+  const engagement = p => Object.values(p.likes ?? {}).filter(Boolean).length + (p.crowd?.likes ?? 0)
+  const posts = getAllPosts().filter(p => !p.deleted && !p.scrubbed && p.text)
+  const notable = posts
+    .map(p => ({ p, score: engagement(p) + (p.pinned ? 1e6 : 0) + (p.breach ? 5e5 : 0) + (p.kind === 'news' ? 1e4 : 0) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 25)
+    .map(({ p }) => p)
+    .sort((a, b) => a.created - b.created)
+  if (notable.length) {
+    lines.push('', 'Notable posts (oldest first):')
+    for (const p of notable) {
+      const tags = [p.kind === 'news' && 'breaking', p.pinned && 'pinned', p.breach && 'Masquerade breach (GM only)'].filter(Boolean)
+      lines.push(`- ${tags.length ? `[${tags.join(', ')}] ` : ''}${authorOf(p).name}${p.chronicleLabel ? `, ${p.chronicleLabel}` : ''}: "${String(p.text).slice(0, 240)}" (${compact(engagement(p))} likes)`)
+    }
+  }
+  return lines.join('\n')
+}
+
+/** Rewrites a wave's not-yet-posted fan comments with lines written for that post. Fire and forget. */
+async function aiFanPass (postId) {
+  if (!game.settings.get(MODULE_ID, 'aiFans') || !forgeReady()) return
+  if (aiFanInFlight.has(postId) || aiFanInFlight.size >= 2) return
+  const post = getPost(postId)
+  const pending = (post?.crowd?.fans ?? []).filter(f => !f.posted)
+  if (!pending.length) return
+  aiFanInFlight.add(postId)
+  try {
+    const key = profileKeyOf(post)
+    const lines = await writeFanComments({
+      authorName: authorOf(post).name,
+      text: post.text,
+      hasImage: !!post.image,
+      isNews: post.kind === 'news',
+      followers: compact(key ? followerCount(key) : 0)
+    }, pending.length)
+    if (!lines.length) return
+    // Re-read: the wave may have moved on while the AI was writing.
+    const fresh = getPost(postId)?.crowd?.fans
+    if (!fresh) return
+    let i = 0
+    const updated = fresh.map(f => (!f.posted && i < lines.length) ? { ...f, text: lines[i++] } : f)
+    await writeStore({ [`posts.${postId}.crowd.fans`]: updated }, { quiet: true })
+  } catch (err) {
+    if (!aiFanWarned) console.warn(`${MODULE_ID} | AI fan comments failed; using built-in lines`, err)
+    aiFanWarned = true
+  } finally {
+    aiFanInFlight.delete(postId)
+  }
 }
 
 // ------------------------------------------------------------------ the city (engagement waves)
@@ -921,6 +1138,7 @@ async function boostPost (id) {
   const current = crowdNow(post.crowd)
   const target = boostTarget(current, key ? followerCount(key) : 0)
   await writeStore({ [`posts.${id}.crowd`]: waveRecord(post, target, WAVE_MS.boost) })
+  aiFanPass(id)
   ui.notifications.info(L('Gm.Boosted', { likes: compact(target.likes) }))
 }
 
@@ -939,6 +1157,7 @@ async function crowdTick () {
   const now = Date.now()
   const changes = {}
   const followerDelta = new Map()
+  const newWaves = []
 
   for (const post of getAllPosts()) {
     if (post.deleted) continue
@@ -949,6 +1168,7 @@ async function crowdTick () {
       const target = planWave(post, key ? followerCount(key) : 0, growth())
       const duration = WAVE_MS.min + Math.random() * (WAVE_MS.max - WAVE_MS.min)
       changes[`posts.${post.id}.crowd`] = waveRecord({ ...post, crowd: null }, target, duration)
+      if (changes[`posts.${post.id}.crowd`].fans.length) newWaves.push(post.id)
       // A quote or repost sends some of the reposter's audience to the original.
       if (post.repostOf) {
         const original = getPost(post.repostOf)
@@ -1017,6 +1237,7 @@ async function crowdTick () {
   }
 
   if (Object.keys(changes).length) await writeStore(changes, { quiet: true })
+  for (const id of newWaves) aiFanPass(id)
 }
 
 function startTicker () {
@@ -1147,6 +1368,15 @@ Hooks.once('init', () => {
       4: `${MODULE_ID}.Settings.Growth.Wild`
     },
     default: '1'
+  })
+
+  game.settings.register(MODULE_ID, 'aiFans', {
+    name: `${MODULE_ID}.Settings.AiFans.Name`,
+    hint: `${MODULE_ID}.Settings.AiFans.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
   })
 
   game.settings.register(MODULE_ID, 'fanComments', {

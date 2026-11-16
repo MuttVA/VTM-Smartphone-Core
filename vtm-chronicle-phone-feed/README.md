@@ -73,6 +73,30 @@ Nightfeed is listed under **Chronicle Settings** in the GM Panel.
   raises the heat by one. Players see breach-marked posts as *Trending*,
   never as "breach".
 
+## With Forge (AI)
+
+If **VtM Chronicle Suite — Forge** is enabled and its AI connection is set
+up, Nightfeed can use it. Everything runs in the GM's browser, where the
+Forge key lives; players never touch it.
+
+- **City reacts** (wand icon, GM's own phone): describe what happened in
+  plain words, pick how many posts, and **Write posts**. The AI writes them
+  from different voices (news outlet, nightlife gossip, conspiracy theorist,
+  eyewitness…), reusing outlets you've already posted as and keeping to your
+  Chronicle Memory and the current Masquerade heat. Edit, drop or retag any
+  draft, then **Post all**, or **Drip** them out one every 2 minutes (the
+  queue lives in your browser, so it stops if you reload).
+- **AI fan comments:** when a post gets fan comments, they're written for
+  that post instead of drawn from the built-in list. One small request per
+  post, no Chronicle Memory sent. Turn it off with the *Nightfeed: AI fan
+  comments* setting; without Forge the built-in lines are used.
+- **Sum up the feed into Chronicle Memory** (in the City reacts panel):
+  writes a short section, *Nightfeed: what the city is saying*, covering
+  the big stories, who's famous, and anything brushing the Masquerade.
+  Press it again to refresh that same section. Session, Lore and SPC
+  generation then know what's trending. Without an AI connection it saves a
+  plain digest instead.
+
 ## For macros and other modules
 
 ```js
