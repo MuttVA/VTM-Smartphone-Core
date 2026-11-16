@@ -443,6 +443,17 @@ export function recapToHtml (recap) {
   return parts.join('')
 }
 
+/** The whole recap as plain text, for the Chronicle History. */
+export function recapToText (recap) {
+  const parts = [recap.recap]
+  const list = (label, items) => { if (items?.length) parts.push(`${label}:\n${items.map(i => `- ${i}`).join('\n')}`) }
+  list('Key events', recap.keyEvents)
+  list('Open threads', recap.openThreads)
+  list('Canon connections', recap.canonConnections)
+  list('New lore', recap.newLore)
+  return parts.filter(Boolean).join('\n\n')
+}
+
 // ------------------------------------------------------------ lorebook card
 
 /** A compact "lorebook" card of the recap for the Chronicle Memory — key events and open threads, not the full prose. */

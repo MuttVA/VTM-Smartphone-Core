@@ -118,7 +118,7 @@ export function drawRoster (app) {
         <div class="vtm-forge-npc-text"><strong>${esc(j.name)}</strong><small>${recap ? 'Wrapped up' : 'Not yet run'} · <span class="vtm-forge-ai">Forge</span></small></div>
         <button type="button" data-act="open-lore" data-id="${j.id}" title="Open the journal"><i class="fa-solid fa-file-lines"></i></button>
         <button type="button" data-act="continue-session" data-id="${j.id}" title="Open in the Session tab"><i class="fa-solid fa-play"></i></button>
-        ${recap ? `<button type="button" data-act="session-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add a compact recap summary to the Chronicle Memory'}"><i class="fa-solid fa-brain"></i></button>` : ''}
+        ${recap ? `<button type="button" data-act="session-save-memory" data-id="${j.id}" ${saved ? 'disabled' : ''} title="${saved ? 'Already saved' : 'Add the recap to the Chronicle History'}"><i class="fa-solid fa-book"></i></button>` : ''}
         <button type="button" data-act="delete-journal" data-id="${j.id}" title="Delete this journal"><i class="fa-solid fa-trash"></i></button>
       </li>`
     }).join('') || '<li class="vtm-forge-quiet">No sessions yet.</li>'}</ul>
@@ -220,10 +220,10 @@ export function bindRoster (app, root, on, val) {
     try {
       await saveRecapToMemory(recap)
       await markRecapSavedToMemory(journal)
-      rs.note = `Saved a compact summary of "${journal.name}" to the Chronicle Memory.`
+      rs.note = `Saved the recap of "${journal.name}" to the Chronicle History. Update the story so far in the Memory tab when you're ready.`
     } catch (err) {
       console.error(`${MODULE_ID} |`, err)
-      rs.note = `Couldn't save "${journal.name}" to Memory: ${err.message}`
+      rs.note = `Couldn't save "${journal.name}" to the Chronicle History: ${err.message}`
     }
     redraw()
   })

@@ -39,6 +39,8 @@ export const RULES_PACKS = ['vtm-disciplines', 'vtm-merits-flaws', 'vtm-clans', 
 export function classifyJournal (flags = {}, chars = 0, { minChars = LORE_DEFAULTS.minChars, memoryFlag = 'isMemory' } = {}) {
   const own = flags[MODULE_ID] ?? {}
   if (own[memoryFlag]) return { kind: 'memory', eligible: false, defaultOn: false }
+  // The Chronicle History has its own search (history.js), so it is never sent twice
+  if (own.isHistory) return { kind: 'history', eligible: false, defaultOn: false }
   if (own.generated && own.kind === 'session') return own.recap ? { kind: 'session', eligible: true, defaultOn: true } : { kind: 'session-plan', eligible: false, defaultOn: false }
   if (own.generated && own.kind === 'lore') return { kind: 'lore', eligible: true, defaultOn: true }
   if (own.generated && own.kind === 'profile') return { kind: 'profile', eligible: true, defaultOn: true }
@@ -78,7 +80,7 @@ export function loreJournals (settings) {
   for (const j of game.journal.contents) {
     const chars = journalChars(j)
     const c = classifyJournal(j.flags ?? {}, chars, { minChars: settings.minChars ?? LORE_DEFAULTS.minChars })
-    if (c.kind === 'memory') continue
+    if (c.kind === 'memory' || c.kind === 'history') continue
     const isOn = c.eligible && !off.has(j.id) && (c.defaultOn || on.has(j.id))
     out.push({ id: j.id, name: j.name, kind: c.kind, chars, eligible: c.eligible, defaultOn: c.defaultOn, on: isOn })
   }

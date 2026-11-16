@@ -14,6 +14,8 @@ import { MODULE_ID } from './ai.js'
 import { pdfText } from './attachments.js'
 import { composeMemory } from './retrieval.js'
 import { LORE_DEFAULTS, RULES_DEFAULTS, getLore, getRules, loreJournals, rulesAvailable } from './libraries.js'
+import { historyContext, ensureHistory, findHistory, historySettings, setHistorySettings, getRecaps, getDigest, setDigest, addRecap, addRecapsFromFiles, updateRecap, removeRecap, moveRecap, writeDigest } from './history.js'
+import { isConfigured } from './ai.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -156,6 +158,15 @@ export async function addSectionsFromFiles (files) {
   return { added, failed }
 }
 
+/** Move a Memory section (an old recap, usually) into the Chronicle History as the latest session. */
+export async function moveSectionToHistory (id) {
+  const s = getSections().find(x => x.id === id)
+  if (!s) return null
+  const page = await addRecap({ title: s.title, text: s.text, source: 'memory' })
+  await removeSection(id)
+  return page
+}
+
 /** Swap a section with its neighbour (dir -1 up, +1 down). */
 export async function moveSection (id, dir) {
   const pages = findJournal()?.pages.contents.slice().sort((a, b) => a.sort - b.sort) ?? []
@@ -264,18 +275,21 @@ export function getContext ({ request = '', mode } = {}) {
  * of what was sent this time come back in `keys`.
  */
 export async function gatherContext ({ request = '', skip, followUp = false } = {}) {
-  if (!game.user.isGM) return { memory: '', lore: '', rules: '', keys: [], stats: null }
+  if (!game.user.isGM) return { memory: '', story: '', past: '', lore: '', rules: '', keys: [], stats: null }
   const settings = getSettings()
   const mem = composeMemory(contextSections(), { request, mode: settings.mode, leanChars: settings.leanChars, maxChars: settings.maxChars, skip: skip ?? new Set(), followUp })
+  const history = historyContext(request, { skip, followUp })
   const lore = getLore(request, settings.lore, { skip })
   let rules = { text: '', picks: [] }
   try { rules = await getRules(request, settings.rules, { skip }) } catch (err) { console.warn(`${MODULE_ID} | Rules library`, err) }
   return {
     memory: mem.text,
+    story: history.story,
+    past: history.passages,
     lore: lore.text,
     rules: rules.text,
-    keys: [...mem.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
-    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, lore: lore.picks, rules: rules.picks }
+    keys: [...mem.keys, ...history.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
+    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, lore: lore.picks, rules: rules.picks }
   }
 }
 
@@ -295,7 +309,9 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   let openId = null
   let busy = false
   let trial = { request: '', result: null, busy: false }
-  let libOpen = { lore: false, rules: false, trial: false }
+  let libOpen = { history: false, lore: false, rules: false, trial: false, story: false }
+  let digestBusy = ''
+  await ensureHistory()
 
   const sizes = () => {
     const sections = contextSections()
@@ -303,6 +319,36 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
     const chars = list => list.reduce((n, s) => n + s.text.length + s.title.length + 4, 0)
     const size = n => ({ chars: n, tokens: Math.round(n / 4) })
     return { always: size(chars(always)), all: size(chars(sections)), alwaysCount: always.length, count: sections.length }
+  }
+
+  const historyPanel = () => {
+    const hs = historySettings()
+    const recaps = getRecaps()
+    const digest = getDigest()
+    const live = recaps.filter(r => r.enabled && r.text.trim())
+    const stale = live.filter(r => !r.notesFresh || r.at > hs.digestAt).length
+    const state = !live.length ? 'no recaps yet'
+      : !digest.trim() ? 'story so far not written yet'
+        : stale ? `story so far is missing ${stale} session${stale === 1 ? '' : 's'}`
+          : 'story so far up to date'
+    return `<details class="vtm-forge-mem-section vtm-forge-lib" data-lib="history" ${libOpen.history ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-book"></i> Chronicle History: session recaps</span><small>${recaps.length} recap${recaps.length === 1 ? '' : 's'} · ${state}</small></summary>
+        <p class="vtm-forge-hint">Your session recaps, one page each, in the order they happened, kept apart from the memory in the journal <em>VtM Chronicle History (GM only)</em>. Every request gets <strong>the story so far</strong> (its "Where things stand now" and the latest part of the story that fits) and the passages of past sessions that bear on it. The Session tab's wrap-up saves here too.</p>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-check"><input type="checkbox" data-h="use" ${hs.use ? 'checked' : ''}> Send the history</label>
+          <label class="vtm-forge-check" title="How much of the story so far one request may carry">Story up to <input type="number" data-h="digestChars" min="1000" step="1000" value="${hs.digestChars}"> chars</label>
+          <label class="vtm-forge-check">Past-session passages <input type="number" data-h="passages" min="0" max="12" step="1" value="${hs.passages}"></label>
+          <label class="vtm-forge-check">up to <input type="number" data-h="maxChars" min="1000" step="1000" value="${hs.maxChars}"> chars</label></div>
+        <ul class="vtm-forge-lib-list">${recaps.map((r, i) => `<li class="${r.enabled ? 'on' : ''}" data-recap="${r.id}"><label class="vtm-forge-check"><input type="checkbox" data-rf="enabled" ${r.enabled ? 'checked' : ''}> ${esc(r.title)}</label><small>${r.text.length.toLocaleString()} chars${r.enabled && !(r.notesFresh && r.at <= hs.digestAt) && digest.trim() ? ' · not in the story yet' : ''}</small>
+          <span class="vtm-forge-lib-actions"><button type="button" data-ract="up" ${i === 0 ? 'disabled' : ''} title="Earlier"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-ract="down" ${i === recaps.length - 1 ? 'disabled' : ''} title="Later"><i class="fa-solid fa-arrow-down"></i></button><button type="button" data-ract="delete" title="Delete this recap"><i class="fa-solid fa-trash"></i></button></span></li>`).join('') || '<li class="vtm-forge-quiet">No recaps yet. Add your recap files, wrap up a session in the Session tab, or move old recap sections here with their <i class="fa-solid fa-book"></i> button.</li>'}</ul>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-filepick ${busy || digestBusy ? 'disabled' : ''}" title="Each file becomes one session, in filename order (Session 01, Session 02...). A recap with the same name as one already here replaces it."><i class="fa-solid fa-file-pdf"></i> Add recap files (PDF or text)<input type="file" data-act="upload-recap" accept=".pdf,.txt,.md,.markdown" multiple ${busy || digestBusy ? 'disabled' : ''}></label>
+          <button type="button" class="vtm-forge-primary" data-act="write-digest" ${!live.length || digestBusy || !isConfigured() ? 'disabled' : ''} title="${isConfigured() ? 'The AI reads each new recap, then writes the story in stretches of a few sessions and Where things stand now. Recaps already read are not read again.' : 'Set up the AI connection first'}"><i class="fa-solid fa-feather"></i> ${digest.trim() ? 'Update the story so far' : 'Write the story so far'}</button>
+          <button type="button" data-act="open-history" title="Open the Chronicle History journal"><i class="fa-solid fa-book-open"></i></button></div>
+        ${digestBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(digestBusy)}</p>` : ''}
+        <details class="vtm-forge-mem-section" data-lib="story" ${libOpen.story ? 'open' : ''}><summary><span>The story so far</span><small>${digest.length.toLocaleString()} chars${hs.digestAt ? ` · written ${new Date(hs.digestAt).toLocaleDateString()}` : ''}</small></summary>
+          <textarea data-act="digest-text" rows="14" placeholder="Written by the AI from your recaps, or by you. Keep a '## Where things stand now' part first: it is always sent.">${esc(digest)}</textarea></details>
+      </details>`
   }
 
   const draw = () => {
@@ -328,15 +374,16 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
         <summary><span>${esc(s.title)}</span><small>${measure(s.text).chars.toLocaleString()} chars${s.enabled ? (lean && s.always ? ' · always' : '') : ' · off'}${s.text.trim() ? '' : ' · empty'}</small></summary>
         <div class="vtm-forge-row"><input type="text" data-f="title" value="${esc(s.title)}" placeholder="Section title"><label class="vtm-forge-check"><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}> Send</label>
           <label class="vtm-forge-check" title="Send this section whole with every request (in 'What bears on each request' mode). Good for the overview, tone and your rules for the AI."><input type="checkbox" data-f="always" ${s.always ? 'checked' : ''} ${lean ? '' : 'disabled'}> Always</label>
-          <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button><button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
+          <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button>${DEFAULT_SECTIONS.some(d => d.title === s.title) ? '' : '<button type="button" data-act="to-history" title="Move this section to the Chronicle History as a session recap (for recaps added before 0.26.0)"><i class="fa-solid fa-book"></i></button>'}<button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
         <textarea data-f="text" rows="10" placeholder="${esc(s.hint)}">${esc(s.text)}</textarea>
       </details>`).join('')}</div>
-      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button>
-        <label class="vtm-forge-filepick ${busy ? 'disabled' : ''}" title="Each file becomes its own new section (full text, not summarized). In 'What bears on each request' mode only its passages that bear on a request are sent."><i class="fa-solid fa-file-pdf"></i> Add a Recap (PDF or text)<input type="file" data-act="upload-recap" accept=".pdf,.txt,.md,.markdown" multiple ${busy ? 'disabled' : ''}></label></div>
+      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button></div>
       <div class="vtm-forge-row">
         ${coteriesAvailable()
           ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources), as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
           : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}</div>
+
+      ${historyPanel()}
 
       <details class="vtm-forge-mem-section vtm-forge-lib" data-lib="lore" ${libOpen.lore ? 'open' : ''}>
         <summary><span><i class="fa-solid fa-books"></i> Lore library: your journals</span><small>${inLib.length} journal${inLib.length === 1 ? '' : 's'} in · ${settings.lore.passages > 0 ? `${settings.lore.passages} passages, ${Number(settings.lore.maxChars).toLocaleString()} chars a request` : 'off'}</small></summary>
@@ -390,6 +437,14 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       })
       sec.querySelector('[data-act="up"]').addEventListener('click', async () => { await moveSection(id, -1); draw() })
       sec.querySelector('[data-act="down"]').addEventListener('click', async () => { await moveSection(id, 1); draw() })
+      sec.querySelector('[data-act="to-history"]')?.addEventListener('click', async () => {
+        const title = getSections().find(x => x.id === id)?.title ?? ''
+        await moveSectionToHistory(id)
+        libOpen.history = true
+        note = `Moved "${title}" to the Chronicle History as its latest session. Use the arrows there to put it in order, then update the story so far.`
+        changed()
+        draw()
+      })
       sec.querySelector('[data-act="delete"]').addEventListener('click', async () => {
         if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDeleteSection`))) return
         await removeSection(id)
@@ -397,7 +452,50 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
         draw()
       })
     })
-    host.querySelectorAll('[data-lib]').forEach(d => d.addEventListener('toggle', () => { libOpen[d.dataset.lib] = d.open }))
+    host.querySelectorAll('[data-lib]').forEach(d => d.addEventListener('toggle', e => { if (e.target === d) libOpen[d.dataset.lib] = d.open }))
+    host.querySelectorAll('[data-h]').forEach(input => input.addEventListener('change', async () => {
+      const k = input.dataset.h
+      await setHistorySettings({ [k]: k === 'use' ? input.checked : Math.max(0, Math.floor(Number(input.value)) || 0) })
+      note = 'Saved.'
+      changed()
+      draw()
+    }))
+    host.querySelectorAll('[data-recap]').forEach(li => {
+      const id = li.dataset.recap
+      li.querySelector('[data-rf="enabled"]').addEventListener('change', async e => { await updateRecap(id, { enabled: e.target.checked }); changed(); draw() })
+      li.querySelector('[data-ract="up"]').addEventListener('click', async () => { await moveRecap(id, -1); draw() })
+      li.querySelector('[data-ract="down"]').addEventListener('click', async () => { await moveRecap(id, 1); draw() })
+      li.querySelector('[data-ract="delete"]').addEventListener('click', async () => {
+        if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDeleteSection`))) return
+        await removeRecap(id)
+        changed()
+        draw()
+      })
+    })
+    host.querySelector('[data-act="open-history"]')?.addEventListener('click', () => findHistory()?.sheet.render(true))
+    host.querySelector('[data-act="digest-text"]')?.addEventListener('change', async e => {
+      await setDigest(e.target.value)
+      note = 'Saved the story so far.'
+      changed()
+      draw()
+    })
+    host.querySelector('[data-act="write-digest"]')?.addEventListener('click', async () => {
+      digestBusy = 'Starting…'
+      note = ''
+      libOpen.history = true
+      draw()
+      try {
+        await writeDigest({ onStep: t => { digestBusy = t; const line = host.querySelector('[data-lib="history"] .vtm-forge-status'); if (line) line.lastChild.textContent = ` ${t}`; else draw() } })
+        libOpen.story = true
+        note = 'The story so far is written. Read it over below and correct anything; your edits are kept until the next update.'
+      } catch (err) {
+        console.error(`${MODULE_ID} |`, err)
+        note = `Couldn't finish the story so far: ${err.message} The recaps already read are kept, so trying again picks up where it stopped.`
+      }
+      digestBusy = ''
+      changed()
+      draw()
+    })
     host.querySelector('[data-act="add"]').addEventListener('click', async () => {
       const page = await addSection()
       openId = page.id
@@ -411,12 +509,12 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       busy = true
       note = ''
       draw()
-      const { added, failed } = await addSectionsFromFiles(files)
+      const { added, failed } = await addRecapsFromFiles(files)
       busy = false
-      if (added.length) openId = added.at(-1).id
+      libOpen.history = true
       changed()
       note = [
-        added.length ? `Added ${added.map(p => `"${p.name}"`).join(', ')} as new section${added.length === 1 ? '' : 's'} — full text, not summarized. Trim, retitle or switch any of them off below.` : '',
+        added.length ? `Added ${added.map(p => `"${p.name}"`).join(', ')} to the Chronicle History. Press "${getDigest().trim() ? 'Update' : 'Write'} the story so far" to fold ${added.length === 1 ? 'it' : 'them'} in.` : '',
         failed.length ? `Couldn't read: ${failed.map(f => `"${f.name}" (${f.reason})`).join(', ')}.` : ''
       ].filter(Boolean).join(' ')
       draw()

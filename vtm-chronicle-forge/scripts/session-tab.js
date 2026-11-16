@@ -286,7 +286,7 @@ function drawLiveBoard (app, journal) {
   </div>` : (ss.liveBusy && ss.liveStreamingPreview ? drawStreamingContinuation(ss.liveStreamingPreview) : '')
 
   const recapBlock = recap ? `<div class="vtm-forge-cardlet vtm-forge-book">${recapToHtml(recap)}
-    <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add a compact summary to the Chronicle Memory"><i class="fa-solid fa-brain"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to Memory' : 'Save to Memory'}</button></div>
+    <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add the whole recap to the Chronicle History as the latest session (then update the story so far in the Memory tab)"><i class="fa-solid fa-book"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to the Chronicle History' : 'Save to the Chronicle History'}</button></div>
   </div>` : (ss.recapBusy && ss.recapPreview ? drawStreamingRecap(ss.recapPreview) : '')
 
   return `<section class="vtm-forge-card">
@@ -562,7 +562,7 @@ export function bindSession (app, root, on, val) {
       ss.recapPreview = null
     })
   })
-  on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle Memory…', async () => {
+  on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle History…', async () => {
     const j = journal()
     await saveRecapToMemory(j.getFlag(MODULE_ID, 'recap'))
     await markRecapSavedToMemory(j)

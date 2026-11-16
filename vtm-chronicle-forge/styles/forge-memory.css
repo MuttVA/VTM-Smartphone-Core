@@ -71,3 +71,34 @@
 .vtm-forge-usage i {
   margin-right: 4px;
 }
+
+/* 0.26.0: the Chronicle History's recap list */
+.vtm-forge-lib-list li label.vtm-forge-check {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vtm-forge-lib-actions {
+  display: inline-flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.vtm-forge-lib-actions button {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  line-height: 1;
+  font-size: 10px;
+}
+
+.vtm-forge-lib > .vtm-forge-row,
+.vtm-forge-lib > .vtm-forge-mem-section {
+  margin: 8px 12px;
+}
+
+.vtm-forge-lib textarea[data-act="digest-text"] {
+  width: calc(100% - 24px);
+  margin: 8px 12px 12px;
+  box-sizing: border-box;
+}

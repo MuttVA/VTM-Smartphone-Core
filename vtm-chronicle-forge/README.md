@@ -40,11 +40,12 @@ get reused instead of reinvented).
    **Send** to *Everything* for the old behaviour). Below the sections are the
    **Lore library** (passages from your own journals) and the **Rules
    library** (entries from the Chronicle Library), and **Try a request**
-   shows exactly what a request would be sent. **Add a Recap** lets you
-   upload a PDF or text file — a past session's recap, notes, anything — and
-   its full text (extracted client-side, no extra upload anywhere) becomes its
-   own new section, titled after the filename; its passages reach every
-   generator whenever they bear on what is asked. See *0.25.0* below.
+   shows exactly what a request would be sent. Session recaps live apart, in
+   the **Chronicle History** (since 0.26.0): **Add recap files** (PDF or
+   text) or a wrapped-up session adds one; **Write the story so far** has the
+   AI write a digest, and every request gets its "Where things stand now"
+   plus the passages of past sessions that bear on it. See *0.25.0* and
+   *0.26.0* below.
 3. **Create tab**: pick what to make, describe it, optionally choose a threat
    tier / Discipline / level / coterie, and **Generate**. You get a preview
    showing every number as it will be written, with an **"Not quite right?"**
@@ -483,6 +484,45 @@ memory and the libraries behind every generator. **Not yet tried in Foundry.**
   whether your service accepts the cache marks, and how long the Rules
   library takes to read the first time in Foundry (it reads the
   compendiums once per session, in the background of the first request).
-- Next (phase 1, part 2): a separate Chronicle History with an AI digest
-  ("Where things stand now") instead of recaps as Memory sections.
+
+## 0.26.0 (2026-11-16): the Chronicle History and the story so far
+
+Phase 1, part 2. **Not yet tried in Foundry.**
+
+- **Recaps live apart from the memory**, in a new GM-only journal, *VtM
+  Chronicle History (GM only)*: one page per session, in the order they
+  happened (arrows to reorder, a tick to leave one out). **Add recap files**
+  (in the Memory tab's Chronicle History panel) adds one page per file, in
+  filename order; a file with the same name as a recap already there
+  replaces it. The Session tab's wrap-up button is now **Save to the
+  Chronicle History** and saves the whole recap (before, a compact card went
+  into the memory); the Roster's button does the same.
+- **Recaps you added to the memory before** stay where they are and keep
+  working. Each non-starter section has a new book button, **Move to the
+  Chronicle History**, which moves it over as the latest session.
+- **The story so far.** **Write the story so far** has the AI read each
+  recap into short notes, tell the story in stretches of a few sessions
+  (no request carries more than 9,000 characters of notes), and then write
+  "Where things stand now": the coterie, the people who matter, debts and
+  boons, open threads, dangers. It is saved as the journal's first page and
+  can be edited by hand. **Update the story so far** reads only the recaps
+  that are new or changed since; a failure partway keeps the notes already
+  written, so trying again resumes. The panel says when sessions are not in
+  the story yet.
+- **Every request** (every tab, and the Co-GM's first question) is sent
+  "Where things stand now" whole, then the most recent stretches that fit
+  (8,000 characters by default; what is left out is named), and the
+  passages of past recaps that bear on it (default 4 passages, 6,000
+  characters). Co-GM follow-ups get past-session passages they haven't had
+  yet. The history is never also sent through the Lore library.
+- Files: `scripts/history.js`, `scripts/digest.js` (pure); `memory.js`,
+  `prompts.js`, `context.js`, `build-session.js`, `spec-session.js`,
+  `session-tab.js`, `roster-tab.js`, `forge-app.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-history-test.mjs` (22 checks: stretches and
+  fitting; with stand-in journals and a stand-in AI service, a first digest
+  is 2 notes + 1 stretch + 1 "Where things stand now", an update re-reads
+  only the new recap, requests get the story and the passages, Move to the
+  Chronicle History and the wrap-up save work). The 0.25.0 checks still
+  pass. The panel was drawn in headless Chrome. **Not checked:** the digest
+  written by a real model, and the panel in Foundry.
 
