@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-export",
   "title": "VtM Chronicle Suite — Export",
   "description": "A GM tool to batch-export Actors. Tick any number of Actors in a checklist and it downloads each one as Foundry's own native Actor JSON — exactly the file the sidebar's right-click \"Export Data\" produces for a single Actor — instead of one right-click at a time. Requires vtm-chronicle-core.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

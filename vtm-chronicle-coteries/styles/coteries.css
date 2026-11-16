@@ -21,10 +21,10 @@
   --vtm-cot-blood-dark: #350c12;
   --vtm-cot-blood-bright: #c0384c;
   --vtm-cot-gold: #c9a227;
-  --vtm-cot-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-cot-gold-soft: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.16);
   --vtm-cot-text: #f1e8e6;
   --vtm-cot-text-dim: rgba(241, 232, 230, 0.5);
-  --vtm-cot-border: rgba(201, 162, 39, 0.22);
+  --vtm-cot-border: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.22);
 }
 
 /* ---------- Persistent toggle ---------- */
@@ -48,13 +48,13 @@
 }
 
 #vtm-coteries-toggle:hover {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 10px rgba(192, 56, 76, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 10px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 #vtm-coteries-toggle.dragging {
   cursor: grabbing;
   transform: scale(1.08);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(192, 56, 76, 0.7);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.7);
 }
 
 /* ---------- The directory/dossier window ---------- */
@@ -65,7 +65,7 @@
   color: var(--vtm-cot-text);
   font-size: 13px;
   background:
-    radial-gradient(ellipse at top left, rgba(125, 31, 43, 0.14), transparent 55%),
+    radial-gradient(ellipse at top left, rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.14), transparent 55%),
     var(--vtm-cot-black);
 }
 
@@ -86,7 +86,7 @@
 }
 
 .vtm-coteries-list-header {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 700;
   font-size: 12px;
   letter-spacing: 2.5px;
@@ -120,7 +120,7 @@
 }
 
 .vtm-coteries-list-item.is-selected {
-  background: linear-gradient(90deg, rgba(125, 31, 43, 0.4), rgba(125, 31, 43, 0.08));
+  background: linear-gradient(90deg, rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.4), rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.08));
   border-left-color: var(--vtm-cot-blood-bright);
 }
 
@@ -194,12 +194,12 @@
 
 .vtm-coteries-detail-header h2 {
   margin: 0;
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 700;
   font-size: 22px;
   letter-spacing: 1px;
   color: var(--vtm-cot-text);
-  text-shadow: 0 0 18px rgba(192, 56, 76, 0.35);
+  text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.35);
 }
 
 .vtm-coteries-type-tag {
@@ -216,7 +216,7 @@
 
 .vtm-coteries-badge {
   flex: 0 0 auto;
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 10px;
   text-transform: uppercase;
@@ -228,13 +228,13 @@
 }
 
 .vtm-coteries-badge--gm {
-  background: rgba(125, 31, 43, 0.35);
+  background: rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.35);
   border-color: var(--vtm-cot-blood-bright);
   color: #ffb3ba;
 }
 
 .vtm-coteries-badge--member {
-  background: rgba(201, 162, 39, 0.14);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.14);
   border-color: var(--vtm-cot-gold);
   color: var(--vtm-cot-gold);
 }
@@ -247,7 +247,7 @@
 
 .vtm-coteries-gm-row label {
   display: block;
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -286,7 +286,7 @@
 
 .vtm-coteries-rename-form button:hover {
   border-color: var(--vtm-cot-gold);
-  background: rgba(201, 162, 39, 0.12);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.12);
 }
 
 .vtm-coteries-member-list {
@@ -319,10 +319,10 @@
 .vtm-coteries-delete-btn {
   margin-top: 6px;
   padding: 8px 14px;
-  border: 1px solid rgba(192, 56, 76, 0.5);
+  border: 1px solid rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.5);
   border-radius: 3px;
   background: none;
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   cursor: pointer;
   font-size: 11px;
   letter-spacing: 1px;
@@ -330,8 +330,8 @@
 }
 
 .vtm-coteries-delete-btn:hover {
-  background: rgba(192, 56, 76, 0.14);
-  box-shadow: 0 0 10px rgba(192, 56, 76, 0.3);
+  background: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.14);
+  box-shadow: 0 0 10px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.3);
 }
 
 .vtm-coteries-known-label {
@@ -403,7 +403,7 @@
 
 .vtm-coteries-member-portrait:hover {
   border-color: var(--vtm-cot-gold);
-  box-shadow: 0 0 10px rgba(201, 162, 39, 0.35);
+  box-shadow: 0 0 10px rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.35);
 }
 
 .vtm-coteries-member-summary {
@@ -412,7 +412,7 @@
 }
 
 .vtm-coteries-member-name {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 14px;
   letter-spacing: 0.3px;
@@ -451,7 +451,7 @@
 }
 
 .vtm-coteries-member-remove:hover {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
 }
 
 .vtm-coteries-member-expanded {
@@ -516,7 +516,7 @@
 }
 
 .vtm-coteries-chip-btn:hover {
-  background: rgba(201, 162, 39, 0.2);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.2);
   border-color: var(--vtm-cot-gold);
 }
 
@@ -550,7 +550,7 @@
 }
 
 .vtm-coteries-track.is-impaired {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   font-weight: 600;
   text-shadow: 0 0 8px rgba(255, 111, 122, 0.5);
 }
@@ -582,7 +582,7 @@
 }
 
 .stage-healthy .vtm-coteries-doll-region {
-  fill: #4caf6e;
+  fill: var(--vtmc-success, #4caf6e);
 }
 
 .stage-bruised .vtm-coteries-doll-region {
@@ -591,19 +591,19 @@
 }
 
 .stage-wounded .vtm-coteries-doll-region {
-  fill: #d68a2c;
+  fill: var(--vtmc-warn, #d68a2c);
   animation: vtm-cot-pulse-med 2s ease-in-out infinite;
 }
 
 .stage-critical .vtm-coteries-doll-region {
   fill: var(--vtm-cot-blood);
   animation: vtm-cot-pulse-med 1.3s ease-in-out infinite;
-  filter: drop-shadow(0 0 4px rgba(125, 31, 43, 0.7));
+  filter: drop-shadow(0 0 4px rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.7));
 }
 
 .stage-impaired .vtm-coteries-doll-region {
   fill: #3a0a0f;
-  stroke: #ff6f7a;
+  stroke: var(--vtmc-danger, #ff6f7a);
   stroke-width: 1.5;
   animation: vtm-cot-heartbeat 1.8s ease-in-out infinite;
 }
@@ -640,7 +640,7 @@
 }
 
 .vtm-coteries-status-label {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -650,7 +650,7 @@
 }
 
 .vtm-coteries-status-label.status-impaired {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   text-shadow: 0 0 6px rgba(255, 111, 122, 0.6);
 }
 
@@ -682,7 +682,7 @@
 }
 
 .vtm-coteries-health-box.superficial {
-  color: #d68a2c;
+  color: var(--vtmc-warn, #d68a2c);
   border-color: rgba(214, 138, 44, 0.5);
 }
 
@@ -691,7 +691,7 @@
 }
 
 .vtm-coteries-health-box.aggravated {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   border-color: rgba(255, 111, 122, 0.5);
   background: rgba(255, 111, 122, 0.08);
 }
@@ -715,7 +715,7 @@
 
 .vtm-coteries-open-sheet-btn:hover {
   border-color: var(--vtm-cot-gold);
-  background: rgba(201, 162, 39, 0.1);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.1);
 }
 
 /* ---------- Willpower Eye ---------- */
@@ -756,7 +756,7 @@
 
 .vtm-coteries-eye-ring {
   fill: none;
-  stroke: #ff6f7a;
+  stroke: var(--vtmc-danger, #ff6f7a);
   stroke-width: 1.5;
   opacity: 0;
   transform-box: fill-box;
@@ -831,7 +831,7 @@ svg .vtm-coteries-eye-shape {
 /* ---------- Injury Engine ---------- */
 
 .vtm-coteries-injury-marker {
-  fill: #ff6f7a;
+  fill: var(--vtmc-danger, #ff6f7a);
   stroke: var(--vtm-cot-black);
   stroke-width: 1;
   animation: vtm-cot-pulse-med 2s ease-in-out infinite;
@@ -846,7 +846,7 @@ svg .vtm-coteries-eye-shape {
 
 .vtm-coteries-injuries-section label {
   display: block;
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -915,11 +915,11 @@ svg .vtm-coteries-eye-shape {
 
 .vtm-coteries-injury-btn:hover {
   border-color: var(--vtm-cot-gold);
-  background: rgba(201, 162, 39, 0.1);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.1);
 }
 
 .vtm-coteries-injury-btn.is-danger {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   border-color: rgba(255, 111, 122, 0.4);
 }
 
@@ -1028,7 +1028,7 @@ svg .vtm-coteries-eye-shape {
 .vtm-coteries-injury-apply-btn {
   border: 1px solid var(--vtm-cot-gold);
   border-radius: 3px;
-  background: rgba(201, 162, 39, 0.12);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.12);
   color: var(--vtm-cot-gold);
   padding: 6px 14px;
   font-size: 11px;
@@ -1038,7 +1038,7 @@ svg .vtm-coteries-eye-shape {
 }
 
 .vtm-coteries-injury-apply-btn:hover {
-  background: rgba(201, 162, 39, 0.22);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.22);
 }
 
 .vtm-coteries-injury-cancel-btn {
@@ -1066,7 +1066,7 @@ svg .vtm-coteries-eye-shape {
 }
 
 .vtm-coteries-domain-heading {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 700;
   font-size: 14px;
   letter-spacing: 1px;
@@ -1111,7 +1111,7 @@ svg .vtm-coteries-eye-shape {
 }
 
 .vtm-coteries-domain-subsection label {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -1164,13 +1164,13 @@ svg .vtm-coteries-eye-shape {
 }
 
 .vtm-coteries-threat-status.status-Active {
-  background: rgba(192, 56, 76, 0.25);
+  background: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.25);
   color: #ff8a92;
 }
 
 .vtm-coteries-threat-status.status-Resolved {
   background: rgba(76, 175, 110, 0.18);
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 .vtm-coteries-domain-add-row {
@@ -1223,7 +1223,7 @@ svg .vtm-coteries-eye-shape {
 }
 
 .vtm-coteries-domain-heat-row label {
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -1259,7 +1259,7 @@ svg .vtm-coteries-eye-shape {
 .vtm-coteries-known-rumors label,
 .vtm-coteries-known-members label {
   display: block;
-  font-family: 'VTM Coteries Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Coteries Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -1319,4 +1319,64 @@ svg .vtm-coteries-eye-shape {
 .vtm-coteries-list-items::-webkit-scrollbar-thumb {
   background: var(--vtm-cot-blood-dark);
   border-radius: 4px;
+}
+
+/* ==========================================================================
+   Chronicle UI integration. Only applies when VtM Chronicle Suite Core 0.3+
+   is active (it adds body.vtmc-ui); without Core the palette above is used
+   unchanged. Tokens: vtm-chronicle-core/DESIGN.md
+   ========================================================================== */
+
+body.vtmc-ui #vtm-coteries-toggle,
+body.vtmc-ui .vtm-coteries-app {
+  --vtm-cot-black: var(--vtmc-ink);
+  --vtm-cot-black-soft: var(--vtmc-ink-2);
+  --vtm-cot-blood: color-mix(in srgb, var(--vtmc-accent) 45%, #14080b);
+  --vtm-cot-blood-dark: color-mix(in srgb, var(--vtmc-accent) 20%, #0a0507);
+  --vtm-cot-blood-bright: color-mix(in srgb, var(--vtmc-accent) 82%, #3a0a12);
+  --vtm-cot-gold: var(--vtmc-gold);
+  --vtm-cot-gold-soft: var(--vtmc-gold-soft);
+  --vtm-cot-text: var(--vtmc-text);
+  --vtm-cot-text-dim: var(--vtmc-text-dim);
+  --vtm-cot-border: var(--vtmc-line-strong);
+}
+
+body.vtmc-ui #vtm-coteries-toggle {
+  border-radius: 14px;
+  border: 1px solid var(--vtmc-line-accent);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 120%, rgba(var(--vtmc-accent-rgb), 0.55), transparent 70%),
+    var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  color: var(--vtmc-text-bright);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  transition: transform var(--vtmc-dur) var(--vtmc-ease-spring), box-shadow var(--vtmc-dur) var(--vtmc-ease-out), border-color var(--vtmc-dur) ease;
+}
+body.vtmc-ui #vtm-coteries-toggle:hover {
+  transform: translateY(-2px);
+  border-color: var(--vtmc-accent);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow-strong);
+}
+body.vtmc-ui #vtm-coteries-toggle.dragging {
+  transform: scale(1.08);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-glow-strong);
+}
+
+body.vtmc-ui .vtm-coteries-app {
+  font-family: var(--vtmc-font-ui);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+body.vtmc-ui .vtm-coteries-app :is(button, select, input, textarea) {
+  transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+body.vtmc-ui .vtm-coteries-app :is(button, select, input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--vtmc-accent);
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .vtm-coteries-app :is(h1, h2, h3) {
+  text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
 }

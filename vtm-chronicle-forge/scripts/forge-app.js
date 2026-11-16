@@ -42,6 +42,8 @@ function newState () {
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'vtm-forge-app',
+    // vtmc-window: the suite's shared glass frame from Chronicle Suite Core (harmless without it).
+    classes: ['vtmc-window'],
     tag: 'div',
     window: {
       title: `${MODULE_ID}.WindowTitle`,

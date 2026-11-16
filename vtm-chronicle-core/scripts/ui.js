@@ -286,3 +286,14 @@ export const ChronicleUI = {
 }
 
 unlockOnGesture()
+
+// Windows that opt into the shared frame also get the shared open/close cue.
+// Set options.vtmcSilent on an app to opt out.
+Hooks.on('renderApplicationV2', (app, element, context, options) => {
+  if (!options?.isFirstRender || app.options?.vtmcSilent) return
+  if (app.options?.classes?.includes('vtmc-window')) sound('open')
+})
+Hooks.on('closeApplicationV2', (app) => {
+  if (app.options?.vtmcSilent) return
+  if (app.options?.classes?.includes('vtmc-window')) sound('close')
+})

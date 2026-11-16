@@ -19,10 +19,10 @@
   --vtm-amb-blood: #7d1f2b;
   --vtm-amb-blood-bright: #c0384c;
   --vtm-amb-gold: #c9a227;
-  --vtm-amb-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-amb-gold-soft: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.16);
   --vtm-amb-text: #f1e8e6;
   --vtm-amb-text-dim: rgba(241, 232, 230, 0.5);
-  --vtm-amb-border: rgba(201, 162, 39, 0.22);
+  --vtm-amb-border: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.22);
 }
 
 /* ---------- Persistent toggle (GM only) ---------- */
@@ -78,7 +78,7 @@
 }
 
 .vtm-amb-now-playing {
-  font-family: 'VTM Ambiance Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Ambiance Display', serif);
   font-size: 13px;
   letter-spacing: 0.5px;
   color: var(--vtm-amb-text-dim);
@@ -125,9 +125,9 @@
   flex: 0 0 auto;
   padding: 6px 12px;
   border-radius: 3px;
-  border: 1px solid rgba(192, 56, 76, 0.5);
+  border: 1px solid rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.5);
   background: none;
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   cursor: pointer;
   font-size: 11px;
   letter-spacing: 1px;
@@ -135,8 +135,8 @@
 }
 
 .vtm-amb-silence-btn:hover:not(:disabled) {
-  background: rgba(192, 56, 76, 0.14);
-  box-shadow: 0 0 10px rgba(192, 56, 76, 0.3);
+  background: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.14);
+  box-shadow: 0 0 10px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.3);
 }
 
 .vtm-amb-silence-btn:disabled {
@@ -205,7 +205,7 @@
 
 .vtm-amb-editor > summary {
   cursor: pointer;
-  font-family: 'VTM Ambiance Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Ambiance Display', serif);
   font-weight: 600;
   font-size: 11px;
   letter-spacing: 1.5px;
@@ -335,7 +335,7 @@
 }
 
 .vtm-amb-track-remove:hover {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
 }
 
 .vtm-amb-add-track-btn,
@@ -367,9 +367,9 @@
   align-self: flex-start;
   padding: 5px 10px;
   border-radius: 3px;
-  border: 1px solid rgba(192, 56, 76, 0.5);
+  border: 1px solid rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.5);
   background: none;
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
   cursor: pointer;
   font-size: 10px;
   letter-spacing: 1px;
@@ -377,7 +377,7 @@
 }
 
 .vtm-amb-delete-btn:hover {
-  background: rgba(192, 56, 76, 0.14);
+  background: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.14);
 }
 
 /* =====================================================================
@@ -1458,4 +1458,64 @@
   .vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-queue {
     max-height: 220px;
   }
+}
+
+/* ==========================================================================
+   Chronicle UI integration. Only applies when VtM Chronicle Suite Core 0.3+
+   is active (it adds body.vtmc-ui); without Core the palette above is used
+   unchanged. Tokens: vtm-chronicle-core/DESIGN.md
+   ========================================================================== */
+
+body.vtmc-ui #vtm-ambiance-toggle,
+body.vtmc-ui .vtm-amb-app {
+  --vtm-amb-black: var(--vtmc-ink);
+  --vtm-amb-black-soft: var(--vtmc-ink-2);
+  --vtm-amb-blood: color-mix(in srgb, var(--vtmc-accent) 45%, #14080b);
+  --vtm-amb-blood-dark: color-mix(in srgb, var(--vtmc-accent) 20%, #0a0507);
+  --vtm-amb-blood-bright: color-mix(in srgb, var(--vtmc-accent) 82%, #3a0a12);
+  --vtm-amb-gold: var(--vtmc-gold);
+  --vtm-amb-gold-soft: var(--vtmc-gold-soft);
+  --vtm-amb-text: var(--vtmc-text);
+  --vtm-amb-text-dim: var(--vtmc-text-dim);
+  --vtm-amb-border: var(--vtmc-line-strong);
+}
+
+body.vtmc-ui #vtm-ambiance-toggle {
+  border-radius: 14px;
+  border: 1px solid var(--vtmc-line-accent);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 120%, rgba(var(--vtmc-accent-rgb), 0.55), transparent 70%),
+    var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  color: var(--vtmc-text-bright);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  transition: transform var(--vtmc-dur) var(--vtmc-ease-spring), box-shadow var(--vtmc-dur) var(--vtmc-ease-out), border-color var(--vtmc-dur) ease;
+}
+body.vtmc-ui #vtm-ambiance-toggle:hover {
+  transform: translateY(-2px);
+  border-color: var(--vtmc-accent);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow-strong);
+}
+body.vtmc-ui #vtm-ambiance-toggle.dragging {
+  transform: scale(1.08);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-glow-strong);
+}
+
+body.vtmc-ui .vtm-amb-app {
+  font-family: var(--vtmc-font-ui);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+body.vtmc-ui .vtm-amb-app :is(button, select, input, textarea) {
+  transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+body.vtmc-ui .vtm-amb-app :is(button, select, input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--vtmc-accent);
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
+  text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
 }
