@@ -107,6 +107,8 @@ function onHeatChange () {
       body: getHeat().note,
       icon: 'fa-solid fa-fire'
     }, game.user)
+    // Core's shared UI sounds (Core 0.3.0+); silently skipped on older Core.
+    game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('alert')
   }
   if (lastHeatLevel !== null && level > lastHeatLevel) heatFlareUntil = Date.now() + 1600
   lastHeatLevel = level
