@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-combat-fx",
   "title": "VtM Chronicle Suite — Combat FX",
   "description": "Auto-plays a Sequencer/JB2A effect from attacker to target whenever a weapon, Discipline, Gift or Edge roll succeeds — a GM-editable rule table maps what was rolled to which effect, since wod5e itself has no attack-specific data to key off. Requires vtm-chronicle-core and Sequencer; JB2A (or another effects pack) supplies the actual animations.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
