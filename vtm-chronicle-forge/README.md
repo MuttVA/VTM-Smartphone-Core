@@ -30,17 +30,21 @@ get reused instead of reinvented).
    budget, an effort level can reserve an unpredictable share of "Longest
    reply" for thinking and starve the actual answer. Setting a concrete
    **Thinking token budget** well under **Longest reply** avoids both.
-2. **Memory tab**: a long, editable, GM-only summary of your chronicle, sent
-   with every request. It lives in a GM-only journal, *VtM Chronicle Memory
-   (GM only)*. Starter sections are empty prompts — nothing is invented for you.
-   **Add a Recap** lets you upload a PDF or text file straight from your
-   computer — a past session's recap, notes, anything — and its full text
-   (extracted client-side, no extra upload anywhere) becomes its own new
-   section, titled after the filename. Since every enabled section is sent
-   with every request, a recap you add this way is used whenever the Forge
-   generates anything — Session, Lore, Create, Hooks, all of it — the same as
-   a section you wrote by hand: trim it, retitle it, or switch it off like any
-   other.
+2. **Memory tab**: a long, editable, GM-only summary of your chronicle. It
+   lives in a GM-only journal, *VtM Chronicle Memory (GM only)*. Starter
+   sections are empty prompts — nothing is invented for you. Since 0.25.0 a
+   request no longer gets the whole memory: the sections ticked **Always**
+   (by default *Chronicle overview* and *Rules for the AI*) go whole, and
+   only the paragraphs of the other sections that bear on the request are
+   added, so the memory can grow without every request growing (switch
+   **Send** to *Everything* for the old behaviour). Below the sections are the
+   **Lore library** (passages from your own journals) and the **Rules
+   library** (entries from the Chronicle Library), and **Try a request**
+   shows exactly what a request would be sent. **Add a Recap** lets you
+   upload a PDF or text file — a past session's recap, notes, anything — and
+   its full text (extracted client-side, no extra upload anywhere) becomes its
+   own new section, titled after the filename; its passages reach every
+   generator whenever they bear on what is asked. See *0.25.0* below.
 3. **Create tab**: pick what to make, describe it, optionally choose a threat
    tier / Discipline / level / coterie, and **Generate**. You get a preview
    showing every number as it will be written, with an **"Not quite right?"**
@@ -422,3 +426,63 @@ table, and/or put house rules in the *Rules for the AI* memory section.
 - A generated character is a starting point: you are the final word on balance.
 - For testing without spending a request, from the console:
   `game.modules.get('vtm-chronicle-forge').api.createFromSpec('spc', { name: 'Thug', spcType: 'mortal', tier: 'minor' })`
+
+## 0.25.0 (2026-11-16): send what bears on the request
+
+Phase 1 of bringing the Forge up to the Ashenfell Athenaeum's standard: the
+memory and the libraries behind every generator. **Not yet tried in Foundry.**
+
+- **Lean memory.** Each section has an **Always** tick. A request gets the
+  Always sections whole, then the paragraphs of the other sections that
+  share the most, and the rarest, words with it (BM25 ranking, the same
+  method as the DnD Slate Memory), up to 12,000 characters (changeable), in
+  their written order under their titles. The AI is told which other topics
+  the memory covers, so it doesn't invent around them. What a request is
+  "about" is the GM's words plus what names the subject: the SPC type and
+  tier, the Discipline and level, the Lore kind, the chosen coterie.
+- **The old cut is gone.** Before, every section was joined and the text cut
+  at the Limit from the end, so once the memory passed 80,000 characters the
+  newest recaps and the Coteries domains were the first things dropped,
+  silently. Now (also in *Everything* mode, and for other modules calling
+  `api.getContext()`) whole sections are sent in order, Always first, and
+  any that don't fit are named, never cut partway.
+- **Lore library.** Every journal of 1,500 characters or more, plus the
+  Forge's own Lore journals, book profiles and wrapped-up sessions, is
+  searched for the passages that bear on a request (default 5 passages,
+  6,000 characters). Sessions not yet run and the other suite modules' own
+  records are never sent. Untick any journal, or tick a short one, in the
+  Memory tab.
+- **Rules library.** With the Chronicle Library module on, the entries of its
+  compendiums (Disciplines, merits and flaws, clans, predator types, gear,
+  the rules reference) that bear on a request are sent as calibration
+  (default 3 entries, 3,500 characters), so a new level 3 power is written
+  next to real level 3 powers and the Co-GM answers rules questions from
+  your reference. An entry named in the request ("Mesmerize") is ranked
+  first. The AI is told never to copy their wording or reuse their names.
+  The text is read in the GM's browser only.
+- **Co-GM.** The first question carries the world as before; every later
+  question now also carries the memory, journal and rules passages that
+  newly bear on it (never one already sent in that conversation).
+- **Prompt caching and a cost line.** With a Claude model (by name, directly
+  or through OpenRouter), the system message, the first message (the
+  chronicle's context) and the conversation so far are marked for caching,
+  so a revision or a Co-GM follow-up reuses them. A streamed request asks
+  for the token count. A line under every tab shows what the last request
+  was sent from and "Sent 14,200 tokens (9,800 from cache), received 3,100"
+  (and the cost, when the service reports it). A service that refuses the
+  marks or the count is asked once more without them, and not sent them
+  again that session.
+- Files: `scripts/retrieval.js` (ranking, pure), `scripts/libraries.js`,
+  `scripts/context.js`, `styles/forge-memory.css`; `memory.js`, `ai.js`,
+  `prompts.js` and every tab's request changed.
+- Checks: `node tests/forge-memory-test.mjs [Chronicle Library data folder]`
+  (44 checks; with the data folder, real rules entries are found for four
+  sample requests) and `node tests/forge-memory-world-test.mjs` (15 checks
+  against stand-in journals). The Memory tab was drawn in headless Chrome
+  with stand-in journals. **Not checked:** a real request to a real model,
+  whether your service accepts the cache marks, and how long the Rules
+  library takes to read the first time in Foundry (it reads the
+  compendiums once per session, in the background of the first request).
+- Next (phase 1, part 2): a separate Chronicle History with an AI digest
+  ("Where things stand now") instead of recaps as Memory sections.
+

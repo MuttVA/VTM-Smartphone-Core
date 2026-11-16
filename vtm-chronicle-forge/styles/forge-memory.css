@@ -1,0 +1,73 @@
+/* VtM Chronicle Suite — Forge 0.25.0: the Memory tab's libraries and the last-request line.
+   A separate file so it sits beside forge.css (and its Chronicle UI restyle) without touching it. */
+
+.vtm-forge-lib > summary i {
+  margin-right: 6px;
+  color: var(--vtmc-accent, var(--vtm-forge-gold, #c9a227));
+}
+
+.vtm-forge-lib > .vtm-forge-hint,
+.vtm-forge-lib > .vtm-forge-quiet,
+.vtm-forge-lib > .vtm-forge-status {
+  margin: 8px 12px;
+}
+
+.vtm-forge-lib-list {
+  list-style: none;
+  margin: 6px 12px 12px;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vtm-forge-lib-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  opacity: 0.6;
+}
+
+.vtm-forge-lib-list li.on {
+  opacity: 1;
+  background: var(--vtmc-surface-2, rgba(255, 255, 255, 0.03));
+}
+
+.vtm-forge-lib-list li small {
+  flex: 0 0 auto;
+  color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.5));
+}
+
+.vtm-forge-trial {
+  margin: 0 12px 12px;
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  background: var(--vtmc-surface, rgba(0, 0, 0, 0.35));
+  color: var(--vtm-forge-text, #f1e8e6);
+}
+
+.vtm-forge-usage {
+  flex: 0 0 auto;
+  padding: 5px 16px;
+  font-size: 11px;
+  color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.5));
+  border-top: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.06));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vtm-forge-usage i {
+  margin-right: 4px;
+}

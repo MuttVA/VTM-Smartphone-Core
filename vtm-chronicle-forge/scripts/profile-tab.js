@@ -11,9 +11,9 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
+import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
+import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
-import { worldContext } from './prompts.js'
 import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, tightenInstruction, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, POWER_TIERS, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
@@ -315,7 +315,7 @@ export function bindProfile (app, root, on, val) {
     keep()
     return app.draw()
   }
-  const context = () => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ps.coterieId) })
+  const context = async () => (await requestContext({ about: [ps.request, ps.charType, ps.ageClass].filter(Boolean).join('\n'), place: coterieBlock(ps.coterieId) })).text
   const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath })
 
   bindAttach(ps, on, redraw)
@@ -347,7 +347,7 @@ export function bindProfile (app, root, on, val) {
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
       ps.vocab = liveVocab()
-      const ctx = context()
+      const ctx = await context()
       const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx })
       const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
       const { sheet } = await fetchSheet(app, ps, messages)
@@ -365,7 +365,7 @@ export function bindProfile (app, root, on, val) {
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {
-    ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, context()))).profile
+    ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, await context()))).profile
     await autoTighten(app, ps)
     ps.results = []
   }))
@@ -404,7 +404,7 @@ export function bindProfile (app, root, on, val) {
         // The sheet has no profile yet, so it is written now, with the change in mind
         ps.busy = 'Writing the profile…'
         await app.draw()
-        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, ps.prepared.sheet, context()))).profile
+        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, ps.prepared.sheet, await context()))).profile
         await autoTighten(app, ps)
         said.push('profile')
       }

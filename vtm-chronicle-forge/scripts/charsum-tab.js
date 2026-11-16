@@ -9,9 +9,10 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, getSections, addSection, updateSection } from './memory.js'
+import { getSections, addSection, updateSection } from './memory.js'
+import { requestContext } from './context.js'
 import { charSummarySystemPrompt, buildCharSummaryRequest } from './prompts-charsum.js'
-import { buildRevision, worldContext } from './prompts.js'
+import { buildRevision } from './prompts.js'
 import { normalizeCharSummary } from './spec-charsum.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
@@ -108,7 +109,7 @@ export function bindCharSum (app, root, on, val) {
       return redraw()
     }
     return run(app, 'Reading and summarizing…', async () => {
-      const context = worldContext({ memory: getContext(), notes: getConnection().notes })
+      const { text: context } = await requestContext({ about: cs.request.slice(0, 4000) })
       const user = buildCharSummaryRequest({ text: cs.request, context })
       const messages = [{ role: 'system', content: charSummarySystemPrompt() }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       const reply = await chat(messages)

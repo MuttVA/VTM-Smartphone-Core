@@ -9,9 +9,10 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock, coteriesAvailable } from './memory.js'
+import { coteriesList, coterieBlock, coteriesAvailable } from './memory.js'
+import { requestContext } from './context.js'
 import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
-import { buildRevision, worldContext } from './prompts.js'
+import { buildRevision } from './prompts.js'
 import { LORE_KINDS, SUBTYPES, normalizeLore } from './spec-lore.js'
 import { createLoreJournal, saveLoreToMemory, markLoreSavedToMemory, createCoterieFromLore } from './build-lore.js'
 import { withAttachments } from './attachments.js'
@@ -161,7 +162,7 @@ export function bindLore (app, root, on, val) {
     }
     return run(app, `Writing the ${LORE_KINDS[ls.kind].toLowerCase()}…`, async () => {
       const c = getConnection()
-      const context = worldContext({ memory: getContext(), notes: c.notes, place: coterieBlock(ls.coterieId) })
+      const { text: context } = await requestContext({ about: [ls.request, LORE_KINDS[ls.kind], ls.subtype].filter(Boolean).join('\n'), place: coterieBlock(ls.coterieId), notes: c.notes })
       const user = buildLoreRequest({ request: ls.request, subtype: ls.subtype, context })
       const messages = [{ role: 'system', content: loreSystemPrompt(ls.kind) }, { role: 'user', content: withAttachments(user, ls.attachments) }]
       const reply = await chat(messages)

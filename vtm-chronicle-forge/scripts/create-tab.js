@@ -7,9 +7,10 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
+import { coteriesList, coterieBlock } from './memory.js'
+import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
-import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision, worldContext } from './prompts.js'
+import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision } from './prompts.js'
 import { MODES, prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { makeCopies, resolveSpcItems, updateSpcActor } from './build-spc.js'
 import { spcPreview } from './preview-spc.js'
@@ -164,11 +165,11 @@ export function drawCreate (app, info) {
       <summary>Ready check</summary>
       <ul class="vtm-forge-checks">
         ${check(configured, configured ? `AI connection set up (model: ${esc(info.model)}).` : 'AI connection not set up yet.')}
-        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, about ${info.size.tokens.toLocaleString()} tokens sent with each request.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
+        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, ${info.lean ? `about ${info.size.tokens.toLocaleString()} tokens in all; each request gets the Always sections plus what bears on it` : `about ${info.size.tokens.toLocaleString()} tokens sent with each request`}${info.loreCount ? `, and passages from ${info.loreCount} journal${info.loreCount === 1 ? '' : 's'} in the Lore library` : ''}.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
         ${coteriesLine}
       </ul>
       <div class="vtm-forge-row"><button type="button" data-act="toggle-context"><i class="fa-solid fa-eye"></i> ${cs.showContext ? 'Hide' : 'Show'} what the AI will receive</button></div>
-      ${cs.showContext ? `<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
+      ${cs.showContext ? `${info.lean ? '<p class="vtm-forge-hint">This is the whole memory. Each request gets its Always sections plus only the parts that bear on it, and passages from your journals and the Chronicle Library; the Memory tab\'s <strong>Try a request</strong> shows exactly what one would get.</p>' : ''}<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
     </details>`
 }
 
@@ -277,11 +278,13 @@ export function bindCreate (app, root, on, val) {
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
       const vocab = liveVocab()
       const c = getConnection()
-      const context = worldContext({ memory: getContext(), notes: c.notes, place: coterieBlock(cs.coterieId) })
+      const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
+      const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
+      const { text: context } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
       const user = cs.mode === 'spc'
         ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, context })
-        : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : '', level: cs.level, count: cs.count, context })
+        : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       const reply = await chat(messages)
       resetResults(cs)

@@ -11,8 +11,8 @@
  */
 
 import { MODULE_ID, chat, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
-import { worldContext } from './prompts.js'
+import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
+import { requestContext, followUpContext } from './context.js'
 import { cogmSystemPrompt, buildCoGmRequest } from './prompts-cogm.js'
 import { startSpc } from './create-tab.js'
 
@@ -111,8 +111,14 @@ export function bindCoGm (app, root, on, val) {
     }
     return run(app, async () => {
       const isFirst = cs.history.length === 0
-      const context = isFirst ? worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(cs.coterieId) }) : ''
-      const content = buildCoGmRequest(message, context)
+      // The first message carries the world; each later one carries only what newly bears on it
+      // (passages not sent before), so a long conversation stays consistent without resending everything
+      cs.sentKeys ??= new Set()
+      const got = isFirst
+        ? await requestContext({ about: message, place: coterieBlock(cs.coterieId) })
+        : await followUpContext({ about: [message, cs.history.filter(m => m.role === 'user').slice(-2).map(m => m.display).join('\n')].join('\n'), skip: cs.sentKeys })
+      for (const k of got.keys) cs.sentKeys.add(k)
+      const content = buildCoGmRequest(message, got.text, { followUp: !isFirst })
       // The system prompt is resent every turn (not just the first) — cs.history only ever holds
       // user/assistant turns, so a conversation that's grown past turn 1 would otherwise lose the
       // model's instructions entirely after the opening exchange.
@@ -137,6 +143,7 @@ export function bindCoGm (app, root, on, val) {
 
   on('[data-act="cogm-new"]', () => {
     cs.history = []
+    cs.sentKeys = new Set()
     cs.error = ''
     redraw()
   })

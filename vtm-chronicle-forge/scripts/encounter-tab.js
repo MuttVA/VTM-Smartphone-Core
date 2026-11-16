@@ -10,8 +10,8 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
-import { worldContext } from './prompts.js'
+import { coteriesList, coterieBlock } from './memory.js'
+import { requestContext } from './context.js'
 import { encounterSystemPrompt, buildEncounterRequest, buildMoreEncountersRequest } from './prompts-encounter.js'
 import { ENCOUNTER_KINDS, normalizeEncounterBatch, encounterRequestText } from './spec-encounter.js'
 import { saveEncounterItemToMemory } from './build-encounter.js'
@@ -96,10 +96,9 @@ export function bindEncounter (app, root, on, val) {
   on('[data-act="generate"]', () => {
     keep()
     return run(app, es.items.length ? 'Dreaming up a few more…' : 'Dreaming something up…', async () => {
-      const context = worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(es.coterieId) })
       const messages = es.history.length
         ? [...es.history, { role: 'user', content: buildMoreEncountersRequest() }]
-        : [{ role: 'system', content: encounterSystemPrompt() }, { role: 'user', content: buildEncounterRequest({ request: es.request, context }) }]
+        : [{ role: 'system', content: encounterSystemPrompt() }, { role: 'user', content: buildEncounterRequest({ request: es.request, context: (await requestContext({ about: es.request, place: coterieBlock(es.coterieId) })).text }) }]
       const reply = await chat(messages)
       const batch = normalizeEncounterBatch(extractJson(reply))
       const fresh = batch.items.map(it => ({ ...it, uid: foundry.utils.randomID(), saved: false }))

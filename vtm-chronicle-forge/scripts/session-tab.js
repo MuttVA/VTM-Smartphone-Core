@@ -20,8 +20,9 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
-import { worldContext, buildRevision } from './prompts.js'
+import { coteriesList, coterieBlock } from './memory.js'
+import { buildRevision } from './prompts.js'
+import { requestContext } from './context.js'
 import { sessionSystemPrompt, buildSessionRequest, buildContinueCutOffRequest, continuationSystemPrompt, buildContinuationRequest, buildContinueLiveRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
 import { normalizeSession, checkSession, incompleteBeats, mergeSessionContinuation, mergeBeats, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
 import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
@@ -377,7 +378,8 @@ const previousSessionBlock = () => {
   const j = mostRecentWrappedJournal()
   return j ? condenseRecap(j.getFlag(MODULE_ID, 'recap')) : ''
 }
-const context = ss => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ss.coterieId), previousSession: previousSessionBlock() })
+/** The world for a Session request; `about` is what this call is about (the request, or the live log and the question). */
+const context = async (ss, about = ss.request) => (await requestContext({ about, place: coterieBlock(ss.coterieId), previousSession: previousSessionBlock() })).text
 
 export function bindSession (app, root, on, val) {
   const ss = app.st.session
@@ -401,7 +403,7 @@ export function bindSession (app, root, on, val) {
     }
     ss.streamingPreview = null
     return run(app, 'busy', 'error', 'Writing the session script…', async () => {
-      const ctx = context(ss)
+      const ctx = await context(ss)
       const messages = [{ role: 'system', content: sessionSystemPrompt(ambianceMoodOptions()) }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
       const reply = await ask(app, ss, 'busy', messages, 180000, streamPreview(app, ss, 'streamingPreview', normalizeSession))
       resetPrep(ss)
@@ -513,9 +515,10 @@ export function bindSession (app, root, on, val) {
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
       const existingIds = session.beats.map(b => b.id)
+      const liveCtx = await context(ss, [ask_, summarizeLiveLog(liveLog.slice(-8)), ss.request].filter(Boolean).join('\n'))
       const messages = ss.liveHistory.length
-        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
-        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
+        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]
+        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]
       const reply = await ask(app, ss, 'liveBusy', messages, 120000, streamPreview(app, ss, 'liveStreamingPreview', raw => normalizeContinuation(raw, existingIds)))
       ss.liveResult = normalizeContinuation(extractJson(reply, { onRepaired: () => { ss.liveTruncated = true } }), existingIds)
       ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
@@ -553,7 +556,7 @@ export function bindSession (app, root, on, val) {
       const j = journal()
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
-      const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context(ss) }) }]
+      const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: await context(ss, summarizeLiveLog(liveLog)) }) }]
       const reply = await ask(app, ss, 'recapBusy', messages, 180000, streamPreview(app, ss, 'recapPreview', normalizeRecap))
       await saveRecap(j, normalizeRecap(extractJson(reply)))
       ss.recapPreview = null

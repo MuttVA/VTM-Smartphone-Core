@@ -5,8 +5,8 @@
  * play (a ruling, an NPC's reaction, a quick complication, a line of
  * dialogue) and gets a plain-prose answer back — no JSON schema, no preview/
  * create step. Context (Chronicle Memory, a chosen coterie) is given once, in
- * the first message of a conversation, the same way a normal chat assistant
- * works — not re-sent on every turn.
+ * the first message of a conversation; each later question adds only the
+ * passages that newly bear on it (since 0.25.0), never the whole memory again.
  */
 
 import { MEMORY_PRECEDENCE } from './prompts.js'
@@ -24,7 +24,13 @@ Rules:
 - Be genuinely specific and usable: a named NPC, not "a suspicious contact"; a concrete complication, not "things get harder."`
 }
 
-/** The first message of a conversation carries the context; every later one is just the plain question. */
-export function buildCoGmRequest (message, context) {
-  return context ? [context, '', `QUESTION\n${message.trim()}`].join('\n') : message.trim()
+/**
+ * The first message of a conversation carries the context. A later one carries only the passages that
+ * newly bear on it (if any), headed so the model knows they add to what it already has.
+ */
+export function buildCoGmRequest (message, context, { followUp = false } = {}) {
+  if (!context) return message.trim()
+  return followUp
+    ? [`WHAT BEARS ON THIS QUESTION (adds to the context you already have)\n${context}`, '', `QUESTION\n${message.trim()}`].join('\n')
+    : [context, '', `QUESTION\n${message.trim()}`].join('\n')
 }

@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-forge",
   "title": "VtM Chronicle Suite — Forge",
   "description": "A GM-only generator for the chronicle. Describe an SPC, Discipline power, merit, or item in plain words; an AI service (any OpenAI-compatible endpoint) writes it using your editable Chronicle Memory as context; preview it, revise it in plain words, then create it as real WoD5e documents. Requires vtm-chronicle-core.",
-  "version": "0.23.0",
+  "version": "0.25.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -34,6 +34,10 @@
       {
         "id": "vampire-the-masquerade-5e-compendium",
         "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-library",
+        "type": "module"
       }
     ]
   },
@@ -41,7 +45,8 @@
     "scripts/forge.js"
   ],
   "styles": [
-    "styles/forge.css"
+    "styles/forge.css",
+    "styles/forge-memory.css"
   ],
   "languages": [
     {

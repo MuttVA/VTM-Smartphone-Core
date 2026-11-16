@@ -7,7 +7,9 @@
  * State lives on the app instance so it survives re-renders.
  */
 
-import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels } from './ai.js'
+import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels, lastUsage, usageLine } from './ai.js'
+import { lastContext } from './context.js'
+import { loreJournals } from './libraries.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
@@ -96,7 +98,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else body = connectionTab(st)
 
     root.innerHTML = `<div class="vtm-forge-tabs">${TABS.map(([id, label, icon]) => `<button type="button" class="vtm-forge-tab ${st.tab === id ? 'active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${label}</button>`).join('')}</div>
-      <div class="vtm-forge-body">${body}</div>`
+      <div class="vtm-forge-body">${body}</div>${usageFooter()}`
 
     const bodyEl = root.querySelector('.vtm-forge-body')
     if (bodyEl) bodyEl.scrollTop = scroll
@@ -192,6 +194,16 @@ function keepForm (app, val) {
   }
 }
 
+/** One quiet line under every tab: what the last request was sent from, and what it cost. */
+function usageFooter () {
+  const u = lastUsage()
+  const c = lastContext
+  if (!u && !c) return ''
+  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
+  const cost = u ? (u.none ? 'the service reported no token count' : usageLine(u)) : ''
+  return `<div class="vtm-forge-usage"><i class="fa-solid fa-gauge-simple"></i> Last request: ${esc([ctx, cost].filter(Boolean).join(' · '))}</div>`
+}
+
 /** What the Create tab's ready check reports: is everything the generators need in place? */
 function gatherInfo () {
   const context = getContext()
@@ -201,6 +213,8 @@ function gatherInfo () {
     context,
     size: measure(context),
     sectionsInUse: getSections().filter(s => s.enabled && s.text.trim()).length,
+    lean: getSettings().mode === 'lean',
+    loreCount: loreJournals(getSettings().lore).filter(j => j.on).length,
     coteries: { available: coteriesAvailable(), feeding: getSettings().coteries, count: coteriesCount() }
   }
 }
