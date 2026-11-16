@@ -1,0 +1,80 @@
+/* ==========================================================================
+   Chronicle UI integration for Mind's Theater — WoD5e Battle Mode.
+   Only applies when VtM Chronicle Suite Core 0.3+ is active (it adds
+   body.vtmc-ui); this module doesn't need Core, and without it nothing here
+   matches. Loaded after the main stylesheet so equal-specificity rules win.
+   Tokens: vtm-chronicle-core/DESIGN.md. The on-stage presentation (cut-outs,
+   title cards, the GM's chosen card font) is deliberately left alone: this
+   restyles the controls around the stage, not the scene itself.
+   ========================================================================== */
+
+/* ---------- Palette ---------- */
+
+body.vtmc-ui #mt-battle-mode,
+body.vtmc-ui #mt-bm-pool-editor,
+body.vtmc-ui #mt-bm-reroll,
+body.vtmc-ui #mt-bm-fx-library,
+body.vtmc-ui #mt-bm-actor-setup {
+  --bm-ink: var(--vtmc-void);
+  --bm-panel: var(--vtmc-glass-strong);
+  --bm-text: var(--vtmc-text);
+  --bm-muted: var(--vtmc-text-dim);
+  --bm-steel: var(--vtmc-line-strong);
+  --bm-crimson: var(--vtmc-accent);
+}
+
+/* ---------- Glass panels ---------- */
+
+body.vtmc-ui #mt-battle-mode .mt-bm-topbar {
+  background: var(--vtmc-glass-sheen), var(--bm-panel);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-color: var(--vtmc-line-accent);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.16);
+}
+body.vtmc-ui #mt-bm-pool-editor,
+body.vtmc-ui #mt-bm-reroll,
+body.vtmc-ui #mt-bm-fx-library,
+body.vtmc-ui #mt-bm-actor-setup {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-color: var(--vtmc-line-accent);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  animation: vtmc-pop-in var(--vtmc-dur) var(--vtmc-ease-out) both;
+}
+body.vtmc-ui #mt-battle-mode :is(button, select, input) {
+  transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+body.vtmc-ui #mt-battle-mode :is(button, select, input):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.3);
+}
+
+/* ---------- Type ---------- */
+
+body.vtmc-ui #mt-battle-mode .mt-bm-topbar,
+body.vtmc-ui #mt-battle-mode .mt-bm-dock-head h2,
+body.vtmc-ui #mt-bm-pool-editor .mt-bm-pe-name,
+body.vtmc-ui .mt-bm-nameplate,
+body.vtmc-ui #mt-bm-actor-setup .mt-bm-as-head {
+  font-family: var(--vtmc-font-display);
+  letter-spacing: 0.04em;
+}
+body.vtmc-ui #mt-battle-mode h3,
+body.vtmc-ui #mt-bm-pool-editor .mt-bm-pe-head,
+body.vtmc-ui #mt-bm-reroll .mt-bm-reroll-head,
+body.vtmc-ui #mt-bm-replay-badge,
+body.vtmc-ui #mt-bm-fx-library .mt-bm-fxlib-head {
+  font-family: var(--vtmc-font-ui);
+  font-weight: 600;
+  letter-spacing: var(--vtmc-tracking-caps);
+}
+body.vtmc-ui #mt-battle-mode,
+body.vtmc-ui #mt-battle-mode .mt-bm-tr-state,
+body.vtmc-ui #mt-bm-pool-editor,
+body.vtmc-ui #mt-bm-reroll,
+body.vtmc-ui #mt-bm-fx-library,
+body.vtmc-ui #mt-bm-actor-setup {
+  font-family: var(--vtmc-font-ui);
+}
