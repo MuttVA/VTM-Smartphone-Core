@@ -567,3 +567,47 @@ Phase 2. **Not yet tried in Foundry.**
   read with stand-in actors and coteries, the GM's Where and stance). The
   earlier checks still pass. The panel was drawn in headless Chrome.
   **Not checked:** in Foundry, and with a real model.
+
+## 0.28.0 (2026-11-16): the Register of organizations and the boons ledger
+
+Phase 3. **Not yet tried in Foundry.**
+
+- **A new Register tab.** Left: the chronicle's organizations in groups
+  (Sects and courts, Clans and bloodlines, Coteries and gangs, Cults and
+  faiths, Hunters and agencies, Mortal powers, Other), each with a standing
+  pip and its clock, a search, and **Could be adopted**: the organizations
+  and coteries you made in the Lore tab and the Coteries module's coteries
+  (Adopt, or Adopt all). Right: the dossier of the one chosen. Every field is
+  saved as you change it: name, group, what they are, other names;
+  **standing with the coterie** on a seven-step track (Hunted, Hostile, Cold,
+  Unknown, Noticed, Trusted, Sworn); what they want, the face they show, a
+  secret (GM only, never sent); **their next move**, a clock of 4, 6 or 8
+  segments with Advance and Reset (a full clock "comes due"); places and
+  holdings; **ties** to others (Ally, Friend, Pact, Wary, Rival, At war);
+  **people** with their ranks (anyone in the cast whose place or coterie is
+  one of its names, anyone its lore journal lists among its Members, and
+  anyone you add; take someone out with the cross); its boons; notes.
+  **Make a member** opens the Create tab with the request started.
+- **The boons ledger** (the tab's second view): who owes whom (a person, a
+  coterie or an organization), the weight (Trivial, Minor, Major, Blood,
+  Life), for what, and whether it is owed, called in, paid or broken.
+- **Every request** is told every organization's name (so new things reuse
+  them exactly), the records of the ones it bears on (it names them, or a
+  person the cast sent belongs to them, or it names a place they hold; at
+  most 6, each cut to 700 characters), with standing, next move, ties and
+  people, and the boons owed or called in between anyone it names, the
+  people the cast sent and those organizations (at most 12). Secrets are
+  never sent. Co-GM follow-ups get only what is new.
+- **Where it lives:** the GM-only journal *VtM Chronicle Register (GM
+  only)*: one page per organization (the record in its flags, and a readable
+  page kept in step) and a *Boons ledger* page. Nothing is written until you
+  adopt or add something. It is never sent through the Lore library.
+- Files: `scripts/register.js` (pure), `scripts/register-world.js`,
+  `scripts/register-tab.js`; `memory.js`, `context.js`, `prompts.js`,
+  `libraries.js`, `forge-app.js`, `styles/forge-memory.css` (the tab bar now
+  wraps).
+- Checks: `node tests/forge-register-test.mjs` (49 checks: records, adopting
+  from a lore journal and from the Coteries module, people, boons, what a
+  request gets, follow-ups, the pages, saving with stand-in journals). The
+  earlier checks still pass. The tab and the ledger were drawn in headless
+  Chrome. **Not checked:** in Foundry, and with a real model.

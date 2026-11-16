@@ -43,6 +43,8 @@ export function classifyJournal (flags = {}, chars = 0, { minChars = LORE_DEFAUL
   if (own.isHistory) return { kind: 'history', eligible: false, defaultOn: false }
   // The Cast journal is a view of the sheets, which the cast index reads itself (cast-world.js)
   if (own.isCast) return { kind: 'cast', eligible: false, defaultOn: false }
+  // The Register has its own search (register-world.js)
+  if (own.isRegister) return { kind: 'register', eligible: false, defaultOn: false }
   if (own.generated && own.kind === 'session') return own.recap ? { kind: 'session', eligible: true, defaultOn: true } : { kind: 'session-plan', eligible: false, defaultOn: false }
   if (own.generated && own.kind === 'lore') return { kind: 'lore', eligible: true, defaultOn: true }
   if (own.generated && own.kind === 'profile') return { kind: 'profile', eligible: true, defaultOn: true }

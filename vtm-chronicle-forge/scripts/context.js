@@ -23,7 +23,7 @@ export let lastContext = null
 export async function requestContext ({ about = '', place = '', previousSession = '', skip, notes, present = [] } = {}) {
   const query = [about, place].filter(Boolean).join('\n')
   const got = await gatherContext({ request: query, skip, present })
-  const text = worldContext({ memory: got.memory, story: got.story, past: got.past, cast: got.cast, lore: got.lore, rules: got.rules, notes: notes ?? getConnection().notes, place, previousSession })
+  const text = worldContext({ memory: got.memory, story: got.story, past: got.past, cast: got.cast, register: got.register, lore: got.lore, rules: got.rules, notes: notes ?? getConnection().notes, place, previousSession })
   lastContext = got.stats ? { ...got.stats, chars: text.length, at: Date.now() } : null
   return { text, keys: got.keys, stats: got.stats }
 }
@@ -39,6 +39,7 @@ export async function followUpContext ({ about = '', skip, present = [] } = {}) 
   if (got.memory) parts.push(`FROM THE CHRONICLE MEMORY\n${got.memory}`)
   if (got.past) parts.push(`FROM PAST SESSIONS\n${got.past}`)
   if (got.cast) parts.push(got.cast)
+  if (got.register) parts.push(got.register)
   if (got.lore) parts.push(`FROM THE STORYTELLER'S JOURNALS\n${got.lore}`)
   if (got.rules) parts.push(`RULES REFERENCE (real entries; use them for the mechanics, never copy their wording)\n${got.rules}`)
   lastContext = got.stats ? { ...got.stats, chars: parts.join('\n\n').length, at: Date.now() } : null

@@ -177,18 +177,19 @@ export function buildItemRequest ({ request, kind, discipline, level, count, con
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
 
 /** World context for the prompt: the Chronicle Memory, this tool's notes, the coterie/place chosen, and (Session tab only) the previous session's recap. */
-export function worldContext ({ memory = '', story = '', past = '', cast = '', lore = '', rules = '', notes = '', place = '', previousSession = '' }) {
+export function worldContext ({ memory = '', story = '', past = '', cast = '', register = '', lore = '', rules = '', notes = '', place = '', previousSession = '' }) {
   const parts = []
   if (memory) parts.push(`CHRONICLE MEMORY (the Storyteller's reference for this chronicle; keep everything consistent with it)\n${memory}`)
   if (story) parts.push(`THE STORY SO FAR (the chronicle's history, written from the session recaps; what has happened is fixed)\n${story}`)
   if (past) parts.push(`FROM PAST SESSIONS (the parts of the session recaps that bear on this request)\n${past}`)
   if (cast) parts.push(cast)
+  if (register) parts.push(register)
   if (lore) parts.push(`FROM THE STORYTELLER'S JOURNALS (the passages that bear on this request; as true as the Chronicle Memory. Keep each person's secrets from the other characters)\n${lore}`)
   if (rules) parts.push(`RULES REFERENCE (from the Storyteller's own rules library: real entries that bear on this request. Use them to get the mechanics and the power level right; never copy their wording, and never reuse one of their names for something new)\n${rules}`)
   if (notes) parts.push(`${memory ? 'NOTES FOR THIS REQUEST' : 'CHRONICLE NOTES'}\n${notes}`)
   if (place) parts.push(`LOCATION / GROUP FOR THIS REQUEST\n${place}`)
   if (previousSession) parts.push(`PREVIOUS SESSION (what actually happened last time — keep this new session consistent with it)\n${previousSession}`)
-  const big = memory.length + story.length + past.length + cast.length + lore.length + rules.length
+  const big = memory.length + story.length + past.length + cast.length + register.length + lore.length + rules.length
   return clip(parts.join('\n\n'), big ? big + 14000 : 9000)
 }
 

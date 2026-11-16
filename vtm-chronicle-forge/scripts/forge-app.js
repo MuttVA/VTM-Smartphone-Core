@@ -19,6 +19,7 @@ import { newProfileState, drawProfile, bindProfile } from './profile-tab.js'
 import { newSessionState, drawSession, bindSession } from './session-tab.js'
 import { newCharSumState, drawCharSum, bindCharSum } from './charsum-tab.js'
 import { newCoGmState, drawCoGm, bindCoGm } from './cogm-tab.js'
+import { newRegisterState, drawRegister, bindRegister } from './register-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -30,6 +31,7 @@ const TABS = [
   ['session', 'Session', 'fa-clapperboard'],
   ['cogm', 'Co-GM', 'fa-comments'],
   ['lore', 'Lore', 'fa-scroll'],
+  ['register', 'Register', 'fa-landmark'],
   ['encounter', 'Hooks', 'fa-dice-d20'],
   ['charsum', 'Summarize', 'fa-file-import'],
   ['roster', 'Roster', 'fa-users'],
@@ -38,7 +40,7 @@ const TABS = [
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), encounter: newEncounterState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), encounter: newEncounterState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState(), register: newRegisterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -91,6 +93,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (st.tab === 'session') body = drawSession(this)
     else if (st.tab === 'cogm') body = drawCoGm(this)
     else if (st.tab === 'lore') body = drawLore(this)
+    else if (st.tab === 'register') body = drawRegister(this)
     else if (st.tab === 'encounter') body = drawEncounter(this)
     else if (st.tab === 'charsum') body = drawCharSum(this)
     else if (st.tab === 'roster') body = drawRoster(this)
@@ -122,6 +125,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.tab === 'session') bindSession(this, root, on, val)
     if (st.tab === 'cogm') bindCoGm(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
+    if (st.tab === 'register') bindRegister(this, root, on, val)
     if (st.tab === 'encounter') bindEncounter(this, root, on, val)
     if (st.tab === 'charsum') bindCharSum(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
@@ -199,7 +203,7 @@ function usageFooter () {
   const u = lastUsage()
   const c = lastContext
   if (!u && !c) return ''
-  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.storyChars ? ', the story so far' : ''}${c.past?.length ? `, ${c.past.length} past-session passage${c.past.length === 1 ? '' : 's'}` : ''}${c.cast?.length ? `, ${c.cast.length} of the cast` : ''}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
+  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.storyChars ? ', the story so far' : ''}${c.past?.length ? `, ${c.past.length} past-session passage${c.past.length === 1 ? '' : 's'}` : ''}${c.cast?.length ? `, ${c.cast.length} of the cast` : ''}${c.orgs?.length ? `, ${c.orgs.length} organization${c.orgs.length === 1 ? '' : 's'}` : ''}${c.boons ? `, ${c.boons} boon${c.boons === 1 ? '' : 's'}` : ''}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
   const cost = u ? (u.none ? 'the service reported no token count' : usageLine(u)) : ''
   return `<div class="vtm-forge-usage"><i class="fa-solid fa-gauge-simple"></i> Last request: ${esc([ctx, cost].filter(Boolean).join(' · '))}</div>`
 }

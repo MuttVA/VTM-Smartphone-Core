@@ -18,6 +18,8 @@ import { historyContext, ensureHistory, findHistory, historySettings, setHistory
 import { isConfigured } from './ai.js'
 import { castContext, castOfWorld, setCastFlags, findCastJournal, syncCastJournal } from './cast-world.js'
 import { CAST_DEFAULTS, STANCES } from './world-cast.js'
+import { registerContext } from './register-world.js'
+import { REGISTER_DEFAULTS } from './register.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -101,7 +103,8 @@ export function getSettings () {
     leanChars: Number(f('leanChars')) || DEFAULT_LEAN_CHARS,
     lore: { ...LORE_DEFAULTS, off: [], on: [], ...(f('lore') ?? {}) },
     rules: { ...RULES_DEFAULTS, ...(f('rules') ?? {}) },
-    cast: { ...CAST_DEFAULTS, ...(f('cast') ?? {}) }
+    cast: { ...CAST_DEFAULTS, ...(f('cast') ?? {}) },
+    register: { ...REGISTER_DEFAULTS, ...(f('register') ?? {}) }
   }
 }
 
@@ -278,11 +281,12 @@ export function getContext ({ request = '', mode } = {}) {
  * of what was sent this time come back in `keys`.
  */
 export async function gatherContext ({ request = '', skip, followUp = false, present = [] } = {}) {
-  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', lore: '', rules: '', keys: [], stats: null }
+  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', register: '', lore: '', rules: '', keys: [], stats: null }
   const settings = getSettings()
   const mem = composeMemory(contextSections(), { request, mode: settings.mode, leanChars: settings.leanChars, maxChars: settings.maxChars, skip: skip ?? new Set(), followUp })
   const history = historyContext(request, { skip, followUp })
   const cast = castContext(request, settings.cast, { present, skip, followUp })
+  const register = registerContext(request, settings.register, { castPicked: cast.picked.map(p => p.name), skip, followUp })
   const lore = getLore(request, settings.lore, { skip })
   let rules = { text: '', picks: [] }
   try { rules = await getRules(request, settings.rules, { skip }) } catch (err) { console.warn(`${MODULE_ID} | Rules library`, err) }
@@ -291,10 +295,11 @@ export async function gatherContext ({ request = '', skip, followUp = false, pre
     story: history.story,
     past: history.passages,
     cast: cast.text,
+    register: register.text,
     lore: lore.text,
     rules: rules.text,
-    keys: [...mem.keys, ...history.keys, ...cast.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
-    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, lore: lore.picks, rules: rules.picks }
+    keys: [...mem.keys, ...history.keys, ...cast.keys, ...register.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
+    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, orgs: register.picked, boons: register.boons, lore: lore.picks, rules: rules.picks }
   }
 }
 
@@ -618,11 +623,11 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       try {
         const got = await gatherContext({ request: trial.request })
         const st = got.stats
-        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
+        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.register, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
         const text = parts.join('\n\n') || '(nothing)'
         trial.result = {
           text,
-          summary: `About ${measure(text).tokens.toLocaleString()} tokens: the memory (${st.mode === 'lean' ? `lean, ${st.sections} of ${st.of} sections` : 'everything'}, ${st.memoryChars.toLocaleString()} chars)${st.storyChars ? ', the story so far' : ''}${st.past?.length ? `, ${st.past.length} past-session passage${st.past.length === 1 ? '' : 's'}` : ''}${st.cast?.length ? `, ${st.cast.length} of the cast (${st.cast.map(p => p.name).join('; ')})` : ''}, ${st.lore.length} journal passage${st.lore.length === 1 ? '' : 's'}${st.lore.length ? ` (${[...new Set(st.lore.map(p => p.title))].join('; ')})` : ''} and ${st.rules.length} rules entr${st.rules.length === 1 ? 'y' : 'ies'}${st.rules.length ? ` (${[...new Set(st.rules.map(p => p.title.split(' › ').at(-1)))].join('; ')})` : ''}. The Connection tab's notes and the chosen coterie are added to a real request.`
+          summary: `About ${measure(text).tokens.toLocaleString()} tokens: the memory (${st.mode === 'lean' ? `lean, ${st.sections} of ${st.of} sections` : 'everything'}, ${st.memoryChars.toLocaleString()} chars)${st.storyChars ? ', the story so far' : ''}${st.past?.length ? `, ${st.past.length} past-session passage${st.past.length === 1 ? '' : 's'}` : ''}${st.cast?.length ? `, ${st.cast.length} of the cast (${st.cast.map(p => p.name).join('; ')})` : ''}${st.orgs?.length ? `, ${st.orgs.length} organization${st.orgs.length === 1 ? '' : 's'} (${st.orgs.join('; ')})` : ''}${st.boons ? `, ${st.boons} boon${st.boons === 1 ? '' : 's'}` : ''}, ${st.lore.length} journal passage${st.lore.length === 1 ? '' : 's'}${st.lore.length ? ` (${[...new Set(st.lore.map(p => p.title))].join('; ')})` : ''} and ${st.rules.length} rules entr${st.rules.length === 1 ? 'y' : 'ies'}${st.rules.length ? ` (${[...new Set(st.rules.map(p => p.title.split(' › ').at(-1)))].join('; ')})` : ''}. The Connection tab's notes and the chosen coterie are added to a real request.`
         }
       } catch (err) {
         trial.result = { text: '', summary: `Couldn't read the libraries: ${err.message}` }
