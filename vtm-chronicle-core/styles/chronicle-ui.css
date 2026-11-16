@@ -1,0 +1,461 @@
+/* ==========================================================================
+   VtM Chronicle Suite — shared design language ("Chronicle UI")
+
+   One look for every suite module: deep near-black glass, a single neon
+   accent that bleeds through edges and focus states, Cinzel for carved
+   display type and Inter for everything you read at a glance.
+
+   CONTRACT: every custom property below starting with --vtmc- is a stable,
+   public token. Sibling modules read them as  var(--vtmc-x, <fallback>)  so
+   they still render if Core is disabled. Names will not be renamed or
+   removed; new tokens may be added. See ../DESIGN.md.
+   ========================================================================== */
+
+/* ---------- Fonts (both SIL OFL 1.1, see ../fonts/) ---------- */
+
+@font-face {
+  font-family: 'Chronicle Display';
+  src: url('../fonts/Cinzel-Variable.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Chronicle Sans';
+  src: url('../fonts/Inter-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Tokens ---------- */
+
+:root {
+  /* Base surfaces, darkest to lightest */
+  --vtmc-void: #060407;
+  --vtmc-ink: #0c080b;
+  --vtmc-ink-2: #151014;
+  --vtmc-surface: rgba(20, 13, 17, 0.82);
+  --vtmc-surface-2: rgba(34, 22, 28, 0.86);
+  --vtmc-surface-hover: rgba(255, 255, 255, 0.05);
+  --vtmc-surface-active: rgba(var(--vtmc-accent-rgb), 0.14);
+
+  /* Glass: translucent panels laid over the scene */
+  --vtmc-glass: rgba(14, 9, 12, 0.66);
+  --vtmc-glass-strong: rgba(10, 7, 9, 0.88);
+  --vtmc-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 38%);
+  --vtmc-blur: 16px;
+  --vtmc-saturate: 140%;
+
+  /* Lines */
+  --vtmc-line: rgba(255, 255, 255, 0.08);
+  --vtmc-line-strong: rgba(255, 255, 255, 0.16);
+  --vtmc-line-accent: rgba(var(--vtmc-accent-rgb), 0.42);
+
+  /* Text */
+  --vtmc-text: #f3ebed;
+  --vtmc-text-bright: #ffffff;
+  --vtmc-text-dim: rgba(243, 235, 237, 0.64);
+  --vtmc-text-faint: rgba(243, 235, 237, 0.4);
+  --vtmc-text-on-accent: #ffffff;
+
+  /* Fixed palette (never changes with the accent preset) */
+  --vtmc-blood: #8a1c2c;
+  --vtmc-blood-rgb: 138, 28, 44;
+  --vtmc-blood-bright: #d6354f;
+  --vtmc-blood-deep: #35090f;
+  --vtmc-gold: #d2ab45;
+  --vtmc-gold-rgb: 210, 171, 69;
+  --vtmc-gold-soft: rgba(210, 171, 69, 0.16);
+  --vtmc-neon-red: #ff2f55;
+  --vtmc-neon-violet: #a066ff;
+  --vtmc-neon-cyan: #39e1ff;
+
+  /* Status */
+  --vtmc-success: #3ddc97;
+  --vtmc-warn: #f5b83d;
+  --vtmc-danger: #ff4d5e;
+  --vtmc-info: #5cc8ff;
+
+  /* Accent (the one color that "glows"). Swapped by the Accent setting. */
+  --vtmc-accent: #ff2f55;
+  --vtmc-accent-rgb: 255, 47, 85;
+  --vtmc-accent-strong: #ff6a83;
+  --vtmc-accent-deep: #5c0d1d;
+  --vtmc-accent-2: #a066ff;
+  --vtmc-accent-2-rgb: 160, 102, 255;
+
+  /* Type */
+  --vtmc-font-display: 'Chronicle Display', 'Cinzel', Georgia, serif;
+  --vtmc-font-ui: 'Chronicle Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --vtmc-font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+  --vtmc-text-xs: 11px;
+  --vtmc-text-sm: 12px;
+  --vtmc-text-md: 13px;
+  --vtmc-text-lg: 15px;
+  --vtmc-text-xl: 18px;
+  --vtmc-text-2xl: 24px;
+  --vtmc-tracking-caps: 0.14em;
+
+  /* Shape */
+  --vtmc-radius-xs: 4px;
+  --vtmc-radius-s: 7px;
+  --vtmc-radius-m: 11px;
+  --vtmc-radius-l: 16px;
+  --vtmc-radius-xl: 22px;
+  --vtmc-radius-pill: 999px;
+  --vtmc-space-1: 4px;
+  --vtmc-space-2: 8px;
+  --vtmc-space-3: 12px;
+  --vtmc-space-4: 16px;
+  --vtmc-space-5: 24px;
+
+  /* Depth and light */
+  --vtmc-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --vtmc-shadow-2: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --vtmc-shadow-3: 0 24px 60px rgba(0, 0, 0, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45);
+  --vtmc-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --vtmc-glow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.38);
+  --vtmc-glow-strong: 0 0 10px rgba(var(--vtmc-accent-rgb), 0.55), 0 0 32px rgba(var(--vtmc-accent-rgb), 0.35);
+  --vtmc-focus-ring: 0 0 0 2px var(--vtmc-ink), 0 0 0 4px rgba(var(--vtmc-accent-rgb), 0.75);
+
+  /* Motion */
+  --vtmc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --vtmc-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --vtmc-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --vtmc-dur-fast: 120ms;
+  --vtmc-dur: 220ms;
+  --vtmc-dur-slow: 420ms;
+}
+
+/* ---------- Accent presets (Core setting "Accent", per client) ---------- */
+
+body[data-vtmc-accent="gold"] {
+  --vtmc-accent: #e2b84f; --vtmc-accent-rgb: 226, 184, 79;
+  --vtmc-accent-strong: #f4d27f; --vtmc-accent-deep: #4a3510;
+  --vtmc-accent-2: #d6354f; --vtmc-accent-2-rgb: 214, 53, 79;
+  --vtmc-text-on-accent: #1a1206;
+}
+body[data-vtmc-accent="violet"] {
+  --vtmc-accent: #a066ff; --vtmc-accent-rgb: 160, 102, 255;
+  --vtmc-accent-strong: #c39bff; --vtmc-accent-deep: #2a1450;
+  --vtmc-accent-2: #ff2f9a; --vtmc-accent-2-rgb: 255, 47, 154;
+}
+body[data-vtmc-accent="cyan"] {
+  --vtmc-accent: #39e1ff; --vtmc-accent-rgb: 57, 225, 255;
+  --vtmc-accent-strong: #8eefff; --vtmc-accent-deep: #0b3a45;
+  --vtmc-accent-2: #ff2f55; --vtmc-accent-2-rgb: 255, 47, 85;
+  --vtmc-text-on-accent: #031317;
+}
+body[data-vtmc-accent="ember"] {
+  --vtmc-accent: #ff7a2f; --vtmc-accent-rgb: 255, 122, 47;
+  --vtmc-accent-strong: #ffa56f; --vtmc-accent-deep: #4d1e05;
+  --vtmc-accent-2: #ffcf4d; --vtmc-accent-2-rgb: 255, 207, 77;
+}
+
+/* ---------- Glass level (Core setting "Glass effects") ---------- */
+
+body[data-vtmc-glass="low"] { --vtmc-blur: 6px; --vtmc-saturate: 115%; }
+body[data-vtmc-glass="off"] {
+  --vtmc-blur: 0px; --vtmc-saturate: 100%;
+  --vtmc-glass: rgba(14, 9, 12, 0.97);
+  --vtmc-glass-strong: rgba(10, 7, 9, 0.99);
+}
+
+/* ---------- Reduced motion (OS setting, or Core setting) ---------- */
+
+body.vtmc-reduce-motion {
+  --vtmc-dur-fast: 0ms;
+  --vtmc-dur: 0ms;
+  --vtmc-dur-slow: 0ms;
+}
+body.vtmc-reduce-motion .vtmc-anim,
+body.vtmc-reduce-motion [class*="vtmc-enter"] { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --vtmc-dur-fast: 0ms; --vtmc-dur: 0ms; --vtmc-dur-slow: 0ms; }
+  .vtmc-anim, [class*="vtmc-enter"] { animation: none !important; }
+}
+
+/* ==========================================================================
+   Keyframes (prefix vtmc-, safe to use from any module)
+   ========================================================================== */
+
+@keyframes vtmc-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vtmc-rise-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes vtmc-pop-in {
+  0% { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes vtmc-slide-in-right {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes vtmc-pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--vtmc-accent-rgb), 0.0), var(--vtmc-shadow-1); }
+  50% { box-shadow: 0 0 0 4px rgba(var(--vtmc-accent-rgb), 0.18), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.45); }
+}
+@keyframes vtmc-heartbeat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.08); }
+  30% { transform: scale(0.98); }
+  45% { transform: scale(1.05); }
+}
+@keyframes vtmc-flicker {
+  0%, 19%, 21%, 23%, 54%, 56%, 100% { opacity: 1; }
+  20%, 22%, 55% { opacity: 0.55; }
+}
+@keyframes vtmc-shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+@keyframes vtmc-scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(100%); }
+}
+
+.vtmc-enter { animation: vtmc-rise-in var(--vtmc-dur-slow) var(--vtmc-ease-out) both; }
+.vtmc-enter-pop { animation: vtmc-pop-in var(--vtmc-dur) var(--vtmc-ease-spring) both; }
+.vtmc-enter-side { animation: vtmc-slide-in-right var(--vtmc-dur-slow) var(--vtmc-ease-out) both; }
+.vtmc-pulse { animation: vtmc-pulse-glow 2.4s var(--vtmc-ease-in-out) infinite; }
+.vtmc-flicker { animation: vtmc-flicker 4s linear infinite; }
+
+/* ==========================================================================
+   Components (opt-in classes; nothing here styles Foundry by default)
+   ========================================================================== */
+
+/* Glass panel */
+.vtmc-glass {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-l);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  color: var(--vtmc-text);
+}
+.vtmc-glass.vtmc-edge { border-color: var(--vtmc-line-accent); box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow); }
+
+.vtmc-card {
+  background: var(--vtmc-surface);
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-m);
+  box-shadow: var(--vtmc-inset);
+  transition: border-color var(--vtmc-dur) var(--vtmc-ease-out), background var(--vtmc-dur) var(--vtmc-ease-out), transform var(--vtmc-dur) var(--vtmc-ease-out);
+}
+.vtmc-card:hover { border-color: var(--vtmc-line-strong); background: var(--vtmc-surface-2); }
+.vtmc-card.is-active, .vtmc-card.active { border-color: var(--vtmc-line-accent); box-shadow: var(--vtmc-inset), var(--vtmc-glow); }
+
+/* Type helpers */
+.vtmc-display { font-family: var(--vtmc-font-display); font-weight: 600; letter-spacing: 0.04em; }
+.vtmc-eyebrow {
+  font-family: var(--vtmc-font-ui); font-size: var(--vtmc-text-xs); font-weight: 600;
+  letter-spacing: var(--vtmc-tracking-caps); text-transform: uppercase; color: var(--vtmc-text-faint);
+}
+.vtmc-neon-text { color: var(--vtmc-accent-strong); text-shadow: 0 0 8px rgba(var(--vtmc-accent-rgb), 0.6), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.3); }
+.vtmc-num { font-variant-numeric: tabular-nums; }
+
+.vtmc-divider {
+  height: 1px; border: 0; margin: var(--vtmc-space-3) 0;
+  background: linear-gradient(90deg, transparent, var(--vtmc-line-accent), transparent);
+}
+
+/* Buttons */
+.vtmc-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: auto; min-height: 30px; margin: 0; padding: 0 14px;
+  font: 600 var(--vtmc-text-sm)/1 var(--vtmc-font-ui); letter-spacing: 0.02em;
+  color: var(--vtmc-text);
+  background: var(--vtmc-surface-2);
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+  box-shadow: var(--vtmc-inset);
+  cursor: pointer;
+  transition: background var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out), transform var(--vtmc-dur-fast) ease;
+}
+.vtmc-btn:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--vtmc-line-accent); }
+.vtmc-btn:active { transform: translateY(1px) scale(0.985); }
+.vtmc-btn:focus-visible { outline: none; box-shadow: var(--vtmc-focus-ring); }
+.vtmc-btn:disabled, .vtmc-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; }
+.vtmc-btn--primary {
+  color: var(--vtmc-text-on-accent);
+  background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 55%, var(--vtmc-accent-deep) 160%);
+  border-color: rgba(var(--vtmc-accent-rgb), 0.9);
+  box-shadow: var(--vtmc-inset), 0 4px 14px rgba(var(--vtmc-accent-rgb), 0.3);
+}
+.vtmc-btn--primary:hover { background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 70%); box-shadow: var(--vtmc-inset), var(--vtmc-glow-strong); }
+.vtmc-btn--ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--vtmc-text-dim); }
+.vtmc-btn--ghost:hover { background: var(--vtmc-surface-hover); color: var(--vtmc-text); border-color: transparent; }
+.vtmc-btn--danger:hover { border-color: var(--vtmc-danger); color: var(--vtmc-danger); box-shadow: 0 0 14px rgba(255, 77, 94, 0.3); }
+.vtmc-btn--icon { width: 30px; padding: 0; }
+
+/* Floating launcher button (Phone, Coteries, Forge, Ambiance, ...) */
+.vtmc-fab {
+  display: grid; place-items: center;
+  width: 46px; height: 46px; padding: 0; margin: 0;
+  font-size: 18px; color: var(--vtmc-text-bright);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 120%, rgba(var(--vtmc-accent-rgb), 0.55), transparent 70%),
+    var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border: 1px solid var(--vtmc-line-accent);
+  border-radius: 14px;
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  transition: transform var(--vtmc-dur) var(--vtmc-ease-spring), box-shadow var(--vtmc-dur) var(--vtmc-ease-out), border-color var(--vtmc-dur) ease;
+}
+.vtmc-fab:hover { transform: translateY(-2px); border-color: var(--vtmc-accent); box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow-strong); }
+.vtmc-fab:active { transform: scale(0.96); }
+.vtmc-fab.dragging { transform: scale(1.08); cursor: grabbing; }
+
+/* Chips, badges, pills */
+.vtmc-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 9px; min-height: 20px;
+  font: 600 var(--vtmc-text-xs)/1.2 var(--vtmc-font-ui); letter-spacing: 0.04em;
+  color: var(--vtmc-text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-pill);
+}
+.vtmc-chip--accent { color: var(--vtmc-accent-strong); background: rgba(var(--vtmc-accent-rgb), 0.12); border-color: var(--vtmc-line-accent); }
+.vtmc-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  font: 700 10px/1 var(--vtmc-font-ui); color: var(--vtmc-text-on-accent);
+  background: var(--vtmc-accent); border-radius: var(--vtmc-radius-pill);
+  box-shadow: 0 0 10px rgba(var(--vtmc-accent-rgb), 0.55);
+}
+
+/* Inputs */
+.vtmc-input, .vtmc-form input[type="text"], .vtmc-form input[type="number"], .vtmc-form input[type="search"], .vtmc-form select, .vtmc-form textarea {
+  font: var(--vtmc-text-md) var(--vtmc-font-ui);
+  color: var(--vtmc-text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+  transition: border-color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+.vtmc-input:focus, .vtmc-form input:focus, .vtmc-form select:focus, .vtmc-form textarea:focus {
+  outline: none; border-color: var(--vtmc-accent); box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.2);
+}
+
+/* Meter (Hunger, Heat, volume, progress) */
+.vtmc-meter { position: relative; height: 6px; border-radius: var(--vtmc-radius-pill); background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.vtmc-meter > span {
+  position: absolute; inset: 0 auto 0 0; width: var(--vtmc-value, 0%);
+  background: linear-gradient(90deg, var(--vtmc-accent-deep), var(--vtmc-accent));
+  box-shadow: 0 0 12px rgba(var(--vtmc-accent-rgb), 0.6);
+  border-radius: inherit;
+  transition: width var(--vtmc-dur-slow) var(--vtmc-ease-out);
+}
+
+/* Thin scrollbars */
+.vtmc-scroll { scrollbar-width: thin; scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent; }
+.vtmc-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.vtmc-scroll::-webkit-scrollbar-thumb { background: rgba(var(--vtmc-accent-rgb), 0.4); border-radius: 6px; }
+.vtmc-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* Skeleton shimmer for loading states */
+.vtmc-skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 200% 100%;
+  animation: vtmc-shimmer 1.6s linear infinite;
+  border-radius: var(--vtmc-radius-s);
+}
+
+/* ==========================================================================
+   Window chrome. Any Foundry ApplicationV2 with the class "vtmc-window"
+   gets the shared glass frame. Modules add it in DEFAULT_OPTIONS.classes.
+   ========================================================================== */
+
+.application.vtmc-window {
+  --background: var(--vtmc-ink);
+  color: var(--vtmc-text);
+  font-family: var(--vtmc-font-ui);
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-l);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-inset), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: vtmc-rise-in var(--vtmc-dur-slow) var(--vtmc-ease-out) both;
+}
+.application.vtmc-window:focus-within,
+.application.vtmc-window.vtmc-focused { border-color: var(--vtmc-line-accent); }
+.application.vtmc-window.minimized { animation: none; }
+
+.application.vtmc-window > .window-header {
+  position: relative;
+  min-height: 38px; padding: 0 10px 0 14px; gap: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0));
+  border-bottom: 1px solid var(--vtmc-line);
+  color: var(--vtmc-text);
+}
+/* the thin neon line under the title bar */
+.application.vtmc-window > .window-header::after {
+  content: ''; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--vtmc-accent-rgb), 0.7), transparent);
+  opacity: 0.55; pointer-events: none;
+  transition: opacity var(--vtmc-dur) ease;
+}
+.application.vtmc-window:focus-within > .window-header::after { opacity: 1; }
+.application.vtmc-window > .window-header .window-title {
+  font-family: var(--vtmc-font-display); font-weight: 600;
+  font-size: var(--vtmc-text-lg); letter-spacing: 0.08em;
+  color: var(--vtmc-text-bright);
+  text-shadow: 0 0 14px rgba(var(--vtmc-accent-rgb), 0.25);
+}
+.application.vtmc-window > .window-header .window-icon { color: var(--vtmc-accent); }
+.application.vtmc-window > .window-header .header-control {
+  width: 26px; height: 26px; border-radius: var(--vtmc-radius-s);
+  color: var(--vtmc-text-dim); background: transparent; border: 0;
+  transition: color var(--vtmc-dur-fast) ease, background var(--vtmc-dur-fast) ease;
+}
+.application.vtmc-window > .window-header .header-control:hover { color: var(--vtmc-text-bright); background: var(--vtmc-surface-hover); }
+.application.vtmc-window > .window-header .header-control[data-action="close"]:hover { color: #fff; background: rgba(var(--vtmc-accent-rgb), 0.55); }
+.application.vtmc-window > .window-content {
+  background: transparent;
+  color: var(--vtmc-text);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+.application.vtmc-window .window-resize-handle { opacity: 0.4; }
+
+/* ==========================================================================
+   Toasts (api.ui.toast) — a small stack at the top right
+   ========================================================================== */
+
+#vtmc-toasts {
+  position: fixed; top: 14px; right: 330px; z-index: 10000;
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+  pointer-events: none;
+}
+#vtmc-toasts .vtmc-toast {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 10px;
+  min-width: 220px; max-width: 360px; padding: 10px 14px 10px 12px;
+  font: 500 var(--vtmc-text-md)/1.35 var(--vtmc-font-ui);
+  color: var(--vtmc-text);
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border: 1px solid var(--vtmc-line-strong);
+  border-left: 3px solid var(--vtmc-toast-color, var(--vtmc-accent));
+  border-radius: var(--vtmc-radius-m);
+  box-shadow: var(--vtmc-shadow-2), 0 0 18px color-mix(in srgb, var(--vtmc-toast-color, var(--vtmc-accent)) 28%, transparent);
+  animation: vtmc-slide-in-right var(--vtmc-dur-slow) var(--vtmc-ease-out) both;
+  transition: opacity var(--vtmc-dur) ease, transform var(--vtmc-dur) var(--vtmc-ease-in-out);
+  cursor: pointer;
+}
+#vtmc-toasts .vtmc-toast.is-leaving { opacity: 0; transform: translateX(16px); }
+#vtmc-toasts .vtmc-toast i { color: var(--vtmc-toast-color, var(--vtmc-accent)); font-size: 15px; }
+#vtmc-toasts .vtmc-toast .vtmc-toast-title { display: block; font-weight: 700; font-size: var(--vtmc-text-sm); letter-spacing: 0.04em; color: var(--vtmc-text-bright); }
+#vtmc-toasts .vtmc-toast[data-tone="success"] { --vtmc-toast-color: var(--vtmc-success); }
+#vtmc-toasts .vtmc-toast[data-tone="warn"] { --vtmc-toast-color: var(--vtmc-warn); }
+#vtmc-toasts .vtmc-toast[data-tone="danger"] { --vtmc-toast-color: var(--vtmc-danger); }
+#vtmc-toasts .vtmc-toast[data-tone="info"] { --vtmc-toast-color: var(--vtmc-info); }
