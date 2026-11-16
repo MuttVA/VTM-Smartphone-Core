@@ -396,3 +396,18 @@
 .vtm-forge-thread .vtm-forge-row { flex-wrap: nowrap; }
 .vtm-forge-thread .vtm-forge-row input[data-thf="title"] { width: auto; }
 .vtm-forge-pressures h4 { margin: 0 0 4px; }
+
+/* 0.30.0: what the Co-GM sees at the table */
+.vtm-forge-table {
+  margin: 6px 0 10px;
+}
+
+.vtm-forge-table summary {
+  cursor: pointer;
+  color: var(--vtm-forge-gold, #c9a227);
+}
+
+.vtm-forge-table .vtm-forge-trial {
+  margin: 6px 0 0;
+  max-height: 260px;
+}

@@ -31,6 +31,8 @@ import { attachRow, bindAttach } from './attach-ui.js'
 import { getThreads, getOrgs, getBoons, applyProposals } from './register-world.js'
 import { castOfWorld } from './cast-world.js'
 import { recapStandingBlock, recapProposals } from './threads.js'
+import { tableSnapshot } from './table-world.js'
+import { tableText } from './table.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -541,7 +543,9 @@ export function bindSession (app, root, on, val) {
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
       const existingIds = session.beats.map(b => b.id)
-      const liveCtx = await context(ss, [ask_, summarizeLiveLog(liveLog.slice(-8)), ss.request].filter(Boolean).join('\n'))
+      // 0.30.0: what is happening at the table now (the live log already goes in its own block)
+      const table = tableText(tableSnapshot({ coterieId: ss.coterieId }), { session: false })
+      const liveCtx = [await context(ss, [ask_, summarizeLiveLog(liveLog.slice(-8)), ss.request].filter(Boolean).join('\n')), table].filter(Boolean).join('\n\n')
       const messages = ss.liveHistory.length
         ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]
         : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]

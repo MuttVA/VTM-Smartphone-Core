@@ -650,3 +650,37 @@ Phase 4. **Not yet tried in Foundry.**
   applying them to stand-in journals and an actor). The earlier checks still
   pass. The Threads view was drawn in headless Chrome. **Not checked:** in
   Foundry, and the proposals a real model writes.
+
+## 0.30.0 (2026-11-16): a Co-GM that sees the table
+
+Phase 5. **Not yet tried in Foundry.**
+
+- **The Co-GM now knows what is happening at the table**, read fresh with
+  every question: the chronicle's date and hour (the Calendar), the weather
+  (Weather), the mood the Ambiance is playing, the scene and who is on the
+  map, what is on Mind's Theater's stage (backdrop, who is shown, who is in
+  the spotlight, the caption and the scene title), the Masquerade heat and
+  open threats on the chosen coterie's domain (Coteries), the players'
+  characters (Hunger, Health and Willpower damage, Impaired, Humanity and
+  stains, Blood Potency), the fight (round, whose turn, who is down), the
+  last 8 lines of chat and rolls, and tonight's live log from the Session
+  tab. The first question sends it all; each later one sends only the parts
+  that changed (and says when one ended, such as the fight).
+- **What the Co-GM sees at the table**, a fold-out in the Co-GM tab, shows
+  exactly that text and has a box for each part (the night, the coterie, the
+  fight, the chat, tonight so far).
+- **The Co-GM is told to use it**: the hour and weather, who is in the
+  spotlight, the characters by name, Hunger 3 and up as the Beast at the
+  door, and to put anything meant to be read aloud on lines starting with
+  "> ". It never changes a sheet; it suggests.
+- **The Session tab's "what happens next?"** gets the same table (its live
+  log already goes in its own block).
+- Any module that isn't installed or active simply leaves its part out.
+  Nightfeed is not installed in this world, so it isn't read.
+- Files: `scripts/table.js` (pure), `scripts/table-world.js`; `cogm-tab.js`,
+  `prompts-cogm.js`, `session-tab.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-table-test.mjs` (29 checks: the words for each
+  part, parts switched off, only what changed, chat and roll lines, the
+  snapshot from stand-in Calendar, Weather, Ambiance, Mind's Theater,
+  Coteries, actors, combat and chat, missing modules). The earlier checks
+  still pass. **Not checked:** in Foundry, and with a real model.
