@@ -72,7 +72,11 @@
       "NewPost": "{name} posted",
       "Breaking": "Breaking: {name}",
       "Reply": "{name} replied to your post",
-      "Mention": "{name} mentioned you"
+      "Mention": "{name} mentioned you",
+      "Dm": "{name} sent you a message",
+      "DmGm": "{name} messaged @{to}",
+      "Live": "{name} started a live video",
+      "Offer": "{name}: paid partnership offer"
     },
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
@@ -124,7 +128,15 @@
         "media": "No photos yet.",
         "replies": "No replies yet.",
         "saved": "Nothing saved yet. Tap the bookmark on a post to keep it here."
-      }
+      },
+      "AddCloseFriend": "Add to close friends",
+      "RemoveCloseFriend": "Remove from close friends",
+      "Message": "Message",
+      "Private": "Private account",
+      "PrivateTitle": "This account is private",
+      "PrivateBody": "Follow this account to see their posts and stories.",
+      "PrivateToggle": "Private account: only approved followers see your posts and stories",
+      "Requested": "Requested"
     },
     "Fame": {
       "Tier0": "Unknown",
@@ -165,6 +177,14 @@
       "NpcSocials": {
         "Name": "Nightfeed: accounts for Forge characters",
         "Hint": "When Forge creates an SPC or character, the AI decides whether they'd be on Nightfeed and writes their handle, public bio and follower count. Copies made in one batch share one decision."
+      },
+      "BrandDeals": {
+        "Name": "Brand deals",
+        "Hint": "Brands send paid partnership offers by DM to characters with 5K+ followers, now and then after a post."
+      },
+      "AutoExposure": {
+        "Name": "Strangers notice famous characters",
+        "Hint": "Now and then, after a post by a character with 5K+ followers, a stranger posts something they shouldn't have noticed (a 4 AM photo, a location, a face that hasn't aged). Off: only when the GM sends one."
       }
     },
     "City": {
@@ -221,7 +241,8 @@
       "Share": "Share to your story",
       "Expires": "Stories disappear after 24 hours.",
       "Yours": "Your story",
-      "Add": "Add"
+      "Add": "Add",
+      "CloseFriends": "Close friends only"
     },
     "Explore": {
       "Placeholder": "Search people, tags and posts",
@@ -246,7 +267,93 @@
       "Mention": "{name} mentioned you:",
       "Follow": "{name} started following you.",
       "FollowBack": "Follow back",
-      "Empty": "No activity yet. Post something and the city will notice."
+      "Empty": "No activity yet. Post something and the city will notice.",
+      "Approve": "Approve",
+      "Decline": "Decline",
+      "Request": "{name} asked to follow you."
+    },
+    "Deal": {
+      "Title": "Paid partnership offer",
+      "Accept": "Accept deal",
+      "Decline": "Decline",
+      "Brand": "Brand",
+      "Product": "Promote",
+      "Payout": "Pays",
+      "Active": "Accepted deal with {brand}, waiting for the post",
+      "Pending": "An offer is waiting for an answer",
+      "Promoting": "Paid partnership with {brand}. Tag @{handle} and keep the label on.",
+      "Send": "Send a brand deal",
+      "Sent": "{brand} offered {payout}.",
+      "TooSmall": "Brands only notice Rising accounts (5K followers) and up.",
+      "Status": {
+        "open": "Waiting for an answer",
+        "accepted": "Accepted · post about it with the paid partnership label",
+        "declined": "Declined",
+        "posted": "Done · paid"
+      }
+    },
+    "Dm": {
+      "Title": "Messages",
+      "Chats": "Chats",
+      "Requests": "Requests",
+      "RequestsN": "Requests ({n})",
+      "Accept": "Accept",
+      "As": "as {name}",
+      "NeedPersona": "Set a persona name first (post once as the persona), then message from it.",
+      "OfferPreview": "Sent you a paid partnership offer from {brand}",
+      "Photo": "Sent a photo",
+      "Placeholder": "Message…",
+      "RequestNote": "{name} wants to send you a message. They won't know you've seen it until you accept.",
+      "Seen": "Seen",
+      "Send": "Send",
+      "ViewProfile": "View profile",
+      "You": "You",
+      "Empty": "No messages yet. Open a profile and tap Message.",
+      "NoRequests": "No message requests."
+    },
+    "Exposure": {
+      "latenight": "4 AM photo",
+      "location": "Location leak",
+      "aging": "Hasn't aged",
+      "scene": "Seen at a scene",
+      "mirror": "No reflection",
+      "Auto": "A stranger noticed {name}: {type}.",
+      "Hint": "A stranger posts about this account. Mark it as a breach from its ⋯ menu if it should cost heat.",
+      "Incidents": "{n} incidents",
+      "Posted": "Posted. The account gets a mention notification."
+    },
+    "Live": {
+      "Badge": "LIVE",
+      "Anon": "Comment as a stranger",
+      "CommentPlaceholder": "Say something…",
+      "Cover": "Cover picture",
+      "Done": "Done",
+      "End": "End",
+      "Ended": "This live has ended",
+      "Go": "Go live",
+      "Hint": "Your followers get a notification. The city starts watching within a few seconds.",
+      "Stats": "{peak} peak viewers · {hearts} hearts",
+      "TitlePlaceholder": "What's happening? (optional)",
+      "You": "You (live)"
+    },
+    "Sheet": {
+      "Title": "Create",
+      "Post": "Post",
+      "PostHint": "Photos, polls, a location",
+      "Story": "Story",
+      "StoryHint": "Gone in 24 hours",
+      "Live": "Live",
+      "LiveHint": "Go live to your followers"
+    },
+    "Watch": {
+      "Label": "Watchlist",
+      "NotePlaceholder": "Who is looking (GM only)",
+      "Tier0": "Unnoticed",
+      "Tier1": "Curious",
+      "Tier2": "Asking around",
+      "Tier3": "Following leads",
+      "Tier4": "Closing in",
+      "Tier5": "At the door"
     }
   }
 }

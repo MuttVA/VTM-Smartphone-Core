@@ -36,6 +36,23 @@ and a back arrow inside the app.
   and a fame bar. Tabs for **Posts**, **Media**, **Replies** and (on your
   own) **Saved**. Pin one post to the top of your profile. Edit your handle,
   bio, link and banner from **Edit profile**.
+- **Create** (the **+** tab) opens a sheet: Post, Story or **Live**.
+- **Messages** (the paper plane on Home): direct messages with photos,
+  "Seen" receipts and a **Requests** tab for people you don't follow.
+  Open any profile and tap **Message**. The GM answers as whoever you wrote
+  to: an outlet, a brand, a stranger.
+- **Go live.** Pick a title and a cover picture and go live. Followers get a
+  notification, a LIVE badge sits on your avatar, the city tunes in (viewer
+  count, floating hearts, strangers in the chat) and you see your peak
+  viewers when you end it. Anyone can watch, comment and send hearts.
+- **Close friends.** Star someone on their profile to add them; share a
+  story as *Close friends only* and only they see it, with a green ring.
+- **Private account** (Edit profile): only approved followers see your
+  posts and stories. Others see "This account is private" and can request
+  to follow; approve or decline from Activity.
+- **Brand deals.** Once you reach Rising (5K followers), brands now and then
+  DM you a paid partnership: what to promote, what it pays and the catch.
+  Accept, then post about it with the *Paid partnership* label to get paid.
 - You get a lock-screen notification for new posts, Breaking news, replies,
   mentions and whenever the Masquerade heat goes up. The app icon badge
   counts unseen posts and activity.
@@ -122,6 +139,29 @@ Forge key lives; players never touch it.
   generation then know what's trending. Without an AI connection it saves a
   plain digest instead.
 
+### Fame has a price (GM)
+
+- **Breaches cost more on big accounts.** Marking a post as a breach raises
+  the heat by 1, by 2 for an Influencer and by 3 for a Celebrity.
+- **Watchlist** (GM only, under the heat meter): how close hunters and the
+  authorities are, from Unnoticed to At the door, with a private note. A
+  breach by an account at Rising or above moves it up one step.
+- **Exposure events.** On any character's profile the Storyteller box has
+  five: *4 AM photo*, *Location leak*, *Hasn't aged*, *Seen at a scene* and
+  *No reflection*. A stranger's account posts it and @mentions them (with
+  their latest photo where it fits). Mark it as a breach if it should cost
+  heat. The box also counts the account's incidents.
+- **Send a brand deal** from the same box, or let them arrive on their own
+  (setting *Brand deals*). With *Strangers notice famous characters* on,
+  exposure events can also happen by themselves after a famous character
+  posts.
+- **DMs as anyone.** Messages sent to any persona land in your own inbox;
+  reply and it comes from that persona. Message a player from a profile and
+  it comes from your current persona.
+- **Live streams:** drop into anyone's live and comment as your persona, or
+  tick *Comment as a stranger* for a random account. With Forge, the
+  stream's first chat lines are AI-written for its title.
+
 ## For macros and other modules
 
 ```js
@@ -138,6 +178,12 @@ await feed.post({                    // GM only
 feed.getProfile(actorId)            // followers, tier, verified, bio…
 feed.getStories()                   // live (under 24h) stories
 feed.getActivity(profileKey)        // that account's Activity items
+await feed.sendMessage(fromKey, toKey, 'text') // a DM between two accounts
+feed.getThreads()                    // every DM thread
+feed.getLives()                      // live streams running now
+await feed.sendDeal(actorId)         // GM: a brand offers a paid deal
+await feed.expose(actorId, 'aging')  // GM: latenight, location, aging, scene, mirror
+feed.getWatch()                      // GM Watchlist { level, note }; setWatch(patch)
 // feed.post also takes images: [...] (up to 4), location and sponsored
 await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
@@ -146,7 +192,7 @@ feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Act
 
 ## Storage
 
-Posts, profiles and stories live as flags on one shared JournalEntry named **Nightfeed** (created
+Posts, profiles, stories, DM threads and live streams live as flags on one shared JournalEntry named **Nightfeed** (created
 by the GM the first time they log in with this enabled, owned by everyone so
 players can post without a GM relay). Each write targets one post's path, so
 two people posting at once don't overwrite each other. Don't delete that

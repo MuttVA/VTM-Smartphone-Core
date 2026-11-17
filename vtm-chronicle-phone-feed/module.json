@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-feed",
   "title": "VtM Chronicle Suite — Phone: Nightfeed",
-  "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone. Every character has a profile and can post, like, reply, repost and follow; a simulated city audience likes, reposts, follows and comments so fame can grow, through tiers from Unknown to Celebrity with a verified check. The GM posts as any outlet or persona, drops Breaking news, Boosts or Flops posts, pins, scrubs and marks Masquerade breaches, and drives a public Masquerade Heat meter. Requires vtm-chronicle-phone.",
-  "version": "0.5.2",
+  "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone: posts with photos and polls, stories, live streams, direct messages, private accounts and close friends. A simulated city audience likes, comments and follows so fame can grow from Unknown to Celebrity, brands offer paid deals, and fame has a price: costlier breaches, a GM Watchlist and exposure events. The GM posts and messages as any outlet or persona, drives the Masquerade Heat meter and moderates. Requires vtm-chronicle-phone.",
+  "version": "0.6.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -32,6 +32,8 @@ import {
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
 import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial } from './forge-link.js'
+import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
+import { fanHandle } from './fame.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -49,6 +51,11 @@ const MAX_IMAGES = 4
 const POLL_MS = 24 * 60 * 60 * 1000
 const STORY_MS = 24 * 60 * 60 * 1000
 const STORY_SHOW_MS = 6000
+const DM_LEN = 1000
+/** A live stream nobody ended is closed after this long. */
+const LIVE_MAX_MS = 4 * 60 * 60 * 1000
+/** At least this long between two brand offers to the same account. */
+const DEAL_GAP_MS = 45 * 60 * 1000
 
 let phoneRef = null
 let tickTimer = null
@@ -81,6 +88,10 @@ const bursts = new Map()
 /** contentEl -> the timer that advances an open story. */
 const storyTimers = new Map()
 let pendingImageOpen = null
+/** threadId -> message count, liveId seen, so new DMs and lives can notify. */
+const knownMsgCounts = new Map()
+const knownLiveIds = new Set()
+let lastWatchLevel = null
 
 const L = (key, data) => data
   ? game.i18n.format(`${MODULE_ID}.${key}`, data)
@@ -284,7 +295,7 @@ function buildProfile (key) {
   const latest = posts.slice().sort((a, b) => b.created - a.created)[0]
   let author
   if (key.startsWith('p_')) {
-    author = latest ? authorOf(latest) : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: null }
+    author = latest ? authorOf(latest) : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.avatar || null }
   } else {
     author = authorOf({ authorActorId: key, authorName: latest?.authorName })
   }
@@ -305,7 +316,8 @@ function buildProfile (key) {
     tierLabel: L(`Fame.Tier${tier}`),
     nextLabel: next ? L('Fame.Next', { tier: L(`Fame.Tier${tier + 1}`), count: compact(next.min) }) : L('Fame.Top'),
     progress: Math.round(tierProgress(followers) * 100),
-    verifiedSetting: stored.verified === true ? 'yes' : stored.verified === false ? 'no' : 'auto'
+    verifiedSetting: stored.verified === true ? 'yes' : stored.verified === false ? 'no' : 'auto',
+    isPrivate: !!stored.private
   }
 }
 
@@ -345,7 +357,8 @@ function unseenCount (user, pinnedActor) {
   const lastSeen = user.getFlag(MODULE_ID, 'lastSeen') ?? 0
   const myActorId = user.character?.id
   const activity = myActorId ? unreadActivity(user, myActorId) : 0
-  return activity + getAllPosts().filter(p =>
+  const dms = myActorId ? unreadDms(myActorId, false) : 0
+  return activity + dms + getAllPosts().filter(p =>
     !p.deleted && !p.scrubbed &&
     p.created > lastSeen &&
     p.authorUserId !== user.id &&
@@ -373,7 +386,8 @@ function accountOf (key, cache = null) {
   if (key.startsWith('p_')) {
     const latest = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key).sort((a, b) => b.created - a.created)[0]
       ?? getAllStories().filter(s => profileKeyOf(s) === key).sort((a, b) => b.created - a.created)[0]
-    author = latest ? authorOf(latest) : { key, name: key.slice(2), handle: key.slice(2), initials: initialsOf(key.slice(2)), avatar: null, verified: isVerified(key) }
+    const stored = getProfiles()[key] ?? {}
+    author = latest ? authorOf(latest) : { key, name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.avatar || null, verified: isVerified(key) }
   } else {
     author = authorOf({ authorActorId: key })
   }
@@ -411,7 +425,7 @@ function storyViews (story) {
 /** Accounts with live stories, the viewer's own first, then unseen, then most recent. */
 function storyRail (myKey) {
   const byAuthor = new Map()
-  for (const s of getAllStories().filter(s => storyLive(s)).sort((a, b) => a.created - b.created)) {
+  for (const s of getAllStories().filter(s => storyLive(s) && storyVisible(s, myKey)).sort((a, b) => a.created - b.created)) {
     const key = profileKeyOf(s)
     if (!key) continue
     if (!byAuthor.has(key)) byAuthor.set(key, [])
@@ -424,6 +438,7 @@ function storyRail (myKey) {
     account: accountOf(key, cache),
     seen: !!myKey && stories.every(s => s.views?.[myKey] || profileKeyOf(s) === myKey),
     latest: stories[stories.length - 1].created,
+    closeFriends: stories.some(s => s.closeFriends),
     isMe: key === myKey
   })).sort((a, b) => (Number(b.isMe) - Number(a.isMe)) || (Number(a.seen) - Number(b.seen)) || (b.latest - a.latest))
 }
@@ -475,6 +490,8 @@ function buildActivity (myKey) {
 
   const followers = Object.entries(getProfiles()[myKey]?.followers ?? {}).filter(([, v]) => v)
   for (const [k, v] of followers) items.push({ type: 'follow', ts: tsOf(v, 0), actors: [k] })
+  const requests = Object.entries(getProfiles()[myKey]?.requests ?? {}).filter(([, v]) => v)
+  for (const [k, v] of requests) items.push({ type: 'request', ts: tsOf(v, 0), actors: [k] })
 
   return items.sort((a, b) => b.ts - a.ts).slice(0, 80)
 }
@@ -487,6 +504,214 @@ function unreadActivity (user, myKey) {
   return buildActivity(myKey).filter(i => i.ts > seen).length
 }
 
+// ------------------------------------------------------------------ privacy & close friends
+
+const isPrivate = key => !!key && !!getProfiles()[key]?.private
+const hasRequested = (myKey, key) => !!myKey && !!getProfiles()[key]?.requests?.[myKey]
+const isCloseFriend = (ownerKey, key) => !!key && !!getProfiles()[ownerKey]?.closeFriends?.[key]
+
+/** Private accounts show their posts and stories only to approved followers (and the GM). */
+function canSeeAccount (key, myKey, isGM = game.user.isGM) {
+  return !key || isGM || !isPrivate(key) || key === myKey || (!!myKey && isFollowing(myKey, key))
+}
+
+function storyVisible (story, myKey, isGM = game.user.isGM) {
+  const key = profileKeyOf(story)
+  if (!canSeeAccount(key, myKey, isGM)) return false
+  return !story.closeFriends || isGM || key === myKey || isCloseFriend(key, myKey)
+}
+
+// ------------------------------------------------------------------ direct messages
+
+function getThreads () {
+  return Object.values(findStore()?.getFlag(MODULE_ID, 'threads') ?? {}).filter(t => t?.members?.length === 2 && !t.deleted)
+}
+
+const getThread = id => findStore()?.getFlag(MODULE_ID, 'threads')?.[id] ?? null
+const threadIdFor = (a, b) => [a, b].sort().join('--')
+const otherMember = (thread, me) => thread.members.find(k => k !== me) ?? thread.members[0]
+
+/**
+ * Which side of a thread this viewer speaks for. Players speak as their
+ * character; the GM speaks for whichever side is a persona (an outlet, a
+ * brand, a stranger), so persona DMs land in the GM's own inbox.
+ */
+function meIn (thread, myKey, isGM = game.user.isGM) {
+  if (!thread) return null
+  if (myKey && thread.members.includes(myKey)) return myKey
+  if (isGM) return thread.members.find(k => k.startsWith('p_')) ?? null
+  return null
+}
+
+const threadMessages = thread => Object.values(thread?.messages ?? {}).filter(m => m && !m.deleted).sort((a, b) => a.created - b.created)
+
+function threadUnread (thread, me) {
+  const read = thread.read?.[me] ?? 0
+  return threadMessages(thread).filter(m => m.from !== me && m.created > read).length
+}
+
+/** A message request: someone you don't follow wrote first, and you haven't answered or accepted. */
+function isRequest (thread, me) {
+  if (thread.accepted?.[me]) return false
+  const other = otherMember(thread, me)
+  if (isFollowing(me, other)) return false
+  return !threadMessages(thread).some(m => m.from === me)
+}
+
+/** Threads this viewer can see, newest first. */
+function myThreads (myKey, isGM = game.user.isGM) {
+  return getThreads().map(t => ({ thread: t, me: meIn(t, myKey, isGM) }))
+    .filter(x => x.me && threadMessages(x.thread).length && (x.thread.hiddenFor?.[x.me] ?? 0) < (x.thread.last ?? 0))
+    .sort((a, b) => (b.thread.last ?? 0) - (a.thread.last ?? 0))
+}
+
+function unreadDms (myKey, isGM = game.user.isGM) {
+  return myThreads(myKey, isGM).filter(x => threadUnread(x.thread, x.me) > 0).length
+}
+
+/** Writes one message, creating the thread on the first one. Personas also get a name card so the other side can show them. */
+async function sendDm ({ from, to, text = '', image = null, offer = null, persona = null, quiet = false }) {
+  if (!from || !to || from === to) return null
+  text = String(text ?? '').trim().slice(0, DM_LEN)
+  if (!text && !image && !offer) return null
+  const id = threadIdFor(from, to)
+  const msg = { id: foundry.utils.randomID(), from, authorUserId: game.user.id, text, image, offer, created: Date.now(), deleted: false }
+  const changes = {}
+  if (!getThread(id)) changes[`threads.${id}`] = { id, members: [from, to].sort(), created: msg.created, last: msg.created, messages: { [msg.id]: msg }, read: { [from]: msg.created }, accepted: { [from]: true } }
+  else {
+    changes[`threads.${id}.messages.${msg.id}`] = msg
+    changes[`threads.${id}.last`] = msg.created
+    changes[`threads.${id}.read.${from}`] = msg.created
+    changes[`threads.${id}.accepted.${from}`] = true
+  }
+  if (persona && from.startsWith('p_')) {
+    changes[`profiles.${from}.name`] = persona.name
+    if (persona.avatar) changes[`profiles.${from}.avatar`] = persona.avatar
+  }
+  knownMsgCounts.set(id, (knownMsgCounts.get(id) ?? 0) + 1)
+  await writeStore(changes, { quiet })
+  return id
+}
+
+// ------------------------------------------------------------------ brand deals
+
+/** Sends a brand's offer to an account as a DM (GM client). */
+async function sendDeal (key, { quiet = true } = {}) {
+  const tier = tierIndex(followerCount(key))
+  const deal = planDeal(Math.max(2, tier))
+  const brandKey = `p_${deal.handle}`
+  const name = accountOf(key)?.name?.split(/\s+/)[0] ?? 'there'
+  await writeStore({ [`profiles.${brandKey}.name`]: deal.brand, [`profiles.${brandKey}.brand`]: true, [`profiles.${brandKey}.crowdFollowers`]: Math.round(2000 + Math.random() * 40000) }, { quiet })
+  await sendDm({ from: brandKey, to: key, text: dealPitch(deal, name), offer: deal, quiet })
+  await writeStore({ [`profiles.${key}.lastDeal`]: Date.now(), [`profiles.${key}.dealOpen`]: true }, { quiet })
+  return deal
+}
+
+/** The deal this account accepted and hasn't posted yet, if any. */
+const activeDeal = key => key ? getProfiles()[key]?.activeDeal ?? null : null
+
+async function answerDeal (threadId, msgId, me, accept) {
+  const msg = getThread(threadId)?.messages?.[msgId]
+  if (!msg?.offer || msg.offer.status !== 'open' || msg.from === me) return
+  const changes = { [`threads.${threadId}.messages.${msgId}.offer.status`]: accept ? 'accepted' : 'declined', [`threads.${threadId}.accepted.${me}`]: true }
+  if (accept) changes[`profiles.${me}.activeDeal`] = { threadId, msgId, brand: msg.offer.brand, handle: msg.offer.handle, payout: msg.offer.payout, product: msg.offer.product }
+  else changes[`profiles.${me}.dealOpen`] = false
+  await writeStore(changes)
+  await sendDm({
+    from: msg.from,
+    to: me,
+    text: accept
+      ? `amazing!! 🖤 post about ${msg.offer.product} with the paid partnership label and tag @${msg.offer.handle}. payment goes out once it's up.`
+      : 'totally understand. door is always open ✨',
+    quiet: true
+  })
+}
+
+/** After a sponsored post: the brand pays (in story terms) and the deal closes. */
+async function completeDeal (key, postId) {
+  const deal = activeDeal(key)
+  if (!deal) return
+  await writeStore({
+    [`threads.${deal.threadId}.messages.${deal.msgId}.offer.status`]: 'posted',
+    [`threads.${deal.threadId}.messages.${deal.msgId}.offer.postId`]: postId,
+    [`profiles.${key}.activeDeal`]: null,
+    [`profiles.${key}.dealOpen`]: false
+  }, { quiet: true })
+  await sendDm({ from: `p_${deal.handle}`, to: key, text: `saw the post, it's perfect. ${money(deal.payout)} is on its way 💸`, quiet: true })
+}
+
+// ------------------------------------------------------------------ live streams
+
+function getLives () {
+  return Object.values(findStore()?.getFlag(MODULE_ID, 'lives') ?? {}).filter(l => l && !l.deleted)
+}
+
+const getLive = id => findStore()?.getFlag(MODULE_ID, 'lives')?.[id] ?? null
+const liveOn = (live, now = Date.now()) => !!live && !live.ended && now - (live.started ?? 0) < LIVE_MAX_MS
+const liveHearts = live => Object.values(live?.hearts ?? {}).reduce((a, b) => a + (Number(b) || 0), 0) + (live?.crowd?.hearts ?? 0)
+const liveViewers = live => Math.max(0, Math.round(live?.crowd?.viewers ?? 0)) + Object.values(live?.watching ?? {}).filter(t => Date.now() - t < 60 * 1000).length
+
+/** Live streams anyone can see right now, keyed by account. */
+function liveByAccount (myKey) {
+  const map = new Map()
+  for (const live of getLives().filter(l => liveOn(l)).sort((a, b) => a.started - b.started)) {
+    const key = profileKeyOf(live)
+    if (key && canSeeAccount(key, myKey)) map.set(key, live)
+  }
+  return map
+}
+
+// ------------------------------------------------------------------ watchlist & exposure (GM only)
+
+function getWatch () {
+  const raw = game.settings.get(MODULE_ID, 'watch') ?? {}
+  return { level: Math.max(0, Math.min(HEAT_MAX, Math.round(Number(raw.level) || 0))), note: String(raw.note ?? '') }
+}
+
+async function setWatch (patch) {
+  if (!game.user.isGM) return
+  await game.settings.set(MODULE_ID, 'watch', { ...getWatch(), ...patch })
+}
+
+function watchContext (screen) {
+  const w = getWatch()
+  return {
+    level: w.level,
+    tier: L(`Watch.Tier${w.level}`),
+    segments: Array.from({ length: HEAT_MAX }, (_, i) => ({ on: i < w.level })),
+    noteDraft: screen.watchNoteDraft ?? w.note,
+    canRaise: w.level < HEAT_MAX,
+    canLower: w.level > 0
+  }
+}
+
+/** A breach costs more heat the more famous the account is, and gets famous accounts watched. */
+async function applyBreach (post) {
+  const key = profileKeyOf(post)
+  const tier = key ? tierIndex(followerCount(key)) : 0
+  const bump = breachHeat(tier)
+  if (getHeat().level < HEAT_MAX) await setHeat({ level: Math.min(HEAT_MAX, getHeat().level + bump) })
+  if (tier >= 2 && getWatch().level < HEAT_MAX) await setWatch({ level: getWatch().level + 1 })
+  return bump
+}
+
+/** Incidents tied to an account: its breach posts, and exposure posts about it. */
+function incidentsFor (key) {
+  return getAllPosts().filter(p => !p.deleted && ((p.breach && profileKeyOf(p) === key) || p.exposure?.target === key)).length
+}
+
+/** GM: a stranger notices something about this account and posts it. */
+async function exposeAccount (key, type) {
+  const account = accountOf(key)
+  if (!account) return null
+  const handle = fanHandle()
+  const own = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key && imagesOf(p).length).sort((a, b) => b.created - a.created)[0]
+  const images = ['aging', 'mirror', 'latenight'].includes(type) && own ? [imagesOf(own)[0]] : []
+  const id = await apiPost({ persona: { name: handle, handle }, text: exposureText(type, account.handle), images })
+  if (id) await writeStore({ [`posts.${id}.exposure`]: { type, target: key } }, { quiet: true })
+  return id
+}
+
 // ------------------------------------------------------------------ render
 
 const DEFAULT_COMPOSE = () => ({ text: '', images: [], poll: null, location: '', sponsored: false, breaking: false, quoteOf: null, showLocation: false })
@@ -496,7 +721,7 @@ function screenFor (contentEl, context) {
   if (!screen) {
     screen = {
       context,
-      view: 'home', // home | explore | activity | profile | compose | people | story | story-compose
+      view: 'home', // home | explore | activity | profile | compose | people | story | story-compose | inbox | thread | live-setup | live
       back: [],
       feedTab: 'all',
       tag: null,
@@ -511,7 +736,18 @@ function screenFor (contentEl, context) {
       cutoff: 0,
       compose: DEFAULT_COMPOSE(),
       story: null, // { keys: [...], a: authorIndex, i: storyIndex, startedAt }
-      storyDraft: null, // { image, caption }
+      storyDraft: null, // { image, caption, closeFriends }
+      sheet: false,
+      inboxTab: 'chats',
+      threadId: null,
+      threadMembers: null,
+      dmDraft: '',
+      dmImage: null,
+      liveDraft: null, // { title, cover }
+      liveId: null,
+      liveAnon: false,
+      liveCommentDraft: '',
+      lastHearts: null,
       city: { open: false, event: '', count: 4, busy: false, error: '', drafts: [] }
     }
     openScreens.set(contentEl, screen)
@@ -538,6 +774,11 @@ function captureDrafts (contentEl, screen) {
   if (val('followers')) screen.followersDraft = val('followers').value
   if (val('explore-q')) screen.query = val('explore-q').value
   if (val('story-caption') && screen.storyDraft) screen.storyDraft.caption = val('story-caption').value
+  if (val('dm-draft')) screen.dmDraft = val('dm-draft').value
+  if (val('live-comment')) screen.liveCommentDraft = val('live-comment').value
+  if (val('live-title') && screen.liveDraft) screen.liveDraft.title = val('live-title').value
+  if (val('watch-note')) screen.watchNoteDraft = val('watch-note').value
+  if (val('private')) screen.privateDraft = val('private').checked
   if (val('city-event')) screen.city.event = val('city-event').value
   if (val('city-count')) screen.city.count = Number(val('city-count').value) || 4
   for (const [field, prop] of [['city-text', 'text'], ['city-name', 'name'], ['city-handle', 'handle']]) {
@@ -705,6 +946,15 @@ function engagementOf (post) {
 
 async function renderFeed (contentEl, context) {
   const screen = screenFor(contentEl, context)
+  // Opened from a lock-screen notification: jump straight to that chat or live stream, once.
+  const params = context.params ?? {}
+  const deepLink = params.thread ? `t:${params.thread}` : params.live ? `l:${params.live}` : null
+  if (deepLink && screen.deepLink !== deepLink) {
+    screen.deepLink = deepLink
+    screen.back = ['home']
+    if (params.thread && getThread(params.thread)) Object.assign(screen, { view: 'thread', threadId: params.thread, threadMembers: getThread(params.thread).members })
+    if (params.live && getLive(params.live)) Object.assign(screen, { view: 'live', liveId: params.live, lastHearts: null })
+  }
   const focus = captureDrafts(contentEl, screen)
   const prevView = contentEl.querySelector('.vtm-feed')?.dataset.view
   const scrollTop = contentEl.scrollTop
@@ -714,7 +964,7 @@ async function renderFeed (contentEl, context) {
   const myKey = myProfileKey(identity)
   const saved = getSaved(context)
   const all = getAllPosts().filter(p => !p.deleted)
-  const visible = all.filter(p => isGM || !p.scrubbed)
+  const visible = all.filter(p => (isGM || !p.scrubbed) && canSeeAccount(profileKeyOf(p), myKey, isGM))
   const cache = new Map()
   const me = myKey ? accountOf(myKey, cache) : null
   const pv = (p, extra = {}) => buildPostView(p, { identity, myKey, screen, isGM, saved, ...extra })
@@ -723,15 +973,20 @@ async function renderFeed (contentEl, context) {
   const data = {
     isGM,
     view: screen.view,
-    is: { [screen.view === 'story-compose' ? 'storyCompose' : screen.view]: true },
+    is: { [screen.view.replace(/-(\w)/g, (m, c) => c.toUpperCase())]: true },
     me,
     myKey,
     canPost: !!identity,
     unread: myKey ? unreadActivity(game.user, myKey) : 0,
     heat: heatContext(screen),
     city: isGM && identity?.persona ? cityContext(screen) : null,
-    canGoBack: screen.back.length > 0
+    canGoBack: screen.back.length > 0,
+    dmUnread: (myKey || isGM) ? unreadDms(myKey, isGM) : 0,
+    canDm: !!myKey || isGM,
+    sheet: screen.sheet,
+    watch: isGM ? watchContext(screen) : null
   }
+  screen.sheet = false
 
   switch (screen.view) {
     case 'home': {
@@ -744,8 +999,13 @@ async function renderFeed (contentEl, context) {
       data.newCount = posts.filter(isNew).length
       posts = sortPosts(posts.filter(p => !isNew(p)))
       data.feedTabs = ['all', 'following'].map(id => ({ id, label: L(`Tabs.${id}`), active: screen.feedTab === id }))
-      data.rail = storyRail(myKey).map(r => ({ key: r.key, account: r.account, seen: r.seen, isMe: r.isMe }))
-      data.hasMyStory = data.rail.some(r => r.isMe)
+      const lives = liveByAccount(myKey)
+      const rail = storyRail(myKey).map(r => ({ key: r.key, account: r.account, seen: r.seen, isMe: r.isMe, closeFriends: r.closeFriends }))
+      data.hasMyStory = rail.some(r => r.isMe)
+      // Accounts that are live go first, with a LIVE badge; tapping opens the stream instead of their stories.
+      const liveRail = [...lives.entries()].map(([key, live]) => ({ key, account: accountOf(key, cache), liveId: live.id, isMe: key === myKey }))
+      data.rail = [...liveRail, ...rail.filter(r => !lives.has(r.key))]
+      data.myLive = lives.get(myKey)?.id ?? null
       data.posts = posts.map(p => pv(p))
       data.emptyText = L(screen.feedTab === 'following' ? 'Post.EmptyFollowing' : 'Post.Empty')
       break
@@ -796,18 +1056,20 @@ async function renderFeed (contentEl, context) {
           quote: L('Activity.Quote', { name: first }),
           repost: L('Activity.Repost', { name: first }),
           mention: L('Activity.Mention', { name: first }),
-          follow: L('Activity.Follow', { name: first })
+          follow: L('Activity.Follow', { name: first }),
+          request: L('Activity.Request', { name: first })
         }[item.type]
         return {
           ...item,
-          icon: { like: 'fa-solid fa-heart', milestone: 'fa-solid fa-fire', reply: 'fa-solid fa-comment', fans: 'fa-solid fa-comments', quote: 'fa-solid fa-quote-left', repost: 'fa-solid fa-retweet', mention: 'fa-solid fa-at', follow: 'fa-solid fa-user-plus' }[item.type],
+          icon: { like: 'fa-solid fa-heart', milestone: 'fa-solid fa-fire', reply: 'fa-solid fa-comment', fans: 'fa-solid fa-comments', quote: 'fa-solid fa-quote-left', repost: 'fa-solid fa-retweet', mention: 'fa-solid fa-at', follow: 'fa-solid fa-user-plus', request: 'fa-solid fa-lock' }[item.type],
           actor: actors[0] ?? null,
           line,
           quote: item.text ? String(item.text).slice(0, 120) : '',
           thumb: post ? imagesOf(post)[0] ?? null : null,
           time: item.ts ? relativeTime(item.ts) : '',
           unread: item.ts > seen,
-          canFollowBack: item.type === 'follow' && actors[0] && !isFollowing(myKey, actors[0].key)
+          canFollowBack: item.type === 'follow' && actors[0] && !isFollowing(myKey, actors[0].key) && !hasRequested(myKey, actors[0].key),
+          canApprove: item.type === 'request' && !!actors[0]
         }
       })
       if (myKey && data.items.some(i => i.unread)) {
@@ -831,7 +1093,23 @@ async function renderFeed (contentEl, context) {
       if (screen.profileTab === 'saved' && isMe) list = Object.entries(saved).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([id]) => getPost(id)).filter(p => p && !p.deleted && (isGM || !p.scrubbed))
       const myFollowing = new Set(followingKeys(myKey))
       const mutuals = realFollowerKeys(stored).filter(k => myFollowing.has(k) && k !== myKey).map(k => accountOf(k, cache))
+      const locked = !canSeeAccount(key, myKey, isGM)
+      if (locked) list = []
+      const live = liveByAccount(myKey).get(key)
       Object.assign(data, {
+        locked,
+        liveId: live?.id ?? null,
+        requested: hasRequested(myKey, key),
+        canMessage: (!!myKey || isGM) && !isMe,
+        closeFriend: !!myKey && !isMe && isCloseFriend(myKey, key),
+        canCloseFriend: !!myKey && !isMe,
+        privateDraft: screen.privateDraft ?? !!stored.private,
+        gmTools: isGM && !key.startsWith('p_') ? {
+          exposures: Object.entries(EXPOSURE).map(([type, e]) => ({ type, icon: e.icon, label: L(`Exposure.${type}`) })),
+          incidents: incidentsFor(key),
+          deal: activeDeal(key) ? L('Deal.Active', { brand: activeDeal(key).brand }) : (stored.dealOpen ? L('Deal.Pending') : ''),
+          canDeal: tierIndex(followerCount(key)) >= 2
+        } : null,
         profile: { ...profile, link: stored.link ?? '', hasStory: storyRail(myKey).some(r => r.key === key) },
         isMe,
         canFollow: !!myKey && !isMe,
@@ -849,7 +1127,7 @@ async function renderFeed (contentEl, context) {
         followersDraft: screen.followersDraft ?? profile.followers,
         bioMax: BIO_LEN,
         tabs: ['posts', 'media', 'replies', ...(isMe ? ['saved'] : [])].map(id => ({ id, label: L(`Profile.Tab.${id}`), active: screen.profileTab === id })),
-        media: screen.profileTab === 'media' ? own.filter(p => !p.scrubbed && imagesOf(p).length).map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 })) : null,
+        media: screen.profileTab === 'media' && !locked ? own.filter(p => !p.scrubbed && imagesOf(p).length).map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 })) : null,
         posts: list.map(p => pv(p, { profilePinned: stored.pinnedPost })),
         emptyText: L(`Profile.Empty.${screen.profileTab}`)
       })
@@ -880,9 +1158,113 @@ async function renderFeed (contentEl, context) {
         canAddImage: c.images.length < MAX_IMAGES,
         poll: c.poll ? { options: c.poll.options.map((text, i) => ({ text, i, n: i + 1 })), canAdd: c.poll.options.length < 4, canRemove: c.poll.options.length > 2 } : null,
         quote: c.quoteOf ? buildEmbed(getPost(c.quoteOf), isGM) : null,
+        deal: activeDeal(myKey),
         max: MAX_LEN,
         canPost: !!(c.text.trim() || c.images.length || c.quoteOf)
       }
+      break
+    }
+    case 'inbox': {
+      const threads = myThreads(myKey, isGM)
+      const requests = threads.filter(x => isRequest(x.thread, x.me))
+      const chats = threads.filter(x => !isRequest(x.thread, x.me))
+      const show = screen.inboxTab === 'requests' ? requests : chats
+      data.inboxTabs = [
+        { id: 'chats', label: L('Dm.Chats'), active: screen.inboxTab !== 'requests' },
+        { id: 'requests', label: requests.length ? L('Dm.RequestsN', { n: requests.length }) : L('Dm.Requests'), active: screen.inboxTab === 'requests' }
+      ]
+      data.threads = show.map(({ thread, me: as }) => {
+        const msgs = threadMessages(thread)
+        const lastMsg = msgs[msgs.length - 1]
+        const other = accountOf(otherMember(thread, as), cache)
+        return {
+          id: thread.id,
+          other,
+          as: isGM && as !== myKey ? accountOf(as, cache) : null,
+          preview: lastMsg?.offer ? L('Dm.OfferPreview', { brand: lastMsg.offer.brand }) : lastMsg?.image && !lastMsg.text ? L('Dm.Photo') : (lastMsg?.from === as ? `${L('Dm.You')}: ` : '') + String(lastMsg?.text ?? '').slice(0, 80),
+          time: lastMsg ? relativeTime(lastMsg.created) : '',
+          unread: threadUnread(thread, as) > 0,
+          live: liveByAccount(myKey).has(other?.key)
+        }
+      })
+      data.inboxEmpty = L(screen.inboxTab === 'requests' ? 'Dm.NoRequests' : 'Dm.Empty')
+      break
+    }
+    case 'thread': {
+      const thread = getThread(screen.threadId)
+      const members = thread?.members ?? screen.threadMembers ?? []
+      const as = thread ? meIn(thread, myKey, isGM) : members[0]
+      if (!as) { screen.view = 'inbox'; return renderFeed(contentEl, context) }
+      const otherKey = members.find(k => k !== as)
+      const msgs = threadMessages(thread)
+      const otherRead = thread?.read?.[otherKey] ?? 0
+      const lastMine = [...msgs].reverse().find(m => m.from === as)
+      data.thread = {
+        id: screen.threadId,
+        other: accountOf(otherKey, cache),
+        as: isGM && as !== myKey ? accountOf(as, cache) : null,
+        request: thread ? isRequest(thread, as) : false,
+        draft: screen.dmDraft ?? '',
+        image: screen.dmImage ?? null,
+        messages: msgs.map((m, i) => {
+          const prev = msgs[i - 1]
+          const offer = m.offer ? {
+            ...m.offer,
+            payoutLabel: money(m.offer.payout),
+            open: m.offer.status === 'open',
+            canAnswer: m.offer.status === 'open' && m.from !== as,
+            statusLabel: L(`Deal.Status.${m.offer.status}`)
+          } : null
+          return {
+            id: m.id,
+            mine: m.from === as,
+            html: m.text ? richText(m.text) : '',
+            image: m.image ?? null,
+            offer,
+            time: relativeTime(m.created),
+            gap: !prev || m.created - prev.created > 15 * 60 * 1000,
+            seen: m === lastMine && otherRead >= m.created
+          }
+        })
+      }
+      if (thread && threadUnread(thread, as) > 0) writeStore({ [`threads.${thread.id}.read.${as}`]: Date.now() }, { quiet: true })
+      break
+    }
+    case 'live-setup':
+      data.liveDraft = screen.liveDraft ?? { title: '', cover: '' }
+      data.liveCover = data.liveDraft.cover || me?.avatar || ''
+      break
+    case 'live': {
+      const live = getLive(screen.liveId)
+      if (!live) { screen.view = 'home'; return renderFeed(contentEl, context) }
+      const key = profileKeyOf(live)
+      const isOwn = !!myKey && key === myKey
+      const hearts = liveHearts(live)
+      const newHearts = screen.lastHearts == null ? 0 : Math.max(0, hearts - screen.lastHearts)
+      screen.lastHearts = hearts
+      const chat = Object.values(live.chat ?? {}).filter(c => c && !c.deleted).sort((a, b) => a.created - b.created).slice(-40)
+      data.live = {
+        id: live.id,
+        on: liveOn(live),
+        account: accountOf(key, cache),
+        title: live.title,
+        cover: live.cover || accountOf(key, cache)?.avatar || '',
+        viewers: compact(liveViewers(live)),
+        peak: compact(live.crowd?.peak ?? 0),
+        hearts: compact(hearts),
+        floating: Array.from({ length: Math.min(8, newHearts) }, (_, i) => ({ x: Math.round(Math.random() * 40), d: i * 140 + Math.round(Math.random() * 100), hue: Math.round(Math.random() * 60) - 30 })),
+        isOwn,
+        canChat: (!!myKey || isGM) && liveOn(live),
+        anon: !!screen.liveAnon,
+        draft: screen.liveCommentDraft ?? '',
+        duration: relativeTime(live.started),
+        chat: chat.map(c => {
+          const author = c.crowd ? { name: c.handle, handle: c.handle, initials: initialsOf(c.handle), isFan: true } : authorOf(c)
+          return { id: c.id, author, html: richText(c.text), isHost: !c.crowd && profileKeyOf(c) === key }
+        })
+      }
+      // Being in the room counts as watching (for the viewer count) and is refreshed every render.
+      if (myKey && !isOwn && liveOn(live) && Date.now() - (live.watching?.[myKey] ?? 0) > 30 * 1000) writeStore({ [`lives.${live.id}.watching.${myKey}`]: Date.now() }, { quiet: true })
       break
     }
     case 'story-compose':
@@ -913,7 +1295,8 @@ async function renderFeed (contentEl, context) {
         views: compact(storyViews(story)),
         viewers: isOwn ? Object.keys(story.views ?? {}).map(k => accountOf(k, cache)).filter(Boolean).slice(0, 8) : [],
         liked: !!(myKey && story.likes?.[myKey]),
-        canLike: !!myKey && !isOwn
+        canLike: !!myKey && !isOwn,
+        closeFriends: !!story.closeFriends
       }
       if (myKey && !isOwn && !story.views?.[myKey]) writeStore({ [`stories.${story.id}.views.${myKey}`]: Date.now() }, { quiet: true })
       break
@@ -985,7 +1368,7 @@ function refreshOpenViews () {
       continue
     }
     // Don't yank the composer or a story out from under someone mid-gesture: those views only change on their own actions.
-    if (screen.view === 'compose' || screen.view === 'story-compose') continue
+    if (screen.view === 'compose' || screen.view === 'story-compose' || screen.view === 'live-setup') continue
     renderFeed(contentEl, screen.context)
   }
 }
@@ -1061,6 +1444,8 @@ async function submitPost (contentEl, context, screen, identity) {
   screen.feedTab = 'all'
   coreUi()?.sound?.('message')
   await writeStore({ [`posts.${post.id}`]: post })
+  const key = profileKeyOf(post)
+  if (post.sponsored && activeDeal(key)) await completeDeal(key, post.id)
   await renderFeed(contentEl, context)
 }
 
@@ -1098,6 +1483,7 @@ async function submitStory (contentEl, context, screen, identity) {
     persona: identity.persona ? personaFromScreen(contentEl, screen) : null,
     image: screen.storyDraft.image,
     caption: String(screen.storyDraft.caption ?? '').trim().slice(0, 140),
+    closeFriends: !!screen.storyDraft.closeFriends,
     created: Date.now(),
     views: {},
     likes: {},
@@ -1120,6 +1506,7 @@ async function saveProfile (contentEl, screen) {
   const field = f => root.querySelector(`[data-field="${f}"]`)
   if (field('bio')) changes[`profiles.${key}.bio`] = field('bio').value.trim().slice(0, BIO_LEN)
   if (field('link')) changes[`profiles.${key}.link`] = field('link').value.trim().slice(0, 60)
+  if (field('private')) changes[`profiles.${key}.private`] = !!field('private').checked
   if (field('handle') && !key.startsWith('p_')) changes[`profiles.${key}.handle`] = field('handle').value.trim() ? slugHandle(field('handle').value) : ''
   if (game.user.isGM) {
     const followers = field('followers')
@@ -1133,7 +1520,7 @@ async function saveProfile (contentEl, screen) {
     if (verified) changes[`profiles.${key}.verified`] = verified === 'yes' ? true : verified === 'no' ? false : null
   }
   screen.editingProfile = false
-  screen.bioDraft = screen.handleDraft = screen.linkDraft = screen.followersDraft = null
+  screen.bioDraft = screen.handleDraft = screen.linkDraft = screen.followersDraft = screen.privateDraft = null
   await writeStore(changes)
 }
 
@@ -1322,6 +1709,26 @@ function wireFeed (contentEl, context, screen, identity) {
     const draft = screen.city.drafts[Number(el.dataset.id)]
     if (draft) draft.breaking = event.currentTarget.checked
   }))
+  root.querySelector('[data-field="watch-note"]')?.addEventListener('change', (event) => {
+    screen.watchNoteDraft = null
+    setWatch({ note: event.currentTarget.value.trim().slice(0, 140) })
+  })
+  root.querySelector('[data-field="story-close"]')?.addEventListener('change', (event) => {
+    if (screen.storyDraft) screen.storyDraft.closeFriends = event.currentTarget.checked
+  })
+  root.querySelector('[data-field="live-anon"]')?.addEventListener('change', (event) => { screen.liveAnon = event.currentTarget.checked })
+  for (const [field, action] of [['dm-draft', 'dm-send'], ['live-comment', 'live-send']]) {
+    root.querySelector(`[data-field="${field}"]`)?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        root.querySelector(`[data-action="${action}"]`)?.click()
+      }
+    })
+  }
+  // Chats open scrolled to the newest message.
+  const liveChat = root.querySelector('.nf-live-chat')
+  if (liveChat) liveChat.scrollTop = liveChat.scrollHeight
+  if (screen.view === 'thread') contentEl.scrollTop = contentEl.scrollHeight
   root.querySelector('[data-field="heat-note"]')?.addEventListener('change', (event) => {
     screen.heatNoteDraft = null
     setHeat({ note: event.currentTarget.value.trim().slice(0, 140) })
@@ -1361,6 +1768,7 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'compose':
         if (!identity) return
         if (button.dataset.quote) screen.compose = { ...DEFAULT_COMPOSE(), quoteOf: button.dataset.quote }
+        if (activeDeal(myKey) && !screen.compose.text && !screen.compose.images.length) screen.compose.sponsored = true
         return go(contentEl, context, screen, 'compose')
       case 'back': {
         captureDrafts(contentEl, screen)
@@ -1551,8 +1959,12 @@ function wireFeed (contentEl, context, screen, identity) {
         const target = button.dataset.key || screen.profileKey
         if (!myKey || !target || myKey === target) return
         const now = isFollowing(myKey, target)
+        // Private accounts get a request instead; tapping again withdraws it.
+        if (!now && isPrivate(target) && !game.user.isGM) {
+          return writeStore({ [`profiles.${target}.requests.${myKey}`]: hasRequested(myKey, target) ? false : Date.now() })
+        }
         if (!now) coreUi()?.sound?.('success')
-        return writeStore({ [`profiles.${target}.followers.${myKey}`]: now ? false : Date.now() })
+        return writeStore({ [`profiles.${target}.followers.${myKey}`]: now ? false : Date.now(), [`profiles.${target}.requests.${myKey}`]: false })
       }
       case 'edit-profile':
         captureDrafts(contentEl, screen)
@@ -1574,6 +1986,186 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!game.user.isGM || !screen.profileKey || screen.profileKey.startsWith('p_')) return
         queueSocial(screen.profileKey, { force: true })
         return renderFeed(contentEl, context)
+
+      // ---- create sheet
+      case 'create':
+        if (!identity) return
+        captureDrafts(contentEl, screen)
+        screen.sheet = true
+        coreUi()?.sound?.('open')
+        return renderFeed(contentEl, context)
+      case 'sheet-close': return renderFeed(contentEl, context)
+      case 'sheet-live':
+        screen.liveDraft = { title: '', cover: '' }
+        return go(contentEl, context, screen, 'live-setup')
+
+      // ---- direct messages
+      case 'inbox':
+        return go(contentEl, context, screen, 'inbox', { inboxTab: 'chats' })
+      case 'inbox-tab':
+        screen.inboxTab = button.dataset.tab
+        return renderFeed(contentEl, context)
+      case 'dm-open': {
+        const target = button.dataset.key || screen.profileKey
+        if (!myKey) return ui.notifications.warn(L('Dm.NeedPersona'))
+        if (!target || target === myKey) return
+        return go(contentEl, context, screen, 'thread', { threadId: threadIdFor(myKey, target), threadMembers: [myKey, target], dmDraft: '', dmImage: null })
+      }
+      case 'thread-open': {
+        const thread = getThread(id)
+        if (!thread) return
+        return go(contentEl, context, screen, 'thread', { threadId: id, threadMembers: thread.members, dmDraft: '', dmImage: null })
+      }
+      case 'dm-send': {
+        captureDrafts(contentEl, screen)
+        const thread = getThread(screen.threadId)
+        const as = thread ? meIn(thread, myKey) : screen.threadMembers?.[0]
+        const to = (thread?.members ?? screen.threadMembers ?? []).find(k => k !== as)
+        if (!as || !to || (!screen.dmDraft.trim() && !screen.dmImage)) return
+        const text = screen.dmDraft
+        const image = screen.dmImage
+        screen.dmDraft = ''
+        screen.dmImage = null
+        const field = contentEl.querySelector('[data-field="dm-draft"]')
+        if (field) field.value = ''
+        coreUi()?.sound?.('message')
+        await sendDm({ from: as, to, text, image, persona: as.startsWith('p_') ? (as === myKey ? getSavedPersona() : null) : null })
+        await renderFeed(contentEl, context)
+        contentEl.querySelector('[data-field="dm-draft"]')?.focus()
+        return
+      }
+      case 'dm-image':
+        return pickImage((path) => {
+          captureDrafts(contentEl, screen)
+          screen.dmImage = path
+          renderFeed(contentEl, context)
+        }, { title: 'Send a picture' })
+      case 'dm-remove-image':
+        captureDrafts(contentEl, screen)
+        screen.dmImage = null
+        return renderFeed(contentEl, context)
+      case 'dm-accept': {
+        const thread = getThread(screen.threadId)
+        const as = meIn(thread, myKey)
+        if (!thread || !as) return
+        return writeStore({ [`threads.${thread.id}.accepted.${as}`]: true })
+      }
+      case 'dm-decline': {
+        const thread = getThread(screen.threadId)
+        const as = meIn(thread, myKey)
+        if (!thread || !as) return
+        screen.view = 'inbox'
+        screen.back = screen.back.filter(v => v !== 'thread')
+        return writeStore({ [`threads.${thread.id}.hiddenFor.${as}`]: Date.now() })
+      }
+      case 'deal-accept':
+      case 'deal-decline': {
+        const thread = getThread(button.dataset.thread)
+        const as = meIn(thread, myKey)
+        if (!as) return
+        coreUi()?.sound?.(action === 'deal-accept' ? 'success' : 'tap')
+        return answerDeal(thread.id, button.dataset.msg, as, action === 'deal-accept')
+      }
+
+      // ---- live
+      case 'live-cover':
+        return pickImage((path) => {
+          captureDrafts(contentEl, screen)
+          screen.liveDraft = { ...(screen.liveDraft ?? {}), cover: path }
+          renderFeed(contentEl, context)
+        }, { title: 'Live cover' })
+      case 'live-start': {
+        captureDrafts(contentEl, screen)
+        if (!identity) return
+        const draft = screen.liveDraft ?? {}
+        const live = {
+          id: foundry.utils.randomID(),
+          authorUserId: game.user.id,
+          authorActorId: identity.actorId ?? null,
+          authorName: identity.actorId ? game.actors.get(identity.actorId)?.name ?? null : null,
+          persona: identity.persona ? personaFromScreen(contentEl, screen) : null,
+          title: String(draft.title ?? '').trim().slice(0, 80),
+          cover: draft.cover || '',
+          started: Date.now(),
+          ended: null,
+          chat: {},
+          hearts: {},
+          watching: {},
+          crowd: { viewers: 0, peak: 0, hearts: 0 },
+          deleted: false
+        }
+        knownLiveIds.add(live.id)
+        screen.liveDraft = null
+        screen.lastHearts = null
+        coreUi()?.sound?.('success')
+        await writeStore({ [`lives.${live.id}`]: live })
+        screen.back = []
+        return go(contentEl, context, screen, 'live', { liveId: live.id })
+      }
+      case 'live-open':
+        screen.lastHearts = null
+        screen.liveCommentDraft = ''
+        return go(contentEl, context, screen, 'live', { liveId: id })
+      case 'live-close':
+        screen.view = screen.back.pop() ?? 'home'
+        if (screen.view === 'live' || screen.view === 'live-setup') screen.view = 'home'
+        return renderFeed(contentEl, context)
+      case 'live-end': {
+        const live = getLive(screen.liveId)
+        if (!live || !(game.user.isGM || profileKeyOf(live) === myKey)) return
+        coreUi()?.sound?.('close')
+        return writeStore({ [`lives.${live.id}.ended`]: Date.now() })
+      }
+      case 'live-heart': {
+        const live = getLive(screen.liveId)
+        const who = myKey ?? `gm_${game.user.id}`
+        if (!liveOn(live)) return
+        // Show it right away; the store write catches up.
+        const box = contentEl.querySelector('.nf-live-hearts')
+        if (box) {
+          const heart = document.createElement('i')
+          heart.className = 'fa-solid fa-heart nf-float'
+          heart.style.setProperty('--x', `${Math.round(Math.random() * 40)}px`)
+          box.append(heart)
+          setTimeout(() => heart.remove(), 1800)
+        }
+        screen.lastHearts = (screen.lastHearts ?? 0) + 1
+        return writeStore({ [`lives.${live.id}.hearts.${who}`]: (Number(live.hearts?.[who]) || 0) + 1 }, { quiet: true })
+      }
+      case 'live-send': {
+        captureDrafts(contentEl, screen)
+        const live = getLive(screen.liveId)
+        const text = screen.liveCommentDraft.trim().slice(0, 200)
+        if (!liveOn(live) || !text) return
+        const cid = foundry.utils.randomID()
+        const anon = game.user.isGM && screen.liveAnon
+        const handle = anon ? fanHandle() : null
+        const comment = anon
+          ? { id: cid, crowd: true, handle, text, created: Date.now() }
+          : { id: cid, authorUserId: game.user.id, authorActorId: identity?.actorId ?? null, authorName: identity?.actorId ? game.actors.get(identity.actorId)?.name ?? null : null, persona: identity?.persona ? personaFromScreen(contentEl, screen) : null, text, created: Date.now() }
+        screen.liveCommentDraft = ''
+        const field = contentEl.querySelector('[data-field="live-comment"]')
+        if (field) field.value = ''
+        await writeStore({ [`lives.${live.id}.chat.${cid}`]: comment })
+        contentEl.querySelector('[data-field="live-comment"]')?.focus()
+        return
+      }
+
+      // ---- privacy & close friends
+      case 'close-friend': {
+        const target = button.dataset.key || screen.profileKey
+        if (!myKey || !target || target === myKey) return
+        coreUi()?.sound?.('tap')
+        return writeStore({ [`profiles.${myKey}.closeFriends.${target}`]: isCloseFriend(myKey, target) ? false : Date.now() })
+      }
+      case 'approve-request':
+      case 'decline-request': {
+        const who = button.dataset.key
+        if (!myKey || !who) return
+        const changes = { [`profiles.${myKey}.requests.${who}`]: false }
+        if (action === 'approve-request') changes[`profiles.${myKey}.followers.${who}`] = Date.now()
+        return writeStore(changes)
+      }
     }
 
     if (!game.user.isGM) return
@@ -1584,6 +2176,24 @@ function wireFeed (contentEl, context, screen, identity) {
         return setHeat({ level: Math.min(HEAT_MAX, getHeat().level + 1) })
       case 'heat-down':
         return setHeat({ level: Math.max(0, getHeat().level - 1) })
+      case 'watch-up':
+        return setWatch({ level: Math.min(HEAT_MAX, getWatch().level + 1) })
+      case 'watch-down':
+        return setWatch({ level: Math.max(0, getWatch().level - 1) })
+      case 'gm-expose': {
+        const key = screen.profileKey
+        if (!key) return
+        await exposeAccount(key, button.dataset.type)
+        coreUi()?.toast?.(L('Exposure.Posted'), { title: L('AppLabel'), tone: 'warn' })
+        return
+      }
+      case 'gm-deal': {
+        const key = screen.profileKey
+        if (!key) return
+        const deal = await sendDeal(key, { quiet: false })
+        ui.notifications.info(L('Deal.Sent', { brand: deal.brand, payout: money(deal.payout) }))
+        return
+      }
       case 'pin':
         return post && patchPost(id, { pinned: !post.pinned })
       case 'scrub':
@@ -1600,7 +2210,7 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!post) return
         const marking = !post.breach
         await patchPost(id, { breach: marking })
-        if (marking && getHeat().level < HEAT_MAX) await setHeat({ level: getHeat().level + 1 })
+        if (marking) await applyBreach(post)
       }
     }
   })
@@ -1920,6 +2530,8 @@ async function crowdTick () {
   const changes = {}
   const followerDelta = new Map()
   const newWaves = []
+  /** Character accounts whose post just finished its wave: a moment brands and strangers might notice. */
+  const finished = new Set()
 
   for (const post of getAllPosts()) {
     if (post.deleted) continue
@@ -1989,7 +2601,42 @@ async function crowdTick () {
     }
     if (fansLanded) changes[`posts.${post.id}.crowd.fans`] = fans.map(fan => fan.at <= fraction ? { ...fan, posted: true } : fan)
 
-    if (fraction >= 1) changes[`posts.${post.id}.crowd.done`] = true
+    if (fraction >= 1) {
+      changes[`posts.${post.id}.crowd.done`] = true
+      if (key && !key.startsWith('p_') && !post.exposure) finished.add(key)
+    }
+  }
+
+  // Live streams: the audience drifts in and out, hearts float up, strangers chat.
+  const heatLevel = getHeat().level
+  const newLives = []
+  for (const live of getLives()) {
+    if (live.ended) continue
+    if (now - (live.started ?? 0) > LIVE_MAX_MS) { changes[`lives.${live.id}.ended`] = now; continue }
+    const key = profileKeyOf(live)
+    const c = live.crowd ?? {}
+    if (c.target == null) newLives.push(live.id)
+    let target = c.target ?? liveAudience(key ? followerCount(key) : 0, growth())
+    if (Math.random() < 0.15) target = Math.max(2, Math.round(target * (0.8 + Math.random() * 0.5)))
+    const prev = c.viewers ?? 0
+    const viewers = Math.max(0, Math.round(prev + (target - prev) * 0.35 + (Math.random() - 0.5) * Math.max(2, target * 0.08)))
+    const lines = live.aiLines ?? []
+    let lineIdx = c.lineIdx ?? 0
+    const chatCount = viewers < 1 ? 0 : Math.min(3, Math.floor(Math.random() * (1.4 + Math.log10(1 + viewers))))
+    for (let i = 0; i < chatCount; i++) {
+      const cid = foundry.utils.randomID()
+      const text = lineIdx < lines.length ? lines[lineIdx++] : liveLine(heatLevel)
+      changes[`lives.${live.id}.chat.${cid}`] = { id: cid, crowd: true, handle: fanHandle(), text, created: now + i }
+    }
+    changes[`lives.${live.id}.crowd`] = {
+      target,
+      viewers,
+      peak: Math.max(c.peak ?? 0, viewers),
+      hearts: (c.hearts ?? 0) + Math.round(viewers * (0.05 + Math.random() * 0.25)),
+      lineIdx
+    }
+    const gain = Math.round(viewers * 0.006 * Math.random() * growth())
+    if (key && gain) followerDelta.set(key, (followerDelta.get(key) ?? 0) + gain)
   }
 
   const profiles = getProfiles()
@@ -2000,6 +2647,46 @@ async function crowdTick () {
 
   if (Object.keys(changes).length) await writeStore(changes, { quiet: true })
   for (const id of newWaves) aiFanPass(id)
+  for (const id of newLives) aiLivePass(id)
+  for (const key of finished) await cityNotices(key).catch(err => console.error(`${MODULE_ID} | city notice failed`, err))
+}
+
+/** After a character's post settles: maybe a brand writes, maybe a stranger notices something. */
+async function cityNotices (key) {
+  const profile = getProfiles()[key] ?? {}
+  const tier = tierIndex(followerCount(key))
+  if (tier < 2) return
+  const now = Date.now()
+  if (game.settings.get(MODULE_ID, 'brandDeals') && !profile.dealOpen && !profile.activeDeal &&
+      now - (profile.lastDeal ?? 0) > DEAL_GAP_MS && Math.random() < 0.35) {
+    await sendDeal(key)
+  }
+  if (game.settings.get(MODULE_ID, 'autoExposure') && Math.random() < 0.05 * tier) {
+    const type = pick(Object.keys(EXPOSURE))
+    await exposeAccount(key, type)
+    ui.notifications.info(L('Exposure.Auto', { name: accountOf(key)?.name ?? '?', type: L(`Exposure.${type}`) }))
+  }
+}
+
+/** AI-written chat lines for a fresh live stream, used before the built-in ones. Fire and forget. */
+async function aiLivePass (liveId) {
+  if (!game.settings.get(MODULE_ID, 'aiFans') || !forgeReady()) return
+  const live = getLive(liveId)
+  if (!live) return
+  try {
+    const key = profileKeyOf(live)
+    const lines = await writeFanComments({
+      authorName: accountOf(key)?.name ?? 'Someone',
+      text: `(This is a LIVE video. Comments are live chat.) ${live.title || 'Just went live'}`,
+      hasImage: false,
+      isNews: false,
+      followers: compact(key ? followerCount(key) : 0)
+    }, 8)
+    if (lines.length) await writeStore({ [`lives.${liveId}.aiLines`]: lines }, { quiet: true })
+  } catch (err) {
+    if (!aiFanWarned) console.warn(`${MODULE_ID} | AI live chat failed; using built-in lines`, err)
+    aiFanWarned = true
+  }
 }
 
 function startTicker () {
@@ -2042,7 +2729,7 @@ async function apiPost ({ text = '', image = null, images = null, persona = null
   }
   knownPostIds.add(post.id)
   if (!await writeStore({ [`posts.${post.id}`]: post })) return null
-  if (breach && getHeat().level < HEAT_MAX) await setHeat({ level: getHeat().level + 1 })
+  if (breach) await applyBreach(post)
   return post.id
 }
 
@@ -2056,6 +2743,8 @@ async function setFollowers (key, total) {
 // ------------------------------------------------------------------ notifications
 
 function primeTracking () {
+  for (const thread of getThreads()) knownMsgCounts.set(thread.id, Object.keys(thread.messages ?? {}).length)
+  for (const live of getLives()) knownLiveIds.add(live.id)
   for (const post of getAllPosts()) {
     knownPostIds.add(post.id)
     knownReplyCounts.set(post.id, Object.keys(post.replies ?? {}).length)
@@ -2097,6 +2786,42 @@ function checkForNewActivity () {
     }
   }
 
+  // Direct messages: a player's character, or (for the GM) any persona.
+  for (const thread of getThreads()) {
+    const msgs = threadMessages(thread)
+    const prev = knownMsgCounts.get(thread.id) ?? 0
+    knownMsgCounts.set(thread.id, Object.keys(thread.messages ?? {}).length)
+    for (const msg of msgs.slice(prev)) {
+      if (msg.authorUserId === game.user.id) continue
+      const to = otherMember(thread, msg.from)
+      const forMe = game.user.isGM ? to.startsWith('p_') : to === myActorId
+      if (!forMe) continue
+      const name = accountOf(msg.from)?.name ?? '?'
+      phoneRef?.pushNotification({
+        title: msg.offer ? L('Notify.Offer', { name }) : game.user.isGM ? L('Notify.DmGm', { name, to: accountOf(to)?.handle ?? '' }) : L('Notify.Dm', { name }),
+        body: msg.offer ? `${msg.offer.product} · ${money(msg.offer.payout)}` : (msg.text ? String(msg.text).slice(0, 90) : L('Dm.Photo')),
+        icon: msg.offer ? 'fa-solid fa-handshake' : 'fa-solid fa-paper-plane',
+        appId: MODULE_ID,
+        params: { thread: thread.id }
+      }, game.user)
+    }
+  }
+
+  // Someone you follow went live.
+  for (const live of getLives()) {
+    if (knownLiveIds.has(live.id)) continue
+    knownLiveIds.add(live.id)
+    const key = profileKeyOf(live)
+    if (!liveOn(live) || live.authorUserId === game.user.id || !myActorId || !isFollowing(myActorId, key)) continue
+    phoneRef?.pushNotification({
+      title: L('Notify.Live', { name: accountOf(key)?.name ?? '?' }),
+      body: live.title || '',
+      icon: 'fa-solid fa-tower-broadcast',
+      appId: MODULE_ID,
+      params: { live: live.id }
+    }, game.user)
+  }
+
   // Fame milestones for this player's own character.
   if (myActorId && !game.user.isGM) {
     const followers = followerCount(myActorId)
@@ -2122,6 +2847,32 @@ Hooks.once('init', () => {
     type: Object,
     default: { level: 0, note: '' },
     onChange: onHeatChange
+  })
+
+  game.settings.register(MODULE_ID, 'watch', {
+    scope: 'world',
+    config: false,
+    type: Object,
+    default: { level: 0, note: '' },
+    onChange: () => { if (game.user.isGM) refreshOpenViews() }
+  })
+
+  game.settings.register(MODULE_ID, 'brandDeals', {
+    name: `${MODULE_ID}.Settings.BrandDeals.Name`,
+    hint: `${MODULE_ID}.Settings.BrandDeals.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
+  game.settings.register(MODULE_ID, 'autoExposure', {
+    name: `${MODULE_ID}.Settings.AutoExposure.Name`,
+    hint: `${MODULE_ID}.Settings.AutoExposure.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: false
   })
 
   game.settings.register(MODULE_ID, 'growth', {
@@ -2227,6 +2978,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     /** GM: have the AI write (or rewrite) a Nightfeed account for this Actor. */
     writeSocial: actorId => queueSocial(actorId, { force: true }),
     flop: flopPost,
+    /** Direct message between two accounts (Actor ids or p_<handle>). */
+    sendMessage: (from, to, text, opts = {}) => sendDm({ from, to, text, ...opts }),
+    getThreads: () => getThreads(),
+    getLives: () => getLives().filter(l => liveOn(l)),
+    /** GM: a brand offers this account a paid deal. */
+    sendDeal: key => sendDeal(key, { quiet: false }),
+    /** GM: a stranger notices something (latenight, location, aging, scene, mirror). */
+    expose: (key, type = 'latenight') => exposeAccount(key, type),
+    getWatch,
+    setWatch,
     TIERS
   }
 
