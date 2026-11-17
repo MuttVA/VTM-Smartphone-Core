@@ -1516,10 +1516,11 @@ class ChroniclePhone {
     const slots = { ...this.getIconSlots(user) }
     const occupantId = Object.keys(slots).find(id => id !== appId && slots[id] === slotIndex)
     const previousSlot = slots[appId]
-    if (occupantId && previousSlot !== undefined) slots[occupantId] = previousSlot
-    else if (occupantId) delete slots[occupantId]
-    slots[appId] = slotIndex
-    await user.setFlag(MODULE_ID, 'iconSlots', slots)
+    const changes = { [`flags.${MODULE_ID}.iconSlots.${appId}`]: slotIndex }
+    // Foundry merges flag objects, so a removed key needs its own "-=" delete.
+    if (occupantId && previousSlot !== undefined) changes[`flags.${MODULE_ID}.iconSlots.${occupantId}`] = previousSlot
+    else if (occupantId) changes[`flags.${MODULE_ID}.iconSlots.-=${occupantId}`] = null
+    await user.update(changes)
   }
 
   /** Clears all saved icon positions, packing every app back from the top-left. */
@@ -1659,14 +1660,13 @@ class ChroniclePhone {
 
   /** Puts every app icon back to how the app draws it (designed icons included). */
   async resetAllIconOverrides (user = game.user) {
-    await user.setFlag(MODULE_ID, 'iconOverrides', {})
+    // unsetFlag, not setFlag({}): Foundry merges objects, so {} would keep every old colour.
+    await user.unsetFlag(MODULE_ID, 'iconOverrides')
     for (const view of this._allViews()) view.refreshHome?.()
   }
 
   async resetIconOverride (appId, user = game.user) {
-    const overrides = { ...(user.getFlag(MODULE_ID, 'iconOverrides') ?? {}) }
-    delete overrides[appId]
-    await user.setFlag(MODULE_ID, 'iconOverrides', overrides)
+    await user.update({ [`flags.${MODULE_ID}.iconOverrides.-=${appId}`]: null })
   }
 
   /** Applies a player's icon/color override on top of an app's registered defaults. */
