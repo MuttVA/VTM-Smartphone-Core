@@ -1,7 +1,7 @@
 <div class="vtm-phone-statusbar vtm-phone-statusbar--home">
   <span class="vtm-phone-time"></span>
-  <div class="vtm-phone-statusbar-right">
-    <span class="vtm-phone-status-icons"></span>
+  <span class="vtm-phone-status-icons"></span>
+  <div class="vtm-phone-statusbar-right vtm-phone-window-btns">
     <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Open as a floating window">
       <i class="fa-solid fa-up-right-from-square"></i>
     </button>
@@ -34,7 +34,7 @@
       {{/if}}
       {{#each this.slots}}
         {{#if this.app}}
-        <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" data-page="{{../index}}" {{#if this.app.color}}style="--vtm-app-color:{{this.app.color}};"{{/if}}>
+        <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" data-page="{{../index}}" {{#if this.app.designed}}data-designed{{/if}} {{#if this.app.iconColor}}style="--vtm-app-color:{{this.app.iconColor}};"{{/if}}>
           <span class="vtm-phone-app-icon">
             <i class="{{this.app.icon}}"></i>
             <span class="vtm-phone-app-badge {{#unless this.app.badgeCount}}hidden{{/unless}}">{{this.app.badgeCount}}</span>
@@ -52,10 +52,10 @@
       <div class="vtm-phone-library-list">
         {{#each libraryApps}}
         {{#if this.letter}}<div class="vtm-phone-library-letter">{{this.letter}}</div>{{/if}}
-        <button type="button" class="vtm-phone-library-row" data-launch-app="{{this.id}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
+        <button type="button" class="vtm-phone-library-row" data-launch-app="{{this.id}}" data-app-id="{{this.id}}" {{#if this.designed}}data-designed{{/if}} {{#if this.iconColor}}style="--vtm-app-color:{{this.iconColor}};"{{/if}}>
           <span class="vtm-phone-library-icon"><i class="{{this.icon}}"></i></span>
           <span class="vtm-phone-library-label">{{this.label}}</span>
-          <span class="vtm-phone-app-badge {{#unless this.badgeCount}}hidden{{/unless}}" data-badge-for="{{this.id}}">{{this.badgeCount}}</span>
+          <span class="vtm-phone-app-badge {{#unless this.badgeCount}}hidden{{/unless}}">{{this.badgeCount}}</span>
         </button>
         {{/each}}
       </div>
@@ -75,7 +75,7 @@
 {{#if dockApps.length}}
 <div class="vtm-phone-dock">
   {{#each dockApps}}
-  <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
+  <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.designed}}data-designed{{/if}} {{#if this.iconColor}}style="--vtm-app-color:{{this.iconColor}};"{{/if}}>
     <i class="{{this.icon}}"></i>
     <span class="vtm-phone-app-badge {{#unless this.badgeCount}}hidden{{/unless}}">{{this.badgeCount}}</span>
   </button>

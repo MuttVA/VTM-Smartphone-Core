@@ -55,6 +55,15 @@
         {{/if}}
         <div class="vtm-phone-item-body">
           <div class="vtm-phone-item-title">{{this.name}}</div>
+          <div class="vtm-gm-device" data-user-id="{{this.id}}">
+            <select data-device="level" title="Battery">
+              {{#each this.levelOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+            <button type="button" data-device="charging" class="{{#if this.battery.charging}}is-on{{/if}}" title="Charging"><i class="fa-solid fa-bolt"></i></button>
+            <select data-device="signal" title="Signal">
+              {{#each this.signalOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+          </div>
         </div>
         <i class="fa-solid fa-arrow-up-right-from-square vtm-gm-panel-row-icon"></i>
       </div>

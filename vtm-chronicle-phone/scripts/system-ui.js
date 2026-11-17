@@ -12,6 +12,10 @@
  * auto-lock) is a per-device client setting, read with getDeviceState().
  */
 
+import {
+  wallpaperBackground, wallpaperTone, getBattery, getSignal, signalHTML, batteryHTML
+} from './device.js'
+
 const MODULE_ID = 'vtm-chronicle-phone'
 
 export const DEFAULT_DEVICE_STATE = {
@@ -63,18 +67,14 @@ export function relativeTime (timestamp) {
   return new Date(timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
-/** The status bar's right-hand icons, reflecting Airplane/Wi-Fi/Do Not Disturb/Silent. */
-export function statusIconsHTML (state = getDeviceState()) {
+/** The status bar's right-hand icons: Focus, Silent, signal bars (or Airplane), Wi-Fi and the battery. */
+export function statusIconsHTML (state = getDeviceState(), { bars = 4, battery = { level: 100, charging: false } } = {}) {
   const icons = []
   if (state.dnd) icons.push('<i class="fa-solid fa-moon vtm-status-dnd" title="Do Not Disturb"></i>')
   if (state.silent) icons.push('<i class="fa-solid fa-bell-slash" title="Silent"></i>')
-  if (state.airplane) {
-    icons.push('<i class="fa-solid fa-plane" title="Airplane Mode"></i>')
-  } else {
-    icons.push('<i class="fa-solid fa-signal"></i>')
-  }
-  if (state.wifi && !state.airplane) icons.push('<i class="fa-solid fa-wifi"></i>')
-  icons.push('<i class="fa-solid fa-battery-three-quarters"></i>')
+  icons.push(signalHTML(bars, { airplane: state.airplane }))
+  if (state.wifi && !state.airplane) icons.push('<i class="fa-solid fa-wifi" title="Wi-Fi"></i>')
+  icons.push(batteryHTML(battery))
   return icons.join('')
 }
 
@@ -277,6 +277,7 @@ export class SystemLayer {
     const el = this.doc.createElement('div')
     el.className = 'vtm-sys'
     el.innerHTML = `
+      <div class="vtm-sys-island"><span class="vtm-sys-lens"></span></div>
       <div class="vtm-sys-flash"></div>
       <div class="vtm-sys-banners"></div>
       <div class="vtm-sys-sheet hidden" role="dialog"></div>
@@ -299,12 +300,69 @@ export class SystemLayer {
     // Activity tracking for auto-lock lives on the frame itself, which is
     // never replaced, so it survives every render.
     const bump = () => { this.lastActivity = Date.now() }
+    view.frameEl.addEventListener('pointerdown', () => this.el.classList.remove('is-dimming'), true)
     view.frameEl.addEventListener('pointerdown', bump, true)
     view.frameEl.addEventListener('keydown', bump, true)
     view.frameEl.addEventListener('wheel', bump, { capture: true, passive: true })
 
     this._onKeydown = (event) => this._handleKey(event)
     this.doc.addEventListener('keydown', this._onKeydown)
+
+    // The wallpaper sits under everything as its own element so it can
+    // drift with the pointer (parallax) and swap between lock and home.
+    this.wallEl = this.doc.createElement('div')
+    this.wallEl.className = 'vtm-wall'
+    this.wallEl.setAttribute('aria-hidden', 'true')
+    this._wallKey = null
+    this._wireParallax()
+  }
+
+  _wireParallax () {
+    const frame = this.view.frameEl
+    let raf = null
+    let last = null
+    frame.addEventListener('pointermove', (event) => {
+      last = event
+      if (raf) return
+      raf = this.win.requestAnimationFrame(() => {
+        raf = null
+        if (reducedMotion() || !last) return
+        const rect = frame.getBoundingClientRect()
+        if (!rect.width) return
+        const nx = ((last.clientX - rect.left) / rect.width - 0.5) * 2
+        const ny = ((last.clientY - rect.top) / rect.height - 0.5) * 2
+        frame.style.setProperty('--vtm-par-x', `${(-nx * 7).toFixed(1)}px`)
+        frame.style.setProperty('--vtm-par-y', `${(-ny * 7).toFixed(1)}px`)
+        frame.style.setProperty('--vtm-sheen', `${(50 + nx * 22).toFixed(1)}%`)
+      })
+    })
+    frame.addEventListener('pointerleave', () => {
+      frame.style.setProperty('--vtm-par-x', '0px')
+      frame.style.setProperty('--vtm-par-y', '0px')
+      frame.style.setProperty('--vtm-sheen', '50%')
+    })
+  }
+
+  /**
+   * The physical device: finish, icon style, wallpaper (lock or home) and
+   * the status-bar tone, from whoever owns this phone's customization.
+   */
+  syncDevice () {
+    const view = this.view
+    const frame = view.frameEl
+    const phone = this.phone
+    const custom = phone.getCustomization(view.customizationIdentity)
+    if (frame.dataset.finish !== custom.finish) frame.dataset.finish = custom.finish || 'graphite'
+    if (frame.dataset.iconStyle !== custom.iconStyle) frame.dataset.iconStyle = custom.iconStyle || 'default'
+    const paper = view.mode === 'lock' ? (custom.lockWallpaper || custom.wallpaper) : custom.wallpaper
+    const key = paper || ''
+    if (key !== this._wallKey) {
+      this._wallKey = key
+      this.wallEl.style.background = wallpaperBackground(paper)
+      wallpaperTone(paper).then(tone => {
+        if (this._wallKey === key) frame.dataset.tone = tone
+      })
+    }
   }
 
   destroy () {
@@ -314,7 +372,9 @@ export class SystemLayer {
 
   /** Re-appends the layer after a render wiped the frame, then syncs state. */
   attach () {
-    if (this.el.parentNode !== this.view.frameEl) this.view.frameEl.appendChild(this.el)
+    const frame = this.view.frameEl
+    if (this.wallEl.parentNode !== frame || frame.firstChild !== this.wallEl) frame.insertBefore(this.wallEl, frame.firstChild)
+    if (this.el.parentNode !== frame) frame.appendChild(this.el)
     this.sync()
   }
 
@@ -333,8 +393,16 @@ export class SystemLayer {
     this.dimEl.style.opacity = String(Math.max(0, Math.min(0.75, (1 - state.brightness) * 0.85)))
     this.el.classList.toggle('is-flashlight', !!state.flashlight)
     view.frameEl.classList.toggle('is-flashlight', !!state.flashlight)
+    // The screen's light spills onto the table around it, brighter as the
+    // brightness slider goes up.
+    view.frameEl.style.setProperty('--vtm-screen-glow', (0.08 + 0.17 * (state.brightness ?? 1)).toFixed(3))
 
-    const icons = statusIconsHTML(state)
+    this.syncDevice()
+    const identity = view.customizationIdentity
+    const icons = statusIconsHTML(state, {
+      bars: getSignal(this.phone, identity, view.viewingUser),
+      battery: getBattery(identity)
+    })
     view.frameEl.querySelectorAll('.vtm-phone-status-icons').forEach(iconsEl => {
       if (iconsEl.innerHTML !== icons) iconsEl.innerHTML = icons
       if (!iconsEl.dataset.sysWired) {
@@ -768,8 +836,8 @@ export class SystemLayer {
     results.innerHTML = `
       ${apps.length ? `<div class="vtm-search-section">${query ? 'Apps' : 'Suggestions'}</div>` : ''}
       ${apps.map(app => `
-        <button type="button" class="vtm-search-row" data-app-id="${esc(app.id)}">
-          <span class="vtm-search-icon"${app.color ? ` style="--vtm-app-color:${esc(app.color)};"` : ''}><i class="${esc(app.icon)}"></i></span>
+        <button type="button" class="vtm-search-row" data-app-id="${esc(app.id)}"${app.designed ? ' data-designed' : ''}${app.iconColor ? ` style="--vtm-app-color:${esc(app.iconColor)};"` : ''}>
+          <span class="vtm-search-icon"><i class="${esc(app.icon)}"></i></span>
           <span class="vtm-search-label">${esc(app.label)}</span>
           ${app.badgeCount ? `<span class="vtm-phone-app-badge vtm-search-badge">${app.badgeCount}</span>` : ''}
         </button>`).join('')}
@@ -781,6 +849,7 @@ export class SystemLayer {
         </button>`).join('')}
       ${!apps.length && !notifications.length ? `<div class="vtm-nstack-empty">No results for "${esc(input.value)}"</div>` : ''}`
 
+    view._decorateIcons?.()
     const rows = [...results.querySelectorAll('.vtm-search-row')]
     rows.forEach((row, i) => row.classList.toggle('is-active', i === this._searchIndex))
     rows.forEach(row => {
@@ -805,6 +874,10 @@ export class SystemLayer {
       if (timeEl.textContent !== label) timeEl.textContent = label
     })
     const { autoLock } = getDeviceState()
+    // Like a real phone, the screen dims for a few seconds before it locks.
+    const idle = Date.now() - this.lastActivity
+    this.el.classList.toggle('is-dimming', autoLock > 0 && this.view.canLock && !this.view.isLocked &&
+      this.view.activeAppId !== 'vtm-chronicle-phone-calls' && idle > autoLock * 60000 - 10000)
     if (autoLock > 0 && this.view.canLock && !this.view.isLocked && Date.now() - this.lastActivity > autoLock * 60000) {
       // Never lock in the middle of a call.
       if (this.view.activeAppId === 'vtm-chronicle-phone-calls') return

@@ -8,11 +8,33 @@
  * GM's own main phone doesn't route through Customize at all anymore.
  */
 
+import { WALLPAPERS, FINISHES, ICON_STYLES, wallpaperBackground, wallpaperLabel } from './device.js'
+
 const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
 // Matches the phone frame's own proportions (see phone.js), so a cropped
 // wallpaper fills the screen the same way it'll actually be seen.
 const WALLPAPER_ASPECT = 300 / 640
+// Swatch colors for the Finish chips (the real rims live in device.css).
+const FINISH_DOTS = {
+  graphite: 'linear-gradient(145deg, #6b6b70, #1c1c1f)',
+  silver: 'linear-gradient(145deg, #fbfbfd, #85858e)',
+  gold: 'linear-gradient(145deg, #f8e2b6, #86672f)',
+  crimson: 'linear-gradient(145deg, #c04456, #2c0710)',
+  midnight: 'linear-gradient(145deg, #4a5c88, #090d1a)',
+  cracked: 'linear-gradient(145deg, #6b6b70, #1c1c1f)'
+}
+
+/** Gallery entries: the built-ins, plus the player's own image if they set one. */
+function gallery (current, { includeCustom = '' } = {}) {
+  const entries = Object.entries(WALLPAPERS).map(([id, paper]) => ({
+    value: `builtin:${id}`, label: paper.label, bg: paper.css()
+  }))
+  if (includeCustom && !includeCustom.startsWith('builtin:')) {
+    entries.unshift({ value: includeCustom, label: 'Your image', bg: wallpaperBackground(includeCustom) })
+  }
+  return entries.map(e => ({ ...e, selected: e.value === current }))
+}
 
 function fileName (path) {
   if (!path) return ''
@@ -56,6 +78,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     const customization = phone.getCustomization(identity)
     const data = {
       ...customization,
+      wallpaperName: wallpaperLabel(customization.wallpaper),
+      lockWallpaperName: wallpaperLabel(customization.lockWallpaper),
+      homeGallery: gallery(customization.wallpaper || 'builtin:nocturne', { includeCustom: customization.wallpaper }),
+      lockGallery: gallery(customization.lockWallpaper, { includeCustom: customization.lockWallpaper }),
+      finishes: Object.entries(FINISHES).map(([id, f]) => ({ id, label: f.label, dot: FINISH_DOTS[id], selected: id === (customization.finish || 'graphite') })),
+      iconStyles: Object.entries(ICON_STYLES).map(([id, st]) => ({ id, label: st.label, selected: id === (customization.iconStyle || 'default') })),
       ringtoneName: fileName(customization.ringtone),
       textToneName: fileName(customization.textTone),
       showRingtone: !!game.modules.get('vtm-chronicle-phone-calls')?.active,
@@ -93,11 +121,34 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
     const wallpaperInput = contentEl.querySelector('[name="wallpaper"]')
 
+    // One-tap pickers: finish, icon style, and the built-in wallpapers.
+    const pickers = {
+      'set-finish': 'finish',
+      'set-icon-style': 'iconStyle',
+      'pick-wallpaper': 'wallpaper',
+      'pick-lock-wallpaper': 'lockWallpaper'
+    }
+    for (const [action, key] of Object.entries(pickers)) {
+      contentEl.querySelectorAll(`[data-action="${action}"]`).forEach(button => {
+        button.addEventListener('click', async () => {
+          // Tapping the selected lock wallpaper again goes back to "same as home".
+          let value = button.dataset.value
+          if (key === 'lockWallpaper' && button.classList.contains('is-selected')) value = ''
+          const scroll = contentEl.closest('.vtm-phone-screen')?.scrollTop
+          await phone.setCustomization({ [key]: value }, identity)
+          reapplyIfNpc()
+          await renderCustomizeApp(contentEl, context)
+          const screen = contentEl.closest('.vtm-phone-screen')
+          if (screen && scroll != null) screen.scrollTop = scroll
+        })
+      })
+    }
+
     contentEl.querySelector('[data-action="browse-wallpaper"]')?.addEventListener('click', () => {
       const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
       const picker = new FilePickerImpl({
         type: 'image',
-        current: wallpaperInput?.value ?? '',
+        current: (customization.wallpaper || '').startsWith('builtin:') ? '' : (customization.wallpaper || ''),
         callback: async (path) => {
           const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
           if (!cropped) return
@@ -121,7 +172,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
       const picker = new FilePickerImpl({
         type: 'image',
-        current: lockWallpaperInput?.value ?? '',
+        current: (customization.lockWallpaper || '').startsWith('builtin:') ? '' : (customization.lockWallpaper || ''),
         callback: async (path) => {
           const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
           if (!cropped) return

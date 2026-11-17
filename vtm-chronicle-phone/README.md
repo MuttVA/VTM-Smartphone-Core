@@ -107,6 +107,15 @@ longer resets the screen.
 If your Chronicle Suite Core has **Reduce motion** on (or your system
 does), the phone skips its animations.
 
+## Making it look like a real phone (0.26)
+
+- **The body.** The phone has a metal rim, a black bezel, a faint glass sheen that shifts as you move the mouse over it, and a camera island at the top. Pick the finish in Customize: Graphite, Silver, Gold, Crimson, Midnight Blue, or Cracked (a shattered screen, for the character who's had a rough night).
+- **Wallpapers.** Customize has a gallery of nine built-in wallpapers (Nocturne, Night City, Neon Rain, Blood Moon, Velvet, Embers, Midnight Tide, Obsidian, False Dawn), separately for the home and lock screens. Your own image still works too. The wallpaper sits behind everything, drifts slightly with the mouse, and blurs behind open apps. On a bright wallpaper the clock and status bar turn dark so they stay readable.
+- **Icons.** The suite's own apps have designed icons, and Calendar shows today's date. Pick an icon style in Customize: Default, Tinted (your accent color), Dark, or Clear (frosted glass). An icon you recolored yourself keeps your color.
+- **Status bar.** Drawn signal bars and a battery with its percentage. Brightness in Control Center also changes how much the screen glows on the table around it. The screen dims ten seconds before Auto-Lock.
+- **Battery.** Each player's battery drains slowly while their phone is open (about 1% every 4 minutes) and the GM can set it from the GM Panel: level, and plug it in to charge. At 0% the phone shows an empty battery and won't open until it's charged.
+- **Signal.** The GM Panel sets each player's bars (Auto, or 0 to 4, where 0 is No Service). Other modules can supply signal by location (see below).
+
 ## Customizing app icons
 
 In Customize, under **App Icons**, tap the pencil next to any app to give
@@ -292,6 +301,18 @@ an app doesn't need to do anything else. Other helpers:
 `phone.getDeviceState()` (`{ dnd, silent, airplane, wifi, flashlight,
 brightness, volume, autoLock }`), and the `vtm-chronicle-phone.deviceState`
 hook, called with that object whenever Control Center changes it.
+
+### Battery and signal
+
+```js
+const phone = game.modules.get('vtm-chronicle-phone').api
+phone.getBattery(user)                        // { level: 0-100, charging }
+await phone.setBattery(user, { level: 15 })   // GM or the owner
+await phone.setBattery(user, { charging: true })
+await phone.setSignal(user, 1)                // 0-4 bars, or null for Auto
+// Auto signal: return 0-4 bars, or null to fall through to full signal.
+phone.registerSignalProvider((user) => /* e.g. by scene */ null)
+```
 
 ### Showing a badge on your app's icon
 

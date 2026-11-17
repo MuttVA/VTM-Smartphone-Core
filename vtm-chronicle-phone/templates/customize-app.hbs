@@ -9,30 +9,50 @@
   </label>
 
   <label class="vtm-customize-field">
+    <span>Phone Finish</span>
+  </label>
+  <div class="vtm-customize-chips">
+    {{#each finishes}}
+    <button type="button" class="vtm-customize-chip{{#if selected}} is-selected{{/if}}" data-action="set-finish" data-value="{{id}}"><i class="vtm-finish-dot" style="background: {{dot}};"></i>{{label}}</button>
+    {{/each}}
+  </div>
+
+  <label class="vtm-customize-field">
+    <span>Icon Style</span>
+  </label>
+  <div class="vtm-customize-chips">
+    {{#each iconStyles}}
+    <button type="button" class="vtm-customize-chip{{#if selected}} is-selected{{/if}}" data-action="set-icon-style" data-value="{{id}}">{{label}}</button>
+    {{/each}}
+  </div>
+
+  <label class="vtm-customize-field">
     <span>Wallpaper</span>
     <div class="vtm-customize-wallpaper-row">
-      <input type="text" name="wallpaper" value="{{wallpaper}}" placeholder="No wallpaper" readonly>
-      <button type="button" data-action="browse-wallpaper" title="Browse for an image"><i class="fa-solid fa-image"></i></button>
-      <button type="button" data-action="clear-wallpaper" title="Clear wallpaper"><i class="fa-solid fa-xmark"></i></button>
+      <input type="text" name="wallpaper" value="{{wallpaperName}}" placeholder="Nocturne (default)" readonly>
+      <button type="button" data-action="browse-wallpaper" title="Use your own image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="clear-wallpaper" title="Back to default"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </label>
-
-  {{#if wallpaper}}
-  <div class="vtm-customize-preview" style="background-image:url('{{wallpaper}}')"></div>
-  {{/if}}
+  <div class="vtm-customize-gallery">
+    {{#each homeGallery}}
+    <button type="button" class="vtm-customize-swatch{{#if selected}} is-selected{{/if}}" data-action="pick-wallpaper" data-value="{{value}}" style="background: {{bg}};" title="{{label}}"><span>{{label}}</span></button>
+    {{/each}}
+  </div>
 
   <label class="vtm-customize-field">
     <span>Lock Screen Wallpaper</span>
     <div class="vtm-customize-wallpaper-row">
-      <input type="text" name="lockWallpaper" value="{{lockWallpaper}}" placeholder="Same as home wallpaper" readonly>
-      <button type="button" data-action="browse-lock-wallpaper" title="Browse for an image"><i class="fa-solid fa-image"></i></button>
-      <button type="button" data-action="clear-lock-wallpaper" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+      <input type="text" name="lockWallpaper" value="{{lockWallpaperName}}" placeholder="Same as home wallpaper" readonly>
+      <button type="button" data-action="browse-lock-wallpaper" title="Use your own image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="clear-lock-wallpaper" title="Same as home"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </label>
-
-  {{#if lockWallpaper}}
-  <div class="vtm-customize-preview" style="background-image:url('{{lockWallpaper}}')"></div>
-  {{/if}}
+  <div class="vtm-customize-gallery">
+    {{#each lockGallery}}
+    <button type="button" class="vtm-customize-swatch{{#if selected}} is-selected{{/if}}" data-action="pick-lock-wallpaper" data-value="{{value}}" style="background: {{bg}};" title="{{label}}"><span>{{label}}</span></button>
+    {{/each}}
+  </div>
 
   {{#if showRingtone}}
   <label class="vtm-customize-field">
@@ -59,7 +79,7 @@
   {{/if}}
 
   <button type="button" class="vtm-phone-new-btn" data-action="reset-customization">
-    <i class="fa-solid fa-rotate-left"></i> Reset Colors, Wallpapers &amp; Sounds
+    <i class="fa-solid fa-rotate-left"></i> Reset Colors, Look, Wallpapers &amp; Sounds
   </button>
 
   <label class="vtm-customize-field">

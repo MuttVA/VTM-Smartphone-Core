@@ -20,6 +20,9 @@
 import {
   SystemLayer, getDeviceState, DEFAULT_DEVICE_STATE, reducedMotion, renderNotificationStack, esc
 } from './system-ui.js'
+import {
+  DESIGNED_ICONS, CALENDAR_APP_ID, calendarFace, getBattery, DEFAULT_BATTERY
+} from './device.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
 
@@ -44,6 +47,8 @@ const LONG_PRESS_MS = 450
 const CAMERA_APP_ID = 'vtm-chronicle-phone-feed'
 const TICK_MS = 5000
 const MAX_NOTIFICATIONS = 30
+const BATTERY_DRAIN_MS = 4 * 60 * 1000
+const BATTERY_CHARGE_MS = 45 * 1000
 
 const DEFAULT_CUSTOMIZATION = {
   accentColor: '#8a2a3a',
@@ -54,7 +59,10 @@ const DEFAULT_CUSTOMIZATION = {
   // phone.getCustomization(identity), same identity-scoping (own account,
   // or an NPC's own Actor inside a GM's NPC Phone) as everything else here.
   ringtone: '',
-  textTone: ''
+  textTone: '',
+  // Phone 0.26: the device itself. See scripts/device.js for the options.
+  finish: 'graphite',
+  iconStyle: 'default'
 }
 
 function hexToRgb (hex) {
@@ -242,6 +250,7 @@ class PhoneView {
   async openApp (id, params = null, { originEl = null, animate = true, restoreScroll = null } = {}) {
     const app = this.phone.apps.get(id)
     if (!app) return this.goHome()
+    if (this._renderIfDead()) return
 
     if (this.activeAppId && this.activeAppId !== id) this._rememberActiveApp()
     this.system.closeSheet()
@@ -327,12 +336,51 @@ class PhoneView {
 
   /** Every app with its display info, for Search and the App Library. */
   allAppsForDisplay () {
+    return [...this.phone.apps.values()].map(app => this._displayApp(app))
+  }
+
+  /**
+   * Everything a home-screen icon needs. `designed` marks the suite's own
+   * apps that get a designed icon (device.css) unless the player picked
+   * their own color; `iconColor` is the inline color to use otherwise.
+   */
+  _displayApp (app) {
     const user = this.viewingUser
     const identity = this.customizationIdentity
     const pinnedActor = this.pinnedActor
-    return [...this.phone.apps.values()].map(app => {
-      const withOverride = this.phone.withIconOverride(app, identity)
-      return { ...withOverride, ...this._resolveAppDisplay(withOverride, user, pinnedActor), badgeCount: this._badgeCount(app, user, pinnedActor) }
+    const override = this.phone.getIconOverride(app.id, identity)
+    const withOverride = this.phone.withIconOverride(app, identity)
+    const shown = this._resolveAppDisplay(withOverride, user, pinnedActor)
+    const designed = DESIGNED_ICONS.has(app.id) && !override?.color
+    return {
+      ...withOverride,
+      ...shown,
+      designed,
+      iconColor: designed ? null : shown.color,
+      badgeCount: this._badgeCount(app, user, pinnedActor)
+    }
+  }
+
+  /** The Calendar icon shows the (in-character) weekday and date, like a real one. */
+  _decorateIcons () {
+    let face = null
+    this.frameEl.querySelectorAll(`[data-app-id="${CALENDAR_APP_ID}"][data-designed]`).forEach(el => {
+      const icon = el.matches('.vtm-phone-dock-app') ? el : el.querySelector('.vtm-phone-app-icon, .vtm-phone-library-icon, .vtm-search-icon')
+      if (!icon) return
+      if (!face) {
+        let text = ''
+        try { text = this._dateText() } catch (err) { text = '' }
+        face = calendarFace(text)
+      }
+      icon.classList.add('vtm-cal-icon')
+      icon.querySelector(':scope > i')?.remove()
+      let faceEl = icon.querySelector(':scope > .vtm-cal-face')
+      if (!faceEl) {
+        faceEl = icon.ownerDocument.createElement('span')
+        faceEl.className = 'vtm-cal-face'
+        icon.prepend(faceEl)
+      }
+      faceEl.innerHTML = `<span class="vtm-cal-wd">${face.weekday}</span><span class="vtm-cal-day">${face.day}</span>`
     })
   }
 
@@ -403,7 +451,7 @@ class PhoneView {
    */
   _animate (kind, origin = null) {
     if (reducedMotion()) return
-    const children = [...this.frameEl.children].filter(el => el !== this.system.el)
+    const children = [...this.frameEl.children].filter(el => el !== this.system.el && el !== this.system.wallEl)
     const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
     for (const el of children) {
       if (typeof el.animate !== 'function') continue
@@ -449,7 +497,25 @@ class PhoneView {
 
   // ------------------------------------------------------------ lock screen
 
+  /** A flat battery shows a black screen with an empty battery instead of anything else. Returns true if it did. */
+  _renderIfDead () {
+    if (this.isGmMainView) return false
+    const battery = getBattery(this.customizationIdentity)
+    if (battery.level > 0 || battery.charging) return false
+    this.activeAppId = null
+    this.isLocked = true
+    this._setHTML(`
+      <div class="vtm-dead">
+        <button type="button" class="vtm-phone-icon-btn vtm-lock-close" data-action="phone-close" title="Close"><i class="fa-solid fa-xmark"></i></button>
+        <div class="vtm-dead-batt"><span></span></div>
+        <div class="vtm-dead-hint"><i class="fa-solid fa-plug"></i></div>
+      </div>`, 'dead')
+    this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
+    return true
+  }
+
   async renderLockScreen () {
+    if (this._renderIfDead()) return
     this.isLocked = true
     try {
       const viewingUser = this.viewingUser
@@ -641,10 +707,25 @@ class PhoneView {
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(a => ({ id: a.id, name: a.name }))
 
+      const levels = [100, 80, 60, 40, 20, 10, 5, 0]
+      const signals = [['', 'Auto'], ['4', '4 bars'], ['3', '3 bars'], ['2', '2 bars'], ['1', '1 bar'], ['0', 'No service']]
       const players = game.users.filter(u => !u.isGM).map(u => {
         const character = u.character
         const name = character?.name ?? u.name
-        return { id: u.id, name, img: character?.img ?? null, initial: name.charAt(0).toUpperCase() }
+        const battery = getBattery(u)
+        const forced = u.getFlag(MODULE_ID, 'signal')
+        const signalValue = forced === undefined || forced === null ? '' : String(forced)
+        const levelOptions = [...new Set([...levels, battery.level])].sort((a, b) => b - a)
+          .map(level => ({ value: level, label: `${level}%`, selected: level === battery.level }))
+        return {
+          id: u.id,
+          name,
+          img: character?.img ?? null,
+          initial: name.charAt(0).toUpperCase(),
+          battery,
+          levelOptions,
+          signalOptions: signals.map(([value, label]) => ({ value, label, selected: value === signalValue }))
+        }
       })
 
       const settingsApps = [...this.phone.apps.values()]
@@ -690,7 +771,20 @@ class PhoneView {
     })
 
     this.frameEl.querySelectorAll('[data-action="view-player-phone"]').forEach(button => {
-      button.addEventListener('click', () => this.phone.viewPlayerPhone(button.dataset.userId))
+      button.addEventListener('click', (event) => {
+        if (event.target.closest('.vtm-gm-device')) return
+        this.phone.viewPlayerPhone(button.dataset.userId)
+      })
+    })
+
+    // Per-player battery, charging and signal: story tools for the GM.
+    this.frameEl.querySelectorAll('.vtm-gm-device').forEach(row => {
+      const user = game.users.get(row.dataset.userId)
+      if (!user) return
+      row.addEventListener('click', (event) => event.stopPropagation())
+      row.querySelector('[data-device="level"]')?.addEventListener('change', (event) => this.phone.setBattery(user, { level: Number(event.target.value) }))
+      row.querySelector('[data-device="charging"]')?.addEventListener('click', () => this.phone.setBattery(user, { charging: !getBattery(user).charging }))
+      row.querySelector('[data-device="signal"]')?.addEventListener('change', (event) => this.phone.setSignal(user, event.target.value))
     })
 
     this.frameEl.querySelectorAll('[data-action="open-settings-app"]').forEach(button => {
@@ -727,6 +821,7 @@ class PhoneView {
   }
 
   async _renderHome () {
+    if (this._renderIfDead()) return
     this.isLocked = false
     try {
       const viewingUser = this.viewingUser
@@ -736,19 +831,14 @@ class PhoneView {
       const dockApps = [...this.phone.apps.values()]
         .filter(app => app.dock)
         .sort((a, b) => a.order - b.order)
-        .map(app => this.phone.withIconOverride(app, identity))
-        .map(app => ({ ...app, ...this._resolveAppDisplay(app, viewingUser, pinnedActor), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }))
+        .map(app => this._displayApp(app))
 
       const pages = this.phone.getLayout(identity).map((page, index) => ({
         index,
         showWidget: page.showWidget,
         slots: page.slots.map(({ slot, app }) => {
           if (!app) return { slot, app: null }
-          const withOverride = this.phone.withIconOverride(app, identity)
-          return {
-            slot,
-            app: { ...withOverride, ...this._resolveAppDisplay(withOverride, viewingUser, pinnedActor), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }
-          }
+          return { slot, app: this._displayApp(app) }
         })
       }))
       this._gridPageCount = pages.length
@@ -785,6 +875,7 @@ class PhoneView {
       this._wireChrome()
       this.updateClockNow()
       this._wireHomeInteractions()
+      this._decorateIcons()
       this._homeSignature = this._appSignature()
     } catch (err) {
       console.error(`${MODULE_ID} | Failed to render the home screen`, err)
@@ -1144,6 +1235,10 @@ class PhoneView {
     set('.vtm-lock-date', dateText)
     set('.vtm-nc-time', timeText)
     set('.vtm-nc-date', dateText)
+    if (this.mode === 'home' && this._lastDateText !== dateText) {
+      this._lastDateText = dateText
+      this._decorateIcons()
+    }
   }
 
   /** Kept for compatibility: clocks are driven by ChroniclePhone's single shared ticker now. */
@@ -1581,8 +1676,80 @@ class ChroniclePhone {
     return next
   }
 
+  // -------------------------------------------------------- battery & signal
+
+  getBattery (identity = game.user) {
+    return getBattery(identity)
+  }
+
+  /** Set a phone's battery — `identity` is the User (or an NPC Phone's Actor). The GM Panel uses this. */
+  async setBattery (identity, { level, charging } = {}) {
+    const current = getBattery(identity)
+    const next = {
+      level: level === undefined ? current.level : Math.max(0, Math.min(100, Math.round(Number(level)))),
+      charging: charging === undefined ? current.charging : !!charging
+    }
+    await identity.setFlag(MODULE_ID, 'battery', next)
+    return next
+  }
+
+  /** Force a phone's signal bars (0-4), or null to go back to automatic. */
+  async setSignal (identity, bars) {
+    if (bars === null || bars === undefined || bars === '') await identity.unsetFlag(MODULE_ID, 'signal')
+    else await identity.setFlag(MODULE_ID, 'signal', Math.max(0, Math.min(4, Number(bars))))
+  }
+
+  /**
+   * Let a module decide signal strength (0-4 bars) for a user — e.g. by
+   * their in-character location. A GM override from the GM Panel still wins.
+   */
+  registerSignalProvider (fn) {
+    this.signalProvider = fn
+    for (const view of this._allViews()) view.system.sync()
+  }
+
+  /**
+   * Your own battery runs down while your phone is open (1% every
+   * BATTERY_DRAIN_MS) and fills while charging (1% every BATTERY_CHARGE_MS).
+   * Only the owner's client writes it; players never drain the GM's.
+   */
+  _tickBattery () {
+    if (game.user.isGM) return
+    const battery = getBattery(game.user)
+    if (battery.charging) {
+      if (battery.level >= 100) return
+      this._chargeMs = (this._chargeMs ?? 0) + TICK_MS
+      if (this._chargeMs < BATTERY_CHARGE_MS) return
+      this._chargeMs = 0
+      this.setBattery(game.user, { level: battery.level + 1 })
+      return
+    }
+    const open = [...this._allViews()].some(view => view.isOwnView && view.system.frameVisible && view.mode !== 'dead')
+    if (!open || battery.level <= 0) return
+    this._drainMs = (this._drainMs ?? 0) + TICK_MS
+    if (this._drainMs < BATTERY_DRAIN_MS) return
+    this._drainMs = 0
+    this.setBattery(game.user, { level: battery.level - 1 })
+  }
+
+  /** A user's battery/signal flags changed: refresh their status bars, and switch dead phones off or back on. */
+  _onDeviceFlagsChanged (user) {
+    for (const view of this._allViews()) {
+      if (view.customizationIdentity !== user) continue
+      view.system.sync()
+      const battery = getBattery(user)
+      const dead = battery.level <= 0 && !battery.charging
+      if (dead && view.mode !== 'dead' && view.system.frameVisible) view._renderIfDead()
+      else if (!dead && view.mode === 'dead') {
+        if (view.canLock) view.renderLockScreen()
+        else view.goHome()
+      }
+    }
+  }
+
   /** One shared clock for every open view (instead of a timer per view), skipped while the tab is hidden. */
   _tick () {
+    this._tickBattery()
     if (document.hidden) return
     for (const view of this._allViews()) {
       if (!view.system.frameVisible) continue
@@ -1824,13 +1991,12 @@ class ChroniclePhone {
     // not routed through applyCustomization(), which only touches the
     // GM's own toggle/main frame.
     if (themeUser) {
-      const { accentColor, wallpaper } = this.getCustomization(themeUser)
+      const { accentColor } = this.getCustomization(themeUser)
       const { r, g, b } = hexToRgb(accentColor)
       frameEl.style.setProperty('--vtm-phone-accent', accentColor)
       frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
       frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
       frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
-      frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
     }
 
     return view
@@ -1888,14 +2054,12 @@ class ChroniclePhone {
 
     // Theme with your own saved colors/wallpaper — the base stylesheet
     // only defines the default accent as a fallback.
-    const { accentColor, wallpaper } = this.getCustomization(game.user)
+    const { accentColor } = this.getCustomization(game.user)
     const { r, g, b } = hexToRgb(accentColor)
     frameEl.style.setProperty('--vtm-phone-accent', accentColor)
     frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
     frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
     frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
-    frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
-
     const view = new PhoneView(this, frameEl, {
       onClose: () => {
         view.system.destroy()
@@ -2515,9 +2679,9 @@ class ChroniclePhone {
 
   /** Apply the saved customization to every visible view (docked + popped-out). */
   applyCustomization () {
-    const { accentColor, wallpaper } = this.getCustomization()
+    const { accentColor } = this.getCustomization()
     this.previewAccentColor(accentColor)
-    this._applyWallpaper(wallpaper)
+    this._applyWallpaper()
   }
 
   /** Live-preview an accent color without saving it (used while dragging the color picker). */
@@ -2533,11 +2697,9 @@ class ChroniclePhone {
     }
   }
 
-  _applyWallpaper (wallpaper) {
-    const safe = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
-    for (const el of [this.frameEl, this._secondaryFrames.get('popout')?.frameEl, this._popupView?.frameEl]) {
-      if (el) el.style.backgroundImage = safe
-    }
+  /** Wallpaper, finish and icon style live on each view's device layer (Phone 0.26); every view re-reads its own owner's. */
+  _applyWallpaper () {
+    for (const view of this._allViews()) view.system.sync()
   }
 
   /**
@@ -2551,13 +2713,13 @@ class ChroniclePhone {
     const entry = this._secondaryFrames.get(`npc-${actorId}`)
     const actor = game.actors.get(actorId)
     if (!entry || !actor) return
-    const { accentColor, wallpaper } = this.getCustomization(actor)
+    const { accentColor } = this.getCustomization(actor)
     const { r, g, b } = hexToRgb(accentColor)
     entry.frameEl.style.setProperty('--vtm-phone-accent', accentColor)
     entry.frameEl.style.setProperty('--vtm-phone-accent-rgb', `${r}, ${g}, ${b}`)
     entry.frameEl.style.setProperty('--vtm-phone-accent-soft', lighten(accentColor, 0.55))
     entry.frameEl.style.setProperty('--vtm-phone-accent-dark', darken(accentColor, 0.35))
-    entry.frameEl.style.backgroundImage = wallpaper ? `url("${wallpaper.replace(/"/g, '%22')}")` : ''
+    entry.view.system.sync()
   }
 }
 
@@ -2568,13 +2730,15 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  const file = `modules/${MODULE_ID}/styles/system-ui.css`
-  const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/system-ui.css`))
-  if (present) return
-  const link = doc.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = foundry.utils.getRoute?.(file) ?? file
-  doc.head.appendChild(link)
+  for (const name of ['system-ui.css', 'device.css']) {
+    const file = `modules/${MODULE_ID}/styles/${name}`
+    const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
+    if (present) continue
+    const link = doc.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = foundry.utils.getRoute?.(file) ?? file
+    doc.head.appendChild(link)
+  }
 }
 
 const phone = new ChroniclePhone()
@@ -2650,8 +2814,12 @@ Hooks.once('ready', async () => {
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
 
   Hooks.on('updateUser', (user, changes) => {
-    if (changes?.flags?.[MODULE_ID] === undefined) return
+    const flags = changes?.flags?.[MODULE_ID]
+    if (flags === undefined) return
     phone._onNotificationsChanged(user)
+    const keys = Object.keys(flags ?? {}).join(' ')
+    if (/battery|signal|customization/.test(keys)) phone._onDeviceFlagsChanged(user)
+    if (/battery|signal/.test(keys) && game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
   })
   phone.ensureCropUploadDirectory()
 
