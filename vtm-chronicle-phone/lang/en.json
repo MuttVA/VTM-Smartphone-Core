@@ -30,7 +30,8 @@
       "SaveToPhotos": "Drop to save to Photos",
       "SavedToPhotos": "Saved to Photos",
       "AddHere": "Drop to add here",
-      "AddToPhotos": "Drop to add to Photos"
+      "AddToPhotos": "Drop to add to Photos",
+      "Portraits": "Portraits"
     },
     "photos": {
       "AppLabel": "Photos",
@@ -54,7 +55,9 @@
       "SharedBy": "Shared by {name}",
       "SendTo": "Send a photo",
       "Sent": "Photo sent.",
-      "Unknown": "Unknown number"
+      "Unknown": "Unknown number",
+      "Stage": "Stage",
+      "StageTitle": "Put it on the Mind's Theater stage"
     },
     "camera": {
       "AppLabel": "Camera",

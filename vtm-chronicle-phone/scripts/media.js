@@ -280,12 +280,22 @@ export function pasteTargetIn (root, hintEl = null) {
  * The shared "choose a picture" sheet: recent Photos, Browse files, and a
  * drop/paste zone. Resolves a path (cropped if `crop` is given) or null.
  */
-export function openImagePicker (phone, view, { title = '', crop = null, current = '' } = {}) {
+export function openImagePicker (phone, view, { title = '', crop = null, current = '', portraitsOf = null } = {}) {
   return new Promise((resolve) => {
     const frame = view?.frameEl
     const doc = frame?.ownerDocument ?? document
     const identity = view?.customizationIdentity ?? game.user
     const photos = phone.getPhotos(identity).slice(0, 24)
+    // Phone 0.28: portraits (the sheet picture and the Mind's Theater suite) of
+    // whoever the picker is for (a contact being edited), and of the phone's owner.
+    const portraitActors = []
+    for (const a of [].concat(portraitsOf ?? [], view?.pinnedActor ?? view?.viewingUser?.character ?? [])) {
+      const actor = typeof a === 'string' ? game.actors.get(a) : a
+      if (actor && !portraitActors.includes(actor)) portraitActors.push(actor)
+    }
+    const portraitRows = portraitActors
+      .map(actor => ({ actor, list: phone.portraitChoices?.(actor) ?? [] }))
+      .filter(r => r.list.length)
     const overlay = doc.createElement('div')
     overlay.className = 'vtm-picker'
     overlay.innerHTML = `
@@ -298,6 +308,8 @@ export function openImagePicker (phone, view, { title = '', crop = null, current
           <i class="fa-solid fa-images"></i>
           <span>${esc(L('media.DropOrPaste', "Drop a picture here, or press Ctrl+V"))}</span>
         </div>
+        ${portraitRows.map(r => `<div class="vtm-picker-label">${esc(L('media.Portraits', 'Portraits'))} · ${esc(r.actor.name)}</div>
+             <div class="vtm-picker-grid vtm-picker-grid--portraits">${r.list.map(p => `<button type="button" class="vtm-picker-photo vtm-picker-portrait" data-src="${esc(p.src)}" title="${esc(p.name)}" style="background-image:url('${esc(p.src)}')"></button>`).join('')}</div>`).join('')}
         ${photos.length
           ? `<div class="vtm-picker-label">${esc(L('media.FromPhotos', "Photos"))}</div>
              <div class="vtm-picker-grid">${photos.map(p => `<button type="button" class="vtm-picker-photo" data-src="${esc(p.src)}" style="background-image:url('${esc(p.src)}')"></button>`).join('')}</div>`

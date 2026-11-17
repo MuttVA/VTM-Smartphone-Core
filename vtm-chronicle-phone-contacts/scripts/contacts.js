@@ -36,6 +36,13 @@ const relationshipTab = new Map()
 
 // ------------------------------------------------------------------ store
 
+
+/** Phone 0.28+: their default Mind's Theater portrait, else the sheet picture. */
+function faceOf (actor) {
+  if (!actor) return null
+  return phoneRef?.portraitOf?.(actor) || actor.img || null
+}
+
 function getContacts (user) {
   return user.getFlag(MODULE_ID, 'contacts') ?? []
 }
@@ -136,7 +143,7 @@ async function renderContactsListScreen (contentEl, context) {
       const actor = game.actors.get(contact.actorId)
       return {
         ...contact,
-        img: contact.img || actor?.img || DEFAULT_IMG,
+        img: contact.img || faceOf(actor) || DEFAULT_IMG,
         actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
         firstTitle: (contact.titles ?? []).find(t => t) || null,
         canMessage: messagesActive,
@@ -228,7 +235,8 @@ async function renderContactsListScreen (contentEl, context) {
     button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
       if (phoneRef?.pickImage) {
-        setContactImage(id, await phoneRef.pickImage({ title: 'Contact photo' }))
+        const actorId = getContacts(identity).find(c => c.id === id)?.actorId
+        setContactImage(id, await phoneRef.pickImage({ title: 'Contact photo', portraitsOf: actorId ? [actorId] : null }))
         return
       }
       const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
@@ -308,7 +316,7 @@ async function renderRelationshipScreen (contentEl, context, contactId) {
 
   const data = {
     name: contact.name,
-    img: contact.img || actor?.img || DEFAULT_IMG,
+    img: contact.img || faceOf(actor) || DEFAULT_IMG,
     actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
     isRelationship: tab === 'relationship',
     isBond: tab === 'bond',

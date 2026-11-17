@@ -24,6 +24,7 @@ import {
   DESIGNED_ICONS, CALENDAR_APP_ID, calendarFace, getBattery
 } from './device.js'
 import { installExtras } from './extras.js'
+import { installTheater } from './theater.js'
 import {
   getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
   validAnchor, snapAnchor, overlaps, findFreeAnchor, gridPlacement, L
@@ -735,7 +736,7 @@ class PhoneView {
           return {
             id: actor.id,
             name: actor.name,
-            img: actor.img,
+            img: this.phone.portraitOf?.(actor) || actor.img,
             heldByName: holder ? (game.users.get(holder)?.character?.name ?? game.users.get(holder)?.name ?? '') : '',
             holderOptions: [{ id: '', name: L('burner.Nobody', 'Not handed out'), selected: !holder },
               ...game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.character?.name ?? u.name, selected: u.id === holder }))]
@@ -2418,7 +2419,7 @@ class ChroniclePhone {
     bubble.type = 'button'
     bubble.className = 'vtm-phone-npc-bubble'
     bubble.title = actor.name
-    bubble.innerHTML = `<img src="${actor.img}" alt=""><span class="vtm-phone-npc-bubble-badge"></span>`
+    bubble.innerHTML = `<img src="${this.portraitOf?.(actor) || actor.img}" alt=""><span class="vtm-phone-npc-bubble-badge"></span>`
     bubble.addEventListener('click', () => this.restoreNpcPhone(actorId))
     this._makeBubbleDraggable(bubble, actorId)
     document.body.appendChild(bubble)
@@ -2994,6 +2995,7 @@ function ensureSystemStyles (doc = document) {
 }
 
 installExtras(ChroniclePhone, PhoneView, { uiSound })
+installTheater(ChroniclePhone, PhoneView)
 
 const phone = new ChroniclePhone()
 
@@ -3070,6 +3072,22 @@ Hooks.once('init', () => {
     type: Boolean,
     default: true
   })
+  game.settings.register(MODULE_ID, 'showPhoneOnStage', {
+    name: "Phone: Show phones on Mind's Theater",
+    hint: "A small badge over a character on the Theater stage when their phone rings or buzzes, while they type, and while they're on a call. Takes effect after a reload.",
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+  game.settings.register(MODULE_ID, 'playersShowOnStage', {
+    name: "Phone: Players can put photos on Mind's Theater",
+    hint: 'Lets players tap Stage on a photo to put it up on the Theater stage. Off: only the GM can.',
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
   game.settings.register(MODULE_ID, 'showBuzzOnTokens', {
     name: 'Phone: Show buzzing phones on tokens',
     hint: "When a player's phone rings or buzzes, everyone sees it over their character's token.",
@@ -3112,6 +3130,8 @@ Hooks.once('ready', async () => {
     if (/seized/.test(keys)) phone._onDeviceFlagsChanged(user)
     if (/signal/.test(keys)) phone._checkService()
     if (/photos/.test(keys)) phone._refreshPhotoViews(user)
+    if (/stageRequest/.test(keys)) phone._onStageRequest(user)
+    if (/buzz/.test(keys)) phone.refreshStageStatus()
   })
   Hooks.on('updateScene', (scene, changes) => {
     if (changes?.flags?.[MODULE_ID] === undefined) return
@@ -3132,6 +3152,13 @@ Hooks.once('ready', async () => {
   phone.ensureCropUploadDirectory()
   phone.ensurePhotoDirectory()
   phone._renderHeldToggles()
+  // Phone 0.28: badges on Mind's Theater (its api is complete once it says it's ready).
+  const mt = game.modules.get('minds-theater')
+  if (mt?.active) {
+    if (typeof mt.api?.whenReady === 'function') mt.api.whenReady(() => phone._registerStageDecoration())
+    else Hooks.once('mindsTheater.ready', () => phone._registerStageDecoration())
+    Hooks.on('mindsTheater.stateChanged', () => setTimeout(() => phone.refreshStageStatus(), 50))
+  }
   phone._checkService()
 
   console.log(`${MODULE_ID} | Ready — API available at game.modules.get('${MODULE_ID}').api`)

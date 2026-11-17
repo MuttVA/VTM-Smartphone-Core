@@ -80,6 +80,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         ${photo.from ? `<div class="vtm-photo-from">${esc(L('photos.From', 'From'))} ${esc(photo.from)}</div>` : ''}
         <div class="vtm-photo-actions">
           <button type="button" data-act="show" title="${esc(L('photos.ShowTable', 'Show it to the table (chat)'))}"><i class="fa-solid fa-share-from-square"></i><span>${esc(L('photos.Show', 'Show'))}</span></button>
+          ${game.modules.get('minds-theater')?.active && (game.user.isGM || game.settings.get('vtm-chronicle-phone', 'playersShowOnStage'))
+            ? `<button type="button" data-act="stage" title="${esc(L('photos.StageTitle', "Put it on the Mind's Theater stage"))}"><i class="fa-solid fa-masks-theater"></i><span>${esc(L('photos.Stage', 'Stage'))}</span></button>`
+            : ''}
           <button type="button" data-act="wallpaper" title="${esc(L('photos.SetWallpaper', 'Use as wallpaper'))}"><i class="fa-solid fa-mobile-screen"></i><span>${esc(L('photos.Wallpaper', 'Wallpaper'))}</span></button>
           <button type="button" data-act="full" title="${esc(L('photos.FullScreen', 'Full screen'))}"><i class="fa-solid fa-expand"></i><span>${esc(L('photos.View', 'View'))}</span></button>
           <button type="button" data-act="delete" class="is-danger" title="${esc(L('photos.Delete', 'Delete'))}"><i class="fa-solid fa-trash"></i><span>${esc(L('photos.Delete', 'Delete'))}</span></button>
@@ -103,6 +106,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         if (context.isNpcPhone) phone.applyNpcCustomization(context.actor.id)
         ui.notifications.info(L('photos.WallpaperSet', 'Wallpaper set.'))
       }
+      if (act === 'stage') await phone.showOnStage(photo.src, photo.caption || '')
       if (act === 'show') {
         const speaker = context.actor ? ChatMessage.getSpeaker({ actor: context.actor }) : ChatMessage.getSpeaker()
         await ChatMessage.create({

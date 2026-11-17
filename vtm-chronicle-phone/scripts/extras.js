@@ -9,6 +9,7 @@
 import { esc, getDeviceState, reducedMotion } from './system-ui.js'
 import { getSignal } from './device.js'
 import * as media from './media.js'
+import { captureTheater } from './theater.js'
 import { L, LF, PHOTOS_APP_ID, CLOCK_APP_ID, durationLabel } from './widgets.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
@@ -150,10 +151,12 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     }
   }
 
-  P.canUseCamera = function () { return !!(canvas?.ready && canvas.app?.renderer) }
+  P.canUseCamera = function () { return !!(this.theaterVisible?.() || (canvas?.ready && canvas.app?.renderer)) }
   /** Takes a picture of the scene as it looks on screen. Resolves the stored path (and keeps it in Photos when `save`). */
   P.capturePhoto = async function ({ view = null, save = true } = {}) {
-    const shot = captureCanvas(1600)
+    // Phone 0.28: while Mind's Theater is up, the camera sees the stage.
+    const stage = captureTheater(1600)
+    const shot = stage ?? captureCanvas(1600)
     if (!shot) {
       ui.notifications.warn(L('camera.NoScene', 'There is no scene to take a picture of.'))
       return null
@@ -163,12 +166,13 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     const file = new File([blob], `photo-${Date.now()}.webp`, { type: 'image/webp' })
     const path = await media.uploadImageFile(this, file)
     const target = view ?? this._focusView()
-    if (path && save) await this.addPhoto(target?.customizationIdentity ?? game.user, path, { caption: canvas.scene?.navName || canvas.scene?.name || '' })
+    const caption = stage ? '' : (canvas?.scene?.navName || canvas?.scene?.name || '')
+    if (path && save) await this.addPhoto(target?.customizationIdentity ?? game.user, path, { caption })
     return path
   }
   /** A small, fast preview for the Camera viewfinder (data URL), or null. */
   P.cameraPreview = function () {
-    const shot = captureCanvas(560)
+    const shot = captureTheater(560) ?? captureCanvas(560)
     return shot ? shot.toDataURL('image/jpeg', 0.72) : null
   }
 

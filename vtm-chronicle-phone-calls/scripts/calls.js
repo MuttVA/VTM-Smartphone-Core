@@ -253,7 +253,7 @@ function getContactDisplay (actorId, user) {
   const selfNickname = contactsApi?.getSelfNickname?.(actorId)
   return {
     name: override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-    img: override?.img || actor?.img || DEFAULT_IMG
+    img: override?.img || phoneRef?.portraitOf?.(actor) || actor?.img || DEFAULT_IMG
   }
 }
 
@@ -271,7 +271,7 @@ function getCallerDisplay (actorId, user) {
   const actor = game.actors.get(actorId)
   return {
     name: override.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-    img: override.img || actor?.img || DEFAULT_IMG
+    img: override.img || phoneRef?.portraitOf?.(actor) || actor?.img || DEFAULT_IMG
   }
 }
 
@@ -775,6 +775,15 @@ async function renderCallScreen (contentEl, context, call) {
   const isCallee = call.calleeActorId === myActorId
   const otherActorId = isCallee ? call.callerActorId : call.calleeActorId
   const otherDisplay = isCallee ? getCallerDisplay(otherActorId, identity) : getContactDisplay(otherActorId, identity)
+  // Phone 0.28+: a known caller on the Mind's Theater stage shows the face
+  // they're wearing right now (hurt, disguised...), unless you gave them
+  // your own contact photo. Unknown callers stay unknown.
+  const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(otherActorId, identity)
+  const knowsThem = !isCallee || !!override
+  if (knowsThem && !override?.img) {
+    const live = phoneRef?.currentPortraitOf?.(otherActorId)
+    if (live) otherDisplay.img = live
+  }
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/call-screen.hbs`,
@@ -1383,6 +1392,7 @@ Hooks.on('updateJournalEntry', (journal) => {
   checkForGroupCallUpdates()
   checkForVoicemails()
   phoneRef?.refreshHomeScreens?.()
+  phoneRef?.refreshStageStatus?.()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
@@ -1406,6 +1416,19 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   primeCallTracking()
   primeGroupCallTracking()
   primeVoicemailTracking()
+
+  // Phone 0.28+: what each character's phone is doing, for the badge over
+  // them on the Mind's Theater stage.
+  phone.registerActorStatus?.(MODULE_ID, (actorId) => {
+    const call = findLiveCallForActor(actorId)
+    if (call?.status === 'ringing' && call.calleeActorId === actorId) return { kind: 'ringing' }
+    if (call?.status === 'active') return { kind: 'call', since: call.connectedAt }
+    const group = findLiveGroupCallForActor(actorId)
+    const me = group?.participants?.[actorId]
+    if (me?.status === 'ringing') return { kind: 'ringing' }
+    if (me?.status === 'active' || me?.status === 'joined') return { kind: 'call', since: me.joinedAt ?? group.startedAt }
+    return null
+  })
 
   if (game.user.isGM) ensureStoreJournal()
 

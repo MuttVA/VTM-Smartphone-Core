@@ -146,7 +146,7 @@ function getContactDisplay (actorId, user) {
   const selfNickname = contactsApi?.getSelfNickname?.(actorId)
   return {
     name: override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-    img: override?.img || actor?.img || DEFAULT_IMG
+    img: override?.img || phoneRef?.portraitOf?.(actor) || actor?.img || DEFAULT_IMG
   }
 }
 
@@ -827,6 +827,7 @@ function renderTypingIndicatorEl (contentEl, actorIds, identity) {
 
 /** Re-renders just the typing-indicator element (never the whole thread) in every currently open screen showing this thread — a full re-render would blow away scroll position and whatever the viewer's mid-typing themselves. */
 function refreshTypingIndicator (threadKey) {
+  phoneRef?.refreshStageStatus?.()
   const typingActorIds = [...(typingByThread.get(threadKey)?.keys() ?? [])]
   for (const [contentEl, screen] of openScreens.entries()) {
     if (!contentEl.isConnected) continue
@@ -1122,7 +1123,7 @@ async function renderThread (contentEl, context, otherActorId) {
   await markConversationRead(myActorId, otherActorId)
   phoneRef?.refreshHomeScreens()
 
-  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
+  const myImg = phoneRef?.portraitOf?.(myActorId) || game.actors.get(myActorId)?.img || DEFAULT_IMG
 
   const messages = conv.messages.map((m, idx) => {
     const prev = conv.messages[idx - 1]
@@ -1459,7 +1460,7 @@ async function renderGroupThread (contentEl, context, groupId) {
   await markGroupRead(groupId, myActorId)
   phoneRef?.refreshHomeScreens()
 
-  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
+  const myImg = phoneRef?.portraitOf?.(myActorId) || game.actors.get(myActorId)?.img || DEFAULT_IMG
 
   const messages = group.messages.map((m, idx) => {
     const prev = group.messages[idx - 1]
@@ -2080,6 +2081,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   })
 
   primeMessageTracking()
+
+  // Phone 0.28+: "typing…" over them on the Mind's Theater stage.
+  phone.registerActorStatus?.(MODULE_ID, (actorId) => {
+    for (const typers of typingByThread.values()) if (typers.has(actorId)) return { kind: 'typing' }
+    return null
+  })
   // Anything left waiting from an earlier session goes out once there's signal.
   setTimeout(() => flushOutbox(), 2000)
 

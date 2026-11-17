@@ -135,6 +135,19 @@ does), the phone skips its animations.
 
 New world settings (Configure Settings): sunrise time, sunset time, sunrise warnings, and showing buzzing phones on tokens. Restart the Foundry server after updating so the new stylesheet loads.
 
+## With Mind's Theater (0.28)
+
+If Mind's Theater is installed, the phone and the stage work together:
+
+- **Faces.** Contacts, Messages, Calls, voicemail, Nightfeed and the GM Panel show each character's **default Theater portrait** (the star in their portrait window) instead of their sheet picture. A photo a player set on a contact still wins.
+- **Portraits in the picture sheet.** "Choose a picture" lists the character's portraits (their sheet picture and their whole Theater suite), and a contact's portraits when you're choosing that contact's photo.
+- **The caller's face right now.** If someone you know calls you (or you call them) while they're on the stage, the call screen shows the portrait they're wearing at that moment.
+- **The phone on the stage.** A small badge over a character on the stage shows their phone ringing or buzzing, "typing…" while they text, and a call timer while they're on a call. Everyone sees it. (World setting: *Show phones on Mind's Theater*.)
+- **Theater shots.** While the Theater is up, Camera takes a picture of the stage, people included, instead of the map.
+- **Stage.** A photo's **Stage** button puts it up on the stage. Players can do it too unless the GM turns off *Players can put photos on Mind's Theater* (their screen asks the GM's, so a GM has to be logged in).
+
+For app authors: `phone.portraitOf(actor)`, `phone.currentPortraitOf(actor)`, `phone.portraitChoices(actor)`, `phone.pickImage({ portraitsOf: [actorId] })`, `phone.registerActorStatus(id, (actorId) => ({ kind: 'ringing' | 'call' | 'typing' | 'buzz', since }) | null)` with `phone.refreshStageStatus()`, and `phone.showOnStage(src, name)`.
+
 ## Customizing app icons
 
 In Customize, under **App Icons**, tap the pencil next to any app to give
