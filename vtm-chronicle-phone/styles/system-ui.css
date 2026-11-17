@@ -194,17 +194,6 @@
   border-radius: 32px 32px 0 0;
 }
 .vtm-phone-sysbar .vtm-phone-time { font-size: 12px; }
-.vtm-phone-island {
-  position: absolute;
-  top: 6px;
-  left: 50%;
-  width: 64px;
-  height: 16px;
-  transform: translateX(-50%);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.6);
-  pointer-events: none;
-}
 .vtm-phone-sysbar + .vtm-phone-statusbar {
   border-radius: 0;
   padding-top: 6px;

@@ -433,8 +433,6 @@ body.vtmc-reduce-motion .vtm-phone-pager.is-editing .vtm-widget { animation: non
 #vtm-phone-frame .vtm-messages-row-wrap.is-pending .vtm-messages-bubble { opacity: .55; filter: saturate(.6); }
 #vtm-phone-frame .vtm-messages-row-wrap.is-pending + .vtm-messages-receipt,
 #vtm-phone-frame .vtm-messages-row-wrap.is-pending ~ .vtm-messages-receipt { color: #ff6961; }
-#vtm-phone-frame .vtm-messages-thread-list.is-image-target,
-#vtm-phone-frame .vtm-messages-compose-form.is-image-target { outline: 2px dashed var(--vtm-phone-accent, #0a84ff); outline-offset: -4px; border-radius: 14px; }
 
 /* ---- Calls: voicemail (0.27) ---- */
 #vtm-phone-frame .vtm-calls-tab { position: relative; }
@@ -443,10 +441,15 @@ body.vtmc-reduce-motion .vtm-phone-pager.is-editing .vtm-widget { animation: non
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
   background: #ff3b30; color: #fff; font: 600 10px/16px var(--vtm-font, system-ui); text-align: center;
 }
+#vtm-phone-frame .vtm-calls-body { position: relative; }
 #vtm-phone-frame .vtm-calls-vm-offer {
-  display: flex; align-items: center; gap: 8px; margin: 8px 10px; padding: 10px 12px;
-  border-radius: 14px; background: rgba(255,255,255,.08); font-size: 13px;
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-radius: 16px; background: rgba(40,40,44,.92); backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: 13px; line-height: 1.25;
+  animation: vtm-vm-offer-in .25s ease-out;
 }
+@keyframes vtm-vm-offer-in { from { transform: translateY(12px); opacity: 0; } }
 #vtm-phone-frame .vtm-calls-vm-offer > span { flex: 1; min-width: 0; }
 #vtm-phone-frame .vtm-calls-vm-offer button { border: 0; border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.12); color: inherit; font-size: 12px; cursor: pointer; width: auto; line-height: 1.2; }
 #vtm-phone-frame .vtm-calls-vm-offer .vtm-calls-vm-offer-go { background: var(--vtm-phone-accent, #0a84ff); color: #fff; }
@@ -478,3 +481,9 @@ body.vtmc-reduce-motion .vtm-phone-pager.is-editing .vtm-widget { animation: non
 }
 #vtm-phone-frame .vtm-calls-vm-audio { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 #vtm-phone-frame .vtm-calls-vm-audio-name { opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- GM panel: player rows wrap instead of running off the screen (0.27) ---- */
+#vtm-phone-frame .vtm-gm-device { flex-wrap: wrap; row-gap: 4px; }
+#vtm-phone-frame .vtm-gm-device select { max-width: 76px; }
+#vtm-phone-frame .vtm-gm-device button.is-danger.is-on { background: #ff453a; color: #fff; }
+#vtm-phone-frame .vtm-gm-panel-row .vtm-phone-item-body { min-width: 0; }

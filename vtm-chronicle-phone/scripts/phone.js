@@ -2554,8 +2554,9 @@ class ChroniclePhone {
   /** GM-only, at ready: the folder pictures dropped or pasted into phones upload into (players can't create folders). */
   async ensurePhotoDirectory () {
     if (!game.user.isGM) return
-    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     try {
+      const FilePickerImpl = foundry.applications?.apps?.FilePicker?.implementation ?? foundry.applications?.apps?.FilePicker ?? globalThis.FilePicker
+      if (!FilePickerImpl) return
       await this.ensureDirectoryChain(FilePickerImpl, `vtm-phone-photos/${game.world.id}`)
     } catch (err) {
       console.warn(`${MODULE_ID} | Could not create the phone photo folder`, err)

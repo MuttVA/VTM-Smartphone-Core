@@ -90,8 +90,7 @@ body #vtm-phone-frame.vtm-phone-frame-popup { background: #000; }
   box-shadow: 0 0 0 1.5px #0d0d10;
 }
 .vtm-sys-flash { top: 15px; left: calc(50% + 50px); }
-.vtm-phone-statusbar--home::before,
-.vtm-phone-island { display: none !important; }
+.vtm-phone-statusbar--home::before { display: none !important; }
 .vtm-sys[data-mode="dead"] .vtm-sys-homebar,
 .vtm-sys[data-mode="dead"] .vtm-sys-edge { display: none; }
 

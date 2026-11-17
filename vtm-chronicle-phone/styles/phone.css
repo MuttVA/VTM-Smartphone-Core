@@ -2564,11 +2564,6 @@
   color: var(--vtm-phone-accent-soft);
 }
 
-.vtm-calls-tab--inert {
-  cursor: default;
-  opacity: 0.45;
-}
-
 /* ---------- GM Panel ---------- */
 
 .vtm-gm-panel {

@@ -116,6 +116,25 @@ does), the phone skips its animations.
 - **Battery.** Each player's battery drains slowly while their phone is open (about 1% every 4 minutes) and the GM can set it from the GM Panel: level, and plug it in to charge. At 0% the phone shows an empty battery and won't open until it's charged.
 - **Signal.** The GM Panel sets each player's bars (Auto, or 0 to 4, where 0 is No Service). Other modules can supply signal by location (see below).
 
+## Pictures, widgets, burners and more (0.27)
+
+- **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.
+- **One picture sheet everywhere.** Every "choose a picture" button opens the same sheet: your recent Photos, Camera, Browse Files, and a drop/paste zone, with cropping for profile pictures and banners.
+- **Photos.** A camera roll per character: a grid, a viewer with captions, Show (posts it to chat), set as wallpaper, full-size view, delete. The GM can send a player a photo from the GM Panel, from "Unknown number".
+- **Camera.** Takes a picture of what your character is looking at (the current scene view) and saves it to Photos.
+- **Clock.** Alarms (on phone time, so they follow the chronicle calendar), a sunrise countdown, a timer and a stopwatch. The phone warns you an hour and fifteen minutes before sunrise. Sunrise and sunset times are world settings.
+- **Widgets.** In jiggle mode, the (+) button adds widgets to any home page: Weather, Clock, Sunrise, Up Next (calendar), Messages, Nightfeed, Battery, Photos, each Small or Wide. Drag to move them; tap the corner buttons to resize or remove.
+- **Lock screen styles.** Customize picks the lock clock's font and color and up to three small lock screen widgets (battery, weather, sunrise, next event, messages, next alarm).
+- **Live Activities.** A running call, timer or similar shows in the camera island while you're elsewhere on the phone; tap it to go back.
+- **Signal by scene.** The GM Panel sets the signal for everyone in the current scene (a cellar, a warren). With no bars or Airplane mode, texts wait as "Not delivered" and send themselves when signal returns, incoming texts arrive when it does, and calls go straight to voicemail.
+- **Buzzing.** When your phone rings or gets a notification, everyone sees it buzz over your character's token (unless Do Not Disturb; a world setting turns this off). The phone button shakes too.
+- **Burner phones.** The GM Panel makes a new burner (an NPC phone with a cracked-plastic look) and can hand any NPC phone to a player. The holder gets a second phone button for it, its texts and calls ring for them instead of the GM, and the GM can smash it (it comes back dead and cracked).
+- **Seized phones.** The GM can take a player's phone away (it shows "No SIM") and give it back.
+- **Voicemail.** In Calls. If nobody answers, you're offered to leave one; or start one from the Voicemail tab. Text, or attach a recording. Unheard voicemail shows on the app's badge.
+- **Haptics.** Buttons, keypads and switches give a small tap of motion and sound.
+
+New world settings (Configure Settings): sunrise time, sunset time, sunrise warnings, and showing buzzing phones on tokens. Restart the Foundry server after updating so the new stylesheet loads.
+
 ## Customizing app icons
 
 In Customize, under **App Icons**, tap the pencil next to any app to give
@@ -313,6 +332,58 @@ await phone.setSignal(user, 1)                // 0-4 bars, or null for Auto
 // Auto signal: return 0-4 bars, or null to fall through to full signal.
 phone.registerSignalProvider((user) => /* e.g. by scene */ null)
 ```
+
+### Pictures (0.27)
+
+```js
+const phone = game.modules.get('vtm-chronicle-phone').api
+// The shared picture sheet. Resolves a path, or null if cancelled.
+const path = await phone.pickImage({ title: 'Profile photo', crop: { aspectRatio: 1, shape: 'circle' } })
+// Let pictures be dragged (or pasted) onto an element. Mark the screen's
+// main target with data-vtm-image-primary="1" so Ctrl+V goes there.
+phone.acceptImageDrops(el, async (path) => { /* use it */ }, { hint: 'Drop to send' })
+await phone.addPhoto(userOrActor, path, { caption: 'Elysium' })
+await phone.sendPhoto(user, path, { from: 'Unknown number' })   // GM
+phone.registerApp({ /* ... */ onImage: async (path, { contentEl, params }) => true, imageHint: 'Drop to post' })
+```
+
+An app's `onImage` gets any picture dropped or pasted on it that no drop
+target took. Return `false` to let it fall through to Photos.
+
+### Live Activities, buzzing and signal (0.27)
+
+```js
+phone.setActivity('call', { icon: 'fa-solid fa-phone', label: 'Prince Kael', startedAt: Date.now(), color: '#32d74b', appId: 'vtm-chronicle-phone-calls' })
+phone.setActivity('timer', { icon: 'fa-solid fa-hourglass', label: 'Timer', endsAt: Date.now() + 60000 })
+phone.clearActivity('call')
+phone.buzz('notify')                          // or 'call' / 'alarm'
+phone.hasService(user)                        // false at 0 bars or (own phone) Airplane mode
+await phone.setSceneSignal(scene, 0)          // GM; null clears it
+Hooks.on('vtm-chronicle-phone.serviceRestored', () => { /* send what was waiting */ })
+Hooks.on('vtm-chronicle-phone.serviceChanged', (hasService) => {})
+```
+
+### Burner and seized phones (0.27)
+
+```js
+const actor = await phone.createBurner()       // GM
+await phone.handPhone(actor.id, user.id)      // GM; null takes it back
+phone.heldBy(actorId)                         // userId or null
+phone.myHeldPhones()                          // Actors this player holds
+phone.isHeldByPlayer(actorId)                 // ring the holder, not the GM
+await phone.openHeldPhone(actorId, { appId, params })
+await phone.setSeized(user, true)             // GM
+```
+
+A notification with `params.heldPhone` opens on that held phone.
+
+### Widgets (0.27)
+
+`phone.addWidget(identity, kind, 'small' | 'wide', page)`,
+`phone.removeWidget(identity, id)`, `phone.getWidgets(identity)`. Kinds:
+weather, clock, sunrise, calendar, messages, nightfeed, battery, photos.
+The calendar widget reads `getEvents()` from the Calendar module's api, and
+the Nightfeed widget reads `getPosts()` from Nightfeed's.
 
 ### Showing a badge on your app's icon
 
