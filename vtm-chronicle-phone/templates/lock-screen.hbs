@@ -11,12 +11,24 @@
 
   <div class="vtm-lock-passive" data-action="{{#if requiresPin}}reveal-pin{{else}}unlock{{/if}}">
     <div class="vtm-lock-padlock"><i class="fa-solid {{#if requiresPin}}fa-lock{{else}}fa-lock-open{{/if}}"></i></div>
-    <div class="vtm-lock-clock">
+    <div class="vtm-lock-clock" data-font="{{lockFont}}" {{#if lockColor}}style="--vtm-lock-color: {{lockColor}};"{{/if}}>
       <div class="vtm-lock-date">{{dateLabel}}</div>
       <div class="vtm-lock-time">{{timeLabel}}</div>
     </div>
 
-    {{#if weather}}
+    {{#if lockWidgets.length}}
+    <div class="vtm-lock-widgets">
+      {{#each lockWidgets}}
+      <div class="vtm-lock-widget {{#if this.urgent}}is-urgent{{/if}}" data-kind="{{this.kind}}">
+        <i class="{{this.icon}}"></i>
+        <span class="vtm-lock-widget-value">{{this.value}}</span>
+        <span class="vtm-lock-widget-label">{{this.label}}</span>
+      </div>
+      {{/each}}
+    </div>
+    {{/if}}
+
+    {{#if weather}}{{#unless weatherHidden}}
     <div class="vtm-lock-weather">
       <div class="vtm-lock-weather-icon"><i class="{{weather.icon}}"></i></div>
       <div class="vtm-lock-weather-info">
@@ -25,7 +37,7 @@
         <div class="vtm-lock-weather-hilo">H:{{weather.high}}° L:{{weather.low}}°</div>
       </div>
     </div>
-    {{/if}}
+    {{/unless}}{{/if}}
 
     {{#if focusOn}}
     <div class="vtm-lock-focus"><i class="fa-solid fa-moon"></i> Do Not Disturb</div>

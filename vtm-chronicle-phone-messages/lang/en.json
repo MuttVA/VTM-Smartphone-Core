@@ -6,6 +6,8 @@
     "VideoPreview": "🎥 Video",
     "Delivered": "Delivered",
     "Read": "Read",
+    "WaitingForSignal": "Not delivered. Waiting for signal…",
+    "DropToSend": "Drop to send",
     "Edited": "Edited",
     "ConfirmDelete": "Delete this message? This can't be undone.",
     "ConfirmRemoveMember": "Remove this member from the group?",

@@ -27,10 +27,33 @@
   </div>
 
   <label class="vtm-customize-field">
+    <span>Lock Screen Clock</span>
+  </label>
+  <div class="vtm-customize-chips">
+    {{#each lockFonts}}
+    <button type="button" class="vtm-customize-chip vtm-lockfont-chip{{#if selected}} is-selected{{/if}}" data-action="set-lock-font" data-value="{{id}}" data-font="{{id}}">{{label}}</button>
+    {{/each}}
+  </div>
+  <div class="vtm-customize-chips">
+    {{#each lockColors}}
+    <button type="button" class="vtm-customize-chip vtm-lockcolor-chip{{#if selected}} is-selected{{/if}}" data-action="set-lock-color" data-value="{{id}}" title="{{label}}"><i class="vtm-finish-dot" style="background: {{swatch}};"></i></button>
+    {{/each}}
+  </div>
+
+  <label class="vtm-customize-field">
+    <span>Lock Screen Widgets (up to 3)</span>
+  </label>
+  <div class="vtm-customize-chips">
+    {{#each lockWidgetChoices}}
+    <button type="button" class="vtm-customize-chip{{#if selected}} is-selected{{/if}}" data-action="toggle-lock-widget" data-value="{{id}}"><i class="{{icon}}"></i> {{label}}</button>
+    {{/each}}
+  </div>
+
+  <label class="vtm-customize-field">
     <span>Wallpaper</span>
     <div class="vtm-customize-wallpaper-row">
       <input type="text" name="wallpaper" value="{{wallpaperName}}" placeholder="Nocturne (default)" readonly>
-      <button type="button" data-action="browse-wallpaper" title="Use your own image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="browse-wallpaper" title="Choose a picture (or drop one on the gallery)"><i class="fa-solid fa-image"></i></button>
       <button type="button" data-action="clear-wallpaper" title="Back to default"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </label>
@@ -44,7 +67,7 @@
     <span>Lock Screen Wallpaper</span>
     <div class="vtm-customize-wallpaper-row">
       <input type="text" name="lockWallpaper" value="{{lockWallpaperName}}" placeholder="Same as home wallpaper" readonly>
-      <button type="button" data-action="browse-lock-wallpaper" title="Use your own image"><i class="fa-solid fa-image"></i></button>
+      <button type="button" data-action="browse-lock-wallpaper" title="Choose a picture (or drop one on the gallery)"><i class="fa-solid fa-image"></i></button>
       <button type="button" data-action="clear-lock-wallpaper" title="Same as home"><i class="fa-solid fa-xmark"></i></button>
     </div>
   </label>

@@ -25,6 +25,17 @@ const RING_TIMEOUT_MS = 30 * 1000
 const TERMINAL_STATUSES = ['ended', 'declined', 'cancelled', 'missed']
 
 let phoneRef = null
+
+/** A lang string with a fallback (new strings only exist after a client reload). */
+function localizeOr (key, fallback, data = null) {
+  const full = `${MODULE_ID}.${key}`
+  if (!game.i18n.has?.(full)) return data ? fallback.replace(/\{(\w+)\}/g, (_, k) => data[k] ?? '') : fallback
+  return data ? game.i18n.format(full, data) : game.i18n.localize(full)
+}
+
+function offerVoicemail (fromActorId, toActorId) {
+  voicemailOffers.set(fromActorId, { toActorId, at: Date.now() })
+}
 let audioCtx = null
 let masterGainNode = null
 let activeRingAudio = null
@@ -47,6 +58,14 @@ const lastKnownStatus = new Map()
 const lastKnownGroupCallStatuses = new Map()
 /** groupCallId -> whether it had already ended last time we checked, so we react to "just ended" exactly once. */
 const lastKnownGroupCallEnded = new Map()
+/** Voicemail ids this client has already seen, so only new ones notify. */
+const knownVoicemailIds = new Set()
+/** actorId -> { toActorId, at }: "no answer, leave a voicemail?" offered to whoever just called. */
+const voicemailOffers = new Map()
+/** contentEl -> { toActorId } while the voicemail compose sheet is open. */
+const voicemailCompose = new Map()
+/** contentEl -> voicemail id currently expanded. */
+const voicemailOpen = new Map()
 
 // ------------------------------------------------------------------ store
 
@@ -94,6 +113,87 @@ async function writeGroupCall (call) {
   }
   await journal.update({ [`flags.${MODULE_ID}.groupCalls.${call.id}`]: call })
   return call
+}
+
+// -------------------------------------------------------------- voicemail
+
+function getAllVoicemails () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'voicemails') ?? {}
+}
+
+async function writeVoicemail (vm) {
+  const journal = await ensureStoreJournal()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  await journal.update({ [`flags.${MODULE_ID}.voicemails.${vm.id}`]: vm })
+  return vm
+}
+
+async function deleteVoicemail (id) {
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  await journal.update({ [`flags.${MODULE_ID}.voicemails.-=${id}`]: null })
+}
+
+async function leaveVoicemail (fromActorId, toActorId, { text = '', audio = null } = {}) {
+  const trimmed = (text ?? '').trim()
+  if (!trimmed && !audio) return null
+  return writeVoicemail({
+    id: foundry.utils.randomID(),
+    fromActorId,
+    toActorId,
+    fromUserId: game.user.id,
+    text: trimmed,
+    audio: audio || null,
+    at: Date.now(),
+    heard: false
+  })
+}
+
+function voicemailsFor (actorId) {
+  return Object.values(getAllVoicemails())
+    .filter(v => v.toActorId === actorId)
+    .sort((a, b) => b.at - a.at)
+}
+
+function unheardVoicemails (actorId) {
+  return voicemailsFor(actorId).filter(v => !v.heard).length
+}
+
+// ------------------------------------------------------- signal & burners
+
+/** Phone 0.27+: the player(s) who would actually pick up for actorId — whoever holds it as a burner, else its player. */
+function usersAnsweringFor (actorId) {
+  const holder = phoneRef?.heldBy?.(actorId)
+  if (holder && game.users.get(holder)) return [game.users.get(holder)]
+  if (phoneRef?.getNpcRoster?.().includes(actorId)) return []
+  return game.users.filter(u => !u.isGM && u.character?.id === actorId)
+}
+
+/** Phone 0.27+: a player is holding this NPC/burner phone, so it rings for them, not the GM. */
+function isHeldByPlayer (actorId) {
+  return !!phoneRef?.isHeldByPlayer?.(actorId)
+}
+
+function myHeldActorIds () {
+  if (game.user.isGM) return []
+  return (phoneRef?.myHeldPhones?.() ?? []).map(a => a.id)
+}
+
+/** Phone 0.27+: does this player's phone have bars? GMs (voicing NPCs) always do. */
+function iHaveService () {
+  if (game.user.isGM || typeof phoneRef?.hasService !== 'function') return true
+  return phoneRef.hasService(game.user)
+}
+
+/** Phone 0.27+: false when everyone who'd answer for actorId is out of signal. */
+function calleeHasService (actorId) {
+  if (typeof phoneRef?.hasService !== 'function') return true
+  const users = usersAnsweringFor(actorId)
+  if (!users.length) return true
+  return users.some(u => phoneRef.hasService(u))
 }
 
 // --------------------------------------------------------------- identity
@@ -179,9 +279,10 @@ function getCallerDisplay (actorId, user) {
 
 /** Who a ringing call should reach: the player whose character it is, or — since NPCs have no user of their own — the GM. */
 function isCallForMe (call) {
-  if (game.user.isGM) return !isPlayerCharacterActor(call.calleeActorId)
+  if (game.user.isGM) return !isPlayerCharacterActor(call.calleeActorId) && !isHeldByPlayer(call.calleeActorId)
   const myId = game.user.character?.id
-  return !!myId && call.calleeActorId === myId
+  if (myId && call.calleeActorId === myId) return true
+  return myHeldActorIds().includes(call.calleeActorId)
 }
 
 function isCallFromMe (call) {
@@ -196,6 +297,20 @@ function findLiveCallForActor (actorId) {
 async function startCall (myActorId, otherActorId) {
   if (findLiveCallForActor(myActorId)) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.AlreadyInCall`))
+    return null
+  }
+  if (!iHaveService()) {
+    ui.notifications.warn(localizeOr('warnings.NoService', 'No service. The call could not go through.'))
+    return null
+  }
+  // The other phone is out of signal: it goes straight to voicemail.
+  if (!calleeHasService(otherActorId)) {
+    const now = Date.now()
+    const missed = { id: foundry.utils.randomID(), callerActorId: myActorId, calleeActorId: otherActorId, callerUserId: game.user.id, status: 'missed', startedAt: now, connectedAt: null, endedAt: now, unreachable: true }
+    lastKnownStatus.set(missed.id, 'missed')
+    await writeCall(missed)
+    offerVoicemail(myActorId, otherActorId)
+    refreshOpenScreens()
     return null
   }
   const call = {
@@ -605,8 +720,10 @@ async function renderCallsApp (contentEl, context) {
   // live-update refresh (which re-invokes this with whatever context was
   // tracked) would see the param again after the call had already ended
   // and silently place a duplicate call.
-  const hasOneShotParams = !!(callActorId || groupCallGroupId || groupCallId)
+  const hasOneShotParams = !!(callActorId || groupCallGroupId || groupCallId || context.params?.tab)
   trackScreen(contentEl, hasOneShotParams ? { ...context, params: {} } : context)
+  // Opening straight to a tab (a voicemail notification).
+  if (context.params?.tab) tabState.set(contentEl, context.params.tab)
 
   // Placing a call from Contacts' Call button (params.callActorId).
   if (callActorId && myActorId && !findLiveCallForActor(myActorId)) {
@@ -676,6 +793,14 @@ async function renderCallScreen (contentEl, context, call) {
     stopRinging()
     stopRingback()
     startCallTimer(contentEl, call.connectedAt)
+    // Phone 0.27+: the call timer lives in the island while you're elsewhere.
+    phoneRef?.setActivity?.('call', {
+      icon: 'fa-solid fa-phone',
+      label: otherDisplay.name,
+      startedAt: call.connectedAt,
+      color: '#32d74b',
+      appId: MODULE_ID
+    })
   } else if (call.status === 'ringing' && isCallee) {
     stopCallTimer(contentEl)
     stopRingback()
@@ -819,7 +944,17 @@ async function renderPhoneTabs (contentEl, context) {
     showSpeakAsPicker,
     pinnedLabel,
     gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
-    hasMyActor: !!myActorId
+    hasMyActor: !!myActorId,
+    isVoicemail: tab === 'voicemail',
+    unheardCount: myActorId ? unheardVoicemails(myActorId) : 0
+  }
+
+  // "No answer. Leave a voicemail?" for two minutes after an unanswered call.
+  const offer = myActorId ? voicemailOffers.get(myActorId) : null
+  if (offer && Date.now() - offer.at < 2 * 60 * 1000) {
+    data.voicemailOffer = { name: getContactDisplay(offer.toActorId, identity).name }
+  } else if (offer) {
+    voicemailOffers.delete(myActorId)
   }
 
   const favoriteIds = new Set(identity.getFlag(MODULE_ID, 'favorites') ?? [])
@@ -856,6 +991,31 @@ async function renderPhoneTabs (contentEl, context) {
           }
         })
       : []
+  } else if (tab === 'voicemail') {
+    const compose = voicemailCompose.get(contentEl)
+    if (compose && myActorId) {
+      data.vmCompose = {
+        options: game.actors
+          .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
+          .map(a => ({ id: a.id, name: getContactDisplay(a.id, identity).name, isSelected: a.id === compose.toActorId }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      }
+    } else {
+      const openId = voicemailOpen.get(contentEl)
+      data.voicemails = myActorId
+        ? voicemailsFor(myActorId).slice(0, 40).map(v => {
+          const { name, img } = getCallerDisplay(v.fromActorId, identity)
+          return {
+            ...v,
+            name,
+            img,
+            preview: v.text ? (v.text.length > 60 ? `${v.text.slice(0, 60)}…` : v.text) : localizeOr('AudioVoicemail', 'Audio message'),
+            timeLabel: formatRecentTime(v.at),
+            isOpen: v.id === openId
+          }
+        })
+        : []
+    }
   } else {
     const selectedActorId = dialSelection.get(contentEl) ?? null
     data.selectedActorId = selectedActorId
@@ -935,6 +1095,8 @@ function wirePhoneTabsListeners (contentEl, context) {
     })
   })
 
+  wireVoicemailListeners(contentEl, context)
+
   const digitDisplay = contentEl.querySelector('.vtm-calls-keypad-display')
   contentEl.querySelectorAll('[data-digit]').forEach(button => {
     button.addEventListener('click', () => {
@@ -946,10 +1108,84 @@ function wirePhoneTabsListeners (contentEl, context) {
   })
 }
 
+function wireVoicemailListeners (contentEl, context) {
+  const myActorId = resolveMyActorId(context)
+  const rerender = () => renderPhoneTabs(contentEl, context)
+
+  contentEl.querySelector('[data-action="vm-offer-accept"]')?.addEventListener('click', () => {
+    const offer = voicemailOffers.get(myActorId)
+    voicemailOffers.delete(myActorId)
+    voicemailCompose.set(contentEl, { toActorId: offer?.toActorId ?? null })
+    tabState.set(contentEl, 'voicemail')
+    rerender()
+  })
+  contentEl.querySelector('[data-action="vm-offer-dismiss"]')?.addEventListener('click', () => {
+    voicemailOffers.delete(myActorId)
+    rerender()
+  })
+  contentEl.querySelector('[data-action="vm-new"]')?.addEventListener('click', () => {
+    voicemailCompose.set(contentEl, { toActorId: null })
+    rerender()
+  })
+  contentEl.querySelector('[data-action="vm-cancel"]')?.addEventListener('click', () => {
+    voicemailCompose.delete(contentEl)
+    rerender()
+  })
+
+  const form = contentEl.querySelector('.vtm-calls-vm-compose')
+  let audioPath = null
+  form?.querySelector('[data-action="vm-attach-audio"]')?.addEventListener('click', () => {
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    new FilePickerImpl({
+      type: 'audio',
+      callback: (path) => {
+        audioPath = path
+        const label = form.querySelector('.vtm-calls-vm-audio-name')
+        if (label) label.textContent = path.split('/').pop()
+      }
+    }).render(true)
+  })
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (!myActorId) return
+    const toActorId = form.querySelector('[name="to"]')?.value
+    const text = form.querySelector('[name="text"]')?.value ?? ''
+    if (!toActorId || (!text.trim() && !audioPath)) return
+    if (!iHaveService()) {
+      ui.notifications.warn(localizeOr('warnings.NoServiceVoicemail', 'No service. Try again when you have signal.'))
+      return
+    }
+    await leaveVoicemail(myActorId, toActorId, { text, audio: audioPath })
+    voicemailCompose.delete(contentEl)
+    ui.notifications.info(localizeOr('VoicemailSent', 'Voicemail left.'))
+    rerender()
+  })
+
+  contentEl.querySelectorAll('[data-action="vm-toggle"]').forEach(row => {
+    row.addEventListener('click', async () => {
+      const id = row.dataset.vmId
+      const isOpen = voicemailOpen.get(contentEl) === id
+      if (isOpen) voicemailOpen.delete(contentEl)
+      else voicemailOpen.set(contentEl, id)
+      const vm = getAllVoicemails()[id]
+      if (!isOpen && vm && !vm.heard) await writeVoicemail({ ...vm, heard: true })
+      else rerender()
+    })
+  })
+  contentEl.querySelectorAll('[data-action="vm-delete"]').forEach(button => {
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation()
+      voicemailOpen.delete(contentEl)
+      await deleteVoicemail(button.dataset.vmId)
+    })
+  })
+}
+
 // ----------------------------------------------------------- notifications
 
 function notifyIncomingCall (call) {
-  const { name } = getCallerDisplay(call.callerActorId, game.user)
+  const held = myHeldActorIds().includes(call.calleeActorId) ? game.actors.get(call.calleeActorId) : null
+  const { name } = getCallerDisplay(call.callerActorId, held ?? game.user)
   phoneRef?.pushNotification({
     title: game.i18n.format(`${MODULE_ID}.IncomingCallFrom`, { name }),
     icon: 'fa-solid fa-phone',
@@ -992,7 +1228,13 @@ function checkForCallUpdates () {
           }
         } else {
           notifyIncomingCall(call)
-          phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
+          phoneRef?.buzz?.('call')
+          if (myHeldActorIds().includes(call.calleeActorId) && phoneRef?.openHeldPhone) {
+            // Ringing on the burner/NPC phone this player is holding.
+            phoneRef.openHeldPhone(call.calleeActorId, { appId: MODULE_ID, params: { callId: call.id } })
+          } else {
+            phoneRef?.forceShowApp(MODULE_ID, { callId: call.id })
+          }
         }
       }
       continue
@@ -1006,6 +1248,9 @@ function checkForCallUpdates () {
       if (ringingForCallId === call.id) stopRinging()
       if (ringbackForCallId === call.id) stopRingback()
       playHangupTone()
+      if (prev === 'active') phoneRef?.clearActivity?.('call')
+      // Nobody picked up: offer the caller a voicemail.
+      if (fromMe && (call.status === 'missed' || call.status === 'declined')) offerVoicemail(call.callerActorId, call.calleeActorId)
     }
   }
   // Screens are refreshed once, after checkForGroupCallUpdates() also runs — see the updateJournalEntry hook.
@@ -1098,12 +1343,46 @@ function primeGroupCallTracking () {
   }
 }
 
+/** New voicemail lands: the recipient's player (or holder) gets a notification; NPC voicemail pings the GM. */
+function checkForVoicemails () {
+  const myActorId = game.user.character?.id
+  const held = myHeldActorIds()
+  for (const vm of Object.values(getAllVoicemails())) {
+    if (knownVoicemailIds.has(vm.id)) continue
+    knownVoicemailIds.add(vm.id)
+    if (vm.fromUserId === game.user.id) continue
+    const forMe = vm.toActorId === myActorId || held.includes(vm.toActorId)
+    if (forMe && !game.user.isGM) {
+      const viewer = held.includes(vm.toActorId) ? game.actors.get(vm.toActorId) : game.user
+      const { name } = getCallerDisplay(vm.fromActorId, viewer)
+      const params = held.includes(vm.toActorId) ? { tab: 'voicemail', heldPhone: vm.toActorId } : { tab: 'voicemail' }
+      phoneRef?.pushNotification({
+        title: localizeOr('NewVoicemail', 'New voicemail'),
+        body: localizeOr('VoicemailFrom', 'From {name}', { name }),
+        icon: 'fa-solid fa-voicemail',
+        appId: MODULE_ID,
+        params
+      }, game.user)
+    }
+    if (game.user.isGM && game.user.id === game.users.activeGM?.id &&
+        !isPlayerCharacterActor(vm.toActorId) && !isHeldByPlayer(vm.toActorId) && vm.toActorId !== myActorId) {
+      phoneRef?.notifyNpcActivity(vm.toActorId, { appId: MODULE_ID, params: { tab: 'voicemail' } })
+    }
+  }
+}
+
+function primeVoicemailTracking () {
+  for (const id of Object.keys(getAllVoicemails())) knownVoicemailIds.add(id)
+}
+
 // ------------------------------------------------------------------ hooks
 
 Hooks.on('updateJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
   checkForCallUpdates()
   checkForGroupCallUpdates()
+  checkForVoicemails()
+  phoneRef?.refreshHomeScreens?.()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
@@ -1118,13 +1397,15 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     badge: (user, pinnedActor) => {
       const actorId = pinnedActor?.id ?? user.character?.id
       if (!actorId) return 0
-      return (findLiveCallForActor(actorId) || findLiveGroupCallForActor(actorId)) ? 1 : 0
+      if (findLiveCallForActor(actorId) || findLiveGroupCallForActor(actorId)) return 1
+      return unheardVoicemails(actorId)
     },
     render: renderCallsApp
   })
 
   primeCallTracking()
   primeGroupCallTracking()
+  primeVoicemailTracking()
 
   if (game.user.isGM) ensureStoreJournal()
 

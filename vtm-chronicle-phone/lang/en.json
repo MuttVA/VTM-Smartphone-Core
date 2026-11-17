@@ -18,6 +18,124 @@
     "info": {
       "PinSaved": "Lock screen PIN saved.",
       "LayoutReset": "Icon positions reset — reopen the phone to see them packed from the top-left."
+    },
+    "media": {
+      "EmbeddedFallback": "You can't upload files in this world, so the picture is kept as a small copy inside the phone. Ask your GM for the \"Upload New Files\" permission for full-size pictures.",
+      "UploadFailed": "Couldn't keep that picture.",
+      "ChoosePhoto": "Choose a picture",
+      "DropOrPaste": "Drop a picture here, or press Ctrl+V",
+      "FromPhotos": "Photos",
+      "BrowseFiles": "Files",
+      "TakePhoto": "Camera",
+      "SaveToPhotos": "Drop to save to Photos",
+      "SavedToPhotos": "Saved to Photos",
+      "AddHere": "Drop to add here",
+      "AddToPhotos": "Drop to add to Photos"
+    },
+    "photos": {
+      "AppLabel": "Photos",
+      "AppLabelPlain": "Photos",
+      "Library": "Library",
+      "Photos": "photos",
+      "OnePhoto": "1 photo",
+      "Add": "Add a photo",
+      "Empty": "Drag a picture onto the phone, paste one with Ctrl+V, or take one with Camera.",
+      "Caption": "Add a caption",
+      "From": "From",
+      "Show": "Show",
+      "ShowTable": "Show it to the table (chat)",
+      "Wallpaper": "Wallpaper",
+      "SetWallpaper": "Use as wallpaper",
+      "WallpaperSet": "Wallpaper set.",
+      "View": "View",
+      "FullScreen": "Full screen",
+      "Delete": "Delete",
+      "NewPhoto": "New photo",
+      "SharedBy": "Shared by {name}",
+      "SendTo": "Send a photo",
+      "Sent": "Photo sent.",
+      "Unknown": "Unknown number"
+    },
+    "camera": {
+      "AppLabel": "Camera",
+      "NoScene": "There is no scene to take a picture of.",
+      "Photo": "PHOTO",
+      "Shoot": "Take photo"
+    },
+    "clock": {
+      "AppLabel": "Clock",
+      "Alarm": "Alarm",
+      "Alarms": "Alarms",
+      "AddAlarm": "Add alarm",
+      "Label": "Label",
+      "Once": "Once",
+      "Save": "Save",
+      "Delete": "Delete",
+      "NoAlarms": "No alarms. They go off on the chronicle clock.",
+      "Snooze": "Snooze",
+      "Stop": "Stop",
+      "Start": "Start",
+      "Lap": "Lap",
+      "Reset": "Reset",
+      "Cancel": "Cancel",
+      "Min": "min",
+      "Timer": "Timer",
+      "TimerDone": "Timer done",
+      "Stopwatch": "Stopwatch",
+      "Sunrise": "Sunrise",
+      "SunriseSoon": "Sunrise is coming",
+      "SunriseIn": "Sunrise in {time}.",
+      "SunriseIn2": "Sunrise in",
+      "SunsetIn": "Sunset in",
+      "At": "at",
+      "NightNote": "Find shelter before then.",
+      "DayNote": "The night begins at sunset."
+    },
+    "widgets": {
+      "Today": "Today",
+      "More": "more",
+      "NoEvents": "No events",
+      "Unread": "Unread",
+      "NoMessages": "No new messages",
+      "QuietNight": "Quiet night.",
+      "NoPhotos": "No photos yet",
+      "Sunrise": "Sunrise",
+      "Sunset": "Sunset",
+      "ToSunrise": "to sunrise",
+      "ToSunset": "to sunset",
+      "Charging": "Charging",
+      "Battery": "Battery",
+      "Off": "Off",
+      "Alarm": "Alarm",
+      "kind": {
+        "weather": "Weather",
+        "clock": "Clock",
+        "sunrise": "Sunrise",
+        "calendar": "Up Next",
+        "messages": "Messages",
+        "nightfeed": "Nightfeed",
+        "battery": "Battery",
+        "photos": "Photos"
+      }
+    },
+    "buzz": {
+      "Call": "📞 ring ring",
+      "CallSilent": "📳 bzzz… bzzz…",
+      "Alarm": "⏰ beep beep",
+      "Silent": "📳 bzzt",
+      "Notify": "🔔 ding"
+    },
+    "seized": {
+      "Title": "No SIM",
+      "Body": "This phone isn't in your hands right now."
+    },
+    "burner": {
+      "Name": "Burner",
+      "Nobody": "Not handed out"
+    },
+    "signal": {
+      "NoRule": "Normal",
+      "NoService": "No Service"
     }
   }
 }

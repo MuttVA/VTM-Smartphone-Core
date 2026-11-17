@@ -265,10 +265,13 @@ export function getBattery (identity) {
   return { level: Number.isFinite(level) ? level : 100, charging: !!saved?.charging }
 }
 
-/** 0-4 bars. A GM override on the owner wins; otherwise a registered provider; otherwise full. */
+/** 0-4 bars. A GM override on the owner wins; then the scene's own rule; then a registered provider; otherwise full. */
 export function getSignal (phone, identity, user) {
   const forced = identity?.getFlag?.(MODULE_ID, 'signal')
   if (forced !== undefined && forced !== null && forced !== '') return Math.max(0, Math.min(4, Number(forced)))
+  // Phone 0.27: a scene can set the signal for everyone in it (a cellar, a warren).
+  const sceneBars = phone.sceneSignal?.(user)
+  if (sceneBars !== null && sceneBars !== undefined) return sceneBars
   try {
     const provided = phone.signalProvider?.(user)
     if (provided !== undefined && provided !== null) return Math.max(0, Math.min(4, Number(provided)))

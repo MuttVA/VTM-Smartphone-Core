@@ -277,7 +277,7 @@ export class SystemLayer {
     const el = this.doc.createElement('div')
     el.className = 'vtm-sys'
     el.innerHTML = `
-      <div class="vtm-sys-island"><span class="vtm-sys-lens"></span></div>
+      <div class="vtm-sys-island"><span class="vtm-sys-live"></span><span class="vtm-sys-lens"></span></div>
       <div class="vtm-sys-flash"></div>
       <div class="vtm-sys-banners"></div>
       <div class="vtm-sys-sheet hidden" role="dialog"></div>
@@ -292,6 +292,13 @@ export class SystemLayer {
     this.edgeEl = el.querySelector('.vtm-sys-edge')
     this.doneEl = el.querySelector('.vtm-sys-done')
     this.dimEl = el.querySelector('.vtm-sys-dim')
+    this.islandEl = el.querySelector('.vtm-sys-island')
+    this.liveEl = el.querySelector('.vtm-sys-live')
+    // Live Activities (0.27): tap the island to jump back into the call/timer.
+    this.islandEl.addEventListener('click', () => {
+      const a = this.phone.getActivities?.()[0]
+      if (a?.appId && this.view.mode !== 'lock' && this.view.mode !== 'dead') this.view.openApp(a.appId, a.params ?? null)
+    })
 
     this._wireHomebar()
     this._wireEdge()
@@ -398,6 +405,7 @@ export class SystemLayer {
     view.frameEl.style.setProperty('--vtm-screen-glow', (0.08 + 0.17 * (state.brightness ?? 1)).toFixed(3))
 
     this.syncDevice()
+    this.renderIsland()
     const identity = view.customizationIdentity
     const icons = statusIconsHTML(state, {
       bars: getSignal(this.phone, identity, view.viewingUser),
@@ -571,6 +579,48 @@ export class SystemLayer {
     else if (kind === 'cc') this._renderControlCenter()
     else if (kind === 'switcher') this._renderSwitcher()
     else if (kind === 'search') this._renderSearch()
+    else if (kind === 'widgets') this._renderWidgetGallery()
+  }
+
+  /** Live Activities (0.27): the island grows to show a call timer or countdown. */
+  renderIsland (timeOnly = false) {
+    const a = this.phone.getActivities?.()[0] ?? null
+    const live = !!a && this.view.isOwnView
+    this.islandEl.classList.toggle('is-live', live)
+    if (!live) { if (this.liveEl.innerHTML) this.liveEl.innerHTML = ''; return }
+    const text = this.phone.activityText(a)
+    if (timeOnly && this._liveId === a.id) {
+      const t = this.liveEl.querySelector('.vtm-sys-live-text')
+      if (t && t.textContent !== text) t.textContent = text
+      return
+    }
+    this._liveId = a.id
+    this.liveEl.innerHTML = `<i class="${esc(a.icon ?? 'fa-solid fa-circle')}" style="color:${esc(a.color ?? '#32d74b')}"></i><span class="vtm-sys-live-label">${esc(a.label ?? '')}</span><span class="vtm-sys-live-text" style="color:${esc(a.color ?? '#32d74b')}">${esc(text)}</span>`
+    this.islandEl.title = a.label ?? ''
+  }
+
+  /** Jiggle mode's (+): pick a widget to add to this page. */
+  _renderWidgetGallery () {
+    const kinds = this.phone.widgetKinds?.() ?? []
+    this.sheetEl.innerHTML = `
+      <div class="vtm-wgallery">
+        <div class="vtm-wgallery-title">Add a widget</div>
+        ${kinds.map(k => `
+          <div class="vtm-wgallery-row">
+            <span class="vtm-wgallery-icon"><i class="${esc(k.icon)}"></i></span>
+            <span class="vtm-wgallery-label">${esc(k.label)}</span>
+            <button type="button" data-kind="${esc(k.id)}" data-size="small">Small</button>
+            <button type="button" data-kind="${esc(k.id)}" data-size="wide">Wide</button>
+          </div>`).join('')}
+      </div>
+      <div class="vtm-sys-grabber" title="Close"><span></span></div>`
+    this.sheetEl.querySelectorAll('button[data-kind]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        this.closeSheet()
+        await this.phone.addWidget(this.view.customizationIdentity, btn.dataset.kind, btn.dataset.size, this.view.currentPage ?? 0)
+      })
+    })
+    this._wireSheetDismiss(this.sheetEl.querySelector('.vtm-sys-grabber'))
   }
 
   closeSheet () {

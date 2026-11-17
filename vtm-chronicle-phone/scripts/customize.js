@@ -9,6 +9,7 @@
  */
 
 import { WALLPAPERS, FINISHES, ICON_STYLES, wallpaperBackground, wallpaperLabel } from './device.js'
+import { LOCK_FONTS, LOCK_COLORS, LOCK_WIDGETS } from './widgets.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
 const APP_ID = 'vtm-phone-customize'
@@ -83,6 +84,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       homeGallery: gallery(customization.wallpaper || 'builtin:nocturne', { includeCustom: customization.wallpaper }),
       lockGallery: gallery(customization.lockWallpaper, { includeCustom: customization.lockWallpaper }),
       finishes: Object.entries(FINISHES).map(([id, f]) => ({ id, label: f.label, dot: FINISH_DOTS[id], selected: id === (customization.finish || 'graphite') })),
+      lockFonts: Object.entries(LOCK_FONTS).map(([id, label]) => ({ id, label, selected: id === (customization.lockFont || 'thin') })),
+      lockColors: Object.entries(LOCK_COLORS).map(([id, color]) => ({ id, swatch: color === 'accent' ? customization.accentColor : color, label: id || 'white', selected: id === (customization.lockColor || '') })),
+      lockWidgetChoices: Object.entries(LOCK_WIDGETS).map(([id, w]) => ({ id, label: w.label, icon: w.icon, selected: (customization.lockWidgets ?? []).includes(id) })),
       iconStyles: Object.entries(ICON_STYLES).map(([id, st]) => ({ id, label: st.label, selected: id === (customization.iconStyle || 'default') })),
       ringtoneName: fileName(customization.ringtone),
       textToneName: fileName(customization.textTone),
@@ -119,15 +123,31 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       reapplyIfNpc()
     })
 
-    const wallpaperInput = contentEl.querySelector('[name="wallpaper"]')
 
     // One-tap pickers: finish, icon style, and the built-in wallpapers.
     const pickers = {
       'set-finish': 'finish',
       'set-icon-style': 'iconStyle',
+      'set-lock-font': 'lockFont',
+      'set-lock-color': 'lockColor',
       'pick-wallpaper': 'wallpaper',
       'pick-lock-wallpaper': 'lockWallpaper'
     }
+    // Up to three widgets under the lock screen clock; tap to add or remove.
+    contentEl.querySelectorAll('[data-action="toggle-lock-widget"]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const current = [...(customization.lockWidgets ?? [])]
+        const id = button.dataset.value
+        const next = current.includes(id) ? current.filter(x => x !== id) : [...current, id].slice(-3)
+        const scroll = contentEl.closest('.vtm-phone-screen')?.scrollTop
+        await phone.setCustomization({ lockWidgets: next }, identity)
+        reapplyIfNpc()
+        await renderCustomizeApp(contentEl, context)
+        const screen = contentEl.closest('.vtm-phone-screen')
+        if (screen && scroll != null) screen.scrollTop = scroll
+      })
+    })
+
     for (const [action, key] of Object.entries(pickers)) {
       contentEl.querySelectorAll(`[data-action="${action}"]`).forEach(button => {
         button.addEventListener('click', async () => {
@@ -144,21 +164,25 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       })
     }
 
-    contentEl.querySelector('[data-action="browse-wallpaper"]')?.addEventListener('click', () => {
-      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-      const picker = new FilePickerImpl({
-        type: 'image',
-        current: (customization.wallpaper || '').startsWith('builtin:') ? '' : (customization.wallpaper || ''),
-        callback: async (path) => {
-          const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
-          if (!cropped) return
-          await phone.setCustomization({ wallpaper: cropped }, identity)
-          reapplyIfNpc()
-          await renderCustomizeApp(contentEl, context)
-        }
-      })
-      picker.render(true)
-    })
+    // Wallpapers: the shared picker (Photos, Files, Camera, drop or paste),
+    // or drop a picture straight onto either gallery. Always cropped to fit.
+    const setWallpaper = async (key, path) => {
+      if (!path) return
+      const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
+      if (!cropped) return
+      await phone.setCustomization({ [key]: cropped }, identity)
+      reapplyIfNpc()
+      await renderCustomizeApp(contentEl, context)
+    }
+    const pickWallpaper = async (key) => {
+      const current = customization[key] || ''
+      const path = await phone.pickImage?.({ title: key === 'wallpaper' ? 'Wallpaper' : 'Lock Screen Wallpaper', current })
+      await setWallpaper(key, path)
+    }
+    contentEl.querySelector('[data-action="browse-wallpaper"]')?.addEventListener('click', () => pickWallpaper('wallpaper'))
+    const [homeGalleryEl, lockGalleryEl] = contentEl.querySelectorAll('.vtm-customize-gallery')
+    phone.acceptImageDrops?.(homeGalleryEl, (path) => setWallpaper('wallpaper', path), { hint: 'Set as wallpaper' })
+    phone.acceptImageDrops?.(lockGalleryEl, (path) => setWallpaper('lockWallpaper', path), { hint: 'Set as lock screen' })
 
     contentEl.querySelector('[data-action="clear-wallpaper"]')?.addEventListener('click', async () => {
       await phone.setCustomization({ wallpaper: '' }, identity)
@@ -166,22 +190,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       await renderCustomizeApp(contentEl, context)
     })
 
-    const lockWallpaperInput = contentEl.querySelector('[name="lockWallpaper"]')
-
-    contentEl.querySelector('[data-action="browse-lock-wallpaper"]')?.addEventListener('click', () => {
-      const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-      const picker = new FilePickerImpl({
-        type: 'image',
-        current: (customization.lockWallpaper || '').startsWith('builtin:') ? '' : (customization.lockWallpaper || ''),
-        callback: async (path) => {
-          const cropped = await phone.openImageCropper(path, { aspectRatio: WALLPAPER_ASPECT, shape: 'rect', outputWidth: 480 })
-          if (!cropped) return
-          await phone.setCustomization({ lockWallpaper: cropped }, identity)
-          await renderCustomizeApp(contentEl, context)
-        }
-      })
-      picker.render(true)
-    })
+    contentEl.querySelector('[data-action="browse-lock-wallpaper"]')?.addEventListener('click', () => pickWallpaper('lockWallpaper'))
 
     contentEl.querySelector('[data-action="clear-lock-wallpaper"]')?.addEventListener('click', async () => {
       await phone.setCustomization({ lockWallpaper: '' }, identity)

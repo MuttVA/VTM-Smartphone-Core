@@ -21,8 +21,17 @@ import {
   SystemLayer, getDeviceState, DEFAULT_DEVICE_STATE, reducedMotion, renderNotificationStack, esc
 } from './system-ui.js'
 import {
-  DESIGNED_ICONS, CALENDAR_APP_ID, calendarFace, getBattery, DEFAULT_BATTERY
+  DESIGNED_ICONS, CALENDAR_APP_ID, calendarFace, getBattery
 } from './device.js'
+import { installExtras } from './extras.js'
+import {
+  getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
+  validAnchor, snapAnchor, overlaps, findFreeAnchor, gridPlacement, L
+} from './widgets.js'
+// Built-in apps added in 0.27. Imported here (not listed in module.json)
+// so they load even before Foundry is restarted after the update.
+import './photos.js'
+import './clock-app.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
 
@@ -42,9 +51,8 @@ const DRAG_THRESHOLD = 6
 const APPS_PER_PAGE = 20 // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
 const SWIPE_THRESHOLD = 40
 const LONG_PRESS_MS = 450
-// Nightfeed is the suite's camera-roll/social app; the lock screen's
-// Camera shortcut opens it when it's installed.
-const CAMERA_APP_ID = 'vtm-chronicle-phone-feed'
+// The lock screen's Camera shortcut opens the built-in Camera (0.27).
+const CAMERA_APP_ID = 'vtm-phone-camera'
 const TICK_MS = 5000
 const MAX_NOTIFICATIONS = 30
 const BATTERY_DRAIN_MS = 4 * 60 * 1000
@@ -62,7 +70,11 @@ const DEFAULT_CUSTOMIZATION = {
   textTone: '',
   // Phone 0.26: the device itself. See scripts/device.js for the options.
   finish: 'graphite',
-  iconStyle: 'default'
+  iconStyle: 'default',
+  // Phone 0.27: lock screen clock style and the small widgets under it.
+  lockFont: 'thin',
+  lockColor: '',
+  lockWidgets: []
 }
 
 function hexToRgb (hex) {
@@ -136,6 +148,8 @@ class PhoneView {
     this.recents = []
     this._expandedGroups = new Set()
     this.system = new SystemLayer(this)
+    this._wireImageRouting()
+    this._wireHaptics()
   }
 
   /** The user whose data this view should read/write — usually game.user, except a GM's "View Player Phone" window. */
@@ -324,6 +338,12 @@ class PhoneView {
     if (!n) return
     this.system.closeSheet()
     this.phone.removeNotification(n.id, this.viewingUser)
+    // A notification for a phone you've been handed opens that phone.
+    if (n.params?.heldPhone && this.isOwnView) {
+      const { heldPhone, ...rest } = n.params
+      await this.phone.openHeldPhone(heldPhone, { appId: n.appId, params: rest })
+      return
+    }
     const target = n.appId && this.phone.apps.has(n.appId) ? { appId: n.appId, params: n.params ?? null } : null
     if (this.isLocked && this.canLock) {
       this.pendingOpen = target
@@ -500,6 +520,7 @@ class PhoneView {
   /** A flat battery shows a black screen with an empty battery instead of anything else. Returns true if it did. */
   _renderIfDead () {
     if (this.isGmMainView) return false
+    if (this._renderIfSeized()) return true
     const battery = getBattery(this.customizationIdentity)
     if (battery.level > 0 || battery.charging) return false
     this.activeAppId = null
@@ -519,8 +540,10 @@ class PhoneView {
     this.isLocked = true
     try {
       const viewingUser = this.viewingUser
-      const { wallpaper, lockWallpaper } = this.phone.getCustomization(this.customizationIdentity)
+      const custom = this.phone.getCustomization(this.customizationIdentity)
+      const { wallpaper, lockWallpaper } = custom
       const pin = this._pin
+      const lockColor = custom.lockColor === 'accent' ? 'var(--vtm-phone-accent-soft)' : (LOCK_COLORS[custom.lockColor] ?? '')
       const state = getDeviceState()
       const cameraAppId = this.phone.apps.has(CAMERA_APP_ID) ? CAMERA_APP_ID : null
 
@@ -534,7 +557,12 @@ class PhoneView {
           weather: this.phone.weatherProvider?.(viewingUser) ?? null,
           focusOn: state.dnd,
           flashlightOn: state.flashlight,
-          cameraAppId
+          cameraAppId,
+          lockFont: custom.lockFont || 'thin',
+          lockColor: lockColor && lockColor !== '#ffffff' ? lockColor : '',
+          lockWidgets: lockWidgetItems(this.phone, this, custom.lockWidgets ?? []),
+          // The lock widgets already show the weather; don't repeat it.
+          weatherHidden: (custom.lockWidgets ?? []).includes('weather')
         }
       )
       this._setHTML(html, 'lock')
@@ -698,7 +726,17 @@ class PhoneView {
         .map(actorId => game.actors.get(actorId))
         .filter(Boolean)
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map(actor => ({ id: actor.id, name: actor.name, img: actor.img }))
+        .map(actor => {
+          const holder = actor.getFlag(MODULE_ID, 'heldBy') ?? ''
+          return {
+            id: actor.id,
+            name: actor.name,
+            img: actor.img,
+            heldByName: holder ? (game.users.get(holder)?.character?.name ?? game.users.get(holder)?.name ?? '') : '',
+            holderOptions: [{ id: '', name: L('burner.Nobody', 'Not handed out'), selected: !holder },
+              ...game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.character?.name ?? u.name, selected: u.id === holder }))]
+          }
+        })
 
       const rosterIds = new Set(this.phone.getNpcRoster())
       const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
@@ -720,6 +758,7 @@ class PhoneView {
         return {
           id: u.id,
           name,
+          seized: this.phone.isSeized(u),
           img: character?.img ?? null,
           initial: name.charAt(0).toUpperCase(),
           battery,
@@ -735,7 +774,20 @@ class PhoneView {
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/gm-panel.hbs`,
-        { roster, availableToAdd, players, settingsApps }
+        {
+          roster,
+          availableToAdd,
+          players,
+          settingsApps,
+          sceneName: canvas?.scene?.navName || canvas?.scene?.name || '',
+          sceneSignalOptions: canvas?.scene
+            ? signals.map(([value, label]) => {
+              const current = canvas.scene.getFlag(MODULE_ID, 'signal')
+              const cur = current === undefined || current === null ? '' : String(current)
+              return { value, label: value === '' ? L('signal.NoRule', 'Normal') : label, selected: value === cur }
+            })
+            : null
+        }
       )
       this._setHTML(html, 'panel')
       this._wireGmPanel()
@@ -785,6 +837,31 @@ class PhoneView {
       row.querySelector('[data-device="level"]')?.addEventListener('change', (event) => this.phone.setBattery(user, { level: Number(event.target.value) }))
       row.querySelector('[data-device="charging"]')?.addEventListener('click', () => this.phone.setBattery(user, { charging: !getBattery(user).charging }))
       row.querySelector('[data-device="signal"]')?.addEventListener('change', (event) => this.phone.setSignal(user, event.target.value))
+      row.querySelector('[data-device="seize"]')?.addEventListener('click', () => this.phone.setSeized(user, !this.phone.isSeized(user)))
+      row.querySelector('[data-device="photo"]')?.addEventListener('click', async () => {
+        const path = await this.phone.pickImage({ view: this, title: L('photos.SendTo', 'Send a photo') })
+        if (path) {
+          await this.phone.sendPhoto(user, path, { from: L('photos.Unknown', 'Unknown number') })
+          ui.notifications.info(L('photos.Sent', 'Photo sent.'))
+        }
+      })
+    })
+
+    this.frameEl.querySelector('[data-action="scene-signal"]')?.addEventListener('change', (event) => this.phone.setSceneSignal(canvas?.scene, event.target.value))
+    this.frameEl.querySelector('[data-action="new-burner"]')?.addEventListener('click', async () => {
+      await this.phone.createBurner()
+      await this.renderGmPanel()
+    })
+    this.frameEl.querySelectorAll('[data-action="hand-phone"]').forEach(select => {
+      select.addEventListener('click', (event) => event.stopPropagation())
+      select.addEventListener('change', (event) => this.phone.handPhone(select.dataset.actorId, event.target.value || null))
+    })
+    this.frameEl.querySelectorAll('[data-action="destroy-phone"]').forEach(button => {
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        await this.phone.destroyPhone(button.dataset.actorId)
+        await this.renderGmPanel()
+      })
     })
 
     this.frameEl.querySelectorAll('[data-action="open-settings-app"]').forEach(button => {
@@ -835,10 +912,11 @@ class PhoneView {
 
       const pages = this.phone.getLayout(identity).map((page, index) => ({
         index,
-        showWidget: page.showWidget,
+        widgets: pageWidgets(this.phone, this, page.widgets, index),
         slots: page.slots.map(({ slot, app }) => {
-          if (!app) return { slot, app: null }
-          return { slot, app: this._displayApp(app) }
+          const style = gridPlacement(slot)
+          if (!app) return { slot, style, app: null }
+          return { slot, style, app: this._displayApp(app) }
         })
       }))
       this._gridPageCount = pages.length
@@ -868,7 +946,7 @@ class PhoneView {
           libraryApps,
           dockApps,
           pageDots,
-          homeWeather: pages[0]?.showWidget ? (this.phone.weatherProvider?.(viewingUser) ?? null) : null
+          canAddWidgets: Object.values(WIDGET_KINDS).some(k => k.available(this.phone))
         }
       )
       this._setHTML(html, 'home')
@@ -909,6 +987,7 @@ class PhoneView {
       if (badge.textContent !== text) badge.textContent = text
       badge.classList.toggle('hidden', !count)
     })
+    this.refreshWidgets()
   }
 
   _wireHomeInteractions () {
@@ -925,11 +1004,7 @@ class PhoneView {
       el.addEventListener('click', () => this.system.openSheet('search'))
     })
 
-    const weatherAppId = this.phone.weatherAppId
-    if (weatherAppId) {
-      const widget = this.frameEl.querySelector('.vtm-phone-weather-widget')
-      widget?.addEventListener('click', () => { if (!this.editMode) this.openApp(weatherAppId, null, { originEl: widget }) })
-    }
+    this._wireWidgets()
 
     this._wireDragReorder()
     this._wirePageDots()
@@ -1083,6 +1158,96 @@ class PhoneView {
     })
   }
 
+  /** Widgets: tap to open their app; in jiggle mode drag to move, (-) to remove, the corner button to resize. */
+  _wireWidgets () {
+    const identity = this.customizationIdentity
+    this.frameEl.querySelector('[data-action="add-widget"]')?.addEventListener('click', () => this.system.openSheet('widgets'))
+    this.frameEl.querySelectorAll('.vtm-widget').forEach(el => {
+      const id = el.dataset.widgetId
+      const kind = WIDGET_KINDS[el.dataset.kind]
+      el.querySelector('[data-action="remove-widget"]')?.addEventListener('click', (event) => {
+        event.stopPropagation()
+        uiSound('tap')
+        this.phone.removeWidget(identity, id)
+      })
+      el.querySelector('[data-action="resize-widget"]')?.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        const size = el.dataset.size === 'wide' ? 'small' : 'wide'
+        if (!await this.phone.placeWidget(identity, id, { size })) { this.phone.haptic(el, 'error'); uiSound('error') }
+      })
+      el.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.target.closest('button')) return
+        event.preventDefault()
+        event.stopPropagation()
+        const startX = event.clientX
+        const startY = event.clientY
+        const win = el.ownerDocument.defaultView ?? window
+        let moved = false
+        let longPressed = false
+        const pressTimer = setTimeout(() => { longPressed = true; this.setEditMode(true) }, LONG_PRESS_MS)
+        const rect = el.getBoundingClientRect()
+        const span = el.dataset.size === 'wide' ? 4 : 2
+        const pageEl = el.closest('.vtm-phone-home')
+        const gap = parseFloat(getComputedStyle(pageEl).columnGap) || 8
+        const rowGap = parseFloat(getComputedStyle(pageEl).rowGap) || 8
+        const colStep = (rect.width + gap) / span
+        const rowStep = (rect.height + rowGap) / 2
+        const onMove = (e) => {
+          const dx = e.clientX - startX
+          const dy = e.clientY - startY
+          if (!moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+            clearTimeout(pressTimer)
+            if (!this.editMode && !longPressed) { onUp(e, true); return }
+            moved = true
+            el.classList.add('is-dragging')
+          }
+          if (moved) el.style.transform = `translate(${dx}px, ${dy}px)`
+        }
+        const onUp = async (e, cancelled = false) => {
+          clearTimeout(pressTimer)
+          win.removeEventListener('pointermove', onMove)
+          win.removeEventListener('pointerup', onUp)
+          win.removeEventListener('pointercancel', onUp)
+          el.classList.remove('is-dragging')
+          el.style.transform = ''
+          if (cancelled) return
+          if (!moved) {
+            if (!longPressed && !this.editMode) {
+              const appId = kind?.opens(this.phone)
+              if (appId && this.phone.apps.has(appId)) this.openApp(appId, null, { originEl: el })
+            }
+            return
+          }
+          const dCol = Math.round((e.clientX - startX) / colStep)
+          const dRow = Math.round((e.clientY - startY) / rowStep)
+          const anchor = Number(el.dataset.anchor)
+          const col = Math.max(0, Math.min(3, (anchor % 4) + dCol))
+          const row = Math.max(0, Math.min(3, Math.floor(anchor / 4) + dRow))
+          if (!await this.phone.placeWidget(identity, id, { slot: row * 4 + col })) { this.phone.haptic(el, 'error'); uiSound('error') }
+        }
+        win.addEventListener('pointermove', onMove)
+        win.addEventListener('pointerup', onUp)
+        win.addEventListener('pointercancel', onUp)
+      })
+    })
+  }
+
+  /** Re-draws widget contents (clock hands, counts) without re-rendering the home screen. */
+  refreshWidgets () {
+    if (this.mode !== 'home') return
+    const widgets = this.phone.getWidgets(this.customizationIdentity)
+    this.frameEl.querySelectorAll('.vtm-widget').forEach(el => {
+      const w = widgets.find(x => x.id === el.dataset.widgetId)
+      if (!w) return
+      let html
+      try { html = widgetHTML(this.phone, this, w) } catch (err) { console.warn(`${MODULE_ID} | widget failed`, err); return }
+      if (el._vtmHTML === html) return
+      el._vtmHTML = html
+      el.querySelectorAll(':scope > :not(.vtm-widget-remove):not(.vtm-widget-resize)').forEach(node => node.remove())
+      el.insertAdjacentHTML('afterbegin', html)
+    })
+  }
+
   _wirePageDots () {
     this.frameEl.querySelectorAll('[data-action="goto-page"]').forEach(dot => {
       dot.addEventListener('click', () => this._goToPage(Number(dot.dataset.page)))
@@ -1102,7 +1267,7 @@ class PhoneView {
 
     pagerEl.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return
-      if (event.target.closest('.vtm-phone-app, .vtm-phone-weather-widget, .vtm-phone-library-search, input')) return
+      if (event.target.closest('.vtm-phone-app, .vtm-widget, .vtm-phone-library-search, input')) return
       const inLibraryList = event.target.closest('.vtm-phone-library-list')
       const startX = event.clientX
       const startY = event.clientY
@@ -1239,6 +1404,10 @@ class PhoneView {
       this._lastDateText = dateText
       this._decorateIcons()
     }
+    if (this.mode === 'home' && this._lastWidgetTime !== timeText) {
+      this._lastWidgetTime = timeText
+      this.refreshWidgets()
+    }
   }
 
   /** Kept for compatibility: clocks are driven by ChroniclePhone's single shared ticker now. */
@@ -1362,9 +1531,9 @@ class ChroniclePhone {
    * (newly installed, or first run) are auto-assigned the next free slot,
    * in their registration `order`, without disturbing anyone else's spot.
    *
-   * If a weather provider is registered, slots 0/1/4/5 of page 0 (the
-   * top-left 2x2 block) are permanently reserved for the weather widget —
-   * never assigned to an app, never a valid drop target. Each page is
+   * Slots covered by a widget (0.27: any page, see scripts/widgets.js;
+   * by default the weather widget on page 0's top-left 2x2 block) are
+   * never assigned to an app and never a valid drop target. Each page is
    * returned as { slots: [{slot, app}], showWidget } rather than a flat
    * array, since reserved slots are skipped entirely (not even rendered
    * as empty placeholders) and the real slot index has to travel with
@@ -1375,14 +1544,16 @@ class ChroniclePhone {
       .filter(app => !app.dock)
       .sort((a, b) => a.order - b.order)
 
-    const hasWidget = !!this.weatherProvider
-    const reservedSlots = hasWidget ? [0, 1, 4, 5] : []
+    // Phone 0.27: widgets (see scripts/widgets.js) cover icon slots on any page.
+    const widgets = getWidgets(this, user)
+    const reserved = new Set()
+    for (const w of widgets) for (const cell of widgetCells(w)) reserved.add(w.page * APPS_PER_PAGE + cell)
 
     const saved = this.getIconSlots(user)
     const finalSlots = {}
-    const usedSlots = new Set(reservedSlots)
+    const usedSlots = new Set(reserved)
     for (const app of allApps) {
-      if (typeof saved[app.id] === 'number' && !reservedSlots.includes(saved[app.id])) {
+      if (typeof saved[app.id] === 'number' && !usedSlots.has(saved[app.id])) {
         finalSlots[app.id] = saved[app.id]
         usedSlots.add(saved[app.id])
       }
@@ -1398,20 +1569,67 @@ class ChroniclePhone {
     const bySlot = new Map()
     for (const app of allApps) bySlot.set(finalSlots[app.id], app)
 
-    const highestSlot = Math.max(APPS_PER_PAGE - 1, ...Object.values(finalSlots))
+    const highestSlot = Math.max(APPS_PER_PAGE - 1, ...Object.values(finalSlots), ...[...reserved])
     const pageCount = Math.floor(highestSlot / APPS_PER_PAGE) + 1
 
     const pages = []
     for (let page = 0; page < pageCount; page++) {
       const slots = []
       for (let i = 0; i < APPS_PER_PAGE; i++) {
-        if (page === 0 && reservedSlots.includes(i)) continue
         const globalSlot = (page * APPS_PER_PAGE) + i
+        if (reserved.has(globalSlot)) continue
         slots.push({ slot: i, app: bySlot.get(globalSlot) ?? null })
       }
-      pages.push({ slots, showWidget: page === 0 && hasWidget })
+      const pageWidgetList = widgets.filter(w => w.page === page)
+      pages.push({ slots, widgets: pageWidgetList, showWidget: pageWidgetList.some(w => w.kind === 'weather') })
     }
     return pages
+  }
+
+  // ------------------------------------------------------------ widgets
+
+  getWidgets (identity = game.user) { return getWidgets(this, identity) }
+
+  /** The widgets that can be added right now, for the (+) gallery. */
+  widgetKinds () {
+    return Object.entries(WIDGET_KINDS)
+      .filter(([, k]) => k.available(this))
+      .map(([id, k]) => ({ id, icon: k.icon, label: L(`widgets.kind.${id}`, k.label) }))
+  }
+
+  async setWidgets (identity, widgets) {
+    await identity.setFlag(MODULE_ID, 'widgets', widgets)
+    for (const view of this._allViews()) if (view.customizationIdentity === identity && view.mode === 'home') view._renderHome()
+  }
+
+  /** Adds a widget at the first free spot from `page`. Apps under it move along. */
+  async addWidget (identity, kind, size = 'small', page = 0) {
+    if (!WIDGET_KINDS[kind]?.available(this)) return
+    const widgets = getWidgets(this, identity)
+    const pageCount = this.getLayout(identity).length
+    const spot = findFreeAnchor(widgets, size, page, pageCount)
+    await this.setWidgets(identity, [...widgets, { id: foundry.utils.randomID(), kind, size, ...spot }])
+  }
+
+  async removeWidget (identity, id) {
+    await this.setWidgets(identity, getWidgets(this, identity).filter(w => w.id !== id))
+  }
+
+  /** Moves (and/or resizes) a widget; refuses spots another widget already covers. */
+  async placeWidget (identity, id, { page, slot, size } = {}) {
+    const widgets = getWidgets(this, identity)
+    const w = widgets.find(x => x.id === id)
+    if (!w) return false
+    const next = { ...w, page: page ?? w.page, size: size ?? w.size }
+    next.slot = snapAnchor(next.size, slot ?? w.slot)
+    if (!validAnchor(next.size, next.slot) || overlaps(widgets, next)) {
+      // Resizing in place: try the row's first column before giving up.
+      const alt = { ...next, slot: snapAnchor(next.size, Math.floor(next.slot / 4) * 4) }
+      if (!overlaps(widgets, alt)) Object.assign(next, alt)
+      else return false
+    }
+    await this.setWidgets(identity, widgets.map(x => x.id === id ? next : x))
+    return true
   }
 
   /** A player's personal icon/color override for one app, if they've set one. */
@@ -1598,6 +1816,8 @@ class ChroniclePhone {
 
   _announce (fresh) {
     if (getDeviceState().dnd) return
+    // Phone 0.27: the phone visibly goes off (button shake, token "bzzt").
+    this.buzz(fresh.some(n => n.appId === 'vtm-chronicle-phone-calls') ? 'call' : 'notify')
     const visible = [...this._allViews()].filter(view => view.isOwnView && view.system.frameVisible)
     for (const n of fresh) {
       if (!visible.length) { this._peekToggle(n); continue }
@@ -1738,8 +1958,8 @@ class ChroniclePhone {
       if (view.customizationIdentity !== user) continue
       view.system.sync()
       const battery = getBattery(user)
-      const dead = battery.level <= 0 && !battery.charging
-      if (dead && view.mode !== 'dead' && view.system.frameVisible) view._renderIfDead()
+      const dead = (battery.level <= 0 && !battery.charging) || (view.isOwnView && this.isSeized(user))
+      if (dead && view.system.frameVisible) view._renderIfDead()
       else if (!dead && view.mode === 'dead') {
         if (view.canLock) view.renderLockScreen()
         else view.goHome()
@@ -1750,6 +1970,8 @@ class ChroniclePhone {
   /** One shared clock for every open view (instead of a timer per view), skipped while the tab is hidden. */
   _tick () {
     this._tickBattery()
+    try { this._tickTime() } catch (err) { console.warn(`${MODULE_ID} | alarm check failed`, err) }
+    this._checkService()
     if (document.hidden) return
     for (const view of this._allViews()) {
       if (!view.system.frameVisible) continue
@@ -1823,6 +2045,7 @@ class ChroniclePhone {
     this.toggleEl.style.left = `${clamped.x}px`
     this.toggleEl.style.top = `${clamped.y}px`
     if (this.isOpen) this._positionFrame()
+    this._layoutHeldToggles()
   }
 
   _makeDraggable (el) {
@@ -2328,6 +2551,17 @@ class ChroniclePhone {
     }
   }
 
+  /** GM-only, at ready: the folder pictures dropped or pasted into phones upload into (players can't create folders). */
+  async ensurePhotoDirectory () {
+    if (!game.user.isGM) return
+    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+    try {
+      await this.ensureDirectoryChain(FilePickerImpl, `vtm-phone-photos/${game.world.id}`)
+    } catch (err) {
+      console.warn(`${MODULE_ID} | Could not create the phone photo folder`, err)
+    }
+  }
+
   async _uploadCroppedImage (blob) {
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     const dir = `vtm-cropped/${game.world.id}`
@@ -2730,7 +2964,7 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  for (const name of ['system-ui.css', 'device.css']) {
+  for (const name of ['system-ui.css', 'device.css', 'extras.css']) {
     const file = `modules/${MODULE_ID}/styles/${name}`
     const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
     if (present) continue
@@ -2740,6 +2974,8 @@ function ensureSystemStyles (doc = document) {
     doc.head.appendChild(link)
   }
 }
+
+installExtras(ChroniclePhone, PhoneView, { uiSound })
 
 const phone = new ChroniclePhone()
 
@@ -2791,6 +3027,40 @@ Hooks.once('init', () => {
     default: 0
   })
 
+  // Phone 0.27: when the sun comes up and goes down in the chronicle (24-hour HH:MM).
+  game.settings.register(MODULE_ID, 'sunriseTime', {
+    name: 'Phone: Sunrise time',
+    hint: 'When dawn arrives in your chronicle (24-hour, e.g. 06:30). Drives the sunrise countdown, the Sunrise widget and the warnings.',
+    scope: 'world',
+    config: true,
+    type: String,
+    default: '06:30'
+  })
+  game.settings.register(MODULE_ID, 'sunsetTime', {
+    name: 'Phone: Sunset time',
+    hint: 'When dusk arrives (24-hour, e.g. 18:30).',
+    scope: 'world',
+    config: true,
+    type: String,
+    default: '18:30'
+  })
+  game.settings.register(MODULE_ID, 'sunriseWarnings', {
+    name: 'Phone: Sunrise warnings',
+    hint: "Players' phones warn them an hour and 15 minutes before sunrise.",
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+  game.settings.register(MODULE_ID, 'showBuzzOnTokens', {
+    name: 'Phone: Show buzzing phones on tokens',
+    hint: "When a player's phone rings or buzzes, everyone sees it over their character's token.",
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
   // Compile the shell's templates once up front so the first open isn't a fetch.
   foundry.applications.handlebars.loadTemplates([
     'app-shell', 'phone-home', 'lock-screen', 'gm-panel', 'customize-app'
@@ -2819,9 +3089,32 @@ Hooks.once('ready', async () => {
     phone._onNotificationsChanged(user)
     const keys = Object.keys(flags ?? {}).join(' ')
     if (/battery|signal|customization/.test(keys)) phone._onDeviceFlagsChanged(user)
-    if (/battery|signal/.test(keys) && game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
+    if (/battery|signal|seized/.test(keys) && game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
+    if (/buzz/.test(keys)) phone._onBuzz(user)
+    if (/seized/.test(keys)) phone._onDeviceFlagsChanged(user)
+    if (/signal/.test(keys)) phone._checkService()
+    if (/photos/.test(keys)) phone._refreshPhotoViews(user)
+  })
+  Hooks.on('updateScene', (scene, changes) => {
+    if (changes?.flags?.[MODULE_ID] === undefined) return
+    phone._checkService()
+    if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
+  })
+  Hooks.on('canvasReady', () => phone._checkService())
+  Hooks.on('vtm-chronicle-phone.deviceState', () => phone._checkService())
+  // Burner phones: who's holding what, and NPC phones' own look and battery.
+  Hooks.on('updateActor', (actor, changes) => {
+    const flags = changes?.flags?.[MODULE_ID]
+    if (flags === undefined && !changes?.ownership) return
+    const keys = Object.keys(flags ?? {}).join(' ')
+    if (/heldBy/.test(keys) || changes?.ownership) phone._renderHeldToggles()
+    if (/battery|signal|customization|widgets|seized/.test(keys)) phone._onDeviceFlagsChanged(actor)
+    if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen && /heldBy/.test(keys)) phone.mainView.renderGmPanel()
   })
   phone.ensureCropUploadDirectory()
+  phone.ensurePhotoDirectory()
+  phone._renderHeldToggles()
+  phone._checkService()
 
   console.log(`${MODULE_ID} | Ready — API available at game.modules.get('${MODULE_ID}').api`)
   Hooks.callAll(`${MODULE_ID}.ready`, phone)

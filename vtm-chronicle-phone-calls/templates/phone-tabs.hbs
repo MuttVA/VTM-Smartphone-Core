@@ -20,6 +20,70 @@
   {{/unless}}
 
   {{#if hasMyActor}}
+    {{#if voicemailOffer}}
+    <div class="vtm-calls-vm-offer">
+      <i class="fa-solid fa-voicemail"></i>
+      <span>No answer from {{voicemailOffer.name}}.</span>
+      <button type="button" class="vtm-calls-vm-offer-go" data-action="vm-offer-accept">Leave voicemail</button>
+      <button type="button" class="vtm-calls-vm-offer-x" data-action="vm-offer-dismiss" title="Dismiss"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    {{/if}}
+
+    {{#if isVoicemail}}
+      {{#if vmCompose}}
+      <form class="vtm-calls-vm-compose">
+        <div class="vtm-calls-vm-head">
+          <button type="button" data-action="vm-cancel">Cancel</button>
+          <strong>New Voicemail</strong>
+          <button type="submit" class="is-primary">Leave</button>
+        </div>
+        <label class="vtm-calls-vm-field">
+          <span>To</span>
+          <select name="to">
+            {{#each vmCompose.options}}
+            <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+            {{/each}}
+          </select>
+        </label>
+        <textarea name="text" rows="6" placeholder="Speak after the tone…"></textarea>
+        <div class="vtm-calls-vm-audio">
+          <button type="button" data-action="vm-attach-audio"><i class="fa-solid fa-microphone"></i> Attach a recording</button>
+          <span class="vtm-calls-vm-audio-name"></span>
+        </div>
+      </form>
+      {{else}}
+      <div class="vtm-calls-vm-toolbar">
+        <span class="vtm-calls-vm-title">Voicemail</span>
+        <button type="button" data-action="vm-new"><i class="fa-solid fa-plus"></i> New</button>
+      </div>
+      <div class="vtm-phone-list">
+        {{#each voicemails}}
+        <div class="vtm-phone-list-item vtm-calls-vm {{#unless this.heard}}is-unheard{{/unless}} {{#if this.isOpen}}is-open{{/if}}" data-action="vm-toggle" data-vm-id="{{this.id}}">
+          <span class="vtm-calls-vm-dot"></span>
+          <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+          <div class="vtm-phone-item-body">
+            <div class="vtm-phone-item-title">{{this.name}}</div>
+            <div class="vtm-phone-item-subtitle">{{this.preview}}</div>
+          </div>
+          <span class="vtm-calls-recent-time">{{this.timeLabel}}</span>
+        </div>
+        {{#if this.isOpen}}
+        <div class="vtm-calls-vm-body">
+          {{#if this.audio}}<audio src="{{this.audio}}" controls preload="metadata"></audio>{{/if}}
+          {{#if this.text}}<div class="vtm-calls-vm-transcript-label">Transcript</div><p class="vtm-calls-vm-transcript">{{this.text}}</p>{{/if}}
+          <div class="vtm-calls-vm-actions">
+            <button type="button" data-action="call-back" data-actor-id="{{this.fromActorId}}"><i class="fa-solid fa-phone"></i> Call Back</button>
+            <button type="button" class="is-danger" data-action="vm-delete" data-vm-id="{{this.id}}"><i class="fa-solid fa-trash"></i> Delete</button>
+          </div>
+        </div>
+        {{/if}}
+        {{else}}
+        <p class="vtm-phone-empty">No voicemail.</p>
+        {{/each}}
+      </div>
+      {{/if}}
+    {{/if}}
+
     {{#if isFavorites}}
     <div class="vtm-phone-list">
       {{#each favorites}}
@@ -124,7 +188,8 @@
   <button type="button" class="vtm-calls-tab {{#if isKeypad}}is-active{{/if}}" data-action="switch-tab" data-tab="keypad">
     <i class="fa-solid fa-grip"></i><span>Keypad</span>
   </button>
-  <button type="button" class="vtm-calls-tab vtm-calls-tab--inert" title="Voicemail">
+  <button type="button" class="vtm-calls-tab {{#if isVoicemail}}is-active{{/if}}" data-action="switch-tab" data-tab="voicemail">
     <i class="fa-solid fa-voicemail"></i><span>Voicemail</span>
+    {{#if unheardCount}}<b class="vtm-calls-tab-badge">{{unheardCount}}</b>{{/if}}
   </button>
 </div>

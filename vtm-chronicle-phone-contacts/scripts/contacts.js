@@ -212,26 +212,32 @@ async function renderContactsListScreen (contentEl, context) {
     })
   })
 
-  // ---- choose a custom picture ----
+  // ---- choose a custom picture (Phone 0.27+: Photos, Files, Camera, or drop/paste) ----
+  const setContactImage = async (id, path) => {
+    if (!path) return
+    const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
+    if (!cropped) return
+    const contacts = getContacts(identity)
+    const contact = contacts.find(c => c.id === id)
+    if (!contact) return
+    contact.img = cropped
+    await setContacts(contacts, identity)
+    await renderContactsListScreen(contentEl, context)
+  }
   contentEl.querySelectorAll('[data-action="choose-image"]').forEach(button => {
-    button.addEventListener('click', (event) => {
+    button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
+      if (phoneRef?.pickImage) {
+        setContactImage(id, await phoneRef.pickImage({ title: 'Contact photo' }))
+        return
+      }
       const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-      const picker = new FilePickerImpl({
-        type: 'image',
-        callback: async (path) => {
-          const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
-          if (!cropped) return
-          const contacts = getContacts(identity)
-          const contact = contacts.find(c => c.id === id)
-          if (!contact) return
-          contact.img = cropped
-          await setContacts(contacts, identity)
-          await renderContactsListScreen(contentEl, context)
-        }
-      })
-      picker.render(true)
+      new FilePickerImpl({ type: 'image', callback: (path) => setContactImage(id, path) }).render(true)
     })
+  })
+  // Drop or paste a picture onto a contact's edit panel (or its row) to use it.
+  contentEl.querySelectorAll('.vtm-contact-edit[data-edit-id]').forEach(panel => {
+    phoneRef?.acceptImageDrops?.(panel, (path) => setContactImage(panel.dataset.editId, path), { hint: 'Set contact photo' })
   })
 
   // ---- reset picture back to the linked actor's current portrait ----
