@@ -84,6 +84,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       homeGallery: gallery(customization.wallpaper || 'builtin:nocturne', { includeCustom: customization.wallpaper }),
       lockGallery: gallery(customization.lockWallpaper, { includeCustom: customization.lockWallpaper }),
       finishes: Object.entries(FINISHES).map(([id, f]) => ({ id, label: f.label, dot: FINISH_DOTS[id], selected: id === (customization.finish || 'graphite') })),
+      wallMotion: !!customization.wallMotion,
       lockFonts: Object.entries(LOCK_FONTS).map(([id, label]) => ({ id, label, selected: id === (customization.lockFont || 'thin') })),
       lockColors: Object.entries(LOCK_COLORS).map(([id, color]) => ({ id, swatch: color === 'accent' ? customization.accentColor : color, label: id || 'white', selected: id === (customization.lockColor || '') })),
       lockWidgetChoices: Object.entries(LOCK_WIDGETS).map(([id, w]) => ({ id, label: w.label, icon: w.icon, selected: (customization.lockWidgets ?? []).includes(id) })),
@@ -133,6 +134,15 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       'pick-wallpaper': 'wallpaper',
       'pick-lock-wallpaper': 'lockWallpaper'
     }
+    contentEl.querySelector('[data-action="toggle-wall-motion"]')?.addEventListener('click', async () => {
+      await phone.setCustomization({ wallMotion: !customization.wallMotion }, identity)
+      await renderCustomizeApp(contentEl, context)
+    })
+    contentEl.querySelector('[data-action="reset-all-icons"]')?.addEventListener('click', async () => {
+      await phone.resetAllIconOverrides(identity)
+      ui.notifications.info('App icons are back to their defaults.')
+      await renderCustomizeApp(contentEl, context)
+    })
     // Up to three widgets under the lock screen clock; tap to add or remove.
     contentEl.querySelectorAll('[data-action="toggle-lock-widget"]').forEach(button => {
       button.addEventListener('click', async () => {

@@ -62,6 +62,9 @@
     <button type="button" class="vtm-customize-swatch{{#if selected}} is-selected{{/if}}" data-action="pick-wallpaper" data-value="{{value}}" style="background: {{bg}};" title="{{label}}"><span>{{label}}</span></button>
     {{/each}}
   </div>
+  <div class="vtm-customize-chips">
+    <button type="button" class="vtm-customize-chip{{#if wallMotion}} is-selected{{/if}}" data-action="toggle-wall-motion" title="The wallpaper shifts a little as the mouse moves over the phone"><i class="fa-solid fa-arrows-up-down-left-right"></i> Wallpaper moves with the mouse</button>
+  </div>
 
   <label class="vtm-customize-field">
     <span>Lock Screen Wallpaper</span>
@@ -118,6 +121,9 @@
   <label class="vtm-customize-field">
     <span>App Icons</span>
   </label>
+  <button type="button" class="vtm-phone-new-btn" data-action="reset-all-icons">
+    <i class="fa-solid fa-icons"></i> Reset All App Icons
+  </button>
   <button type="button" class="vtm-phone-new-btn" data-action="reset-layout">
     <i class="fa-solid fa-table-cells"></i> Reset Icon Positions
   </button>

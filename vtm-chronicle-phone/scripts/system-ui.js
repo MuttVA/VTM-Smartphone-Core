@@ -338,8 +338,10 @@ export class SystemLayer {
         if (!rect.width) return
         const nx = ((last.clientX - rect.left) / rect.width - 0.5) * 2
         const ny = ((last.clientY - rect.top) / rect.height - 0.5) * 2
-        frame.style.setProperty('--vtm-par-x', `${(-nx * 7).toFixed(1)}px`)
-        frame.style.setProperty('--vtm-par-y', `${(-ny * 7).toFixed(1)}px`)
+        // The wallpaper drifting with the mouse is opt-in (Customize).
+        const moves = !!this.phone.getCustomization?.(this.view.customizationIdentity)?.wallMotion
+        frame.style.setProperty('--vtm-par-x', moves ? `${(-nx * 7).toFixed(1)}px` : '0px')
+        frame.style.setProperty('--vtm-par-y', moves ? `${(-ny * 7).toFixed(1)}px` : '0px')
         frame.style.setProperty('--vtm-sheen', `${(50 + nx * 22).toFixed(1)}%`)
       })
     })

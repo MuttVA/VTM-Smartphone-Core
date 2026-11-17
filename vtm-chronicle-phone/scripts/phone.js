@@ -76,6 +76,7 @@ const DEFAULT_CUSTOMIZATION = {
   iconStyle: 'default',
   // Phone 0.27: lock screen clock style and the small widgets under it.
   lockFont: 'thin',
+  wallMotion: false,
   lockColor: '',
   lockWidgets: []
 }
@@ -1654,6 +1655,12 @@ class ChroniclePhone {
       ...overrides,
       [appId]: { ...overrides[appId], ...partial }
     })
+  }
+
+  /** Puts every app icon back to how the app draws it (designed icons included). */
+  async resetAllIconOverrides (user = game.user) {
+    await user.setFlag(MODULE_ID, 'iconOverrides', {})
+    for (const view of this._allViews()) view.refreshHome?.()
   }
 
   async resetIconOverride (appId, user = game.user) {
