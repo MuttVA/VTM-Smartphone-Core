@@ -112,7 +112,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         <div class="vtm-clock-laps">${state.laps.map((ms, i) => `<div><span>${esc(L('clock.Lap', 'Lap'))} ${state.laps.length - i}</span><span>${fmt(ms, true)}</span></div>`).join('')}</div>`
     }
     contentEl.innerHTML = `
-      <div class="vtm-clock">
+      <div class="vtm-clock-app">
         <div class="vtm-clock-body">${body}</div>
         <div class="vtm-clock-tabs">
           ${tabBtn('alarms', 'fa-solid fa-bell', L('clock.Alarms', 'Alarms'))}
