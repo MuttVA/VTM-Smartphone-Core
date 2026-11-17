@@ -15,6 +15,34 @@
   --vtm-sys-spring: var(--vtmc-ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
 }
 
+/* ---------- Foundry button reset ----------
+   Foundry's core stylesheet gives every <button> a fixed height, border,
+   background, font and hover glow. Those leak into the phone's own
+   controls wherever a rule here doesn't set the property itself. :where()
+   keeps this at zero specificity so every rule below still wins. */
+:where(#vtm-phone-frame .vtm-sys, #vtm-phone-frame .vtm-phone-pager, #vtm-phone-frame .vtm-phone-home-footer,
+  #vtm-phone-frame .vtm-lock-screen, #vtm-phone-frame .vtm-phone-library) :where(button),
+:where(.vtm-phone-peek) {
+  height: auto;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  border: none;
+  font-family: inherit;
+  line-height: 1.3;
+  text-shadow: none;
+  box-shadow: none;
+  outline: none;
+}
+:where(#vtm-phone-frame .vtm-sys, #vtm-phone-frame .vtm-phone-pager, #vtm-phone-frame .vtm-phone-home-footer,
+  #vtm-phone-frame .vtm-lock-screen, #vtm-phone-frame .vtm-phone-library) :where(button):where(:hover, :focus, :active),
+:where(.vtm-phone-peek):where(:hover, :focus) {
+  box-shadow: none;
+  text-shadow: none;
+  outline: none;
+}
+:where(#vtm-phone-frame .vtm-sys) :where(input) { height: auto; }
+
 /* ---------- The layer itself ---------- */
 
 .vtm-sys {
@@ -740,6 +768,7 @@
 }
 .vtm-search-results { display: flex; flex-direction: column; gap: 4px; }
 .vtm-search-row {
+  flex: 0 0 auto;
   position: relative;
   width: 100%;
   display: flex;
@@ -854,12 +883,14 @@
   scrollbar-width: thin;
 }
 .vtm-phone-library-letter {
+  flex: 0 0 auto;
   font-size: 10px;
   font-weight: 800;
   color: var(--vtm-phone-accent-soft, #e6bec5);
   padding: 6px 6px 2px;
 }
 .vtm-phone-library-row {
+  flex: 0 0 auto;
   position: relative;
   display: flex;
   align-items: center;
@@ -898,7 +929,15 @@
   gap: 10px;
   padding: 2px 0 0;
 }
-.vtm-phone-home-footer .vtm-phone-page-dots { padding: 0; }
+.vtm-phone-home-footer .vtm-phone-page-dots { padding: 0; align-items: center; }
+.vtm-phone-home-footer .vtm-phone-page-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+}
 .vtm-phone-page-dot.is-library {
   width: 8px;
   height: 8px;

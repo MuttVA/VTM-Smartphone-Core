@@ -2561,10 +2561,28 @@ class ChroniclePhone {
   }
 }
 
+/**
+ * Foundry only reads a module's "styles" list when the server starts, so
+ * after an update that adds a stylesheet (0.25 added system-ui.css), a
+ * world relaunch alone would run the new scripts without the new styles.
+ * Adding the link ourselves when it's missing makes that case work too.
+ */
+function ensureSystemStyles (doc = document) {
+  const file = `modules/${MODULE_ID}/styles/system-ui.css`
+  const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/system-ui.css`))
+  if (present) return
+  const link = doc.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = foundry.utils.getRoute?.(file) ?? file
+  doc.head.appendChild(link)
+}
+
 const phone = new ChroniclePhone()
 
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
+
+  ensureSystemStyles()
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', {
