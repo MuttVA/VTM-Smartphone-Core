@@ -5,9 +5,24 @@
   </div>
   <div class="nd-when">
     {{#if night.time}}<span class="nd-time">{{night.time}}</span><span class="nd-date">{{night.date}}</span>{{/if}}
-    {{#if night.weather}}<span class="nd-weather"><i class="{{night.weather.icon}}"></i> {{night.weather.temp}}° {{night.weather.condition}}</span>{{/if}}
+    {{#if night.weather}}
+    <span class="nd-weather">
+      <i class="{{night.weather.icon}}"></i>
+      <button type="button" class="nd-mini" data-nd="temp" data-by="-1" title="{{localize "vtm-chronicle-nightdesk.night.Colder"}}"><i class="fa-solid fa-minus"></i></button>
+      <span>{{night.weather.temp}}°</span>
+      <button type="button" class="nd-mini" data-nd="temp" data-by="1" title="{{localize "vtm-chronicle-nightdesk.night.Warmer"}}"><i class="fa-solid fa-plus"></i></button>
+      {{#if night.conditions.length}}
+      <select class="nd-wx" title="{{localize "vtm-chronicle-nightdesk.night.Weather"}}">
+        {{#each night.conditions}}<option value="{{key}}"{{#if active}} selected{{/if}}>{{label}}</option>{{/each}}
+      </select>
+      {{else}}{{night.weather.condition}}{{/if}}
+    </span>
+    {{/if}}
     {{#if night.hasCalendar}}
     <span class="nd-jumps">
+      <button type="button" class="nd-step" data-nd="step" data-step="m10" title="{{localize "vtm-chronicle-nightdesk.night.Plus10"}}">+10m</button>
+      <button type="button" class="nd-step" data-nd="step" data-step="m30" title="{{localize "vtm-chronicle-nightdesk.night.Plus30"}}">+30m</button>
+      <button type="button" class="nd-step" data-nd="step" data-step="h1" title="{{localize "vtm-chronicle-nightdesk.night.Plus1h"}}">+1h</button>
       <button type="button" data-nd="jump" data-hour="18" title="{{localize "vtm-chronicle-nightdesk.night.ToDusk"}}"><i class="fa-solid fa-sun-plant-wilt"></i></button>
       <button type="button" data-nd="jump" data-hour="0" title="{{localize "vtm-chronicle-nightdesk.night.ToMidnight"}}"><i class="fa-solid fa-moon"></i></button>
       <button type="button" data-nd="jump" data-hour="6" title="{{localize "vtm-chronicle-nightdesk.night.ToDawn"}}"><i class="fa-solid fa-sun"></i></button>
@@ -21,7 +36,15 @@
     {{/each}}
   </div>
   {{/if}}
+  {{#if night.moods}}
+  <div class="nd-moods">
+    <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Mood"}}</span>
+    {{#each night.moods}}<button type="button" class="nd-mood{{#if active}} active{{/if}}" data-nd="mood" data-id="{{id}}" title="{{name}}"{{#if color}} style="--mood: {{color}}"{{/if}}><i class="{{icon}}"></i><span>{{name}}</span></button>{{else}}<span class="nd-hint">{{localize "vtm-chronicle-nightdesk.night.NoMoods"}}</span>{{/each}}
+    <button type="button" class="nd-mood" data-nd="silence" title="{{localize "vtm-chronicle-nightdesk.night.Silence"}}"><i class="fa-solid fa-volume-xmark"></i></button>
+  </div>
+  {{/if}}
   <div class="nd-night-actions">
+    <button type="button" class="vtmc-btn nd-icon-btn" data-nd="toggle-side" title="{{localize "vtm-chronicle-nightdesk.night.ToggleSide"}}"><i class="fa-solid fa-table-columns"></i></button>
     <button type="button" class="vtmc-btn" data-nd="dusk"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.Dusk"}}</button>
     {{#if hasBeast}}
     <button type="button" class="vtmc-btn" data-nd="frenzy-all"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.night.Frenzy"}}</button>

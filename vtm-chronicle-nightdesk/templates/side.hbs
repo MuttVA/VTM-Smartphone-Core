@@ -9,8 +9,9 @@
         <div class="nd-clock{{#if done}} done{{/if}}" data-clock="{{id}}">
           <svg viewBox="0 0 60 60" class="nd-face">{{#each slices}}<path class="nd-slice{{#if on}} on{{/if}}" data-n="{{index}}" d="{{d}}"></path>{{/each}}</svg>
           <input type="text" class="nd-clock-name" value="{{name}}">
-          <span class="nd-clock-count">{{filled}} / {{size}}</span>
+          <span class="nd-clock-count">{{filled}} / {{size}}{{#if heatName}} · <i class="fa-solid fa-temperature-arrow-up" title="{{localize "vtm-chronicle-nightdesk.clocks.HeatLinked"}}"></i> {{heatName}}{{/if}}</span>
           <span class="nd-clock-btns">
+            <button type="button" data-clock-act="share" title="{{localize "vtm-chronicle-nightdesk.clocks.Share"}}"><i class="fa-solid fa-comment"></i></button>
             <button type="button" data-clock-act="minus"><i class="fa-solid fa-minus"></i></button>
             <button type="button" data-clock-act="plus"><i class="fa-solid fa-plus"></i></button>
             <button type="button" data-clock-act="remove"><i class="fa-solid fa-trash"></i></button>
@@ -26,6 +27,66 @@
     {{#if isNotes}}
       <textarea class="nd-notes" placeholder="{{localize "vtm-chronicle-nightdesk.notes.Placeholder"}}">{{notes}}</textarea>
       <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.notes.Hint"}}</p>
+    {{/if}}
+
+    {{#if isCast}}
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.cast.Scene"}}{{#if cast.scene.length}} <button type="button" class="nd-link" data-cast="pin-scene">{{localize "vtm-chronicle-nightdesk.cast.PinAll"}}</button>{{/if}}</h3>
+      <ul class="nd-people">
+        {{#each cast.scene}}
+        <li class="nd-person{{#if onDesk}} on-desk{{/if}}" data-uuid="{{uuid}}" draggable="true">
+          <img src="{{img}}" alt="" data-cast="sheet">
+          <span class="nd-person-name">{{name}}{{#if hidden}} <i class="fa-solid fa-eye-slash" title="{{localize "vtm-chronicle-nightdesk.cast.Hidden"}}"></i>{{/if}}</span>
+          <button type="button" data-cast="show" title="{{localize "vtm-chronicle-nightdesk.roster.Show"}}"><i class="fa-solid fa-eye"></i></button>
+          {{#unless onDesk}}<button type="button" data-cast="pin" title="{{localize "vtm-chronicle-nightdesk.cast.Pin"}}"><i class="fa-solid fa-thumbtack"></i></button>{{/unless}}
+        </li>
+        {{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NoScene"}}</li>{{/each}}
+      </ul>
+
+      {{#if cast.hasForge}}
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.cast.Place"}}</h3>
+      <select class="nd-place vtmc-input">
+        <option value="">{{localize "vtm-chronicle-nightdesk.cast.PickPlace"}}</option>
+        {{#each cast.places}}<option value="{{name}}"{{#if active}} selected{{/if}}>{{name}}</option>{{/each}}
+      </select>
+      {{#if cast.place}}
+      <ul class="nd-people">
+        {{#each cast.atPlace}}
+        <li class="nd-person{{#if onDesk}} on-desk{{/if}}" data-uuid="{{uuid}}" draggable="true" title="{{note}}">
+          <img src="{{img}}" alt="" data-cast="sheet">
+          <span class="nd-person-name">{{name}}<small>{{what}}</small></span>
+          {{#if stance}}<span class="nd-stance s-{{stance}}">{{stance}}</span>{{/if}}
+          <button type="button" data-cast="show" title="{{localize "vtm-chronicle-nightdesk.roster.Show"}}"><i class="fa-solid fa-eye"></i></button>
+          {{#unless onDesk}}<button type="button" data-cast="pin" title="{{localize "vtm-chronicle-nightdesk.cast.Pin"}}"><i class="fa-solid fa-thumbtack"></i></button>{{/unless}}
+        </li>
+        {{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NobodyThere"}}</li>{{/each}}
+      </ul>
+      {{/if}}
+
+      {{#if cast.hasRegister}}
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.cast.Threads"}} <button type="button" class="nd-link" data-cast="register">{{localize "vtm-chronicle-nightdesk.cast.OpenRegister"}}</button></h3>
+      <ul class="nd-notes-list">
+        {{#each cast.threads}}<li><strong>{{title}}</strong>{{#if ties}}<small>{{ties}}</small>{{/if}}{{#if detail}}<p>{{detail}}</p>{{/if}}</li>{{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NoThreads"}}</li>{{/each}}
+      </ul>
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.cast.Boons"}}</h3>
+      <ul class="nd-notes-list">
+        {{#each cast.boons}}<li><strong>{{debtor}}</strong> owes <strong>{{creditor}}</strong> <span class="nd-boon{{#if called}} called{{/if}}">{{level}}{{#if called}} · called in{{/if}}</span>{{#if what}}<small>{{what}}</small>{{/if}}</li>{{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NoBoons"}}</li>{{/each}}
+      </ul>
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.cast.Factions"}}</h3>
+      <ul class="nd-orgs">
+        {{#each cast.orgs}}
+        <li class="{{#if atPlace}}here{{/if}}" data-page="{{uuid}}">
+          <span class="nd-org-name">{{name}}</span>
+          <span class="nd-standing {{tone}}">{{standingLabel}}</span>
+          {{#if pips.length}}<span class="nd-org-clock" title="{{clockLabel}}">{{#each pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>{{/if}}
+        </li>
+        {{else}}<li class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NoFactions"}}</li>{{/each}}
+      </ul>
+      {{else}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NoRegister"}}</p>
+      {{/if}}
+      {{else}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.cast.NeedsForge"}}</p>
+      {{/if}}
     {{/if}}
 
     {{#if isLibrary}}

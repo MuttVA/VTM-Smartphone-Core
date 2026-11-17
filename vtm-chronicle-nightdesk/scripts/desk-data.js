@@ -8,6 +8,22 @@ export const LIBRARY_ID = 'vtm-chronicle-library'
 export const beast = () => (game.modules.get(BEAST_ID)?.active ? game.modules.get(BEAST_ID).api ?? null : null)
 const calendar = () => game.modules.get('vtm-chronicle-phone-calendar')?.api ?? null
 const weather = () => game.modules.get('vtm-chronicle-phone-weather')?.api ?? null
+export const FORGE_ID = 'vtm-chronicle-forge'
+export const AMBIANCE_ID = 'vtm-chronicle-ambiance'
+const forge = () => (game.modules.get(FORGE_ID)?.active ? game.modules.get(FORGE_ID).api ?? null : null)
+const ambiance = () => (game.modules.get(AMBIANCE_ID)?.active ? game.modules.get(AMBIANCE_ID).api ?? null : null)
+
+/* ---------------- the GM's view of the desk (per client: compact cards, sort, filter, tab, side panel) ---------------- */
+
+const VIEW_DEFAULTS = { compact: false, sort: 'kindred', filter: 'all', tab: 'clocks', side: true }
+
+export function getView () {
+  return { ...VIEW_DEFAULTS, ...(game.settings.get(MODULE_ID, 'view') ?? {}) }
+}
+
+export function setView (patch) {
+  return game.settings.set(MODULE_ID, 'view', { ...getView(), ...patch })
+}
 
 /* ---------------- the desk's own state ---------------- */
 
@@ -27,19 +43,58 @@ export async function updateDesk (patch) {
 
 /* ---------------- progress clocks ---------------- */
 
-export async function addClock ({ name, size = 6 }) {
+export async function addClock ({ name, size = 6, heat = '' }) {
   const desk = getDesk()
-  desk.clocks.push({ id: foundry.utils.randomID(), name: name || 'New clock', size: Math.max(2, Math.min(12, Number(size) || 6)), filled: 0 })
+  desk.clocks.push({ id: foundry.utils.randomID(), name: name || 'New clock', size: Math.max(2, Math.min(12, Number(size) || 6)), filled: 0, heat: heat || '' })
   return updateDesk({ clocks: desk.clocks })
 }
 
+/** Change a clock. A clock linked to a coterie's Heat that fills up raises that Heat by one and starts again from empty. */
 export async function setClock (id, patch) {
   const desk = getDesk()
   const c = desk.clocks.find(x => x.id === id)
   if (!c) return
+  const was = c.filled
   Object.assign(c, patch)
   c.filled = Math.max(0, Math.min(c.size, Number(c.filled) || 0))
-  return updateDesk({ clocks: desk.clocks })
+  let raised = null
+  if (c.heat && was < c.size && c.filled >= c.size) {
+    raised = await raiseHeat(c.heat)
+    if (raised) c.filled = 0
+  }
+  await updateDesk({ clocks: desk.clocks })
+  if (raised) {
+    ui.notifications.info(game.i18n.format(`${MODULE_ID}.clocks.HeatRaised`, { clock: c.name, coterie: raised.name, heat: raised.heat }))
+    await ChatMessage.create({
+      content: `<div class="nd-chat-clock"><strong>${esc(c.name)}</strong><span>${esc(game.i18n.format(`${MODULE_ID}.clocks.HeatRaised`, { clock: c.name, coterie: raised.name, heat: raised.heat }))}</span></div>`,
+      whisper: ChatMessage.getWhisperRecipients('GM').map(u => u.id),
+      speaker: { alias: game.i18n.localize(`${MODULE_ID}.WindowTitle`) }
+    })
+  }
+}
+
+async function raiseHeat (coterieId) {
+  const api = game.coteries
+  const cot = api?.getCoterie?.(coterieId)
+  if (!cot || !api.updateDomain) return null
+  const heat = (Number(api.getDomain(coterieId)?.heat) || 0) + 1
+  await api.updateDomain(coterieId, { heat })
+  return { name: cot.name, heat }
+}
+
+export const coterieChoices = () => (game.coteries?.getAllCoteries?.() ?? []).map(c => ({ id: c.id, name: c.name }))
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+
+/** Show a clock to the whole table as a chat card (a picture of the face, its name and count). */
+export async function postClock (id) {
+  const c = getDesk().clocks.find(x => x.id === id)
+  if (!c) return
+  const face = clockSlices(c.size, c.filled).map(sl => `<path d="${sl.d}" class="${sl.on ? 'on' : ''}"></path>`).join('')
+  return ChatMessage.create({
+    content: `<div class="nd-chat-clock"><svg viewBox="0 0 60 60">${face}</svg><strong>${esc(c.name)}</strong><span>${c.filled} / ${c.size}</span></div>`,
+    speaker: { alias: game.i18n.localize(`${MODULE_ID}.WindowTitle`) }
+  })
 }
 
 export async function removeClock (id) {
@@ -88,7 +143,7 @@ export function rosterUuids () {
   return new Set(rosterActors().map(a => a.uuid))
 }
 
-function readCard (actor, pinnedSet) {
+function readCard (actor, pinnedSet, selected) {
   const s = actor.system ?? {}
   const kindred = isKindred(actor)
   const hunger = Math.max(0, Math.min(5, s.hunger?.value ?? 0))
@@ -109,6 +164,8 @@ function readCard (actor, pinnedSet) {
     player: owners.map(u => u.name).join(', '),
     online: owners.some(u => u.active),
     pinned: pinnedSet.has(actor.uuid),
+    pc: actor.hasPlayerOwner,
+    selected: selected.has(actor.uuid),
     kindred,
     hungerPips: kindred ? [1, 2, 3, 4, 5].map(n => ({ n, on: n <= hunger })) : [],
     hunger,
@@ -119,15 +176,77 @@ function readCard (actor, pinnedSet) {
     bloodPotency: s.blood?.potency ?? 0,
     health,
     willpower,
+    hurt: (s.health?.superficial ?? 0) + 2 * (s.health?.aggravated ?? 0) + (s.willpower?.superficial ?? 0) + 2 * (s.willpower?.aggravated ?? 0),
     frenzy: !!s.frenzyActive,
     compulsion,
     impaired: health.impaired || willpower.impaired
   }
 }
 
-export function readRoster () {
+const FILTERS = {
+  all: () => true,
+  pcs: (c) => c.pc,
+  npcs: (c) => !c.pc,
+  kindred: (c) => c.kindred,
+  trouble: (c) => c.hungerHigh || c.frenzy || !!c.compulsion || c.impaired || c.stains > 0
+}
+
+const SORTS = {
+  kindred: (a, b) => Number(b.kindred) - Number(a.kindred) || a.name.localeCompare(b.name),
+  name: (a, b) => a.name.localeCompare(b.name),
+  hunger: (a, b) => b.hunger - a.hunger || a.name.localeCompare(b.name),
+  hurt: (a, b) => b.hurt - a.hurt || a.name.localeCompare(b.name)
+}
+
+/** The cards, filtered and sorted as the GM's view asks. `all` is every card before the filter, for the counts on the filter chips. */
+export function readRoster ({ filter = 'all', sort = 'kindred', selected = new Set() } = {}) {
   const pinnedSet = new Set(getDesk().pinned)
-  return rosterActors().map(a => readCard(a, pinnedSet)).sort((a, b) => Number(b.kindred) - Number(a.kindred) || a.name.localeCompare(b.name))
+  const all = rosterActors().map(a => readCard(a, pinnedSet, selected))
+  const counts = Object.fromEntries(Object.entries(FILTERS).map(([k, f]) => [k, all.filter(f).length]))
+  const cards = all.filter(FILTERS[filter] ?? FILTERS.all).sort(SORTS[sort] ?? SORTS.kindred)
+  return { cards, counts, total: all.length }
+}
+
+/* ---------------- damage: V5 tracks (Superficial fills empty boxes; on a full track each new point turns a Superficial box Aggravated) ---------------- */
+
+export function damageTrack ({ max = 0, superficial = 0, aggravated = 0 }, kind, n = 1) {
+  let sup = superficial
+  let agg = aggravated
+  for (let i = 0; i < n; i++) {
+    if (sup + agg < max) { if (kind === 'agg') agg++; else sup++ } else if (sup > 0) { sup--; agg++ }
+  }
+  return { superficial: sup, aggravated: Math.min(agg, max) }
+}
+
+/** trackKey 'health' | 'willpower'; kind 'sup' | 'agg'; n > 0 hurts, n < 0 heals that kind. */
+export async function changeTrack (actor, trackKey, kind, n) {
+  const t = actor.system?.[trackKey]
+  if (!t) return
+  const next = n > 0
+    ? damageTrack(t, kind, n)
+    : { superficial: kind === 'sup' ? Math.max(0, (t.superficial ?? 0) + n) : t.superficial ?? 0, aggravated: kind === 'agg' ? Math.max(0, (t.aggravated ?? 0) + n) : t.aggravated ?? 0 }
+  if (next.superficial === t.superficial && next.aggravated === t.aggravated) return
+  return actor.update({ [`system.${trackKey}.superficial`]: next.superficial, [`system.${trackKey}.aggravated`]: next.aggravated })
+}
+
+/** wod5e's own pool dialog for this character (Attribute + Skill, difficulty, modifiers): the same entry point Battle Mode uses. Falls back to the sheet. */
+export function openRoll (actor) {
+  const roll = globalThis.WOD5E?.api?.RollFromDataset
+  if (!roll) return actor.sheet?.render(true)
+  return roll({ dataset: { selectDialog: true }, actor })
+}
+
+/** Show a picture to every player (Foundry's own image popout share). */
+export function showImage (img, title) {
+  if (!img) return
+  const Popout = foundry.applications?.apps?.ImagePopout ?? globalThis.ImagePopout
+  if (!Popout) return
+  try {
+    const pop = new Popout({ src: img, window: { title } })
+    if (typeof pop.shareImage === 'function') return pop.shareImage()
+  } catch { /* the older constructor signature */ }
+  const pop = new Popout(img, { title, shareable: true })
+  return pop.shareImage?.()
 }
 
 export async function pin (uuid) {
@@ -166,8 +285,110 @@ export function readNight () {
     time,
     hasCalendar: !!cal,
     weather: wxDisplay ? { icon: wxDisplay.icon, temp: wxDisplay.temp, condition: wxDisplay.condition } : null,
-    coteries
+    conditions: wx?.CONDITIONS ? wx.CONDITIONS.map(c => ({ key: c.key, label: c.label, active: c.key === wx.getWeatherState?.()?.condition })) : [],
+    coteries,
+    moods: readMoods()
   }
+}
+
+/** Nudge the weather: { condition } or { tempBy: ±n }. */
+export async function changeWeather ({ condition, tempBy } = {}) {
+  const wx = weather()
+  if (!wx?.setWeatherState) return
+  const cur = wx.getWeatherState?.() ?? {}
+  const patch = {}
+  if (condition) patch.condition = condition
+  if (tempBy) patch.temp = (Number(cur.temp) || 0) + tempBy
+  return wx.setWeatherState(patch)
+}
+
+/** Move the chronicle clock: 'm10' | 'm30' | 'h1'. */
+export function stepTime (step) {
+  const cal = calendar()
+  if (!cal) return
+  if (step === 'm10') return cal.advanceSeconds?.(600)
+  if (step === 'm30') return cal.advanceSeconds?.(1800)
+  if (step === 'h1') return cal.advanceTime?.('hour', 1)
+}
+
+/* ---------------- Ambiance moods ---------------- */
+
+function readMoods () {
+  const amb = ambiance()
+  if (!amb?.getPresets) return null
+  let current = null
+  try { current = game.settings.get(AMBIANCE_ID, 'currentMood') } catch { /* older Ambiance */ }
+  return amb.getPresets().map(p => ({ id: p.id, name: p.name, icon: p.icon || 'fa-solid fa-music', color: p.color || '', active: p.id === current }))
+}
+
+export const playMood = (id) => ambiance()?.triggerMood?.(id)
+export const silenceMood = () => ambiance()?.silence?.()
+
+/* ---------------- Who's here: the scene, and the Forge's Cast and Register ---------------- */
+
+const REGISTER_MARKER = 'isRegister'
+const findRegister = () => game.journal?.find(j => j.getFlag(FORGE_ID, REGISTER_MARKER))
+
+// the Register's own standing names, -3 to +3 (Forge register.js STANDING)
+const STANDING = ['Hunted', 'Hostile', 'Cold', 'Unknown', 'Noticed', 'Trusted', 'Sworn']
+
+/**
+ * Everything the Who's here tab shows. `place` narrows the Cast to one place ('' = the scene's people only).
+ * Reads the Forge's Cast through its api and the Register's records straight from the Register journal's flags, read-only.
+ */
+export function readCast ({ place = '', selectedUuids = new Set() } = {}) {
+  const onDesk = rosterUuids()
+  const tokens = globalThis.canvas?.scene?.tokens?.contents ?? []
+  const seen = new Set()
+  const scene = []
+  for (const t of tokens) {
+    const a = t.actor
+    if (!a || seen.has(a.uuid)) continue
+    seen.add(a.uuid)
+    scene.push({ uuid: a.uuid, name: t.name || a.name, img: a.img, onDesk: onDesk.has(a.uuid), hidden: t.hidden })
+  }
+  scene.sort((a, b) => Number(a.onDesk) - Number(b.onDesk) || a.name.localeCompare(b.name))
+
+  const f = forge()
+  let cast = []
+  try { cast = typeof f?.cast === 'function' ? f.cast() : [] } catch (err) { console.warn(`${MODULE_ID} | Forge cast read failed`, err) }
+  const places = [...new Set(cast.map(c => c.place).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const atPlace = place
+    ? cast.filter(c => !c.pc && c.place === place).map(c => {
+      const a = game.actors.get(c.id)
+      return { uuid: a?.uuid ?? '', name: c.name, img: a?.img ?? '', what: c.what, stance: c.stance, note: c.note, onDesk: a ? onDesk.has(a.uuid) : false }
+    }).filter(c => c.uuid)
+    : []
+
+  const reg = findRegister()
+  const threads = (reg?.getFlag(FORGE_ID, 'threads') ?? [])
+    .filter(t => (t.status ?? 'open') === 'open')
+    .sort((a, b) => (Number(b.updated) || Number(b.at) || 0) - (Number(a.updated) || Number(a.at) || 0))
+    .map(t => ({ title: t.title || 'Untitled thread', detail: t.detail || '', ties: (t.ties ?? []).join(', ') }))
+  const boons = (reg?.getFlag(FORGE_ID, 'boons') ?? [])
+    .filter(b => !b.status || b.status === 'owed' || b.status === 'called')
+    .map(b => ({ debtor: b.debtor, creditor: b.creditor, level: b.level || 'Minor', what: b.what || '', called: b.status === 'called' }))
+  const orgs = (reg?.pages?.contents ?? [])
+    .map(p => ({ page: p, org: p.getFlag(FORGE_ID, 'org') }))
+    .filter(x => x.org)
+    .map(({ page, org }) => {
+      const size = Number(org.clock?.size) || 0
+      const filled = Math.max(0, Math.min(size, Number(org.clock?.filled) || 0))
+      const standing = Math.max(-3, Math.min(3, Number(org.standing) || 0))
+      return {
+        name: org.name || page.name,
+        uuid: page.uuid,
+        standing,
+        standingLabel: STANDING[standing + 3],
+        tone: standing > 0 ? 'good' : standing < 0 ? 'bad' : '',
+        clockLabel: org.clock?.label || '',
+        pips: size && org.clock?.label ? Array.from({ length: size }, (_, i) => ({ on: i < filled })) : [],
+        atPlace: !!place && (org.places ?? []).includes(place)
+      }
+    })
+    .sort((a, b) => Number(b.atPlace) - Number(a.atPlace) || a.name.localeCompare(b.name))
+
+  return { scene, hasForge: !!f, places: places.map(name => ({ name, active: name === place })), place, atPlace, hasRegister: !!reg, threads, boons, orgs, registerUuid: reg?.uuid ?? '' }
 }
 
 /* ---------------- the night log ---------------- */

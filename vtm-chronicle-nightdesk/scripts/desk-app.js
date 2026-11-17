@@ -2,10 +2,15 @@
 // `night` (the top bar), `roster` (one card per character), and `side` (tabs: Clocks, Notes, Library, Log).
 
 import {
-  MODULE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog, search, hasLibrary
+  MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
+  search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, playMood, silenceMood, readCast
 } from './desk-data.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api
+
+const FILTER_IDS = ['all', 'pcs', 'npcs', 'kindred', 'trouble']
+const SORT_IDS = ['kindred', 'name', 'hunger', 'hurt']
+const TAB_IDS = ['clocks', 'notes', 'cast', 'library', 'log']
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 
@@ -24,25 +29,71 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     side: { template: `modules/${MODULE_ID}/templates/side.hbs`, scrollable: ['.nd-side-body'] }
   }
 
-  tab = 'clocks'
   query = ''
   scope = 'library'
   results = []
+  place = ''
+  /** uuids of the cards ticked for a group action (this window only, cleared on close) */
+  selected = new Set()
+
+  constructor (options = {}) {
+    const saved = game.settings.get(MODULE_ID, 'windowPosition')
+    const position = saved?.width ? { width: saved.width, height: saved.height, ...(saved.left != null ? { left: saved.left, top: saved.top } : {}) } : {}
+    super(foundry.utils.mergeObject({ position }, options))
+  }
+
+  get tab () { return TAB_IDS.includes(getView().tab) ? getView().tab : 'clocks' }
+
+  /** Remember where and how big the GM left the window (debounced: dragging fires this constantly). */
+  _onPosition (position) {
+    super._onPosition?.(position)
+    clearTimeout(this._posTimer)
+    this._posTimer = setTimeout(() => {
+      const { left, top, width, height } = this.position
+      if (width && height) game.settings.set(MODULE_ID, 'windowPosition', { left, top, width, height })
+    }, 600)
+  }
+
+  _onClose (options) {
+    super._onClose?.(options)
+    this.selected.clear()
+  }
+
+  _onRender (context, options) {
+    super._onRender?.(context, options)
+    this.element.classList.toggle('nd-no-side', !getView().side)
+  }
 
   async _prepareContext () {
     const desk = getDesk()
     const b = beast()
+    const view = getView()
+    // a ticked card that left the desk (unpinned, deleted) stops counting
+    const everyone = readRoster().cards
+    const live = new Set(everyone.map(c => c.uuid))
+    for (const u of this.selected) if (!live.has(u)) this.selected.delete(u)
+    const picked = everyone.filter(c => this.selected.has(c.uuid))
+    const { cards, counts, total } = readRoster({ filter: view.filter, sort: view.sort, selected: this.selected })
+    const tab = this.tab
+    const cots = new Map(coterieChoices().map(c => [c.id, c.name]))
     return {
       hasBeast: !!b,
+      view,
       night: readNight(),
-      roster: readRoster(),
-      tab: this.tab,
-      tabs: ['clocks', 'notes', 'library', 'log'].map(id => ({ id, label: L(`tabs.${id}`), active: this.tab === id })),
-      isClocks: this.tab === 'clocks',
-      isNotes: this.tab === 'notes',
-      isLibrary: this.tab === 'library',
-      isLog: this.tab === 'log',
-      clocks: desk.clocks.map(c => ({ ...c, slices: clockSlices(c.size, c.filled), done: c.filled >= c.size })),
+      roster: cards,
+      rosterTotal: total,
+      filters: FILTER_IDS.map(id => ({ id, label: L(`filter.${id}`), hint: L(`filter.${id}Hint`), count: counts[id] ?? 0, active: view.filter === id })),
+      sorts: SORT_IDS.map(id => ({ id, label: L(`sort.${id}`), active: view.sort === id })),
+      selection: { count: picked.length, kindred: picked.some(c => c.kindred) },
+      tab,
+      tabs: TAB_IDS.map(id => ({ id, label: L(`tabs.${id}`), active: tab === id })),
+      isClocks: tab === 'clocks',
+      isNotes: tab === 'notes',
+      isCast: tab === 'cast',
+      isLibrary: tab === 'library',
+      isLog: tab === 'log',
+      cast: tab === 'cast' ? readCast({ place: this.place }) : null,
+      clocks: desk.clocks.map(c => ({ ...c, slices: clockSlices(c.size, c.filled), done: c.filled >= c.size, heatName: c.heat ? cots.get(c.heat) ?? '' : '' })),
       notes: desk.notes,
       query: this.query,
       scopeLibrary: this.scope === 'library',
@@ -66,8 +117,45 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('[data-nd=frenzy-all]', 'click', () => b?.openFrenzyCaller())
     on('[data-nd=remorse-all]', 'click', () => b?.callRemorse())
     on('[data-nd=jump]', 'click', (e) => game.modules.get('vtm-chronicle-phone-calendar')?.api?.advanceToHour(Number(e.currentTarget.dataset.hour)))
+    on('[data-nd=step]', 'click', (e) => stepTime(e.currentTarget.dataset.step))
+    on('[data-nd=temp]', 'click', (e) => changeWeather({ tempBy: Number(e.currentTarget.dataset.by) }))
+    on('.nd-wx', 'change', (e) => changeWeather({ condition: e.currentTarget.value }))
+    on('[data-nd=mood]', 'click', async (e) => { await playMood(e.currentTarget.dataset.id); this.render({ parts: ['night'] }) })
+    on('[data-nd=silence]', 'click', async () => { await silenceMood(); this.render({ parts: ['night'] }) })
+    on('[data-nd=toggle-side]', 'click', async () => { await setView({ side: !getView().side }); this.element.classList.toggle('nd-no-side', !getView().side) })
 
-    /* ---- roster ---- */
+    /* ---- roster: toolbar, selection, cards ---- */
+    on('[data-filter]', 'click', async (e) => { await setView({ filter: e.currentTarget.dataset.filter }); this.render({ parts: ['roster'] }) })
+    on('.nd-sort', 'change', async (e) => { await setView({ sort: e.currentTarget.value }); this.render({ parts: ['roster'] }) })
+    on('[data-nd=compact]', 'click', async () => { await setView({ compact: !getView().compact }); this.render({ parts: ['roster'] }) })
+    on('[data-nd=select-all]', 'click', () => {
+      const shown = [...el.querySelectorAll('.nd-card[data-uuid]')].map(n => n.dataset.uuid)
+      const all = shown.every(u => this.selected.has(u))
+      for (const u of shown) all ? this.selected.delete(u) : this.selected.add(u)
+      this.render({ parts: ['roster'] })
+    })
+    on('[data-group]', 'click', (e) => this.groupAction(e.currentTarget.dataset.group))
+    on('[data-dmg]', 'click', (e) => {
+      const actor = actorOf(e.currentTarget)
+      const track = e.currentTarget.closest('[data-track]')?.dataset.track
+      if (!actor || !track) return
+      const d = e.currentTarget.dataset.dmg
+      // heal: Superficial first; Shift heals Aggravated instead
+      if (d === 'heal') return changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', -1)
+      return changeTrack(actor, track, d, 1)
+    })
+    // right-click a track: heal one Superficial (Shift: one Aggravated); left-click: one Superficial (Shift: Aggravated)
+    on('.nd-track', 'click', (e) => {
+      const actor = actorOf(e.currentTarget)
+      const track = e.currentTarget.closest('[data-track]')?.dataset.track
+      if (actor && track) changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', 1)
+    })
+    on('.nd-track', 'contextmenu', (e) => {
+      e.preventDefault()
+      const actor = actorOf(e.currentTarget)
+      const track = e.currentTarget.closest('[data-track]')?.dataset.track
+      if (actor && track) changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', -1)
+    })
     on('.nd-pip', 'click', (e) => {
       const actor = actorOf(e.currentTarget)
       if (!actor) return
@@ -80,7 +168,13 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!actor) return
       const act = e.currentTarget.dataset.act
       if (act === 'sheet') return actor.sheet.render(true)
-      if (act === 'unpin') return unpin(actor.uuid)
+      if (act === 'unpin') { this.selected.delete(actor.uuid); return unpin(actor.uuid) }
+      if (act === 'select') {
+        this.selected.has(actor.uuid) ? this.selected.delete(actor.uuid) : this.selected.add(actor.uuid)
+        return this.render({ parts: ['roster'] })
+      }
+      if (act === 'roll') return openRoll(actor)
+      if (act === 'show') return showImage(actor.img, actor.name)
       if (!b) return
       if (act === 'rouse') return b.rouse(actor)
       if (act === 'slake') return this.slakeDialog(actor)
@@ -115,7 +209,32 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /* ---- side tabs ---- */
-    on('[data-tab]', 'click', (e) => { this.tab = e.currentTarget.dataset.tab; this.render({ parts: ['side'] }) })
+    on('[data-tab]', 'click', async (e) => { await setView({ tab: e.currentTarget.dataset.tab }); this.render({ parts: ['side'] }) })
+
+    /* ---- who's here ---- */
+    const personOf = (node) => fromUuidSync(node.closest('[data-uuid]')?.dataset.uuid)
+    on('[data-cast]', 'click', async (e) => {
+      const act = e.currentTarget.dataset.cast
+      if (act === 'pin-scene') {
+        for (const n of el.querySelectorAll('.nd-people')[0]?.querySelectorAll('.nd-person:not(.on-desk)') ?? []) await pin(n.dataset.uuid)
+        return
+      }
+      if (act === 'register') {
+        const j = game.journal?.find(x => x.getFlag(FORGE_ID, 'isRegister'))
+        return j?.sheet?.render(true)
+      }
+      const actor = personOf(e.currentTarget)
+      if (!actor) return
+      if (act === 'sheet') return actor.sheet?.render(true)
+      if (act === 'show') return showImage(actor.img, actor.name)
+      if (act === 'pin') return pin(actor.uuid)
+    })
+    on('.nd-person', 'dragstart', (e) => e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'Actor', uuid: e.currentTarget.dataset.uuid })))
+    on('.nd-place', 'change', (e) => { this.place = e.currentTarget.value; this.render({ parts: ['side'] }) })
+    on('.nd-orgs li[data-page]', 'click', async (e) => {
+      const page = await fromUuid(e.currentTarget.dataset.page)
+      page?.parent?.sheet?.render(true, { pageId: page.id })
+    })
 
     on('[data-nd=add-clock]', 'click', () => this.clockDialog())
     on('.nd-slice', 'click', (e) => {
@@ -132,6 +251,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (act === 'plus') setClock(id, { filled: c.filled + 1 })
       if (act === 'minus') setClock(id, { filled: c.filled - 1 })
       if (act === 'remove') removeClock(id)
+      if (act === 'share') postClock(id)
     })
     on('.nd-clock-name', 'change', (e) => setClock(e.currentTarget.closest('[data-clock]').dataset.clock, { name: e.currentTarget.value.trim() || 'Clock' }))
 
@@ -161,6 +281,46 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     })
   }
 
+  /** One action for every ticked card. Beast actions only reach the Kindred among them. */
+  async groupAction (act) {
+    const actors = [...this.selected].map(u => fromUuidSync(u)).filter(a => a?.documentName === 'Actor')
+    if (act === 'clear') { this.selected.clear(); return this.render({ parts: ['roster'] }) }
+    if (!actors.length) return
+    const b = beast()
+    const kindred = actors.filter(a => a.type === 'vampire' || (a.type === 'spc' && a.system?.spcType === 'vampire'))
+    if (act === 'rouse' && b) { for (const a of kindred) await b.rouse(a); return }
+    if (act === 'frenzy' && b) return b.openFrenzyCaller(kindred)
+    if (act === 'remorse' && b) return b.callRemorse(kindred)
+    if (act === 'pin') {
+      const pinned = new Set(getDesk().pinned)
+      for (const a of actors) if (pinned.has(a.uuid)) { this.selected.delete(a.uuid); await unpin(a.uuid) }
+      return
+    }
+    if (act === 'damage') {
+      const res = await DialogV2.prompt({
+        window: { title: L('group.DamageTitle', { count: actors.length }), icon: 'fa-solid fa-heart-crack' },
+        classes: ['vtm-beast-dialog'],
+        content: `<div class="vtm-beast-form">
+          <label>${L('group.Amount')} <input type="number" name="n" value="1" min="1" max="10" autofocus></label>
+          <label>${L('group.Kind')} <select name="kind"><option value="sup">${L('roster.Superficial')}</option><option value="agg">${L('roster.Aggravated')}</option></select></label>
+          <label>${L('group.Track')} <select name="track"><option value="health">Health</option><option value="willpower">Willpower</option></select></label>
+          <label class="check"><input type="checkbox" name="halve" checked> ${L('group.Halve')}</label></div>`,
+        ok: {
+          label: L('group.Apply'),
+          callback: (e, btn) => { const f = btn.form.elements; return { n: Math.max(1, Number(f.n.value) || 1), kind: f.kind.value, track: f.track.value, halve: f.halve.checked } }
+        },
+        rejectClose: false
+      })
+      if (!res) return
+      for (const a of actors) {
+        // V5: Superficial damage to Kindred halves (rounded up), unless the GM says otherwise; mortals take it whole
+        const vamp = kindred.includes(a)
+        const n = res.halve && res.kind === 'sup' && res.track === 'health' && vamp ? Math.ceil(res.n / 2) : res.n
+        await changeTrack(a, res.track, res.kind, n)
+      }
+    }
+  }
+
   async runSearch (q) {
     this.query = q ?? ''
     this.results = await search(this.query, { scope: this.scope })
@@ -168,12 +328,14 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async clockDialog () {
+    const cots = coterieChoices()
     const res = await DialogV2.prompt({
       window: { title: L('clocks.New'), icon: 'fa-solid fa-clock' },
       classes: ['vtm-beast-dialog'],
       content: `<div class="vtm-beast-form"><label>${L('clocks.Name')} <input type="text" name="name" placeholder="The Sheriff's patience" autofocus></label>
-        <label>${L('clocks.Size')} <select name="size"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></label></div>`,
-      ok: { label: L('clocks.Add'), callback: (e, btn) => ({ name: btn.form.elements.name.value.trim(), size: Number(btn.form.elements.size.value) }) },
+        <label>${L('clocks.Size')} <select name="size"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></label>
+        ${cots.length ? `<label>${L('clocks.Heat')} <select name="heat"><option value="">${L('clocks.NoHeat')}</option>${cots.map(c => `<option value="${c.id}">${foundry.utils.escapeHTML?.(c.name) ?? c.name}</option>`).join('')}</select></label>` : ''}</div>`,
+      ok: { label: L('clocks.Add'), callback: (e, btn) => ({ name: btn.form.elements.name.value.trim(), size: Number(btn.form.elements.size.value), heat: btn.form.elements.heat?.value ?? '' }) },
       rejectClose: false
     })
     if (res) addClock(res)

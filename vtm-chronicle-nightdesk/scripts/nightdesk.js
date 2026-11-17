@@ -83,6 +83,8 @@ function applyButtonVisibility () {
 Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'desk', { scope: 'world', config: false, type: Object, default: {}, onChange: () => refresh() })
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
+  game.settings.register(MODULE_ID, 'view', { scope: 'client', config: false, type: Object, default: {} })
+  game.settings.register(MODULE_ID, 'windowPosition', { scope: 'client', config: false, type: Object, default: null })
 
   game.keybindings.register(MODULE_ID, 'open', {
     name: `${MODULE_ID}.keybinding.Name`,
@@ -107,7 +109,11 @@ Hooks.once('ready', () => {
   Hooks.on('updateActor', (actor) => { if (rosterUuids().has(actor.uuid)) refresh(['roster']) })
   for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => { if (item.parent && rosterUuids().has(item.parent.uuid)) refresh(['roster']) })
   Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
-  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key)) refresh(['night']) })
+  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries|ambiance)\./.test(s.key)) refresh(['night']) })
+  // Who's here: the scene's tokens and the Forge's Register journal (only redrawn while that tab is showing)
+  const castRefresh = () => { if (app?.rendered && app.tab === 'cast') refresh(['side']) }
+  for (const h of ['canvasReady', 'createToken', 'deleteToken', 'updateJournalEntry', 'updateJournalEntryPage', 'createJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, castRefresh)
+  Hooks.on('updateActor', (actor) => { if (actor.flags?.['vtm-chronicle-forge']) castRefresh() })
   Hooks.on('updateActor', (actor) => { if (actor.type === 'group') refresh(['night']) })
   Hooks.on('createCompendium', clearIndexCache)
   setInterval(() => refresh(['night']), 60000)
