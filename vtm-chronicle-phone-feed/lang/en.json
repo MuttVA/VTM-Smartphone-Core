@@ -15,7 +15,11 @@
       "NoIdentity": "You need an assigned character to post on Nightfeed.",
       "TooLong": "Posts are limited to {max} characters.",
       "QuotePlaceholder": "Add a comment, or just repost…",
-      "CancelQuote": "Cancel repost"
+      "CancelQuote": "Cancel repost",
+      "New": "New post",
+      "PersonaAvatar": "Choose a profile picture",
+      "Location": "Add a location",
+      "LocationPlaceholder": "Where are you? (e.g. Little Havana)"
     },
     "Heat": {
       "Label": "Masquerade",
@@ -52,12 +56,23 @@
       "Reposted": "{name} reposted",
       "Live": "The city is reacting",
       "EmptyFollowing": "Nobody you follow has posted yet. Tap a name to see their profile and follow them.",
-      "EmptyPhotos": "No photos yet."
+      "EmptyPhotos": "No photos yet.",
+      "PinnedProfile": "Pinned",
+      "More": "More",
+      "Save": "Save",
+      "Unsave": "Remove from saved",
+      "PinProfile": "Pin to your profile",
+      "UnpinProfile": "Unpin from profile",
+      "Sponsored": "Paid partnership",
+      "Views": "{n} views",
+      "NewPosts": "{n} new posts",
+      "SavedToast": "Saved to your collection."
     },
     "Notify": {
       "NewPost": "{name} posted",
       "Breaking": "Breaking: {name}",
-      "Reply": "{name} replied to your post"
+      "Reply": "{name} replied to your post",
+      "Mention": "{name} mentioned you"
     },
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
@@ -87,7 +102,29 @@
       "VerifiedAuto": "Auto",
       "VerifiedYes": "Always",
       "VerifiedNo": "Never",
-      "NoPosts": "No posts yet."
+      "NoPosts": "No posts yet.",
+      "PostsLower": "posts",
+      "FollowersLower": "followers",
+      "FollowingLower": "following",
+      "FollowBack": "Follow back",
+      "FollowsYou": "Follows you",
+      "LinkPlaceholder": "Link (e.g. velvetroom.club)",
+      "MutualsMany": "Followed by {a}, {b} and {n} others you follow",
+      "Mutuals": "Followed by {names}",
+      "CrowdNote": "Plus {n} people from around the city.",
+      "NoPeople": "Nobody here yet.",
+      "Tab": {
+        "posts": "Posts",
+        "media": "Media",
+        "replies": "Replies",
+        "saved": "Saved"
+      },
+      "Empty": {
+        "posts": "No posts yet.",
+        "media": "No photos yet.",
+        "replies": "No replies yet.",
+        "saved": "Nothing saved yet. Tap the bookmark on a post to keep it here."
+      }
     },
     "Fame": {
       "Tier0": "Unknown",
@@ -103,7 +140,10 @@
     "Gm": {
       "Boost": "Boost: this post blew up",
       "Flop": "Flop: the city scrolls past",
-      "Boosted": "Boosted. Heading for about {likes} likes."
+      "Boosted": "Boosted. Heading for about {likes} likes.",
+      "Label": "Storyteller",
+      "Sponsor": "Mark as paid partnership",
+      "Unsponsor": "Remove paid partnership"
     },
     "Settings": {
       "Growth": {
@@ -153,6 +193,60 @@
       "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
       "NoAccount": "Nightfeed: {name} stays off social media.",
       "Failed": "Nightfeed couldn't write an account for {name}. See the console."
+    },
+    "Nav": {
+      "Back": "Back",
+      "Home": "Home",
+      "Explore": "Explore",
+      "Activity": "Activity",
+      "Profile": "Profile"
+    },
+    "Poll": {
+      "MinutesLeft": "{n}m left",
+      "HoursLeft": "{n}h left",
+      "NeedTwo": "A poll needs at least two options.",
+      "Votes": "{n} votes",
+      "Final": "Final results",
+      "Option": "Option {n}",
+      "AddOption": "Add option",
+      "Runs": "Runs for 24 hours",
+      "Add": "Add a poll"
+    },
+    "Story": {
+      "Delete": "Delete story",
+      "Close": "Close",
+      "SeenBy": "Seen by {n}",
+      "Discard": "Discard",
+      "CaptionPlaceholder": "Add a caption…",
+      "Share": "Share to your story",
+      "Expires": "Stories disappear after 24 hours.",
+      "Yours": "Your story",
+      "Add": "Add"
+    },
+    "Explore": {
+      "Placeholder": "Search people, tags and posts",
+      "TagPosts": "{n} posts",
+      "Nothing": "Nothing matches that yet.",
+      "People": "People",
+      "Tags": "Tags",
+      "Posts": "Posts",
+      "Trending": "Trending tonight",
+      "WhoToFollow": "Who to follow",
+      "Photos": "Popular photos"
+    },
+    "Activity": {
+      "Someone": "Someone",
+      "LikeMany": "{name} and {n} others liked your post.",
+      "Like": "{name} liked your post.",
+      "Milestone": "Your post passed {n} likes.",
+      "Reply": "{name} replied:",
+      "Fans": "{n} new comments on your post.",
+      "Quote": "{name} quoted your post:",
+      "Repost": "{name} reposted your post.",
+      "Mention": "{name} mentioned you:",
+      "Follow": "{name} started following you.",
+      "FollowBack": "Follow back",
+      "Empty": "No activity yet. Post something and the city will notice."
     }
   }
 }

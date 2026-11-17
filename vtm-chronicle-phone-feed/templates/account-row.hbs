@@ -1,0 +1,10 @@
+<div class="nf-account">
+  <button type="button" class="nf-avatar" data-action="profile" data-key="{{key}}">{{#if avatar}}<img src="{{avatar}}" alt="">{{else}}<span>{{initials}}</span>{{/if}}</button>
+  <button type="button" class="nf-account-name" data-action="profile" data-key="{{key}}">
+    <strong>{{name}}{{#if verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>
+    <span>@{{handle}} · {{followersLabel}} {{localize "vtm-chronicle-phone-feed.Profile.FollowersLower"}}</span>
+  </button>
+  {{#if canFollow}}
+  <button type="button" class="nf-pill {{#if following}}is-following{{else}}is-primary{{/if}}" data-action="follow" data-key="{{key}}">{{#if following}}{{localize "vtm-chronicle-phone-feed.Profile.Following"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Follow"}}{{/if}}</button>
+  {{/if}}
+</div>

@@ -8,20 +8,37 @@ talking about things it shouldn't be.
 
 ## For players
 
-- **Post** as your character (up to 500 characters, optional image).
-  `#tags` and `@handles` light up. Ctrl/Cmd+Enter posts.
-- **Like** and **reply** to any post. Replies open under the post.
-- You get a lock-screen notification for new posts, Breaking news, replies
-  to your posts, and whenever the Masquerade heat goes up.
-- The app icon shows a badge for posts you haven't seen yet.
-- You can delete your own posts and replies.
-- **Profiles.** Tap any name or avatar to open that account: banner, bio,
-  posts, followers, following, a photo grid and a fame bar. Edit your own
-  handle, bio and banner from **Edit profile**; open yours with the person icon.
-- **Follow** accounts, and switch the feed between **For you**,
-  **Following** and **Photos**. Trending `#tags` sit under the tabs; tap one
-  to filter.
-- **Repost** a post as-is, or add your own words to quote it.
+Nightfeed looks and works like a modern social app: a top bar, five tabs
+along the bottom (**Home**, **Explore**, **+**, **Activity**, **Profile**)
+and a back arrow inside the app.
+
+- **Home.** Stories along the top, the Masquerade meter, then the feed with
+  **For you** and **Following** tabs. When new posts arrive while you're
+  scrolled down, a "new posts" pill appears; tap it to jump up.
+- **Post** with the **+** tab: up to 500 characters, up to **4 photos**
+  (swipe through them as a carousel), a **poll** (2–4 options, runs 24
+  hours), a **location**, and a *Paid partnership* label for sponsored
+  posts. `#tags` and `@handles` light up. Ctrl/Cmd+Enter posts.
+- **Like** with the heart, or **double-tap** a photo or post for the heart
+  burst. **Reply** with the speech bubble, **repost or quote** with the
+  arrows, **save** with the bookmark. Each post shows its view count.
+- The **⋯** menu on a post: save, pin to your profile, delete your own.
+- **Stories.** Tap *Your story* to share a photo with a caption for 24
+  hours. Coloured rings mean unseen stories; tap to watch, tap the right
+  side to skip and the left to go back. Your own story shows how many saw it.
+- **Explore.** Search people, tags and posts; see what's trending tonight,
+  who to follow, and the most popular photos.
+- **Activity** (the heart tab): likes, replies, quotes, reposts, mentions,
+  new followers and milestones on your posts, with a badge for what you
+  haven't seen. *Follow back* right from the list.
+- **Profiles.** Banner, avatar (with a ring when they have a live story),
+  bio, a link, posts, followers, following, "Follows you", mutual followers
+  and a fame bar. Tabs for **Posts**, **Media**, **Replies** and (on your
+  own) **Saved**. Pin one post to the top of your profile. Edit your handle,
+  bio, link and banner from **Edit profile**.
+- You get a lock-screen notification for new posts, Breaking news, replies,
+  mentions and whenever the Masquerade heat goes up. The app icon badge
+  counts unseen posts and activity.
 
 ## Fame
 
@@ -54,7 +71,7 @@ Nightfeed is listed under **Chronicle Settings** in the GM Panel.
   avatar (tap the circle) above the composer; the last one you used is
   remembered. To post as an NPC Actor, use that NPC's phone instead.
 - **Breaking news.** Tick *Breaking* before posting for a gold headline and a "Breaking:" notification.
-- **Moderate.** Every post has GM tools: *pin* to the top, *scrub* (players
+- **Moderate.** Every post's **⋯** menu has a Storyteller section: *pin* to the top, *paid partnership* on/off, *scrub* (players
   see "This post is no longer available" and its replies disappear; you
   still see the original and can restore it), *mark as breach*, and
   *delete*.
@@ -119,6 +136,9 @@ await feed.post({                    // GM only
 })
 // or post as an NPC: feed.post({ actorId: '…', text: '…' })
 feed.getProfile(actorId)            // followers, tier, verified, bio…
+feed.getStories()                   // live (under 24h) stories
+feed.getActivity(profileKey)        // that account's Activity items
+// feed.post also takes images: [...] (up to 4), location and sponsored
 await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
 feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Actor
@@ -126,7 +146,7 @@ feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Act
 
 ## Storage
 
-Posts and profiles live as flags on one shared JournalEntry named **Nightfeed** (created
+Posts, profiles and stories live as flags on one shared JournalEntry named **Nightfeed** (created
 by the GM the first time they log in with this enabled, owned by everyone so
 players can post without a GM relay). Each write targets one post's path, so
 two people posting at once don't overwrite each other. Don't delete that

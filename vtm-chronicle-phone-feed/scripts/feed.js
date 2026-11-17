@@ -45,6 +45,10 @@ const TICK_MS = 10 * 1000
 /** Posts older than this when first seen by the GM's ticker never get a wave (e.g. posts from before fame existed). */
 const WAVE_WINDOW_MS = 30 * 60 * 1000
 const TEMPLATE_DIR = `modules/${MODULE_ID}/templates`
+const MAX_IMAGES = 4
+const POLL_MS = 24 * 60 * 60 * 1000
+const STORY_MS = 24 * 60 * 60 * 1000
+const STORY_SHOW_MS = 6000
 
 let phoneRef = null
 let tickTimer = null
@@ -72,6 +76,11 @@ let lastHeatLevel = null
 let lastTier = null
 /** Until when an open feed shows the heat meter "flaring" after the heat rises. */
 let heatFlareUntil = 0
+/** postId -> until when its double-tap heart is showing. */
+const bursts = new Map()
+/** contentEl -> the timer that advances an open story. */
+const storyTimers = new Map()
+let pendingImageOpen = null
 
 const L = (key, data) => data
   ? game.i18n.format(`${MODULE_ID}.${key}`, data)
@@ -325,7 +334,7 @@ const timeLabel = entry => entry.chronicleLabel || relativeTime(entry.created)
 
 /** Escapes, then lights up #tags and @handles. The only HTML in the result is the spans this adds. */
 function richText (text) {
-  return esc(text).replace(/(^|\s)([#@][\w-]{1,30})/g, '$1<span class="vtm-feed-tag" data-action="tag" data-tag="$2">$2</span>')
+  return esc(text).replace(/(^|\s)([#@][\w-]{1,30})/g, '$1<span class="nf-tag" data-action="tag" data-tag="$2">$2</span>')
 }
 
 // ------------------------------------------------------------------ badge
@@ -334,7 +343,8 @@ function unseenCount (user, pinnedActor) {
   if (pinnedActor) return 0
   const lastSeen = user.getFlag(MODULE_ID, 'lastSeen') ?? 0
   const myActorId = user.character?.id
-  return getAllPosts().filter(p =>
+  const activity = myActorId ? unreadActivity(user, myActorId) : 0
+  return activity + getAllPosts().filter(p =>
     !p.deleted && !p.scrubbed &&
     p.created > lastSeen &&
     p.authorUserId !== user.id &&
@@ -352,28 +362,160 @@ async function markSeen (context) {
   }
 }
 
+// ------------------------------------------------------------------ accounts, saves, stories, activity
+
+/** Small "who is this" card for any profile key (Actor id or p_<handle>). Cached per render. */
+function accountOf (key, cache = null) {
+  if (!key) return null
+  if (cache?.has(key)) return cache.get(key)
+  let author
+  if (key.startsWith('p_')) {
+    const latest = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key).sort((a, b) => b.created - a.created)[0]
+      ?? getAllStories().filter(s => profileKeyOf(s) === key).sort((a, b) => b.created - a.created)[0]
+    author = latest ? authorOf(latest) : { key, name: key.slice(2), handle: key.slice(2), initials: initialsOf(key.slice(2)), avatar: null, verified: isVerified(key) }
+  } else {
+    author = authorOf({ authorActorId: key })
+  }
+  const card = { ...author, key, followersLabel: compact(followerCount(key)) }
+  cache?.set(key, card)
+  return card
+}
+
+/** Every account that exists: stored profiles plus anyone who has posted. */
+function allAccountKeys () {
+  const keys = new Set(Object.keys(getProfiles()))
+  for (const p of getAllPosts()) if (!p.deleted) { const k = profileKeyOf(p); if (k) keys.add(k) }
+  for (const s of getAllStories()) { const k = profileKeyOf(s); if (k) keys.add(k) }
+  // Accounts the GM decided stay off social media aren't listed anywhere.
+  return [...keys].filter(k => getProfiles()[k]?.social !== 'none')
+}
+
+/** Saved posts are private: on the player's own user, or on the NPC for an NPC Phone. */
+const savedHolder = context => context.isNpcPhone ? context.actor : context.user
+const getSaved = context => savedHolder(context)?.getFlag(MODULE_ID, 'saved') ?? {}
+
+function getAllStories () {
+  return Object.values(findStore()?.getFlag(MODULE_ID, 'stories') ?? {}).filter(s => s && !s.deleted)
+}
+
+const storyLive = (s, now = Date.now()) => now - (s.created ?? 0) < STORY_MS
+
+/** The city's views on a story ramp up over its first ten minutes; no writes needed. */
+function storyViews (story) {
+  const real = Object.keys(story.views ?? {}).length
+  const ramp = ease(Math.min(1, (Date.now() - story.created) / (10 * 60 * 1000)))
+  return real + Math.round((story.crowdViews ?? 0) * ramp)
+}
+
+/** Accounts with live stories, the viewer's own first, then unseen, then most recent. */
+function storyRail (myKey) {
+  const byAuthor = new Map()
+  for (const s of getAllStories().filter(s => storyLive(s)).sort((a, b) => a.created - b.created)) {
+    const key = profileKeyOf(s)
+    if (!key) continue
+    if (!byAuthor.has(key)) byAuthor.set(key, [])
+    byAuthor.get(key).push(s)
+  }
+  const cache = new Map()
+  return [...byAuthor.entries()].map(([key, stories]) => ({
+    key,
+    stories,
+    account: accountOf(key, cache),
+    seen: !!myKey && stories.every(s => s.views?.[myKey] || profileKeyOf(s) === myKey),
+    latest: stories[stories.length - 1].created,
+    isMe: key === myKey
+  })).sort((a, b) => (Number(b.isMe) - Number(a.isMe)) || (Number(a.seen) - Number(b.seen)) || (b.latest - a.latest))
+}
+
+const MILESTONES = [100, 1000, 10000, 100000, 1000000]
+
+/** Everything that happened to an account, newest first. Derived from the store; nothing extra is saved. */
+function buildActivity (myKey) {
+  if (!myKey) return []
+  const items = []
+  const tsOf = (v, fallback) => typeof v === 'number' ? v : fallback
+  const posts = getAllPosts().filter(p => !p.deleted)
+  const handle = accountOf(myKey)?.handle?.toLowerCase()
+  const mentionRe = handle ? new RegExp(`(^|\\s)@${handle.replace(/[^a-z0-9_-]/g, '')}(\\b|$)`, 'i') : null
+
+  for (const post of posts) {
+    const mine = profileKeyOf(post) === myKey
+    if (mine) {
+      const likers = Object.entries(post.likes ?? {}).filter(([k, v]) => v && k !== myKey)
+        .map(([k, v]) => ({ key: k, ts: tsOf(v, post.created) })).sort((a, b) => b.ts - a.ts)
+      // Persona likes are keyed persona:<userId>, which isn't an account; only real accounts are named.
+      const named = likers.filter(l => !l.key.startsWith('persona:'))
+      if (likers.length) items.push({ type: 'like', ts: likers[0].ts, actors: named.map(l => l.key), count: likers.length, postId: post.id })
+
+      const crowdLikes = post.crowd?.likes ?? 0
+      const hit = MILESTONES.filter(m => crowdLikes >= m).pop()
+      if (hit) items.push({ type: 'milestone', ts: (post.crowd.start ?? post.created) + 1, count: hit, postId: post.id })
+
+      const replies = Object.values(post.replies ?? {}).filter(r => !r.deleted)
+      for (const r of replies.filter(r => r.crowd !== true && profileKeyOf(r) !== myKey)) {
+        items.push({ type: 'reply', ts: r.created, actors: [profileKeyOf(r)].filter(Boolean), text: r.text, postId: post.id, fanName: profileKeyOf(r) ? null : authorOf(r).name })
+      }
+      const fans = replies.filter(r => r.crowd === true)
+      if (fans.length) items.push({ type: 'fans', ts: Math.max(...fans.map(f => f.created)), count: fans.length, postId: post.id })
+
+      for (const rp of posts.filter(p => p.repostOf === post.id && profileKeyOf(p) !== myKey)) {
+        items.push({ type: rp.text ? 'quote' : 'repost', ts: rp.created, actors: [profileKeyOf(rp)].filter(Boolean), text: rp.text, postId: rp.text ? rp.id : post.id })
+      }
+    } else if (mentionRe && profileKeyOf(post) && mentionRe.test(post.text ?? '')) {
+      items.push({ type: 'mention', ts: post.created, actors: [profileKeyOf(post)], text: post.text, postId: post.id })
+    }
+    if (!mine && mentionRe) {
+      for (const r of Object.values(post.replies ?? {})) {
+        if (r.deleted || r.crowd === true || profileKeyOf(r) === myKey || !mentionRe.test(r.text ?? '')) continue
+        items.push({ type: 'mention', ts: r.created, actors: [profileKeyOf(r)].filter(Boolean), text: r.text, postId: post.id })
+      }
+    }
+  }
+
+  const followers = Object.entries(getProfiles()[myKey]?.followers ?? {}).filter(([, v]) => v)
+  for (const [k, v] of followers) items.push({ type: 'follow', ts: tsOf(v, 0), actors: [k] })
+
+  return items.sort((a, b) => b.ts - a.ts).slice(0, 80)
+}
+
+const activitySeenKey = myKey => `activitySeen.${myKey}`
+
+function unreadActivity (user, myKey) {
+  if (!myKey) return 0
+  const seen = user.getFlag(MODULE_ID, 'activitySeen')?.[myKey] ?? 0
+  return buildActivity(myKey).filter(i => i.ts > seen).length
+}
+
 // ------------------------------------------------------------------ render
+
+const DEFAULT_COMPOSE = () => ({ text: '', images: [], poll: null, location: '', sponsored: false, breaking: false, quoteOf: null, showLocation: false })
 
 function screenFor (contentEl, context) {
   let screen = openScreens.get(contentEl)
   if (!screen) {
     screen = {
       context,
-      view: 'feed',
-      tab: 'all',
+      view: 'home', // home | explore | activity | profile | compose | people | story | story-compose
+      back: [],
+      feedTab: 'all',
       tag: null,
+      query: '',
       profileKey: null,
+      profileTab: 'posts',
+      peopleKind: 'followers',
       editingProfile: false,
-      quoteOf: null,
       expanded: new Set(),
-      draft: '',
       replyDrafts: {},
-      breaking: false,
-      image: null,
+      menuFor: null,
+      cutoff: 0,
+      compose: DEFAULT_COMPOSE(),
+      story: null, // { keys: [...], a: authorIndex, i: storyIndex, startedAt }
+      storyDraft: null, // { image, caption }
       city: { open: false, event: '', count: 4, busy: false, error: '', drafts: [] }
     }
     openScreens.set(contentEl, screen)
   }
+  screen.context = context
   return screen
 }
 
@@ -381,24 +523,22 @@ function screenFor (contentEl, context) {
 function captureDrafts (contentEl, screen) {
   const root = contentEl.querySelector('.vtm-feed')
   if (!root) return null
-  const main = root.querySelector('[data-field="draft"]')
-  if (main) screen.draft = main.value
+  const val = f => root.querySelector(`[data-field="${f}"]`)
+  const c = screen.compose
+  if (val('draft')) c.text = val('draft').value
+  if (val('location')) c.location = val('location').value
+  root.querySelectorAll('[data-field="poll-option"]').forEach(el => { if (c.poll) c.poll.options[Number(el.dataset.id)] = el.value })
   root.querySelectorAll('[data-field="reply"]').forEach(el => { screen.replyDrafts[el.dataset.id] = el.value })
-  const name = root.querySelector('[data-field="persona-name"]')
-  const handle = root.querySelector('[data-field="persona-handle"]')
-  if (name || handle) screen.personaDraft = { name: name?.value ?? '', handle: handle?.value ?? '' }
-  const heatNote = root.querySelector('[data-field="heat-note"]')
-  if (heatNote) screen.heatNoteDraft = heatNote.value
-  const bio = root.querySelector('[data-field="bio"]')
-  if (bio) screen.bioDraft = bio.value
-  const handleField = root.querySelector('[data-field="handle"]')
-  if (handleField) screen.handleDraft = handleField.value
-  const followers = root.querySelector('[data-field="followers"]')
-  if (followers) screen.followersDraft = followers.value
-  const cityEvent = root.querySelector('[data-field="city-event"]')
-  if (cityEvent) screen.city.event = cityEvent.value
-  const cityCount = root.querySelector('[data-field="city-count"]')
-  if (cityCount) screen.city.count = Number(cityCount.value) || 4
+  if (val('persona-name') || val('persona-handle')) screen.personaDraft = { name: val('persona-name')?.value ?? '', handle: val('persona-handle')?.value ?? '' }
+  if (val('heat-note')) screen.heatNoteDraft = val('heat-note').value
+  if (val('bio')) screen.bioDraft = val('bio').value
+  if (val('handle')) screen.handleDraft = val('handle').value
+  if (val('link')) screen.linkDraft = val('link').value
+  if (val('followers')) screen.followersDraft = val('followers').value
+  if (val('explore-q')) screen.query = val('explore-q').value
+  if (val('story-caption') && screen.storyDraft) screen.storyDraft.caption = val('story-caption').value
+  if (val('city-event')) screen.city.event = val('city-event').value
+  if (val('city-count')) screen.city.count = Number(val('city-count').value) || 4
   for (const [field, prop] of [['city-text', 'text'], ['city-name', 'name'], ['city-handle', 'handle']]) {
     root.querySelectorAll(`[data-field="${field}"]`).forEach(el => {
       const draft = screen.city.drafts[Number(el.dataset.id)]
@@ -408,76 +548,108 @@ function captureDrafts (contentEl, screen) {
 
   const active = document.activeElement
   if (active && root.contains(active) && active.dataset.field) {
-    return {
-      field: active.dataset.field,
-      id: active.dataset.id ?? null,
-      start: active.selectionStart,
-      end: active.selectionEnd
-    }
+    return { field: active.dataset.field, id: active.dataset.id ?? null, start: active.selectionStart, end: active.selectionEnd }
   }
   return null
 }
 
 function restoreFocus (contentEl, focus) {
   if (!focus) return
-  const sel = focus.id
-    ? `[data-field="${focus.field}"][data-id="${focus.id}"]`
-    : `[data-field="${focus.field}"]`
+  const sel = focus.id ? `[data-field="${focus.field}"][data-id="${focus.id}"]` : `[data-field="${focus.field}"]`
   const el = contentEl.querySelector(sel)
   if (!el) return
   el.focus()
   try { el.setSelectionRange(focus.start, focus.end) } catch (err) { /* not a text field */ }
 }
 
+const imagesOf = post => (post.images?.length ? post.images : (post.image ? [post.image] : [])).filter(Boolean)
+
 /** A compact view of a reposted/quoted post. */
 function buildEmbed (post, isGM) {
   if (!post || post.deleted || (post.scrubbed && !isGM)) return { missing: true }
+  return { id: post.id, author: authorOf(post), html: richText(post.text), image: imagesOf(post)[0] ?? null, timeLabel: timeLabel(post) }
+}
+
+function pollView (post, myKey, isGM) {
+  const poll = post.poll
+  if (!poll?.options?.length) return null
+  const crowd = post.crowd ?? {}
+  const share = crowd.target?.likes ? Math.min(1, (crowd.likes ?? 0) / crowd.target.likes) : 0
+  const counts = Object.fromEntries(poll.options.map(o => [o.id, 0]))
+  for (const v of Object.values(poll.votes ?? {})) if (v in counts) counts[v]++
+  for (const [id, n] of Object.entries(crowd.pollTarget ?? {})) if (id in counts) counts[id] += Math.round(n * share)
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const myVote = myKey ? poll.votes?.[myKey] : null
+  const closed = Date.now() > (poll.closes ?? Infinity)
+  const top = Math.max(...Object.values(counts))
+  const showResults = !!myVote || closed || isGM || profileKeyOf(post) === myKey || !myKey
   return {
-    id: post.id,
-    author: authorOf(post),
-    html: richText(post.text),
-    image: post.image,
-    timeLabel: timeLabel(post)
+    options: poll.options.map(o => ({
+      id: o.id,
+      text: o.text,
+      pct: total ? Math.round(counts[o.id] / total * 100) : 0,
+      mine: myVote === o.id,
+      lead: total > 0 && counts[o.id] === top
+    })),
+    total: compact(total),
+    showResults,
+    canVote: !!myKey && !myVote && !closed,
+    closed,
+    left: closed ? '' : relativeLeft(poll.closes)
   }
 }
 
-function buildPostView (post, identity, screen, isGM) {
+function relativeLeft (ms) {
+  if (!ms || !isFinite(ms)) return ''
+  const s = Math.max(0, Math.floor((ms - Date.now()) / 1000))
+  if (s < 3600) return L('Poll.MinutesLeft', { n: Math.max(1, Math.round(s / 60)) })
+  return L('Poll.HoursLeft', { n: Math.round(s / 3600) })
+}
+
+function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePinned = null }) {
   const hidden = post.scrubbed && !isGM
   // A scrubbed post takes its whole thread down with it for players.
-  const replies = hidden
-    ? []
-    : Object.values(post.replies ?? {})
-      .filter(r => !r.deleted)
-      .sort((a, b) => a.created - b.created)
+  const replies = hidden ? [] : Object.values(post.replies ?? {}).filter(r => !r.deleted).sort((a, b) => a.created - b.created)
   const crowd = post.crowd ?? {}
   const realLikes = Object.values(post.likes ?? {}).filter(Boolean).length
+  const likes = realLikes + (crowd.likes ?? 0)
   const realReposts = getAllPosts().filter(p => p.repostOf === post.id && !p.deleted).length
-  const plainRepost = !!post.repostOf && !post.text && !post.image
-  const embedPost = post.repostOf ? getPost(post.repostOf) : null
+  const reposts = realReposts + (crowd.reposts ?? 0)
+  const images = hidden ? [] : imagesOf(post)
+  const plainRepost = !!post.repostOf && !post.text && !images.length
+  const views = Math.round((crowd.likes ?? 0) * (post.viewsFactor ?? 9)) + realLikes * 4 + replies.length * 3
+  const mine = isMine(post, identity)
+  const burst = (bursts.get(post.id) ?? 0) > Date.now()
   return {
     id: post.id,
     author: authorOf(post),
     html: hidden ? '' : richText(post.text),
-    image: hidden ? null : post.image,
+    images: images.map((src, i) => ({ src, i })),
+    multi: images.length > 1,
+    poll: hidden ? null : pollView(post, myKey, isGM),
+    location: hidden ? '' : post.location ?? '',
+    sponsored: !!post.sponsored && !hidden,
     timeLabel: timeLabel(post),
     isBreaking: post.kind === 'news',
     isBreach: !!post.breach && isGM,
-    // Players never see the GM's "breach" label, only that the city has
-    // latched onto the post.
+    // Players never see the GM's "breach" label, only that the city has latched onto the post.
     isTrending: !!post.breach && !isGM && !hidden,
     isPinned: !!post.pinned,
+    profilePinned: profilePinned === post.id,
     isScrubbed: !!post.scrubbed,
     hidden,
     plainRepost,
-    embed: post.repostOf && !hidden ? buildEmbed(embedPost, isGM) : null,
-    likeCount: compact(realLikes + (crowd.likes ?? 0)),
-    hasLikes: realLikes + (crowd.likes ?? 0) > 0,
+    embed: post.repostOf && !hidden ? buildEmbed(getPost(post.repostOf), isGM) : null,
+    likeCount: compact(likes),
+    hasLikes: likes > 0,
     liked: !!(identity && post.likes?.[identity.key]),
-    repostCount: compact(realReposts + (crowd.reposts ?? 0)),
-    hasReposts: realReposts + (crowd.reposts ?? 0) > 0,
-    quoting: screen.quoteOf === post.id,
+    burst,
+    repostCount: compact(reposts),
+    hasReposts: reposts > 0,
+    views: compact(views),
+    hasViews: views > 0,
+    saved: !!saved?.[post.id],
     isLive: !!post.crowd && !post.crowd.done,
-    // Only brand-new posts slide in; the feed re-renders often while the city reacts.
     isFresh: Date.now() - (post.created ?? 0) < 4000,
     replyCount: replies.length,
     expanded: screen.expanded.has(post.id),
@@ -491,7 +663,9 @@ function buildPostView (post, identity, screen, isGM) {
     replyDraft: screen.replyDrafts[post.id] ?? '',
     canInteract: !!identity && !hidden,
     canRepost: !!identity && !hidden && !plainRepost,
-    canDelete: isMine(post, identity) && !isGM,
+    menuOpen: screen.menuFor === post.id,
+    canPinProfile: mine && !!myKey,
+    canDelete: mine && !isGM,
     isGM
   }
 }
@@ -516,90 +690,275 @@ function heatContext (screen) {
   }
 }
 
+const tagsIn = text => (String(text ?? '').match(/(?:^|\s)#([\w-]{2,30})/g) ?? []).map(t => t.trim().toLowerCase())
+
+function tagCounts (posts) {
+  const counts = new Map()
+  for (const p of posts) for (const t of new Set(tagsIn(p.text))) counts.set(t, (counts.get(t) ?? 0) + 1)
+  return counts
+}
+
+function engagementOf (post) {
+  return Object.values(post.likes ?? {}).filter(Boolean).length + (post.crowd?.likes ?? 0)
+}
+
 async function renderFeed (contentEl, context) {
   const screen = screenFor(contentEl, context)
   const focus = captureDrafts(contentEl, screen)
+  const prevView = contentEl.querySelector('.vtm-feed')?.dataset.view
   const scrollTop = contentEl.scrollTop
 
   const isGM = game.user.isGM
   const identity = resolveIdentity(context)
   const myKey = myProfileKey(identity)
+  const saved = getSaved(context)
   const all = getAllPosts().filter(p => !p.deleted)
+  const visible = all.filter(p => isGM || !p.scrubbed)
+  const cache = new Map()
+  const me = myKey ? accountOf(myKey, cache) : null
+  const pv = (p, extra = {}) => buildPostView(p, { identity, myKey, screen, isGM, saved, ...extra })
+  if (screen.story && screen.view !== 'story') screen.story = null
 
-  let html
-  if (screen.view === 'profile' && screen.profileKey) {
-    const profile = buildProfile(screen.profileKey)
-    const isMe = !!myKey && myKey === screen.profileKey
-    const posts = sortPosts(all.filter(p => profileKeyOf(p) === screen.profileKey))
-      .filter(p => isGM || !p.scrubbed)
-    html = await foundry.applications.handlebars.renderTemplate(`${TEMPLATE_DIR}/profile.hbs`, {
-      isGM,
-      heat: heatContext(screen),
-      profile,
-      isMe,
-      canFollow: !!myKey && !isMe,
-      following: !!myKey && isFollowing(myKey, screen.profileKey),
-      canEdit: isGM || (isMe && !!identity?.actorId),
-      editing: screen.editingProfile,
-      bioDraft: screen.bioDraft ?? profile.bio,
-      handleDraft: screen.handleDraft ?? profile.handle,
-      canEditHandle: !screen.profileKey.startsWith('p_'),
-      canAi: isGM && !screen.profileKey.startsWith('p_') && forgeReady(),
-      aiBusy: socialQueue.includes(screen.profileKey),
-      followersDraft: screen.followersDraft ?? profile.followers,
-      bioMax: BIO_LEN,
-      photos: posts.filter(p => p.image && !p.scrubbed).slice(0, 12).map(p => ({ id: p.id, image: p.image })),
-      posts: posts.map(p => buildPostView(p, identity, screen, isGM))
-    })
-  } else {
-    const saved = getSavedPersona()
-    const persona = screen.personaDraft ?? saved
-    const followed = new Set(followingKeys(myKey))
-    if (myKey) followed.add(myKey)
-
-    let posts = all
-    if (screen.tab === 'following') posts = posts.filter(p => followed.has(profileKeyOf(p)))
-    if (screen.tab === 'photos') posts = posts.filter(p => p.image && (isGM || !p.scrubbed))
-    if (screen.tag) {
-      const tag = screen.tag.toLowerCase()
-      posts = posts.filter(p => String(p.text ?? '').toLowerCase().split(/\s+/).includes(tag))
-    }
-    sortPosts(posts)
-
-    const recent = all.filter(p => !p.scrubbed).sort((a, b) => b.created - a.created).slice(0, 60)
-    html = await foundry.applications.handlebars.renderTemplate(`${TEMPLATE_DIR}/feed-app.hbs`, {
-      isGM,
-      heat: heatContext(screen),
-      tabs: ['all', 'following', 'photos'].map(id => ({ id, label: L(`Tabs.${id}`), active: screen.tab === id })),
-      tag: screen.tag,
-      trending: trendingTags(recent),
-      myKey,
-      photoGrid: screen.tab === 'photos',
-      composer: {
-        canPost: !!identity,
-        isPersona: !!identity?.persona,
-        persona,
-        personaAvatar: screen.personaAvatar ?? saved.avatar ?? '',
-        personaInitials: initialsOf(persona.name || 'Anonymous'),
-        breaking: screen.breaking,
-        image: screen.image,
-        draft: screen.draft,
-        max: MAX_LEN,
-        quote: screen.quoteOf ? buildEmbed(getPost(screen.quoteOf), isGM) : null,
-        me: identity?.actorId ? authorOf({ authorActorId: identity.actorId }) : null
-      },
-      city: isGM && identity?.persona ? cityContext(screen) : null,
-      posts: posts.map(p => buildPostView(p, identity, screen, isGM)),
-      emptyText: L(screen.tab === 'following' ? 'Post.EmptyFollowing' : 'Post.Empty'),
-      noIdentityText: L('Composer.NoIdentity')
-    })
+  const data = {
+    isGM,
+    view: screen.view,
+    is: { [screen.view === 'story-compose' ? 'storyCompose' : screen.view]: true },
+    me,
+    myKey,
+    canPost: !!identity,
+    unread: myKey ? unreadActivity(game.user, myKey) : 0,
+    heat: heatContext(screen),
+    city: isGM && identity?.persona ? cityContext(screen) : null,
+    canGoBack: screen.back.length > 0
   }
 
+  switch (screen.view) {
+    case 'home': {
+      if (!screen.cutoff || scrollTop < 40 || prevView !== 'home') screen.cutoff = Date.now()
+      const followed = new Set(followingKeys(myKey))
+      if (myKey) followed.add(myKey)
+      let posts = visible
+      if (screen.feedTab === 'following') posts = posts.filter(p => followed.has(profileKeyOf(p)))
+      const isNew = p => p.created > screen.cutoff && !isMine(p, identity)
+      data.newCount = posts.filter(isNew).length
+      posts = sortPosts(posts.filter(p => !isNew(p)))
+      data.feedTabs = ['all', 'following'].map(id => ({ id, label: L(`Tabs.${id}`), active: screen.feedTab === id }))
+      data.rail = storyRail(myKey).map(r => ({ key: r.key, account: r.account, seen: r.seen, isMe: r.isMe }))
+      data.hasMyStory = data.rail.some(r => r.isMe)
+      data.posts = posts.map(p => pv(p))
+      data.emptyText = L(screen.feedTab === 'following' ? 'Post.EmptyFollowing' : 'Post.Empty')
+      break
+    }
+    case 'explore': {
+      const q = screen.query.trim().toLowerCase().replace(/^@/, '')
+      data.query = screen.query
+      data.tag = screen.tag
+      if (screen.tag) {
+        data.posts = sortPosts(visible.filter(p => tagsIn(p.text).includes(screen.tag))).map(p => pv(p))
+        data.tagCount = compact(data.posts.length)
+      } else if (q) {
+        data.searching = true
+        data.accounts = allAccountKeys().map(k => accountOf(k, cache))
+          .filter(a => a.name.toLowerCase().includes(q) || a.handle.toLowerCase().includes(q))
+          .sort((a, b) => followerCount(b.key) - followerCount(a.key)).slice(0, 8)
+          .map(a => ({ ...a, following: !!myKey && isFollowing(myKey, a.key), canFollow: !!myKey && a.key !== myKey }))
+        data.tags = [...tagCounts(visible.filter(p => !p.scrubbed)).entries()].filter(([t]) => t.includes(q))
+          .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([tag, n]) => ({ tag, count: compact(n) }))
+        data.posts = sortPosts(visible.filter(p => String(p.text ?? '').toLowerCase().includes(q) || String(p.location ?? '').toLowerCase().includes(q))).slice(0, 20).map(p => pv(p))
+        data.nothing = !data.accounts.length && !data.tags.length && !data.posts.length
+      } else {
+        const recent = visible.filter(p => !p.scrubbed).sort((a, b) => b.created - a.created).slice(0, 80)
+        const counts = tagCounts(recent)
+        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0) }))
+        const followed = new Set(followingKeys(myKey))
+        data.suggested = allAccountKeys().filter(k => k !== myKey && !followed.has(k))
+          .sort((a, b) => followerCount(b) - followerCount(a)).slice(0, 6)
+          .map(k => ({ ...accountOf(k, cache), canFollow: !!myKey }))
+        data.grid = visible.filter(p => !p.scrubbed && imagesOf(p).length)
+          .sort((a, b) => engagementOf(b) - engagementOf(a)).slice(0, 18)
+          .map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 }))
+      }
+      break
+    }
+    case 'activity': {
+      const seen = game.user.getFlag(MODULE_ID, 'activitySeen')?.[myKey] ?? 0
+      data.items = buildActivity(myKey).map(item => {
+        const actors = (item.actors ?? []).map(k => accountOf(k, cache)).filter(Boolean)
+        const post = item.postId ? getPost(item.postId) : null
+        const first = actors[0]?.name ?? item.fanName ?? L('Activity.Someone')
+        const others = Math.max(0, (item.count ?? actors.length) - 1)
+        const line = {
+          like: others ? L('Activity.LikeMany', { name: first, n: compact(others) }) : L('Activity.Like', { name: first }),
+          milestone: L('Activity.Milestone', { n: compact(item.count) }),
+          reply: L('Activity.Reply', { name: first }),
+          fans: L('Activity.Fans', { n: item.count }),
+          quote: L('Activity.Quote', { name: first }),
+          repost: L('Activity.Repost', { name: first }),
+          mention: L('Activity.Mention', { name: first }),
+          follow: L('Activity.Follow', { name: first })
+        }[item.type]
+        return {
+          ...item,
+          icon: { like: 'fa-solid fa-heart', milestone: 'fa-solid fa-fire', reply: 'fa-solid fa-comment', fans: 'fa-solid fa-comments', quote: 'fa-solid fa-quote-left', repost: 'fa-solid fa-retweet', mention: 'fa-solid fa-at', follow: 'fa-solid fa-user-plus' }[item.type],
+          actor: actors[0] ?? null,
+          line,
+          quote: item.text ? String(item.text).slice(0, 120) : '',
+          thumb: post ? imagesOf(post)[0] ?? null : null,
+          time: item.ts ? relativeTime(item.ts) : '',
+          unread: item.ts > seen,
+          canFollowBack: item.type === 'follow' && actors[0] && !isFollowing(myKey, actors[0].key)
+        }
+      })
+      if (myKey && data.items.some(i => i.unread)) {
+        const newest = Math.max(...data.items.map(i => i.ts))
+        game.user.setFlag(MODULE_ID, 'activitySeen', { ...(game.user.getFlag(MODULE_ID, 'activitySeen') ?? {}), [myKey]: newest })
+          .then(() => phoneRef?.refreshHomeScreens())
+      }
+      break
+    }
+    case 'profile': {
+      const key = screen.profileKey
+      const profile = buildProfile(key)
+      const stored = getProfiles()[key] ?? {}
+      const isMe = !!myKey && myKey === key
+      const own = sortPosts(visible.filter(p => profileKeyOf(p) === key))
+      const pinned = stored.pinnedPost ? own.find(p => p.id === stored.pinnedPost) : null
+      let list = []
+      if (screen.profileTab === 'posts') list = pinned ? [pinned, ...own.filter(p => p !== pinned)] : own
+      if (screen.profileTab === 'media') list = []
+      if (screen.profileTab === 'replies') list = visible.filter(p => Object.values(p.replies ?? {}).some(r => !r.deleted && profileKeyOf(r) === key)).sort((a, b) => b.created - a.created)
+      if (screen.profileTab === 'saved' && isMe) list = Object.entries(saved).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([id]) => getPost(id)).filter(p => p && !p.deleted && (isGM || !p.scrubbed))
+      const myFollowing = new Set(followingKeys(myKey))
+      const mutuals = realFollowerKeys(stored).filter(k => myFollowing.has(k) && k !== myKey).map(k => accountOf(k, cache))
+      Object.assign(data, {
+        profile: { ...profile, link: stored.link ?? '', hasStory: storyRail(myKey).some(r => r.key === key) },
+        isMe,
+        canFollow: !!myKey && !isMe,
+        following: !!myKey && isFollowing(myKey, key),
+        followsYou: !!myKey && !isMe && isFollowing(key, myKey),
+        mutuals: mutuals.length ? (mutuals.length > 2 ? L('Profile.MutualsMany', { a: mutuals[0].name, b: mutuals[1].name, n: mutuals.length - 2 }) : L('Profile.Mutuals', { names: mutuals.map(m => m.name).join(' & ') })) : '',
+        canEdit: isGM || (isMe && !!identity?.actorId),
+        editing: screen.editingProfile,
+        bioDraft: screen.bioDraft ?? profile.bio,
+        handleDraft: screen.handleDraft ?? profile.handle,
+        linkDraft: screen.linkDraft ?? stored.link ?? '',
+        canEditHandle: !key.startsWith('p_'),
+        canAi: isGM && !key.startsWith('p_') && forgeReady(),
+        aiBusy: socialQueue.includes(key),
+        followersDraft: screen.followersDraft ?? profile.followers,
+        bioMax: BIO_LEN,
+        tabs: ['posts', 'media', 'replies', ...(isMe ? ['saved'] : [])].map(id => ({ id, label: L(`Profile.Tab.${id}`), active: screen.profileTab === id })),
+        media: screen.profileTab === 'media' ? own.filter(p => !p.scrubbed && imagesOf(p).length).map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 })) : null,
+        posts: list.map(p => pv(p, { profilePinned: stored.pinnedPost })),
+        emptyText: L(`Profile.Empty.${screen.profileTab}`)
+      })
+      break
+    }
+    case 'people': {
+      const key = screen.profileKey
+      const keys = screen.peopleKind === 'followers' ? realFollowerKeys(getProfiles()[key]) : followingKeys(key)
+      data.peopleTitle = L(`Profile.${screen.peopleKind === 'followers' ? 'Followers' : 'FollowingCount'}`)
+      data.owner = accountOf(key, cache)
+      data.crowdNote = screen.peopleKind === 'followers' && (getProfiles()[key]?.crowdFollowers ?? 0) > 0
+        ? L('Profile.CrowdNote', { n: compact(getProfiles()[key].crowdFollowers) })
+        : ''
+      data.people = keys.map(k => ({ ...accountOf(k, cache), following: !!myKey && isFollowing(myKey, k), canFollow: !!myKey && k !== myKey }))
+      break
+    }
+    case 'compose': {
+      const c = screen.compose
+      const savedPersona = getSavedPersona()
+      const persona = screen.personaDraft ?? savedPersona
+      data.compose = {
+        ...c,
+        isPersona: !!identity?.persona,
+        persona,
+        personaAvatar: screen.personaAvatar ?? savedPersona.avatar ?? '',
+        personaInitials: initialsOf(persona.name || 'Anonymous'),
+        images: c.images.map((src, i) => ({ src, i })),
+        canAddImage: c.images.length < MAX_IMAGES,
+        poll: c.poll ? { options: c.poll.options.map((text, i) => ({ text, i, n: i + 1 })), canAdd: c.poll.options.length < 4, canRemove: c.poll.options.length > 2 } : null,
+        quote: c.quoteOf ? buildEmbed(getPost(c.quoteOf), isGM) : null,
+        max: MAX_LEN,
+        canPost: !!(c.text.trim() || c.images.length || c.quoteOf)
+      }
+      break
+    }
+    case 'story-compose':
+      data.storyDraft = screen.storyDraft
+      break
+    case 'story': {
+      const s = screen.story
+      const rail = storyRail(myKey)
+      const entry = rail.find(r => r.key === s?.keys?.[s.a])
+      const story = entry?.stories?.[s.i]
+      if (!story) {
+        screen.view = 'home'
+        screen.story = null
+        return renderFeed(contentEl, context)
+      }
+      const isOwn = profileKeyOf(story) === myKey
+      const elapsed = Math.min(STORY_SHOW_MS, Date.now() - s.startedAt)
+      data.story = {
+        id: story.id,
+        image: story.image,
+        caption: story.caption ? richText(story.caption) : '',
+        account: entry.account,
+        time: relativeTime(story.created),
+        bars: entry.stories.map((st, i) => ({ done: i < s.i, active: i === s.i })),
+        delay: -elapsed,
+        isOwn,
+        canDelete: isOwn || isGM,
+        views: compact(storyViews(story)),
+        viewers: isOwn ? Object.keys(story.views ?? {}).map(k => accountOf(k, cache)).filter(Boolean).slice(0, 8) : [],
+        liked: !!(myKey && story.likes?.[myKey]),
+        canLike: !!myKey && !isOwn
+      }
+      if (myKey && !isOwn && !story.views?.[myKey]) writeStore({ [`stories.${story.id}.views.${myKey}`]: Date.now() }, { quiet: true })
+      break
+    }
+  }
+
+  const html = await foundry.applications.handlebars.renderTemplate(`${TEMPLATE_DIR}/app.hbs`, data)
   contentEl.innerHTML = html
-  contentEl.scrollTop = scrollTop
+  contentEl.scrollTop = prevView === screen.view ? scrollTop : 0
   wireFeed(contentEl, context, screen, identity)
   restoreFocus(contentEl, focus)
+  scheduleStory(contentEl, context, screen)
   markSeen(context)
+}
+
+/** Advances an open story after it has shown for its full time. Survives live re-renders without restarting. */
+function scheduleStory (contentEl, context, screen) {
+  clearTimeout(storyTimers.get(contentEl))
+  if (screen.view !== 'story' || !screen.story || screen.story.paused) return
+  const left = Math.max(50, STORY_SHOW_MS - (Date.now() - screen.story.startedAt))
+  storyTimers.set(contentEl, setTimeout(() => {
+    if (screen.view === 'story') stepStory(contentEl, context, screen, 1)
+  }, left))
+}
+
+function stepStory (contentEl, context, screen, dir) {
+  const s = screen.story
+  if (!s) return
+  const rail = storyRail(myProfileKey(resolveIdentity(context)))
+  const entry = rail.find(r => r.key === s.keys[s.a])
+  let a = s.a
+  let i = s.i + dir
+  if (!entry || i >= entry.stories.length) { a++; i = 0 }
+  if (i < 0) {
+    a--
+    const prev = rail.find(r => r.key === s.keys[a])
+    i = prev ? prev.stories.length - 1 : 0
+  }
+  if (a < 0) { a = 0; i = 0 }
+  if (a >= s.keys.length || !rail.some(r => r.key === s.keys[a])) {
+    screen.view = screen.back.pop() ?? 'home'
+    screen.story = null
+  } else {
+    screen.story = { ...s, a, i, startedAt: Date.now(), paused: false }
+  }
+  return renderFeed(contentEl, context)
 }
 
 function cityContext (screen) {
@@ -621,8 +980,11 @@ function refreshOpenViews () {
   for (const [contentEl, screen] of [...openScreens.entries()]) {
     if (!contentEl.isConnected || !contentEl.querySelector('.vtm-feed')) {
       openScreens.delete(contentEl)
+      clearTimeout(storyTimers.get(contentEl))
       continue
     }
+    // Don't yank the composer or a story out from under someone mid-gesture: those views only change on their own actions.
+    if (screen.view === 'compose' || screen.view === 'story-compose') continue
     renderFeed(contentEl, screen.context)
   }
 }
@@ -638,10 +1000,15 @@ function newPostRecord (identity) {
     persona: null,
     text: '',
     image: null,
+    images: [],
+    poll: null,
+    location: '',
+    sponsored: false,
     kind: 'post',
     repostOf: null,
     created: Date.now(),
     chronicleLabel: chronicleStamp(),
+    viewsFactor: Math.round((6 + Math.random() * 8) * 10) / 10,
     likes: {},
     replies: {},
     pinned: false,
@@ -651,33 +1018,48 @@ function newPostRecord (identity) {
   }
 }
 
+function personaFromScreen (contentEl, screen) {
+  const root = contentEl.querySelector('.vtm-feed')
+  const name = root?.querySelector('[data-field="persona-name"]')?.value.trim() || screen.personaDraft?.name?.trim() || getSavedPersona().name || 'Anonymous'
+  const handle = slugHandle(root?.querySelector('[data-field="persona-handle"]')?.value.trim() || screen.personaDraft?.handle || name)
+  const avatar = screen.personaAvatar ?? getSavedPersona().avatar ?? ''
+  return { name, handle, avatar }
+}
+
 async function submitPost (contentEl, context, screen, identity) {
   if (!identity) return
-  const root = contentEl.querySelector('.vtm-feed')
-  const text = root.querySelector('[data-field="draft"]')?.value.trim() ?? ''
-  if (!text && !screen.image && !screen.quoteOf) return
+  captureDrafts(contentEl, screen)
+  const c = screen.compose
+  const text = c.text.trim()
+  if (!text && !c.images.length && !c.quoteOf) return
   if (text.length > MAX_LEN) return ui.notifications.warn(L('Composer.TooLong', { max: MAX_LEN }))
+  const options = (c.poll?.options ?? []).map(o => String(o ?? '').trim()).filter(Boolean)
+  if (c.poll && options.length < 2) return ui.notifications.warn(L('Poll.NeedTwo'))
 
-  const post = { ...newPostRecord(identity), text, image: screen.image, repostOf: screen.quoteOf ?? null }
-
+  const post = {
+    ...newPostRecord(identity),
+    text,
+    images: c.images.slice(0, MAX_IMAGES),
+    image: c.images[0] ?? null,
+    repostOf: c.quoteOf ?? null,
+    location: c.location.trim().slice(0, 60),
+    sponsored: !!c.sponsored,
+    poll: c.poll ? { options: options.slice(0, 4).map(t => ({ id: foundry.utils.randomID(6), text: t.slice(0, 40) })), votes: {}, closes: Date.now() + POLL_MS } : null
+  }
   if (identity.persona) {
-    const name = root.querySelector('[data-field="persona-name"]')?.value.trim() || 'Anonymous'
-    const handle = slugHandle(root.querySelector('[data-field="persona-handle"]')?.value.trim() || name)
-    const avatar = screen.personaAvatar ?? getSavedPersona().avatar ?? ''
-    post.persona = { name, handle, avatar }
-    post.kind = screen.breaking ? 'news' : 'post'
+    post.persona = personaFromScreen(contentEl, screen)
+    post.kind = c.breaking ? 'news' : 'post'
     await game.user.setFlag(MODULE_ID, 'persona', post.persona)
     screen.personaDraft = null
   }
 
   knownPostIds.add(post.id)
-  screen.draft = ''
-  screen.image = null
-  screen.breaking = false
-  screen.quoteOf = null
-  const field = root.querySelector('[data-field="draft"]')
-  if (field) field.value = ''
-  if (await writeStore({ [`posts.${post.id}`]: post })) contentEl.scrollTop = 0
+  screen.compose = DEFAULT_COMPOSE()
+  screen.view = 'home'
+  screen.back = []
+  screen.feedTab = 'all'
+  coreUi()?.sound?.('message')
+  await writeStore({ [`posts.${post.id}`]: post })
   await renderFeed(contentEl, context)
 }
 
@@ -692,17 +1074,41 @@ async function submitReply (contentEl, context, screen, identity, postId) {
     authorUserId: game.user.id,
     authorActorId: identity.actorId ?? null,
     authorName: identity.actorId ? game.actors.get(identity.actorId)?.name ?? null : null,
-    persona: identity.persona ? getSavedPersona() : null,
+    persona: identity.persona ? personaFromScreen(contentEl, screen) : null,
     text,
     created: Date.now(),
     chronicleLabel: chronicleStamp(),
     deleted: false
   }
-  if (reply.persona && !reply.persona.name) reply.persona = { name: 'Anonymous', handle: 'anon', avatar: '' }
   knownReplyCounts.set(postId, (knownReplyCounts.get(postId) ?? 0) + 1)
   screen.replyDrafts[postId] = ''
   field.value = ''
   await writeStore({ [`posts.${postId}.replies.${reply.id}`]: reply })
+}
+
+async function submitStory (contentEl, context, screen, identity) {
+  if (!identity || !screen.storyDraft?.image) return
+  captureDrafts(contentEl, screen)
+  const story = {
+    id: foundry.utils.randomID(),
+    authorUserId: game.user.id,
+    authorActorId: identity.actorId ?? null,
+    authorName: identity.actorId ? game.actors.get(identity.actorId)?.name ?? null : null,
+    persona: identity.persona ? personaFromScreen(contentEl, screen) : null,
+    image: screen.storyDraft.image,
+    caption: String(screen.storyDraft.caption ?? '').trim().slice(0, 140),
+    created: Date.now(),
+    views: {},
+    likes: {},
+    deleted: false
+  }
+  const key = profileKeyOf(story)
+  story.crowdViews = Math.round((25 + (key ? followerCount(key) : 0)) * (0.08 + Math.random() * 0.12) * growth())
+  screen.storyDraft = null
+  screen.view = 'home'
+  coreUi()?.sound?.('success')
+  await writeStore({ [`stories.${story.id}`]: story })
+  await renderFeed(contentEl, context)
 }
 
 async function saveProfile (contentEl, screen) {
@@ -710,48 +1116,94 @@ async function saveProfile (contentEl, screen) {
   const root = contentEl.querySelector('.vtm-feed')
   if (!key || !root) return
   const changes = {}
-  const bio = root.querySelector('[data-field="bio"]')
-  if (bio) changes[`profiles.${key}.bio`] = bio.value.trim().slice(0, BIO_LEN)
-  const handle = root.querySelector('[data-field="handle"]')
-  if (handle && !key.startsWith('p_')) changes[`profiles.${key}.handle`] = handle.value.trim() ? slugHandle(handle.value) : ''
+  const field = f => root.querySelector(`[data-field="${f}"]`)
+  if (field('bio')) changes[`profiles.${key}.bio`] = field('bio').value.trim().slice(0, BIO_LEN)
+  if (field('link')) changes[`profiles.${key}.link`] = field('link').value.trim().slice(0, 60)
+  if (field('handle') && !key.startsWith('p_')) changes[`profiles.${key}.handle`] = field('handle').value.trim() ? slugHandle(field('handle').value) : ''
   if (game.user.isGM) {
-    const followers = root.querySelector('[data-field="followers"]')
+    const followers = field('followers')
     if (followers && followers.value !== '') {
       const wanted = Math.max(0, Math.round(Number(followers.value) || 0))
       const real = realFollowerKeys(getProfiles()[key]).length
       changes[`profiles.${key}.crowdFollowers`] = Math.max(0, wanted - real)
     }
-    const verified = root.querySelector('[data-field="verified"]')?.value
+    const verified = field('verified')?.value
     // true/false force it; null clears the override back to "auto" (by tier).
     if (verified) changes[`profiles.${key}.verified`] = verified === 'yes' ? true : verified === 'no' ? false : null
   }
   screen.editingProfile = false
-  screen.bioDraft = null
-  screen.handleDraft = null
-  screen.followersDraft = null
+  screen.bioDraft = screen.handleDraft = screen.linkDraft = screen.followersDraft = null
   await writeStore(changes)
 }
 
 function pickImage (onPick) {
-  const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+  const FilePickerImpl = foundry.applications?.apps?.FilePicker?.implementation ?? foundry.applications?.apps?.FilePicker ?? globalThis.FilePicker
   new FilePickerImpl({ type: 'image', callback: onPick }).render(true)
+}
+
+/** Moves to another view, remembering where we came from for the in-app back arrow. */
+function go (contentEl, context, screen, view, patch = {}) {
+  captureDrafts(contentEl, screen)
+  if (screen.view !== view || patch.profileKey !== undefined) screen.back.push(screen.view)
+  if (screen.back.length > 20) screen.back.shift()
+  screen.view = view
+  screen.menuFor = null
+  Object.assign(screen, patch)
+  contentEl.scrollTop = 0
+  return renderFeed(contentEl, context)
+}
+
+/** Bottom-tab navigation resets the back stack, like a real app's tab bar. */
+function tab (contentEl, context, screen, view, patch = {}) {
+  captureDrafts(contentEl, screen)
+  if (screen.view === view && view === 'home') screen.cutoff = Date.now()
+  screen.back = []
+  screen.view = view
+  screen.menuFor = null
+  screen.editingProfile = false
+  Object.assign(screen, patch)
+  contentEl.scrollTop = 0
+  coreUi()?.sound?.('tap')
+  return renderFeed(contentEl, context)
 }
 
 function openProfile (contentEl, context, screen, key) {
   if (!key) return
-  captureDrafts(contentEl, screen)
-  screen.view = 'profile'
-  screen.profileKey = key
-  screen.editingProfile = false
-  screen.bioDraft = null
-  screen.followersDraft = null
-  contentEl.scrollTop = 0
-  return renderFeed(contentEl, context)
+  return go(contentEl, context, screen, 'profile', { profileKey: key, profileTab: 'posts', editingProfile: false, bioDraft: null, handleDraft: null, linkDraft: null, followersDraft: null })
+}
+
+function openStories (contentEl, context, screen, key) {
+  const rail = storyRail(myProfileKey(resolveIdentity(context)))
+  const keys = rail.map(r => r.key)
+  const a = Math.max(0, keys.indexOf(key))
+  if (!keys.length) return
+  const entry = rail[a]
+  // Start at the first story this viewer hasn't seen yet.
+  const myKey = myProfileKey(resolveIdentity(context))
+  const i = Math.max(0, entry.stories.findIndex(s => !s.views?.[myKey]))
+  return go(contentEl, context, screen, 'story', { story: { keys, a, i: entry.isMe ? 0 : i, startedAt: Date.now() } })
+}
+
+/** The heart burst plays right away; the like is written a beat later so the re-render doesn't cut it short. */
+function doubleTapLike (contentEl, postId, identity) {
+  const post = getPost(postId)
+  if (!post || !identity || post.scrubbed) return
+  const card = contentEl.querySelector(`.nf-post[data-id="${postId}"]`)
+  if (card) {
+    const heart = document.createElement('i')
+    heart.className = 'fa-solid fa-heart nf-burst'
+    card.querySelector('.nf-media, .nf-body')?.append(heart)
+  }
+  bursts.set(postId, Date.now() + 700)
+  coreUi()?.sound?.('tap')
+  if (post.likes?.[identity.key]) return
+  setTimeout(() => patchPost(postId, { [`likes.${identity.key}`]: Date.now() }), 650)
 }
 
 function wireFeed (contentEl, context, screen, identity) {
   const root = contentEl.querySelector('.vtm-feed')
   if (!root) return
+  const myKey = myProfileKey(identity)
 
   const counter = root.querySelector('[data-role="counter"]')
   const draftField = root.querySelector('[data-field="draft"]')
@@ -760,10 +1212,10 @@ function wireFeed (contentEl, context, screen, identity) {
     const left = MAX_LEN - draftField.value.length
     counter.textContent = left
     counter.classList.toggle('is-low', left < 40)
+    root.querySelector('[data-action="post"]')?.toggleAttribute('disabled', !(draftField.value.trim() || screen.compose.images.length || screen.compose.quoteOf))
   }
   draftField?.addEventListener('input', updateCounter)
   updateCounter()
-
   draftField?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
@@ -778,69 +1230,205 @@ function wireFeed (contentEl, context, screen, identity) {
     }
   }))
 
-  root.querySelector('[data-field="breaking"]')?.addEventListener('change', (event) => {
-    screen.breaking = event.currentTarget.checked
-    root.querySelector('.vtm-feed-composer')?.classList.toggle('is-breaking', screen.breaking)
+  // Search as you type, without losing the caret on re-render.
+  let searchTimer = null
+  root.querySelector('[data-field="explore-q"]')?.addEventListener('input', (event) => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      screen.query = event.target.value
+      screen.tag = null
+      renderFeed(contentEl, context)
+    }, 220)
   })
 
+  root.querySelector('[data-field="breaking"]')?.addEventListener('change', (event) => { screen.compose.breaking = event.currentTarget.checked })
+  root.querySelector('[data-field="sponsored"]')?.addEventListener('change', (event) => { screen.compose.sponsored = event.currentTarget.checked })
   root.querySelectorAll('[data-field="city-breaking"]').forEach(el => el.addEventListener('change', (event) => {
     const draft = screen.city.drafts[Number(el.dataset.id)]
     if (draft) draft.breaking = event.currentTarget.checked
   }))
-
   root.querySelector('[data-field="heat-note"]')?.addEventListener('change', (event) => {
     screen.heatNoteDraft = null
     setHeat({ note: event.currentTarget.value.trim().slice(0, 140) })
   })
 
+  // Carousel dots follow the swipe.
+  root.querySelectorAll('.nf-carousel').forEach(track => track.addEventListener('scroll', () => {
+    const index = Math.round(track.scrollLeft / Math.max(1, track.clientWidth))
+    track.parentElement.querySelectorAll('.nf-dot').forEach((dot, i) => dot.classList.toggle('is-on', i === index))
+  }, { passive: true }))
+
+  // Double-tap a post's text or photo to like it.
+  root.querySelectorAll('[data-dbl]').forEach(el => el.addEventListener('dblclick', (event) => {
+    event.preventDefault()
+    clearTimeout(pendingImageOpen)
+    doubleTapLike(contentEl, el.dataset.dbl, identity)
+  }))
+
   root.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-action]')
-    if (!button || !root.contains(button)) return
+    if (!button || !root.contains(button)) {
+      if (screen.menuFor && !event.target.closest('.nf-menu')) {
+        screen.menuFor = null
+        renderFeed(contentEl, context)
+      }
+      return
+    }
     const { action, id } = button.dataset
     const post = id ? getPost(id) : null
-    const myKey = myProfileKey(identity)
 
     switch (action) {
-      case 'post':
-        return submitPost(contentEl, context, screen, identity)
-      case 'reply':
-        return submitReply(contentEl, context, screen, identity, id)
+      // ---- navigation
+      case 'tab-home': return tab(contentEl, context, screen, 'home')
+      case 'tab-explore': return tab(contentEl, context, screen, 'explore', { tag: null })
+      case 'tab-activity': return tab(contentEl, context, screen, 'activity')
+      case 'tab-profile': return myKey && tab(contentEl, context, screen, 'profile', { profileKey: myKey, profileTab: 'posts' })
+      case 'compose':
+        if (!identity) return
+        if (button.dataset.quote) screen.compose = { ...DEFAULT_COMPOSE(), quoteOf: button.dataset.quote }
+        return go(contentEl, context, screen, 'compose')
+      case 'back': {
+        captureDrafts(contentEl, screen)
+        screen.view = screen.back.pop() ?? 'home'
+        screen.editingProfile = false
+        screen.menuFor = null
+        if (screen.view === 'story') screen.view = 'home'
+        contentEl.scrollTop = 0
+        return renderFeed(contentEl, context)
+      }
+      case 'feed-tab':
+        captureDrafts(contentEl, screen)
+        screen.feedTab = button.dataset.tab
+        screen.cutoff = Date.now()
+        contentEl.scrollTop = 0
+        return renderFeed(contentEl, context)
+      case 'show-new':
+        screen.cutoff = Date.now()
+        contentEl.scrollTop = 0
+        return renderFeed(contentEl, context)
+      case 'profile':
+        return openProfile(contentEl, context, screen, button.dataset.key)
+      case 'profile-tab':
+        captureDrafts(contentEl, screen)
+        screen.profileTab = button.dataset.tab
+        return renderFeed(contentEl, context)
+      case 'people':
+        return go(contentEl, context, screen, 'people', { peopleKind: button.dataset.kind })
+      case 'tag': {
+        const tag = String(button.dataset.tag ?? '').toLowerCase()
+        if (tag.startsWith('@')) {
+          const handle = tag.slice(1)
+          const key = allAccountKeys().find(k => accountOf(k)?.handle?.toLowerCase() === handle)
+          return key ? openProfile(contentEl, context, screen, key) : null
+        }
+        return go(contentEl, context, screen, 'explore', { tag: tag.startsWith('#') ? tag : `#${tag}`, query: '' })
+      }
+      case 'clear-search':
+        screen.query = ''
+        screen.tag = null
+        return renderFeed(contentEl, context)
+
+      // ---- posting
+      case 'post': return submitPost(contentEl, context, screen, identity)
+      case 'reply': return submitReply(contentEl, context, screen, identity, id)
+      case 'cancel-compose':
+        screen.compose = DEFAULT_COMPOSE()
+        screen.view = screen.back.pop() ?? 'home'
+        return renderFeed(contentEl, context)
       case 'attach-image':
+        if (screen.compose.images.length >= MAX_IMAGES) return
         return pickImage((path) => {
           captureDrafts(contentEl, screen)
-          screen.image = path
+          screen.compose.images.push(path)
           renderFeed(contentEl, context)
         })
       case 'remove-image':
         captureDrafts(contentEl, screen)
-        screen.image = null
+        screen.compose.images.splice(Number(button.dataset.index), 1)
+        return renderFeed(contentEl, context)
+      case 'add-poll':
+        captureDrafts(contentEl, screen)
+        screen.compose.poll = screen.compose.poll ? null : { options: ['', ''] }
+        return renderFeed(contentEl, context)
+      case 'poll-add-option':
+        captureDrafts(contentEl, screen)
+        if (screen.compose.poll?.options.length < 4) screen.compose.poll.options.push('')
+        return renderFeed(contentEl, context)
+      case 'poll-remove-option':
+        captureDrafts(contentEl, screen)
+        if (screen.compose.poll?.options.length > 2) screen.compose.poll.options.splice(Number(button.dataset.index), 1)
+        return renderFeed(contentEl, context)
+      case 'add-location':
+        captureDrafts(contentEl, screen)
+        screen.compose.showLocation = !screen.compose.showLocation
+        if (!screen.compose.showLocation) screen.compose.location = ''
+        await renderFeed(contentEl, context)
+        contentEl.querySelector('[data-field="location"]')?.focus()
+        return
+      case 'cancel-quote':
+        captureDrafts(contentEl, screen)
+        screen.compose.quoteOf = null
         return renderFeed(contentEl, context)
       case 'persona-avatar':
         return pickImage((path) => {
           captureDrafts(contentEl, screen)
           screen.personaAvatar = path
-          game.user.setFlag(MODULE_ID, 'persona', { ...getSavedPersona(), avatar: path })
-            .then(() => renderFeed(contentEl, context))
+          game.user.setFlag(MODULE_ID, 'persona', { ...getSavedPersona(), avatar: path }).then(() => renderFeed(contentEl, context))
         })
+
+      // ---- stories
+      case 'story-open':
+        return openStories(contentEl, context, screen, button.dataset.key)
+      case 'story-new':
+        if (!identity) return
+        return pickImage((path) => {
+          captureDrafts(contentEl, screen)
+          screen.storyDraft = { image: path, caption: '' }
+          go(contentEl, context, screen, 'story-compose')
+        })
+      case 'story-share': return submitStory(contentEl, context, screen, identity)
+      case 'story-cancel':
+        screen.storyDraft = null
+        screen.view = screen.back.pop() ?? 'home'
+        return renderFeed(contentEl, context)
+      case 'story-next': return stepStory(contentEl, context, screen, 1)
+      case 'story-prev': return stepStory(contentEl, context, screen, -1)
+      case 'story-close':
+        screen.story = null
+        screen.view = screen.back.pop() ?? 'home'
+        if (screen.view === 'story') screen.view = 'home'
+        return renderFeed(contentEl, context)
+      case 'story-like': {
+        const story = findStore()?.getFlag(MODULE_ID, 'stories')?.[id]
+        if (!story || !myKey) return
+        coreUi()?.sound?.('tap')
+        return writeStore({ [`stories.${id}.likes.${myKey}`]: story.likes?.[myKey] ? false : Date.now() })
+      }
+      case 'story-delete': {
+        const story = findStore()?.getFlag(MODULE_ID, 'stories')?.[id]
+        if (!story || !(game.user.isGM || profileKeyOf(story) === myKey)) return
+        await writeStore({ [`stories.${id}.deleted`]: true })
+        return stepStory(contentEl, context, screen, 1)
+      }
+
+      // ---- post interactions
       case 'like':
         if (!post || !identity) return
         if (!post.likes?.[identity.key]) coreUi()?.sound?.('tap')
-        return patchPost(id, { [`likes.${identity.key}`]: !post.likes?.[identity.key] })
-      case 'repost':
-        if (!post || !identity) return
-        captureDrafts(contentEl, screen)
-        screen.quoteOf = screen.quoteOf === id ? null : id
-        screen.view = 'feed'
-        await renderFeed(contentEl, context)
-        if (screen.quoteOf) {
-          contentEl.scrollTop = 0
-          contentEl.querySelector('[data-field="draft"]')?.focus()
-        }
-        return
-      case 'cancel-quote':
-        captureDrafts(contentEl, screen)
-        screen.quoteOf = null
+        return patchPost(id, { [`likes.${identity.key}`]: post.likes?.[identity.key] ? false : Date.now() })
+      case 'save': {
+        const holder = savedHolder(context)
+        if (!holder || !post) return
+        const current = getSaved(context)
+        await holder.setFlag(MODULE_ID, 'saved', { ...current, [id]: current[id] ? null : Date.now() })
+        if (!current[id]) coreUi()?.toast?.(L('Post.SavedToast'), { title: L('AppLabel'), tone: 'accent' })
         return renderFeed(contentEl, context)
+      }
+      case 'vote': {
+        if (!post?.poll || !myKey || post.poll.votes?.[myKey]) return
+        coreUi()?.sound?.('tap')
+        return writeStore({ [`posts.${id}.poll.votes.${myKey}`]: button.dataset.option })
+      }
       case 'toggle-replies':
         captureDrafts(contentEl, screen)
         if (screen.expanded.has(id)) screen.expanded.delete(id)
@@ -848,61 +1436,53 @@ function wireFeed (contentEl, context, screen, identity) {
         await renderFeed(contentEl, context)
         if (screen.expanded.has(id)) contentEl.querySelector(`[data-field="reply"][data-id="${id}"]`)?.focus()
         return
+      case 'menu':
+        captureDrafts(contentEl, screen)
+        screen.menuFor = screen.menuFor === id ? null : id
+        return renderFeed(contentEl, context)
       case 'delete':
         if (!post || !isMine(post, identity)) return
+        screen.menuFor = null
         return patchPost(id, { deleted: true })
+      case 'pin-profile': {
+        if (!post || !myKey || !isMine(post, identity)) return
+        screen.menuFor = null
+        const current = getProfiles()[myKey]?.pinnedPost
+        return writeStore({ [`profiles.${myKey}.pinnedPost`]: current === id ? null : id })
+      }
       case 'delete-reply': {
         const postId = button.dataset.post
         const reply = getPost(postId)?.replies?.[id]
         if (!reply || !(game.user.isGM || isMine(reply, identity))) return
         return writeStore({ [`posts.${postId}.replies.${id}.deleted`]: true })
       }
-      case 'image':
-        return phoneRef?.openImageViewer?.(button.dataset.src)
-      case 'tab':
-        captureDrafts(contentEl, screen)
-        screen.tab = button.dataset.tab
-        screen.view = 'feed'
-        contentEl.scrollTop = 0
-        return renderFeed(contentEl, context)
-      case 'tag': {
-        const tag = button.dataset.tag
-        captureDrafts(contentEl, screen)
-        if (tag?.startsWith('@')) {
-          const handle = tag.slice(1).toLowerCase()
-          const target = getAllPosts().find(p => !p.deleted && authorOf(p).handle === handle && profileKeyOf(p))
-          if (target) return openProfile(contentEl, context, screen, profileKeyOf(target))
-          return
-        }
-        screen.tag = screen.tag === tag?.toLowerCase() ? null : tag?.toLowerCase()
-        screen.view = 'feed'
-        contentEl.scrollTop = 0
-        return renderFeed(contentEl, context)
+      case 'image': {
+        // Wait a beat so a double-tap can claim the gesture as a like instead.
+        clearTimeout(pendingImageOpen)
+        const src = button.dataset.src
+        pendingImageOpen = setTimeout(() => phoneRef?.openImageViewer?.(src), 260)
+        return
       }
-      case 'clear-tag':
+      case 'open-post': {
         captureDrafts(contentEl, screen)
-        screen.tag = null
-        return renderFeed(contentEl, context)
-      case 'profile':
-        return openProfile(contentEl, context, screen, button.dataset.key)
-      case 'my-profile':
-        return openProfile(contentEl, context, screen, myKey)
-      case 'back':
-        captureDrafts(contentEl, screen)
-        screen.view = 'feed'
-        screen.editingProfile = false
-        contentEl.scrollTop = 0
-        return renderFeed(contentEl, context)
+        const target = getPost(id)
+        if (!target) return
+        screen.expanded.add(id)
+        return openProfile(contentEl, context, screen, profileKeyOf(target))
+      }
+
+      // ---- profiles
       case 'follow': {
-        const target = screen.profileKey
+        const target = button.dataset.key || screen.profileKey
         if (!myKey || !target || myKey === target) return
-        return writeStore({ [`profiles.${target}.followers.${myKey}`]: !isFollowing(myKey, target) })
+        const now = isFollowing(myKey, target)
+        if (!now) coreUi()?.sound?.('success')
+        return writeStore({ [`profiles.${target}.followers.${myKey}`]: now ? false : Date.now() })
       }
       case 'edit-profile':
         captureDrafts(contentEl, screen)
         screen.editingProfile = !screen.editingProfile
-        screen.bioDraft = null
-        screen.followersDraft = null
+        screen.bioDraft = screen.handleDraft = screen.linkDraft = screen.followersDraft = null
         return renderFeed(contentEl, context)
       case 'save-profile':
         return saveProfile(contentEl, screen)
@@ -912,17 +1492,18 @@ function wireFeed (contentEl, context, screen, identity) {
           captureDrafts(contentEl, screen)
           writeStore({ [`profiles.${screen.profileKey}.banner`]: path })
         })
+      case 'remove-banner':
+        if (!screen.profileKey) return
+        return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
       case 'ai-profile':
         if (!game.user.isGM || !screen.profileKey || screen.profileKey.startsWith('p_')) return
         queueSocial(screen.profileKey, { force: true })
         return renderFeed(contentEl, context)
-      case 'remove-banner':
-        if (!screen.profileKey) return
-        return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
     }
 
     if (!game.user.isGM) return
     if (action.startsWith('city-')) return cityAction(action, button, contentEl, context, screen)
+    screen.menuFor = null
     switch (action) {
       case 'heat-up':
         return setHeat({ level: Math.min(HEAT_MAX, getHeat().level + 1) })
@@ -932,6 +1513,8 @@ function wireFeed (contentEl, context, screen, identity) {
         return post && patchPost(id, { pinned: !post.pinned })
       case 'scrub':
         return post && patchPost(id, { scrubbed: !post.scrubbed })
+      case 'sponsor':
+        return post && patchPost(id, { sponsored: !post.sponsored })
       case 'gm-delete':
         return post && patchPost(id, { deleted: true })
       case 'boost':
@@ -1214,6 +1797,15 @@ function waveRecord (post, target, duration, extraFans = true) {
   const fans = extraFans && fansOn() && !post.repostOf
     ? planFans(post, Math.max(0, target.likes - current.likes))
     : []
+  // Some of the new audience votes in the poll, if there is one.
+  let pollTarget = post.crowd?.pollTarget ?? null
+  if (post.poll?.options?.length) {
+    pollTarget = { ...(pollTarget ?? {}) }
+    const votes = Math.round(Math.max(0, target.likes - current.likes) * (0.3 + Math.random() * 0.3))
+    const weights = post.poll.options.map(() => Math.random() ** 1.5)
+    const sum = weights.reduce((x, y) => x + y, 0) || 1
+    post.poll.options.forEach((o, i) => { pollTarget[o.id] = (pollTarget[o.id] ?? 0) + Math.round(votes * weights[i] / sum) })
+  }
   return {
     ...current,
     base: current,
@@ -1221,6 +1813,7 @@ function waveRecord (post, target, duration, extraFans = true) {
     start: Date.now(),
     duration,
     fans,
+    ...(pollTarget ? { pollTarget } : {}),
     done: false
   }
 }
@@ -1352,7 +1945,9 @@ function startTicker () {
  *     breaking: true
  *   })
  */
-async function apiPost ({ text = '', image = null, persona = null, actorId = null, breaking = false, breach = false } = {}) {
+async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false } = {}) {
+  images = (images ?? (image ? [image] : [])).filter(Boolean).slice(0, MAX_IMAGES)
+  image = images[0] ?? null
   if (!game.user.isGM) throw new Error(`${MODULE_ID} | api.post() is GM-only`)
   text = String(text ?? '').trim().slice(0, MAX_LEN)
   if (!text && !image) return null
@@ -1364,6 +1959,9 @@ async function apiPost ({ text = '', image = null, persona = null, actorId = nul
     persona: actor ? null : { name, handle: slugHandle(persona?.handle || name), avatar: persona?.avatar ?? '' },
     text,
     image,
+    images,
+    location: String(location ?? '').slice(0, 60),
+    sponsored: !!sponsored,
     kind: breaking && !actor ? 'news' : 'post',
     breach: !!breach
   }
@@ -1400,8 +1998,10 @@ function checkForNewActivity () {
     knownPostIds.add(post.id)
     if (isNew && !post.deleted && post.authorUserId !== game.user.id && !game.user.isGM) {
       const name = authorOf(post).name
+      const myHandle = myActorId ? accountOf(myActorId)?.handle : null
+      const mentioned = !!myHandle && new RegExp(`(^|\\s)@${myHandle}(\\b|$)`, 'i').test(post.text ?? '')
       phoneRef?.pushNotification({
-        title: post.kind === 'news' ? L('Notify.Breaking', { name }) : L('Notify.NewPost', { name }),
+        title: mentioned ? L('Notify.Mention', { name }) : post.kind === 'news' ? L('Notify.Breaking', { name }) : L('Notify.NewPost', { name }),
         body: String(post.text ?? '').slice(0, 90),
         icon: post.kind === 'news' ? 'fa-solid fa-bolt' : 'fa-solid fa-hashtag'
       }, game.user)
@@ -1492,7 +2092,12 @@ Hooks.once('init', () => {
   })
 
   const load = foundry.applications?.handlebars?.loadTemplates ?? globalThis.loadTemplates
-  load({ 'vtm-feed-post': `${TEMPLATE_DIR}/post.hbs`, 'vtm-feed-heat': `${TEMPLATE_DIR}/heat.hbs` })
+  load({
+    'nf-post': `${TEMPLATE_DIR}/post.hbs`,
+    'nf-heat': `${TEMPLATE_DIR}/heat.hbs`,
+    'nf-city': `${TEMPLATE_DIR}/city.hbs`,
+    'nf-account-row': `${TEMPLATE_DIR}/account-row.hbs`
+  })
 })
 
 Hooks.on('updateJournalEntry', (journal) => {
@@ -1535,6 +2140,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     getHeat,
     setHeat,
     getPosts: () => getAllPosts().filter(p => !p.deleted),
+    getStories: () => getAllStories().filter(s => storyLive(s)),
+    getActivity: key => buildActivity(key),
     post: apiPost,
     getProfile: key => buildProfile(key),
     setFollowers,
