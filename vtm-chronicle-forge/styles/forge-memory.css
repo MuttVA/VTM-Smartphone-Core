@@ -418,3 +418,14 @@
 .vtm-forge-person .vtm-forge-row button { margin-left: auto; flex: 0 0 auto; }
 .vtm-forge-person .vtm-forge-row button + button { margin-left: 0; }
 .vtm-forge-person p { margin: 4px 0; }
+
+/* 0.32.0: the health check */
+.vtm-forge-health summary small.bad { color: var(--vtm-forge-blood-bright, #c33); }
+.vtm-forge-health-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtm-forge-health-list li { display: block; line-height: 1.35; }
+.vtm-forge-health-list li i { width: 1.2em; text-align: center; }
+.vtm-forge-health-list li.problem i { color: var(--vtm-forge-blood-bright, #c33); }
+.vtm-forge-health-list li.stale i { color: var(--vtm-forge-gold, #c9a227); }
+.vtm-forge-health-list li.tip i { opacity: 0.75; }
+.vtm-forge-health-list li.ok { opacity: 0.7; }
+.vtm-forge-health-list li.ok i { color: #6a9a5b; }

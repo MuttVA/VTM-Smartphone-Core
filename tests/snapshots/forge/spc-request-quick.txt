@@ -1,0 +1,8 @@
+CONTEXT
+
+REQUEST
+A jaded bouncer.
+Choose the character type (mortal, ghoul or vampire) that suits the request.
+Choose a threat tier that suits the request.
+Depth: a quick sketch. Keep every text field to a sentence or two, give only the traits and powers the character really needs at the table, and at most one hook. The Storyteller needs them in play in a minute.
+Return the JSON object only.

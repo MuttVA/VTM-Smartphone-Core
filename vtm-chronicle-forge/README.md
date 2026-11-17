@@ -732,3 +732,39 @@ Phase 6. **Not yet tried in Foundry.**
   from stand-in lore, session and recap journals, set aside and back). The
   earlier checks still pass. **Not checked:** in Foundry, and with a real
   model.
+
+## 0.32.0 (2026-11-17): the health check and prompt snapshots
+
+Phase 7, the last of the plan. **Not yet tried in Foundry.**
+
+- **Health check**, a new fold-out at the top of the Memory tab. It looks
+  at everything the Forge keeps and lists, worst first, what has gone
+  stale or loose, and which tab fixes it:
+  - problems: no AI connection, an empty Chronicle Memory, Register
+    members whose actor was deleted;
+  - to bring up to date: an organization whose next move has come due,
+    a story so far that is missing sessions (or not written yet), a session
+    that was played but never wrapped up, a recap not saved to the History;
+  - suggestions: the Chronicle Library off or missing, no journals in the
+    Lore library, cast with no place, organizations with nobody in them or
+    no next move, lore that could be adopted into the Register, boons that
+    name someone who is neither an actor nor an organization, recap
+    proposals not yet decided, people still to create, open threads with no
+    word on where they stand, and more than 15 open threads.
+  It is read fresh each time the tab is drawn (and with Check again), and
+  checking changes nothing.
+- **Prompt snapshots** (for whoever changes the Forge):
+  `node tests/forge-prompt-snapshot-test.mjs` builds every prompt the Forge
+  sends (36 of them: system prompts and requests for SPCs, items, lore,
+  the Co-GM, encounters, book profiles, sessions, recaps and summaries)
+  from a small made-up chronicle and compares each with its saved copy in
+  `tests/snapshots/forge/`. A change fails and shows the first line that
+  differs; when it is meant, run it with `--update` and commit the new
+  copies with the change. The copies hold only the Forge's own prompt text
+  and the made-up chronicle.
+- Files: `scripts/health.js` (pure), `scripts/health-world.js`;
+  `memory.js`, `styles/forge-memory.css`; `tests/forge-health-test.mjs`,
+  `tests/forge-prompt-snapshot-test.mjs`, `tests/snapshots/forge/`.
+- Checks: `node tests/forge-health-test.mjs` (18 checks: each finding, the
+  order, the summary line, all-well, and the world check on a bare stand-in
+  world). The earlier checks still pass. **Not checked:** in Foundry.

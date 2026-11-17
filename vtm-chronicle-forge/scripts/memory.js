@@ -21,6 +21,8 @@ import { CAST_DEFAULTS, STANCES } from './world-cast.js'
 import { registerContext, threadsContext } from './register-world.js'
 import { THREAD_DEFAULTS } from './threads.js'
 import { REGISTER_DEFAULTS } from './register.js'
+import { healthCheck } from './health-world.js'
+import { healthSummary } from './health.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -324,7 +326,7 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   let openId = null
   let busy = false
   let trial = { request: '', result: null, busy: false }
-  let libOpen = { history: false, cast: false, lore: false, rules: false, trial: false, story: false }
+  let libOpen = { health: false, history: false, cast: false, lore: false, rules: false, trial: false, story: false }
   let digestBusy = ''
   await ensureHistory()
 
@@ -363,6 +365,21 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
         ${digestBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(digestBusy)}</p>` : ''}
         <details class="vtm-forge-mem-section" data-lib="story" ${libOpen.story ? 'open' : ''}><summary><span>The story so far</span><small>${digest.length.toLocaleString()} chars${hs.digestAt ? ` · written ${new Date(hs.digestAt).toLocaleDateString()}` : ''}</small></summary>
           <textarea data-act="digest-text" rows="14" placeholder="Written by the AI from your recaps, or by you. Keep a '## Where things stand now' part first: it is always sent.">${esc(digest)}</textarea></details>
+      </details>`
+  }
+
+  // 0.32.0: one look at what has gone stale or loose
+  const HEALTH_ICON = { problem: 'fa-circle-xmark', stale: 'fa-clock-rotate-left', tip: 'fa-lightbulb', ok: 'fa-circle-check' }
+  const WHERE = { connection: 'Connection', memory: 'Memory', register: 'Register', session: 'Session' }
+  const healthPanel = () => {
+    let findings = []
+    try { findings = healthCheck() } catch (err) { console.warn(`${MODULE_ID} | health check`, err) }
+    const bad = findings.some(x => x.level === 'problem')
+    return `<details class="vtm-forge-mem-section vtm-forge-lib vtm-forge-health" data-lib="health" ${libOpen.health ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-stethoscope"></i> Health check</span><small class="${bad ? 'bad' : ''}">${esc(healthSummary(findings))}</small></summary>
+        <p class="vtm-forge-hint">What has gone stale or loose in what the Forge keeps: the connection and libraries, the memory, the cast, the Register, boons, the History and your sessions. Checking changes nothing.</p>
+        <ul class="vtm-forge-health-list">${findings.map(x => `<li class="${x.level}"><i class="fa-solid ${HEALTH_ICON[x.level]}"></i> <strong>${esc(x.area)}</strong> ${esc(x.text)}${x.where && WHERE[x.where] ? ` <small>(${WHERE[x.where]} tab)</small>` : ''}</li>`).join('') || '<li class="ok">Nothing to check yet.</li>'}</ul>
+        <div class="vtm-forge-row"><button type="button" data-act="health-recheck"><i class="fa-solid fa-rotate"></i> Check again</button></div>
       </details>`
   }
 
@@ -422,6 +439,8 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
         ${coteriesAvailable()
           ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources), as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
           : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}</div>
+
+      ${healthPanel()}
 
       ${historyPanel()}
 
@@ -494,6 +513,7 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
         draw()
       })
     })
+    host.querySelector('[data-act="health-recheck"]')?.addEventListener('click', () => { note = ''; draw() })
     host.querySelectorAll('[data-lib]').forEach(d => d.addEventListener('toggle', e => { if (e.target === d) libOpen[d.dataset.lib] = d.open }))
     host.querySelectorAll('[data-h]').forEach(input => input.addEventListener('change', async () => {
       const k = input.dataset.h

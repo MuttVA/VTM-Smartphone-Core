@@ -1,0 +1,5 @@
+Revise the profile above as follows: add a rival
+The locked character sheet was also revised and is now:
+{"name":"Ada"}
+Update only the profile fields the sheet's changes require (for example an Advantage that was added, removed or re-rated).
+Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, edges, gifts, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.
