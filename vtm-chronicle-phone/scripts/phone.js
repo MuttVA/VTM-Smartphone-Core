@@ -17,15 +17,33 @@
  * in-character chronicle time instead.
  */
 
+import {
+  SystemLayer, getDeviceState, DEFAULT_DEVICE_STATE, reducedMotion, renderNotificationStack, esc
+} from './system-ui.js'
+
 const MODULE_ID = 'vtm-chronicle-phone'
 
-/** The suite's shared interface sounds (Chronicle Suite Core 0.3+); silently does nothing on older Core. */
-const uiSound = (name) => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(name)
+/**
+ * The suite's shared interface sounds (Chronicle Suite Core 0.3+); silently
+ * does nothing on older Core. Obeys the phone's own Silent switch and
+ * volume slider (Control Center).
+ */
+const uiSound = (name) => {
+  const state = getDeviceState()
+  if (state.silent || !(state.volume > 0)) return
+  game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(name, { volume: state.volume })
+}
 const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
 const APPS_PER_PAGE = 20 // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
 const SWIPE_THRESHOLD = 40
+const LONG_PRESS_MS = 450
+// Nightfeed is the suite's camera-roll/social app; the lock screen's
+// Camera shortcut opens it when it's installed.
+const CAMERA_APP_ID = 'vtm-chronicle-phone-feed'
+const TICK_MS = 5000
+const MAX_NOTIFICATIONS = 30
 
 const DEFAULT_CUSTOMIZATION = {
   accentColor: '#8a2a3a',
@@ -66,6 +84,10 @@ function realTimeNoAmPm () {
  * Renders the lock screen / home screen / an app's content into a given
  * frame element. Used for both the docked phone and any popped-out window
  * — identical behavior, just a different target element and close callback.
+ *
+ * Phone 0.25: each view also owns a SystemLayer (scripts/system-ui.js) —
+ * banners, Notification/Control Center, app switcher, Search, home bar —
+ * re-attached after every render by _setHTML().
  */
 class PhoneView {
   constructor (phone, frameEl, { onClose, viewingUserId = null, npcActorId = null, draggableFrame = false } = {}) {
@@ -74,7 +96,6 @@ class PhoneView {
     this.activeAppId = null
     this.activeAppParams = null
     this.currentPage = 0
-    this._clockInterval = null
     this._onClose = onClose
     // null = this view shows whoever is actually logged in (the normal
     // case). Set only for a GM's "View Player Phone" window, where this
@@ -97,6 +118,16 @@ class PhoneView {
     // from an incoming message) must check this too, or it'll render
     // straight through the PIN.
     this.isLocked = true
+    /** 'lock' | 'home' | 'app' | 'panel' — what this view is showing right now. */
+    this.mode = 'lock'
+    /** Jiggle mode on the home screen (long-press an icon). */
+    this.editMode = false
+    /** An app to open right after the PIN is entered (tapped notification, Camera shortcut). */
+    this.pendingOpen = null
+    /** Recently used apps, newest first: { appId, params, scroll, snapshot, at }. */
+    this.recents = []
+    this._expandedGroups = new Set()
+    this.system = new SystemLayer(this)
   }
 
   /** The user whose data this view should read/write — usually game.user, except a GM's "View Player Phone" window. */
@@ -130,29 +161,92 @@ class PhoneView {
     return this === this.phone.mainView && game.user.isGM
   }
 
+  /** True for a view of your own phone (not a GM's look at a player's phone, not an NPC Phone). */
+  get isOwnView () {
+    return !this.viewingUserId && !this.npcActorId
+  }
+
+  /** Whether this view has a lock screen at all — the GM Panel, a GM's View Player Phone and NPC Phones don't. */
+  get canLock () {
+    return !this.isGmMainView && !this.viewingUserId && !this.npcActorId
+  }
+
+  get _pin () {
+    return this.customizationIdentity.getFlag(MODULE_ID, 'lockPin') || null
+  }
+
+  /** Every render goes through here so the system layer is re-attached on top. */
+  _setHTML (html, mode) {
+    this.mode = mode
+    this.frameEl.innerHTML = html
+    this.frameEl.dataset.mode = mode
+    this.system.attach()
+  }
+
   // ------------------------------------------------------------ lifecycle
 
   async unlockAndShow () {
     this.isLocked = false
-    if (this.activeAppId) await this.openApp(this.activeAppId, this.activeAppParams)
-    else await this.goHome()
+    uiSound('open')
+    const pending = this.pendingOpen
+    this.pendingOpen = null
+    if (pending && this.phone.apps.has(pending.appId)) await this.openApp(pending.appId, pending.params)
+    else if (this.activeAppId) await this.openApp(this.activeAppId, this.activeAppParams, { animate: 'unlock' })
+    else await this.goHome({ from: 'unlock' })
   }
 
-  async goHome () {
+  async goHome ({ from = null } = {}) {
+    this._rememberActiveApp()
     this.activeAppId = null
     this.activeAppParams = null
+    this.system.closeSheet()
     if (this.isGmMainView) await this.renderGmPanel()
     else await this._renderHome()
+    if (from === 'back' || from === 'app') this._animate('home')
+    else if (from === 'unlock') this._animate('unlock')
+  }
+
+  /** Home bar swipe/click: unlock from the lock screen, go Home from an app, leave jiggle mode on Home. */
+  async homeGesture () {
+    if (this.system.sheetKind) { this.system.closeSheet(); return }
+    if (this.mode === 'lock') {
+      if (this._pin) this._revealPin()
+      else await this.unlockAndShow()
+      return
+    }
+    if (this.mode === 'app') { await this.goHome({ from: 'app' }); return }
+    if (this.mode === 'home') {
+      if (this.editMode) { this.setEditMode(false); return }
+      if (this.currentPage !== 0) this._goToPage(0)
+    }
+  }
+
+  async lockNow () {
+    if (!this.canLock) return
+    this._rememberActiveApp()
+    this.system.closeSheet()
+    this.setEditMode(false, { silent: true })
+    uiSound('close')
+    await this.renderLockScreen()
   }
 
   /**
    * @param {string} id - the app's registered id
    * @param {object} [params] - passed through to the app as context.params,
    *   e.g. so Contacts can open Messages directly into one conversation.
+   * @param {object} [options]
+   * @param {Element} [options.originEl] - the icon it was opened from, for the zoom-in.
+   * @param {boolean|string} [options.animate] - false to skip the transition.
+   * @param {number[]} [options.restoreScroll] - scroll positions to put back (app switcher resume).
    */
-  async openApp (id, params = null) {
+  async openApp (id, params = null, { originEl = null, animate = true, restoreScroll = null } = {}) {
     const app = this.phone.apps.get(id)
     if (!app) return this.goHome()
+
+    if (this.activeAppId && this.activeAppId !== id) this._rememberActiveApp()
+    this.system.closeSheet()
+    this.setEditMode(false, { silent: true })
+    const originRect = originEl ? this._relativeRect(originEl) : null
 
     this.activeAppId = id
     this.activeAppParams = params
@@ -164,8 +258,9 @@ class PhoneView {
         `modules/${MODULE_ID}/templates/app-shell.hbs`,
         { label }
       )
-      this.frameEl.innerHTML = html
+      this._setHTML(html, 'app')
       this._wireChrome()
+      this.updateClockNow()
 
       const context = {
         user: viewingUser,
@@ -180,10 +275,13 @@ class PhoneView {
         // rendered inside a pop-out or "View Player Phone" frame should
         // navigate within that same frame, not jump to the main phone.
         openApp: (targetId, targetParams) => this.openApp(targetId, targetParams),
-        goHome: () => this.goHome()
+        goHome: () => this.goHome({ from: 'app' })
       }
       const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
+      if (animate) this._animate(originRect ? 'zoom' : (animate === 'unlock' ? 'unlock' : 'fade'), originRect)
       await app.render(contentEl, context)
+      this._touchRecent(id, params)
+      if (restoreScroll) this._restoreScroll(contentEl, restoreScroll)
     } catch (err) {
       // However this app is broken, the phone itself (Back/Close) must stay usable.
       console.error(`${MODULE_ID} | "${id}" app failed to render`, err)
@@ -191,14 +289,154 @@ class PhoneView {
     }
   }
 
+  /** Open an app from anywhere in the system UI (Search, Control Center, App Library). */
+  async launchApp (appId) {
+    if (this.isLocked && this.canLock) {
+      this.pendingOpen = { appId, params: null }
+      if (this._pin) { this._revealPin(); return }
+      this.isLocked = false
+    }
+    await this.openApp(appId)
+  }
+
+  /** App switcher: reopen an app with the params and scroll it had when you left. */
+  async resumeApp (appId) {
+    const recent = this.recents.find(r => r.appId === appId)
+    if (this.activeAppId === appId) return
+    await this.openApp(appId, recent?.params ?? null, { animate: 'fade', restoreScroll: recent?.scroll ?? null })
+  }
+
+  forgetRecent (appId) {
+    this.recents = this.recents.filter(r => r.appId !== appId)
+  }
+
+  /** Tapped banner / Notification Center / lock screen card: clear it and open where it points. */
+  async activateNotification (n) {
+    if (!n) return
+    this.system.closeSheet()
+    this.phone.removeNotification(n.id, this.viewingUser)
+    const target = n.appId && this.phone.apps.has(n.appId) ? { appId: n.appId, params: n.params ?? null } : null
+    if (this.isLocked && this.canLock) {
+      this.pendingOpen = target
+      if (this._pin) { this._revealPin(); return }
+      await this.unlockAndShow()
+      return
+    }
+    if (target) await this.openApp(target.appId, target.params)
+  }
+
+  /** Every app with its display info, for Search and the App Library. */
+  allAppsForDisplay () {
+    const user = this.viewingUser
+    const identity = this.customizationIdentity
+    const pinnedActor = this.pinnedActor
+    return [...this.phone.apps.values()].map(app => {
+      const withOverride = this.phone.withIconOverride(app, identity)
+      return { ...withOverride, ...this._resolveAppDisplay(withOverride, user, pinnedActor), badgeCount: this._badgeCount(app, user, pinnedActor) }
+    })
+  }
+
+  _touchRecent (appId, params) {
+    const existing = this.recents.find(r => r.appId === appId)
+    this.recents = [
+      { scroll: null, snapshot: null, ...existing, appId, params, at: Date.now() },
+      ...this.recents.filter(r => r.appId !== appId)
+    ].slice(0, 8)
+  }
+
+  /** Saves the open app's scroll positions and a static picture of it for the app switcher. */
+  _rememberActiveApp () {
+    if (this.mode !== 'app' || !this.activeAppId) return
+    const recent = this.recents.find(r => r.appId === this.activeAppId)
+    if (!recent) return
+    const screen = this.frameEl.querySelector('.vtm-phone-screen')
+    if (!screen) return
+    recent.params = this.activeAppParams
+    recent.scroll = this._captureScroll(screen)
+    recent.snapshot = this._snapshot()
+  }
+
+  _captureScroll (screen) {
+    const all = [screen, ...screen.querySelectorAll('*')]
+    const out = []
+    all.forEach((el, i) => { if (el.scrollTop > 0) out.push([i, el.scrollTop]) })
+    return out
+  }
+
+  _restoreScroll (screen, saved) {
+    if (!saved?.length) return
+    const win = this.frameEl.ownerDocument.defaultView ?? window
+    // Two frames: apps often finish laying out (images, async lists) after render resolves.
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+      const all = [screen, ...screen.querySelectorAll('*')]
+      for (const [i, top] of saved) if (all[i]) all[i].scrollTop = top
+    }))
+  }
+
+  /** An inert copy of the current screen for the switcher card — no ids, media or iframes. */
+  _snapshot () {
+    const doc = this.frameEl.ownerDocument
+    const shot = doc.createElement('div')
+    shot.className = 'vtm-switcher-snapshot'
+    for (const child of this.frameEl.children) {
+      if (child === this.system.el) continue
+      shot.appendChild(child.cloneNode(true))
+    }
+    shot.querySelectorAll('video, audio, iframe, canvas, script').forEach(el => el.remove())
+    shot.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'))
+    shot.querySelectorAll('input, textarea, select, button').forEach(el => el.setAttribute('tabindex', '-1'))
+    return shot
+  }
+
+  // ------------------------------------------------------------ motion
+
+  _relativeRect (el) {
+    const frame = this.frameEl.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    return { x: rect.left - frame.left + rect.width / 2, y: rect.top - frame.top + rect.height / 2 }
+  }
+
+  /**
+   * Screen transitions with the Web Animations API, fill: none, so nothing
+   * is left with a transform afterwards (the Map app's expanded mode needs
+   * its ancestors transform-free).
+   */
+  _animate (kind, origin = null) {
+    if (reducedMotion()) return
+    const children = [...this.frameEl.children].filter(el => el !== this.system.el)
+    const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+    for (const el of children) {
+      if (typeof el.animate !== 'function') continue
+      if (kind === 'zoom' && origin) {
+        el.style.transformOrigin = `${origin.x - el.offsetLeft}px ${origin.y - el.offsetTop}px`
+        el.animate([
+          { transform: 'scale(0.18)', opacity: 0 },
+          { transform: 'scale(1)', opacity: 1 }
+        ], { duration: 320, easing: ease }).finished.then(() => { el.style.transformOrigin = '' }).catch(() => {})
+      } else if (kind === 'home') {
+        el.animate([
+          { transform: 'scale(1.08)', opacity: 0.2 },
+          { transform: 'scale(1)', opacity: 1 }
+        ], { duration: 300, easing: ease })
+      } else if (kind === 'unlock') {
+        el.animate([
+          { transform: 'translateY(24px) scale(0.97)', opacity: 0 },
+          { transform: 'none', opacity: 1 }
+        ], { duration: 340, easing: ease })
+      } else {
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+      }
+    }
+  }
+
   close () {
-    this._stopClock()
+    this.system.closeSheet()
+    this.setEditMode(false, { silent: true })
     this._onClose?.()
   }
 
   /** Secondary frames only (pop-out, View Player Phone, NPC Phone) — hides without discarding state, so reopening it (e.g. from the NPC Phones list) shows it exactly as it was left. */
   minimize () {
-    this._stopClock()
     this.frameEl.classList.add('hidden')
   }
 
@@ -216,11 +454,9 @@ class PhoneView {
     try {
       const viewingUser = this.viewingUser
       const { wallpaper, lockWallpaper } = this.phone.getCustomization(this.customizationIdentity)
-      const pin = this.customizationIdentity.getFlag(MODULE_ID, 'lockPin')
-      const notifications = this.phone.getNotifications(viewingUser).map(n => ({
-        ...n,
-        timeLabel: new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      }))
+      const pin = this._pin
+      const state = getDeviceState()
+      const cameraAppId = this.phone.apps.has(CAMERA_APP_ID) ? CAMERA_APP_ID : null
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/lock-screen.hbs`,
@@ -228,37 +464,99 @@ class PhoneView {
           wallpaper: lockWallpaper || wallpaper,
           timeLabel: this._clockText(),
           dateLabel: this._dateText(),
-          notifications,
           requiresPin: !!pin,
-          weather: this.phone.weatherProvider?.(viewingUser) ?? null
+          weather: this.phone.weatherProvider?.(viewingUser) ?? null,
+          focusOn: state.dnd,
+          flashlightOn: state.flashlight,
+          cameraAppId
         }
       )
-      this.frameEl.innerHTML = html
+      this._setHTML(html, 'lock')
+      this.renderLockNotifications()
       this._wireLockScreen(pin)
+      if (this.isOwnView) this.phone.markNotificationsSeen(viewingUser)
     } catch (err) {
       console.error(`${MODULE_ID} | Failed to render the lock screen`, err)
       ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
     }
   }
 
+  /** Just the lock screen's notification stack — re-run when notifications change, without resetting a half-typed PIN. */
+  renderLockNotifications () {
+    if (this.mode !== 'lock') return
+    renderNotificationStack(this.frameEl.querySelector('.vtm-lock-notifications'), this)
+  }
+
+  _revealPin () {
+    const area = this.frameEl.querySelector('.vtm-lock-pin-area')
+    if (!area) return
+    area.classList.remove('hidden')
+    this.frameEl.querySelector('.vtm-lock-screen')?.classList.add('is-entering-pin')
+  }
+
+  _hidePin () {
+    this.frameEl.querySelector('.vtm-lock-pin-area')?.classList.add('hidden')
+    this.frameEl.querySelector('.vtm-lock-screen')?.classList.remove('is-entering-pin')
+    this.pendingOpen = null
+  }
+
   _wireLockScreen (pin) {
     this.frameEl.querySelector('[data-action="phone-close"]')?.addEventListener('click', () => this.close())
     this._wireMinimize()
-    this.frameEl.querySelector('[data-action="clear-notifications"]')?.addEventListener('click', async () => {
-      await this.phone.clearNotifications(this.viewingUser)
-      await this.renderLockScreen()
+
+    this.frameEl.querySelector('[data-action="lock-flashlight"]')?.addEventListener('click', async (event) => {
+      event.stopPropagation()
+      const on = !getDeviceState().flashlight
+      await this.phone.setDeviceState({ flashlight: on })
+      event.currentTarget?.classList?.toggle('is-on', on)
+    })
+    this.frameEl.querySelector('[data-action="lock-camera"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      this.launchApp(CAMERA_APP_ID)
     })
 
+    // Drag the lock screen itself upward to unlock (or reveal the keypad).
+    const screen = this.frameEl.querySelector('.vtm-lock-screen')
+    const passive = this.frameEl.querySelector('.vtm-lock-passive')
+    if (passive && screen) {
+      passive.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.target.closest('.vtm-ncard, button')) return
+        const startY = event.clientY
+        const win = this.frameEl.ownerDocument.defaultView ?? window
+        let dy = 0
+        const onMove = (moveEvent) => {
+          dy = Math.min(0, moveEvent.clientY - startY)
+          if (dy < -6 && !reducedMotion()) passive.style.transform = `translateY(${dy / 2.5}px)`
+          passive.style.opacity = String(Math.max(0.4, 1 + dy / 300))
+        }
+        const onUp = () => {
+          win.removeEventListener('pointermove', onMove)
+          win.removeEventListener('pointerup', onUp)
+          passive.style.transform = ''
+          passive.style.opacity = ''
+          if (dy < -60) {
+            this._swallowNextClick(passive)
+            this.homeGesture()
+          }
+        }
+        win.addEventListener('pointermove', onMove)
+        win.addEventListener('pointerup', onUp)
+      })
+    }
+
     if (!pin) {
-      this.frameEl.querySelector('[data-action="unlock"]')?.addEventListener('click', () => this.unlockAndShow())
+      this.frameEl.querySelector('[data-action="unlock"]')?.addEventListener('click', (event) => {
+        if (event.target.closest('.vtm-ncard')) return
+        this.unlockAndShow()
+      })
       return
     }
 
     // Tapping the passive view reveals the PIN pad instead of unlocking
     // directly — matches swipe-up-to-reveal-passcode on a real lock screen.
-    this.frameEl.querySelector('[data-action="reveal-pin"]')?.addEventListener('click', () => {
-      this.frameEl.querySelector('.vtm-lock-pin-area')?.classList.remove('hidden')
-      this.frameEl.querySelector('.vtm-lock-shortcuts')?.classList.add('hidden')
+    this.frameEl.querySelector('[data-action="reveal-pin"]')?.addEventListener('click', (event) => {
+      if (event.target.closest('.vtm-ncard')) return
+      this._revealPin()
     })
 
     let entered = ''
@@ -269,24 +567,50 @@ class PhoneView {
       area?.classList.add('shake')
       setTimeout(() => area?.classList.remove('shake'), 400)
     }
+    const press = (key) => {
+      if (key === 'cancel') { entered = ''; updateDots(); this._hidePin(); return }
+      if (key === 'back') entered = entered.slice(0, -1)
+      else if (entered.length < 4) entered += key
+      updateDots()
+
+      if (entered.length === 4) {
+        if (entered === pin) {
+          this.unlockAndShow()
+        } else {
+          shake()
+          uiSound('error')
+          setTimeout(() => { entered = ''; updateDots() }, 400)
+        }
+      }
+    }
 
     this.frameEl.querySelectorAll('[data-key]').forEach(button => {
-      button.addEventListener('click', () => {
-        const key = button.dataset.key
-        if (key === 'back') entered = entered.slice(0, -1)
-        else if (entered.length < 4) entered += key
-        updateDots()
-
-        if (entered.length === 4) {
-          if (entered === pin) {
-            this.unlockAndShow()
-          } else {
-            shake()
-            setTimeout(() => { entered = ''; updateDots() }, 400)
-          }
-        }
-      })
+      button.addEventListener('click', () => press(button.dataset.key))
     })
+
+    // Typing the PIN on a real keyboard works too, while the keypad is showing.
+    const area = this.frameEl.querySelector('.vtm-lock-pin-area')
+    area?.setAttribute('tabindex', '-1')
+    const onKey = (event) => {
+      if (this.mode !== 'lock' || !area?.isConnected) {
+        this.frameEl.ownerDocument.removeEventListener('keydown', onKey)
+        return
+      }
+      if (area.classList.contains('hidden') || !this.frameEl.matches(':hover')) return
+      if (/^[0-9]$/.test(event.key)) press(event.key)
+      else if (event.key === 'Backspace') press('back')
+      else return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    this.frameEl.ownerDocument.addEventListener('keydown', onKey)
+  }
+
+  /** After a swipe gesture, the pointerup also fires a click on the same element; eat that one. */
+  _swallowNextClick (el) {
+    const eat = (event) => { event.stopPropagation(); event.preventDefault() }
+    el.addEventListener('click', eat, { capture: true, once: true })
+    setTimeout(() => el.removeEventListener('click', eat, { capture: true }), 50)
   }
 
   // ------------------------------------------------------------ GM panel
@@ -302,6 +626,7 @@ class PhoneView {
    */
   async renderGmPanel () {
     this.isLocked = false
+    this.activeAppId = null
     try {
       const roster = this.phone.getNpcRoster()
         .map(actorId => game.actors.get(actorId))
@@ -331,9 +656,9 @@ class PhoneView {
         `modules/${MODULE_ID}/templates/gm-panel.hbs`,
         { roster, availableToAdd, players, settingsApps }
       )
-      this.frameEl.innerHTML = html
+      this._setHTML(html, 'panel')
       this._wireGmPanel()
-      this._startClock()
+      this.updateClockNow()
     } catch (err) {
       console.error(`${MODULE_ID} | Failed to render the GM panel`, err)
       ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
@@ -369,7 +694,7 @@ class PhoneView {
     })
 
     this.frameEl.querySelectorAll('[data-action="open-settings-app"]').forEach(button => {
-      button.addEventListener('click', () => this.openApp(button.dataset.appId))
+      button.addEventListener('click', () => this.openApp(button.dataset.appId, null, { originEl: button.querySelector('.vtm-phone-item-avatar') }))
     })
   }
 
@@ -396,7 +721,13 @@ class PhoneView {
     return this.phone.resolveAppDisplay(app, user, pinnedActor)
   }
 
+  /** Grid pages plus the App Library page at the end. */
+  get _pageCount () {
+    return (this._gridPageCount ?? 1) + 1
+  }
+
   async _renderHome () {
+    this.isLocked = false
     try {
       const viewingUser = this.viewingUser
       const identity = this.customizationIdentity
@@ -408,7 +739,8 @@ class PhoneView {
         .map(app => this.phone.withIconOverride(app, identity))
         .map(app => ({ ...app, ...this._resolveAppDisplay(app, viewingUser, pinnedActor), badgeCount: this._badgeCount(app, viewingUser, pinnedActor) }))
 
-      const pages = this.phone.getLayout(identity).map(page => ({
+      const pages = this.phone.getLayout(identity).map((page, index) => ({
+        index,
         showWidget: page.showWidget,
         slots: page.slots.map(({ slot, app }) => {
           if (!app) return { slot, app: null }
@@ -419,78 +751,171 @@ class PhoneView {
           }
         })
       }))
-      this.currentPage = Math.min(Math.max(this.currentPage, 0), pages.length - 1)
-      const currentPage = pages[this.currentPage]
+      this._gridPageCount = pages.length
+      this.currentPage = Math.min(Math.max(this.currentPage, 0), this._pageCount - 1)
+
+      let lastLetter = null
+      const libraryApps = this.allAppsForDisplay()
+        .sort((a, b) => a.label.localeCompare(b.label))
+        .map(app => {
+          const letter = (app.label.charAt(0) || '#').toUpperCase()
+          const out = { ...app, letter: letter !== lastLetter ? letter : null }
+          lastLetter = letter
+          return out
+        })
+
+      const pageDots = [
+        ...pages.map((_, i) => ({ index: i, number: i + 1, isActive: i === this.currentPage })),
+        { index: pages.length, isLibrary: true, isActive: this.currentPage === pages.length }
+      ]
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/phone-home.hbs`,
         {
-          slots: currentPage.slots,
-          showWidget: currentPage.showWidget,
+          pages,
+          currentPage: this.currentPage,
+          editMode: this.editMode,
+          libraryApps,
           dockApps,
-          pageDots: pages.length > 1 ? pages.map((_, i) => ({ index: i, isActive: i === this.currentPage })) : [],
-          homeWeather: currentPage.showWidget ? (this.phone.weatherProvider?.(viewingUser) ?? null) : null
+          pageDots,
+          homeWeather: pages[0]?.showWidget ? (this.phone.weatherProvider?.(viewingUser) ?? null) : null
         }
       )
-      this.frameEl.innerHTML = html
+      this._setHTML(html, 'home')
       this._wireChrome()
-      this._startClock()
-      this._wireHomeInteractions(pages.length)
+      this.updateClockNow()
+      this._wireHomeInteractions()
+      this._homeSignature = this._appSignature()
     } catch (err) {
       console.error(`${MODULE_ID} | Failed to render the home screen`, err)
       ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.HomeRenderFailed`))
     }
   }
 
-  _wireHomeInteractions (pageCount) {
+  /** Which apps exist; when this changes the home screen needs a full render, otherwise badges are patched in place. */
+  _appSignature () {
+    return [...this.phone.apps.keys()].sort().join('|')
+  }
+
+  /**
+   * Cheap refresh for badge changes: rewrites only the badge counts on the
+   * icons already on screen instead of re-rendering the whole home screen
+   * (which also kept resetting a drag or a half-swiped page).
+   */
+  refreshHome () {
+    if (this.mode !== 'home' || this.isLocked) return
+    if (this._homeSignature !== this._appSignature()) { this._renderHome(); return }
+    const user = this.viewingUser
+    const pinnedActor = this.pinnedActor
+    const counts = new Map()
+    for (const app of this.phone.apps.values()) counts.set(app.id, this._badgeCount(app, user, pinnedActor))
+    this.frameEl.querySelectorAll('[data-app-id], [data-launch-app], [data-badge-for]').forEach(el => {
+      const id = el.dataset.appId ?? el.dataset.launchApp ?? el.dataset.badgeFor
+      const badge = el.matches('.vtm-phone-app-badge') ? el : el.querySelector('.vtm-phone-app-badge')
+      if (!badge || !counts.has(id)) return
+      const count = counts.get(id)
+      const text = count ? String(count) : ''
+      if (badge.textContent !== text) badge.textContent = text
+      badge.classList.toggle('hidden', !count)
+    })
+  }
+
+  _wireHomeInteractions () {
     // Dock icons aren't reorderable — plain click-to-open.
     this.frameEl.querySelectorAll('.vtm-phone-dock-app').forEach(el => {
-      el.addEventListener('click', () => this.openApp(el.dataset.appId))
+      el.addEventListener('click', () => { if (!this.editMode) this.openApp(el.dataset.appId, null, { originEl: el }) })
+    })
+
+    this.frameEl.querySelectorAll('[data-launch-app]').forEach(el => {
+      el.addEventListener('click', () => this.openApp(el.dataset.launchApp, null, { originEl: el.querySelector('.vtm-phone-library-icon') ?? el }))
+    })
+
+    this.frameEl.querySelectorAll('[data-action="open-search"]').forEach(el => {
+      el.addEventListener('click', () => this.system.openSheet('search'))
     })
 
     const weatherAppId = this.phone.weatherAppId
     if (weatherAppId) {
-      this.frameEl.querySelector('.vtm-phone-weather-widget')
-        ?.addEventListener('click', () => this.openApp(weatherAppId))
+      const widget = this.frameEl.querySelector('.vtm-phone-weather-widget')
+      widget?.addEventListener('click', () => { if (!this.editMode) this.openApp(weatherAppId, null, { originEl: widget }) })
     }
 
     this._wireDragReorder()
     this._wirePageDots()
-    this._wireSwipe(pageCount)
+    this._wirePager()
+  }
+
+  /** Jiggle mode: icons wobble, tapping no longer opens them, "Done" (or Esc, or the home bar) leaves it. */
+  setEditMode (on, { silent = false } = {}) {
+    if (this.editMode === on) return
+    this.editMode = on
+    this.frameEl.querySelector('.vtm-phone-pager')?.classList.toggle('is-editing', on)
+    this.system.sync()
+    if (!silent && on) uiSound('tap')
+  }
+
+  _goToPage (page, { animate = true } = {}) {
+    const max = this._pageCount - 1
+    this.currentPage = Math.min(Math.max(page, 0), max)
+    const track = this.frameEl.querySelector('.vtm-phone-pages')
+    if (track) {
+      track.classList.toggle('no-anim', !animate || reducedMotion())
+      track.style.transform = ''
+      track.style.setProperty('--vtm-page', String(this.currentPage))
+    }
+    this.frameEl.querySelectorAll('.vtm-phone-page-dot').forEach(dot => {
+      dot.classList.toggle('is-active', Number(dot.dataset.page) === this.currentPage)
+    })
   }
 
   /**
    * Grid icons use pointer-events (not native HTML5 drag-and-drop) — the
    * same technique the toggle button uses — since Foundry's own extensive
    * use of native drag-and-drop (actors, items, macros) interferes with it.
-   * A short press-and-hold with no movement opens the app; movement past
-   * the threshold picks the icon up and drops it into whichever grid slot
-   * (filled or empty) is under the cursor on release — a real position,
-   * not just a swap with whatever icon you happened to drop it on.
+   *
+   * A quick tap opens the app (zooming from its icon). Holding still for
+   * LONG_PRESS_MS enters jiggle mode; moving past the threshold picks the
+   * icon up (and enters jiggle mode too) and drops it into whichever slot
+   * (filled or empty) is under the cursor on release. Holding a dragged
+   * icon at the left/right edge flips to the neighbouring page.
    */
   _wireDragReorder () {
-    const gridEl = this.frameEl.querySelector('.vtm-phone-home')
-    if (!gridEl) return
+    const pagerEl = this.frameEl.querySelector('.vtm-phone-pager')
+    if (!pagerEl) return
 
-    gridEl.querySelectorAll('.vtm-phone-app').forEach(el => {
+    pagerEl.querySelectorAll('.vtm-phone-app').forEach(el => {
       el.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return
         event.preventDefault()
+        event.stopPropagation()
         const pointerId = event.pointerId
         const draggedId = el.dataset.appId
         const startX = event.clientX
         const startY = event.clientY
+        const startPage = this.currentPage
         let moved = false
+        let longPressed = false
+        let edgeTimer = null
 
         el.setPointerCapture(pointerId)
 
-        const clearDropTargets = () => gridEl.querySelectorAll('[data-slot]')
+        const pressTimer = setTimeout(() => {
+          longPressed = true
+          this.setEditMode(true)
+        }, LONG_PRESS_MS)
+
+        const clearDropTargets = () => pagerEl.querySelectorAll('.drop-target')
           .forEach(slotEl => slotEl.classList.remove('drop-target'))
+
+        const pageWidth = pagerEl.clientWidth
 
         const onMove = (moveEvent) => {
           const dx = moveEvent.clientX - startX
           const dy = moveEvent.clientY - startY
           if (!moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
             moved = true
+            clearTimeout(pressTimer)
+            this.setEditMode(true, { silent: true })
             el.classList.add('is-dragging')
             // The dragged icon now renders right under the cursor, so it
             // would otherwise be its own hit-test result below — take it
@@ -499,10 +924,27 @@ class PhoneView {
           }
           if (!moved) return
 
-          el.style.transform = `translate(${dx}px, ${dy}px)`
+          // The track has slid by however many pages we've flipped since
+          // picking the icon up; cancel that out so it stays under the cursor.
+          const pageShift = (this.currentPage - startPage) * pageWidth
+          el.style.transform = `translate(${dx + pageShift}px, ${dy}px)`
           clearDropTargets()
           const under = el.ownerDocument.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-slot]')
           if (under) under.classList.add('drop-target')
+
+          const rect = pagerEl.getBoundingClientRect()
+          const atLeft = moveEvent.clientX < rect.left + 18
+          const atRight = moveEvent.clientX > rect.right - 18
+          if ((atLeft || atRight) && !edgeTimer) {
+            edgeTimer = setTimeout(() => {
+              edgeTimer = null
+              const next = this.currentPage + (atRight ? 1 : -1)
+              if (next >= 0 && next < (this._gridPageCount ?? 1)) this._goToPage(next)
+            }, 550)
+          } else if (!atLeft && !atRight && edgeTimer) {
+            clearTimeout(edgeTimer)
+            edgeTimer = null
+          }
         }
 
         // el.ownerDocument.defaultView instead of the bare `window` global —
@@ -512,80 +954,129 @@ class PhoneView {
         const ownerWindow = el.ownerDocument.defaultView ?? window
 
         const onUp = async (upEvent) => {
+          clearTimeout(pressTimer)
+          clearTimeout(edgeTimer)
           ownerWindow.removeEventListener('pointermove', onMove)
           ownerWindow.removeEventListener('pointerup', onUp)
-          el.releasePointerCapture(pointerId)
+          ownerWindow.removeEventListener('pointercancel', onUp)
+          try { el.releasePointerCapture(pointerId) } catch (err) { /* already released */ }
           el.classList.remove('is-dragging')
           el.style.transform = ''
           clearDropTargets()
 
           if (!moved) {
             el.style.pointerEvents = ''
-            this.openApp(draggedId)
+            if (!longPressed && !this.editMode) this.openApp(draggedId, null, { originEl: el.querySelector('.vtm-phone-app-icon') ?? el })
             return
           }
 
-          const targetSlotEl = el.ownerDocument.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-slot]')
+          const targetSlotEl = upEvent.type === 'pointerup'
+            ? el.ownerDocument.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-slot]')
+            : null
           el.style.pointerEvents = ''
-          if (!targetSlotEl) return
+          if (!targetSlotEl) {
+            if (this.currentPage !== startPage) await this._renderHome()
+            return
+          }
 
-          const targetSlot = (this.currentPage * APPS_PER_PAGE) + Number(targetSlotEl.dataset.slot)
+          const page = Number(targetSlotEl.dataset.page ?? this.currentPage)
+          const targetSlot = (page * APPS_PER_PAGE) + Number(targetSlotEl.dataset.slot)
           await this.phone.setIconSlot(draggedId, targetSlot, this.customizationIdentity)
           await this._renderHome()
         }
 
         ownerWindow.addEventListener('pointermove', onMove)
         ownerWindow.addEventListener('pointerup', onUp)
+        ownerWindow.addEventListener('pointercancel', onUp)
       })
     })
   }
 
   _wirePageDots () {
     this.frameEl.querySelectorAll('[data-action="goto-page"]').forEach(dot => {
-      dot.addEventListener('click', async () => {
-        this.currentPage = Number(dot.dataset.page)
-        await this._renderHome()
-      })
+      dot.addEventListener('click', () => this._goToPage(Number(dot.dataset.page)))
     })
   }
 
-  _wireSwipe (pageCount) {
-    const gridEl = this.frameEl.querySelector('.vtm-phone-home')
-    if (!gridEl || pageCount <= 1) return
+  /**
+   * The page track follows your pointer and settles on the nearest page
+   * when you let go, instead of jumping after the fact. A downward pull on
+   * empty space opens Search; a tap on empty space leaves jiggle mode.
+   */
+  _wirePager () {
+    const pagerEl = this.frameEl.querySelector('.vtm-phone-pager')
+    const track = pagerEl?.querySelector('.vtm-phone-pages')
+    if (!pagerEl || !track) return
+    const win = this.frameEl.ownerDocument.defaultView ?? window
 
-    let startX = null
+    pagerEl.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      if (event.target.closest('.vtm-phone-app, .vtm-phone-weather-widget, .vtm-phone-library-search, input')) return
+      const inLibraryList = event.target.closest('.vtm-phone-library-list')
+      const startX = event.clientX
+      const startY = event.clientY
+      const width = pagerEl.clientWidth || 1
+      let axis = null
+      let dx = 0
+      let dy = 0
 
-    gridEl.addEventListener('pointerdown', (event) => {
-      // Let drag-reorder own gestures that start on an icon.
-      if (event.target.closest('.vtm-phone-app')) return
-      startX = event.clientX
+      const onMove = (moveEvent) => {
+        dx = moveEvent.clientX - startX
+        dy = moveEvent.clientY - startY
+        if (!axis && Math.hypot(dx, dy) > 8) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        if (axis !== 'x') return
+        // Rubber-band at either end.
+        const atStart = this.currentPage === 0 && dx > 0
+        const atEnd = this.currentPage === this._pageCount - 1 && dx < 0
+        const offset = atStart || atEnd ? dx / 3 : dx
+        track.classList.add('no-anim')
+        track.style.transform = `translateX(calc(${-this.currentPage * 100}% + ${offset}px))`
+      }
+      const onUp = () => {
+        win.removeEventListener('pointermove', onMove)
+        win.removeEventListener('pointerup', onUp)
+        win.removeEventListener('pointercancel', onUp)
+        if (axis === 'x') {
+          this._swallowNextClick(pagerEl)
+          let next = this.currentPage
+          if (dx < -Math.min(SWIPE_THRESHOLD, width * 0.18)) next += 1
+          else if (dx > Math.min(SWIPE_THRESHOLD, width * 0.18)) next -= 1
+          this._goToPage(next)
+          return
+        }
+        if (axis === 'y' && dy > 50 && !inLibraryList && !this.editMode) {
+          this.system.openSheet('search')
+          return
+        }
+        if (!axis && this.editMode) this.setEditMode(false)
+      }
+      win.addEventListener('pointermove', onMove)
+      win.addEventListener('pointerup', onUp)
+      win.addEventListener('pointercancel', onUp)
     })
 
-    gridEl.addEventListener('pointerup', async (event) => {
-      if (startX === null) return
-      const dx = event.clientX - startX
-      startX = null
-      if (Math.abs(dx) < SWIPE_THRESHOLD) return
-
-      if (dx < 0 && this.currentPage < pageCount - 1) this.currentPage += 1
-      else if (dx > 0 && this.currentPage > 0) this.currentPage -= 1
-      else return
-
-      await this._renderHome()
-    })
+    // Trackpads and mouse wheels: a sideways scroll flips pages.
+    let wheelLock = 0
+    pagerEl.addEventListener('wheel', (event) => {
+      if (Math.abs(event.deltaX) < 30 || Math.abs(event.deltaX) < Math.abs(event.deltaY)) return
+      const now = Date.now()
+      if (now - wheelLock < 450) return
+      wheelLock = now
+      this._goToPage(this.currentPage + (event.deltaX > 0 ? 1 : -1))
+    }, { passive: true })
   }
 
   _wireChrome () {
     this.frameEl.querySelector('[data-action="phone-close"]')
       ?.addEventListener('click', () => this.close())
     this.frameEl.querySelector('[data-action="phone-back"]')
-      ?.addEventListener('click', () => this.goHome())
+      ?.addEventListener('click', () => this.goHome({ from: 'back' }))
     this.frameEl.querySelector('[data-action="phone-popout"]')
       ?.addEventListener('click', () => this.phone.popOut())
     this._wireMinimize()
 
     if (this.draggableFrame) {
-      const handle = this.frameEl.querySelector('.vtm-phone-statusbar')
+      const handle = this.frameEl.querySelector('.vtm-phone-navbar') ?? this.frameEl.querySelector('.vtm-phone-statusbar')
       if (handle) this._wireFrameDrag(handle)
     }
   }
@@ -594,7 +1085,7 @@ class PhoneView {
   _wireFrameDrag (handle) {
     handle.classList.add('vtm-phone-drag-handle')
     handle.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button')) return
+      if (event.target.closest('button, .vtm-sys-hotspot')) return
       const pointerId = event.pointerId
       handle.setPointerCapture(pointerId)
       const startX = event.clientX
@@ -630,6 +1121,7 @@ class PhoneView {
     return this.phone.dateProvider ? this.phone.dateProvider() : game.world.title
   }
 
+  /** Writes the time/date only where the text actually changed — the shared ticker calls this every few seconds. */
   updateClockNow () {
     let timeText, dateText
     try {
@@ -642,32 +1134,21 @@ class PhoneView {
       dateText = game.world.title
     }
 
-    const smallTime = this.frameEl.querySelector('.vtm-phone-time')
-    if (smallTime) smallTime.textContent = timeText
-
-    const heroTime = this.frameEl.querySelector('.vtm-phone-hero-time')
-    if (heroTime) heroTime.textContent = timeText
-
-    const heroDate = this.frameEl.querySelector('.vtm-phone-hero-date')
-    if (heroDate) heroDate.textContent = dateText
-
-    const lockTime = this.frameEl.querySelector('.vtm-lock-time')
-    if (lockTime) lockTime.textContent = timeText
-
-    const lockDate = this.frameEl.querySelector('.vtm-lock-date')
-    if (lockDate) lockDate.textContent = dateText
+    const set = (selector, text) => {
+      this.frameEl.querySelectorAll(selector).forEach(el => { if (el.textContent !== text) el.textContent = text })
+    }
+    set('.vtm-phone-time', timeText)
+    set('.vtm-phone-hero-time', timeText)
+    set('.vtm-phone-hero-date', dateText)
+    set('.vtm-lock-time', timeText)
+    set('.vtm-lock-date', dateText)
+    set('.vtm-nc-time', timeText)
+    set('.vtm-nc-date', dateText)
   }
 
-  _startClock () {
-    this.updateClockNow()
-    this._stopClock()
-    this._clockInterval = setInterval(() => this.updateClockNow(), 30000)
-  }
-
-  _stopClock () {
-    if (this._clockInterval) clearInterval(this._clockInterval)
-    this._clockInterval = null
-  }
+  /** Kept for compatibility: clocks are driven by ChroniclePhone's single shared ticker now. */
+  _startClock () { this.updateClockNow() }
+  _stopClock () {}
 }
 
 class ChroniclePhone {
@@ -685,6 +1166,9 @@ class ChroniclePhone {
     // Keyed by 'popout' (your own second view) or `player-${userId}`
     // (a GM's "View Player Phone" window). Each entry is { frameEl, view }.
     this._secondaryFrames = new Map()
+    // userId -> Set of notification ids already seen on this client, so the
+    // updateUser hook can tell a brand-new notification from a re-save.
+    this._knownNotificationIds = new Map()
   }
 
   /**
@@ -721,21 +1205,28 @@ class ChroniclePhone {
       adminAccess: false,
       ...appData
     })
-    if (this.mainView?.activeAppId === null && this.isOpen) {
-      if (game.user.isGM) this.mainView.renderGmPanel()
-      else this.mainView._renderHome()
+    // A late registration (an app module that loaded after the phone was
+    // opened) needs a full render; refreshHome() notices the new app set.
+    for (const view of this._allViews()) {
+      if (view.mode === 'panel' && this.isOpen && view === this.mainView) view.renderGmPanel()
+      else view.refreshHome()
     }
   }
 
-  /** Re-renders the home screen (badges, etc.) on every view currently showing it — main, pop-out, and any "View Player Phone" frames. */
+  /**
+   * Updates the badges on every view currently showing a home screen —
+   * main, pop-out, and any "View Player Phone"/NPC frames. Patches the
+   * counts in place (Phone 0.25+) rather than re-rendering the whole
+   * screen, so a message arriving mid-drag or mid-swipe no longer resets it.
+   */
   refreshHomeScreens () {
-    if (this.mainView && this.mainView.activeAppId === null && this.isOpen && !this.mainView.isLocked) {
-      if (game.user.isGM) this.mainView.renderGmPanel()
-      else this.mainView._renderHome()
-    }
-    for (const view of this._secondaryViews()) {
-      if (view.activeAppId === null && !view.isLocked) view._renderHome()
-    }
+    for (const view of this._allViews()) view.refreshHome()
+  }
+
+  /** The main view plus every secondary one. */
+  * _allViews () {
+    if (this.mainView) yield this.mainView
+    yield * this._secondaryViews()
   }
 
   /** Every secondary PhoneView currently open — in-window frames plus the real pop-up window, if any (the latter is tracked separately since it doesn't share the frames' hide/show reuse semantics). */
@@ -920,25 +1411,184 @@ class ChroniclePhone {
   }
 
   /**
-   * Add a notification to a player's own lock screen (defaults to whoever
-   * is actually logged in — the normal case for a module reacting to
-   * something happening to the current client).
+   * Add a notification to a player's own phone (defaults to whoever is
+   * actually logged in — the normal case for a module reacting to
+   * something happening to the current client). It shows on the lock
+   * screen and in the Notification Center, drops in as a banner if that
+   * player's phone is open (unless Do Not Disturb is on), and badges the
+   * phone button if it's closed.
    * @param {object} data
    * @param {string} data.title
    * @param {string} [data.body]
    * @param {string} [data.icon] - a Font Awesome class
+   * @param {string} [data.appId] - the registered app this belongs to; tapping
+   *   the notification opens it. If omitted, an app whose icon matches `icon`
+   *   is used, if there is one.
+   * @param {object} [data.params] - passed to that app as context.params,
+   *   e.g. { actorId } to open Messages straight into one conversation.
    */
-  async pushNotification ({ title, body = '', icon = 'fa-solid fa-bell' } = {}, user = game.user) {
+  async pushNotification ({ title, body = '', icon = 'fa-solid fa-bell', appId = null, params = null } = {}, user = game.user) {
     if (!title) return
-    const notifications = [
-      { id: foundry.utils.randomID(), title, body, icon, timestamp: Date.now() },
-      ...this.getNotifications(user)
-    ].slice(0, 20)
+    const resolvedAppId = appId ?? this._appIdForIcon(icon)
+    const entry = { id: foundry.utils.randomID(), title, body, icon, timestamp: Date.now() }
+    if (resolvedAppId) entry.appId = resolvedAppId
+    if (params && typeof params === 'object') entry.params = params
+    const notifications = [entry, ...this.getNotifications(user)].slice(0, MAX_NOTIFICATIONS)
     await user.setFlag(MODULE_ID, 'notifications', notifications)
+  }
+
+  _appIdForIcon (icon) {
+    if (!icon) return null
+    for (const app of this.apps.values()) {
+      if (typeof app.icon === 'string' && app.icon === icon) return app.id
+    }
+    return null
+  }
+
+  async removeNotification (id, user = game.user) {
+    return this.removeNotifications([id], user)
+  }
+
+  async removeNotifications (ids, user = game.user) {
+    const drop = new Set(ids)
+    const current = this.getNotifications(user)
+    const remaining = current.filter(n => !drop.has(n.id))
+    if (remaining.length === current.length) return
+    if (!remaining.length) await user.unsetFlag(MODULE_ID, 'notifications')
+    else await user.setFlag(MODULE_ID, 'notifications', remaining)
   }
 
   async clearNotifications (user = game.user) {
     await user.unsetFlag(MODULE_ID, 'notifications')
+  }
+
+  /** How many of your notifications arrived since you last looked at the lock screen or Notification Center. */
+  unseenNotificationCount () {
+    const seenAt = game.settings.get(MODULE_ID, 'notificationsSeenAt') ?? 0
+    return this.getNotifications(game.user).filter(n => n.timestamp > seenAt).length
+  }
+
+  markNotificationsSeen (user = game.user) {
+    if (user.id !== game.user.id) return
+    game.settings.set(MODULE_ID, 'notificationsSeenAt', Date.now())
+      .then(() => this._updateToggleBadge())
+      .catch(() => {})
+  }
+
+  /**
+   * Runs on every client when a user's notifications flag changes (the
+   * updateUser hook). Keeps open lock screens and Notification Centers in
+   * sync, and announces brand-new notifications for your own account as
+   * banners (or a peek by the phone button when it's closed).
+   */
+  _onNotificationsChanged (user) {
+    const list = this.getNotifications(user)
+    const known = this._knownNotificationIds.get(user.id)
+    // The flag scope also holds layout, customization, etc.; skip changes
+    // that didn't touch the notification list at all.
+    if (known && known.size === list.length && list.every(n => known.has(n.id))) return
+    const fresh = known ? list.filter(n => !known.has(n.id)) : []
+    this._knownNotificationIds.set(user.id, new Set(list.map(n => n.id)))
+
+    for (const view of this._allViews()) {
+      if (view.viewingUser.id !== user.id || view.npcActorId) continue
+      if (view.mode === 'lock') view.renderLockNotifications()
+      view.system.refreshNotifications()
+    }
+
+    if (user.id !== game.user.id) return
+    this._updateToggleBadge()
+    if (fresh.length) this._announce(fresh.sort((a, b) => a.timestamp - b.timestamp))
+  }
+
+  _announce (fresh) {
+    if (getDeviceState().dnd) return
+    const visible = [...this._allViews()].filter(view => view.isOwnView && view.system.frameVisible)
+    for (const n of fresh) {
+      if (!visible.length) { this._peekToggle(n); continue }
+      for (const view of visible) {
+        if (view.mode === 'lock') continue // it's already landing on the lock screen's stack
+        if (view.mode === 'app' && n.appId && view.activeAppId === n.appId &&
+          (!n.params || JSON.stringify(n.params) === JSON.stringify(view.activeAppParams ?? null))) continue
+        view.system.showBanner(n)
+      }
+    }
+  }
+
+  _updateToggleBadge () {
+    const badge = this.toggleEl?.querySelector('.vtm-phone-toggle-badge')
+    if (!badge) return
+    const count = this.isOpen ? 0 : this.unseenNotificationCount()
+    badge.textContent = count > 9 ? '9+' : String(count)
+    badge.classList.toggle('hidden', !count)
+  }
+
+  /** Phone closed: a small banner slides out beside the phone button for a few seconds. Click it to open straight to that notification. */
+  _peekToggle (n) {
+    if (!this.toggleEl || this.toggleEl.style.display === 'none') return
+    this._peekEl?.remove()
+    clearTimeout(this._peekTimer)
+    const app = n.appId ? this.apps.get(n.appId) : null
+    const shown = app ? this.resolveAppDisplay(this.withIconOverride(app, game.user), game.user, null) : null
+    const peek = document.createElement('button')
+    peek.type = 'button'
+    peek.className = 'vtm-phone-peek'
+    peek.innerHTML = `
+      <span class="vtm-phone-peek-icon"${shown?.color ? ` style="--vtm-app-color:${esc(shown.color)};"` : ''}><i class="${esc(n.icon)}"></i></span>
+      <span class="vtm-phone-peek-body"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}</span>`
+    // Inherit the owner's accent from the toggle.
+    for (const prop of ['--vtm-phone-accent', '--vtm-phone-accent-rgb', '--vtm-phone-accent-dark']) {
+      const value = this.toggleEl.style.getPropertyValue(prop)
+      if (value) peek.style.setProperty(prop, value)
+    }
+    document.body.appendChild(peek)
+    const t = this.toggleEl.getBoundingClientRect()
+    const width = Math.min(260, window.innerWidth - 16)
+    const left = t.left + width + 12 < window.innerWidth ? t.right + 10 : Math.max(8, t.left - width - 10)
+    Object.assign(peek.style, { left: `${left}px`, top: `${Math.max(8, t.top + t.height / 2 - 28)}px`, width: `${width}px` })
+    const dismiss = () => {
+      peek.classList.add('is-leaving')
+      setTimeout(() => peek.remove(), 220)
+      if (this._peekEl === peek) this._peekEl = null
+    }
+    peek.addEventListener('click', () => { dismiss(); this.openToNotification(n) })
+    this._peekEl = peek
+    this._peekTimer = setTimeout(dismiss, 4500)
+  }
+
+  /** Opens your phone and acts on a notification (through the PIN if you have one). */
+  async openToNotification (n) {
+    if (!this.isOpen) await this.open()
+    await this.mainView.activateNotification(n)
+  }
+
+  // ---------------------------------------------------------- device state
+
+  getDeviceState () {
+    return getDeviceState()
+  }
+
+  /** Do Not Disturb / Silent / Airplane / brightness / volume / auto-lock — per device, set from Control Center. */
+  async setDeviceState (partial = {}) {
+    const next = { ...getDeviceState(), ...partial }
+    if ('airplane' in partial) next.wifi = !partial.airplane
+    await game.settings.set(MODULE_ID, 'deviceState', next)
+    for (const view of this._allViews()) {
+      view.system.sync()
+      if (view.mode === 'lock' && ('dnd' in partial)) view.frameEl.querySelector('.vtm-lock-focus')?.classList.toggle('hidden', !next.dnd)
+    }
+    Hooks.callAll(`${MODULE_ID}.deviceState`, next)
+    return next
+  }
+
+  /** One shared clock for every open view (instead of a timer per view), skipped while the tab is hidden. */
+  _tick () {
+    if (document.hidden) return
+    for (const view of this._allViews()) {
+      if (!view.system.frameVisible) continue
+      view.updateClockNow()
+      view.system.tick()
+    }
   }
 
   // ---------------------------------------------------------------- shell
@@ -950,7 +1600,7 @@ class ChroniclePhone {
     this.toggleEl.type = 'button'
     this.toggleEl.id = 'vtm-phone-toggle'
     this.toggleEl.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
-    this.toggleEl.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i>'
+    this.toggleEl.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i><span class="vtm-phone-toggle-badge hidden"></span>'
 
     this.frameEl = document.createElement('div')
     this.frameEl.id = 'vtm-phone-frame'
@@ -961,8 +1611,14 @@ class ChroniclePhone {
       onClose: () => {
         this.isOpen = false
         this.frameEl.classList.add('hidden')
+        this.toggleEl.classList.remove('is-open')
+        this._updateToggleBadge()
       }
     })
+
+    this._knownNotificationIds.set(game.user.id, new Set(this.getNotifications(game.user).map(n => n.id)))
+    this._updateToggleBadge()
+    this._ticker = setInterval(() => this._tick(), TICK_MS)
 
     this._makeDraggable(this.toggleEl)
     window.addEventListener('resize', () => {
@@ -1051,6 +1707,9 @@ class ChroniclePhone {
     if (!this.isOpen) uiSound('open')
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
+    this.toggleEl.classList.add('is-open')
+    this._peekEl?.remove()
+    this._updateToggleBadge()
     this._positionFrame()
     // The GM's own main phone skips the lock screen entirely and goes
     // straight to the GM Panel — there's no personal PIN to gate an admin
@@ -1070,6 +1729,8 @@ class ChroniclePhone {
     if (!this.isOpen) {
       this.isOpen = true
       this.frameEl.classList.remove('hidden')
+      this.toggleEl.classList.add('is-open')
+      this._updateToggleBadge()
       this._positionFrame()
     }
     if (this.mainView) {
@@ -1149,6 +1810,7 @@ class ChroniclePhone {
 
     const view = new PhoneView(this, frameEl, {
       onClose: () => {
+        view.system.destroy()
         frameEl.remove()
         this._secondaryFrames.delete(key)
       },
@@ -1236,6 +1898,7 @@ class ChroniclePhone {
 
     const view = new PhoneView(this, frameEl, {
       onClose: () => {
+        view.system.destroy()
         this._popupWin = null
         this._popupView = null
         if (!popupWin.closed) popupWin.close()
@@ -1453,7 +2116,13 @@ class ChroniclePhone {
    * other UI sound in Foundry, instead of always playing at a fixed level.
    */
   getInterfaceVolume () {
-    return game.settings.get('core', 'globalInterfaceVolume') ?? 1
+    const core = game.settings.get('core', 'globalInterfaceVolume') ?? 1
+    // Phone 0.25: Control Center's Silent switch and Do Not Disturb mute the
+    // phone's rings and chimes, and its volume slider scales them.
+    const state = getDeviceState()
+    if (state.silent || state.dnd) return 0
+    const volume = Number(state.volume)
+    return core * (Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1)
   }
 
   // -------------------------------------------------------------- uploads
@@ -1923,6 +2592,28 @@ Hooks.once('init', () => {
     default: []
   })
 
+  // Per device (client): Do Not Disturb, Silent, Airplane, brightness,
+  // volume and auto-lock, all driven from Control Center.
+  game.settings.register(MODULE_ID, 'deviceState', {
+    scope: 'client',
+    config: false,
+    type: Object,
+    default: { ...DEFAULT_DEVICE_STATE }
+  })
+
+  // When you last looked at your notifications — drives the phone button's badge.
+  game.settings.register(MODULE_ID, 'notificationsSeenAt', {
+    scope: 'client',
+    config: false,
+    type: Number,
+    default: 0
+  })
+
+  // Compile the shell's templates once up front so the first open isn't a fetch.
+  foundry.applications.handlebars.loadTemplates([
+    'app-shell', 'phone-home', 'lock-screen', 'gm-panel', 'customize-app'
+  ].map(name => `modules/${MODULE_ID}/templates/${name}.hbs`)).catch(() => {})
+
   game.modules.get(MODULE_ID).api = phone
 })
 
@@ -1939,6 +2630,11 @@ Hooks.once('ready', async () => {
     if (phone.toggleEl) phone.toggleEl.style.display = core.api.hideButtons() ? 'none' : ''
   })
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
+
+  Hooks.on('updateUser', (user, changes) => {
+    if (changes?.flags?.[MODULE_ID] === undefined) return
+    phone._onNotificationsChanged(user)
+  })
   phone.ensureCropUploadDirectory()
 
   console.log(`${MODULE_ID} | Ready — API available at game.modules.get('${MODULE_ID}').api`)

@@ -1746,7 +1746,10 @@ function notifyIncoming (message) {
   phoneRef?.pushNotification({
     title: name,
     body: previewTextForMessage(message),
-    icon: 'fa-solid fa-comment'
+    icon: 'fa-solid fa-comment',
+    // Phone 0.25+: tapping the notification opens this conversation (older Phones ignore these).
+    appId: MODULE_ID,
+    params: { actorId: message.senderActorId }
   }, game.user)
 }
 
@@ -1831,7 +1834,9 @@ function notifyGroupIncoming (group, message) {
   phoneRef?.pushNotification({
     title: group.name,
     body,
-    icon: 'fa-solid fa-users'
+    icon: 'fa-solid fa-users',
+    appId: MODULE_ID,
+    params: { groupId: group.id }
   }, game.user)
 }
 

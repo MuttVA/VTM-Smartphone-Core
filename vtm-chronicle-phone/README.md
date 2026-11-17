@@ -56,13 +56,56 @@ inside an NPC Phone `actor` is the NPC while `user` stays the GM's own
 account. See Contacts/Notes for the `user` pattern and Messages for the
 `actor` one.
 
-## Lock screen
+## Using it like a modern phone (0.25)
 
-Every time you open the phone, it shows a lock screen first — a big clock,
-any notifications, and a swipe-style Unlock button — before showing
-whatever you were last looking at. Set a 4-digit PIN in Customize if you
-want to actually have to unlock it (in-character flavor, not real
-security); leave it unset and a single tap unlocks it.
+**Lock screen.** Every time you open the phone it shows the lock screen
+first: clock, weather, and your notifications grouped by app (tap "N more"
+to expand a group). Swipe up (on the screen or the home bar at the bottom)
+or tap to unlock. If you've set a 4-digit PIN in Customize, that brings up
+the keypad instead, and you can type the PIN on your keyboard too. Tapping a
+notification opens the app it came from, straight to the right
+conversation, after the PIN. The Flashlight button toggles your phone's
+flashlight (a glow around the phone); the Camera button opens Nightfeed if
+it's installed. The phone locks itself after 5 minutes without use (change
+or turn off in Control Center); it never locks during a call.
+
+**Notifications.** While your phone is open and unlocked, new notifications
+drop in as banners at the top: tap to open, swipe up or sideways to
+dismiss, hover to keep it from timing out. While the phone is closed, a
+small banner slides out next to the phone button, and the button shows a
+red count of notifications you haven't seen yet. Tap the **time** in the
+status bar for the **Notification Center**: everything grouped by app,
+swipe a card sideways (or hover and tap the x) to clear it.
+
+**Control Center.** Tap the **status icons** (top right) for Airplane mode,
+Wi-Fi, Silent, Flashlight, Do Not Disturb, brightness and phone volume,
+Auto-Lock (tap to cycle 1/2/5/10 minutes or off), Lock Now, and shortcuts
+to Calendar/Weather/Notes/Map. These are per device. **Silent** and **Do Not
+Disturb** mute every ring and chime (they set `getInterfaceVolume()` to 0);
+Do Not Disturb also holds back banners and shows a moon on the lock screen.
+The volume slider scales the phone's sounds on top of Foundry's Interface
+Volume. Airplane and Wi-Fi are in-character flavor (the status bar shows
+them).
+
+**Getting around.** Apps zoom open from their icon. Swipe up on the home
+bar (or click it, or press **Esc**) to go Home; swipe right from the left
+edge to go back. Hold the home bar, swipe it up further, or double-click it
+for the **app switcher**: recent apps as cards with a picture of where you
+left them. Tap a card to resume exactly there (same conversation, same
+scroll position); swipe a card up to close it.
+
+**Home screen.** Pages slide under your pointer (drag on empty space, use
+a trackpad's sideways scroll, or tap the dots). The last page is the **App
+Library**, every app A to Z. **Search** (the pill above the dock, a
+downward pull on the home screen, or **/** or **Ctrl+K**) finds apps and
+notifications; arrow keys and Enter work. Press and hold an icon to enter
+**jiggle mode**, then drag icons anywhere, including onto another page by
+holding at the screen's edge; tap Done, empty space, Esc, or the home bar
+to finish. Badges update in place now, so a message arriving mid-drag no
+longer resets the screen.
+
+If your Chronicle Suite Core has **Reduce motion** on (or your system
+does), the phone skips its animations.
 
 ## Customizing app icons
 
@@ -229,6 +272,27 @@ phone.pushNotification({
 `vtm-chronicle-phone-messages` uses this for incoming texts; any app module
 can use it too.
 
+Since 0.25 a notification can also say which app it belongs to, so tapping
+it (on the lock screen, as a banner, or in the Notification Center) opens
+that app with those params:
+
+```js
+phone.pushNotification({
+  title: 'Sofia',
+  body: 'Are you coming tonight?',
+  icon: 'fa-solid fa-comment',
+  appId: 'vtm-chronicle-phone-messages', // optional; without it, an app whose icon matches `icon` is used
+  params: { actorId: sofiaId }            // optional; passed to the app as context.params
+})
+```
+
+Messages and Calls pass these. Notifications show as banners on their own;
+an app doesn't need to do anything else. Other helpers:
+`phone.removeNotification(id, user)`, `phone.clearNotifications(user)`,
+`phone.getDeviceState()` (`{ dnd, silent, airplane, wifi, flashlight,
+brightness, volume, autoLock }`), and the `vtm-chronicle-phone.deviceState`
+hook, called with that object whenever Control Center changes it.
+
 ### Showing a badge on your app's icon
 
 ```js
@@ -244,9 +308,9 @@ phone.registerApp({
 })
 ```
 
-Returns 0/falsy for no badge. Recomputed on every home screen render — call
-`phone.refreshHomeScreens()` after something changes it so it updates
-immediately instead of waiting for the next natural re-render.
+Returns 0/falsy for no badge. Call `phone.refreshHomeScreens()` after
+something changes it; since 0.25 that just rewrites the badge numbers on
+screen instead of re-rendering the home screen, so it's cheap to call often.
 
 ### Where to store your app's data
 

@@ -952,7 +952,9 @@ function notifyIncomingCall (call) {
   const { name } = getCallerDisplay(call.callerActorId, game.user)
   phoneRef?.pushNotification({
     title: game.i18n.format(`${MODULE_ID}.IncomingCallFrom`, { name }),
-    icon: 'fa-solid fa-phone'
+    icon: 'fa-solid fa-phone',
+    // Phone 0.25+: tapping it later opens Calls (the call screen itself is already forced open).
+    appId: MODULE_ID
   }, game.user)
 }
 
@@ -1020,7 +1022,9 @@ function notifyIncomingGroupCall (call) {
   const group = getGroupInfo(call.groupId)
   phoneRef?.pushNotification({
     title: game.i18n.format(`${MODULE_ID}.IncomingGroupCallFrom`, { name: group?.name ?? 'a group' }),
-    icon: 'fa-solid fa-phone'
+    icon: 'fa-solid fa-phone',
+    // Phone 0.25+: tapping it later opens Calls (the call screen itself is already forced open).
+    appId: MODULE_ID
   }, game.user)
 }
 

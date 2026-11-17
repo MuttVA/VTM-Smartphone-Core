@@ -3559,10 +3559,10 @@ body.vtmc-ui #vtm-phone-frame {
 }
 body.vtmc-ui .vtm-phone-frame-popup { animation: none; box-shadow: none; }
 
-/* Every app swap re-renders the screen element, so this plays per app. */
+/* Screen-to-screen motion is done in JS since Phone 0.25 (zoom from the
+   icon, back to Home, unlock), so the screen itself no longer animates. */
 body.vtmc-ui #vtm-phone-frame .vtm-phone-screen,
 body.vtmc-ui .vtm-phone-frame-secondary .vtm-phone-screen {
-  animation: vtm-phone-screen-in var(--vtmc-dur) var(--vtmc-ease-out) both;
   scrollbar-width: thin;
   scrollbar-color: rgba(var(--vtm-phone-accent-rgb), 0.5) transparent;
 }

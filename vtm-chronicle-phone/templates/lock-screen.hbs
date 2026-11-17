@@ -1,4 +1,7 @@
 <div class="vtm-lock-screen" {{#if wallpaper}}style="background-image:url('{{wallpaper}}');"{{/if}}>
+  <div class="vtm-lock-sysbar">
+    <span class="vtm-phone-status-icons"></span>
+  </div>
   <button type="button" class="vtm-phone-icon-btn vtm-lock-minimize" data-action="phone-minimize" title="Minimize">
     <i class="fa-solid fa-minus"></i>
   </button>
@@ -7,6 +10,7 @@
   </button>
 
   <div class="vtm-lock-passive" data-action="{{#if requiresPin}}reveal-pin{{else}}unlock{{/if}}">
+    <div class="vtm-lock-padlock"><i class="fa-solid {{#if requiresPin}}fa-lock{{else}}fa-lock-open{{/if}}"></i></div>
     <div class="vtm-lock-clock">
       <div class="vtm-lock-date">{{dateLabel}}</div>
       <div class="vtm-lock-time">{{timeLabel}}</div>
@@ -23,27 +27,16 @@
     </div>
     {{/if}}
 
-    <div class="vtm-lock-notifications">
-      {{#each notifications}}
-      <div class="vtm-lock-notification">
-        <div class="vtm-lock-notification-icon"><i class="{{this.icon}}"></i></div>
-        <div class="vtm-lock-notification-body">
-          <div class="vtm-lock-notification-title">{{this.title}}</div>
-          {{#if this.body}}<div class="vtm-lock-notification-text">{{this.body}}</div>{{/if}}
-        </div>
-        <div class="vtm-lock-notification-time">{{this.timeLabel}}</div>
-      </div>
-      {{/each}}
-    </div>
-  </div>
+    {{#if focusOn}}
+    <div class="vtm-lock-focus"><i class="fa-solid fa-moon"></i> Do Not Disturb</div>
+    {{/if}}
 
-  {{#if notifications.length}}
-  <button type="button" class="vtm-lock-clear-notifications" data-action="clear-notifications">Clear Notifications</button>
-  {{/if}}
+    <div class="vtm-lock-notifications"></div>
+  </div>
 
   {{#if requiresPin}}
   <div class="vtm-lock-pin-area hidden">
-    <div class="vtm-lock-pin-hint">Enter PIN</div>
+    <div class="vtm-lock-pin-hint">Enter Passcode</div>
     <div class="vtm-lock-pin-dots">
       <span class="vtm-lock-pin-dot"></span>
       <span class="vtm-lock-pin-dot"></span>
@@ -60,7 +53,7 @@
       <button type="button" data-key="7">7</button>
       <button type="button" data-key="8">8</button>
       <button type="button" data-key="9">9</button>
-      <span></span>
+      <button type="button" data-key="cancel" class="vtm-lock-key-text">Cancel</button>
       <button type="button" data-key="0">0</button>
       <button type="button" data-key="back"><i class="fa-solid fa-delete-left"></i></button>
     </div>
@@ -68,7 +61,12 @@
   {{/if}}
 
   <div class="vtm-lock-shortcuts">
-    <div class="vtm-lock-shortcut" title="Flashlight"><i class="fa-solid fa-bolt"></i></div>
-    <div class="vtm-lock-shortcut" title="Camera"><i class="fa-solid fa-camera"></i></div>
+    <button type="button" class="vtm-lock-shortcut {{#if flashlightOn}}is-on{{/if}}" data-action="lock-flashlight" title="Flashlight"><i class="fa-solid fa-lightbulb"></i></button>
+    <div class="vtm-lock-swipe-hint">{{#if requiresPin}}Swipe up to enter passcode{{else}}Swipe up to open{{/if}}</div>
+    {{#if cameraAppId}}
+    <button type="button" class="vtm-lock-shortcut" data-action="lock-camera" title="Camera"><i class="fa-solid fa-camera"></i></button>
+    {{else}}
+    <span class="vtm-lock-shortcut vtm-lock-shortcut--ghost"></span>
+    {{/if}}
   </div>
 </div>
