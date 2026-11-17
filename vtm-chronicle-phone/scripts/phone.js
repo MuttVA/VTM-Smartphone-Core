@@ -48,7 +48,10 @@ const uiSound = (name) => {
 const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
-const APPS_PER_PAGE = 20 // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
+/** Apps that sit in the bottom dock unless they say otherwise, like a real phone (Phone, Messages, Camera, the social app). */
+const DEFAULT_DOCK = ['vtm-chronicle-phone-calls', 'vtm-chronicle-phone-messages', 'vtm-phone-camera', 'vtm-chronicle-phone-feed']
+const APPS_PER_PAGE = 20
+const dockRank = (app) => { const i = DEFAULT_DOCK.indexOf(app.id); return i === -1 ? 100 + app.order : i } // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
 const SWIPE_THRESHOLD = 40
 const LONG_PRESS_MS = 450
 // The lock screen's Camera shortcut opens the built-in Camera (0.27).
@@ -905,9 +908,7 @@ class PhoneView {
       const identity = this.customizationIdentity
       const pinnedActor = this.pinnedActor
 
-      const dockApps = [...this.phone.apps.values()]
-        .filter(app => app.dock)
-        .sort((a, b) => a.order - b.order)
+      const dockApps = this.phone.dockApps().map(app => this._displayApp(app))
         .map(app => this._displayApp(app))
 
       const pages = this.phone.getLayout(identity).map((page, index) => ({
@@ -1464,10 +1465,10 @@ class ChroniclePhone {
       icon: 'fa-solid fa-mobile-screen',
       order: 100,
       color: null,
-      dock: false,
       badge: null,
       adminAccess: false,
-      ...appData
+      ...appData,
+      dock: appData.dock ?? DEFAULT_DOCK.includes(id)
     })
     // A late registration (an app module that loaded after the phone was
     // opened) needs a full render; refreshHome() notices the new app set.
@@ -1539,9 +1540,18 @@ class ChroniclePhone {
    * as empty placeholders) and the real slot index has to travel with
    * each entry once the array is no longer densely 0..19.
    */
+  /** The (at most four) apps shown in the dock; everything else goes on the home pages. */
+  dockApps () {
+    return [...this.apps.values()]
+      .filter(app => app.dock)
+      .sort((a, b) => dockRank(a) - dockRank(b))
+      .slice(0, 4)
+  }
+
   getLayout (user = game.user) {
+    const docked = new Set(this.dockApps().map(app => app.id))
     const allApps = [...this.apps.values()]
-      .filter(app => !app.dock)
+      .filter(app => !docked.has(app.id))
       .sort((a, b) => a.order - b.order)
 
     // Phone 0.27: widgets (see scripts/widgets.js) cover icon slots on any page.
