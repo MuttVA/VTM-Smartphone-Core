@@ -1136,9 +1136,82 @@ async function saveProfile (contentEl, screen) {
   await writeStore(changes)
 }
 
-function pickImage (onPick) {
+const AVATAR_CROP = { aspectRatio: 1, shape: 'circle', outputWidth: 400 }
+const BANNER_CROP = { aspectRatio: 3, shape: 'rect', outputWidth: 900 }
+
+/**
+ * Phone 0.27+: the phone's own picture sheet (recent Photos, Camera, Browse,
+ * or drop/paste), cropped if asked. Older phones get Foundry's FilePicker.
+ */
+function pickImage (onPick, { title = '', crop = null } = {}) {
+  if (typeof phoneRef?.pickImage === 'function') {
+    return phoneRef.pickImage({ title, crop }).then(path => { if (path) onPick(path) })
+  }
   const FilePickerImpl = foundry.applications?.apps?.FilePicker?.implementation ?? foundry.applications?.apps?.FilePicker ?? globalThis.FilePicker
   new FilePickerImpl({ type: 'image', callback: onPick }).render(true)
+}
+
+function attachToCompose (contentEl, context, screen, path) {
+  if (!path) return
+  if (screen.compose.images.length >= MAX_IMAGES) {
+    ui.notifications.warn(`Up to ${MAX_IMAGES} pictures per post.`)
+    return
+  }
+  captureDrafts(contentEl, screen)
+  screen.compose.images.push(path)
+  renderFeed(contentEl, context)
+}
+
+/**
+ * Phone 0.27+: drag a picture onto the composer (or paste it anywhere on
+ * the phone while composing) to attach it; onto the banner or persona
+ * avatar to set those. No-op on older phones.
+ */
+function wireImageDrops (contentEl, context, screen, identity, root) {
+  if (typeof phoneRef?.acceptImageDrops !== 'function') return
+  const accept = (el, fn, hint, primary = false) => {
+    if (!el) return
+    phoneRef.acceptImageDrops(el, fn, { hint })
+    if (primary) el.dataset.vtmImagePrimary = '1'
+  }
+  const compose = root.querySelector('.nf-compose')
+  accept(compose, (path) => attachToCompose(contentEl, context, screen, path), 'Drop to attach', true)
+  accept(root.querySelector('[data-action="persona-avatar"]'), async (path) => {
+    const cropped = await phoneRef.openImageCropper?.(path, AVATAR_CROP) ?? path
+    if (!cropped) return
+    captureDrafts(contentEl, screen)
+    screen.personaAvatar = cropped
+    await game.user.setFlag(MODULE_ID, 'persona', { ...getSavedPersona(), avatar: cropped })
+    renderFeed(contentEl, context)
+  }, 'Drop for the avatar')
+  if (screen.editingProfile && screen.profileKey) {
+    accept(root.querySelector('.nf-banner'), async (path) => {
+      const cropped = await phoneRef.openImageCropper?.(path, BANNER_CROP) ?? path
+      if (!cropped) return
+      captureDrafts(contentEl, screen)
+      writeStore({ [`profiles.${screen.profileKey}.banner`]: cropped })
+    }, 'Drop for the banner')
+  }
+  const storyCompose = root.querySelector('.nf-story--compose')
+  if (storyCompose && screen.storyDraft) {
+    accept(storyCompose, (path) => {
+      captureDrafts(contentEl, screen)
+      screen.storyDraft = { ...screen.storyDraft, image: path }
+      renderFeed(contentEl, context)
+    }, 'Drop to swap the picture', true)
+  }
+}
+
+/** Phone 0.27+: a picture dropped or pasted on Nightfeed (outside the composer) starts a new post with it. */
+function onFeedImage (path, { contentEl } = {}) {
+  const screen = contentEl ? openScreens.get(contentEl) : null
+  const context = screen?.context
+  if (!screen || !context || !resolveIdentity(context)) return false
+  captureDrafts(contentEl, screen)
+  if (screen.view === 'compose') return attachToCompose(contentEl, context, screen, path)
+  screen.compose = { ...DEFAULT_COMPOSE(), images: [path] }
+  go(contentEl, context, screen, 'compose')
+  return true
 }
 
 /** Moves to another view, remembering where we came from for the in-app back arrow. */
@@ -1204,6 +1277,7 @@ function wireFeed (contentEl, context, screen, identity) {
   const root = contentEl.querySelector('.vtm-feed')
   if (!root) return
   const myKey = myProfileKey(identity)
+  wireImageDrops(contentEl, context, screen, identity, root)
 
   const counter = root.querySelector('[data-role="counter"]')
   const draftField = root.querySelector('[data-field="draft"]')
@@ -1341,7 +1415,7 @@ function wireFeed (contentEl, context, screen, identity) {
           captureDrafts(contentEl, screen)
           screen.compose.images.push(path)
           renderFeed(contentEl, context)
-        })
+        }, { title: 'Add to post' })
       case 'remove-image':
         captureDrafts(contentEl, screen)
         screen.compose.images.splice(Number(button.dataset.index), 1)
@@ -1374,7 +1448,7 @@ function wireFeed (contentEl, context, screen, identity) {
           captureDrafts(contentEl, screen)
           screen.personaAvatar = path
           game.user.setFlag(MODULE_ID, 'persona', { ...getSavedPersona(), avatar: path }).then(() => renderFeed(contentEl, context))
-        })
+        }, { title: 'Avatar', crop: AVATAR_CROP })
 
       // ---- stories
       case 'story-open':
@@ -1385,7 +1459,7 @@ function wireFeed (contentEl, context, screen, identity) {
           captureDrafts(contentEl, screen)
           screen.storyDraft = { image: path, caption: '' }
           go(contentEl, context, screen, 'story-compose')
-        })
+        }, { title: 'New story' })
       case 'story-share': return submitStory(contentEl, context, screen, identity)
       case 'story-cancel':
         screen.storyDraft = null
@@ -1491,7 +1565,7 @@ function wireFeed (contentEl, context, screen, identity) {
         return pickImage((path) => {
           captureDrafts(contentEl, screen)
           writeStore({ [`profiles.${screen.profileKey}.banner`]: path })
-        })
+        }, { title: 'Banner', crop: BANNER_CROP })
       case 'remove-banner':
         if (!screen.profileKey) return
         return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
@@ -2127,7 +2201,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // personas post from and where the heat meter is driven.
     adminAccess: true,
     badge: unseenCount,
-    render: renderFeed
+    render: renderFeed,
+    // Phone 0.27+: drop or paste a picture on Nightfeed to post it.
+    onImage: onFeedImage,
+    imageHint: 'Drop to post'
   })
 
   primeTracking()
