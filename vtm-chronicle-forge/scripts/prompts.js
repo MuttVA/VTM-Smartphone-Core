@@ -10,6 +10,7 @@
 
 import { TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
+import { depthLine } from './polish.js'
 
 const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}-${hi}`)
 
@@ -77,10 +78,11 @@ Rules:
 - Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. Keep rules text short and precise; keep flavour vivid.`
 }
 
-export function buildSpcRequest ({ request, spcType, tier, context }) {
+export function buildSpcRequest ({ request, spcType, tier, depth = '', context }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(spcType ? `Character type: ${spcType}.` : 'Choose the character type (mortal, ghoul or vampire) that suits the request.')
   lines.push(tier ? `Threat tier: ${tier}.` : 'Choose a threat tier that suits the request.')
+  if (depthLine(depth)) lines.push(depthLine(depth))
   lines.push('Return the JSON object only.')
   return lines.filter(l => l !== undefined).join('\n')
 }
@@ -162,8 +164,8 @@ Rules:
 - Keep rules text short and precise; keep flavour vivid and specific.`
 }
 
-export function buildItemRequest ({ request, kind, discipline, level, count, context }) {
-  const lines = [context, '', `REQUEST\n${request.trim()}`]
+export function buildItemRequest ({ request, kind, discipline, level, count, context, calibration = '' }) {
+  const lines = [context, ...(calibration ? ['', calibration] : []), '', `REQUEST\n${request.trim()}`]
   if (kind) lines.push(`Make it a ${kind}.`)
   if (kind === 'power' && discipline) lines.push(`Discipline: ${discipline}.`)
   if ((kind === 'power' || kind === 'uniquePower') && level) lines.push(`Level: ${level}.`)

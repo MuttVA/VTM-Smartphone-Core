@@ -13,6 +13,8 @@ import { coteriesList, coterieBlock, coteriesAvailable } from './memory.js'
 import { requestContext } from './context.js'
 import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
 import { buildRevision } from './prompts.js'
+import { buildPatchRevision, buildDeepen, lastJson, applyPatch, compactHistory, changedLine, nameClashes } from './polish.js'
+import { nameRegistry } from './polish-world.js'
 import { LORE_KINDS, SUBTYPES, normalizeLore } from './spec-lore.js'
 import { createLoreJournal, saveLoreToMemory, markLoreSavedToMemory, createCoterieFromLore } from './build-lore.js'
 import { withAttachments } from './attachments.js'
@@ -34,6 +36,8 @@ export function newLoreState () {
 }
 
 const reset = ls => {
+  ls.note = ''
+  ls.clashes = []
   ls.prepared = null
   ls.history = []
   ls.results = []
@@ -65,6 +69,8 @@ function preview (ls) {
   return `<section class="vtm-forge-card vtm-forge-preview">
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(s.name)}</h3><small>${esc(LORE_KINDS[s.kind])}${s.subtype ? ` · ${esc(s.subtype)}` : ''}</small></div></div>
     ${s.summary ? `<p class="vtm-forge-summary">${esc(s.summary)}</p>` : ''}
+    ${ls.clashes?.length ? `<ul class="vtm-forge-warnlist">${ls.clashes.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${ls.note ? `<p class="vtm-forge-hint">${esc(ls.note)}</p>` : ''}
     ${s.sections.map(x => `<h4>${esc(x.title)}</h4>${paragraphs(x.text)}`).join('')}
     ${entriesHtml(s.entries)}
     ${s.domain ? domainHtml(s.domain) : ''}
@@ -74,7 +80,8 @@ function preview (ls) {
     ${ls.results.length ? `<ul class="vtm-forge-results">${ls.results.map(r => `<li><i class="fa-solid fa-circle-check"></i> ${esc(r.text)}${r.action ? ` <button type="button" data-act="${r.action}" data-id="${esc(r.id)}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button>` : ''}</li>`).join('')}</ul>` : ''}
     <div class="vtm-forge-refine"><label class="vtm-forge-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Not quite right?</label>
       <p class="vtm-forge-hint">Describe the change in plain words — everything else stays the same.</p>
-      <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make the owner a Toreador, add a rival across the street, tone down the violence" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
+      <div class="vtm-forge-row"><input type="text" name="revise" placeholder="e.g. make the owner a Toreador, add a rival across the street, tone down the violence" ${busy}><button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div>
+      <div class="vtm-forge-row"><button type="button" data-act="deepen" ${busy} title="A second pass that adds to it and keeps what is written: ${s.kind === 'location' ? 'areas, more people, rumors, weaknesses and a secret' : s.kind === 'organization' ? 'more members, its fractures, current moves, resources and a secret' : 'more ties, tensions and a hook'}"><i class="fa-solid fa-layer-group"></i> Deepen</button><span class="vtm-forge-quiet">Adds ${s.kind === 'location' ? 'areas, people, rumors and secrets' : s.kind === 'organization' ? 'members, fractures and current moves' : 'ties and tensions'} without rewriting what is here.</span></div></div>
     <div class="vtm-forge-row vtm-forge-actions">
       <button type="button" class="vtm-forge-primary" data-act="create-journal" ${busy || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
       <button type="button" data-act="save-memory" ${busy || done('memory') ? 'disabled' : ''} title="Add a compact summary (names, one clause per entry) to the Chronicle Memory — not the full write-up, so it stays cheap to send with every request"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
@@ -127,6 +134,11 @@ async function run (app, label, work) {
   await app.draw()
 }
 
+/** A name the world already has, or nearly (0.31.0). */
+const clashes = spec => {
+  try { return nameClashes(spec.name, nameRegistry()) } catch (err) { console.warn(`${MODULE_ID} | name check`, err); return [] }
+}
+
 const placeName = ls => coteriesList().find(c => c.id === ls.coterieId)?.name ?? ''
 
 export function bindLore (app, root, on, val) {
@@ -169,6 +181,7 @@ export function bindLore (app, root, on, val) {
       const prepared = normalizeLore(extractJson(reply), ls.kind)
       reset(ls)
       ls.prepared = prepared
+      ls.clashes = clashes(prepared)
       ls.history = [...messages, { role: 'assistant', content: reply }]
       ls.prompt = ls.request
       ls.place = placeName(ls)
@@ -184,14 +197,36 @@ export function bindLore (app, root, on, val) {
       ls.error = 'Say what to change first.'
       return redraw()
     }
-    return run(app, 'Revising…', async () => {
-      const messages = [...ls.history, { role: 'user', content: buildRevision(instruction, 'the lore above') }]
+    return run(app, 'Revising…', () => patchRun(buildPatchRevision(instruction, 'the lore above'), buildRevision(instruction, 'the lore above')))
+  })
+  on('[data-act="deepen"]', () => {
+    keep()
+    return run(app, 'Deepening…', () => patchRun(buildDeepen(ls.kind)))
+  })
+
+/**
+   * 0.31.0: a revision or a Deepen pass comes back as only the fields that change, merged into what is
+   * on screen. If the first draft can't be read back, the old full revision is used instead.
+   */
+  async function patchRun (patchAsk, fullAsk) {
+    const base = lastJson(ls.history, extractJson)
+    if (!base && fullAsk) {
+      const messages = [...ls.history, { role: 'user', content: fullAsk }]
       const reply = await chat(messages)
       ls.prepared = normalizeLore(extractJson(reply), ls.kind)
       ls.history = [...messages, { role: 'assistant', content: reply }]
-      ls.results = [] // the content changed, so earlier "created" marks no longer apply
-    })
-  })
+      ls.note = ''
+    } else {
+      if (!base) throw new Error("Couldn't read back the draft to add to. Try a different one.")
+      const reply = await chat([...ls.history, { role: 'user', content: patchAsk }])
+      const { merged, fields } = applyPatch(base, extractJson(reply))
+      ls.prepared = normalizeLore(merged, ls.kind)
+      ls.history = compactHistory(ls.history, merged)
+      ls.note = changedLine(fields)
+    }
+    ls.clashes = clashes(ls.prepared)
+    ls.results = [] // the content changed, so earlier "created" marks no longer apply
+  }
 
   on('[data-act="create-journal"]', () => run(app, 'Creating the journal…', async () => {
     const journal = await createLoreJournal(ls.prepared, meta())

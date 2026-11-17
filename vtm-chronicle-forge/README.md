@@ -684,3 +684,51 @@ Phase 5. **Not yet tried in Foundry.**
   snapshot from stand-in Calendar, Weather, Ambiance, Mind's Theater,
   Coteries, actors, combat and chat, missing modules). The earlier checks
   still pass. **Not checked:** in Foundry, and with a real model.
+
+## 0.31.0 (2026-11-17): creation polish
+
+Phase 6. **Not yet tried in Foundry.**
+
+- **Revisions send only what changes.** In the Create tab (SPCs) and the Lore
+  tab, Revise now asks the AI for just the fields that change and merges them
+  into what is on screen, so a small fix costs a small reply and nothing else
+  moves. The status line says which fields changed. The conversation no
+  longer grows with every revision: it is the first request plus the current
+  draft. Items (powers, merits, gear) are short, so they are still rewritten
+  whole. If the draft can't be read back, the old whole rewrite is used.
+- **Depth for SPCs**: Quick sketch (a sentence or two per field, someone you
+  need at the table in a minute), Standard, or Detailed (a backstory with a
+  turning point, voice, wants and fears, ties to named people, a secret and
+  three hooks).
+- **Deepen** in the Lore tab: a second pass that adds to a piece and keeps
+  everything written. A location gets its areas or rooms, more people, rumors
+  (a new list, some of it wrong), weaknesses and another secret; an
+  organization gets more members, its fractures, current moves, resources and
+  a secret; a web of relationships gets more ties and tensions.
+- **Powers measured against real ones.** With a Discipline and a level
+  chosen, a new power's request carries up to three real powers of that
+  Discipline and level from the Chronicle Library, to match their reach,
+  cost, pool and duration (never their wording or names). The Create tab says
+  which ones it used. Without the Chronicle Library nothing changes.
+- **Near-duplicate names.** A new SPC or lore piece warns when its name is
+  already taken, or one letter off (two for a long name), by an actor, an
+  organization in the Register, a Forge lore journal or a coterie. A leading
+  "The" does not hide a clash.
+- **To create**, a new Register view: everyone your Forge lore names (People,
+  Members, both ends of every tie), your session prep names, and your recaps
+  propose, who has no actor yet, most mentioned first. Create opens the
+  Create tab with what is known about them (not sent yet, so you can pick the
+  type and threat); Set aside leaves someone off the list (kept on the
+  Register journal), and Bring them back undoes it. Crowds and roles ("the
+  regulars", "The Sheriff") are left out, and a first name alone counts as
+  had when an actor has it.
+- Files: `scripts/polish.js` (pure), `scripts/polish-world.js`;
+  `create-tab.js`, `lore-tab.js`, `register-tab.js`, `register-world.js`,
+  `prompts.js`, `spec-lore.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-polish-test.mjs` (43 checks: the patch ask,
+  merging, empty patches, the compact conversation, depth and Deepen asks,
+  rumors kept, calibration picks with and without level folders, the
+  calibration block's place, name clashes, the people queue and its sources
+  from stand-in lore, session and recap journals, set aside and back). The
+  earlier checks still pass. **Not checked:** in Foundry, and with a real
+  model.

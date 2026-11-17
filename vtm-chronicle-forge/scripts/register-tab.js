@@ -11,6 +11,9 @@
  */
 
 import { castOfWorld } from './cast-world.js'
+import { peopleQueue, dismissPerson, getDismissedPeople, restorePeople } from './polish-world.js'
+import { personRequest } from './polish.js'
+import { startSpc } from './create-tab.js'
 import { getOrgs, saveOrg, deleteOrg, getBoons, saveBoons, adoptable, peopleOf, findRegister, getThreads, saveThreads } from './register-world.js'
 import { STATUSES, pressuresFor } from './threads.js'
 import { STANDING, standingName, CATEGORIES, RELATIONS, CLOCK_SIZES, BOON_LEVELS, BOON_STATUS, stepStanding, advanceClock, resetClock, clockDue, boonsOf, namesOf, liveBoon, boonLine } from './register.js'
@@ -30,14 +33,16 @@ export function drawRegister (app) {
   const orgs = getOrgs()
   const boons = getBoons()
   const threads = getThreads()
+  const people = safeQueue()
   const head = `<div class="vtm-forge-modes">
       <button type="button" class="vtm-forge-mode ${rs.view === 'orgs' ? 'active' : ''}" data-rv="orgs"><i class="fa-solid fa-landmark"></i> Organizations (${orgs.length})</button>
       <button type="button" class="vtm-forge-mode ${rs.view === 'boons' ? 'active' : ''}" data-rv="boons"><i class="fa-solid fa-scale-unbalanced"></i> Boons ledger (${boons.filter(liveBoon).length} in play)</button>
       <button type="button" class="vtm-forge-mode ${rs.view === 'threads' ? 'active' : ''}" data-rv="threads"><i class="fa-solid fa-route"></i> Threads (${threads.filter(t => t.status === 'open').length} open)</button>
+      <button type="button" class="vtm-forge-mode ${rs.view === 'people' ? 'active' : ''}" data-rv="people" title="People the chronicle mentions who have no actor yet"><i class="fa-solid fa-user-plus"></i> To create (${people.length})</button>
       ${findRegister() ? '<button type="button" data-ract="open-journal" title="Open the Register journal"><i class="fa-solid fa-book-open"></i></button>' : ''}</div>
     <p class="vtm-forge-quiet">The chronicle's organizations and debts, kept by you. Every request is told every organization's name, the records of the ones it bears on (named, or the group of someone it names), and the boons between the people it names. Their secrets are never sent. Kept in the GM-only journal <em>VtM Chronicle Register (GM only)</em>.</p>
     ${rs.note ? `<p class="vtm-forge-hint">${esc(rs.note)}</p>` : ''}`
-  return `<div class="vtm-forge-register">${head}${rs.view === 'boons' ? drawLedger(boons, orgs) : rs.view === 'threads' ? drawThreads(rs, threads, orgs, boons) : drawOrgs(rs, orgs, boons)}</div>`
+  return `<div class="vtm-forge-register">${head}${rs.view === 'people' ? drawPeople(people) : rs.view === 'boons' ? drawLedger(boons, orgs) : rs.view === 'threads' ? drawThreads(rs, threads, orgs, boons) : drawOrgs(rs, orgs, boons)}</div>`
 }
 
 function drawOrgs (rs, orgs, boons) {
@@ -100,6 +105,21 @@ function dossier (o, boons) {
     <div class="vtm-forge-row vtm-forge-reg-foot">${o.source ? `<small>Adopted from ${esc(o.source)}.</small>` : ''}<button type="button" data-ract="delete" class="vtm-forge-danger"><i class="fa-solid fa-trash"></i> Delete</button></div>`
 }
 
+const safeQueue = () => { try { return peopleQueue() } catch (err) { console.warn('vtm-chronicle-forge | people to create', err); return [] } }
+
+/** 0.31.0: the people the chronicle mentions (in Forge lore, session prep and recaps) who have no actor yet. */
+function drawPeople (people) {
+  const aside = getDismissedPeople().length
+  const row = p => `<li class="vtm-forge-person">
+      <div class="vtm-forge-row"><strong>${esc(p.name)}</strong>${p.role ? `<span class="vtm-forge-quiet">${esc(p.role)}</span>` : ''}
+        <button type="button" data-person-make="${esc(p.key)}" title="Open the Create tab with them filled in"><i class="fa-solid fa-wand-magic-sparkles"></i> Create</button>
+        <button type="button" data-person-dismiss="${esc(p.key)}" title="Not someone to make; leave them off this list"><i class="fa-solid fa-eye-slash"></i> Set aside</button></div>
+      ${p.note ? `<p>${esc(p.note)}</p>` : ''}<small>Mentioned in ${esc(p.from.join('; '))}</small></li>`
+  return `<p class="vtm-forge-quiet">People your Forge lore (its People, Members and ties), your session prep and your recaps name, who have no actor in the world yet, most mentioned first. Create opens the Create tab with what is known about them; the new actor takes them off this list.</p>
+    ${aside ? `<div class="vtm-forge-row"><span class="vtm-forge-quiet">${aside} set aside.</span><button type="button" data-ract="people-restore">Bring them back</button></div>` : ''}
+    <ul class="vtm-forge-threads">${people.map(row).join('') || '<li class="vtm-forge-quiet">Nobody waiting. Everyone the chronicle names has an actor.</li>'}</ul>`
+}
+
 function drawThreads (rs, threads, orgs, boons) {
   const press = pressuresFor({ orgs, boons })
   const show = rs.threadFilter ?? 'live'
@@ -143,6 +163,25 @@ export function bindRegister (app, root, on) {
   }
 
   on('[data-rv]', (e, n) => { rs.view = n.dataset.rv; rs.note = ''; redraw() })
+  on('[data-person-make]', (e, n) => {
+    const p = safeQueue().find(x => x.key === n.dataset.personMake)
+    if (!p) return
+    startSpc(app.st.create, { request: personRequest(p), spcType: '', coterieId: '' })
+    app.st.create.autostart = false // filled in, not sent: the Storyteller picks the type and threat first
+    app.st.tab = 'create'
+    app.draw({ resetScroll: true })
+  })
+  on('[data-person-dismiss]', async (e, n) => {
+    const p = safeQueue().find(x => x.key === n.dataset.personDismiss)
+    await dismissPerson(p?.name ?? n.dataset.personDismiss)
+    rs.note = `${p?.name ?? 'They'} set aside.`
+    redraw()
+  })
+  on('[data-ract="people-restore"]', async () => {
+    await restorePeople()
+    rs.note = 'Everyone set aside is back on the list.'
+    redraw()
+  })
   on('[data-ract="open-journal"]', () => findRegister()?.sheet.render(true))
   on('[data-org]', (e, n) => { rs.selected = n.dataset.org; rs.note = ''; redraw() })
   on('[data-rf="search"]', (e, n) => { rs.search = n.value; redraw() }, 'change')

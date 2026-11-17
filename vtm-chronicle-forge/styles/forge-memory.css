@@ -411,3 +411,10 @@
   margin: 6px 0 0;
   max-height: 260px;
 }
+
+/* 0.31.0: the Register's To create view */
+.vtm-forge-person .vtm-forge-row { align-items: center; }
+.vtm-forge-person .vtm-forge-row strong { flex: 0 1 auto; }
+.vtm-forge-person .vtm-forge-row button { margin-left: auto; flex: 0 0 auto; }
+.vtm-forge-person .vtm-forge-row button + button { margin-left: 0; }
+.vtm-forge-person p { margin: 4px 0; }

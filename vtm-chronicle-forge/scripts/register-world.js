@@ -20,7 +20,7 @@ const LEDGER = 'Boons ledger'
 
 export const findRegister = () => game.journal?.find(j => j.getFlag(MODULE_ID, MARKER))
 
-async function ensureRegister () {
+export async function ensureRegister () {
   const j = findRegister()
   if (j) return j
   return JournalEntry.create({
