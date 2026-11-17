@@ -232,7 +232,8 @@ function authorOf (entry) {
   }
   const actor = game.actors.get(entry.authorActorId)
   const name = actor?.name ?? entry.authorName ?? 'Unknown'
-  const img = actor?.img
+  // Phone 0.28+: their default Mind's Theater portrait, if they have one.
+  const img = (actor && phoneRef?.portraitOf?.(actor)) || actor?.img
   return {
     key: entry.authorActorId,
     name,
