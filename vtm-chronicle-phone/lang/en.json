@@ -139,6 +139,9 @@
     "signal": {
       "NoRule": "Normal",
       "NoService": "No Service"
+    },
+    "gm": {
+      "NoCharacter": "No character assigned"
     }
   }
 }

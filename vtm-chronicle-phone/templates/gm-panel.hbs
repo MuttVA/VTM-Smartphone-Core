@@ -75,7 +75,11 @@
         {{/if}}
         <div class="vtm-phone-item-body">
           <div class="vtm-phone-item-title">{{this.name}}</div>
+          {{#if this.hasCharacter}}<div class="vtm-gm-player-of">{{this.userName}}</div>{{/if}}
           <div class="vtm-gm-device" data-user-id="{{this.id}}">
+            <select data-device="character" class="vtm-gm-character" title="Character">
+              {{#each this.characterOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
             <select data-device="level" title="Battery">
               {{#each this.levelOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
             </select>

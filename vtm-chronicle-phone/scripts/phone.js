@@ -760,11 +760,23 @@ class PhoneView {
         const signalValue = forced === undefined || forced === null ? '' : String(forced)
         const levelOptions = [...new Set([...levels, battery.level])].sort((a, b) => b - a)
           .map(level => ({ value: level, label: `${level}%`, selected: level === battery.level }))
+        // Who this player plays: their assigned Character (User Configuration). The GM can set it right here.
+        const ownedPcs = game.actors
+          .filter(a => a.testUserPermission?.(u, 'OWNER') && a.type !== 'spc' && a.type !== 'group')
+          .sort((a, b) => a.name.localeCompare(b.name))
+        const characterOptions = [
+          { value: '', label: L('gm.NoCharacter', 'No character assigned'), selected: !character },
+          ...(character && !ownedPcs.includes(character) ? [character] : []).concat(ownedPcs)
+            .map(a => ({ value: a.id, label: a.name, selected: a.id === character?.id }))
+        ]
         return {
           id: u.id,
           name,
+          userName: u.name,
+          hasCharacter: !!character,
+          characterOptions,
           seized: this.phone.isSeized(u),
-          img: character?.img ?? null,
+          img: character ? (this.phone.portraitOf?.(character) || character.img) : null,
           initial: name.charAt(0).toUpperCase(),
           battery,
           levelOptions,
@@ -843,6 +855,10 @@ class PhoneView {
       row.querySelector('[data-device="charging"]')?.addEventListener('click', () => this.phone.setBattery(user, { charging: !getBattery(user).charging }))
       row.querySelector('[data-device="signal"]')?.addEventListener('change', (event) => this.phone.setSignal(user, event.target.value))
       row.querySelector('[data-device="seize"]')?.addEventListener('click', () => this.phone.setSeized(user, !this.phone.isSeized(user)))
+      row.querySelector('[data-device="character"]')?.addEventListener('change', async (event) => {
+        await user.update({ character: event.target.value || null })
+        this.renderGmPanel()
+      })
       row.querySelector('[data-device="photo"]')?.addEventListener('click', async () => {
         const path = await this.phone.pickImage({ view: this, title: L('photos.SendTo', 'Send a photo') })
         if (path) {
@@ -3120,6 +3136,11 @@ Hooks.once('ready', async () => {
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
 
   Hooks.on('updateUser', (user, changes) => {
+    // A player's Character changed: their phone now belongs to that character.
+    if (changes && 'character' in changes) {
+      if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
+      phone._onDeviceFlagsChanged?.(user)
+    }
     const flags = changes?.flags?.[MODULE_ID]
     if (flags === undefined) return
     phone._onNotificationsChanged(user)
