@@ -512,6 +512,6 @@ body.vtmc-reduce-motion .vtm-phone-pager.is-editing .vtm-widget { animation: non
 @keyframes vtm-mt-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
 body.vtmc-reduce-motion .vtm-mt-phone-pill, body.vtmc-reduce-motion .vtm-mt-dots i { animation: none !important; }
 
-/* 0.28.1: GM panel, each player row picks the Character that phone belongs to. */
+/* 0.28.2: GM panel, each player row picks the Character that phone belongs to. */
 #vtm-phone-frame .vtm-gm-device select.vtm-gm-character { flex: 1 1 100%; max-width: none; }
 #vtm-phone-frame .vtm-gm-player-of { font-size: 11px; opacity: .6; margin-top: -2px; }
