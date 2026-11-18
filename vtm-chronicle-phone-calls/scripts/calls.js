@@ -267,7 +267,11 @@ function getContactDisplay (actorId, user) {
  */
 function getCallerDisplay (actorId, user) {
   const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
-  if (!override) return { name: game.i18n.localize(`${MODULE_ID}.UnknownCaller`), img: DEFAULT_IMG }
+  if (!override) {
+    // A burner shows its number, like any unsaved number would.
+    const burner = phoneRef?.isBurner?.(actorId) ? game.actors.get(actorId) : null
+    return { name: burner?.name || game.i18n.localize(`${MODULE_ID}.UnknownCaller`), img: DEFAULT_IMG }
+  }
   const actor = game.actors.get(actorId)
   return {
     name: override.name || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
@@ -313,6 +317,7 @@ async function startCall (myActorId, otherActorId) {
     refreshOpenScreens()
     return null
   }
+  phoneRef?.noteContact?.(myActorId, otherActorId)
   const call = {
     id: foundry.utils.randomID(),
     callerActorId: myActorId,
@@ -1004,7 +1009,7 @@ async function renderPhoneTabs (contentEl, context) {
     const compose = voicemailCompose.get(contentEl)
     if (compose && myActorId) {
       data.vmCompose = {
-        options: game.actors
+        options: (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
           .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
           .map(a => ({ id: a.id, name: getContactDisplay(a.id, identity).name, isSelected: a.id === compose.toActorId }))
           .sort((a, b) => a.name.localeCompare(b.name))
@@ -1030,7 +1035,7 @@ async function renderPhoneTabs (contentEl, context) {
     data.selectedActorId = selectedActorId
     data.selectedName = selectedActorId ? getContactDisplay(selectedActorId, identity).name : null
     data.availableActors = myActorId
-      ? game.actors
+      ? (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
         .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
         .map(a => ({ ...getContactDisplay(a.id, identity), id: a.id, isFavorite: favoriteIds.has(a.id) }))
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -1091,6 +1096,8 @@ function wirePhoneTabsListeners (contentEl, context) {
     const myActorId = resolveMyActorId(context)
     if (!myActorId) return
     dialSelection.delete(contentEl)
+    // Dialing a number by hand means you have it now.
+    if (phoneRef?.isBurner?.(actorId)) await phoneRef.learnBurnerNumber?.(actorId, myActorId)
     const call = await startCall(myActorId, actorId)
     if (call) await renderCallScreen(contentEl, context, call)
   })
@@ -1107,9 +1114,20 @@ function wirePhoneTabsListeners (contentEl, context) {
   wireVoicemailListeners(contentEl, context)
 
   const digitDisplay = contentEl.querySelector('.vtm-calls-keypad-display')
+  // Phone 0.29: typing a burner's number on the keypad dials it.
+  const matchDialedNumber = () => {
+    const burner = phoneRef?.findBurnerByNumber?.(digitDisplay?.textContent ?? '')
+    const myActorId = resolveMyActorId(context)
+    if (!burner || burner.id === myActorId) return
+    dialSelection.set(contentEl, burner.id)
+    const entry = contentEl.querySelector('.vtm-calls-dial-entry')
+    if (entry) entry.innerHTML = `<span class="vtm-calls-dial-name">${foundry.utils.escapeHTML?.(getContactDisplay(burner.id, resolveViewerIdentity(context)).name) ?? burner.name}</span><i class="fa-solid fa-chevron-down"></i>`
+    contentEl.querySelector('[data-action="place-call"]')?.classList.remove('is-disabled')
+  }
   contentEl.querySelectorAll('[data-digit]').forEach(button => {
     button.addEventListener('click', () => {
       if (digitDisplay) digitDisplay.textContent += button.dataset.digit
+      matchDialedNumber()
     })
   })
   contentEl.querySelector('[data-action="clear-digit"]')?.addEventListener('click', () => {

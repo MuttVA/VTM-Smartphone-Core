@@ -362,7 +362,10 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     return game.actors.get(actorId)?.getFlag(MODULE_ID, 'heldBy') ?? null
   }
   P.myHeldPhones = function () {
-    return game.actors.filter(a => a.getFlag(MODULE_ID, 'heldBy') === game.user.id)
+    return [
+      ...game.actors.filter(a => a.getFlag(MODULE_ID, 'heldBy') === game.user.id),
+      ...(this.burners?.({ includeDead: false }) ?? []).filter(b => b.heldBy === game.user.id)
+    ]
   }
   P.isHeldByPlayer = function (actorId) {
     const holder = this.heldBy(actorId)
@@ -373,6 +376,12 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     if (!game.user.isGM) return
     const actor = game.actors.get(actorId)
     if (!actor) return
+    // Burners (0.29) aren't Actors: no permissions to juggle, just who has it.
+    if (actor.isBurner) {
+      if (userId) await actor.setFlag(MODULE_ID, 'heldBy', userId)
+      else await actor.unsetFlag(MODULE_ID, 'heldBy')
+      return
+    }
     const prev = actor.getFlag(MODULE_ID, 'heldBy')
     const update = {}
     if (prev && prev !== userId) {
@@ -390,25 +399,22 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     await actor.update(update)
     if (userId) await this.addToNpcRoster(actorId)
   }
-  /** GM: a fresh throwaway phone, ready to hand to someone. */
-  P.createBurner = async function () {
-    if (!game.user.isGM) return null
-    const types = Object.keys(CONFIG.Actor?.dataModels ?? {}).length
-      ? Object.keys(CONFIG.Actor.dataModels)
-      : (game.documentTypes?.Actor ?? []).filter(t => t !== 'base')
-    const type = ['spc', 'mortal', 'npc', 'character'].find(t => types.includes(t)) ?? types[0]
-    const number = String(Math.floor(1000 + Math.random() * 9000))
-    const actor = await Actor.create({ name: `${L('burner.Name', 'Burner')} ${number}`, type, img: 'icons/svg/mystery-man.svg' })
-    if (!actor) return null
-    await actor.setFlag(MODULE_ID, 'customization', { ...this.getCustomization(actor), finish: 'midnight', wallpaper: 'builtin:obsidian' })
-    await this.addToNpcRoster(actor.id)
-    return actor
-  }
   /** GM: smash it. The holder loses it and it stays dead. */
   P.destroyPhone = async function (actorId) {
     if (!game.user.isGM) return
     const actor = game.actors.get(actorId)
     if (!actor) return
+    if (actor.isBurner) {
+      // One write: dropped, cracked, flat and dead.
+      await actor.update({
+        [`flags.${MODULE_ID}.-=heldBy`]: null,
+        [`flags.${MODULE_ID}.customization`]: { ...this.getCustomization(actor), finish: 'cracked' },
+        [`flags.${MODULE_ID}.battery`]: { level: 0, charging: false }
+      })
+      await game.journal.find(j => j.getFlag(MODULE_ID, 'burnerStore'))?.update({ [`flags.${MODULE_ID}.burners.${actorId}.dead`]: true })
+      this._secondaryFrames?.get(`npc-${actorId}`)?.view?.close?.()
+      return
+    }
     await this.handPhone(actorId, null)
     await actor.setFlag(MODULE_ID, 'customization', { ...this.getCustomization(actor), finish: 'cracked' })
     await this.setBattery(actor, { level: 0, charging: false })

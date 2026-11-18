@@ -61,16 +61,15 @@
 <form class="vtm-phone-compose vtm-phone-compose--stacked vtm-contact-form">
   <input type="text" name="name" placeholder="Nickname" required>
   {{#if actors.length}}
+  <select name="actorId">
+    <option value="" selected>Choose a character…</option>
+    {{#each actors}}
+    <option value="{{this.id}}">{{this.name}}</option>
+    {{/each}}
+  </select>
+  {{/if}}
   <div class="vtm-phone-compose-row">
-    <select name="actorId" required>
-      <option value="" disabled selected>Choose a character…</option>
-      {{#each actors}}
-      <option value="{{this.id}}">{{this.name}}</option>
-      {{/each}}
-    </select>
+    <input type="tel" name="number" placeholder="…or type a phone number">
     <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
   </div>
-  {{else}}
-  <p class="vtm-phone-empty">Ask your GM for access to a character before adding a contact.</p>
-  {{/if}}
 </form>

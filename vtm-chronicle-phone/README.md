@@ -376,13 +376,29 @@ Hooks.on('vtm-chronicle-phone.serviceRestored', () => { /* send what was waiting
 Hooks.on('vtm-chronicle-phone.serviceChanged', (hasService) => {})
 ```
 
-### Burner and seized phones (0.27)
+### Burner and seized phones (0.27, burners reworked in 0.29)
+
+Since 0.29 a burner is not an Actor. It is a phone number kept in one
+shared journal ("Chronicle Burner Phones"), and it opens as a flip phone.
+Its id starts with `burner-`, and `game.actors.get()` returns a small
+stand-in for it (name = its number, `getFlag`/`setFlag`/`update`/
+`testUserPermission`), so apps that work with Actor ids work with burners
+unchanged. Use `phone.allPhoneActors()` instead of `game.actors` when
+listing who someone can text or call.
+
+People get a burner's number when it texts or calls them, when they dial
+it on the Phone keypad, or when they save it in Contacts by number. Only
+then can they see it in their pickers.
 
 ```js
-const actor = await phone.createBurner()       // GM
-await phone.handPhone(actor.id, user.id)      // GM; null takes it back
+const burner = await phone.createBurner({ holder: user.id })  // GM; holder optional
+await phone.handPhone(burner.id, user.id)     // GM; null takes it back
+await phone.destroyPhone(burner.id)           // GM: smashed and dead
+await phone.deleteBurner(burner.id)           // GM: gone for good
+phone.findBurnerByNumber('312-555-0142')
+await phone.noteContact(fromId, toIds)        // apps call this on every text/call
 phone.heldBy(actorId)                         // userId or null
-phone.myHeldPhones()                          // Actors this player holds
+phone.myHeldPhones()                          // Actors and burners this player holds
 phone.isHeldByPlayer(actorId)                 // ring the holder, not the GM
 await phone.openHeldPhone(actorId, { appId, params })
 await phone.setSeized(user, true)             // GM

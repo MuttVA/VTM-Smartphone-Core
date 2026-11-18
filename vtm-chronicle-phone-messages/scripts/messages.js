@@ -253,6 +253,7 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
     return null
   }
 
+  phoneRef?.noteContact?.(myActorId, otherActorId)
   const id = conversationId(myActorId, otherActorId)
   const existing = journal.getFlag(MODULE_ID, `conversations.${id}`) ??
     { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
@@ -422,6 +423,7 @@ async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = nul
   if (!force && shouldQueue()) return queueOutgoing({ myActorId, groupId, payload: { text, imageUrl, videoUrl, kind } })
   const group = getGroup(groupId)
   if (!group || !isGroupMember(group, myActorId)) return null
+  phoneRef?.noteContact?.(myActorId, group.memberActorIds)
   const message = {
     id: foundry.utils.randomID(),
     senderActorId: myActorId,
@@ -975,7 +977,7 @@ async function renderList (contentEl, context) {
       .sort((a, b) => b.timestamp - a.timestamp)
   }
 
-  const availableActors = game.actors
+  const availableActors = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -1747,7 +1749,7 @@ async function renderGroupInfo (contentEl, context, groupId) {
     }
   })
 
-  const availableToAdd = game.actors
+  const availableToAdd = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && !group.memberActorIds.includes(a.id))
     .sort((a, b) => a.name.localeCompare(b.name))
 

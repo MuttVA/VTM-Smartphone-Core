@@ -25,6 +25,7 @@ import {
 } from './device.js'
 import { installExtras } from './extras.js'
 import { installTheater } from './theater.js'
+import { installBurners, installFlipKeys, patchActorLookup, ensureBurnerStore, isBurnerStore, isBurnerId } from './burners.js'
 import {
   getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
   validAnchor, snapAnchor, overlaps, findFreeAnchor, gridPlacement, L
@@ -743,6 +744,20 @@ class PhoneView {
           }
         })
 
+      // Burner phones (0.29): just numbers, no Actors.
+      const playerOptions = (holder) => [{ id: '', name: L('burner.Nobody', 'Not handed out'), selected: !holder },
+        ...game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.character?.name ?? u.name, selected: u.id === holder }))]
+      const burners = (this.phone.burners?.() ?? []).map(b => ({
+        id: b.id,
+        number: b.displayNumber,
+        label: b.label,
+        img: b.img,
+        dead: b.dead,
+        known: (b._rec?.knownBy ?? []).length,
+        holderOptions: playerOptions(b.heldBy ?? '')
+      }))
+      const newBurnerOptions = game.users.filter(u => !u.isGM).map(u => ({ id: u.id, name: u.character?.name ?? u.name }))
+
       const rosterIds = new Set(this.phone.getNpcRoster())
       const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
       const availableToAdd = game.actors
@@ -793,6 +808,8 @@ class PhoneView {
         `modules/${MODULE_ID}/templates/gm-panel.hbs`,
         {
           roster,
+          burners,
+          newBurnerOptions,
           availableToAdd,
           players,
           settingsApps,
@@ -869,9 +886,24 @@ class PhoneView {
     })
 
     this.frameEl.querySelector('[data-action="scene-signal"]')?.addEventListener('change', (event) => this.phone.setSceneSignal(canvas?.scene, event.target.value))
-    this.frameEl.querySelector('[data-action="new-burner"]')?.addEventListener('click', async () => {
-      await this.phone.createBurner()
+    // One step: pick who gets it (or "Keep it") and the burner exists.
+    this.frameEl.querySelector('[data-action="new-burner"]')?.addEventListener('change', async (event) => {
+      const value = event.target.value
+      if (value === '') return
+      await this.phone.createBurner({ holder: value === '__keep' ? null : value })
       await this.renderGmPanel()
+    })
+    this.frameEl.querySelectorAll('[data-action="burner-label"]').forEach(input => {
+      input.addEventListener('click', (event) => event.stopPropagation())
+      input.addEventListener('keydown', (event) => { event.stopPropagation(); if (event.key === 'Enter') input.blur() })
+      input.addEventListener('change', () => this.phone.renameBurner(input.dataset.actorId, input.value))
+    })
+    this.frameEl.querySelectorAll('[data-action="delete-burner"]').forEach(button => {
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation()
+        await this.phone.deleteBurner(button.dataset.actorId)
+        await this.renderGmPanel()
+      })
     })
     this.frameEl.querySelectorAll('[data-action="hand-phone"]').forEach(select => {
       select.addEventListener('click', (event) => event.stopPropagation())
@@ -2209,6 +2241,8 @@ class ChroniclePhone {
     const frameEl = document.createElement('div')
     frameEl.id = 'vtm-phone-frame'
     frameEl.classList.add('vtm-phone-frame-secondary')
+    const flip = isBurnerId(npcActorId)
+    if (flip) frameEl.classList.add('vtm-flip')
     if (label) {
       // A CSS ::before (driven by this data attribute) rather than a real
       // child element, since every render does frameEl.innerHTML = ... —
@@ -2227,8 +2261,8 @@ class ChroniclePhone {
       left: '50%',
       top: '50%',
       transform: 'translate(-50%, -50%)',
-      width: `${Math.min(300, window.innerWidth - 16)}px`,
-      height: `${Math.min(640, window.innerHeight - 40)}px`,
+      width: `${Math.min(flip ? 272 : 300, window.innerWidth - 16)}px`,
+      height: `${Math.min(flip ? 700 : 640, window.innerHeight - 40)}px`,
       zIndex: '65'
     })
 
@@ -2243,6 +2277,7 @@ class ChroniclePhone {
       draggableFrame: true
     })
     this._secondaryFrames.set(key, { frameEl, view })
+    if (flip) this._wireFlipKeys(frameEl, view)
 
     // Theme with the relevant player's own colors/wallpaper — deliberately
     // not routed through applyCustomization(), which only touches the
@@ -2999,7 +3034,7 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  for (const name of ['system-ui.css', 'device.css', 'extras.css']) {
+  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css']) {
     const file = `modules/${MODULE_ID}/styles/${name}`
     const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
     if (present) continue
@@ -3012,6 +3047,10 @@ function ensureSystemStyles (doc = document) {
 
 installExtras(ChroniclePhone, PhoneView, { uiSound })
 installTheater(ChroniclePhone, PhoneView)
+installBurners(ChroniclePhone)
+installFlipKeys(ChroniclePhone, { uiSound })
+// Burner ids resolve through game.actors.get() from as early as documents exist.
+Hooks.once('setup', () => patchActorLookup())
 
 const phone = new ChroniclePhone()
 
@@ -3122,6 +3161,7 @@ Hooks.once('init', () => {
 })
 
 Hooks.once('ready', async () => {
+  patchActorLookup()
   const core = game.modules.get(CORE_ID)
   if (!core?.active) {
     ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.CoreMissing`))
@@ -3162,14 +3202,30 @@ Hooks.once('ready', async () => {
   Hooks.on('canvasReady', () => phone._checkService())
   Hooks.on('vtm-chronicle-phone.deviceState', () => phone._checkService())
   // Burner phones: who's holding what, and NPC phones' own look and battery.
+  const onPhoneOwnerChanged = (actor, flags, ownershipChanged = false) => {
+    const keys = Object.keys(flags ?? {}).join(' ')
+    if (/heldBy/.test(keys) || ownershipChanged) phone._renderHeldToggles()
+    if (/battery|signal|customization|widgets|seized/.test(keys)) phone._onDeviceFlagsChanged(actor)
+    if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen && /heldBy/.test(keys)) phone.mainView.renderGmPanel()
+  }
   Hooks.on('updateActor', (actor, changes) => {
     const flags = changes?.flags?.[MODULE_ID]
     if (flags === undefined && !changes?.ownership) return
-    const keys = Object.keys(flags ?? {}).join(' ')
-    if (/heldBy/.test(keys) || changes?.ownership) phone._renderHeldToggles()
-    if (/battery|signal|customization|widgets|seized/.test(keys)) phone._onDeviceFlagsChanged(actor)
-    if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen && /heldBy/.test(keys)) phone.mainView.renderGmPanel()
+    onPhoneOwnerChanged(actor, flags, !!changes?.ownership)
   })
+  // Burners (0.29) live in one shared journal; treat each changed burner like an updated Actor.
+  Hooks.on('updateJournalEntry', (journal, changes) => {
+    if (!isBurnerStore(journal)) return
+    const burners = changes?.flags?.[MODULE_ID]?.burners ?? {}
+    for (const [key, change] of Object.entries(burners)) {
+      if (key.startsWith('-=')) continue
+      const burner = game.actors.get(key)
+      if (burner) onPhoneOwnerChanged(burner, change?.flags?.[MODULE_ID] ?? (change?.dead !== undefined ? { heldBy: null } : {}))
+    }
+    phone._renderHeldToggles()
+    if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
+  })
+  if (game.user.isGM) await ensureBurnerStore()
   phone.ensureCropUploadDirectory()
   phone.ensurePhotoDirectory()
   phone._renderHeldToggles()

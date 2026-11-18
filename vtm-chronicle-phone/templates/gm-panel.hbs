@@ -27,7 +27,43 @@
   {{/if}}
 
   <section class="vtm-gm-panel-section">
-    <label class="vtm-customize-field"><span>NPC &amp; Burner Phones</span></label>
+    <label class="vtm-customize-field"><span>Burner Phones</span></label>
+    <div class="vtm-phone-list">
+      {{#each burners}}
+      <div class="vtm-phone-list-item vtm-gm-panel-row vtm-gm-burner {{#if this.dead}}is-dead{{/if}}" {{#unless this.dead}}data-action="open-npc-phone"{{/unless}} data-actor-id="{{this.id}}">
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.number}}{{#if this.dead}} <span class="vtm-gm-burner-dead">smashed</span>{{/if}}</div>
+          <input type="text" class="vtm-gm-burner-label" data-action="burner-label" data-actor-id="{{this.id}}" value="{{this.label}}" placeholder="Note for you (e.g. Marco's burner)">
+          {{#unless this.dead}}
+          <div class="vtm-gm-device vtm-gm-hand">
+            <select data-action="hand-phone" data-actor-id="{{this.id}}" title="Who has it">
+              {{#each this.holderOptions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{#if this.id}}Held by {{/if}}{{this.name}}</option>{{/each}}
+            </select>
+            <button type="button" data-action="destroy-phone" data-actor-id="{{this.id}}" title="Smash it (takes it back, cracked and dead)"><i class="fa-solid fa-hammer"></i></button>
+          </div>
+          {{/unless}}
+        </div>
+        <button type="button" class="vtm-phone-item-action" data-action="delete-burner" data-actor-id="{{this.id}}" title="Throw it away for good">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No burners yet. Make one below; it gets its own number, no Actor needed.</p>
+      {{/each}}
+    </div>
+    <div class="vtm-gm-new-burner">
+      <i class="fa-solid fa-mobile-retro"></i>
+      <select data-action="new-burner" title="Make a new burner phone">
+        <option value="" selected disabled>New burner for…</option>
+        {{#each newBurnerOptions}}<option value="{{this.id}}">{{this.name}}</option>{{/each}}
+        <option value="__keep">Keep it (nobody yet)</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>NPC Phones</span></label>
     <div class="vtm-phone-list">
       {{#each roster}}
       <div class="vtm-phone-list-item vtm-gm-panel-row" data-action="open-npc-phone" data-actor-id="{{this.id}}">
@@ -60,7 +96,6 @@
         <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
       </div>
     </form>
-    <button type="button" class="vtm-phone-new-btn" data-action="new-burner"><i class="fa-solid fa-mobile-retro"></i> New Burner Phone</button>
   </section>
 
   <section class="vtm-gm-panel-section">

@@ -99,7 +99,7 @@ async function setSelfNickname (actorId, value) {
 }
 
 function getAvailableActors (user) {
-  return game.actors
+  return (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(actor => actor.testUserPermission(user, 'LIMITED'))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -283,7 +283,19 @@ async function renderContactsListScreen (contentEl, context) {
     event.preventDefault()
     const data = new FormData(form)
     const name = (data.get('name') ?? '').toString().trim()
-    const actorId = (data.get('actorId') ?? '').toString()
+    let actorId = (data.get('actorId') ?? '').toString()
+    // Phone 0.29: or type a burner's number.
+    const number = (data.get('number') ?? '').toString().trim()
+    if (number) {
+      const burner = phoneRef?.findBurnerByNumber?.(number)
+      if (!burner) {
+        ui.notifications.warn('Nobody picks up at that number.')
+        return
+      }
+      actorId = burner.id
+      const mine = context.actor?.id
+      if (mine) await phoneRef.learnBurnerNumber?.(burner.id, mine)
+    }
     if (!name || !actorId || !game.actors.get(actorId)) return
 
     await setContacts([...getContacts(identity), {
