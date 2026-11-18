@@ -4,8 +4,9 @@
 import {
   MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
   search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, readCast,
-  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, phone
+  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, quickNpc, quickNpcBlocker
 } from './desk-data.js'
+import { bindCards, popOutCard, CARD_DRAG } from './card-window.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api
 
@@ -35,6 +36,8 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   results = []
   place = ''
   cityFilter = 'all'
+  /** the Quick NPC box: its text while the Forge works, and whether it is working */
+  quick = { busy: false, text: '' }
   /** uuids of the cards ticked for a group action (this window only, cleared on close) */
   selected = new Set()
 
@@ -87,6 +90,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       filters: FILTER_IDS.map(id => ({ id, label: L(`filter.${id}`), hint: L(`filter.${id}Hint`), count: counts[id] ?? 0, active: view.filter === id })),
       sorts: SORT_IDS.map(id => ({ id, label: L(`sort.${id}`), active: view.sort === id })),
       selection: { count: picked.length, kindred: picked.some(c => c.kindred) },
+      quick: this.quick,
       tab,
       tabs: TAB_IDS.map(id => ({ id, label: L(`tabs.${id}`), active: tab === id })),
       isClocks: tab === 'clocks',
@@ -113,7 +117,6 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _attachPartListeners (partId, el, options) {
     super._attachPartListeners(partId, el, options)
     const on = (sel, type, fn) => el.querySelectorAll(sel).forEach(n => n.addEventListener(type, fn))
-    const actorOf = (node) => fromUuidSync(node.closest('[data-uuid]')?.dataset.uuid)
     const b = beast()
 
     /* ---- night bar ---- */
@@ -139,63 +142,36 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render({ parts: ['roster'] })
     })
     on('[data-group]', 'click', (e) => this.groupAction(e.currentTarget.dataset.group))
-    on('[data-dmg]', 'click', (e) => {
-      const actor = actorOf(e.currentTarget)
-      const track = e.currentTarget.closest('[data-track]')?.dataset.track
-      if (!actor || !track) return
-      const d = e.currentTarget.dataset.dmg
-      // heal: Superficial first; Shift heals Aggravated instead
-      if (d === 'heal') return changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', -1)
-      return changeTrack(actor, track, d, 1)
-    })
-    // right-click a track: heal one Superficial (Shift: one Aggravated); left-click: one Superficial (Shift: Aggravated)
-    on('.nd-track', 'click', (e) => {
-      const actor = actorOf(e.currentTarget)
-      const track = e.currentTarget.closest('[data-track]')?.dataset.track
-      if (actor && track) changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', 1)
-    })
-    on('.nd-track', 'contextmenu', (e) => {
-      e.preventDefault()
-      const actor = actorOf(e.currentTarget)
-      const track = e.currentTarget.closest('[data-track]')?.dataset.track
-      if (actor && track) changeTrack(actor, track, e.shiftKey ? 'agg' : 'sup', -1)
-    })
-    on('.nd-pip', 'click', (e) => {
-      const actor = actorOf(e.currentTarget)
-      if (!actor) return
-      const n = Number(e.currentTarget.dataset.n)
-      const cur = actor.system?.hunger?.value ?? 0
-      actor.update({ 'system.hunger.value': cur === n ? n - 1 : n })
-    })
-    on('[data-act]', 'click', (e) => {
-      const actor = actorOf(e.currentTarget)
-      if (!actor) return
-      const act = e.currentTarget.dataset.act
-      if (act === 'sheet') return actor.sheet.render(true)
-      if (act === 'unpin') { this.selected.delete(actor.uuid); return unpin(actor.uuid) }
-      if (act === 'select') {
+    bindCards(el, {
+      onSelect: (actor) => {
         this.selected.has(actor.uuid) ? this.selected.delete(actor.uuid) : this.selected.add(actor.uuid)
-        return this.render({ parts: ['roster'] })
-      }
-      if (act === 'roll') return openRoll(actor)
-      if (act === 'show') return showImage(actor.img, actor.name)
-      if (act === 'map') {
-        const user = game.users.find(u => !u.isGM && u.character?.id === actor.id)
-        const p = phone()
-        const loc = (user && p?.activeSOS?.(user)?.location) || (user && p?.getLocation?.(user)) || null
-        return loc ? openMap(loc) : ui.notifications.info(L('roster.NoWhere', { name: actor.name }))
-      }
-      if (!b) return
-      if (act === 'rouse') return b.rouse(actor)
-      if (act === 'slake') return this.slakeDialog(actor)
-      if (act === 'frenzy') return b.openFrenzyCaller([actor])
-      if (act === 'end-frenzy') return b.endFrenzy(actor)
-      if (act === 'stain') return b.openStainDialog(actor)
-      if (act === 'unstain') return b.removeStains(actor, 1)
-      if (act === 'remorse') return b.rollRemorse(actor)
-      if (act === 'compulsion') return b.rollCompulsion(actor, { cause: 'Called by the Storyteller' })
-      if (act === 'clear-compulsion') return b.resolveCompulsion(actor)
+        this.render({ parts: ['roster'] })
+      },
+      onUnpin: (actor) => { this.selected.delete(actor.uuid); unpin(actor.uuid) }
     })
+    // Drag a card out of the desk and let go anywhere outside it: the card opens in its own small window there.
+    on('.nd-card[draggable]', 'dragstart', (e) => {
+      if (e.target.closest('button, input, select')) return
+      e.dataTransfer.setData('text/plain', JSON.stringify({ type: CARD_DRAG, uuid: e.currentTarget.dataset.uuid }))
+      e.dataTransfer.effectAllowed = 'move'
+      e.currentTarget.classList.add('dragging')
+    })
+    on('.nd-card[draggable]', 'dragend', (e) => {
+      e.currentTarget.classList.remove('dragging')
+      const r = this.element?.getBoundingClientRect()
+      const { clientX: x, clientY: y } = e
+      if (!r || (x === 0 && y === 0)) return
+      const outside = x < r.left || x > r.right || y < r.top || y > r.bottom
+      if (outside) popOutCard(e.currentTarget.dataset.uuid, { x, y })
+    })
+
+    /* ---- quick NPC ---- */
+    const quick = el.querySelector('.nd-quick')
+    if (quick) {
+      quick.addEventListener('submit', (e) => { e.preventDefault(); this.runQuickNpc(quick.elements.quick.value) })
+      if (this.quickFocus) { quick.elements.quick.focus(); this.quickFocus = false }
+    }
+
     // Drop an Actor (from the sidebar or a compendium) on the roster to pin it there for the night: an SPC the coterie is dealing with, a rival, a ghoul.
     const roster = el.querySelector('.nd-roster')
     if (roster) {
@@ -399,16 +375,28 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (res) addClock(res)
   }
 
-  async slakeDialog (actor) {
-    const n = await DialogV2.prompt({
-      window: { title: L('slake.Title', { name: actor.name }), icon: 'fa-solid fa-droplet' },
-      classes: ['vtm-beast-dialog'],
-      content: `<div class="vtm-beast-form"><label>${L('slake.Amount')} <input type="number" name="n" value="1" min="1" max="5"></label>
-        <label>${L('slake.Source')} <input type="text" name="src" placeholder="A tourist behind the club"></label></div>`,
-      ok: { label: L('slake.Ok'), callback: (e, btn) => ({ n: Number(btn.form.elements.n.value) || 1, src: btn.form.elements.src.value.trim() }) },
-      rejectClose: false
-    })
-    if (n) beast()?.slake(actor, n.n, { source: n.src })
+  /** The Quick NPC box: one line to the Forge, which writes and builds a statted SPC; it lands on the desk, pinned. */
+  async runQuickNpc (text) {
+    text = String(text ?? '').trim()
+    if (!text || this.quick.busy) return
+    const why = quickNpcBlocker()
+    if (why) return ui.notifications.warn(L(`quick.${why}`))
+    this.quick = { busy: true, text }
+    this.render({ parts: ['roster'] })
+    try {
+      const made = await quickNpc(text)
+      if (made.length) {
+        ui.notifications.info(L('quick.Made', { name: made.map(a => a.name).join(', ') }))
+        game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('success')
+      }
+      this.quick = { busy: false, text: '' }
+    } catch (err) {
+      console.error(`${MODULE_ID} | Quick NPC`, err)
+      ui.notifications.error(L('quick.Failed', { error: err?.message ?? String(err) }))
+      this.quick = { busy: false, text }
+    }
+    this.quickFocus = true
+    this.render({ parts: ['roster'] })
   }
 
   /** Dusk: a new night. Bumps the counter, offers to clear last night's log, and posts a short card. */

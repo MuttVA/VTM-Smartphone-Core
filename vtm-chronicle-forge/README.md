@@ -809,6 +809,10 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
   AI remembers what happened.
 - **Not checked:** in Foundry.
 
+## 0.35.0 (2026-11-18): one-line SPCs for the Night Desk
+
+- `api.quickSpc({ request, spcType, tier, depth, stance, place, qty })` builds an SPC from one line through the same path as the Create tab (Chronicle Memory and Cast as context, the SPC prompt, the same builder), with no preview step. Depth defaults to a quick sketch. A stance (`ally`, `friendly`, `neutral`, `wary`, `rival`, `enemy`) is set on the Cast and on the token's disposition. Returns `{ actor, copies }`. The Night Desk's Quick NPC box uses it.
+
 ## For other modules
 
 `game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:

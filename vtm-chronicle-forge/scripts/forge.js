@@ -11,11 +11,14 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { ForgeApp } from './forge-app.js'
 import { getContext, getSections, addSection, updateSection } from './memory.js'
 import { addRecap } from './history.js'
-import { worldContext } from './prompts.js'
+import { worldContext, spcSystemPrompt, buildSpcRequest } from './prompts.js'
+import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
-import { registerCastJournal, castOfWorld, syncCastJournal } from './cast-world.js'
+import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from './cast-world.js'
+import { STANCES } from './world-cast.js'
+import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -199,6 +202,38 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       if (!game.user.isGM) throw new Error('The Chronicle History is GM-only.')
       if (!String(text ?? '').trim()) return null
       return addRecap({ title, text: String(text), source })
+    },
+    /**
+     * 0.35.0: one SPC from one line, through the same path as the Create tab (Chronicle Memory and
+     * Cast as context, the SPC prompt, the same builder), with no preview. For the Night Desk's
+     * Quick NPC box. spcType / tier / stance are optional; depth defaults to a quick sketch; qty > 1
+     * makes numbered copies, as the Create tab does. Returns { actor, copies }.
+     *   await api.quickSpc({ request: 'bouncer at the Neon Saint', spcType: 'ghoul', stance: 'enemy' })
+     */
+    async quickSpc ({ request, spcType = '', tier = '', depth = 'quick', stance = '', place = '', qty = 1 } = {}) {
+      if (!game.user.isGM) throw new Error('The Forge is GM-only.')
+      if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+      if (!String(request ?? '').trim()) throw new Error('Describe the character first.')
+      const type = SPC_TYPES[spcType] ? spcType : ''
+      const lvl = TIER_GUIDE[tier] ? tier : ''
+      const vocab = liveVocab()
+      const { text: context } = await requestContext({ about: [request, type, lvl].filter(Boolean).join('\n'), place, notes: getConnection().notes })
+      const reply = await chat([
+        { role: 'system', content: spcSystemPrompt(vocab) },
+        { role: 'user', content: buildSpcRequest({ request: String(request), spcType: type, tier: lvl, depth, context }) }
+      ])
+      const prepared = await prepareSpc(extractJson(reply), vocab, { spcType: type })
+      const n = Math.max(1, Math.min(10, Number(qty) || 1))
+      const { actor, group } = await commitSpc(prepared, { vocab, prompt: String(request), model: getConnection().model ?? '', place, qty: n })
+      const copies = (group ?? []).filter(a => a && a.id !== actor?.id)
+      if (actor && STANCES.includes(stance)) {
+        const disposition = ['ally', 'friendly'].includes(stance) ? 1 : ['rival', 'enemy'].includes(stance) ? -1 : 0
+        for (const a of [actor, ...copies]) {
+          await setCastFlags(a.id, { stance })
+          await a.update({ 'prototypeToken.disposition': disposition })
+        }
+      }
+      return { actor, copies }
     },
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without
