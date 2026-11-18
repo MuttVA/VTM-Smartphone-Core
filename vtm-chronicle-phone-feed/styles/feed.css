@@ -2388,3 +2388,205 @@ body.vtmc-reduce-motion .nf .nf-float,
 body.vtmc-reduce-motion .nf .nf-live-line,
 body.vtmc-reduce-motion .nf .nf-sheet { animation: none !important; }
 body.vtmc-reduce-motion .nf .nf-float { display: none; }
+
+/* ==========================================================================
+   0.6.1: cleaner, more iconic home
+   ========================================================================== */
+
+/* Nothing in the scrolling column may be squashed (it clipped "Your story"). */
+.nf-main > * { flex-shrink: 0; }
+
+/* ---------- Logo: a neon crescent tile + the wordmark ---------- */
+
+.nf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nf-logo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--nf-brand);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 4px 14px rgba(255, 45, 111, 0.45), 0 0 22px rgba(123, 60, 240, 0.35);
+  overflow: hidden;
+}
+
+/* A soft highlight across the top, like a glossy app icon. */
+.nf-logo::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent);
+  pointer-events: none;
+}
+
+.nf-logo > i {
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  font-size: 14px;
+  transform: rotate(-24deg);
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.6));
+}
+
+.nf-logo--xl { width: 72px; height: 72px; border-radius: 22px; }
+.nf-logo--xl > i { font-size: 34px; }
+
+.nf .nf-wordmark {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  background: linear-gradient(90deg, #ff4f86, #c05cff 70%, #8f6bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 45, 111, 0.35));
+}
+
+.nf .nf-wordmark > i { display: none; }
+
+/* ---------- One slim status strip (Masquerade, and the GM's Watchlist) ---------- */
+
+.nf-status {
+  margin: 8px 12px 0;
+  border-radius: var(--nf-r-m);
+}
+
+.nf-status.is-flaring { animation: nf-flare 0.9s ease-out 2; }
+
+.nf-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 28px;
+  padding: 2px 4px;
+}
+
+.nf-status-strip[data-action] { cursor: pointer; }
+.nf-status-strip[data-action]:hover .nf-status-caret { color: var(--nf-text); }
+
+.nf-meter {
+  --heat: #6f8a9a;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.nf-meter.nf-heat--1, .nf-status-row.nf-heat--1 { --heat: #7fb37a; }
+.nf-meter.nf-heat--2, .nf-status-row.nf-heat--2 { --heat: #e0b84a; }
+.nf-meter.nf-heat--3, .nf-status-row.nf-heat--3 { --heat: #f08a3c; }
+.nf-meter.nf-heat--4, .nf-status-row.nf-heat--4 { --heat: #ff4d3d; }
+.nf-meter.nf-heat--5, .nf-status-row.nf-heat--5 { --heat: #ff1f4b; }
+.nf-meter--watch { --heat: #9fb0bf; }
+
+.nf-meter > i { color: var(--heat); font-size: 11px; }
+.nf-meter--watch > i { color: var(--nf-gold); }
+.nf-meter > b { font-weight: 700; color: var(--heat); white-space: nowrap; }
+
+.nf-meter-bar { display: inline-flex; gap: 2px; }
+
+.nf-meter-bar > span {
+  width: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nf-meter-bar > span.is-on { background: var(--heat); box-shadow: 0 0 6px color-mix(in srgb, var(--heat) 70%, transparent); }
+.nf-meter.is-hot .nf-meter-bar > span.is-on { animation: nf-pulse 1.6s ease-in-out infinite; }
+
+.nf-status-caret {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--nf-faint);
+  transition: transform var(--nf-dur) var(--nf-ease), color var(--nf-fast) ease;
+}
+
+.nf-status.is-open .nf-status-caret { transform: rotate(180deg); }
+
+.nf-status .nf-heat-note { margin: 0 4px 2px; font-size: 11px; }
+.nf-status .nf-heat-banner { margin-top: 6px; }
+
+.nf-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: var(--nf-r-m);
+  background: var(--nf-card);
+  border: 1px solid var(--nf-line);
+  animation: nf-drop 0.25s var(--nf-ease);
+}
+
+.nf-status-row {
+  --heat: #9fb0bf;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nf .nf-status-row .nf-input { min-height: 26px; padding: 4px 10px; font-size: 11.5px; }
+
+.nf-status-label {
+  flex: 0 0 92px;
+  white-space: nowrap;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--nf-dim);
+}
+
+.nf-status-label i { color: var(--heat); }
+.nf-status-label--gold i { color: var(--nf-gold); }
+
+/* The old boxed meter and Watchlist are replaced by the strip. */
+.nf-main > .nf-heat,
+.nf-main > .nf-watch { display: none; }
+
+/* ---------- Feed tabs stick under the top bar ---------- */
+
+.nf-segment--sticky {
+  position: sticky;
+  top: 48px;
+  z-index: 14;
+  background: rgba(12, 8, 11, 0.86);
+  backdrop-filter: blur(var(--nf-blur)) saturate(140%);
+}
+
+.nf .nf-new-pill { top: 96px; }
+
+/* ---------- Empty feed ---------- */
+
+.nf-empty-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 44px 28px 36px;
+  text-align: center;
+}
+
+.nf-empty-hero .nf-logo { animation: nf-glow 3.2s ease-in-out infinite; }
+.nf-empty-hero strong { max-width: 220px; font-size: 13px; font-weight: 600; color: var(--nf-dim); line-height: 1.45; }
+
+@keyframes nf-glow {
+  50% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 6px 22px rgba(255, 45, 111, 0.6), 0 0 36px rgba(123, 60, 240, 0.55); }
+}
+
+/* Lighter top-bar icons. */
+.nf-top .nf-icon-btn:not(.nf-icon-btn--ghost):not(.is-on) { background: transparent; color: var(--nf-dim); }
+.nf-top .nf-icon-btn:not(:disabled):hover { color: var(--nf-text); }
+
+body.vtmc-reduce-motion .nf .nf-empty-hero .nf-logo,
+body.vtmc-reduce-motion .nf .nf-status-panel,
+body.vtmc-reduce-motion .nf .nf-status { animation: none !important; }

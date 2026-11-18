@@ -119,7 +119,7 @@
     {{#if canGoBack}}
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost" data-action="back" title="{{localize "vtm-chronicle-phone-feed.Nav.Back"}}"><i class="fa-solid fa-chevron-left"></i></button>
     {{/if}}
-    {{#if is.home}}<span class="nf-wordmark"><i class="fa-solid fa-moon"></i>nightfeed</span>
+    {{#if is.home}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>
     {{else if is.explore}}<span class="nf-title">{{#if tag}}{{tag}}{{else}}{{localize "vtm-chronicle-phone-feed.Nav.Explore"}}{{/if}}</span>
     {{else if is.activity}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}</span>
     {{else if is.profile}}<span class="nf-title">{{profile.name}}<small>{{profile.postCount}} {{localize "vtm-chronicle-phone-feed.Profile.PostsLower"}}</small></span>
@@ -175,37 +175,22 @@
     </div>
 
     {{> nf-heat}}
-    {{#if watch}}
-    <section class="nf-watch nf-watch--{{watch.level}}">
-      <div class="nf-heat-row">
-        <span class="nf-heat-label"><i class="fa-solid fa-crosshairs"></i> {{localize "vtm-chronicle-phone-feed.Watch.Label"}}</span>
-        <div class="nf-heat-bar">{{#each watch.segments}}<span class="{{#if this.on}}is-on{{/if}}"></span>{{/each}}</div>
-        <span class="nf-heat-tier">{{watch.tier}}</span>
-      </div>
-      <div class="nf-heat-gm">
-        <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="watch-down" {{#unless watch.canLower}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
-        <input type="text" class="nf-input" data-field="watch-note" maxlength="140" value="{{watch.noteDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Watch.NotePlaceholder"}}">
-        <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="watch-up" {{#unless watch.canRaise}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
-      </div>
-    </section>
-    {{/if}}
 
-    {{#if canPost}}
-    <button type="button" class="nf-prompt" data-action="compose">
-      <span class="nf-avatar">{{#if me.avatar}}<img src="{{me.avatar}}" alt="">{{else}}<span>{{#if me}}{{me.initials}}{{else}}<i class="fa-solid fa-masks-theater"></i>{{/if}}</span>{{/if}}</span>
-      <span class="nf-prompt-text">{{localize "vtm-chronicle-phone-feed.Composer.Placeholder"}}</span>
-      <i class="fa-regular fa-image"></i>
-    </button>
-    {{/if}}
-
-    <div class="nf-segment">
+    <div class="nf-segment nf-segment--sticky">
       {{#each feedTabs}}<button type="button" class="{{#if this.active}}is-active{{/if}}" data-action="feed-tab" data-tab="{{this.id}}">{{this.label}}</button>{{/each}}
     </div>
 
     {{#if newCount}}<button type="button" class="nf-new-pill" data-action="show-new"><i class="fa-solid fa-arrow-up"></i> {{localize "vtm-chronicle-phone-feed.Post.NewPosts" n=newCount}}</button>{{/if}}
 
     <div class="nf-list">
-      {{#each posts}}{{> nf-post this}}{{else}}<p class="nf-empty">{{emptyText}}</p>{{/each}}
+      {{#each posts}}{{> nf-post this}}{{else}}
+      <div class="nf-empty-hero">
+        <span class="nf-logo nf-logo--xl"><i class="fa-solid fa-moon"></i></span>
+        <strong>{{emptyText}}</strong>
+        {{#if emptyFollowing}}<button type="button" class="nf-btn" data-action="tab-explore"><i class="fa-solid fa-magnifying-glass"></i> {{localize "vtm-chronicle-phone-feed.Post.FindPeople"}}</button>
+        {{else if canPost}}<button type="button" class="nf-btn" data-action="compose"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-phone-feed.Post.FirstPost"}}</button>{{/if}}
+      </div>
+      {{/each}}
     </div>
 
   {{else if is.explore}}

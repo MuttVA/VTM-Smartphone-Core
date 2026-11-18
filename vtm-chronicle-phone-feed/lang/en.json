@@ -33,7 +33,8 @@
       "Tier4": "Viral",
       "Tier5": "Breach",
       "Notify": "Masquerade heat: {tier}",
-      "BreachBanner": "The city is talking. Someone will come asking."
+      "BreachBanner": "The city is talking. Someone will come asking.",
+      "Controls": "Show the Storyteller controls"
     },
     "Post": {
       "Like": "Like",
@@ -66,7 +67,9 @@
       "Sponsored": "Paid partnership",
       "Views": "{n} views",
       "NewPosts": "{n} new posts",
-      "SavedToast": "Saved to your collection."
+      "SavedToast": "Saved to your collection.",
+      "FirstPost": "Post the first one",
+      "FindPeople": "Find people to follow"
     },
     "Notify": {
       "NewPost": "{name} posted",

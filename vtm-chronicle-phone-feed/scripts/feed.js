@@ -984,6 +984,7 @@ async function renderFeed (contentEl, context) {
     dmUnread: (myKey || isGM) ? unreadDms(myKey, isGM) : 0,
     canDm: !!myKey || isGM,
     sheet: screen.sheet,
+    statusOpen: isGM && !!screen.statusOpen,
     watch: isGM ? watchContext(screen) : null
   }
   screen.sheet = false
@@ -1008,6 +1009,7 @@ async function renderFeed (contentEl, context) {
       data.myLive = lives.get(myKey)?.id ?? null
       data.posts = posts.map(p => pv(p))
       data.emptyText = L(screen.feedTab === 'following' ? 'Post.EmptyFollowing' : 'Post.Empty')
+      data.emptyFollowing = screen.feedTab === 'following'
       break
     }
     case 'explore': {
@@ -1995,6 +1997,11 @@ function wireFeed (contentEl, context, screen, identity) {
         coreUi()?.sound?.('open')
         return renderFeed(contentEl, context)
       case 'sheet-close': return renderFeed(contentEl, context)
+      case 'status-toggle':
+        if (!game.user.isGM) return
+        captureDrafts(contentEl, screen)
+        screen.statusOpen = !screen.statusOpen
+        return renderFeed(contentEl, context)
       case 'sheet-live':
         screen.liveDraft = { title: '', cover: '' }
         return go(contentEl, context, screen, 'live-setup')
@@ -2946,9 +2953,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phone.registerApp({
     id: MODULE_ID,
     label: `${MODULE_ID}.AppLabel`,
-    icon: 'fa-solid fa-hashtag',
+    icon: 'fa-solid fa-moon',
     order: 25,
-    color: 'linear-gradient(160deg, #ff2d6f, #5b1fa8)',
+    color: 'linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%)',
     // Listed in the GM Panel too: the GM's own phone is where outlets and
     // personas post from and where the heat meter is driven.
     adminAccess: true,
