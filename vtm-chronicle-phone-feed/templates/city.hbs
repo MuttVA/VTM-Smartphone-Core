@@ -41,6 +41,7 @@
   </div>
   {{/if}}
   {{#if city.installed}}
+  <button type="button" class="nf-link-btn" data-action="open-prompts" data-job="city"><i class="fa-solid fa-pen-nib"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Edit"}}</button>
   <button type="button" class="nf-link-btn" data-action="city-memory" {{#if city.busy}}disabled{{/if}}><i class="fa-solid fa-brain"></i> {{localize "vtm-chronicle-phone-feed.City.Memory"}}</button>
   {{/if}}
 </section>

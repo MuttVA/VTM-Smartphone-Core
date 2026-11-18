@@ -69,7 +69,9 @@
       "NewPosts": "{n} new posts",
       "SavedToast": "Saved to your collection.",
       "FirstPost": "Post the first one",
-      "FindPeople": "Find people to follow"
+      "FindPeople": "Find people to follow",
+      "CaughtUp": "You're all caught up",
+      "CaughtUpHint": "Scroll up at the top to refresh."
     },
     "Notify": {
       "NewPost": "{name} posted",
@@ -175,7 +177,7 @@
       },
       "AiFans": {
         "Name": "Nightfeed: AI fan comments",
-        "Hint": "When Forge's AI connection is set up, fan comments are written for each post instead of using built-in lines. One small request per post that gets comments; runs in the GM's browser."
+        "Hint": "When Forge's AI connection is set up, fan comments on posts and the chat on live streams are written by the AI instead of using built-in lines. Runs in the GM's browser."
       },
       "NpcSocials": {
         "Name": "Nightfeed: accounts for Forge characters",
@@ -188,6 +190,10 @@
       "AutoExposure": {
         "Name": "Strangers notice famous characters",
         "Hint": "Now and then, after a post by a character with 5K+ followers, a stranger posts something they shouldn't have noticed (a 4 AM photo, a location, a face that hasn't aged). Off: only when the GM sends one."
+      },
+      "AiCity": {
+        "Name": "Nightfeed: AI brand deals and exposure posts",
+        "Hint": "When Forge's AI connection is set up, brand offers and the strangers' exposure posts are written by the AI to fit each character, instead of using built-in lines. Falls back to the built-in lines if the AI fails."
       }
     },
     "City": {
@@ -312,7 +318,9 @@
       "ViewProfile": "View profile",
       "You": "You",
       "Empty": "No messages yet. Open a profile and tap Message.",
-      "NoRequests": "No message requests."
+      "NoRequests": "No message requests.",
+      "Suggest": "Suggest a reply (AI)",
+      "SuggestFailed": "The AI did not come back with a reply. Try again."
     },
     "Exposure": {
       "latenight": "4 AM photo",
@@ -357,6 +365,119 @@
       "Tier3": "Following leads",
       "Tier4": "Closing in",
       "Tier5": "At the door"
+    },
+    "Shell": {
+      "Home": "Home screen",
+      "More": "More",
+      "PopOut": "Pop out",
+      "Minimize": "Minimize",
+      "Close": "Close phone"
+    },
+    "Ai": {
+      "Writing": "Nightfeed: the AI is writing it…"
+    },
+    "Prompts": {
+      "Title": "Nightfeed AI prompts",
+      "Open": "Edit AI prompts",
+      "Hint": "Rewrite what the AI is told for every Nightfeed job: the city's voice, reactions, fan comments, live chat, DM replies, brand deals, exposure posts, NPC accounts and the memory summary.",
+      "Edit": "Edit the AI prompts",
+      "Edited": "Edited",
+      "Insert": "Insert:",
+      "Unknown": "These placeholders are not filled in for this job and will be sent as written: {vars}",
+      "Format": "Reply format (added automatically, not editable)",
+      "Preview": "Preview with example details",
+      "Result": "What the AI sent back",
+      "Reset": "Reset to default",
+      "ResetAll": "Reset all prompts",
+      "ResetAllConfirm": "Put every prompt back to its default? Your edits are lost when you save.",
+      "Try": "Try it",
+      "NoAi": "Needs the Forge with an AI connection set up.",
+      "Save": "Save prompts",
+      "Saved": "Nightfeed AI prompts saved.",
+      "Job": {
+        "voice": {
+          "Label": "The city's voice",
+          "Hint": "The standing instructions sent with every job except the memory summary: who is writing, the rules of the Masquerade, the tone. Change this to restyle everything at once."
+        },
+        "city": {
+          "Label": "City reacts",
+          "Hint": "The wand panel on your home feed: turns an event you describe into a batch of posts from different accounts."
+        },
+        "fans": {
+          "Label": "Fan comments",
+          "Hint": "Strangers' comments on each post while its likes roll in."
+        },
+        "live": {
+          "Label": "Live chat",
+          "Hint": "The chat lines strangers send when someone goes live."
+        },
+        "dm": {
+          "Label": "DM replies",
+          "Hint": "The wand button in a chat you answer as an NPC or persona: three replies to pick from, which you can edit before sending."
+        },
+        "deal": {
+          "Label": "Brand deals",
+          "Hint": "Brand offers sent to famous characters: the brand, the product, the first message and the catch. The payout is set by fame."
+        },
+        "exposure": {
+          "Label": "Exposure posts",
+          "Hint": "A stranger posting about something odd they noticed about a character."
+        },
+        "npc": {
+          "Label": "NPC accounts",
+          "Hint": "The Nightfeed account (or none) for a character the Forge creates."
+        },
+        "memory": {
+          "Label": "Memory summary",
+          "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
+        }
+      }
+    },
+    "Badge": {
+      "Given": "Given by the Storyteller",
+      "Remove": "Remove badge",
+      "Give": "Give badge",
+      "GivePlaceholder": "A badge, e.g. Club royalty",
+      "viral": {
+        "Label": "Went viral",
+        "Hint": "A post passed 1,000 likes."
+      },
+      "trendsetter": {
+        "Label": "Trendsetter",
+        "Hint": "Started a hashtag that three or more accounts picked up."
+      },
+      "partner": {
+        "Label": "Brand partner",
+        "Hint": "Finished a paid brand deal."
+      },
+      "conversation": {
+        "Label": "Conversation starter",
+        "Hint": "A post got 20 or more comments."
+      },
+      "live": {
+        "Label": "Live regular",
+        "Hint": "Went live three or more times."
+      },
+      "storyteller": {
+        "Label": "Storyteller",
+        "Hint": "Shared ten or more stories."
+      },
+      "creator": {
+        "Label": "Creator",
+        "Hint": "Ten or more posts."
+      }
+    },
+    "Week": {
+      "Title": "Your week",
+      "Posts": "{n} posts · last 7 days",
+      "Reach": "Reach",
+      "Likes": "Likes",
+      "Followers": "Followers",
+      "Comments": "Comments",
+      "New": "new",
+      "ByDay": "Likes by day",
+      "Top": "Top post",
+      "Empty": "Nothing posted in the last 7 days."
     }
   }
 }

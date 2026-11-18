@@ -31,7 +31,9 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeLiveChat, writeDmReplies, writeDeal, writeExposure } from './forge-link.js'
+import { PromptEditor, openPromptEditor } from './prompt-editor.js'
+import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
 import { fanHandle } from './fame.js'
 
@@ -98,6 +100,51 @@ const L = (key, data) => data
   : game.i18n.localize(`${MODULE_ID}.${key}`)
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+
+/** AI writes brand deals and exposure posts (GM client with the Forge set up). */
+const aiCityOn = () => !!game.settings.get(MODULE_ID, 'aiCity') && forgeReady()
+const SOCKET = `module.${MODULE_ID}`
+/** threadId -> { from, until }: who is typing in which chat (from other clients). */
+const typingIn = new Map()
+let lastTypingPing = 0
+
+/** An account's latest posts, as bullet lines for an AI prompt. */
+function recentPostsText (key, n = 4) {
+  const posts = getAllPosts().filter(p => !p.deleted && !p.scrubbed && p.text && profileKeyOf(p) === key).sort((a, b) => b.created - a.created).slice(0, n)
+  return posts.length ? posts.map(p => `- "${String(p.text).slice(0, 200)}"`).join('\n') : '(no posts yet)'
+}
+
+const heatLine = () => `${getHeat().level} (${L(`Heat.Tier${getHeat().level}`)})${getHeat().note ? `, "${getHeat().note}"` : ''}`
+
+// ------------------------------------------------------------------ draft memory (this browser only)
+
+const draftKey = () => `${MODULE_ID}.drafts.${game.user.id}`
+
+function loadDrafts () {
+  try {
+    return JSON.parse(localStorage.getItem(draftKey()) ?? '{}') ?? {}
+  } catch (err) {
+    return {}
+  }
+}
+
+function saveDrafts (screen) {
+  try {
+    const stored = loadDrafts()
+    const c = screen.compose
+    stored.compose = (c.text || c.images.length || c.location) && !c.quoteOf
+      ? { text: c.text, images: c.images, location: c.location, showLocation: c.showLocation }
+      : null
+    stored.dm = stored.dm ?? {}
+    if (screen.threadId) {
+      if (screen.dmDraft) stored.dm[screen.threadId] = screen.dmDraft
+      else delete stored.dm[screen.threadId]
+    }
+    localStorage.setItem(draftKey(), JSON.stringify(stored))
+  } catch (err) { /* private window or storage off: drafts just aren't remembered */ }
+}
+
+const savedDmDraft = threadId => loadDrafts().dm?.[threadId] ?? ''
 const coreUi = () => game.modules.get(CORE_ID)?.api?.ui
 
 // ------------------------------------------------------------------ store
@@ -599,10 +646,31 @@ async function sendDm ({ from, to, text = '', image = null, offer = null, person
 async function sendDeal (key, { quiet = true } = {}) {
   const tier = tierIndex(followerCount(key))
   const deal = planDeal(Math.max(2, tier))
+  const account = accountOf(key)
+  const name = account?.name?.split(/\s+/)[0] ?? 'there'
+  let pitch = dealPitch(deal, name)
+  if (aiCityOn()) {
+    try {
+      const written = await writeDeal({
+        name: account?.name ?? 'someone',
+        handle: account?.handle ?? '',
+        bio: getProfiles()[key]?.bio || '(no bio)',
+        tier: L(`Fame.Tier${tier}`),
+        followers: compact(followerCount(key)),
+        recent: recentPostsText(key),
+        payout: money(deal.payout)
+      })
+      if (written) {
+        Object.assign(deal, { brand: written.brand, handle: written.brand.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || deal.handle, product: written.product, catch: written.catch || deal.catch, ai: true })
+        pitch = written.pitch
+      }
+    } catch (err) {
+      console.warn(`${MODULE_ID} | AI brand deal failed; using a built-in one`, err)
+    }
+  }
   const brandKey = `p_${deal.handle}`
-  const name = accountOf(key)?.name?.split(/\s+/)[0] ?? 'there'
   await writeStore({ [`profiles.${brandKey}.name`]: deal.brand, [`profiles.${brandKey}.brand`]: true, [`profiles.${brandKey}.crowdFollowers`]: Math.round(2000 + Math.random() * 40000) }, { quiet })
-  await sendDm({ from: brandKey, to: key, text: dealPitch(deal, name), offer: deal, quiet })
+  await sendDm({ from: brandKey, to: key, text: pitch, offer: deal, quiet })
   await writeStore({ [`profiles.${key}.lastDeal`]: Date.now(), [`profiles.${key}.dealOpen`]: true }, { quiet })
   return deal
 }
@@ -635,7 +703,8 @@ async function completeDeal (key, postId) {
     [`threads.${deal.threadId}.messages.${deal.msgId}.offer.status`]: 'posted',
     [`threads.${deal.threadId}.messages.${deal.msgId}.offer.postId`]: postId,
     [`profiles.${key}.activeDeal`]: null,
-    [`profiles.${key}.dealOpen`]: false
+    [`profiles.${key}.dealOpen`]: false,
+    [`profiles.${key}.dealsDone`]: (getProfiles()[key]?.dealsDone ?? 0) + 1
   }, { quiet: true })
   await sendDm({ from: `p_${deal.handle}`, to: key, text: `saw the post, it's perfect. ${money(deal.payout)} is on its way 💸`, quiet: true })
 }
@@ -707,7 +776,27 @@ async function exposeAccount (key, type) {
   const handle = fanHandle()
   const own = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key && imagesOf(p).length).sort((a, b) => b.created - a.created)[0]
   const images = ['aging', 'mirror', 'latenight'].includes(type) && own ? [imagesOf(own)[0]] : []
-  const id = await apiPost({ persona: { name: handle, handle }, text: exposureText(type, account.handle), images })
+  let persona = { name: handle, handle }
+  let text = exposureText(type, account.handle)
+  if (aiCityOn()) {
+    try {
+      const written = await writeExposure({
+        handle: account.handle,
+        name: account.name,
+        type: L(`Exposure.${type}`),
+        typeHint: EXPOSURE[type]?.hint ?? '',
+        recent: recentPostsText(key),
+        heat: heatLine()
+      })
+      if (written) {
+        persona = { name: written.name, handle: written.handle }
+        text = written.text.includes(`@${account.handle}`) ? written.text : `${written.text} @${account.handle}`
+      }
+    } catch (err) {
+      console.warn(`${MODULE_ID} | AI exposure post failed; using a built-in one`, err)
+    }
+  }
+  const id = await apiPost({ persona, text, images })
   if (id) await writeStore({ [`posts.${id}.exposure`]: { type, target: key } }, { quiet: true })
   return id
 }
@@ -750,6 +839,9 @@ function screenFor (contentEl, context) {
       lastHearts: null,
       city: { open: false, event: '', count: 4, busy: false, error: '', drafts: [] }
     }
+    // A post someone was writing before they closed the phone.
+    const kept = loadDrafts().compose
+    if (kept) Object.assign(screen.compose, { text: String(kept.text ?? ''), images: Array.isArray(kept.images) ? kept.images : [], location: String(kept.location ?? ''), showLocation: !!kept.showLocation })
     openScreens.set(contentEl, screen)
   }
   screen.context = context
@@ -944,6 +1036,60 @@ function engagementOf (post) {
   return Object.values(post.likes ?? {}).filter(Boolean).length + (post.crowd?.likes ?? 0)
 }
 
+const replyCountOf = post => Object.values(post.replies ?? {}).filter(r => r && !r.deleted).length
+
+/** Same sum the post footer shows as views. */
+function viewsOf (post) {
+  const realLikes = Object.values(post.likes ?? {}).filter(Boolean).length
+  return Math.round((post.crowd?.likes ?? 0) * (post.viewsFactor ?? 9)) + realLikes * 4 + replyCountOf(post) * 3
+}
+
+/** Earned and GM-given badges for an account, ready to show. */
+function badgesOf (key, all) {
+  const stored = getProfiles()[key] ?? {}
+  const earned = earnedBadges({
+    key,
+    posts: all,
+    keyOf: profileKeyOf,
+    likesOf: engagementOf,
+    repliesOf: replyCountOf,
+    tagsIn,
+    lives: getLives(),
+    stories: getAllStories(),
+    dealsDone: stored.dealsDone ?? 0
+  }).map(id => ({ id, icon: BADGES[id].icon, label: L(`Badge.${id}.Label`), hint: L(`Badge.${id}.Hint`) }))
+  const given = Object.entries(stored.badges ?? {}).filter(([, b]) => b?.label).map(([id, b]) => ({ id, icon: 'fa-solid fa-award', label: b.label, hint: L('Badge.Given'), custom: true }))
+  return [...given, ...earned]
+}
+
+/** The weekly stats card for an account. */
+function weekCard (key, all) {
+  const stored = getProfiles()[key] ?? {}
+  const w = weekStats({
+    key,
+    posts: all.filter(p => !p.repostOf || p.text),
+    keyOf: profileKeyOf,
+    likesOf: engagementOf,
+    viewsOf,
+    repliesOf: replyCountOf,
+    followTimes: Object.values(stored.followers ?? {}).filter(t => typeof t === 'number')
+  })
+  const trend = n => n === null ? { label: L('Week.New'), up: true } : n === 0 ? null : { label: `${n > 0 ? '+' : ''}${n}%`, up: n > 0 }
+  const day = new Intl.DateTimeFormat(game.i18n.lang || 'en', { weekday: 'narrow' })
+  return {
+    empty: w.empty,
+    tiles: [
+      { icon: 'fa-regular fa-eye', label: L('Week.Reach'), value: compact(w.views) },
+      { icon: 'fa-regular fa-heart', label: L('Week.Likes'), value: compact(w.likes), trend: trend(w.likesChange) },
+      { icon: 'fa-solid fa-user-plus', label: L('Week.Followers'), value: `+${compact(w.followers)}`, trend: trend(w.followersChange) },
+      { icon: 'fa-regular fa-comment', label: L('Week.Comments'), value: compact(w.comments) }
+    ],
+    posts: w.posts,
+    days: w.days.map((d, i) => ({ pct: Math.max(4, d.pct), label: day.format(new Date(d.from + DAY_MS / 2)), today: i === 6, value: compact(d.value) })),
+    top: w.top ? { ...w.top, likes: compact(w.top.likes) } : null
+  }
+}
+
 async function renderFeed (contentEl, context) {
   const screen = screenFor(contentEl, context)
   // Opened from a lock-screen notification: jump straight to that chat or live stream, once.
@@ -984,10 +1130,12 @@ async function renderFeed (contentEl, context) {
     dmUnread: (myKey || isGM) ? unreadDms(myKey, isGM) : 0,
     canDm: !!myKey || isGM,
     sheet: screen.sheet,
+    shellMenu: !!screen.shellMenu,
     statusOpen: isGM && !!screen.statusOpen,
     watch: isGM ? watchContext(screen) : null
   }
   screen.sheet = false
+  screen.shellMenu = false
 
   switch (screen.view) {
     case 'home': {
@@ -1106,6 +1254,9 @@ async function renderFeed (contentEl, context) {
         closeFriend: !!myKey && !isMe && isCloseFriend(myKey, key),
         canCloseFriend: !!myKey && !isMe,
         privateDraft: screen.privateDraft ?? !!stored.private,
+        badges: locked ? [] : badgesOf(key, all),
+        week: (isMe || isGM) && !locked ? weekCard(key, all) : null,
+        weekOpen: screen.weekOpen !== false,
         gmTools: isGM && !key.startsWith('p_') ? {
           exposures: Object.entries(EXPOSURE).map(([type, e]) => ({ type, icon: e.icon, label: L(`Exposure.${type}`) })),
           incidents: incidentsFor(key),
@@ -1208,6 +1359,8 @@ async function renderFeed (contentEl, context) {
         request: thread ? isRequest(thread, as) : false,
         draft: screen.dmDraft ?? '',
         image: screen.dmImage ?? null,
+        typing: (typingIn.get(screen.threadId)?.until ?? 0) > Date.now() && typingIn.get(screen.threadId)?.from !== as,
+        suggest: isGM && forgeReady() ? (screen.dmSuggest?.threadId === screen.threadId ? screen.dmSuggest : { options: [] }) : null,
         messages: msgs.map((m, i) => {
           const prev = msgs[i - 1]
           const offer = m.offer ? {
@@ -1311,6 +1464,7 @@ async function renderFeed (contentEl, context) {
   wireFeed(contentEl, context, screen, identity)
   restoreFocus(contentEl, focus)
   scheduleStory(contentEl, context, screen)
+  saveDrafts(screen)
   markSeen(context)
 }
 
@@ -1663,6 +1817,66 @@ function doubleTapLike (contentEl, postId, identity) {
   setTimeout(() => patchPost(postId, { [`likes.${identity.key}`]: Date.now() }), 650)
 }
 
+const myKeyOf = context => myProfileKey(resolveIdentity(context))
+
+/** Scroll up past the top of the home feed to refresh it (mouse wheel or trackpad). */
+function wirePullToRefresh (contentEl) {
+  if (contentEl.dataset.nfPtr) return
+  contentEl.dataset.nfPtr = '1'
+  let pull = 0
+  let settle = null
+  const PULL = 220
+  contentEl.addEventListener('wheel', (event) => {
+    const screen = openScreens.get(contentEl)
+    const indicator = contentEl.querySelector('.nf-ptr')
+    if (!screen || screen.view !== 'home' || !indicator || contentEl.scrollTop > 0 || event.deltaY >= 0 || indicator.classList.contains('is-refreshing')) {
+      pull = 0
+      return
+    }
+    pull += -event.deltaY
+    indicator.style.setProperty('--pull', Math.min(1, pull / PULL).toFixed(2))
+    indicator.classList.add('is-pulling')
+    clearTimeout(settle)
+    if (pull >= PULL) {
+      pull = 0
+      indicator.classList.add('is-refreshing')
+      coreUi()?.sound?.('tap')
+      setTimeout(() => {
+        screen.cutoff = Date.now()
+        if (contentEl.isConnected) renderFeed(contentEl, screen.context)
+      }, 650)
+      return
+    }
+    settle = setTimeout(() => {
+      pull = 0
+      indicator.classList.remove('is-pulling')
+      indicator.style.removeProperty('--pull')
+    }, 300)
+  }, { passive: true })
+}
+
+/** Messages between clients that don't belong in the store: typing dots. */
+function onSocket (data) {
+  if (!data?.threadId) return
+  if (data.type === 'typing') typingIn.set(data.threadId, { from: data.from, until: Date.now() + 4500 })
+  else if (data.type === 'typing-stop') typingIn.delete(data.threadId)
+  else return
+  for (const [contentEl, screen] of openScreens) {
+    if (!contentEl.isConnected || screen.view !== 'thread' || screen.threadId !== data.threadId) continue
+    const dots = contentEl.querySelector('.nf-typing')
+    if (!dots) continue
+    const thread = getThread(screen.threadId)
+    const me = thread ? meIn(thread, myKeyOf(screen.context)) : screen.threadMembers?.[0]
+    const show = data.type === 'typing' && data.from !== me
+    dots.hidden = !show
+    if (show) {
+      contentEl.scrollTop = contentEl.scrollHeight
+      clearTimeout(dots._hide)
+      dots._hide = setTimeout(() => { if ((typingIn.get(data.threadId)?.until ?? 0) <= Date.now()) dots.hidden = true }, 4600)
+    }
+  }
+}
+
 function wireFeed (contentEl, context, screen, identity) {
   const root = contentEl.querySelector('.vtm-feed')
   if (!root) return
@@ -1727,6 +1941,26 @@ function wireFeed (contentEl, context, screen, identity) {
       }
     })
   }
+  // Tell the other side of a chat that someone is typing (at most every 2.5s).
+  root.querySelector('[data-field="dm-draft"]')?.addEventListener('input', () => {
+    if (Date.now() - lastTypingPing < 2500) return
+    lastTypingPing = Date.now()
+    const thread = getThread(screen.threadId)
+    const as = thread ? meIn(thread, myKeyOf(context)) : screen.threadMembers?.[0]
+    if (as && screen.threadId) game.socket?.emit(SOCKET, { type: 'typing', threadId: screen.threadId, from: as })
+  })
+  // Drafts survive closing the phone.
+  let draftTimer = null
+  root.addEventListener('input', () => {
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(() => {
+      if (!contentEl.isConnected) return
+      captureDrafts(contentEl, screen)
+      saveDrafts(screen)
+    }, 600)
+  })
+  wirePullToRefresh(contentEl)
+
   // Chats open scrolled to the newest message.
   const liveChat = root.querySelector('.nf-live-chat')
   if (liveChat) liveChat.scrollTop = liveChat.scrollHeight
@@ -1752,7 +1986,7 @@ function wireFeed (contentEl, context, screen, identity) {
   root.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-action]')
     if (!button || !root.contains(button)) {
-      if (screen.menuFor && !event.target.closest('.nf-menu')) {
+      if ((screen.menuFor || root.querySelector('.nf-shell-menu')) && !event.target.closest('.nf-menu')) {
         screen.menuFor = null
         renderFeed(contentEl, context)
       }
@@ -1762,6 +1996,24 @@ function wireFeed (contentEl, context, screen, identity) {
     const post = id ? getPost(id) : null
 
     switch (action) {
+      // ---- the phone's own controls, now in Nightfeed's top bar
+      case 'shell-back':
+      case 'shell-close':
+      case 'shell-min':
+      case 'shell-popout': {
+        const target = { 'shell-back': 'phone-back', 'shell-close': 'phone-close', 'shell-min': 'phone-minimize', 'shell-popout': 'phone-popout' }[action]
+        const real = contentEl.closest('#vtm-phone-frame, .vtm-phone-frame')?.querySelector(`[data-action="${target}"]`)
+        if (real) return real.click()
+        if (action === 'shell-back') return context.goHome?.()
+        return
+      }
+      case 'shell-more':
+        screen.shellMenu = !contentEl.querySelector('.nf-shell-menu')
+        return renderFeed(contentEl, context)
+      case 'week-toggle':
+        screen.weekOpen = screen.weekOpen === false
+        return renderFeed(contentEl, context)
+
       // ---- navigation
       case 'tab-home': return tab(contentEl, context, screen, 'home')
       case 'tab-explore': return tab(contentEl, context, screen, 'explore', { tag: null })
@@ -2016,12 +2268,12 @@ function wireFeed (contentEl, context, screen, identity) {
         const target = button.dataset.key || screen.profileKey
         if (!myKey) return ui.notifications.warn(L('Dm.NeedPersona'))
         if (!target || target === myKey) return
-        return go(contentEl, context, screen, 'thread', { threadId: threadIdFor(myKey, target), threadMembers: [myKey, target], dmDraft: '', dmImage: null })
+        return go(contentEl, context, screen, 'thread', { threadId: threadIdFor(myKey, target), threadMembers: [myKey, target], dmDraft: savedDmDraft(threadIdFor(myKey, target)), dmImage: null })
       }
       case 'thread-open': {
         const thread = getThread(id)
         if (!thread) return
-        return go(contentEl, context, screen, 'thread', { threadId: id, threadMembers: thread.members, dmDraft: '', dmImage: null })
+        return go(contentEl, context, screen, 'thread', { threadId: id, threadMembers: thread.members, dmDraft: savedDmDraft(id), dmImage: null })
       }
       case 'dm-send': {
         captureDrafts(contentEl, screen)
@@ -2036,6 +2288,8 @@ function wireFeed (contentEl, context, screen, identity) {
         const field = contentEl.querySelector('[data-field="dm-draft"]')
         if (field) field.value = ''
         coreUi()?.sound?.('message')
+        lastTypingPing = 0
+        game.socket?.emit(SOCKET, { type: 'typing-stop', threadId: threadIdFor(as, to), from: as })
         await sendDm({ from: as, to, text, image, persona: as.startsWith('p_') ? (as === myKey ? getSavedPersona() : null) : null })
         await renderFeed(contentEl, context)
         contentEl.querySelector('[data-field="dm-draft"]')?.focus()
@@ -2190,13 +2444,77 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'gm-expose': {
         const key = screen.profileKey
         if (!key) return
+        if (aiCityOn()) ui.notifications.info(L('Ai.Writing'))
         await exposeAccount(key, button.dataset.type)
         coreUi()?.toast?.(L('Exposure.Posted'), { title: L('AppLabel'), tone: 'warn' })
+        return
+      }
+      case 'open-prompts':
+        return openPromptEditor(button.dataset.job || null)
+      case 'badge-give': {
+        const key = screen.profileKey
+        const field = contentEl.querySelector('[data-field="badge-label"]')
+        const label = field?.value.trim().slice(0, 30)
+        if (!key || !label) return
+        field.value = ''
+        coreUi()?.sound?.('success')
+        return writeStore({ [`profiles.${key}.badges.${foundry.utils.randomID()}`]: { label, given: Date.now() } })
+      }
+      case 'badge-remove': {
+        const key = screen.profileKey
+        if (!key || !button.dataset.badge) return
+        return writeStore({ [`profiles.${key}.badges.${button.dataset.badge}`]: null })
+      }
+      case 'dm-suggest': {
+        captureDrafts(contentEl, screen)
+        const thread = getThread(screen.threadId)
+        const members = thread?.members ?? screen.threadMembers ?? []
+        const as = thread ? meIn(thread, myKey) : members[0]
+        const otherKey = members.find(k => k !== as)
+        if (!as || !otherKey) return
+        const a = accountOf(as)
+        const o = accountOf(otherKey)
+        const history = threadMessages(thread).slice(-14).map(m => {
+          const who = m.from === as ? a?.name : o?.name
+          const extra = `${m.offer ? `[brand offer from ${m.offer.brand}: ${m.offer.product}, ${money(m.offer.payout)}] ` : ''}${m.image ? '[photo] ' : ''}`
+          return `${who}: ${extra}${m.text ?? ''}`.trim()
+        }).join('\n') || '(no messages yet: write an opening message)'
+        const threadId = screen.threadId
+        screen.dmSuggest = { threadId, busy: true, options: [] }
+        await renderFeed(contentEl, context)
+        try {
+          const options = await writeDmReplies({
+            persona: a?.name ?? 'someone',
+            personaBio: getProfiles()[as]?.bio || '(no bio)',
+            other: `${o?.name ?? 'someone'} (@${o?.handle ?? ''})`,
+            otherBio: getProfiles()[otherKey]?.bio || '(no bio)',
+            history,
+            heat: heatLine()
+          })
+          screen.dmSuggest = { threadId, busy: false, options, error: options.length ? '' : L('Dm.SuggestFailed') }
+        } catch (err) {
+          screen.dmSuggest = { threadId, busy: false, options: [], error: err?.message ?? L('Dm.SuggestFailed') }
+        }
+        if (openScreens.get(contentEl)?.view === 'thread') await renderFeed(contentEl, context)
+        return
+      }
+      case 'dm-use': {
+        const text = screen.dmSuggest?.options?.[Number(button.dataset.i)]
+        if (!text) return
+        const field = contentEl.querySelector('[data-field="dm-draft"]')
+        if (field) field.value = text
+        screen.dmDraft = text
+        screen.dmSuggest = null
+        await renderFeed(contentEl, context)
+        const fresh = contentEl.querySelector('[data-field="dm-draft"]')
+        fresh?.focus()
+        fresh?.setSelectionRange?.(text.length, text.length)
         return
       }
       case 'gm-deal': {
         const key = screen.profileKey
         if (!key) return
+        if (aiCityOn()) ui.notifications.info(L('Ai.Writing'))
         const deal = await sendDeal(key, { quiet: false })
         ui.notifications.info(L('Deal.Sent', { brand: deal.brand, payout: money(deal.payout) }))
         return
@@ -2682,12 +3000,10 @@ async function aiLivePass (liveId) {
   if (!live) return
   try {
     const key = profileKeyOf(live)
-    const lines = await writeFanComments({
-      authorName: accountOf(key)?.name ?? 'Someone',
-      text: `(This is a LIVE video. Comments are live chat.) ${live.title || 'Just went live'}`,
-      hasImage: false,
-      isNews: false,
-      followers: compact(key ? followerCount(key) : 0)
+    const lines = await writeLiveChat({
+      author: accountOf(key)?.name ?? 'Someone',
+      followers: compact(key ? followerCount(key) : 0),
+      title: live.title || 'Just went live'
     }, 8)
     if (lines.length) await writeStore({ [`lives.${liveId}.aiLines`]: lines }, { quiet: true })
   } catch (err) {
@@ -2915,6 +3231,32 @@ Hooks.once('init', () => {
     default: true
   })
 
+  game.settings.register(MODULE_ID, 'aiCity', {
+    name: `${MODULE_ID}.Settings.AiCity.Name`,
+    hint: `${MODULE_ID}.Settings.AiCity.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
+  // The GM's own AI prompts ({job: text}); only jobs that differ from the default are stored.
+  game.settings.register(MODULE_ID, 'aiPrompts', {
+    scope: 'world',
+    config: false,
+    type: Object,
+    default: {}
+  })
+
+  game.settings.registerMenu(MODULE_ID, 'promptsMenu', {
+    name: `${MODULE_ID}.Prompts.Title`,
+    label: `${MODULE_ID}.Prompts.Open`,
+    hint: `${MODULE_ID}.Prompts.Hint`,
+    icon: 'fa-solid fa-pen-nib',
+    type: PromptEditor,
+    restricted: true
+  })
+
   game.settings.register(MODULE_ID, 'fanComments', {
     name: `${MODULE_ID}.Settings.FanComments.Name`,
     hint: `${MODULE_ID}.Settings.FanComments.Hint`,
@@ -2995,8 +3337,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     expose: (key, type = 'latenight') => exposeAccount(key, type),
     getWatch,
     setWatch,
+    /** GM: open the AI prompt editor, optionally on one job (voice, city, fans, live, dm, deal, exposure, npc, memory). */
+    openPrompts: job => openPromptEditor(job),
     TIERS
   }
+  game.socket?.on(SOCKET, onSocket)
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Phone: Nightfeed' })
   console.log(`${MODULE_ID} | Registered with the phone`)

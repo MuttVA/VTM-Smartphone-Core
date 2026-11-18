@@ -74,6 +74,7 @@ export const money = n => `$${Math.round(n).toLocaleString('en-US')}`
 /** Things the city notices. {who} is the target's @handle. */
 export const EXPOSURE = {
   latenight: {
+    hint: 'they are only ever seen out late at night, never in daylight',
     icon: 'fa-solid fa-camera',
     lines: [
       'ok why is {who} out at 4 AM AGAIN. every single night. do you sleep?? 📸',
@@ -82,6 +83,7 @@ export const EXPOSURE = {
     ]
   },
   location: {
+    hint: 'someone has worked out where they live or where they always go',
     icon: 'fa-solid fa-location-dot',
     lines: [
       'pretty sure {who} lives in that building on the corner, saw them go in twice. not dropping the address but 👀',
@@ -90,6 +92,7 @@ export const EXPOSURE = {
     ]
   },
   aging: {
+    hint: 'someone found an old photo or memory where they look exactly the same, decades ago',
     icon: 'fa-solid fa-hourglass',
     lines: [
       'found an old photo from my aunt\'s wedding and {who} is IN IT. same face. that was decades ago?? what is the skincare',
@@ -98,6 +101,7 @@ export const EXPOSURE = {
     ]
   },
   scene: {
+    hint: 'they were seen near a crime scene, an attack or a death',
     icon: 'fa-solid fa-triangle-exclamation',
     lines: [
       'was {who} at the place where the cops found that guy last night? i swear that was them leaving',
@@ -106,6 +110,7 @@ export const EXPOSURE = {
     ]
   },
   mirror: {
+    hint: 'their reflection or photos come out wrong: missing, blurred or distorted',
     icon: 'fa-solid fa-mask',
     lines: [
       'why does {who} never show up properly in mirror selfies? something is off with the reflection every time',

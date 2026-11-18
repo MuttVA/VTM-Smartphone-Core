@@ -8,13 +8,19 @@ talking about things it shouldn't be.
 
 ## For players
 
-Nightfeed looks and works like a modern social app: a top bar, five tabs
+Nightfeed looks and works like a modern social app: one top bar, five tabs
 along the bottom (**Home**, **Explore**, **+**, **Activity**, **Profile**)
-and a back arrow inside the app.
+and a back arrow inside the app. On the phone, Nightfeed's own top bar
+replaces the phone's app bar: the arrow on the left goes back to the home
+screen, and **⋯** on the right holds Pop out, Minimize and Close.
 
 - **Home.** Stories along the top, the Masquerade meter, then the feed with
   **For you** and **Following** tabs. When new posts arrive while you're
-  scrolled down, a "new posts" pill appears; tap it to jump up.
+  scrolled down, a "new posts" pill appears; tap it to jump up. Scroll up
+  past the top of the feed to refresh it, and the feed ends with "You're
+  all caught up".
+- **Drafts are kept.** A half-written post, or a message in a chat, is
+  still there when you close the phone and come back (in this browser).
 - **Post** with the **+** tab: up to 500 characters, up to **4 photos**
   (swipe through them as a carousel), a **poll** (2–4 options, runs 24
   hours), a **location**, and a *Paid partnership* label for sponsored
@@ -36,9 +42,18 @@ and a back arrow inside the app.
   and a fame bar. Tabs for **Posts**, **Media**, **Replies** and (on your
   own) **Saved**. Pin one post to the top of your profile. Edit your handle,
   bio, link and banner from **Edit profile**.
+- **Creator badges** under your name, earned by what you do: *Went viral*
+  (a post past 1,000 likes), *Trendsetter* (you started a hashtag three
+  others picked up), *Brand partner* (finished a paid deal), *Conversation
+  starter* (20+ comments on a post), *Live regular* (3 lives), *Storyteller*
+  (10 stories) and *Creator* (10 posts). The GM can give custom ones too.
+- **Your week** on your own profile: reach, likes, new followers and
+  comments over the last 7 days against the week before, likes by day and
+  your top post. Tap its header to fold it away.
 - **Create** (the **+** tab) opens a sheet: Post, Story or **Live**.
 - **Messages** (the paper plane on Home): direct messages with photos,
-  "Seen" receipts and a **Requests** tab for people you don't follow.
+  "Seen" receipts, typing dots while the other side writes, and a
+  **Requests** tab for people you don't follow.
   Open any profile and tap **Message**. The GM answers as whoever you wrote
   to: an outlet, a brand, a stranger.
 - **Go live.** Pick a title and a cover picture and go live. Followers get a
@@ -132,6 +147,25 @@ Forge key lives; players never touch it.
   one decision, not five. On any character's profile, the GM's wand button
   writes (or rewrites) the account for an existing Actor. Turn the
   automatic part off with *Nightfeed: accounts for Forge characters*.
+- **AI live chat:** when someone goes live, the strangers' chat is written
+  for that stream (same setting as fan comments).
+- **Suggested replies** in DMs: when you answer as an NPC, outlet, brand or
+  stranger, the wand button next to the message box writes three replies in
+  that account's voice from the conversation so far. Tap one to put it in
+  the box, edit it, then send.
+- **AI brand deals and exposure posts:** brand offers (brand, product,
+  pitch and the catch) and the strangers' exposure posts are written to fit
+  the character and what they've posted. Turn off with *Nightfeed: AI brand
+  deals and exposure posts*; if the AI fails, the built-in lines are used.
+- **Your own prompts:** Settings → *Edit AI prompts* (also in the City
+  reacts panel and the **⋯** menu) lists every job: the city's voice (sent
+  with all of them), City reacts, fan comments, live chat, DM replies, brand
+  deals, exposure posts, NPC accounts and the memory summary. Rewrite any of
+  them; click a `{placeholder}` to insert the details Nightfeed fills in,
+  check the preview with example details, and **Try it** to see what the AI
+  sends back before saving. The reply format is added automatically, so a
+  custom prompt can't break what Nightfeed reads back. *Reset to default*
+  undoes one; untouched jobs keep getting future improvements.
 - **Sum up the feed into Chronicle Memory** (in the City reacts panel):
   writes a short section, *Nightfeed: what the city is saying*, covering
   the big stories, who's famous, and anything brushing the Masquerade.
@@ -155,6 +189,8 @@ Forge key lives; players never touch it.
   (setting *Brand deals*). With *Strangers notice famous characters* on,
   exposure events can also happen by themselves after a famous character
   posts.
+- **Give a badge** from the same box: type a name ("Club royalty") and it
+  shows on their profile in gold. Tap its × to take it back.
 - **DMs as anyone.** Messages sent to any persona land in your own inbox;
   reply and it comes from that persona. Message a player from a profile and
   it comes from your current persona.
@@ -184,6 +220,7 @@ feed.getLives()                      // live streams running now
 await feed.sendDeal(actorId)         // GM: a brand offers a paid deal
 await feed.expose(actorId, 'aging')  // GM: latenight, location, aging, scene, mirror
 feed.getWatch()                      // GM Watchlist { level, note }; setWatch(patch)
+feed.openPrompts('dm')               // GM: the AI prompt editor, optionally on one job
 // feed.post also takes images: [...] (up to 4), location and sponsored
 await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
@@ -196,7 +233,9 @@ Posts, profiles, stories, DM threads and live streams live as flags on one share
 by the GM the first time they log in with this enabled, owned by everyone so
 players can post without a GM relay). Each write targets one post's path, so
 two people posting at once don't overwrite each other. Don't delete that
-journal unless you want to wipe the feed. The heat meter is a world setting.
+journal unless you want to wipe the feed. The heat meter, the Watchlist and
+your AI prompts are world settings. Typing dots go between browsers over the
+module's socket and are never stored.
 
 If **Phone: Calendar** is enabled, posts are stamped with the chronicle's
 in-character date and time instead of "5m ago".

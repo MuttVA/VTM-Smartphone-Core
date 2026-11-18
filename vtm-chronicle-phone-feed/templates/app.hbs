@@ -118,6 +118,8 @@
   <header class="nf-top">
     {{#if canGoBack}}
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost" data-action="back" title="{{localize "vtm-chronicle-phone-feed.Nav.Back"}}"><i class="fa-solid fa-chevron-left"></i></button>
+    {{else}}
+    <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell" data-action="shell-back" title="{{localize "vtm-chronicle-phone-feed.Shell.Home"}}"><i class="fa-solid fa-chevron-left"></i></button>
     {{/if}}
     {{#if is.home}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>
     {{else if is.explore}}<span class="nf-title">{{#if tag}}{{tag}}{{else}}{{localize "vtm-chronicle-phone-feed.Nav.Explore"}}{{/if}}</span>
@@ -136,6 +138,15 @@
     {{#if canDm}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-icon-btn--badge" data-action="inbox" title="{{localize "vtm-chronicle-phone-feed.Dm.Title"}}"><i class="fa-regular fa-paper-plane"></i>{{#if dmUnread}}<span class="nf-badge">{{dmUnread}}</span>{{/if}}</button>{{/if}}
     {{#if city}}<button type="button" class="nf-icon-btn {{#if city.open}}is-on{{/if}}" data-action="city-toggle" title="{{localize "vtm-chronicle-phone-feed.City.Title"}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
     {{/if}}
+    <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell {{#if shellMenu}}is-on{{/if}}" data-action="shell-more" title="{{localize "vtm-chronicle-phone-feed.Shell.More"}}"><i class="fa-solid fa-ellipsis"></i></button>
+    {{#if shellMenu}}
+    <div class="nf-shell-menu">
+      <button type="button" data-action="shell-popout"><i class="fa-solid fa-up-right-from-square"></i> {{localize "vtm-chronicle-phone-feed.Shell.PopOut"}}</button>
+      <button type="button" data-action="shell-min"><i class="fa-solid fa-minus"></i> {{localize "vtm-chronicle-phone-feed.Shell.Minimize"}}</button>
+      {{#if isGM}}<button type="button" data-action="open-prompts"><i class="fa-solid fa-pen-nib"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Title"}}</button>{{/if}}
+      <button type="button" data-action="shell-close"><i class="fa-solid fa-xmark"></i> {{localize "vtm-chronicle-phone-feed.Shell.Close"}}</button>
+    </div>
+    {{/if}}
     {{#if is.compose}}
     <button type="button" class="nf-btn" data-action="post" {{#unless compose.canPost}}disabled{{/unless}}>{{#if compose.quote}}{{localize "vtm-chronicle-phone-feed.Post.Repost"}}{{else}}{{localize "vtm-chronicle-phone-feed.Composer.Post"}}{{/if}}</button>
     {{/if}}
@@ -144,6 +155,7 @@
   <main class="nf-main">
   {{#if is.home}}
     {{!-- ===================== Home --}}
+    <div class="nf-ptr" aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></div>
     {{#if city.open}}{{> nf-city}}{{/if}}
 
     <div class="nf-rail">
@@ -191,6 +203,7 @@
         {{else if canPost}}<button type="button" class="nf-btn" data-action="compose"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-phone-feed.Post.FirstPost"}}</button>{{/if}}
       </div>
       {{/each}}
+      {{#if posts.length}}<div class="nf-caught-up"><i class="fa-solid fa-circle-check"></i><strong>{{localize "vtm-chronicle-phone-feed.Post.CaughtUp"}}</strong><span>{{localize "vtm-chronicle-phone-feed.Post.CaughtUpHint"}}</span></div>{{/if}}
     </div>
 
   {{else if is.explore}}
@@ -307,6 +320,12 @@
       {{#if profile.link}}<p class="nf-link"><i class="fa-solid fa-link"></i> {{profile.link}}</p>{{/if}}
       {{/if}}
 
+      {{#if badges.length}}
+      <div class="nf-badges">
+        {{#each badges}}<span class="nf-badge-chip nf-badge-chip--{{this.id}} {{#if this.custom}}is-custom{{/if}}" title="{{this.hint}}"><i class="{{this.icon}}"></i> {{this.label}}{{#if this.custom}}{{#if ../isGM}}<button type="button" class="nf-badge-x" data-action="badge-remove" data-badge="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Badge.Remove"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}{{/if}}</span>{{/each}}
+      </div>
+      {{/if}}
+
       <div class="nf-stats">
         <span><strong>{{profile.postCount}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.PostsLower"}}</span>
         <button type="button" data-action="people" data-kind="followers"><strong>{{profile.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowersLower"}}</button>
@@ -319,6 +338,31 @@
         <div class="nf-fame-bar"><span style="width: {{profile.progress}}%"></span></div>
       </div>
 
+      {{#if week}}
+      <div class="nf-week {{#unless weekOpen}}is-closed{{/unless}}">
+        <button type="button" class="nf-week-head" data-action="week-toggle">
+          <span><i class="fa-solid fa-chart-simple"></i> {{localize "vtm-chronicle-phone-feed.Week.Title"}}</span>
+          <small>{{localize "vtm-chronicle-phone-feed.Week.Posts" n=week.posts}}</small>
+          <i class="fa-solid fa-chevron-down nf-week-caret"></i>
+        </button>
+        {{#if weekOpen}}
+        {{#if week.empty}}
+        <p class="nf-note">{{localize "vtm-chronicle-phone-feed.Week.Empty"}}</p>
+        {{else}}
+        <div class="nf-week-tiles">
+          {{#each week.tiles}}
+          <div class="nf-week-tile"><span><i class="{{this.icon}}"></i> {{this.label}}</span><strong>{{this.value}}</strong>{{#if this.trend}}<em class="{{#if this.trend.up}}is-up{{else}}is-down{{/if}}">{{this.trend.label}}</em>{{/if}}</div>
+          {{/each}}
+        </div>
+        <div class="nf-week-bars" title="{{localize "vtm-chronicle-phone-feed.Week.ByDay"}}">
+          {{#each week.days}}<span class="{{#if this.today}}is-today{{/if}}" title="{{this.value}}"><i style="height: {{this.pct}}%"></i><b>{{this.label}}</b></span>{{/each}}
+        </div>
+        {{#if week.top}}<p class="nf-week-top"><i class="fa-solid fa-trophy"></i> <span>{{localize "vtm-chronicle-phone-feed.Week.Top"}}</span> “{{week.top.text}}” · {{week.top.likes}} <i class="fa-regular fa-heart"></i></p>{{/if}}
+        {{/if}}
+        {{/if}}
+      </div>
+      {{/if}}
+
       {{#if gmTools}}
       <div class="nf-gm-tools">
         <div class="nf-row"><span class="nf-eyebrow">{{localize "vtm-chronicle-phone-feed.Gm.Label"}}</span><span class="nf-spacer"></span><span class="nf-note">{{localize "vtm-chronicle-phone-feed.Exposure.Incidents" n=gmTools.incidents}}</span></div>
@@ -328,6 +372,10 @@
         <div class="nf-row">
           <button type="button" class="nf-pill nf-pill--sm" data-action="gm-deal" {{#unless gmTools.canDeal}}disabled title="{{localize "vtm-chronicle-phone-feed.Deal.TooSmall"}}"{{/unless}}><i class="fa-solid fa-handshake"></i> {{localize "vtm-chronicle-phone-feed.Deal.Send"}}</button>
           {{#if gmTools.deal}}<span class="nf-note">{{gmTools.deal}}</span>{{/if}}
+        </div>
+        <div class="nf-row">
+          <input type="text" class="nf-input nf-input--sm" data-field="badge-label" maxlength="30" placeholder="{{localize "vtm-chronicle-phone-feed.Badge.GivePlaceholder"}}">
+          <button type="button" class="nf-pill nf-pill--sm" data-action="badge-give"><i class="fa-solid fa-award"></i> {{localize "vtm-chronicle-phone-feed.Badge.Give"}}</button>
         </div>
       </div>
       {{/if}}
@@ -396,6 +444,7 @@
       </div>
       {{#if this.seen}}<div class="nf-seen">{{localize "vtm-chronicle-phone-feed.Dm.Seen"}}</div>{{/if}}
       {{/each}}
+      <div class="nf-bubble-row nf-typing" {{#unless thread.typing}}hidden{{/unless}}><div class="nf-bubble nf-typing-dots"><i></i><i></i><i></i></div></div>
     </div>
     {{#if thread.request}}
     <div class="nf-request-bar">
@@ -404,9 +453,18 @@
     </div>
     {{/if}}
     <div class="nf-dm-compose">
+      {{#if thread.suggest}}
+      {{#if thread.suggest.busy}}
+      <div class="nf-suggest"><span class="nf-suggest-chip nf-shimmer"></span><span class="nf-suggest-chip nf-shimmer"></span><span class="nf-suggest-chip nf-shimmer"></span></div>
+      {{else if thread.suggest.options.length}}
+      <div class="nf-suggest">{{#each thread.suggest.options}}<button type="button" class="nf-suggest-chip" data-action="dm-use" data-i="{{@index}}">{{this}}</button>{{/each}}</div>
+      {{/if}}
+      {{#if thread.suggest.error}}<p class="nf-error">{{thread.suggest.error}}</p>{{/if}}
+      {{/if}}
       {{#if thread.image}}<div class="nf-thumb nf-thumb--sm"><img src="{{thread.image}}" alt=""><button type="button" class="nf-icon-btn nf-icon-btn--glass nf-icon-btn--sm" data-action="dm-remove-image"><i class="fa-solid fa-xmark"></i></button></div>{{/if}}
       <div class="nf-row">
         <button type="button" class="nf-icon-btn nf-icon-btn--ghost" data-action="dm-image" title="{{localize "vtm-chronicle-phone-feed.Composer.AttachImage"}}"><i class="fa-regular fa-image"></i></button>
+        {{#if thread.suggest}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-ai-btn" data-action="dm-suggest" title="{{localize "vtm-chronicle-phone-feed.Dm.Suggest"}}" {{#if thread.suggest.busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
         <input type="text" class="nf-input" data-field="dm-draft" maxlength="1000" value="{{thread.draft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Dm.Placeholder"}}">
         <button type="button" class="nf-icon-btn nf-icon-btn--brand" data-action="dm-send" title="{{localize "vtm-chronicle-phone-feed.Dm.Send"}}"><i class="fa-solid fa-paper-plane"></i></button>
       </div>

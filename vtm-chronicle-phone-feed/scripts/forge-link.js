@@ -7,6 +7,9 @@
  * lines.
  */
 
+import { buildPrompt, systemPrompt } from './prompts.js'
+
+const MODULE_ID = 'vtm-chronicle-phone-feed'
 const FORGE_ID = 'vtm-chronicle-forge'
 const MEMORY_TITLE = 'Nightfeed: what the city is saying'
 
@@ -26,12 +29,19 @@ export function forgeReady () {
   }
 }
 
-const VOICE = `You write in-world social media for a Vampire: The Masquerade chronicle, as the city's ordinary mortal residents, outlets and accounts would post it.
-Rules:
-- Mortals don't know vampires exist. Strange events can be rumors, jokes, conspiracy theories or eyewitness weirdness, never confirmed fact.
-- Keep every detail consistent with the chronicle memory when it's given. Don't invent major plot facts; react to what you're told.
-- Sound like real people on a phone: short, varied, lowercase is fine, a hashtag now and then, an emoji sometimes. No more than 260 characters per post.
-- Invent original outlet and account names. Never use real-world brands, real news organizations or real people.`
+const SETTING = 'aiPrompts'
+
+/** The GM's own prompt versions (Settings → AI prompts). */
+export function promptOverrides () {
+  try {
+    return game.settings.get(MODULE_ID, SETTING) ?? {}
+  } catch (err) {
+    return {}
+  }
+}
+
+const sys = () => systemPrompt(promptOverrides())
+const build = (id, vars) => buildPrompt(id, vars, promptOverrides())
 
 /**
  * Turns a plain-words event into a batch of posts from different voices.
@@ -45,23 +55,13 @@ Rules:
 export async function writeCityReaction (event, { count = 4, accounts = [], heat = null } = {}) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
-  const known = accounts.length
-    ? `Existing accounts you may reuse when they fit (keep their names and handles exactly):\n${accounts.map(a => `- ${a.name} (@${a.handle})`).join('\n')}`
-    : 'There are no existing accounts yet; invent fitting ones.'
-  const heatLine = heat
-    ? `How much the city is already talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}. Match the tone to that.`
-    : ''
-  const prompt = `Something just happened in the city:
-"""${String(event).trim()}"""
-
-Write ${count} posts reacting to it, each from a different voice: for example a local news outlet, a gossip or nightlife account, a conspiracy theorist, an eyewitness, a jokester, a worried neighbor. Mix them; don't use all of those every time.
-${known}
-${heatLine}
-At most one post should be "breaking" news, and only from a news-style outlet, and only if it suits the event.
-
-Reply with JSON only, in this shape:
-{"posts":[{"name":"Display Name","handle":"handlewithoutat","text":"the post","breaking":false}]}`
-  const reply = await api.ask(prompt, { system: VOICE, json: true, temperature: 1 })
+  const prompt = build('city', {
+    event: String(event).trim(),
+    count,
+    accounts: accounts.length ? accounts.map(a => `- ${a.name} (@${a.handle})`).join('\n') : '(none yet; invent fitting ones)',
+    heat: heat ? `How much the city is already talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}. Match the tone to that.` : ''
+  })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1 })
   const posts = Array.isArray(reply?.posts) ? reply.posts : []
   return posts
     .map(p => ({
@@ -83,14 +83,16 @@ Reply with JSON only, in this shape:
 export async function writeFanComments (post, count) {
   const api = forgeApi()
   if (!api || count < 1) return []
-  const prompt = `A post on the city's social network:
-Author: ${post.authorName} (${post.followers} followers)${post.isNews ? ', a news account' : ''}
-Text: """${String(post.text || '(no text)').slice(0, 500)}"""${post.hasImage ? '\n(It includes a photo.)' : ''}
-
-Write ${count} short comments strangers leave on it. Each is 2 to 15 words, a different kind of person, reacting to this post specifically. No hashtags. At most one emoji each.
-Reply with JSON only: {"comments":["...","..."]}`
+  const prompt = build('fans', {
+    author: post.authorName,
+    followers: post.followers,
+    kind: post.isNews ? ', a news account' : '',
+    text: String(post.text || '(no text)').slice(0, 500),
+    photo: post.hasImage ? '(It includes a photo.)' : '',
+    count
+  })
   // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
-  const reply = await api.ask(prompt, { system: VOICE, json: true, temperature: 1, withMemory: false, timeout: 45000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 45000 })
   return (Array.isArray(reply?.comments) ? reply.comments : [])
     .map(c => String(c ?? '').trim().slice(0, 140))
     .filter(Boolean)
@@ -107,11 +109,7 @@ export async function syncMemory (digest, { useAi = true } = {}) {
   if (!api?.upsertSection) throw new Error('This needs a newer Forge (with the upsertSection API).')
   let text = digest
   if (useAi && forgeReady()) {
-    text = await api.ask(`Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
-
-${digest}
-
-Summarize it for the Storyteller's reference in at most 220 words: the stories the city is talking about, which characters and accounts are famous or rising, and anything that brushes against the Masquerade. Plain prose and short bullet points, no preamble.`, { json: false, temperature: 0.4, withMemory: false })
+    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: false })
     text = String(text ?? '').trim() || digest
   }
   await api.upsertSection(MEMORY_TITLE, text)
@@ -131,20 +129,92 @@ export async function writeNpcSocial (npc) {
     .filter(([, v]) => v && String(v).trim())
     .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
     .join('\n')
-  const prompt = `A character in the chronicle:
-${lines}
-
-Decide how this character presents on the city's social network, "Nightfeed".
-- Many Kindred avoid social media entirely (old, paranoid, or careful about the Masquerade); others use a mortal-facing persona. Mortals usually have an account. Decide what fits this character.
-- The bio is what strangers see: public-facing, in the character's own voice or their persona's, at most 150 characters. Never reveal supernatural secrets in it.
-- The handle is lowercase letters and digits only, at most 20 characters.
-- Followers should fit who they are in the city: a nobody has tens or hundreds; a local name has thousands; a club owner, artist or public figure has tens of thousands; only real celebrities have hundreds of thousands.
-Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234}`
-  const reply = await api.ask(prompt, { system: VOICE, json: true, temperature: 0.9 })
+  const prompt = build('npc', { character: lines })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9 })
   return {
     hasAccount: reply?.hasAccount !== false,
     handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
     bio: String(reply?.bio ?? '').trim().slice(0, 160),
     followers: Math.max(0, Math.min(5000000, Math.round(Number(reply?.followers) || 0)))
   }
+}
+
+/**
+ * Live chat lines for a stream that just started.
+ * @param {{author: string, followers: string, title: string}} live
+ * @returns {Promise<string[]>}
+ */
+export async function writeLiveChat (live, count = 8) {
+  const api = forgeApi()
+  if (!api || count < 1) return []
+  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 45000 })
+  return (Array.isArray(reply?.comments) ? reply.comments : [])
+    .map(c => String(c ?? '').trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, count)
+}
+
+/**
+ * Three replies the GM could send as a persona or NPC in a DM.
+ * @param {object} chat - persona, personaBio, other, otherBio, history, heat
+ * @returns {Promise<string[]>}
+ */
+export async function writeDmReplies (chat) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, timeout: 60000 })
+  return (Array.isArray(reply?.replies) ? reply.replies : [])
+    .map(r => String(r ?? '').trim().slice(0, 1000))
+    .filter(Boolean)
+    .slice(0, 3)
+}
+
+/**
+ * A brand offer written for this account.
+ * @returns {Promise<{brand: string, product: string, pitch: string, catch: string} | null>}
+ */
+export async function writeDeal (account) {
+  const api = forgeApi()
+  if (!api) return null
+  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 60000 })
+  const brand = String(reply?.brand ?? '').trim().slice(0, 40)
+  const pitch = String(reply?.pitch ?? '').trim().slice(0, 500)
+  if (!brand || !pitch) return null
+  return {
+    brand,
+    product: String(reply?.product ?? '').trim().slice(0, 80) || 'a new launch',
+    pitch,
+    catch: String(reply?.catch ?? '').trim().slice(0, 300)
+  }
+}
+
+/**
+ * A stranger's post about something odd they noticed.
+ * @returns {Promise<{name: string, handle: string, text: string} | null>}
+ */
+export async function writeExposure (details) {
+  const api = forgeApi()
+  if (!api) return null
+  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, timeout: 60000 })
+  const text = String(reply?.text ?? '').trim().slice(0, 500)
+  if (!text) return null
+  const name = String(reply?.name ?? '').trim().slice(0, 40) || 'someone'
+  return {
+    name,
+    handle: String(reply?.handle ?? name).toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20) || 'someone',
+    text
+  }
+}
+
+/** For the prompt editor's "Try it": sends one job's prompt as written right now. */
+export async function tryPrompt (id, text, vars, voiceText) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const overrides = { ...promptOverrides(), [id]: text, ...(voiceText != null ? { voice: voiceText } : {}) }
+  const json = !['memory', 'voice'].includes(id)
+  const prompt = id === 'voice'
+    ? 'Write one short post a local nightlife account might make tonight.'
+    : buildPrompt(id, vars, overrides)
+  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides) }), json, temperature: 1, withMemory: false, timeout: 60000 })
+  return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
 }

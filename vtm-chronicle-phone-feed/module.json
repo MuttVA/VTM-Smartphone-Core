@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-feed",
   "title": "VtM Chronicle Suite — Phone: Nightfeed",
-  "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone: posts with photos and polls, stories, live streams, direct messages, private accounts and close friends. A simulated city audience likes, comments and follows so fame can grow from Unknown to Celebrity, brands offer paid deals, and fame has a price: costlier breaches, a GM Watchlist and exposure events. The GM posts and messages as any outlet or persona, drives the Masquerade Heat meter and moderates. Requires vtm-chronicle-phone.",
-  "version": "0.6.2",
+  "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone: posts with photos and polls, stories, live streams, direct messages, private accounts and close friends, creator badges and a weekly stats card. A simulated city audience likes, comments and follows so fame can grow from Unknown to Celebrity, brands offer paid deals, and fame has a price: costlier breaches, a GM Watchlist and exposure events. With the Forge's AI, the city's reactions, fan comments, live chat, brand deals, exposure posts and suggested NPC replies are written for the moment, from prompts the GM can rewrite. Requires vtm-chronicle-phone.",
+  "version": "0.7.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -35,7 +35,7 @@
       {
         "id": "vtm-chronicle-forge",
         "type": "module",
-        "reason": "Lets the GM have the AI write the city's reaction to an event, fan comments for each post, Nightfeed accounts for the characters Forge creates, and a summary of the feed for the Chronicle Memory."
+        "reason": "Lets the GM have the AI write the city's reaction to an event, fan comments, live chat, brand deals, exposure posts, suggested replies in NPC chats, Nightfeed accounts for the characters Forge creates, and a summary of the feed for the Chronicle Memory. Every prompt can be rewritten in Settings."
       }
     ]
   },
@@ -56,5 +56,6 @@
     {
       "name": "genny"
     }
-  ]
+  ],
+  "socket": true
 }
