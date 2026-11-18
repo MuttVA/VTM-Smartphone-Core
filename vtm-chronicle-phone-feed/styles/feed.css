@@ -2590,3 +2590,41 @@ body.vtmc-reduce-motion .nf .nf-float { display: none; }
 body.vtmc-reduce-motion .nf .nf-empty-hero .nf-logo,
 body.vtmc-reduce-motion .nf .nf-status-panel,
 body.vtmc-reduce-motion .nf .nf-status { animation: none !important; }
+
+/* ---------- 0.6.2: Foundry-proofing ---------- */
+
+/* Foundry gives every <button> a fixed height and line-height; these buttons hold
+   stacked or multi-line content, so let them size to what is inside. */
+.nf .nf-rail-item,
+.nf .nf-thread-row,
+.nf .nf-trend,
+.nf .nf-who,
+.nf .nf-account-name,
+.nf .nf-chat-head,
+.nf .nf-embed-head,
+.nf .nf-grid-cell,
+.nf .nf-slide,
+.nf .nf-act-thumb,
+.nf .nf-bubble-img,
+.nf .nf-poll-option,
+.nf .nf-story-tap,
+.nf .nf-sheet button,
+.nf .nf-stats button {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  line-height: normal;
+}
+
+.nf .nf-rail { overflow-y: hidden; padding-bottom: 12px; }
+.nf .nf-rail-name { display: block; line-height: 1.25; min-height: 13px; }
+
+/* The wordmark is solid text with a glow: gradient-clipped text renders blank on
+   some clients, so it never depends on background-clip. */
+.nf .nf-wordmark {
+  background: none;
+  color: #ff6b98;
+  -webkit-text-fill-color: #ff6b98;
+  filter: none;
+  text-shadow: 0 0 12px rgba(255, 45, 111, 0.45), 0 0 2px rgba(192, 92, 255, 0.4);
+}
