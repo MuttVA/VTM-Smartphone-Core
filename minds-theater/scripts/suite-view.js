@@ -2,12 +2,19 @@
 // the Actor's default (the star), and set its look exactly as on the Stage tab and in Groups: size, where the feet stand, which way it faces, Cut-out or Shadow Box with the frame, the crop and
 // what is behind the picture (a color, or a picture of your own). Add pictures from the Library, from Foundry's files, or by dropping them on the window. Every change is saved on the Actor as
 // it is made. The rules are suite.js.
+//
+// 0.23.0 (ported from the D&D sibling's 0.26.0): drag the cards to reorder them; Ctrl-click or Shift-click to select several, then give them all one look, one
+// background, or take them out; copy a look and paste it on another portrait (in any Actor's window); Undo for a few seconds after taking portraits out; double-click a card to put it on the
+// stage; the keyboard (arrows, Delete, Enter, Ctrl+C / Ctrl+V, Ctrl+A, Escape); the Library opens on the pictures named after them (the Athenaeum's naming), marks the ones already in the
+// suite, and its search no longer redraws the window.
 
-import { suiteOf, actorArt, addPortrait, renamePortrait, removePortrait, movePortrait, setLook, clearLook, setPortraitBack, setAllBacks, effectiveLook, backStyle, saveSuite, saveDefault, FACINGS } from "./suite.js";
+import { suiteOf, actorArt, addPortrait, renamePortrait, movePortrait, setLook, clearLook, setPortraitBack, setAllBacks, effectiveLook, backStyle, saveSuite, saveDefault, FACINGS, reorderPortrait, removePortraits, replaceLook, lookToMany, backToMany, rangeOf, isTheirArt } from "./suite.js";
 import { backOf, BACK_KINDS, BOX_SHAPES, BOX_FRAMES, MODULE_ID, ENTRANCES } from "./state.js";
 import { figureHtml } from "./groups-view.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const DRAG = "application/x-mt-portrait"; // a card being dragged to a new place (not a picture being added)
+let copied = null; // a copied look: { look, name }, shared by every portrait window (so a look can go from one Actor to another)
 
 /** The window (made on demand: `new SuiteEditor(actor, api).render(true)`). `api`: { library(), arrivals(), entriesFromDrop(ev), pickFile(), useOnStage(actorUuid, portrait), onStage(actorUuid), wearing(actorUuid) }. */
 export function defineSuiteEditor() {
@@ -96,6 +103,9 @@ export function mountSuite(root, state, actor, api) {
   const selected = () => list.find((p) => p.id === state.sel) ?? null;
   const selectedOwn = () => own.find(([k]) => k === state.sel) ?? null;
   if (!selected() && !selectedOwn()) state.sel = defaultKey() || list[0]?.id || null;
+  state.multi ??= []; // the portraits selected together (Ctrl or Shift-click)
+  state.theirs ??= true; // the Library shows the pictures named after them first
+  const multiIds = () => state.multi.filter((id) => list.some((p) => p.id === id));
   const arrivals = () => api.arrivals?.() ?? {};
   const caps = api.caps ?? { wear: true, look: true, art: true }; // a player has only what the GM has allowed
 
@@ -112,7 +122,9 @@ export function mountSuite(root, state, actor, api) {
     const worn = api.wearing(uuid).has(src);
     const isDef = defaultKey() === id;
     const look = fixed ? null : list.find((p) => p.id === id)?.look;
-    return `<li class="su-card ${state.sel === id ? "sel" : ""} ${fixed ? "own" : ""} ${isDef ? "def" : ""}" data-card="${esc(id)}" tabindex="0" title="${esc(name)}">
+    const multi = !fixed && multiIds().length > 1 && state.multi.includes(id);
+    return `<li class="su-card ${state.sel === id ? "sel" : ""} ${multi ? "multi" : ""} ${fixed ? "own" : ""} ${isDef ? "def" : ""}" data-card="${esc(id)}" ${fixed ? "" : 'draggable="true"'} tabindex="0" title="${esc(name)}">
+      ${multi ? `<span class="su-tick" aria-label="Selected"><i class="fa-solid fa-check"></i></span>` : ""}
       ${framed(src, back)}
       <button type="button" class="su-star ${isDef ? "on" : ""}" data-star="${esc(id)}" title="${isDef ? "This is the default portrait: shown in the Actors picker, and it arrives first on the stage" : "Make this their default portrait"}" aria-label="Make ${esc(name)} the default portrait" aria-pressed="${isDef}"><i class="fa-${isDef ? "solid" : "regular"} fa-star"></i></button>
       ${worn ? `<span class="su-badge" title="On the stage now">On stage</span>` : ""}
@@ -198,6 +210,8 @@ export function mountSuite(root, state, actor, api) {
         <div class="su-actions">
           ${defaultBar(p.id)}
           <button type="button" class="su-btn primary" data-use ${api.onStage(uuid) && caps.wear ? "" : "disabled"} title="${api.onStage(uuid) ? "Put this on everyone on the stage who is this actor" : "They are not on the stage"}"><i class="fa-solid fa-users-viewfinder"></i> Use on the stage now</button>
+          ${caps.look ? `<button type="button" class="su-ico" data-copylook title="Copy this portrait's look (Ctrl+C)"><i class="fa-solid fa-copy"></i></button>
+          <button type="button" class="su-ico" data-pastelook ${copied ? "" : "disabled"} title="${copied ? `Paste the look copied from ${esc(copied.name)} (Ctrl+V)` : "Copy a portrait's look first"}"><i class="fa-solid fa-paste"></i></button>` : ""}
           <button type="button" class="su-ico" data-move="-1" ${i ? "" : "disabled"} title="Earlier"><i class="fa-solid fa-arrow-left"></i></button>
           <button type="button" class="su-ico" data-move="1" ${i < list.length - 1 ? "" : "disabled"} title="Later"><i class="fa-solid fa-arrow-right"></i></button>
           <button type="button" class="su-ico danger" data-remove title="Take out of the suite"><i class="fa-solid fa-trash"></i></button>
@@ -206,19 +220,59 @@ export function mountSuite(root, state, actor, api) {
       </div></div>`;
   };
 
+  const firstName = String(actor.name ?? "").trim().split(/\s+/)[0] || "their";
+  const inSuite = (src) => list.find((p) => p.src === src)?.id ?? own.find(([, , o]) => o === src)?.[0] ?? null;
+  /** What the Library grid shows: their own art when that is asked for (and there is some; never while choosing a background), matching the search. */
+  const libEntries = () => {
+    const q = (state.search ?? "").trim().toLowerCase();
+    const all = api.library().filter((e) => e.kind !== "video");
+    const want = state.theirs && !state.pickBack;
+    const theirs = want ? all.filter((e) => isTheirArt(e, actor.name)) : all;
+    const base = want && !theirs.length ? all : theirs;
+    const found = base.filter((e) => !q || e.name.toLowerCase().includes(q));
+    return { items: found.slice(0, 120), total: found.length, fellBack: want && !theirs.length };
+  };
+  const libGrid = () => {
+    const { items, total, fellBack } = libEntries();
+    return `${fellBack ? `<p class="su-hint su-wide">No pictures named after ${esc(actor.name)} in the Library yet: showing everything.</p>` : ""}${items.map((e) => {
+      const has = !state.pickBack && inSuite(e.src);
+      return `<button type="button" class="su-lib ${has ? "in" : ""}" data-lib="${esc(e.id)}" title="${has ? `${esc(e.name)}: already in the suite (click to open it)` : esc(e.name)}">${has ? `<span class="su-in"><i class="fa-solid fa-check"></i></span>` : ""}<img src="${esc(e.src)}" alt="" loading="lazy" draggable="false"><span>${esc(e.name)}</span></button>`;
+    }).join("") || `<p class="su-empty">Nothing in the Library matches.</p>`}${total > items.length ? `<p class="su-hint su-wide">Showing ${items.length} of ${total}: search to narrow it.</p>` : ""}`;
+  };
+
   const library = () => {
     if (!caps.art) return "";
-    const q = (state.search ?? "").trim().toLowerCase();
-    const items = api.library().filter((e) => e.kind !== "video" && (!q || e.name.toLowerCase().includes(q))).slice(0, 80);
     return `<details class="su-add" ${state.addOpen || state.pickBack ? "open" : ""}>
       <summary><i class="fa-solid fa-plus"></i> Add portraits ${state.pickBack ? `<b class="su-picking">— choosing a background: click a picture</b>` : ""}</summary>
       <div class="su-addbar">
         <button type="button" class="su-btn" data-file><i class="fa-solid fa-file-image"></i> From Foundry's files…</button>
         <input type="search" data-search placeholder="Search the Library…" value="${esc(state.search ?? "")}">
+        ${state.pickBack ? "" : `<label class="su-theirs" title="Pictures named after them (the Athenaeum names art after the person: ${esc(firstName)}, ${esc(firstName)} 2…)"><input type="checkbox" data-theirs ${state.theirs ? "checked" : ""}> Only ${esc(firstName)}'s art</label>`}
         <span class="su-hint">or drop pictures, actors or tokens anywhere in this window</span>
       </div>
-      <div class="su-grid">${items.map((e) => `<button type="button" class="su-lib" data-lib="${esc(e.id)}" title="${esc(e.name)}"><img src="${esc(e.src)}" alt="" loading="lazy" draggable="false"><span>${esc(e.name)}</span></button>`).join("") || `<p class="su-empty">Nothing in the Library matches.</p>`}</div>
+      <div class="su-grid" data-libgrid>${libGrid()}</div>
     </details>`;
+  };
+
+  /** With several selected: what can be done to them all at once. The portrait open on the right is the one whose look or background is given. */
+  const bulkBar = () => {
+    const ids = multiIds();
+    if (ids.length < 2) return "";
+    const from = selected();
+    return `<div class="su-bulk" role="toolbar" aria-label="The selected portraits">
+      <b>${ids.length} selected</b>
+      ${from && caps.look ? `<button type="button" class="su-btn" data-bulk="look" title="Give them all the look of ${esc(from.name)} (the one open on the right): size, where the feet stand, facing, Cut-out or Shadow Box, frame, crop and what is behind"><i class="fa-solid fa-sliders"></i> ${esc(from.name)}'s look</button>` : ""}
+      ${copied && caps.look ? `<button type="button" class="su-btn" data-bulk="paste" title="Paste the look copied from ${esc(copied.name)} on them all"><i class="fa-solid fa-paste"></i> Paste look</button>` : ""}
+      ${from && caps.look ? `<button type="button" class="su-btn" data-bulk="back" title="Put what is behind ${esc(from.name)} behind them all"><i class="fa-solid fa-fill-drip"></i> ${esc(from.name)}'s background</button>` : ""}
+      <button type="button" class="su-btn danger" data-bulk="remove"><i class="fa-solid fa-trash"></i> Take out</button>
+      <button type="button" class="su-link" data-bulk="clear">Clear selection</button>
+    </div>`;
+  };
+  const toast = () => (state.toast ? `<div class="su-toast" role="status">${esc(state.toast.text)}${state.toast.undo ? ` <button type="button" data-undo>Undo</button>` : ""}</div>` : "");
+  const say = (text, undo = null) => {
+    clearTimeout(state.toastTimer);
+    state.toast = { text, undo };
+    state.toastTimer = setTimeout(() => { state.toast = null; root.querySelector(".su-toast")?.remove(); }, undo ? 8000 : 2500);
   };
 
   const draw = () => {
@@ -233,17 +287,72 @@ export function mountSuite(root, state, actor, api) {
           ${caps.look ? `<label class="su-entrance"><i class="fa-solid fa-person-walking-arrow-right"></i> Entrance <select data-entrance>
             <option value="">Use the table's default</option>
             ${Object.entries(ENTRANCES).map(([k, v]) => `<option value="${k}" ${entrancePref === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
-          </select> <span>(remembered for next time they're put on stage, instead of the table's usual one)</span></label>` : ""}
-        </div>
-        <p class="su-hint su-intro">Click the <i class="fa-regular fa-star"></i> on a portrait to make it the default. Right-click them on the stage, then <b>Portrait</b>, to switch.</p>
+          </select> <span>(remembered for the next time they are put on stage)</span></label>` : ""}</div>
+        <p class="su-hint su-intro">Click the <i class="fa-regular fa-star"></i> on a portrait to make it the default. Drag the cards to reorder them; Ctrl or Shift-click to select several; double-click to put one on the stage. Keys: arrows, Delete, Enter, Ctrl+C / Ctrl+V for a look.</p>
       </header>
       <div class="su-body">
-        <ul class="su-cards">${own.map(([k, name, src]) => card(k, name, src, undefined, { fixed: true })).join("")}${list.map((p) => card(p.id, p.name, p.src, p.look?.box?.back)).join("")}</ul>
+        <div class="su-cardcol">${bulkBar()}<ul class="su-cards">${own.map(([k, name, src]) => card(k, name, src, undefined, { fixed: true })).join("")}${list.map((p) => card(p.id, p.name, p.src, p.look?.box?.back)).join("")}</ul></div>
         ${inspector()}
       </div>
       ${library()}
+      ${toast()}
     </div>`;
     wire();
+    // keep the keyboard on the cards after a redraw (the cards are new elements each time)
+    if (state.kbd) root.querySelector(`[data-card="${CSS.escape(String(state.sel ?? ""))}"]`)?.focus({ preventScroll: false });
+  };
+
+  /** Take portraits out (one, or the selected), with Undo for a few seconds. */
+  const removeIds = async (ids) => {
+    ids = ids.filter((id) => list.some((p) => p.id === id));
+    if (!ids.length) return;
+    const undo = { list: JSON.parse(JSON.stringify(list)), defKey };
+    const names = list.filter((p) => ids.includes(p.id)).map((p) => p.name);
+    const i = list.findIndex((p) => ids.includes(p.id));
+    list = removePortraits(list, ids);
+    if (ids.includes(defKey)) {
+      defKey = "";
+      await saveDefault(actor, "");
+    }
+    state.multi = [];
+    state.sel = list[Math.min(Math.max(i, 0), list.length - 1)]?.id ?? own[0]?.[0] ?? null;
+    await save();
+    say(names.length === 1 ? `Took out ${names[0]}.` : `Took out ${names.length} portraits.`, undo);
+    draw();
+  };
+  const undoRemove = async () => {
+    const u = state.toast?.undo;
+    if (!u) return;
+    list = u.list;
+    if (u.defKey !== defKey) {
+      defKey = u.defKey;
+      await saveDefault(actor, defKey);
+    }
+    clearTimeout(state.toastTimer);
+    state.toast = null;
+    await save();
+    draw();
+  };
+  const useNow = () => {
+    if (!api.onStage(uuid) || !caps.wear) return;
+    const p = selected(), o = selectedOwn();
+    if (!p && !o) return;
+    api.useOnStage(uuid, p ? { id: p.id, src: p.src, look: p.look } : { src: o[2] });
+    setTimeout(draw, 250);
+  };
+  const copyLook = () => {
+    const p = selected();
+    if (!p || !caps.look) return;
+    copied = { look: p.look ? JSON.parse(JSON.stringify(p.look)) : null, name: p.name };
+    say(`Copied ${p.name}'s look.`);
+    draw();
+  };
+  const pasteLook = async (ids) => {
+    if (!copied || !caps.look || !ids.length) return;
+    list = lookToMany(list, ids, copied.look);
+    await save();
+    say(ids.length === 1 ? `Pasted ${copied.name}'s look.` : `Pasted ${copied.name}'s look on ${ids.length} portraits.`);
+    draw();
   };
 
   const add = async (entries) => {
@@ -275,11 +384,128 @@ export function mountSuite(root, state, actor, api) {
   };
 
   // ------------------------------------------------------------------ wiring
+  const wireLib = () => {
+    root.querySelectorAll("[data-lib]").forEach((b) => b.addEventListener("click", async () => {
+      const entry = api.library().find((e) => e.id === b.dataset.lib);
+      if (!entry) return;
+      if (state.pickBack && selected()) {
+        state.pickBack = false;
+        state.wantImage = false;
+        await setBack({ ...currentBack(), kind: "image", src: entry.src });
+        return;
+      }
+      const have = inSuite(entry.src);
+      if (have) { state.sel = have; state.multi = []; return draw(); } // already in the suite: open it
+      await add([entry]);
+    }));
+  };
+  const refreshLib = () => {
+    const g = root.querySelector("[data-libgrid]");
+    if (!g) return draw();
+    g.innerHTML = libGrid();
+    wireLib();
+  };
   const wire = () => {
     root.querySelectorAll("[data-card]").forEach((el) => {
-      const pick = () => { state.sel = el.dataset.card; state.pickBack = false; state.wantImage = false; draw(); };
-      el.addEventListener("click", (e) => { if (!e.target.closest("[data-star]")) pick(); });
-      el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); pick(); } });
+      const id = el.dataset.card;
+      const isSuite = list.some((x) => x.id === id);
+      const pick = () => { state.sel = id; state.multi = []; state.pickBack = false; state.wantImage = false; draw(); };
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-star]")) return;
+        state.kbd = true;
+        if ((e.ctrlKey || e.metaKey) && isSuite) {
+          const set = new Set(multiIds().length ? multiIds() : selected() ? [state.sel] : []);
+          if (set.has(id)) set.delete(id);
+          else set.add(id);
+          state.multi = [...set];
+          return draw();
+        }
+        if (e.shiftKey && isSuite) {
+          state.multi = rangeOf(list, selected() ? state.sel : list[0]?.id, id);
+          return draw();
+        }
+        if (e.detail === 2) return useNow(); // the second click of a double-click: the first one picked it
+        pick();
+      });
+      el.addEventListener("keydown", (e) => { if (e.key === " " && e.target === el) { e.preventDefault(); pick(); } });
+      // drag to a new place
+      if (isSuite) {
+        el.addEventListener("dragstart", (e) => { e.dataTransfer.setData(DRAG, id); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); });
+        el.addEventListener("dragend", () => el.classList.remove("dragging"));
+      }
+      el.addEventListener("dragover", (e) => {
+        if (!e.dataTransfer.types.includes(DRAG)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = el.getBoundingClientRect();
+        const after = isSuite && e.clientX > r.left + r.width / 2;
+        el.classList.toggle("drop-before", !after);
+        el.classList.toggle("drop-after", after);
+      });
+      el.addEventListener("dragleave", () => el.classList.remove("drop-before", "drop-after"));
+      el.addEventListener("drop", async (e) => {
+        if (!e.dataTransfer.types.includes(DRAG)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const moving = e.dataTransfer.getData(DRAG);
+        const after = el.classList.contains("drop-after");
+        el.classList.remove("drop-before", "drop-after");
+        const ids = list.map((x) => x.id);
+        // on the Actor's own picture (always first): to the front of the suite
+        const before = !isSuite ? ids[0] : after ? ids[ids.indexOf(id) + 1] ?? null : id;
+        if (moving === before) return;
+        list = reorderPortrait(list, moving, before);
+        await save();
+        draw();
+      });
+    });
+    root.querySelectorAll("[data-bulk]").forEach((b) => b.addEventListener("click", async () => {
+      const ids = multiIds();
+      const from = selected();
+      const what = b.dataset.bulk;
+      if (what === "clear") { state.multi = []; return draw(); }
+      if (what === "remove") return removeIds(ids);
+      if (what === "paste") return pasteLook(ids);
+      if (what === "look" && from) {
+        list = lookToMany(list, ids.filter((x) => x !== from.id), from.look ?? null);
+        await save();
+        say(`${from.name}'s look given to ${ids.filter((x) => x !== from.id).length} more.`);
+        return draw();
+      }
+      if (what === "back" && from) {
+        list = backToMany(list, ids, currentBack());
+        await save();
+        say(`${from.name}'s background given to them all.`);
+        return draw();
+      }
+    }));
+    root.querySelector("[data-copylook]")?.addEventListener("click", copyLook);
+    root.querySelector("[data-pastelook]")?.addEventListener("click", () => selected() && pasteLook([state.sel]));
+    root.querySelector("[data-undo]")?.addEventListener("click", undoRemove);
+    root.querySelector("[data-theirs]")?.addEventListener("change", (e) => { state.theirs = e.target.checked; refreshLib(); });
+    const wrapEl = root.querySelector(".su-wrap");
+    wrapEl.addEventListener("pointerdown", (e) => { state.kbd = !!e.target.closest("[data-card]"); });
+    wrapEl.addEventListener("keydown", async (e) => {
+      if (e.target.closest("input, select, textarea, button, summary, [contenteditable]")) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const keys = [...own.map(([k]) => k), ...list.map((x) => x.id)];
+      const at = keys.indexOf(state.sel);
+      const grid = root.querySelector(".su-cards");
+      const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length) : 1;
+      const go = (j) => { if (j >= 0 && j < keys.length) { state.sel = keys[j]; state.multi = []; state.kbd = true; draw(); } };
+      let done = true;
+      if (e.key === "ArrowLeft") go(at - 1);
+      else if (e.key === "ArrowRight") go(at + 1);
+      else if (e.key === "ArrowUp") go(at - cols);
+      else if (e.key === "ArrowDown") go(at + cols);
+      else if (e.key === "Delete" || e.key === "Backspace") await removeIds(multiIds().length > 1 ? multiIds() : selected() ? [state.sel] : []);
+      else if (e.key === "Enter") useNow();
+      else if (e.key === "Escape" && multiIds().length) { state.multi = []; draw(); }
+      else if (ctrl && e.key.toLowerCase() === "c") copyLook();
+      else if (ctrl && e.key.toLowerCase() === "v") await pasteLook(multiIds().length > 1 ? multiIds() : selected() ? [state.sel] : []);
+      else if (ctrl && e.key.toLowerCase() === "a") { state.multi = list.map((x) => x.id); state.kbd = true; draw(); }
+      else done = false;
+      if (done) { e.preventDefault(); e.stopPropagation(); }
     });
     root.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; draw(); }));
     root.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); setDefault(b.dataset.star); }));
@@ -296,24 +522,9 @@ export function mountSuite(root, state, actor, api) {
       if (name) name.textContent = list.find((x) => x.id === p.id)?.name ?? "";
       later();
     });
-    root.querySelector("[data-use]")?.addEventListener("click", () => {
-      const o = selectedOwn();
-      api.useOnStage(uuid, p ? { id: p.id, src: p.src, look: p.look } : { src: o[2] });
-      setTimeout(draw, 250);
-    });
+    root.querySelector("[data-use]")?.addEventListener("click", useNow);
     root.querySelectorAll("[data-move]").forEach((b) => b.addEventListener("click", async () => { list = movePortrait(list, p.id, Number(b.dataset.move)); await save(); draw(); }));
-    root.querySelector("[data-remove]")?.addEventListener("click", async () => {
-      const i = list.findIndex((x) => x.id === p.id);
-      const wasDefault = defKey === p.id;
-      list = removePortrait(list, p.id);
-      if (wasDefault) {
-        defKey = "";
-        await saveDefault(actor, "");
-      }
-      state.sel = list[Math.min(i, list.length - 1)]?.id ?? own[0]?.[0] ?? null;
-      await save();
-      draw();
-    });
+    root.querySelector("[data-remove]")?.addEventListener("click", () => removeIds([p.id]));
     root.querySelector("[data-addown]")?.addEventListener("click", () => add([{ src: selectedOwn()[2], name: selectedOwn()[1] }]));
 
     // the look: the same controls as the Stage tab and the Groups editor. Sliders move the little stage at once; the rest draw again.
@@ -385,29 +596,18 @@ export function mountSuite(root, state, actor, api) {
     });
     root.querySelector("[data-search]")?.addEventListener("input", (e) => {
       state.search = e.target.value;
-      const caret = e.target.selectionStart;
-      draw();
-      const box = root.querySelector("[data-search]");
-      box?.focus();
-      box?.setSelectionRange(caret, caret);
+      refreshLib();
     });
-    root.querySelectorAll("[data-lib]").forEach((b) => b.addEventListener("click", async () => {
-      const entry = api.library().find((e) => e.id === b.dataset.lib);
-      if (!entry) return;
-      if (state.pickBack && p) {
-        state.pickBack = false;
-        state.wantImage = false;
-        await setBack({ ...currentBack(), kind: "image", src: entry.src });
-      } else await add([entry]);
-    }));
+    wireLib();
 
     // a picture dropped on the preview goes behind the portrait; dropped anywhere else it is added as a portrait
     const wrap = root.querySelector("[data-drop]");
-    wrap.addEventListener("dragover", (ev) => { ev.preventDefault(); wrap.classList.add("over"); });
+    wrap.addEventListener("dragover", (ev) => { ev.preventDefault(); if (!ev.dataTransfer?.types?.includes(DRAG)) wrap.classList.add("over"); });
     wrap.addEventListener("dragleave", (ev) => { if (!wrap.contains(ev.relatedTarget)) wrap.classList.remove("over"); });
     wrap.addEventListener("drop", async (ev) => {
       ev.preventDefault();
       wrap.classList.remove("over");
+      if (ev.dataTransfer?.types?.includes(DRAG)) return;
       const entries = await api.entriesFromDrop(ev);
       const onBack = ev.target.closest?.("[data-backdrop]");
       if (onBack && p) {

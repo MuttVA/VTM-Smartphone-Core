@@ -2,7 +2,7 @@
 // where the feet stand, which way it faces, Cut-out or Shadow Box with everything about the box and what is behind it), and one of them is the Actor's default: the one the Actors picker shows and
 // the one that arrives when the Actor is put on the stage. The rules are here, with no Foundry in them (see tools/suite-test.mjs, suite-back-test.mjs, suite-look-test.mjs); the editor is suite-view.js.
 
-import { MODULE_ID, backOf, boxOf, defaultBox, defaultArrivals, BOX_SHAPES, BOX_FRAMES, faceFlipFor } from "./state.js";
+import { MODULE_ID, backOf, BOX_SHAPES, BOX_FRAMES, faceFlipFor, boxOf, defaultBox, defaultArrivals } from "./state.js";
 
 export const SUITE_KEY = "portraits";
 export const DEFAULT_KEY = "defaultPortrait";
@@ -228,6 +228,58 @@ export function movePortrait(list, id, delta) {
   if (i < 0 || j < 0 || j >= out.length) return out;
   [out[i], out[j]] = [out[j], out[i]];
   return out;
+}
+
+// ---------------------------------------------------------------------------- 0.26.0: many at once, copy and paste, drag to reorder, their own art
+
+/** Drag to reorder: put portrait `id` just before `beforeId` (null or unknown: at the end). */
+export function reorderPortrait(list, id, beforeId) {
+  const out = normalizeSuite(list);
+  const i = out.findIndex((p) => p.id === id);
+  if (i < 0 || id === beforeId) return out;
+  const [moved] = out.splice(i, 1);
+  const j = beforeId ? out.findIndex((p) => p.id === beforeId) : -1;
+  out.splice(j < 0 ? out.length : j, 0, moved);
+  return out;
+}
+
+/** Take several out at once. */
+export const removePortraits = (list, ids) => { const drop = new Set(ids); return normalizeSuite(list).filter((p) => !drop.has(p.id)); };
+
+/** A portrait's look given exactly (what it had is replaced; null: back to the stage's usual look). */
+export const replaceLook = (list, id, look) => normalizeSuite(list).map((p) => {
+  if (p.id !== id) return p;
+  const { look: _old, ...rest } = p;
+  const clean = normalizeLook(look ? JSON.parse(JSON.stringify(look)) : null);
+  return clean ? { ...rest, look: clean } : rest;
+});
+
+/** The same look on several portraits (a copied look, or the selected portrait's). */
+export const lookToMany = (list, ids, look) => ids.reduce((acc, id) => replaceLook(acc, id, look), normalizeSuite(list));
+
+/** The same background behind several portraits. */
+export const backToMany = (list, ids, back) => ids.reduce((acc, id) => setPortraitBack(acc, id, back), normalizeSuite(list));
+
+/** The ids from `a` to `b` in the suite's order, both included (Shift-click). */
+export function rangeOf(list, a, b) {
+  const ids = normalizeSuite(list).map((p) => p.id);
+  const i = ids.indexOf(a), j = ids.indexOf(b);
+  if (j < 0) return [];
+  if (i < 0) return [b];
+  return ids.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+
+/**
+ * Is a Library picture this Actor's own art? The Athenaeum names pictures after the person ("Iaxus", "Iaxus 2", "Rafael Serrat 3"), so: its name, or its file's name, is the Actor's
+ * full name or first name, alone or followed by a number (or by more words that start with the full name). "Iaxusine" and "Bruna's Iaxus" are not.
+ */
+export function isTheirArt(entry, actorName) {
+  const full = String(actorName ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!full) return false;
+  const first = full.split(" ")[0];
+  const names = [String(entry?.name ?? ""), niceName(String(entry?.src ?? ""))].map((s) => s.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " "));
+  const re = (n) => new RegExp(`^${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+\\d+)?$`);
+  return names.some((n) => n && (re(full).test(n) || re(first).test(n) || n.startsWith(full + " ")));
 }
 
 /** The Actor a stage figure came from, if it still exists. */
