@@ -7,9 +7,12 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
+import { coteriesList, coterieBlock } from './memory.js'
+import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
-import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision, worldContext } from './prompts.js'
+import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision } from './prompts.js'
+import { DEPTHS, buildPatchRevision, lastJson, applyPatch, compactHistory, changedLine, nameClashes } from './polish.js'
+import { nameRegistry, calibrationContext } from './polish-world.js'
 import { MODES, prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { makeCopies, resolveSpcItems, updateSpcActor } from './build-spc.js'
 import { spcPreview } from './preview-spc.js'
@@ -25,7 +28,7 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: ''
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: []
   }
 }
 
@@ -64,6 +67,7 @@ export async function startEditSpc (cs, actor, vocab) {
 const forcedKind = cs => (cs.mode === 'power' || cs.mode === 'uniquePower' ? cs.mode : cs.kind)
 
 const resetResults = cs => {
+  cs.note = ''
   cs.prepared = null
   cs.created = null
   cs.history = []
@@ -82,7 +86,8 @@ function optionRows (cs, vocab) {
   if (cs.mode === 'spc') {
     return `<div class="vtm-forge-row">
       <label class="vtm-forge-inline">Type <select name="spcType" ${busy}>${options(Object.entries(SPC_TYPES), cs.spcType, 'Any')}</select></label>
-      <label class="vtm-forge-inline">Threat <select name="tier" ${busy}>${options(Object.entries(TIER_GUIDE).map(([id, g]) => [id, g.label]), cs.tier, 'Any')}</select></label>${whereSel}</div>`
+      <label class="vtm-forge-inline">Threat <select name="tier" ${busy}>${options(Object.entries(TIER_GUIDE).map(([id, g]) => [id, g.label]), cs.tier, 'Any')}</select></label>
+      <label class="vtm-forge-inline" title="How much is written out: a quick sketch for someone needed right now, or a detailed character with ties, a secret and hooks">Depth <select name="depth" ${busy}>${options(Object.entries(DEPTHS), cs.depth)}</select></label>${whereSel}</div>`
   }
   const count = `<label class="vtm-forge-inline">Options <input type="number" name="count" min="1" max="6" value="${cs.count}" ${busy}></label>`
   const levelSel = `<label class="vtm-forge-inline">Level <select name="level" ${busy}>${options([1, 2, 3, 4, 5].map(n => [n, `Level ${n}`]), cs.level, 'Any')}</select></label>`
@@ -99,7 +104,7 @@ function optionRows (cs, vocab) {
 }
 
 const PLACEHOLDER = {
-  spc: 'e.g. A jaded Anarch bouncer at a Little Havana club who secretly reports to the Prince\'s sheriff.',
+  spc: 'e.g. A jaded Anarch bouncer at an off-Strip club who secretly reports to the Prince\'s sheriff.',
   power: 'e.g. A level 3 Obfuscate power that lets the user vanish from a single camera feed, at the cost of leaving a faint blur in the recording.',
   uniquePower: 'e.g. A once-per-night ability, unique to the Prince\'s sheriff, that lets him compel one lie out of anyone who has ever lied to him before.',
   feature: 'e.g. A merit for having a friendly night-shift nurse at a county hospital who looks the other way.',
@@ -156,6 +161,7 @@ export function drawCreate (app, info) {
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
+      ${cs.note && !cs.busy ? `<p class="vtm-forge-hint">${esc(cs.note)}</p>` : ''}
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
     </section>
@@ -164,11 +170,11 @@ export function drawCreate (app, info) {
       <summary>Ready check</summary>
       <ul class="vtm-forge-checks">
         ${check(configured, configured ? `AI connection set up (model: ${esc(info.model)}).` : 'AI connection not set up yet.')}
-        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, about ${info.size.tokens.toLocaleString()} tokens sent with each request.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
+        ${check(info.sectionsInUse > 0, info.sectionsInUse > 0 ? `Chronicle Memory: ${info.sectionsInUse} section${info.sectionsInUse === 1 ? '' : 's'} in use, ${info.lean ? `about ${info.size.tokens.toLocaleString()} tokens in all; each request gets the Always sections plus what bears on it` : `about ${info.size.tokens.toLocaleString()} tokens sent with each request`}${info.loreCount ? `, and passages from ${info.loreCount} journal${info.loreCount === 1 ? '' : 's'} in the Lore library` : ''}.` : 'Chronicle Memory is empty — the AI will have nothing about your chronicle to go on. Add some in the Memory tab.')}
         ${coteriesLine}
       </ul>
       <div class="vtm-forge-row"><button type="button" data-act="toggle-context"><i class="fa-solid fa-eye"></i> ${cs.showContext ? 'Hide' : 'Show'} what the AI will receive</button></div>
-      ${cs.showContext ? `<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
+      ${cs.showContext ? `${info.lean ? '<p class="vtm-forge-hint">This is the whole memory. Each request gets its Always sections plus only the parts that bear on it, and passages from your journals and the Chronicle Library; the Memory tab\'s <strong>Try a request</strong> shows exactly what one would get.</p>' : ''}<pre class="vtm-forge-context">${esc(info.context || '(nothing yet — add text in the Memory tab)')}</pre>` : ''}
     </details>`
 }
 
@@ -207,6 +213,12 @@ async function accept (cs, reply, vocab) {
     // The Storyteller's own Type choice (if any) wins over whatever the AI decided — the dropdown
     // is a hard constraint on the finished character, not just a hint the AI might not follow.
     cs.prepared = await prepareSpc(raw, vocab, { spcType: cs.spcType })
+    // 0.31.0: a name the world already has (an actor, an organization, a lore journal, a coterie), or nearly
+    const spec = cs.prepared.spec
+    try {
+      const clash = nameClashes(spec.name, nameRegistry(), { self: [cs.editActorId].filter(Boolean) }).filter(w => !(spec.warnings ?? []).includes(w))
+      if (clash.length) spec.warnings = [...(spec.warnings ?? []), ...clash]
+    } catch (err) { console.warn(`${MODULE_ID} | name check`, err) }
   } else {
     cs.prepared = await prepareItems(raw, vocab, { mode: cs.mode, kind: forcedKind(cs) })
     cs.kept = new Set(cs.prepared.items.map((_, i) => i))
@@ -225,7 +237,7 @@ export function bindCreate (app, root, on, val) {
 
   /** Read the form back into state before anything redraws it away. */
   const keep = () => {
-    for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'coterieId', 'addTo']) {
+    for (const f of ['request', 'spcType', 'tier', 'depth', 'kind', 'discipline', 'level', 'coterieId', 'addTo']) {
       const v = val(f)
       if (v !== undefined) cs[f] = v
     }
@@ -277,11 +289,15 @@ export function bindCreate (app, root, on, val) {
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
       const vocab = liveVocab()
       const c = getConnection()
-      const context = worldContext({ memory: getContext(), notes: c.notes, place: coterieBlock(cs.coterieId) })
+      const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
+      const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
+      const { text: context } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
+      // 0.31.0: a new power is measured against real powers of the same Discipline and level
+      const cal = cs.mode === 'power' && disciplineName && cs.level ? await calibrationContext({ discipline: disciplineName, level: cs.level }) : { text: '', picks: [] }
       const user = cs.mode === 'spc'
-        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, context })
-        : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : '', level: cs.level, count: cs.count, context })
+        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context })
+        : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       const reply = await chat(messages)
       resetResults(cs)
@@ -289,6 +305,8 @@ export function bindCreate (app, root, on, val) {
       cs.history = [...messages, { role: 'assistant', content: reply }]
       cs.prompt = cs.request
       cs.place = placeName(cs)
+      cs.calibrated = cal.picks.map(p => p.name)
+      cs.note = cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : ''
     })
   }
   on('[data-act="generate"]', generate)
@@ -302,10 +320,21 @@ export function bindCreate (app, root, on, val) {
       return redraw()
     }
     return run(app, 'Revising…', async () => {
-      const messages = [...cs.history, { role: 'user', content: buildRevision(instruction, cs.mode === 'spc' ? 'the SPC above' : 'the item(s) above') }]
-      const reply = await chat(messages)
-      await accept(cs, reply, cs.vocab ?? liveVocab())
-      cs.history = [...messages, { role: 'assistant', content: reply }]
+      // 0.31.0: an SPC comes back as only the fields that change, merged into what is on screen
+      const base = cs.mode === 'spc' ? lastJson(cs.history, extractJson) : null
+      if (!base) {
+        const messages = [...cs.history, { role: 'user', content: buildRevision(instruction, cs.mode === 'spc' ? 'the SPC above' : 'the item(s) above') }]
+        const reply = await chat(messages)
+        await accept(cs, reply, cs.vocab ?? liveVocab())
+        cs.history = [...messages, { role: 'assistant', content: reply }]
+        cs.note = ''
+        return
+      }
+      const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(instruction, 'the SPC above') }])
+      const { merged, fields } = applyPatch(base, extractJson(reply))
+      await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
+      cs.history = compactHistory(cs.history, merged)
+      cs.note = changedLine(fields)
     })
   })
 

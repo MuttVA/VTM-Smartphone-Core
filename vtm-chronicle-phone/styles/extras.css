@@ -1,0 +1,517 @@
+/*
+ * VtM Chronicle Suite — Phone 0.27: pictures (drop, paste, picker, Photos,
+ * Camera), widgets, lock screen styles, Live Activities, Clock, burner and
+ * seized phones, alarm screen. Loaded after device.css.
+ */
+
+/* ---------- Dropping and pasting pictures ---------- */
+
+#vtm-phone-frame.is-image-dragging::before {
+  content: attr(data-drop-hint);
+  position: absolute;
+  inset: 6px;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 70px;
+  border-radius: 40px;
+  border: 2px dashed rgba(255, 255, 255, 0.55);
+  background: rgba(var(--vtm-phone-accent-rgb), 0.22);
+  color: #fff;
+  font: 600 13px/1.2 var(--vtm-font-phone, system-ui);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+#vtm-phone-frame.is-image-busy::after,
+.is-image-busy { cursor: progress; }
+[data-vtm-image-drop].is-image-target {
+  outline: 2px dashed rgba(255, 255, 255, 0.75);
+  outline-offset: -2px;
+  background-color: rgba(var(--vtm-phone-accent-rgb), 0.18);
+}
+[data-vtm-image-drop].is-image-busy { opacity: 0.6; }
+
+/* The shared picker sheet */
+.vtm-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  border-radius: inherit;
+}
+.vtm-picker.is-floating { position: fixed; align-items: center; justify-content: center; border-radius: 0; }
+.vtm-picker.is-waiting { opacity: 0.35; }
+.vtm-picker-card {
+  width: 100%;
+  max-height: 82%;
+  overflow-y: auto;
+  padding: 12px 14px 22px;
+  box-sizing: border-box;
+  border-radius: 22px 22px 34px 34px;
+  background: rgba(28, 26, 30, 0.97);
+  color: #fff;
+  font-family: var(--vtm-font-phone, system-ui);
+}
+.vtm-picker.is-floating .vtm-picker-card { width: 320px; border-radius: 20px; }
+.vtm-picker-head { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 14px; margin-bottom: 10px; }
+.vtm-picker :where(button) { font: inherit; color: inherit; border: none; box-shadow: none; text-shadow: none; margin: 0; min-height: 0; height: auto; line-height: 1.2; cursor: pointer; }
+.vtm-picker-x { width: 26px; height: 26px !important; border-radius: 50%; background: rgba(255, 255, 255, 0.12); padding: 0; }
+.vtm-picker-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 10px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11.5px;
+  text-align: center;
+  outline: none;
+}
+.vtm-picker-drop i { font-size: 22px; opacity: 0.8; }
+.vtm-picker-drop:focus { border-color: rgba(var(--vtm-phone-accent-rgb), 0.9); }
+.vtm-picker-label { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.55); }
+.vtm-picker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.vtm-picker-photo { aspect-ratio: 1; padding: 0; border-radius: 4px; background-size: cover; background-position: center; background-color: #222; }
+.vtm-picker-actions { display: flex; gap: 8px; margin-top: 12px; }
+.vtm-picker-actions button { flex: 1; padding: 9px 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); font-size: 12px; }
+.vtm-picker-actions button i { margin-right: 4px; }
+
+/* ---------- Home screen widgets ---------- */
+
+#vtm-phone-frame .vtm-widget {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 11px 12px;
+  box-sizing: border-box;
+  color: #fff;
+  font-family: var(--vtm-font-phone, system-ui);
+  background: rgba(30, 28, 34, 0.62);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  touch-action: none;
+}
+#vtm-phone-frame .vtm-widget.is-dragging { z-index: 30; opacity: 0.9; box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5); cursor: grabbing; }
+.vtm-widget-remove, .vtm-widget-resize { display: none; }
+.vtm-phone-pager.is-editing .vtm-widget { animation: vtm-jiggle 0.18s ease-in-out infinite alternate; cursor: grab; }
+.vtm-phone-pager.is-editing .vtm-widget:hover { animation: none; }
+.vtm-phone-pager.is-editing :is(.vtm-widget-remove, .vtm-widget-resize) {
+  position: absolute;
+  top: 5px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px !important;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgba(60, 60, 64, 0.92);
+  color: #fff;
+  font-size: 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.vtm-phone-pager.is-editing .vtm-widget-remove { left: 5px; }
+.vtm-phone-pager.is-editing .vtm-widget-resize { right: 5px; }
+.vtm-widget-add { display: none; }
+#vtm-phone-frame:has(.vtm-phone-pager.is-editing) .vtm-widget-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px !important;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Weather keeps its blue card */
+#vtm-phone-frame .vtm-widget.vtm-phone-weather-widget { background: linear-gradient(170deg, rgba(48, 82, 140, 0.92), rgba(20, 34, 66, 0.94)); }
+.vtm-widget--weather.vtm-widget--wide { display: grid; grid-template-columns: 1fr auto; align-content: space-between; }
+
+/* Clock */
+.vtm-widget--clock { display: flex; align-items: center; justify-content: center; gap: 14px; background: rgba(245, 245, 247, 0.94) !important; color: #111 !important; }
+.vtm-wclock-face { width: 100%; max-width: 104px; height: auto; aspect-ratio: 1; }
+.vtm-widget--wide .vtm-wclock-face { width: 96px; flex: 0 0 auto; }
+.vtm-wclock-dial { fill: #fff; stroke: rgba(0, 0, 0, 0.06); }
+.vtm-wclock-ticks line { stroke: #1c1c1e; stroke-width: 2; stroke-linecap: round; }
+.vtm-wclock-hour { stroke: #1c1c1e; stroke-width: 5; stroke-linecap: round; }
+.vtm-wclock-min { stroke: #1c1c1e; stroke-width: 3; stroke-linecap: round; }
+.vtm-wclock-pin { fill: var(--vtm-phone-accent, #c33); }
+.vtm-wclock-side { min-width: 0; }
+.vtm-wclock-time { font-size: 30px; font-weight: 300; letter-spacing: -0.02em; }
+.vtm-wclock-date { font-size: 11px; color: #666; }
+
+/* Sunrise */
+.vtm-widget--sunrise { background: linear-gradient(170deg, rgba(36, 18, 54, 0.9), rgba(94, 31, 46, 0.92)) !important; display: flex; flex-direction: column; }
+.vtm-wsun-label { font-size: 11px; font-weight: 600; color: #ffcf8a; }
+.vtm-wsun-count { margin-top: auto; font-size: 26px; font-weight: 300; letter-spacing: -0.02em; }
+.vtm-wsun-count.is-urgent { color: #ff9f6b; }
+.vtm-wsun-at { font-size: 10.5px; color: rgba(255, 255, 255, 0.65); }
+.vtm-wsun-bar { margin-top: 6px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.vtm-wsun-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #ff9f0a, #ffd60a); }
+
+/* Up Next (calendar) */
+.vtm-widget--calendar { background: rgba(250, 250, 252, 0.95) !important; color: #111 !important; display: flex; flex-direction: column; }
+.vtm-wcal-day { font-size: 10px; font-weight: 700; color: #ff3b30; letter-spacing: 0.04em; }
+.vtm-wcal-num { font-size: 30px; font-weight: 300; line-height: 1.05; }
+.vtm-wcal-next { margin-top: auto; padding-left: 7px; border-left: 3px solid var(--vtm-phone-accent, #c33); font-size: 11px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vtm-wcal-next span { display: block; font-size: 9.5px; font-weight: 700; color: #8e8e93; }
+.vtm-wcal-none { border-left-color: #ccc; color: #8e8e93; }
+.vtm-wcal-more { font-size: 10px; color: #8e8e93; margin-top: 2px; }
+
+/* Messages */
+.vtm-widget--messages { display: flex; flex-direction: column; }
+.vtm-wmsg-head { display: flex; align-items: center; gap: 6px; color: #32d74b; font-size: 16px; }
+.vtm-wmsg-count { font-size: 22px; font-weight: 600; color: #fff; }
+.vtm-wmsg-from { margin-top: auto; font-size: 12px; font-weight: 650; }
+.vtm-wmsg-body { font-size: 11px; color: rgba(255, 255, 255, 0.78); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vtm-wmsg-time { font-size: 9.5px; color: rgba(255, 255, 255, 0.5); }
+.vtm-wmsg-quiet { margin-top: auto; color: rgba(255, 255, 255, 0.55); }
+
+/* Nightfeed */
+.vtm-widget--nightfeed { display: flex; flex-direction: column; background: linear-gradient(160deg, rgba(255, 45, 111, 0.85), rgba(91, 31, 168, 0.9)) !important; }
+.vtm-wfeed-img { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0.45; }
+.vtm-wfeed-brand, .vtm-wfeed-author, .vtm-wfeed-text { position: relative; }
+.vtm-wfeed-brand { font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; }
+.vtm-wfeed-author { margin-top: auto; font-size: 11px; font-weight: 650; }
+.vtm-wfeed-text { font-size: 11px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+/* Battery */
+.vtm-widget--battery { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.vtm-wbatt-ring { width: 70px; height: 70px; transform: rotate(-90deg); }
+.vtm-wbatt-track { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 6; }
+.vtm-wbatt-fill { fill: none; stroke-width: 6; stroke-linecap: round; }
+.vtm-wbatt-icon { position: absolute; top: calc(50% - 22px); font-size: 17px; }
+.vtm-wbatt-level { margin-top: 4px; font-size: 13px; font-weight: 600; }
+.vtm-widget--wide.vtm-widget--battery { flex-direction: row; gap: 14px; }
+.vtm-widget--wide .vtm-wbatt-icon { left: calc(50% - 50px); }
+
+/* Photos */
+.vtm-widget--photos { padding: 0; }
+.vtm-wphoto-img { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.vtm-wphoto-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 7px; font-size: 11px; font-weight: 600; background: linear-gradient(transparent, rgba(0, 0, 0, 0.65)); }
+.vtm-wphoto-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.vtm-wphoto-empty i { font-size: 22px; }
+
+/* Widget gallery sheet */
+.vtm-wgallery { padding: 46px 14px 10px; color: #fff; font-family: var(--vtm-font-phone, system-ui); }
+.vtm-wgallery-title { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+.vtm-wgallery-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.vtm-wgallery-icon { width: 30px; height: 30px; flex: 0 0 auto; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.12); }
+.vtm-wgallery-label { flex: 1; font-size: 13px; }
+.vtm-wgallery-row button { padding: 5px 9px !important; border-radius: 999px; background: rgba(var(--vtm-phone-accent-rgb), 0.55) !important; color: #fff; font-size: 11px; }
+
+/* ---------- Lock screen: clock styles and widgets ---------- */
+
+#vtm-phone-frame .vtm-lock-clock { --vtm-lock-color: #fff; }
+#vtm-phone-frame .vtm-lock-clock .vtm-lock-time { color: var(--vtm-lock-color); -webkit-text-fill-color: var(--vtm-lock-color); }
+#vtm-phone-frame .vtm-lock-clock .vtm-lock-date { color: color-mix(in srgb, var(--vtm-lock-color) 85%, transparent); }
+#vtm-phone-frame .vtm-lock-clock[data-font="bold"] .vtm-lock-time { font-weight: 800; letter-spacing: -0.05em; }
+#vtm-phone-frame .vtm-lock-clock[data-font="serif"] .vtm-lock-time { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.02em; }
+#vtm-phone-frame .vtm-lock-clock[data-font="rounded"] .vtm-lock-time { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Arial Rounded MT Bold', system-ui, sans-serif; font-weight: 600; letter-spacing: -0.03em; }
+#vtm-phone-frame .vtm-lock-clock[data-font="mono"] .vtm-lock-time { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-weight: 300; font-size: 64px; letter-spacing: -0.06em; }
+#vtm-phone-frame .vtm-lock-clock[data-font="condensed"] .vtm-lock-time { font-family: 'Oswald', 'Bebas Neue', 'Arial Narrow', sans-serif; font-stretch: condensed; font-weight: 500; font-size: 96px; letter-spacing: -0.01em; transform: scaleX(0.82); }
+.vtm-customize-chip.vtm-lockfont-chip[data-font="bold"] { font-weight: 800; }
+.vtm-customize-chip.vtm-lockfont-chip[data-font="serif"] { font-family: Georgia, serif; }
+.vtm-customize-chip.vtm-lockfont-chip[data-font="rounded"] { font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui; }
+.vtm-customize-chip.vtm-lockfont-chip[data-font="mono"] { font-family: ui-monospace, Consolas, monospace; }
+.vtm-customize-chip.vtm-lockfont-chip[data-font="condensed"] { font-family: 'Arial Narrow', sans-serif; font-stretch: condensed; }
+.vtm-customize-chip.vtm-lockcolor-chip { padding: 4px; }
+
+.vtm-lock-widgets { display: flex; justify-content: center; gap: 8px; width: calc(100% - 40px); align-self: center; box-sizing: border-box; margin: 6px auto 0; }
+.vtm-lock-widget {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 4px 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  color: #fff;
+  font-family: var(--vtm-font-phone, system-ui);
+}
+.vtm-lock-widget i { font-size: 12px; opacity: 0.9; }
+.vtm-lock-widget-value { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vtm-lock-widget-label { font-size: 9px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vtm-lock-widget.is-urgent { background: rgba(255, 120, 60, 0.35); }
+
+/* ---------- Live Activities in the island ---------- */
+
+#vtm-phone-frame .vtm-sys-island { transition: width 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.15), height 0.35s; }
+#vtm-phone-frame .vtm-sys-island.is-live { width: 176px; pointer-events: auto !important; cursor: pointer; }
+.vtm-sys-live { display: none; }
+.vtm-sys-island.is-live .vtm-sys-live {
+  position: absolute;
+  inset: 0 26px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px/1 var(--vtm-font-phone, system-ui);
+  color: #fff;
+  white-space: nowrap;
+}
+.vtm-sys-live-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.vtm-sys-live-text { font-variant-numeric: tabular-nums; }
+body.vtmc-reduce-motion #vtm-phone-frame .vtm-sys-island { transition: none; }
+
+/* ---------- Seized phone, alarm screen ---------- */
+
+.vtm-seized { gap: 6px; text-align: center; color: rgba(255, 255, 255, 0.85); font-family: var(--vtm-font-phone, system-ui); }
+.vtm-seized-icon { font-size: 34px; color: rgba(255, 255, 255, 0.35); margin-bottom: 6px; }
+.vtm-seized-title { font-size: 20px; font-weight: 650; }
+.vtm-seized-body { font-size: 12px; color: rgba(255, 255, 255, 0.55); max-width: 200px; }
+
+.vtm-alarm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: inherit;
+  background: rgba(10, 8, 12, 0.88);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  font-family: var(--vtm-font-phone, system-ui);
+  animation: vtm-alarm-in 0.3s ease-out;
+}
+.vtm-alarm-time { font-size: 64px; font-weight: 300; letter-spacing: -0.03em; }
+.vtm-alarm-label { font-size: 15px; color: #ffcf8a; }
+.vtm-alarm-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 40px; width: 70%; }
+.vtm-alarm-actions button { padding: 12px !important; height: auto !important; border: none; border-radius: 14px; background: rgba(255, 255, 255, 0.16); color: #fff; font: 600 15px/1 var(--vtm-font-phone, system-ui); }
+.vtm-alarm-actions [data-act="stop"] { background: #ff9f0a; color: #1c1205; }
+@keyframes vtm-alarm-in { from { opacity: 0; transform: scale(1.04); } }
+
+/* ---------- Burner phone buttons beside the phone button ---------- */
+
+.vtm-phone-burner-toggle {
+  position: fixed;
+  z-index: 61;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: linear-gradient(160deg, #3a3f4c, #14161c);
+  color: #e6e6ea;
+  font-size: 15px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.vtm-phone-burner-toggle:hover { filter: brightness(1.2); }
+
+/* ---------- Photos ---------- */
+
+.vtm-photos { min-height: 100%; padding: 2px 2px 10px; color: #fff; font-family: var(--vtm-font-phone, system-ui); }
+.vtm-photos-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 6px 8px 10px; }
+.vtm-photos-title { font-size: 24px; font-weight: 750; letter-spacing: -0.01em; }
+.vtm-photos-count { font-size: 11px; color: rgba(255, 255, 255, 0.55); }
+.vtm-photos-add { width: 30px; height: 30px !important; padding: 0 !important; border-radius: 50%; border: none; background: rgba(var(--vtm-phone-accent-rgb), 0.7); color: #fff; }
+.vtm-photos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.vtm-photos-thumb { aspect-ratio: 1; padding: 0 !important; height: auto !important; border: none; border-radius: 0; background-size: cover; background-position: center; background-color: #1c1c1e; cursor: pointer; }
+.vtm-photos-thumb:hover { filter: brightness(1.1); }
+.vtm-photos-empty { padding: 40px 24px; text-align: center; color: rgba(255, 255, 255, 0.5); font-size: 12px; }
+.vtm-photos-empty i { font-size: 34px; margin-bottom: 8px; }
+
+.vtm-photo-viewer { display: flex; flex-direction: column; gap: 8px; min-height: 100%; color: #fff; font-family: var(--vtm-font-phone, system-ui); }
+.vtm-photo-viewer-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.vtm-photo-viewer-top button { padding: 2px 4px !important; height: auto !important; border: none; background: none; color: var(--vtm-phone-accent-soft, #fff); font-size: 13px; }
+.vtm-photo-stage { position: relative; flex: 1; min-height: 220px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 10px; overflow: hidden; }
+.vtm-photo-stage img { max-width: 100%; max-height: 360px; object-fit: contain; border: none; }
+.vtm-photo-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 28px !important; padding: 0 !important; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; }
+.vtm-photo-nav.is-prev { left: 6px; }
+.vtm-photo-nav.is-next { right: 6px; }
+.vtm-photo-caption { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 12px; }
+.vtm-photo-from { font-size: 11px; color: rgba(255, 255, 255, 0.55); }
+.vtm-photo-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.vtm-photo-actions button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px !important; height: auto !important; border: none; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 10px; }
+.vtm-photo-actions button i { font-size: 15px; }
+.vtm-photo-actions .is-danger { color: #ff6b62; }
+.vtm-phone-chat-photo img { max-width: 100%; border-radius: 8px; border: none; }
+.vtm-phone-chat-photo p { margin: 4px 0 0; font-style: italic; }
+
+/* ---------- Camera ---------- */
+
+.vtm-camera { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 420px; margin: -14px; background: #000; color: #fff; font-family: var(--vtm-font-phone, system-ui); }
+.vtm-camera-finder { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #050505; }
+.vtm-camera-preview { width: 100%; height: 100%; object-fit: cover; border: none; }
+.vtm-camera-grid { position: absolute; inset: 0; pointer-events: none; background:
+  linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) calc(33.33% + 0.5px), transparent 0, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) calc(66.66% + 0.5px), transparent 0),
+  linear-gradient(transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) calc(33.33% + 0.5px), transparent 0, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) calc(66.66% + 0.5px), transparent 0); }
+.vtm-camera-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.vtm-camera-flash.is-on { opacity: 0.9; transition: none; }
+.vtm-camera-off { text-align: center; color: rgba(255, 255, 255, 0.5); font-size: 12px; padding: 20px; }
+.vtm-camera-off i { font-size: 32px; }
+.vtm-camera-mode { padding: 8px 0 4px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: #ffd60a; }
+.vtm-camera-bar { display: flex; align-items: center; justify-content: space-around; padding: 8px 18px 26px; }
+.vtm-camera-last { width: 40px; height: 40px !important; padding: 0 !important; border-radius: 8px; border: 1.5px solid rgba(255, 255, 255, 0.5); background: #222 center / cover no-repeat; }
+.vtm-camera-import { width: 40px; height: 40px !important; padding: 0 !important; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 15px; }
+.vtm-camera-shutter { width: 64px; height: 64px !important; padding: 4px !important; border-radius: 50%; border: 3.5px solid #fff; background: transparent; }
+.vtm-camera-shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform 0.12s; }
+.vtm-camera-shutter:active span { transform: scale(0.88); }
+.vtm-camera-shutter[disabled] { opacity: 0.4; }
+
+/* ---------- Clock ---------- */
+
+.vtm-clock-app { display: flex; flex-direction: column; min-height: 100%; color: #fff; font-family: var(--vtm-font-phone, system-ui); }
+.vtm-clock-body { flex: 1; padding: 4px 4px 12px; }
+.vtm-clock-app :where(button) { font: inherit; color: inherit; border: none; box-shadow: none; text-shadow: none; margin: 0; min-height: 0; height: auto; line-height: 1.2; cursor: pointer; }
+.vtm-clock-head { display: flex; align-items: center; justify-content: space-between; font-size: 24px; font-weight: 750; padding: 4px 4px 8px; }
+.vtm-clock-btn { padding: 7px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-size: 12px; }
+.vtm-clock-btn.is-danger { background: rgba(255, 69, 58, 0.25); color: #ff6b62; }
+.vtm-clock-btn.is-go { background: rgba(50, 215, 75, 0.25); color: #32d74b; }
+.vtm-clock-new { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; margin-bottom: 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); }
+.vtm-clock-new input[type="time"], .vtm-clock-new input[type="text"] { flex: 1 1 100px; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.3); color: #fff; font-size: 13px; color-scheme: dark; }
+.vtm-clock-once { display: flex; align-items: center; gap: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.7); }
+.vtm-clock-alarm { display: flex; align-items: center; gap: 8px; padding: 10px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.vtm-clock-alarm > div { flex: 1; }
+.vtm-clock-alarm-time { font-size: 36px; font-weight: 300; letter-spacing: -0.02em; line-height: 1; }
+.vtm-clock-alarm-label { font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.vtm-clock-alarm.is-off :is(.vtm-clock-alarm-time, .vtm-clock-alarm-label) { opacity: 0.45; }
+.vtm-clock-del { padding: 4px 6px; background: none; color: rgba(255, 255, 255, 0.35); font-size: 12px; }
+.vtm-clock-switch { position: relative; width: 44px; height: 26px !important; padding: 0 !important; border-radius: 13px; background: rgba(120, 120, 128, 0.36); flex: 0 0 auto; }
+.vtm-clock-switch span { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
+.vtm-clock-switch.is-on { background: #32d74b; }
+.vtm-clock-switch.is-on span { transform: translateX(18px); }
+.vtm-clock-big { padding: 46px 0 22px; text-align: center; font-size: 56px; font-weight: 200; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.vtm-clock-row { display: flex; justify-content: space-between; padding: 0 18px; }
+.vtm-clock-row:has(> :only-child) { justify-content: center; }
+.vtm-clock-row .vtm-clock-btn { width: 70px; height: 70px; border-radius: 50%; font-size: 13px; }
+.vtm-clock-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 10px; }
+.vtm-clock-presets .vtm-clock-btn { padding: 12px 4px; border-radius: 14px; }
+.vtm-clock-laps { margin-top: 14px; padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.vtm-clock-laps div { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.vtm-clock-sun { margin-top: 20px; padding: 30px 16px; border-radius: 22px; text-align: center; background: linear-gradient(170deg, #241236, #5e1f2e); }
+.vtm-clock-sun.is-day { background: linear-gradient(170deg, #3a5a8c, #1b2a4a); }
+.vtm-clock-sun.is-urgent { background: linear-gradient(170deg, #5e1f2e, #b34b1e); }
+.vtm-clock-sun > i { font-size: 34px; color: #ffcf8a; }
+.vtm-clock-sun-label { margin-top: 10px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.vtm-clock-sun-count { font-size: 46px; font-weight: 250; letter-spacing: -0.02em; }
+.vtm-clock-sun-at { font-size: 12px; color: rgba(255, 255, 255, 0.65); }
+.vtm-clock-sun-note { margin-top: 14px; font-size: 12px; color: rgba(255, 255, 255, 0.75); font-style: italic; }
+.vtm-clock-tabs { position: sticky; bottom: -14px; display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -14px -14px; padding: 6px 4px 18px; background: rgba(18, 16, 20, 0.92); backdrop-filter: blur(14px); border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.vtm-clock-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; background: none; color: rgba(255, 255, 255, 0.45); font-size: 9.5px; }
+.vtm-clock-tab i { font-size: 16px; }
+.vtm-clock-tab.is-active { color: #ff9f0a; }
+
+/* ---------- GM Panel additions ---------- */
+
+.vtm-gm-scene-signal { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); font-size: 12px; }
+.vtm-gm-scene-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtm-gm-scene-signal select { width: auto; max-width: 110px; font-size: 11px; }
+.vtm-gm-device button.is-danger { background: #ff453a; color: #fff; }
+.vtm-gm-hand select { flex: 1; min-width: 0; }
+
+/* ---------- Haptic feel ---------- */
+
+body.vtmc-reduce-motion .vtm-phone-pager.is-editing .vtm-widget { animation: none !important; }
+
+/* ---- Messages: waiting for signal (0.27) ---- */
+#vtm-phone-frame .vtm-messages-row-wrap.is-pending .vtm-messages-bubble { opacity: .55; filter: saturate(.6); }
+#vtm-phone-frame .vtm-messages-row-wrap.is-pending + .vtm-messages-receipt,
+#vtm-phone-frame .vtm-messages-row-wrap.is-pending ~ .vtm-messages-receipt { color: #ff6961; }
+
+/* ---- Calls: voicemail (0.27) ---- */
+#vtm-phone-frame .vtm-calls-tab { position: relative; }
+#vtm-phone-frame .vtm-calls-tab-badge {
+  position: absolute; top: 2px; left: calc(50% + 6px);
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: #ff3b30; color: #fff; font: 600 10px/16px var(--vtm-font, system-ui); text-align: center;
+}
+#vtm-phone-frame .vtm-calls-body { position: relative; }
+#vtm-phone-frame .vtm-calls-vm-offer {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-radius: 16px; background: rgba(40,40,44,.92); backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: 13px; line-height: 1.25;
+  animation: vtm-vm-offer-in .25s ease-out;
+}
+@keyframes vtm-vm-offer-in { from { transform: translateY(12px); opacity: 0; } }
+#vtm-phone-frame .vtm-calls-vm-offer > span { flex: 1; min-width: 0; }
+#vtm-phone-frame .vtm-calls-vm-offer button { border: 0; border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.12); color: inherit; font-size: 12px; cursor: pointer; width: auto; line-height: 1.2; }
+#vtm-phone-frame .vtm-calls-vm-offer .vtm-calls-vm-offer-go { background: var(--vtm-phone-accent, #0a84ff); color: #fff; }
+#vtm-phone-frame .vtm-calls-vm-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px; }
+#vtm-phone-frame .vtm-calls-vm-title { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+#vtm-phone-frame .vtm-calls-vm-toolbar button,
+#vtm-phone-frame .vtm-calls-vm-head button,
+#vtm-phone-frame .vtm-calls-vm-actions button,
+#vtm-phone-frame .vtm-calls-vm-audio button {
+  border: 0; background: none; color: var(--vtm-phone-accent, #0a84ff); font-size: 14px; cursor: pointer; width: auto; padding: 4px 6px; line-height: 1.2;
+}
+#vtm-phone-frame .vtm-calls-vm { position: relative; cursor: pointer; padding-left: 22px; }
+#vtm-phone-frame .vtm-calls-vm-dot { position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: transparent; }
+#vtm-phone-frame .vtm-calls-vm.is-unheard .vtm-calls-vm-dot { background: var(--vtm-phone-accent, #0a84ff); }
+#vtm-phone-frame .vtm-calls-vm.is-unheard .vtm-phone-item-title { font-weight: 700; }
+#vtm-phone-frame .vtm-calls-vm-body { padding: 4px 14px 12px 22px; border-bottom: 1px solid rgba(255,255,255,.08); }
+#vtm-phone-frame .vtm-calls-vm-body audio { width: 100%; height: 32px; margin: 4px 0 8px; }
+#vtm-phone-frame .vtm-calls-vm-transcript-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .55; margin-bottom: 2px; }
+#vtm-phone-frame .vtm-calls-vm-transcript { margin: 0 0 8px; font-size: 13px; line-height: 1.4; white-space: pre-wrap; opacity: .9; }
+#vtm-phone-frame .vtm-calls-vm-actions { display: flex; justify-content: space-between; }
+#vtm-phone-frame .vtm-calls-vm-actions .is-danger { color: #ff453a; }
+#vtm-phone-frame .vtm-calls-vm-compose { display: flex; flex-direction: column; gap: 10px; padding: 8px 12px; }
+#vtm-phone-frame .vtm-calls-vm-head { display: flex; align-items: center; justify-content: space-between; }
+#vtm-phone-frame .vtm-calls-vm-head .is-primary { font-weight: 600; }
+#vtm-phone-frame .vtm-calls-vm-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#vtm-phone-frame .vtm-calls-vm-field select { flex: 1; }
+#vtm-phone-frame .vtm-calls-vm-compose textarea {
+  resize: none; border: 0; border-radius: 12px; padding: 10px; background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 14px;
+}
+#vtm-phone-frame .vtm-calls-vm-audio { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+#vtm-phone-frame .vtm-calls-vm-audio-name { opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- GM panel: player rows wrap instead of running off the screen (0.27) ---- */
+#vtm-phone-frame .vtm-gm-device { flex-wrap: wrap; row-gap: 4px; }
+#vtm-phone-frame .vtm-gm-device select { max-width: 76px; }
+#vtm-phone-frame .vtm-gm-device button.is-danger.is-on { background: #ff453a; color: #fff; }
+#vtm-phone-frame .vtm-gm-panel-row .vtm-phone-item-body { min-width: 0; }
+
+/* ---- Mind's Theater (0.28) ---- */
+.vtm-picker-grid--portraits .vtm-picker-portrait { aspect-ratio: 3 / 4; background-position: center top; }
+.vtm-mt-phone { display: flex; justify-content: center; pointer-events: none; }
+.vtm-mt-phone:not(.is-on) { display: none; }
+.vtm-mt-phone-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(14, 12, 16, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff;
+  font: 600 13px/1.1 var(--vtmc-font-ui, Inter, system-ui, sans-serif); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+.vtm-mt-phone-pill b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.vtm-mt-phone[data-kind="ringing"] .vtm-mt-phone-pill { background: rgba(48, 209, 88, 0.92); border-color: transparent; animation: vtm-mt-ring 0.9s ease-in-out infinite; }
+.vtm-mt-phone[data-kind="call"] .vtm-mt-phone-pill i { color: #32d74b; }
+.vtm-mt-phone[data-kind="buzz"] .vtm-mt-phone-pill { animation: vtm-mt-buzz 0.35s linear 6; }
+.vtm-mt-dots { display: inline-flex; gap: 3px; }
+.vtm-mt-dots i { width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0.4; animation: vtm-mt-dot 1.2s infinite; }
+.vtm-mt-dots i:nth-child(2) { animation-delay: 0.2s; }
+.vtm-mt-dots i:nth-child(3) { animation-delay: 0.4s; }
+.vtm-mt-phone[data-kind="typing"] .vtm-mt-phone-pill > .fa-ellipsis { display: none; }
+@keyframes vtm-mt-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 80% { transform: rotate(5deg); } }
+@keyframes vtm-mt-buzz { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes vtm-mt-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+body.vtmc-reduce-motion .vtm-mt-phone-pill, body.vtmc-reduce-motion .vtm-mt-dots i { animation: none !important; }
+
+/* 0.28.2: GM panel, each player row picks the Character that phone belongs to. */
+#vtm-phone-frame .vtm-gm-device select.vtm-gm-character { flex: 1 1 100%; max-width: none; }
+#vtm-phone-frame .vtm-gm-player-of { font-size: 11px; opacity: .6; margin-top: -2px; }

@@ -7,6 +7,7 @@
  */
 
 import { MEMORY_PRECEDENCE } from './prompts.js'
+import { chronicleCity, possessive } from './chronicle.js'
 
 const LOCATION_SCHEMA = `{
   "name": "string",
@@ -85,6 +86,7 @@ const KIND_RULES = {
 }
 
 export function loreSystemPrompt (kind) {
+  const city = chronicleCity()
   return `You are the Forge, a Storyteller's assistant that writes chronicle lore for one specific Vampire: The Masquerade 5th Edition chronicle. Today you are writing ${WHAT[kind]}. You reply with ONE JSON object and nothing else: no prose, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
@@ -97,7 +99,7 @@ ${KIND_RULES[kind]}
 - Names, factions, grudges, places and history should come from the memory and the group or place given, never a generic default. Be specific and atmospheric: gothic-punk, not generic fantasy.
 - Anything the players should not know belongs in "secrets" (or a "secret" tie). Everything else is written so it could be read aloud or shared.
 - Give a few strong hooks that use the chronicle's people and places; every hook says what happens if the coterie ignores it. Hooks are moving situations, not quests.
-- Anchor the piece to established canon in "canonConnections", and list everything you invent in "newLore" so the Storyteller can vet it as a proposal. Do not casually expose protected secrets from the memory. Use real places, plausible logistics and Miami's actual geography and climate.
+- Anchor the piece to established canon in "canonConnections", and list everything you invent in "newLore" so the Storyteller can vet it as a proposal. Do not casually expose protected secrets from the memory. Use real places, plausible logistics and ${possessive(city)} actual geography and climate.
 - Keep prose tight and vivid; avoid filler.`
 }
 

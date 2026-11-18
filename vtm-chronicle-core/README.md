@@ -9,6 +9,13 @@ of its own — installing it alone changes nothing you can see. What it does:
   Settings → Module Settings*, for the rest of the suite to display.
 - Adds a **Rouse Check** helper (roll 1d10; 6–10 costs nothing, 1–5 costs 1
   Hunger) that other suite modules — and your own macros — can call.
+- Ships the suite's shared look, **Chronicle UI**: the fonts, colors, glass
+  window frame, buttons, toasts and small interface sounds every other suite
+  module uses, so they all look like one product. Each player can pick an
+  **Interface accent** (Blood, Elysium gold, Anarch violet, Inquisition cyan,
+  Ember), lower **Glass effects** if Foundry feels slow, turn on **Reduce
+  motion**, and set **Interface sounds** volume, all under *Configure Settings
+  → Module Settings*. Module authors: see [DESIGN.md](DESIGN.md).
 - Exposes all of the above at `game.modules.get('vtm-chronicle-core').api` so
   other modules in the suite (and future modules) can attach to it instead of
   duplicating logic.
@@ -59,3 +66,34 @@ Hooks.once('vtm-chronicle-core.ready', (ChronicleSuite) => {
   // ChronicleSuite.rouseCheck(actor), .getHunger(actor), etc. are now safe to call
 })
 ```
+
+## 0.4.0 (2026-11-18): the Chronicle Wire
+
+The suite's modules now talk to each other through one shared feed of the
+night's city events, `api.wire`:
+
+```js
+const wire = game.modules.get('vtm-chronicle-core').api.wire
+wire.emit('my.event', { title: 'Something happened', actorId, severity: 'warn', location: { lat, lng, label } })
+wire.on('phone.sos', (event) => { /* ... */ })   // one type, a family ('feed.'), or '*'
+wire.recent({ since, types: ['feed.'], limit: 50 })
+Hooks.on('vtm-chronicle-core.wire', (event) => { /* every event */ })
+```
+
+The lead GM's screen keeps the last 200 events in a hidden world setting, so
+every GM screen sees the same night. Built-in bridges (scripts/bridges.js)
+turn what the other modules already save into events, so they need no change:
+
+| Event | From |
+|---|---|
+| `phone.sos`, `phone.sosCancelled`, `phone.sharing`, `phone.checkIn` | the phone's SOS, Find My and "I'm here" |
+| `feed.heat`, `feed.breach`, `feed.exposure`, `feed.news` | Nightfeed's Masquerade Heat, breach marks, exposure posts, breaking news |
+| `beast.frenzy`, `beast.messy`, `beast.bestial`, `beast.compulsion`, `beast.degeneration` | The Beast's night log |
+| `coterie.heat` | a coterie's Heat changing |
+| `night.dusk`, `night.dawn` | the Night Desk |
+
+New world setting **Exposure raises coterie Heat** (on by default): a
+Nightfeed breach or exposure post about a character gives their coterie +1
+Heat (up to 5). The Night Desk's City tab shows the whole feed.
+
+Checked in a mocked Foundry harness only. **Not checked:** in Foundry.

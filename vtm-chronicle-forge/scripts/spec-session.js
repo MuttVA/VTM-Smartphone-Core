@@ -280,7 +280,9 @@ export function normalizeRecap (raw) {
     keyEvents: strings(raw.keyEvents, 300).slice(0, 10),
     openThreads: strings(raw.openThreads ?? raw.threads, 300).slice(0, 8),
     canonConnections: strings(raw.canonConnections, 400).slice(0, 12),
-    newLore: strings(raw.newLore, 400).slice(0, 12)
+    newLore: strings(raw.newLore, 400).slice(0, 12),
+    // 0.29.0: what the session changed, proposed (threads, organizations, boons, people); nothing is applied until ticked
+    proposed: Object.fromEntries(['threads', 'organizations', 'boons', 'people'].map(k => [k, list(raw[k]).filter(x => x && typeof x === 'object').slice(0, 16)]))
   }
 }
 
@@ -441,6 +443,17 @@ export function recapToHtml (recap) {
   if (recap.keyEvents.length) parts.push('<h3>Key Events</h3><ul>', ...recap.keyEvents.map(e => `<li>${esc(e)}</li>`), '</ul>')
   if (recap.openThreads.length) parts.push('<h3>Open Threads</h3><ul>', ...recap.openThreads.map(e => `<li>${esc(e)}</li>`), '</ul>')
   return parts.join('')
+}
+
+/** The whole recap as plain text, for the Chronicle History. */
+export function recapToText (recap) {
+  const parts = [recap.recap]
+  const list = (label, items) => { if (items?.length) parts.push(`${label}:\n${items.map(i => `- ${i}`).join('\n')}`) }
+  list('Key events', recap.keyEvents)
+  list('Open threads', recap.openThreads)
+  list('Canon connections', recap.canonConnections)
+  list('New lore', recap.newLore)
+  return parts.filter(Boolean).join('\n\n')
 }
 
 // ------------------------------------------------------------ lorebook card

@@ -7,12 +7,15 @@
  * modules (Bestiary / Essence / Memory), merged into one module with tabs.
  */
 
-import { MODULE_ID } from './ai.js'
+import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { ForgeApp } from './forge-app.js'
-import { getContext, getSections } from './memory.js'
+import { getContext, getSections, addSection, updateSection } from './memory.js'
+import { addRecap } from './history.js'
+import { worldContext } from './prompts.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
+import { registerCastJournal, castOfWorld, syncCastJournal } from './cast-world.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -125,6 +128,9 @@ Hooks.once('init', () => {
     game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
   }
 
+  // 0.33.0: the chronicle's city, for every prompt that names it (world scope: the same for every GM browser)
+  game.settings.register(MODULE_ID, 'city', { scope: 'world', config: false, type: String, default: 'Las Vegas' })
+
   // 0 = the service's own default; some services need a limit set for long book profiles
   game.settings.register(MODULE_ID, 'maxTokens', { scope: 'client', config: false, type: Number, default: 0 })
   // 0 = don't send a thinking budget. A hard, known cap on reasoning tokens (see ai.js's `chat`),
@@ -158,6 +164,42 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     open: openForge,
     getContext,
     getSections,
+    /** True when this browser has an AI connection set up (the key lives only in the GM's browser). */
+    isConfigured,
+    /**
+     * One request to the GM's AI connection, for other suite modules (Nightfeed, the Night Desk). The
+     * Chronicle Memory and the Connection tab's notes are sent as context unless withMemory is
+     * false. GM-only. With json: true the reply is parsed (and repaired) into an object.
+     *   await api.ask('Write three posts about…', { system: 'You write…', json: true })
+     */
+    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000 } = {}) {
+      if (!game.user.isGM) throw new Error('The Forge AI connection is GM-only.')
+      if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+      const context = withMemory ? worldContext({ memory: getContext(), notes: getConnection().notes }) : ''
+      const messages = [
+        { role: 'system', content: [system, context].filter(Boolean).join('\n\n') || 'You are a helpful assistant.' },
+        { role: 'user', content: String(prompt) }
+      ]
+      const text = await chat(messages, { json, temperature, timeout })
+      return json ? extractJson(text) : text
+    },
+    /** Adds a Chronicle Memory section with this title, or replaces the text of the one that already has it. GM-only. */
+    async upsertSection (title, text, { enabled } = {}) {
+      if (!game.user.isGM) throw new Error('The Chronicle Memory is GM-only.')
+      const existing = getSections().find(sec => sec.title === title)
+      const id = existing?.id ?? (await addSection(title)).id
+      await updateSection(id, { text, ...(enabled === undefined ? {} : { enabled }) })
+      return id
+    },
+    /**
+     * 0.33.1: add a session recap to the Chronicle History (or replace the one with the same title), so
+     * every later request remembers it. The Night Desk's Dawn saves each night here. GM-only.
+     */
+    async addRecap ({ title, text, source = 'api' } = {}) {
+      if (!game.user.isGM) throw new Error('The Chronicle History is GM-only.')
+      if (!String(text ?? '').trim()) return null
+      return addRecap({ title, text: String(text), source })
+    },
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without
      * spending a request. mode: 'spc' | 'power' | 'feature' | 'gear'; raw: the JSON object.
@@ -171,6 +213,11 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       return commitItems(items, meta, actorId)
     }
   }
+
+  // The Cast journal: one page per place or coterie, kept in step with the sheets (active GM)
+  registerCastJournal()
+  game.modules.get(MODULE_ID).api.cast = castOfWorld
+  game.modules.get(MODULE_ID).api.rebuildCastJournal = syncCastJournal
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Forge' })
   console.log(`${MODULE_ID} | Ready`)

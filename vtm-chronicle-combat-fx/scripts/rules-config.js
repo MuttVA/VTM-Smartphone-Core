@@ -15,6 +15,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 export class RulesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'vtm-combat-fx-rules',
+    // vtmc-window: the suite's shared glass frame from Chronicle Suite Core (harmless without it).
+    classes: ['vtmc-window'],
     tag: 'div',
     window: {
       title: `${MODULE_ID}.RulesMenu.Name`,

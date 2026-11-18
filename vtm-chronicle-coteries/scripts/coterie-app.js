@@ -65,6 +65,8 @@ const THREAT_STATUS_OPTIONS = ['Monitoring', 'Active', 'Resolved']
 export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'vtm-coteries-directory',
+    // vtmc-window: the suite's shared glass frame from Chronicle Suite Core (harmless without it).
+    classes: ['vtmc-window'],
     tag: 'div',
     window: {
       title: 'vtm-chronicle-coteries.WindowTitle',

@@ -16,15 +16,16 @@ shell and app registry. Install `vtm-chronicle-core`, then
 
 | Module | What it's for |
 |---|---|
-| [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle |
-| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen, pop-out browser |
+| [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle, and **Chronicle UI**, the one look (fonts, glass, accent, motion, sounds) every module shares ([DESIGN.md](vtm-chronicle-core/DESIGN.md)) |
+| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen with widgets, pop-out browser, drag-and-paste pictures, Photos, Camera, Clock, burner and seized phones, signal by scene |
 | [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
 | [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
 | [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Private rich-text Notes app per player |
 | [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
-| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer |
+| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer, voicemail |
 | [vtm-chronicle-phone-map](vtm-chronicle-phone-map/README.md) | Shared live map — pins and labeled routes/territories, synced instantly, free OSM tiles |
+| [vtm-chronicle-phone-feed](vtm-chronicle-phone-feed/README.md) | Nightfeed — the city's in-character social network: profiles, follows, reposts, a simulated audience and fame tiers; GM posts as any outlet, Boosts posts, moderates, and drives a public Masquerade heat meter |
 
 ## Beyond the phone
 
@@ -36,6 +37,8 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | [vtm-chronicle-combat-fx](vtm-chronicle-combat-fx/README.md) | Auto-plays a Sequencer/JB2A effect attacker→target on a successful weapon/Discipline/Gift/Edge roll, via a GM-editable rule table |
 | [vtm-chronicle-forge](vtm-chronicle-forge/README.md) | GM-only AI content generator — describe an SPC/power/merit/item in plain words (or just attach a portrait), it writes it using an editable Chronicle Memory |
 | [vtm-chronicle-export](vtm-chronicle-export/README.md) | Batch-export Actors to native Foundry Actor JSON via a checklist UI |
+| [vtm-chronicle-beast](vtm-chronicle-beast/README.md) | Hunger, Frenzy, Stains and Compulsions at the table: Messy Critical / Bestial Failure cards, GM-called Frenzy tests on the player's own screen, Stains against your Tenets with Degeneration, end-of-night Remorse, a Hunger vignette on each player's screen |
+| [vtm-chronicle-nightdesk](vtm-chronicle-nightdesk/README.md) | The Storyteller's night dashboard: live roster with one-click Beast actions, dusk-to-dawn flow, date/weather/Heat, progress clocks, notes, Chronicle Library search, the night's log |
 
 ## Mind's Theater
 
@@ -54,10 +57,6 @@ companion.
 - **Chronicle compendium** — your own NPCs/coterie/locations (rules content
   like Clans/Disciplines is already covered by the
   `vampire-the-masquerade-5e-compendium` module you have installed)
-- **Mechanics automation** — Hunger/Frenzy/Humanity-stain automation beyond
-  what `wod5e-impairment` already handles
-- **GM dashboard tools** — chronicle-specific tracking beyond your existing
-  `gm-screen`/`monks-tokenbar`/etc.
 
 ## A note on this repo's layout
 

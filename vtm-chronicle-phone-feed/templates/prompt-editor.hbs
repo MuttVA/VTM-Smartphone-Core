@@ -1,0 +1,64 @@
+<div class="nf-pe">
+  <nav class="nf-pe-jobs">
+    {{#each jobs}}
+    <button type="button" class="nf-pe-job {{#if this.active}}is-active{{/if}}" data-job="{{this.id}}">
+      <i class="{{this.icon}}"></i>
+      <span>{{this.label}}</span>
+      {{#if this.custom}}<em class="nf-pe-dot" title="{{localize "vtm-chronicle-phone-feed.Prompts.Edited"}}"></em>{{/if}}
+    </button>
+    {{/each}}
+    <span class="nf-pe-grow"></span>
+    <button type="button" class="nf-pe-link" data-action="pe-reset-all"><i class="fa-solid fa-rotate-left"></i> {{localize "vtm-chronicle-phone-feed.Prompts.ResetAll"}}</button>
+  </nav>
+
+  <section class="nf-pe-main">
+    <header class="nf-pe-head">
+      <div>
+        <h2>{{job.label}}{{#if job.custom}} <span class="nf-pe-tag">{{localize "vtm-chronicle-phone-feed.Prompts.Edited"}}</span>{{/if}}</h2>
+        <p>{{job.hint}}</p>
+      </div>
+    </header>
+
+    {{#if job.vars.length}}
+    <div class="nf-pe-vars">
+      <span>{{localize "vtm-chronicle-phone-feed.Prompts.Insert"}}</span>
+      {{#each job.vars}}
+      <button type="button" class="nf-pe-var {{#if this.used}}is-used{{/if}}" data-var="{{this.name}}" title="{{this.about}}">&#123;{{this.name}}&#125;</button>
+      {{/each}}
+    </div>
+    {{/if}}
+
+    <p class="nf-pe-note">{{localize "vtm-chronicle-phone-feed.Prompts.CityNote"}}</p>
+    <textarea class="nf-pe-text" data-field="prompt" spellcheck="true">{{job.text}}</textarea>
+    {{#if job.canMemory}}
+    <label class="nf-pe-memory"><input type="checkbox" data-field="memory" {{#if job.memory}}checked{{/if}}> <i class="fa-solid fa-book-skull"></i> <span><strong>{{localize "vtm-chronicle-phone-feed.Prompts.Memory"}}</strong> {{localize "vtm-chronicle-phone-feed.Prompts.MemoryHint"}}</span></label>
+    {{/if}}
+    {{#if job.unknown}}<p class="nf-pe-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Unknown" vars=job.unknown}}</p>{{/if}}
+
+    {{#if job.format}}
+    <details class="nf-pe-fold">
+      <summary>{{localize "vtm-chronicle-phone-feed.Prompts.Format"}}</summary>
+      <pre>{{job.format}}</pre>
+    </details>
+    {{/if}}
+    <details class="nf-pe-fold nf-pe-preview">
+      <summary>{{localize "vtm-chronicle-phone-feed.Prompts.Preview"}}</summary>
+      <pre>{{job.preview}}</pre>
+    </details>
+
+    {{#if busy}}
+    <div class="nf-pe-out nf-shimmer-block"><span></span><span></span><span></span></div>
+    {{else if tryOutput}}
+    <div class="nf-pe-out"><strong>{{localize "vtm-chronicle-phone-feed.Prompts.Result"}}</strong><pre>{{tryOutput}}</pre></div>
+    {{else if tryError}}
+    <p class="nf-pe-warn">{{tryError}}</p>
+    {{/if}}
+
+    <footer class="nf-pe-foot">
+      <button type="button" data-action="pe-reset" {{#unless job.custom}}disabled{{/unless}}><i class="fa-solid fa-rotate-left"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Reset"}}</button>
+      <button type="button" data-action="pe-try" {{#unless canTry}}disabled title="{{localize "vtm-chronicle-phone-feed.Prompts.NoAi"}}"{{/unless}} {{#if busy}}disabled{{/if}}><i class="fa-solid fa-flask"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Try"}}</button>
+      <span class="nf-pe-grow"></span>
+      <button type="button" class="nf-pe-save" data-action="pe-save" {{#unless dirty}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Save"}}</button>
+    </footer>
+  </section>
+</div>

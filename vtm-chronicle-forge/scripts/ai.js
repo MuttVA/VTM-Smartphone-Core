@@ -61,14 +61,16 @@ function explain (err, base) {
 export async function readStream (res, { onProgress, touch } = {}) {
   if (!res.body?.getReader || /application\/json/i.test(res.headers?.get?.('content-type') ?? '')) {
     // The service ignored `stream` and sent one JSON body
-    const choice = (await res.json())?.choices?.[0]
-    return { content: choice?.message?.content ?? '', finish: choice?.finish_reason ?? '' }
+    const body = await res.json()
+    const choice = body?.choices?.[0]
+    return { content: choice?.message?.content ?? '', finish: choice?.finish_reason ?? '', usage: body?.usage ?? null }
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let content = ''
   let finish = ''
+  let usage = null
   const take = line => {
     if (!line.startsWith('data:')) return
     const data = line.slice(5).trim()
@@ -76,6 +78,7 @@ export async function readStream (res, { onProgress, touch } = {}) {
     let json
     try { json = JSON.parse(data) } catch (err) { return }
     if (json.error) throw new Error(`The AI service reported an error: ${String(json.error.message ?? json.error).slice(0, 300)}`)
+    if (json.usage) usage = json.usage
     const choice = json.choices?.[0]
     content += choice?.delta?.content ?? choice?.message?.content ?? ''
     if (choice?.finish_reason) finish = choice.finish_reason
@@ -98,8 +101,61 @@ export async function readStream (res, { onProgress, touch } = {}) {
     if (err.name === 'AbortError' || /reported an error/.test(err.message)) throw err
     throw new Error(`The connection to the AI service dropped partway through the reply (after ${content.length.toLocaleString()} characters). Try again, or pick a faster model.`)
   }
-  return { content, finish }
+  return { content, finish, usage }
 }
+
+// ------------------------------------------------------- caching and usage
+
+/** What the last requests cost, newest last (this browser session only). */
+export const usageLog = []
+export const lastUsage = () => usageLog.at(-1) ?? null
+
+/**
+ * The service's own token count, in one shape: { sent, cached, received, thinking, cost, model, at }.
+ * Reads the OpenAI fields (prompt_tokens_details.cached_tokens), OpenRouter's cost, and the
+ * Anthropic-style cache fields some routers pass through. null when the service reported nothing.
+ */
+export function readUsage (u, model = '') {
+  if (!u || typeof u !== 'object') return null
+  const sent = Number(u.prompt_tokens ?? u.input_tokens ?? 0)
+  const received = Number(u.completion_tokens ?? u.output_tokens ?? 0)
+  if (!sent && !received) return null
+  const cached = Number(u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? u.prompt_cache_hit_tokens ?? 0)
+  const thinking = Number(u.completion_tokens_details?.reasoning_tokens ?? 0)
+  const cost = u.cost != null && Number.isFinite(Number(u.cost)) ? Number(u.cost) : null
+  return { sent, cached, received, thinking, cost, model, at: Date.now() }
+}
+
+/** One line for the GM: "Sent 14,200 tokens (9,800 from cache), received 3,100 (1,200 of it thinking), $0.0123". */
+export function usageLine (u) {
+  if (!u || u.none) return ''
+  const n = x => Number(x).toLocaleString()
+  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}`
+}
+
+/** Claude models (direct or through a router such as OpenRouter) cache only what is marked. */
+export const wantsCacheMarks = model => /claude|anthropic/i.test(model)
+
+/**
+ * The same messages with cache marks for a Claude model: the system message, the first user
+ * message (where the Forge puts the chronicle's context) and the message before the newest one
+ * (so a revision or a Co-GM follow-up reuses everything said so far). At most three marks, only
+ * on long texts; the text itself is unchanged. Other services cache a repeated beginning by themselves.
+ */
+export function withCacheMarks (messages) {
+  const mark = m => (typeof m.content === 'string' && m.content.length > 1000
+    ? { ...m, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] }
+    : m)
+  const at = new Set([
+    messages.findIndex(m => m.role === 'system'),
+    messages.findIndex(m => m.role === 'user'),
+    messages.length - 2
+  ].filter(i => i >= 0))
+  return messages.map((m, i) => (at.has(i) ? mark(m) : m))
+}
+
+// A service that refused the cache marks or the usage request once is not sent them again this session
+let plainOnly = false
 
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
   const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
@@ -128,8 +184,10 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   const reasoning = REASONING_EFFORTS.includes(reasoningEffort) || reasoningMaxTokens > 0
     ? { ...(REASONING_EFFORTS.includes(reasoningEffort) ? { effort: reasoningEffort } : {}), ...(reasoningMaxTokens > 0 ? { max_tokens: reasoningMaxTokens } : {}) }
     : null
+  let extras = !plainOnly
   const send = async withJson => {
-    const body = { model, messages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true } : {}) }
+    const sendMessages = extras && wantsCacheMarks(model) ? withCacheMarks(messages) : messages
+    const body = { model, messages: sendMessages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true, ...(extras ? { stream_options: { include_usage: true } } : {}) } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
@@ -142,6 +200,14 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
     let errText = ''
     const readError = async () => { errText = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 300) }
     await readError()
+    if (!res.ok && extras && [400, 422].includes(res.status) && (stream || wantsCacheMarks(model))) {
+      // Asked once more without the cache marks and the usage request, in case those were what it refused
+      extras = false
+      res = await send(json)
+      await readError()
+      if (res.ok) plainOnly = true
+      else extras = true
+    }
     if (!res.ok && maxTokens > 0 && res.status === 400 && tokenKey === 'max_tokens' && /max_completion_tokens/.test(errText)) {
       tokenKey = 'max_completion_tokens'
       res = await send(json)
@@ -154,13 +220,20 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
     if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
     let content
     let finish
+    let usage = null
     if (stream) {
-      ;({ content, finish } = await readStream(res, { onProgress, touch }))
+      ;({ content, finish, usage } = await readStream(res, { onProgress, touch }))
     } else {
-      const choice = (await res.json())?.choices?.[0]
+      const body = await res.json()
+      const choice = body?.choices?.[0]
       content = choice?.message?.content
       finish = choice?.finish_reason
+      usage = body?.usage
     }
+    const u = readUsage(usage, model)
+    usageLog.push(u ?? { none: true, model, at: Date.now() })
+    if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
+    Hooks.callAll(`${MODULE_ID}.usage`, u)
     if (json && finish === 'length') throw new Error('The AI stopped mid-answer because it hit its reply-length limit. Raise "Longest reply" in the Connection tab (or pick a model that allows longer answers) and try again.')
     if (!content) throw new Error('The AI service sent back an empty answer.')
     return content

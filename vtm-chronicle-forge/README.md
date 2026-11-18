@@ -30,17 +30,22 @@ get reused instead of reinvented).
    budget, an effort level can reserve an unpredictable share of "Longest
    reply" for thinking and starve the actual answer. Setting a concrete
    **Thinking token budget** well under **Longest reply** avoids both.
-2. **Memory tab**: a long, editable, GM-only summary of your chronicle, sent
-   with every request. It lives in a GM-only journal, *VtM Chronicle Memory
-   (GM only)*. Starter sections are empty prompts — nothing is invented for you.
-   **Add a Recap** lets you upload a PDF or text file straight from your
-   computer — a past session's recap, notes, anything — and its full text
-   (extracted client-side, no extra upload anywhere) becomes its own new
-   section, titled after the filename. Since every enabled section is sent
-   with every request, a recap you add this way is used whenever the Forge
-   generates anything — Session, Lore, Create, Hooks, all of it — the same as
-   a section you wrote by hand: trim it, retitle it, or switch it off like any
-   other.
+2. **Memory tab**: a long, editable, GM-only summary of your chronicle. It
+   lives in a GM-only journal, *VtM Chronicle Memory (GM only)*. Starter
+   sections are empty prompts — nothing is invented for you. Since 0.25.0 a
+   request no longer gets the whole memory: the sections ticked **Always**
+   (by default *Chronicle overview* and *Rules for the AI*) go whole, and
+   only the paragraphs of the other sections that bear on the request are
+   added, so the memory can grow without every request growing (switch
+   **Send** to *Everything* for the old behaviour). Below the sections are the
+   **Lore library** (passages from your own journals) and the **Rules
+   library** (entries from the Chronicle Library), and **Try a request**
+   shows exactly what a request would be sent. Session recaps live apart, in
+   the **Chronicle History** (since 0.26.0): **Add recap files** (PDF or
+   text) or a wrapped-up session adds one; **Write the story so far** has the
+   AI write a digest, and every request gets its "Where things stand now"
+   plus the passages of past sessions that bear on it. See *0.25.0* and
+   *0.26.0* below.
 3. **Create tab**: pick what to make, describe it, optionally choose a threat
    tier / Discipline / level / coterie, and **Generate**. You get a preview
    showing every number as it will be written, with an **"Not quite right?"**
@@ -422,3 +427,400 @@ table, and/or put house rules in the *Rules for the AI* memory section.
 - A generated character is a starting point: you are the final word on balance.
 - For testing without spending a request, from the console:
   `game.modules.get('vtm-chronicle-forge').api.createFromSpec('spc', { name: 'Thug', spcType: 'mortal', tier: 'minor' })`
+
+## 0.25.0 (2026-11-16): send what bears on the request
+
+Phase 1 of bringing the Forge up to the Ashenfell Athenaeum's standard: the
+memory and the libraries behind every generator. **Not yet tried in Foundry.**
+
+- **Lean memory.** Each section has an **Always** tick. A request gets the
+  Always sections whole, then the paragraphs of the other sections that
+  share the most, and the rarest, words with it (BM25 ranking, the same
+  method as the DnD Slate Memory), up to 12,000 characters (changeable), in
+  their written order under their titles. The AI is told which other topics
+  the memory covers, so it doesn't invent around them. What a request is
+  "about" is the GM's words plus what names the subject: the SPC type and
+  tier, the Discipline and level, the Lore kind, the chosen coterie.
+- **The old cut is gone.** Before, every section was joined and the text cut
+  at the Limit from the end, so once the memory passed 80,000 characters the
+  newest recaps and the Coteries domains were the first things dropped,
+  silently. Now (also in *Everything* mode, and for other modules calling
+  `api.getContext()`) whole sections are sent in order, Always first, and
+  any that don't fit are named, never cut partway.
+- **Lore library.** Every journal of 1,500 characters or more, plus the
+  Forge's own Lore journals, book profiles and wrapped-up sessions, is
+  searched for the passages that bear on a request (default 5 passages,
+  6,000 characters). Sessions not yet run and the other suite modules' own
+  records are never sent. Untick any journal, or tick a short one, in the
+  Memory tab.
+- **Rules library.** With the Chronicle Library module on, the entries of its
+  compendiums (Disciplines, merits and flaws, clans, predator types, gear,
+  the rules reference) that bear on a request are sent as calibration
+  (default 3 entries, 3,500 characters), so a new level 3 power is written
+  next to real level 3 powers and the Co-GM answers rules questions from
+  your reference. An entry named in the request ("Mesmerize") is ranked
+  first. The AI is told never to copy their wording or reuse their names.
+  The text is read in the GM's browser only.
+- **Co-GM.** The first question carries the world as before; every later
+  question now also carries the memory, journal and rules passages that
+  newly bear on it (never one already sent in that conversation).
+- **Prompt caching and a cost line.** With a Claude model (by name, directly
+  or through OpenRouter), the system message, the first message (the
+  chronicle's context) and the conversation so far are marked for caching,
+  so a revision or a Co-GM follow-up reuses them. A streamed request asks
+  for the token count. A line under every tab shows what the last request
+  was sent from and "Sent 14,200 tokens (9,800 from cache), received 3,100"
+  (and the cost, when the service reports it). A service that refuses the
+  marks or the count is asked once more without them, and not sent them
+  again that session.
+- Files: `scripts/retrieval.js` (ranking, pure), `scripts/libraries.js`,
+  `scripts/context.js`, `styles/forge-memory.css`; `memory.js`, `ai.js`,
+  `prompts.js` and every tab's request changed.
+- Checks: `node tests/forge-memory-test.mjs [Chronicle Library data folder]`
+  (44 checks; with the data folder, real rules entries are found for four
+  sample requests) and `node tests/forge-memory-world-test.mjs` (15 checks
+  against stand-in journals). The Memory tab was drawn in headless Chrome
+  with stand-in journals. **Not checked:** a real request to a real model,
+  whether your service accepts the cache marks, and how long the Rules
+  library takes to read the first time in Foundry (it reads the
+  compendiums once per session, in the background of the first request).
+
+## 0.26.0 (2026-11-16): the Chronicle History and the story so far
+
+Phase 1, part 2. **Not yet tried in Foundry.**
+
+- **Recaps live apart from the memory**, in a new GM-only journal, *VtM
+  Chronicle History (GM only)*: one page per session, in the order they
+  happened (arrows to reorder, a tick to leave one out). **Add recap files**
+  (in the Memory tab's Chronicle History panel) adds one page per file, in
+  filename order; a file with the same name as a recap already there
+  replaces it. The Session tab's wrap-up button is now **Save to the
+  Chronicle History** and saves the whole recap (before, a compact card went
+  into the memory); the Roster's button does the same.
+- **Recaps you added to the memory before** stay where they are and keep
+  working. Each non-starter section has a new book button, **Move to the
+  Chronicle History**, which moves it over as the latest session.
+- **The story so far.** **Write the story so far** has the AI read each
+  recap into short notes, tell the story in stretches of a few sessions
+  (no request carries more than 9,000 characters of notes), and then write
+  "Where things stand now": the coterie, the people who matter, debts and
+  boons, open threads, dangers. It is saved as the journal's first page and
+  can be edited by hand. **Update the story so far** reads only the recaps
+  that are new or changed since; a failure partway keeps the notes already
+  written, so trying again resumes. The panel says when sessions are not in
+  the story yet.
+- **Every request** (every tab, and the Co-GM's first question) is sent
+  "Where things stand now" whole, then the most recent stretches that fit
+  (8,000 characters by default; what is left out is named), and the
+  passages of past recaps that bear on it (default 4 passages, 6,000
+  characters). Co-GM follow-ups get past-session passages they haven't had
+  yet. The history is never also sent through the Lore library.
+- Files: `scripts/history.js`, `scripts/digest.js` (pure); `memory.js`,
+  `prompts.js`, `context.js`, `build-session.js`, `spec-session.js`,
+  `session-tab.js`, `roster-tab.js`, `forge-app.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-history-test.mjs` (22 checks: stretches and
+  fitting; with stand-in journals and a stand-in AI service, a first digest
+  is 2 notes + 1 stretch + 1 "Where things stand now", an update re-reads
+  only the new recap, requests get the story and the passages, Move to the
+  Chronicle History and the wrap-up save work). The 0.25.0 checks still
+  pass. The panel was drawn in headless Chrome. **Not checked:** the digest
+  written by a real model, and the panel in Foundry.
+
+
+## 0.27.0 (2026-11-16): the cast of the chronicle
+
+Phase 2. **Not yet tried in Foundry.**
+
+- **The cast index.** Everyone with a story among your actors (anything the
+  Forge made, any actor with a biography or GM notes, and the players'
+  characters) is one line: name, what they are (concept, clan, sect),
+  where (the place the Forge made them for, else their coterie in the
+  Coteries module, else a Forge lore journal that lists them among a
+  location's People or an organization's Members), and how they stand with
+  the coterie (set in the Cast panel, else the token's disposition: friendly
+  is an ally, hostile an enemy). Numbered copies, nameless stat blocks and
+  group actors are left out.
+- **Every request** gets the people it bears on: those it names (a full
+  name, or a distinctive first or last name), those of a place or coterie it
+  names (the chosen coterie's text counts), and for the Co-GM those with a
+  token on the scene you're looking at; at most 16. Each named one comes with
+  up to 2,200 characters of their own sheet (ambition, desire, sire, ties,
+  biography, GM notes and secrets), the passages that bear on the request;
+  the others a short paragraph; 8,000 characters in all. Everyone else goes
+  as names only (1,500 characters), so a new character is never a near-copy
+  or a reused name. Co-GM follow-ups get only the people not sent yet.
+- **The Cast journal**, *VtM Chronicle Cast (GM only)*: one page per place
+  or coterie, each person linked to their sheet with a card (who, wants,
+  ties, secret, hook). Rebuilt by the active GM a few seconds after an actor
+  or Forge lore journal changes (never for health or Hunger). It is a view of
+  the sheets: edit a sheet, not the page. It is never sent to the AI.
+- **Memory tab, Cast panel**: switch it off, set how many people and how
+  much of their sheets a request carries, and for each person set Where,
+  their stance, or leave them out. "Try a request" now shows the story so
+  far, past-session passages and the cast too.
+- Files: `scripts/world-cast.js` (pure), `scripts/cast-world.js`;
+  `memory.js`, `context.js`, `prompts.js`, `libraries.js`, `cogm-tab.js`,
+  `forge.js`, `forge-app.js`, `styles/forge-memory.css`. The API gains
+  `cast()` and `rebuildCastJournal()`.
+- Checks: `node tests/forge-cast-test.mjs` (42 checks: who is in the cast,
+  what a request gets, follow-ups, budgets, the journal's pages, the world
+  read with stand-in actors and coteries, the GM's Where and stance). The
+  earlier checks still pass. The panel was drawn in headless Chrome.
+  **Not checked:** in Foundry, and with a real model.
+
+## 0.28.0 (2026-11-16): the Register of organizations and the boons ledger
+
+Phase 3. **Not yet tried in Foundry.**
+
+- **A new Register tab.** Left: the chronicle's organizations in groups
+  (Sects and courts, Clans and bloodlines, Coteries and gangs, Cults and
+  faiths, Hunters and agencies, Mortal powers, Other), each with a standing
+  pip and its clock, a search, and **Could be adopted**: the organizations
+  and coteries you made in the Lore tab and the Coteries module's coteries
+  (Adopt, or Adopt all). Right: the dossier of the one chosen. Every field is
+  saved as you change it: name, group, what they are, other names;
+  **standing with the coterie** on a seven-step track (Hunted, Hostile, Cold,
+  Unknown, Noticed, Trusted, Sworn); what they want, the face they show, a
+  secret (GM only, never sent); **their next move**, a clock of 4, 6 or 8
+  segments with Advance and Reset (a full clock "comes due"); places and
+  holdings; **ties** to others (Ally, Friend, Pact, Wary, Rival, At war);
+  **people** with their ranks (anyone in the cast whose place or coterie is
+  one of its names, anyone its lore journal lists among its Members, and
+  anyone you add; take someone out with the cross); its boons; notes.
+  **Make a member** opens the Create tab with the request started.
+- **The boons ledger** (the tab's second view): who owes whom (a person, a
+  coterie or an organization), the weight (Trivial, Minor, Major, Blood,
+  Life), for what, and whether it is owed, called in, paid or broken.
+- **Every request** is told every organization's name (so new things reuse
+  them exactly), the records of the ones it bears on (it names them, or a
+  person the cast sent belongs to them, or it names a place they hold; at
+  most 6, each cut to 700 characters), with standing, next move, ties and
+  people, and the boons owed or called in between anyone it names, the
+  people the cast sent and those organizations (at most 12). Secrets are
+  never sent. Co-GM follow-ups get only what is new.
+- **Where it lives:** the GM-only journal *VtM Chronicle Register (GM
+  only)*: one page per organization (the record in its flags, and a readable
+  page kept in step) and a *Boons ledger* page. Nothing is written until you
+  adopt or add something. It is never sent through the Lore library.
+- Files: `scripts/register.js` (pure), `scripts/register-world.js`,
+  `scripts/register-tab.js`; `memory.js`, `context.js`, `prompts.js`,
+  `libraries.js`, `forge-app.js`, `styles/forge-memory.css` (the tab bar now
+  wraps).
+- Checks: `node tests/forge-register-test.mjs` (49 checks: records, adopting
+  from a lore journal and from the Coteries module, people, boons, what a
+  request gets, follow-ups, the pages, saving with stand-in journals). The
+  earlier checks still pass. The tab and the ledger were drawn in headless
+  Chrome. **Not checked:** in Foundry, and with a real model.
+
+## 0.29.0 (2026-11-16): story threads, pressures, and recaps that propose
+
+Phase 4. **Not yet tried in Foundry.**
+
+- **Story threads** in the Register tab's new **Threads** view: the
+  chronicle's open questions, each with a status (Open, Dormant: kept for
+  later, Resolved), where it stands, and who and what it involves. Kept in
+  the Register journal (a *Story threads* page kept in step).
+- **Every request** gets the open threads (the 12 most recently changed)
+  and the dormant ones that bear on it (at most 6, marked "not in play yet:
+  plant a small sign where it fits; never bring one to a head"). Resolved
+  threads are not sent. Co-GM follow-ups get only the ones not sent yet.
+- **Pressures**, for the Co-GM (every message) and the Session tab: each
+  organization whose next move is one step from due or due ("COMES DUE
+  now"), and each boon that has been called in. The Threads view shows them
+  under "Pressing now".
+- **The recap proposes; nothing changes until you tick it.** Wrapping up a
+  session now tells the AI the threads, where each organization stands and
+  the boons in play, and asks what this session changed: new and changed
+  threads; an organization's standing (one step at most) and its next move
+  (one segment); new boons and boons called in, paid or broken; a line for a
+  person. Under the recap, **What this session changed, proposed** lists
+  each with a box (all unticked) and why. **Apply the ticked changes**
+  writes them (threads and boons to the Register, standing and clocks to the
+  organization, a dated line at the end of the person's GM notes) and says
+  what it did; **Dismiss the rest** clears the others. Proposals are only
+  made for organizations you have and people in the cast.
+- **The Hooks tab** has **Keep as a thread** on each hook, encounter or
+  scene: a dormant thread in the Register.
+- Files: `scripts/threads.js` (pure); `register-world.js`, `register-tab.js`,
+  `memory.js`, `context.js`, `prompts.js`, `prompts-session.js`,
+  `spec-session.js`, `session-tab.js`, `cogm-tab.js`, `encounter-tab.js`,
+  `forge-app.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-threads-test.mjs` (33 checks: what a request
+  gets, pressures, the recap's standing block and prompt, the proposals,
+  applying them to stand-in journals and an actor). The earlier checks still
+  pass. The Threads view was drawn in headless Chrome. **Not checked:** in
+  Foundry, and the proposals a real model writes.
+
+## 0.30.0 (2026-11-16): a Co-GM that sees the table
+
+Phase 5. **Not yet tried in Foundry.**
+
+- **The Co-GM now knows what is happening at the table**, read fresh with
+  every question: the chronicle's date and hour (the Calendar), the weather
+  (Weather), the mood the Ambiance is playing, the scene and who is on the
+  map, what is on Mind's Theater's stage (backdrop, who is shown, who is in
+  the spotlight, the caption and the scene title), the Masquerade heat and
+  open threats on the chosen coterie's domain (Coteries), the players'
+  characters (Hunger, Health and Willpower damage, Impaired, Humanity and
+  stains, Blood Potency), the fight (round, whose turn, who is down), the
+  last 8 lines of chat and rolls, and tonight's live log from the Session
+  tab. The first question sends it all; each later one sends only the parts
+  that changed (and says when one ended, such as the fight).
+- **What the Co-GM sees at the table**, a fold-out in the Co-GM tab, shows
+  exactly that text and has a box for each part (the night, the coterie, the
+  fight, the chat, tonight so far).
+- **The Co-GM is told to use it**: the hour and weather, who is in the
+  spotlight, the characters by name, Hunger 3 and up as the Beast at the
+  door, and to put anything meant to be read aloud on lines starting with
+  "> ". It never changes a sheet; it suggests.
+- **The Session tab's "what happens next?"** gets the same table (its live
+  log already goes in its own block).
+- Any module that isn't installed or active simply leaves its part out.
+  Nightfeed is not installed in this world, so it isn't read.
+- Files: `scripts/table.js` (pure), `scripts/table-world.js`; `cogm-tab.js`,
+  `prompts-cogm.js`, `session-tab.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-table-test.mjs` (29 checks: the words for each
+  part, parts switched off, only what changed, chat and roll lines, the
+  snapshot from stand-in Calendar, Weather, Ambiance, Mind's Theater,
+  Coteries, actors, combat and chat, missing modules). The earlier checks
+  still pass. **Not checked:** in Foundry, and with a real model.
+
+## 0.31.0 (2026-11-17): creation polish
+
+Phase 6. **Not yet tried in Foundry.**
+
+- **Revisions send only what changes.** In the Create tab (SPCs) and the Lore
+  tab, Revise now asks the AI for just the fields that change and merges them
+  into what is on screen, so a small fix costs a small reply and nothing else
+  moves. The status line says which fields changed. The conversation no
+  longer grows with every revision: it is the first request plus the current
+  draft. Items (powers, merits, gear) are short, so they are still rewritten
+  whole. If the draft can't be read back, the old whole rewrite is used.
+- **Depth for SPCs**: Quick sketch (a sentence or two per field, someone you
+  need at the table in a minute), Standard, or Detailed (a backstory with a
+  turning point, voice, wants and fears, ties to named people, a secret and
+  three hooks).
+- **Deepen** in the Lore tab: a second pass that adds to a piece and keeps
+  everything written. A location gets its areas or rooms, more people, rumors
+  (a new list, some of it wrong), weaknesses and another secret; an
+  organization gets more members, its fractures, current moves, resources and
+  a secret; a web of relationships gets more ties and tensions.
+- **Powers measured against real ones.** With a Discipline and a level
+  chosen, a new power's request carries up to three real powers of that
+  Discipline and level from the Chronicle Library, to match their reach,
+  cost, pool and duration (never their wording or names). The Create tab says
+  which ones it used. Without the Chronicle Library nothing changes.
+- **Near-duplicate names.** A new SPC or lore piece warns when its name is
+  already taken, or one letter off (two for a long name), by an actor, an
+  organization in the Register, a Forge lore journal or a coterie. A leading
+  "The" does not hide a clash.
+- **To create**, a new Register view: everyone your Forge lore names (People,
+  Members, both ends of every tie), your session prep names, and your recaps
+  propose, who has no actor yet, most mentioned first. Create opens the
+  Create tab with what is known about them (not sent yet, so you can pick the
+  type and threat); Set aside leaves someone off the list (kept on the
+  Register journal), and Bring them back undoes it. Crowds and roles ("the
+  regulars", "The Sheriff") are left out, and a first name alone counts as
+  had when an actor has it.
+- Files: `scripts/polish.js` (pure), `scripts/polish-world.js`;
+  `create-tab.js`, `lore-tab.js`, `register-tab.js`, `register-world.js`,
+  `prompts.js`, `spec-lore.js`, `styles/forge-memory.css`.
+- Checks: `node tests/forge-polish-test.mjs` (43 checks: the patch ask,
+  merging, empty patches, the compact conversation, depth and Deepen asks,
+  rumors kept, calibration picks with and without level folders, the
+  calibration block's place, name clashes, the people queue and its sources
+  from stand-in lore, session and recap journals, set aside and back). The
+  earlier checks still pass. **Not checked:** in Foundry, and with a real
+  model.
+
+## 0.32.0 (2026-11-17): the health check and prompt snapshots
+
+Phase 7, the last of the plan. **Not yet tried in Foundry.**
+
+- **Health check**, a new fold-out at the top of the Memory tab. It looks
+  at everything the Forge keeps and lists, worst first, what has gone
+  stale or loose, and which tab fixes it:
+  - problems: no AI connection, an empty Chronicle Memory, Register
+    members whose actor was deleted;
+  - to bring up to date: an organization whose next move has come due,
+    a story so far that is missing sessions (or not written yet), a session
+    that was played but never wrapped up, a recap not saved to the History;
+  - suggestions: the Chronicle Library off or missing, no journals in the
+    Lore library, cast with no place, organizations with nobody in them or
+    no next move, lore that could be adopted into the Register, boons that
+    name someone who is neither an actor nor an organization, recap
+    proposals not yet decided, people still to create, open threads with no
+    word on where they stand, and more than 15 open threads.
+  It is read fresh each time the tab is drawn (and with Check again), and
+  checking changes nothing.
+- **Prompt snapshots** (for whoever changes the Forge):
+  `node tests/forge-prompt-snapshot-test.mjs` builds every prompt the Forge
+  sends (36 of them: system prompts and requests for SPCs, items, lore,
+  the Co-GM, encounters, book profiles, sessions, recaps and summaries)
+  from a small made-up chronicle and compares each with its saved copy in
+  `tests/snapshots/forge/`. A change fails and shows the first line that
+  differs; when it is meant, run it with `--update` and commit the new
+  copies with the change. The copies hold only the Forge's own prompt text
+  and the made-up chronicle.
+- Files: `scripts/health.js` (pure), `scripts/health-world.js`;
+  `memory.js`, `styles/forge-memory.css`; `tests/forge-health-test.mjs`,
+  `tests/forge-prompt-snapshot-test.mjs`, `tests/snapshots/forge/`.
+- Checks: `node tests/forge-health-test.mjs` (18 checks: each finding, the
+  order, the summary line, all-well, and the world check on a bare stand-in
+  world). The earlier checks still pass. **Not checked:** in Foundry.
+
+## 0.33.0 (2026-11-18): Las Vegas by Night
+
+- **The chronicle's city is a setting now**, in the Connection tab, saved
+  for the whole world and **Las Vegas** by default (the prompts said Miami
+  before). The encounter, lore and book-profile prompts use it for places,
+  geography, climate and the city's rumor mill; the profile prompt no longer
+  talks about humidity, storms and palm trees. The example text in the
+  Create, Lore and Book Profile tabs is set in Las Vegas.
+- The Ambiance jukebox's first preset is now "Neon Nights — 90s Vegas
+  Synthwave" (same preset, same tracks; only its name changed).
+- Checks: `node tests/forge-city-test.mjs` (6 checks: Las Vegas by default,
+  no Miami left, the setting wins, a blank falls back). The prompt snapshots
+  were updated for the new wording. **Not checked:** in Foundry.
+
+## 0.34.0 (2026-11-18): the suite's shared look
+
+- The Forge now wears Chronicle UI, the look every suite module shares
+  (needs VtM Chronicle Suite Core 0.3+; without Core it looks as before):
+  the glass window frame with a Cinzel title, pill tabs, glass cards with a
+  thin accent edge, small caps labels, the suite's buttons (Generate, Ask
+  and the other main actions glow in the player's accent), a segmented
+  SPC / Power / Merit switch, and the suite's fields and notices.
+- The old gold follows the player's Accent setting, like the rest of the
+  suite. Change it per player in Core's settings.
+- Fix: the Connection tab threw "chronicleCity is not defined" in 0.33.0
+  and drew nothing; the missing import is back.
+- Checks: rendered every tab in a headless browser with Foundry stubbed.
+  **Not checked:** in Foundry.
+
+## 0.34.1 (2026-11-18): the AI hookup for the rest of the suite
+
+- Fix: `ask`, `isConfigured` and `upsertSection` (below) were documented but
+  missing from the live Forge, so Nightfeed's AI writing (city posts, fan
+  comments, DMs, brand deals, exposure posts, Memory sync) was quietly off.
+  They are back.
+- New `addRecap({ title, text })`: puts a session recap into the Chronicle
+  History. The Night Desk's **Dawn** saves each night's recap there, so the
+  AI remembers what happened.
+- **Not checked:** in Foundry.
+
+## For other modules
+
+`game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:
+
+- `isConfigured()`: whether this browser has an AI connection set up.
+- `ask(prompt, { system, json, temperature, withMemory, timeout })`: one
+  request through the Forge connection, with the Chronicle Memory as
+  context unless `withMemory: false`. With `json: true` the reply comes
+  back as a parsed object. Nightfeed uses this for city posts and fan
+  comments.
+- `upsertSection(title, text)`: adds a Chronicle Memory section with that
+  title, or replaces the text of the existing one.
+- `addRecap({ title, text, source })` (0.34.1): adds a recap to the
+  Chronicle History, or replaces the one with the same title.
+

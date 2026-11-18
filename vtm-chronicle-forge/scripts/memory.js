@@ -12,11 +12,26 @@
 
 import { MODULE_ID } from './ai.js'
 import { pdfText } from './attachments.js'
+import { composeMemory } from './retrieval.js'
+import { LORE_DEFAULTS, RULES_DEFAULTS, getLore, getRules, loreJournals, rulesAvailable } from './libraries.js'
+import { historyContext, ensureHistory, findHistory, historySettings, setHistorySettings, getRecaps, getDigest, setDigest, addRecap, addRecapsFromFiles, updateRecap, removeRecap, moveRecap, writeDigest } from './history.js'
+import { isConfigured } from './ai.js'
+import { castContext, castOfWorld, setCastFlags, findCastJournal, syncCastJournal } from './cast-world.js'
+import { CAST_DEFAULTS, STANCES } from './world-cast.js'
+import { registerContext, threadsContext } from './register-world.js'
+import { THREAD_DEFAULTS } from './threads.js'
+import { REGISTER_DEFAULTS } from './register.js'
+import { healthCheck } from './health-world.js'
+import { healthSummary } from './health.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
 
 export const DEFAULT_MAX_CHARS = 80000
+/** In lean mode, how much of the non-Always sections a request may carry. */
+export const DEFAULT_LEAN_CHARS = 12000
+/** Sections sent whole with every request unless the GM unticks Always. */
+export const DEFAULT_ALWAYS = ['Chronicle overview', 'Rules for the AI']
 
 /** Starter sections are hint-only: nothing about the chronicle is invented for the GM. */
 export const DEFAULT_SECTIONS = [
@@ -75,27 +90,45 @@ export function getSections () {
       title: p.name,
       text: pageText(p),
       enabled: p.getFlag(MODULE_ID, 'enabled') !== false,
+      always: p.getFlag(MODULE_ID, 'always') ?? DEFAULT_ALWAYS.includes(p.name),
       hint: DEFAULT_SECTIONS.find(s => s.title === p.name)?.hint ?? ''
     }))
 }
 
 export function getSettings () {
   const j = findJournal()
-  return { coteries: j?.getFlag(MODULE_ID, 'coteries') !== false, maxChars: Number(j?.getFlag(MODULE_ID, 'maxChars')) || DEFAULT_MAX_CHARS }
+  const f = key => j?.getFlag(MODULE_ID, key)
+  return {
+    coteries: f('coteries') !== false,
+    maxChars: Number(f('maxChars')) || DEFAULT_MAX_CHARS,
+    // 'lean': Always sections whole plus what bears on the request; 'full': every section, as before 0.25.0
+    mode: f('mode') === 'full' ? 'full' : 'lean',
+    leanChars: Number(f('leanChars')) || DEFAULT_LEAN_CHARS,
+    lore: { ...LORE_DEFAULTS, off: [], on: [], ...(f('lore') ?? {}) },
+    rules: { ...RULES_DEFAULTS, ...(f('rules') ?? {}) },
+    cast: { ...CAST_DEFAULTS, ...(f('cast') ?? {}) },
+    register: { ...REGISTER_DEFAULTS, ...(f('register') ?? {}) },
+    threads: { use: true, ...THREAD_DEFAULTS, ...(f('threads') ?? {}) }
+  }
 }
 
 export async function setSettings (patch) {
   const j = await ensureJournal()
-  for (const [k, v] of Object.entries(patch)) await j.setFlag(MODULE_ID, k, v)
+  // An object setting (lore, rules) is replaced whole, so a journal taken off a list stays off
+  for (const [k, v] of Object.entries(patch)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) await j.unsetFlag(MODULE_ID, k)
+    await j.setFlag(MODULE_ID, k, v)
+  }
 }
 
-export async function updateSection (id, { title, text, enabled }) {
+export async function updateSection (id, { title, text, enabled, always }) {
   const page = findJournal()?.pages.get(id)
   if (!page) return
   const update = {}
   if (title !== undefined && title !== page.name) update.name = title
   if (text !== undefined) update.text = { format: MARKDOWN, markdown: text, content: '' }
   if (enabled !== undefined) update[`flags.${MODULE_ID}.enabled`] = enabled
+  if (always !== undefined) update[`flags.${MODULE_ID}.always`] = always
   if (Object.keys(update).length) await page.update(update)
 }
 
@@ -133,6 +166,15 @@ export async function addSectionsFromFiles (files) {
     }
   }
   return { added, failed }
+}
+
+/** Move a Memory section (an old recap, usually) into the Chronicle History as the latest session. */
+export async function moveSectionToHistory (id) {
+  const s = getSections().find(x => x.id === id)
+  if (!s) return null
+  const page = await addRecap({ title: s.title, text: s.text, source: 'memory' })
+  await removeSection(id)
+  return page
 }
 
 /** Swap a section with its neighbour (dir -1 up, +1 down). */
@@ -209,19 +251,63 @@ export function coterieBlock (id) {
 
 // ------------------------------------------------------------------- context
 
-const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
-
-/** Everything the generators should know, as one text ("" for players or when empty). */
-export function getContext () {
-  if (!game.user.isGM) return ''
-  const { coteries, maxChars } = getSettings()
+/** The sections a request can draw on: the enabled ones, and the Coteries feed as one more (after the Always ones). */
+function contextSections () {
+  const { coteries } = getSettings()
   const sections = getSections().filter(s => s.enabled && s.text.trim())
-  let text = sections.map(s => `## ${s.title}\n${s.text.trim()}`).join('\n\n')
   if (coteries) {
     const block = formatCoteriesContext(gatherCoteries())
-    if (block) text += `${text ? '\n\n' : ''}## Coteries and domains (from the Coteries module)\n${block}`
+    if (block) {
+      const at = sections.filter(s => s.always).length
+      sections.splice(at, 0, { id: 'coteries', title: 'Coteries and domains (from the Coteries module)', text: block, always: false })
+    }
   }
-  return clip(text, maxChars)
+  return sections
+}
+
+/**
+ * The Chronicle Memory as one text ("" for players or when empty).
+ * With no arguments: everything, whole sections only, up to the Limit (what didn't fit is named,
+ * never cut mid-way). With { request }: in lean mode (the Memory tab's default), the Always sections
+ * whole plus the paragraphs of the others that bear on the request.
+ */
+export function getContext ({ request = '', mode } = {}) {
+  if (!game.user.isGM) return ''
+  const settings = getSettings()
+  return composeMemory(contextSections(), { request, mode: mode ?? (request ? settings.mode : 'full'), leanChars: settings.leanChars, maxChars: settings.maxChars }).text
+}
+
+/**
+ * Everything a request should be sent from the GM's own material: the memory (lean or full),
+ * the Lore library's passages from your journals, and the Rules library's from the Chronicle Library.
+ * `request` is what the request is about (the GM's words, the place, the type of thing made).
+ * `skip` (a Set of passage keys) leaves out passages already sent in this conversation; the keys
+ * of what was sent this time come back in `keys`.
+ */
+export async function gatherContext ({ request = '', skip, followUp = false, present = [], pressures = false } = {}) {
+  if (!game.user.isGM) return { memory: '', story: '', past: '', cast: '', register: '', threads: '', pressures: '', lore: '', rules: '', keys: [], stats: null }
+  const settings = getSettings()
+  const mem = composeMemory(contextSections(), { request, mode: settings.mode, leanChars: settings.leanChars, maxChars: settings.maxChars, skip: skip ?? new Set(), followUp })
+  const history = historyContext(request, { skip, followUp })
+  const cast = castContext(request, settings.cast, { present, skip, followUp })
+  const threads = threadsContext(request, settings.threads, { skip, pressures })
+  const register = registerContext(request, settings.register, { castPicked: cast.picked.map(p => p.name), skip, followUp })
+  const lore = getLore(request, settings.lore, { skip })
+  let rules = { text: '', picks: [] }
+  try { rules = await getRules(request, settings.rules, { skip }) } catch (err) { console.warn(`${MODULE_ID} | Rules library`, err) }
+  return {
+    memory: mem.text,
+    story: history.story,
+    past: history.passages,
+    cast: cast.text,
+    register: register.text,
+    threads: threads.text,
+    pressures: threads.pressures,
+    lore: lore.text,
+    rules: rules.text,
+    keys: [...mem.keys, ...history.keys, ...cast.keys, ...register.keys, ...threads.keys, ...[...lore.picks, ...rules.picks].map(p => p.key)],
+    stats: { mode: mem.mode, sections: mem.sent, of: mem.of, memoryChars: mem.text.length, storyChars: history.story.length, past: history.picks, cast: cast.picked, orgs: register.picked, boons: register.boons, threads: threads.open + threads.dormant, pressures: !!threads.pressures, lore: lore.picks, rules: rules.picks }
+  }
 }
 
 /** How big the memory is, for the editor (about four characters to a token). */
@@ -231,47 +317,171 @@ export function measure (text) {
 
 // -------------------------------------------------------------------- editor
 
-/** The Memory editor: fills `host` with the section list. Edits are saved as you leave a box. */
+const KIND_LABEL = { lore: 'Forge Lore', profile: 'Forge profile', session: 'Wrapped session', 'session-plan': 'Session not yet run', module: 'Suite module record', journal: 'Journal' }
+
+/** The Memory editor: fills `host` with the section list and the libraries. Edits are saved as you leave a box. */
 export async function mountMemoryEditor (host, { onChange } = {}) {
   await ensureJournal()
   let note = ''
   let openId = null
-  let total = null
   let busy = false
+  let trial = { request: '', result: null, busy: false }
+  let libOpen = { health: false, history: false, cast: false, lore: false, rules: false, trial: false, story: false }
+  let digestBusy = ''
+  await ensureHistory()
+
+  const sizes = () => {
+    const sections = contextSections()
+    const always = sections.filter(s => s.always)
+    const chars = list => list.reduce((n, s) => n + s.text.length + s.title.length + 4, 0)
+    const size = n => ({ chars: n, tokens: Math.round(n / 4) })
+    return { always: size(chars(always)), all: size(chars(sections)), alwaysCount: always.length, count: sections.length }
+  }
+
+  const historyPanel = () => {
+    const hs = historySettings()
+    const recaps = getRecaps()
+    const digest = getDigest()
+    const live = recaps.filter(r => r.enabled && r.text.trim())
+    const stale = live.filter(r => !r.notesFresh || r.at > hs.digestAt).length
+    const state = !live.length ? 'no recaps yet'
+      : !digest.trim() ? 'story so far not written yet'
+        : stale ? `story so far is missing ${stale} session${stale === 1 ? '' : 's'}`
+          : 'story so far up to date'
+    return `<details class="vtm-forge-mem-section vtm-forge-lib" data-lib="history" ${libOpen.history ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-book"></i> Chronicle History: session recaps</span><small>${recaps.length} recap${recaps.length === 1 ? '' : 's'} · ${state}</small></summary>
+        <p class="vtm-forge-hint">Your session recaps, one page each, in the order they happened, kept apart from the memory in the journal <em>VtM Chronicle History (GM only)</em>. Every request gets <strong>the story so far</strong> (its "Where things stand now" and the latest part of the story that fits) and the passages of past sessions that bear on it. The Session tab's wrap-up saves here too.</p>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-check"><input type="checkbox" data-h="use" ${hs.use ? 'checked' : ''}> Send the history</label>
+          <label class="vtm-forge-check" title="How much of the story so far one request may carry">Story up to <input type="number" data-h="digestChars" min="1000" step="1000" value="${hs.digestChars}"> chars</label>
+          <label class="vtm-forge-check">Past-session passages <input type="number" data-h="passages" min="0" max="12" step="1" value="${hs.passages}"></label>
+          <label class="vtm-forge-check">up to <input type="number" data-h="maxChars" min="1000" step="1000" value="${hs.maxChars}"> chars</label></div>
+        <ul class="vtm-forge-lib-list">${recaps.map((r, i) => `<li class="${r.enabled ? 'on' : ''}" data-recap="${r.id}"><label class="vtm-forge-check"><input type="checkbox" data-rf="enabled" ${r.enabled ? 'checked' : ''}> ${esc(r.title)}</label><small>${r.text.length.toLocaleString()} chars${r.enabled && !(r.notesFresh && r.at <= hs.digestAt) && digest.trim() ? ' · not in the story yet' : ''}</small>
+          <span class="vtm-forge-lib-actions"><button type="button" data-ract="up" ${i === 0 ? 'disabled' : ''} title="Earlier"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-ract="down" ${i === recaps.length - 1 ? 'disabled' : ''} title="Later"><i class="fa-solid fa-arrow-down"></i></button><button type="button" data-ract="delete" title="Delete this recap"><i class="fa-solid fa-trash"></i></button></span></li>`).join('') || '<li class="vtm-forge-quiet">No recaps yet. Add your recap files, wrap up a session in the Session tab, or move old recap sections here with their <i class="fa-solid fa-book"></i> button.</li>'}</ul>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-filepick ${busy || digestBusy ? 'disabled' : ''}" title="Each file becomes one session, in filename order (Session 01, Session 02...). A recap with the same name as one already here replaces it."><i class="fa-solid fa-file-pdf"></i> Add recap files (PDF or text)<input type="file" data-act="upload-recap" accept=".pdf,.txt,.md,.markdown" multiple ${busy || digestBusy ? 'disabled' : ''}></label>
+          <button type="button" class="vtm-forge-primary" data-act="write-digest" ${!live.length || digestBusy || !isConfigured() ? 'disabled' : ''} title="${isConfigured() ? 'The AI reads each new recap, then writes the story in stretches of a few sessions and Where things stand now. Recaps already read are not read again.' : 'Set up the AI connection first'}"><i class="fa-solid fa-feather"></i> ${digest.trim() ? 'Update the story so far' : 'Write the story so far'}</button>
+          <button type="button" data-act="open-history" title="Open the Chronicle History journal"><i class="fa-solid fa-book-open"></i></button></div>
+        ${digestBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(digestBusy)}</p>` : ''}
+        <details class="vtm-forge-mem-section" data-lib="story" ${libOpen.story ? 'open' : ''}><summary><span>The story so far</span><small>${digest.length.toLocaleString()} chars${hs.digestAt ? ` · written ${new Date(hs.digestAt).toLocaleDateString()}` : ''}</small></summary>
+          <textarea data-act="digest-text" rows="14" placeholder="Written by the AI from your recaps, or by you. Keep a '## Where things stand now' part first: it is always sent.">${esc(digest)}</textarea></details>
+      </details>`
+  }
+
+  // 0.32.0: one look at what has gone stale or loose
+  const HEALTH_ICON = { problem: 'fa-circle-xmark', stale: 'fa-clock-rotate-left', tip: 'fa-lightbulb', ok: 'fa-circle-check' }
+  const WHERE = { connection: 'Connection', memory: 'Memory', register: 'Register', session: 'Session' }
+  const healthPanel = () => {
+    let findings = []
+    try { findings = healthCheck() } catch (err) { console.warn(`${MODULE_ID} | health check`, err) }
+    const bad = findings.some(x => x.level === 'problem')
+    return `<details class="vtm-forge-mem-section vtm-forge-lib vtm-forge-health" data-lib="health" ${libOpen.health ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-stethoscope"></i> Health check</span><small class="${bad ? 'bad' : ''}">${esc(healthSummary(findings))}</small></summary>
+        <p class="vtm-forge-hint">What has gone stale or loose in what the Forge keeps: the connection and libraries, the memory, the cast, the Register, boons, the History and your sessions. Checking changes nothing.</p>
+        <ul class="vtm-forge-health-list">${findings.map(x => `<li class="${x.level}"><i class="fa-solid ${HEALTH_ICON[x.level]}"></i> <strong>${esc(x.area)}</strong> ${esc(x.text)}${x.where && WHERE[x.where] ? ` <small>(${WHERE[x.where]} tab)</small>` : ''}</li>`).join('') || '<li class="ok">Nothing to check yet.</li>'}</ul>
+        <div class="vtm-forge-row"><button type="button" data-act="health-recheck"><i class="fa-solid fa-rotate"></i> Check again</button></div>
+      </details>`
+  }
+
+  const castPanel = () => {
+    const cs = getSettings().cast
+    let people = []
+    try { people = castOfWorld({ all: true }).filter(e => !e.pc) } catch (err) { console.warn(`${MODULE_ID} | cast`, err) }
+    const hidden = id => !!game.actors.get(id)?.getFlag(MODULE_ID, 'castHidden')
+    const sent = people.filter(e => !hidden(e.id)).length
+    const from = { gm: 'set here', sheet: 'from the sheet or coterie', journal: 'from a lore journal' }
+    return `<details class="vtm-forge-mem-section vtm-forge-lib" data-lib="cast" ${libOpen.cast ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-users"></i> Cast: the people of the chronicle</span><small>${cs.use ? `${sent} of ${people.length} people` : 'off'}</small></summary>
+        <p class="vtm-forge-hint">Everyone with a story among your actors, one line each (what they are, where, how they stand with the coterie). A request gets the people it names, those of the place or coterie it names, and for the Co-GM those on the scene you're looking at, with the parts of their own sheets (GM notes too) that bear on it. Everyone else goes as names only, so the AI ties new characters to them instead of inventing near-copies. The journal <em>VtM Chronicle Cast (GM only)</em> lists them by place for you, rebuilt as the sheets change.</p>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-check"><input type="checkbox" data-c="use" ${cs.use ? 'checked' : ''}> Send the cast</label>
+          <label class="vtm-forge-check">People per request <input type="number" data-c="max" min="1" max="40" step="1" value="${cs.max}"></label>
+          <label class="vtm-forge-check" title="How much of their sheets one request may carry">Their sheets up to <input type="number" data-c="budget" min="0" step="1000" value="${cs.budget}"> chars</label>
+          <label class="vtm-forge-check" title="The names-only list of everyone else; 0 leaves it out">Names list up to <input type="number" data-c="roster" min="0" step="500" value="${cs.roster}"> chars</label></div>
+        <ul class="vtm-forge-lib-list vtm-forge-cast-list">${people.map(e => `<li class="${hidden(e.id) ? '' : 'on'}" data-cast="${e.id}">
+          <label class="vtm-forge-check" title="Send this person when a request bears on them"><input type="checkbox" data-cf="send" ${hidden(e.id) ? '' : 'checked'}> ${esc(e.name)}</label><small>${esc(e.what)}</small>
+          <span class="vtm-forge-cast-edit"><input type="text" data-cf="castPlace" value="${esc(game.actors.get(e.id)?.getFlag(MODULE_ID, 'castPlace') ?? '')}" placeholder="${esc(e.place ? `${e.place} (${from[e.placeFrom] ?? 'found'})` : 'Where (place or coterie)')}">
+          <select data-cf="stance" title="How they stand with the coterie">${['', ...STANCES].map(o => `<option value="${o}" ${(game.actors.get(e.id)?.getFlag(MODULE_ID, 'stance') ?? '') === o ? 'selected' : ''}>${o ? o[0].toUpperCase() + o.slice(1) : e.stance && !game.actors.get(e.id)?.getFlag(MODULE_ID, 'stance') ? `Stance (token: ${e.stance})` : 'Stance'}</option>`).join('')}</select></span></li>`).join('') || '<li class="vtm-forge-quiet">No one yet. Characters made in the Create and Book Profile tabs join the cast, and so does any actor with a biography or GM notes.</li>'}</ul>
+        <div class="vtm-forge-row">
+          <button type="button" data-act="cast-rebuild" title="Rebuild the Cast journal from the sheets now"><i class="fa-solid fa-rotate"></i> Rebuild the Cast journal</button>
+          <button type="button" data-act="open-cast" ${findCastJournal() ? '' : 'disabled'} title="Open the Cast journal"><i class="fa-solid fa-book-open"></i></button></div>
+      </details>`
+  }
 
   const draw = () => {
     const sections = getSections()
     const settings = getSettings()
-    if (total === null) total = measure(getContext())
+    const z = sizes()
+    const lean = settings.mode === 'lean'
+    const journals = loreJournals(settings.lore)
+    const inLib = journals.filter(j => j.on)
     host.innerHTML = `<div class="vtm-forge-mem">
-      <p class="vtm-forge-hint">This memory is sent with every request, so what the AI writes matches your chronicle. Only you can see it. Write as much as you like: the city, factions, key people, house rules for the AI.</p>
-      <div class="vtm-forge-mem-size"><strong>Sent with each request:</strong> about ${total.tokens.toLocaleString()} tokens (${total.chars.toLocaleString()} characters). <span class="vtm-forge-quiet">Most current models handle 20,000+ tokens comfortably.</span></div>
+      <p class="vtm-forge-hint">Your chronicle's memory, only ever read in your browser. ${lean
+        ? 'Each request gets the sections ticked <strong>Always</strong> whole, plus only the paragraphs of the other sections that bear on it, so you can write as much as you like without every request growing.'
+        : 'Each request gets every section that is switched on, whole, up to the limit.'}</p>
+      <div class="vtm-forge-mem-size"><strong>Memory:</strong> ${z.count} section${z.count === 1 ? '' : 's'}, about ${z.all.tokens.toLocaleString()} tokens in all.
+        ${lean ? `<strong>Always sent:</strong> ${z.alwaysCount} section${z.alwaysCount === 1 ? '' : 's'}, about ${z.always.tokens.toLocaleString()} tokens; a request adds at most about ${Math.round(settings.leanChars / 4).toLocaleString()} more from the rest.` : `<span class="vtm-forge-quiet">Sections that don't fit the limit are left out whole and named, never cut off partway.</span>`}</div>
+      <div class="vtm-forge-row">
+        <label class="vtm-forge-check" title="What bears on each request: Always sections whole plus the matching paragraphs of the rest. Everything: every section whole (how the Forge worked before 0.25.0).">Send <select data-s="mode"><option value="lean" ${lean ? 'selected' : ''}>What bears on each request</option><option value="full" ${lean ? '' : 'selected'}>Everything</option></select></label>
+        ${lean
+          ? `<label class="vtm-forge-check" title="How much of the non-Always sections one request may carry">Up to <input type="number" data-s="leanChars" min="2000" step="2000" value="${settings.leanChars}"> characters from the rest</label>`
+          : `<label class="vtm-forge-check">Limit <input type="number" data-s="maxChars" min="4000" step="4000" value="${settings.maxChars}"> characters</label>`}
+      </div>
       <div class="vtm-forge-mem-list">${sections.map((s, i) => `<details class="vtm-forge-mem-section ${s.enabled ? '' : 'off'}" data-id="${s.id}" ${openId === s.id ? 'open' : ''}>
-        <summary><span>${esc(s.title)}</span><small>${measure(s.text).chars.toLocaleString()} chars${s.enabled ? '' : ' · off'}${s.text.trim() ? '' : ' · empty'}</small></summary>
+        <summary><span>${esc(s.title)}</span><small>${measure(s.text).chars.toLocaleString()} chars${s.enabled ? (lean && s.always ? ' · always' : '') : ' · off'}${s.text.trim() ? '' : ' · empty'}</small></summary>
         <div class="vtm-forge-row"><input type="text" data-f="title" value="${esc(s.title)}" placeholder="Section title"><label class="vtm-forge-check"><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}> Send</label>
-          <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button><button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
+          <label class="vtm-forge-check" title="Send this section whole with every request (in 'What bears on each request' mode). Good for the overview, tone and your rules for the AI."><input type="checkbox" data-f="always" ${s.always ? 'checked' : ''} ${lean ? '' : 'disabled'}> Always</label>
+          <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button>${DEFAULT_SECTIONS.some(d => d.title === s.title) ? '' : '<button type="button" data-act="to-history" title="Move this section to the Chronicle History as a session recap (for recaps added before 0.26.0)"><i class="fa-solid fa-book"></i></button>'}<button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
         <textarea data-f="text" rows="10" placeholder="${esc(s.hint)}">${esc(s.text)}</textarea>
       </details>`).join('')}</div>
-      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button>
-        <label class="vtm-forge-filepick ${busy ? 'disabled' : ''}" title="Each file becomes its own new section (full text, not summarized), so it's sent with every request and you can trim, retitle or switch it off like any other section"><i class="fa-solid fa-file-pdf"></i> Add a Recap (PDF or text)<input type="file" data-act="upload-recap" accept=".pdf,.txt,.md,.markdown" multiple ${busy ? 'disabled' : ''}></label></div>
+      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button></div>
       <div class="vtm-forge-row">
         ${coteriesAvailable()
-          ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources) to the memory, as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
-          : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}
-        <label class="vtm-forge-check">Limit <input type="number" data-s="maxChars" min="4000" step="4000" value="${settings.maxChars}"> characters</label></div>
+          ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources), as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
+          : '<span class="vtm-forge-quiet">Enable the Coteries module to also send each coterie\'s domain and politics.</span>'}</div>
+
+      ${healthPanel()}
+
+      ${historyPanel()}
+
+      ${castPanel()}
+
+      <details class="vtm-forge-mem-section vtm-forge-lib" data-lib="lore" ${libOpen.lore ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-books"></i> Lore library: your journals</span><small>${inLib.length} journal${inLib.length === 1 ? '' : 's'} in · ${settings.lore.passages > 0 ? `${settings.lore.passages} passages, ${Number(settings.lore.maxChars).toLocaleString()} chars a request` : 'off'}</small></summary>
+        <p class="vtm-forge-hint">Your journals are too long to send whole, so each request gets the passages of them that bear on it. In by default: every journal of ${Number(settings.lore.minChars).toLocaleString()} characters or more, and the Lore journals, book profiles and wrapped-up sessions the Forge writes. Sessions not yet run and the other suite modules' own records are never sent.</p>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-check">Passages per request <input type="number" data-l="passages" min="0" max="20" step="1" value="${settings.lore.passages}"></label>
+          <label class="vtm-forge-check">Up to <input type="number" data-l="maxChars" min="1000" step="1000" value="${settings.lore.maxChars}"> characters</label>
+          <span class="vtm-forge-quiet">0 passages switches it off.</span></div>
+        <ul class="vtm-forge-lib-list">${journals.map(j => `<li class="${j.on ? 'on' : ''}"><label class="vtm-forge-check" ${j.eligible ? '' : 'title="Never sent: a session that has not happened yet, or another suite module\'s own record"'}><input type="checkbox" data-j="${j.id}" ${j.on ? 'checked' : ''} ${j.eligible ? '' : 'disabled'}> ${esc(j.name)}</label><small>${KIND_LABEL[j.kind] ?? 'Journal'} · ${j.chars.toLocaleString()} chars</small></li>`).join('') || '<li class="vtm-forge-quiet">No journals in this world yet.</li>'}</ul>
+      </details>
+
+      <details class="vtm-forge-mem-section vtm-forge-lib" data-lib="rules" ${libOpen.rules ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-scale-balanced"></i> Rules library: Chronicle Library</span><small>${rulesAvailable() ? (settings.rules.enabled ? `${settings.rules.passages} entries, ${Number(settings.rules.maxChars).toLocaleString()} chars a request` : 'off') : 'not installed'}</small></summary>
+        <p class="vtm-forge-hint">Real entries from your Chronicle Library compendiums (Disciplines, merits and flaws, clans, predator types, gear, the rules reference) that bear on a request, so a new power is calibrated against real ones at its level and the Co-GM answers rules questions from your own reference. The AI is told never to copy their wording. Read in your browser only.</p>
+        ${rulesAvailable()
+          ? `<div class="vtm-forge-row"><label class="vtm-forge-check"><input type="checkbox" data-r="enabled" ${settings.rules.enabled ? 'checked' : ''}> Send rules entries</label>
+            <label class="vtm-forge-check">Entries per request <input type="number" data-r="passages" min="1" max="10" step="1" value="${settings.rules.passages}"></label>
+            <label class="vtm-forge-check">Up to <input type="number" data-r="maxChars" min="1000" step="500" value="${settings.rules.maxChars}"> characters</label></div>`
+          : '<p class="vtm-forge-quiet">Turn on the Chronicle Library module to use it.</p>'}
+      </details>
+
+      <details class="vtm-forge-mem-section vtm-forge-lib" data-lib="trial" ${libOpen.trial ? 'open' : ''}>
+        <summary><span><i class="fa-solid fa-flask"></i> Try a request</span><small>see exactly what would be sent</small></summary>
+        <div class="vtm-forge-row"><input type="text" data-t="request" value="${esc(trial.request)}" placeholder="e.g. a Nosferatu information broker who works the Rack"><button type="button" data-act="try" ${trial.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Try</button></div>
+        ${trial.busy ? '<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> Reading the libraries…</p>' : ''}
+        ${trial.result ? `<p class="vtm-forge-hint">${esc(trial.result.summary)}</p><pre class="vtm-forge-trial">${esc(trial.result.text)}</pre>` : ''}
+      </details>
       ${busy ? '<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> Reading…</p>' : ''}
       ${note ? `<p class="vtm-forge-hint">${esc(note)}</p>` : ''}
     </div>`
     bind()
   }
 
-  const refreshSize = () => {
-    total = measure(getContext())
-    onChange?.()
-  }
+  const changed = () => onChange?.()
 
   const bind = () => {
-    host.querySelectorAll('.vtm-forge-mem-section').forEach(sec => {
+    host.querySelectorAll('.vtm-forge-mem-section[data-id]').forEach(sec => {
       const id = sec.dataset.id
       sec.addEventListener('toggle', () => {
         if (sec.open) openId = id
@@ -280,20 +490,73 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       sec.querySelectorAll('[data-f]').forEach(input => {
         input.addEventListener('change', async () => {
           const f = input.dataset.f
-          await updateSection(id, { [f]: f === 'enabled' ? input.checked : input.value })
+          await updateSection(id, { [f]: f === 'enabled' || f === 'always' ? input.checked : input.value })
           note = 'Saved.'
-          refreshSize()
+          changed()
           draw()
         })
       })
       sec.querySelector('[data-act="up"]').addEventListener('click', async () => { await moveSection(id, -1); draw() })
       sec.querySelector('[data-act="down"]').addEventListener('click', async () => { await moveSection(id, 1); draw() })
+      sec.querySelector('[data-act="to-history"]')?.addEventListener('click', async () => {
+        const title = getSections().find(x => x.id === id)?.title ?? ''
+        await moveSectionToHistory(id)
+        libOpen.history = true
+        note = `Moved "${title}" to the Chronicle History as its latest session. Use the arrows there to put it in order, then update the story so far.`
+        changed()
+        draw()
+      })
       sec.querySelector('[data-act="delete"]').addEventListener('click', async () => {
         if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDeleteSection`))) return
         await removeSection(id)
-        refreshSize()
+        changed()
         draw()
       })
+    })
+    host.querySelector('[data-act="health-recheck"]')?.addEventListener('click', () => { note = ''; draw() })
+    host.querySelectorAll('[data-lib]').forEach(d => d.addEventListener('toggle', e => { if (e.target === d) libOpen[d.dataset.lib] = d.open }))
+    host.querySelectorAll('[data-h]').forEach(input => input.addEventListener('change', async () => {
+      const k = input.dataset.h
+      await setHistorySettings({ [k]: k === 'use' ? input.checked : Math.max(0, Math.floor(Number(input.value)) || 0) })
+      note = 'Saved.'
+      changed()
+      draw()
+    }))
+    host.querySelectorAll('[data-recap]').forEach(li => {
+      const id = li.dataset.recap
+      li.querySelector('[data-rf="enabled"]').addEventListener('change', async e => { await updateRecap(id, { enabled: e.target.checked }); changed(); draw() })
+      li.querySelector('[data-ract="up"]').addEventListener('click', async () => { await moveRecap(id, -1); draw() })
+      li.querySelector('[data-ract="down"]').addEventListener('click', async () => { await moveRecap(id, 1); draw() })
+      li.querySelector('[data-ract="delete"]').addEventListener('click', async () => {
+        if (!confirm(game.i18n.localize(`${MODULE_ID}.ConfirmDeleteSection`))) return
+        await removeRecap(id)
+        changed()
+        draw()
+      })
+    })
+    host.querySelector('[data-act="open-history"]')?.addEventListener('click', () => findHistory()?.sheet.render(true))
+    host.querySelector('[data-act="digest-text"]')?.addEventListener('change', async e => {
+      await setDigest(e.target.value)
+      note = 'Saved the story so far.'
+      changed()
+      draw()
+    })
+    host.querySelector('[data-act="write-digest"]')?.addEventListener('click', async () => {
+      digestBusy = 'Starting…'
+      note = ''
+      libOpen.history = true
+      draw()
+      try {
+        await writeDigest({ onStep: t => { digestBusy = t; const line = host.querySelector('[data-lib="history"] .vtm-forge-status'); if (line) line.lastChild.textContent = ` ${t}`; else draw() } })
+        libOpen.story = true
+        note = 'The story so far is written. Read it over below and correct anything; your edits are kept until the next update.'
+      } catch (err) {
+        console.error(`${MODULE_ID} |`, err)
+        note = `Couldn't finish the story so far: ${err.message} The recaps already read are kept, so trying again picks up where it stopped.`
+      }
+      digestBusy = ''
+      changed()
+      draw()
     })
     host.querySelector('[data-act="add"]').addEventListener('click', async () => {
       const page = await addSection()
@@ -308,12 +571,12 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       busy = true
       note = ''
       draw()
-      const { added, failed } = await addSectionsFromFiles(files)
+      const { added, failed } = await addRecapsFromFiles(files)
       busy = false
-      if (added.length) openId = added.at(-1).id
-      refreshSize()
+      libOpen.history = true
+      changed()
       note = [
-        added.length ? `Added ${added.map(p => `"${p.name}"`).join(', ')} as new section${added.length === 1 ? '' : 's'} — full text, not summarized. Trim, retitle or switch any of them off below.` : '',
+        added.length ? `Added ${added.map(p => `"${p.name}"`).join(', ')} to the Chronicle History. Press "${getDigest().trim() ? 'Update' : 'Write'} the story so far" to fold ${added.length === 1 ? 'it' : 'them'} in.` : '',
         failed.length ? `Couldn't read: ${failed.map(f => `"${f.name}" (${f.reason})`).join(', ')}.` : ''
       ].filter(Boolean).join(' ')
       draw()
@@ -321,12 +584,82 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
     host.querySelectorAll('[data-s]').forEach(input =>
       input.addEventListener('change', async () => {
         const key = input.dataset.s
-        await setSettings({ [key]: key === 'coteries' ? input.checked : Math.max(4000, Math.floor(Number(input.value)) || DEFAULT_MAX_CHARS) })
+        const value = key === 'coteries' ? input.checked
+          : key === 'mode' ? input.value
+            : key === 'leanChars' ? Math.max(2000, Math.floor(Number(input.value)) || DEFAULT_LEAN_CHARS)
+              : Math.max(4000, Math.floor(Number(input.value)) || DEFAULT_MAX_CHARS)
+        await setSettings({ [key]: value })
         note = 'Saved.'
-        refreshSize()
+        changed()
         draw()
       })
     )
+    const saveLib = async (key, patch) => {
+      const cur = getSettings()[key]
+      const { off, on, ...rest } = cur
+      await setSettings({ [key]: { ...(key === 'lore' ? { off, on } : {}), ...rest, ...patch } })
+      note = 'Saved.'
+      changed()
+      draw()
+    }
+    host.querySelectorAll('[data-l]').forEach(input => input.addEventListener('change', () => saveLib('lore', { [input.dataset.l]: Math.max(0, Math.floor(Number(input.value)) || 0) })))
+    host.querySelectorAll('[data-r]').forEach(input => input.addEventListener('change', () => saveLib('rules', { [input.dataset.r]: input.type === 'checkbox' ? input.checked : Math.max(1, Math.floor(Number(input.value)) || 1) })))
+    host.querySelectorAll('[data-c]').forEach(input => input.addEventListener('change', () => saveLib('cast', { [input.dataset.c]: input.type === 'checkbox' ? input.checked : Math.max(input.dataset.c === 'max' ? 1 : 0, Math.floor(Number(input.value)) || 0) })))
+    host.querySelectorAll('[data-cast]').forEach(li => {
+      const id = li.dataset.cast
+      li.querySelectorAll('[data-cf]').forEach(input => input.addEventListener('change', async () => {
+        const k = input.dataset.cf
+        await setCastFlags(id, k === 'send' ? { castHidden: !input.checked } : { [k]: input.value.trim() })
+        note = 'Saved.'
+        changed()
+        draw()
+      }))
+    })
+    host.querySelector('[data-act="open-cast"]')?.addEventListener('click', () => findCastJournal()?.sheet.render(true))
+    host.querySelector('[data-act="cast-rebuild"]')?.addEventListener('click', async () => {
+      try {
+        const j = await syncCastJournal()
+        note = `The Cast journal is rebuilt: ${j?.pages.size ?? 0} page${j?.pages.size === 1 ? '' : 's'}.`
+      } catch (err) {
+        console.error(`${MODULE_ID} |`, err)
+        note = `Couldn't rebuild the Cast journal: ${err.message}`
+      }
+      draw()
+    })
+    host.querySelectorAll('[data-j]').forEach(input => input.addEventListener('change', () => {
+      const s = getSettings().lore
+      const j = loreJournals(s).find(x => x.id === input.dataset.j)
+      const off = new Set(s.off)
+      const on = new Set(s.on)
+      off.delete(j.id)
+      on.delete(j.id)
+      if (input.checked && !j.defaultOn) on.add(j.id)
+      if (!input.checked && j.defaultOn) off.add(j.id)
+      return saveLib('lore', { off: [...off], on: [...on] })
+    }))
+    const t = host.querySelector('[data-t="request"]')
+    t?.addEventListener('change', () => { trial.request = t.value })
+    host.querySelector('[data-act="try"]')?.addEventListener('click', async () => {
+      trial.request = t.value
+      if (!trial.request.trim()) return
+      trial.busy = true
+      trial.result = null
+      draw()
+      try {
+        const got = await gatherContext({ request: trial.request })
+        const st = got.stats
+        const parts = [got.memory && `CHRONICLE MEMORY\n${got.memory}`, got.story && `THE STORY SO FAR\n${got.story}`, got.past && `FROM PAST SESSIONS\n${got.past}`, got.cast, got.register, got.threads, got.pressures, got.lore && `FROM YOUR JOURNALS\n${got.lore}`, got.rules && `RULES REFERENCE\n${got.rules}`].filter(Boolean)
+        const text = parts.join('\n\n') || '(nothing)'
+        trial.result = {
+          text,
+          summary: `About ${measure(text).tokens.toLocaleString()} tokens: the memory (${st.mode === 'lean' ? `lean, ${st.sections} of ${st.of} sections` : 'everything'}, ${st.memoryChars.toLocaleString()} chars)${st.storyChars ? ', the story so far' : ''}${st.past?.length ? `, ${st.past.length} past-session passage${st.past.length === 1 ? '' : 's'}` : ''}${st.cast?.length ? `, ${st.cast.length} of the cast (${st.cast.map(p => p.name).join('; ')})` : ''}${st.orgs?.length ? `, ${st.orgs.length} organization${st.orgs.length === 1 ? '' : 's'} (${st.orgs.join('; ')})` : ''}${st.boons ? `, ${st.boons} boon${st.boons === 1 ? '' : 's'}` : ''}, ${st.lore.length} journal passage${st.lore.length === 1 ? '' : 's'}${st.lore.length ? ` (${[...new Set(st.lore.map(p => p.title))].join('; ')})` : ''} and ${st.rules.length} rules entr${st.rules.length === 1 ? 'y' : 'ies'}${st.rules.length ? ` (${[...new Set(st.rules.map(p => p.title.split(' › ').at(-1)))].join('; ')})` : ''}. The Connection tab's notes and the chosen coterie are added to a real request.`
+        }
+      } catch (err) {
+        trial.result = { text: '', summary: `Couldn't read the libraries: ${err.message}` }
+      }
+      trial.busy = false
+      draw()
+    })
   }
 
   draw()

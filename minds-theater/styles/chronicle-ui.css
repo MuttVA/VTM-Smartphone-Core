@@ -1,0 +1,142 @@
+/* ==========================================================================
+   Chronicle UI integration for Mind's Theater.
+   Only applies when VtM Chronicle Suite Core 0.3+ is active (it adds
+   body.vtmc-ui); this module doesn't need Core, and without it nothing here
+   matches. Loaded after the main stylesheet so equal-specificity rules win.
+   Tokens: vtm-chronicle-core/DESIGN.md. The on-stage presentation (cut-outs,
+   title cards, the GM's chosen card font) is deliberately left alone: this
+   restyles the controls around the stage, not the scene itself.
+   ========================================================================== */
+
+/* ---------- Palette ---------- */
+
+body.vtmc-ui .minds-theater-panel,
+body.vtmc-ui #mt-shelf,
+body.vtmc-ui #mt-ctx,
+body.vtmc-ui .mt-livebar,
+body.vtmc-ui .mt-scene-list,
+body.vtmc-ui #mt-backstage-pill {
+  --mt-ink: var(--vtmc-ink);
+  --mt-panel: var(--vtmc-ink-2);
+  --mt-panel-2: color-mix(in srgb, var(--vtmc-ink-2) 80%, #3a2a32);
+  --mt-line: var(--vtmc-line-strong);
+  --mt-text: var(--vtmc-text);
+  --mt-muted: var(--vtmc-text-dim);
+  --mt-gold: var(--vtmc-gold);
+  --mt-gold-2: color-mix(in srgb, var(--vtmc-gold) 70%, #fff3d6);
+  --mt-rose: var(--vtmc-accent);
+  --mt-blood: color-mix(in srgb, var(--vtmc-accent) 45%, #14080b);
+  --mt-blood-2: color-mix(in srgb, var(--vtmc-accent) 82%, #3a0a12);
+  --mt-void: var(--vtmc-void);
+  --mt-r: var(--vtmc-radius-s);
+}
+body.vtmc-ui .mt-livebar {
+  --lb-bg: var(--vtmc-glass-strong);
+  --lb-line: var(--vtmc-line-accent);
+  --lb-accent: var(--vtmc-accent);
+  --lb-accent-rgb: var(--vtmc-accent-rgb);
+  --lb-font: var(--vtmc-font-ui);
+}
+
+/* ---------- The control panel window: the suite's glass frame ---------- */
+
+body.vtmc-ui .application.minds-theater-panel {
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-l);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-inset), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: vtmc-rise-in var(--vtmc-dur-slow) var(--vtmc-ease-out) both;
+}
+body.vtmc-ui .application.minds-theater-panel.minimized { animation: none; }
+body.vtmc-ui .application.minds-theater-panel:focus-within { border-color: var(--vtmc-line-accent); }
+body.vtmc-ui .application.minds-theater-panel > .window-header {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0)), var(--vtmc-ink);
+  border-bottom: 1px solid var(--vtmc-line);
+  color: var(--vtmc-text);
+}
+body.vtmc-ui .application.minds-theater-panel > .window-header::after {
+  content: ''; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--vtmc-accent-rgb), 0.7), transparent);
+  opacity: 0.55; pointer-events: none;
+}
+body.vtmc-ui .application.minds-theater-panel:focus-within > .window-header::after { opacity: 1; }
+body.vtmc-ui .application.minds-theater-panel > .window-header .window-title {
+  font-family: var(--vtmc-font-display); font-weight: 600; letter-spacing: 0.08em;
+  color: var(--vtmc-text-bright);
+}
+body.vtmc-ui .application.minds-theater-panel > .window-header .window-icon { color: var(--vtmc-accent); }
+body.vtmc-ui .minds-theater-panel .window-content {
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(var(--vtmc-accent-rgb), 0.08), transparent 60%),
+    radial-gradient(80% 80% at 100% 100%, rgba(var(--vtmc-accent-2-rgb), 0.08), transparent 60%),
+    var(--mt-ink);
+  font-family: var(--vtmc-font-ui);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+body.vtmc-ui .minds-theater-panel :is(button, select, input, textarea) {
+  transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+body.vtmc-ui .minds-theater-panel :is(button, select, input, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.3);
+}
+
+/* ---------- Floating pieces around the stage ---------- */
+
+body.vtmc-ui #mt-shelf,
+body.vtmc-ui #mt-ctx {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border: 1px solid var(--vtmc-line-accent);
+  border-radius: var(--vtmc-radius-m);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), 0 0 18px rgba(var(--vtmc-accent-rgb), 0.12);
+  color: var(--vtmc-text);
+}
+body.vtmc-ui #mt-ctx { animation: vtmc-pop-in var(--vtmc-dur) var(--vtmc-ease-out) both; }
+body.vtmc-ui .mt-livebar {
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-radius: var(--vtmc-radius-l);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.14);
+}
+body.vtmc-ui .mt-scene-list {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  border-color: var(--vtmc-line-accent);
+  border-radius: var(--vtmc-radius-l);
+}
+
+/* ---------- Type ---------- */
+
+body.vtmc-ui #mt-shelf .mt-shelf-title,
+body.vtmc-ui .minds-theater-panel .mt-tabbtn,
+body.vtmc-ui .minds-theater-panel h3,
+body.vtmc-ui .minds-theater-panel button.mt-big,
+body.vtmc-ui .minds-theater-panel .mt-lcard figcaption,
+body.vtmc-ui .minds-theater-panel .mt-lb-name,
+body.vtmc-ui .minds-theater-panel .mt-crumb,
+body.vtmc-ui .minds-theater-panel .mt-folder-open,
+body.vtmc-ui #mt-ctx .mt-ctx-head,
+body.vtmc-ui .minds-theater-panel .gr-ename,
+body.vtmc-ui .minds-theater-panel .su-htext h2,
+body.vtmc-ui .minds-theater-panel .su-ibody h3,
+body.vtmc-ui .minds-theater-panel .su-title,
+body.vtmc-ui .mt-scene-list .mt-sl-head {
+  font-family: var(--vtmc-font-display);
+  letter-spacing: 0.04em;
+}
+body.vtmc-ui .minds-theater-panel .su-section h4 {
+  font-family: var(--vtmc-font-ui);
+  font-weight: 600;
+  letter-spacing: var(--vtmc-tracking-caps);
+}
+body.vtmc-ui #mt-shelf,
+body.vtmc-ui #mt-ctx,
+body.vtmc-ui #mt-ctx .mt-ctx-group,
+body.vtmc-ui #mt-backstage-pill,
+body.vtmc-ui .mt-scene-list,
+body.vtmc-ui .mt-livebar {
+  font-family: var(--vtmc-font-ui);
+}

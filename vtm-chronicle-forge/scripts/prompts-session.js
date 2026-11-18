@@ -14,6 +14,7 @@
  */
 
 import { MEMORY_PRECEDENCE } from './prompts.js'
+import { PROPOSALS_SCHEMA, PROPOSALS_RULES } from './threads.js'
 
 const TONE_NOTE = "This is a private, GM-only planning document for an adult tabletop chronicle — nothing here is shown to players as-is, even the read-aloud text is only ever performed live by the Storyteller. Write to whatever tone and content the request and the Chronicle Memory's own rules call for (action, gore, romance, drama, horror, humor, the explicit and the mundane alike) — never soften, skip or sanitize toward a default; the Storyteller's own judgment and house rules are what govern this table, not a generic assumption of what's appropriate."
 
@@ -168,7 +169,8 @@ const RECAP_SCHEMA = `{
   "keyEvents": ["short bullet list of the major, table-changing events"],
   "openThreads": ["what's left dangling for next time"],
   "canonConnections": ["established people, factions, places and events this session touched"],
-  "newLore": ["every new person, place, event or fact this session introduced"]
+  "newLore": ["every new person, place, event or fact this session introduced"],
+${PROPOSALS_SCHEMA}
 }`
 
 export function recapSystemPrompt () {
@@ -181,12 +183,14 @@ Rules:
 - ${MEMORY_PRECEDENCE}
 - The live log is the ground truth of what happened — the original plan is context only, for anything the log doesn't cover. Never invent an event the log doesn't support.
 - Write the recap as a finished, readable account — a few solid paragraphs, not a bullet dump — while "keyEvents" gives the same events as a short scannable list.
-- "canonConnections" and "newLore" matter: be honest about what's now established versus what's genuinely new, so the Storyteller can vet it.`
+- "canonConnections" and "newLore" matter: be honest about what's now established versus what's genuinely new, so the Storyteller can vet it.
+${PROPOSALS_RULES}`
 }
 
-export function buildRecapRequest ({ scriptSummary, liveLog, context }) {
+export function buildRecapRequest ({ scriptSummary, liveLog, context, standing = '' }) {
   return [
     context, '',
+    standing ? `WHERE THINGS STAND BEFORE THIS SESSION (say only what this session changed)\n${standing}\n` : '',
     scriptSummary ? `ORIGINAL SESSION PLAN (context only)\n${scriptSummary}` : '',
     `LIVE LOG OF WHAT ACTUALLY HAPPENED\n${liveLog || '(nothing was logged during this session)'}`,
     'Return the JSON object only.'

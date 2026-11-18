@@ -1,11 +1,7 @@
 <div class="vtm-phone-statusbar vtm-phone-statusbar--home">
   <span class="vtm-phone-time"></span>
-  <div class="vtm-phone-statusbar-right">
-    <span class="vtm-phone-status-icons">
-      <i class="fa-solid fa-signal"></i>
-      <i class="fa-solid fa-wifi"></i>
-      <i class="fa-solid fa-battery-three-quarters"></i>
-    </span>
+  <span class="vtm-phone-status-icons"></span>
+  <div class="vtm-phone-statusbar-right vtm-phone-window-btns">
     <button type="button" class="vtm-phone-icon-btn" data-action="phone-popout" title="Open as a floating window">
       <i class="fa-solid fa-up-right-from-square"></i>
     </button>
@@ -23,45 +19,64 @@
   <div class="vtm-phone-hero-date-pill"><span class="vtm-phone-hero-date"></span></div>
 </div>
 
-<div class="vtm-phone-screen vtm-phone-home">
-  {{#if showWidget}}
-  <div class="vtm-phone-weather-widget">
-    <div class="vtm-phone-weather-widget-location">{{homeWeather.location}} <i class="fa-solid fa-location-arrow"></i></div>
-    <div class="vtm-phone-weather-widget-temp">{{homeWeather.temp}}°</div>
-    <div class="vtm-phone-weather-widget-icon"><i class="{{homeWeather.icon}}"></i></div>
-    <div class="vtm-phone-weather-widget-condition">{{homeWeather.condition}}</div>
-    <div class="vtm-phone-weather-widget-hilo">H:{{homeWeather.high}}° L:{{homeWeather.low}}°</div>
+<div class="vtm-phone-screen vtm-phone-pager {{#if editMode}}is-editing{{/if}}">
+  <div class="vtm-phone-pages" style="--vtm-page: {{currentPage}};">
+    {{#each pages}}
+    <div class="vtm-phone-home" data-page="{{this.index}}">
+      {{#each this.widgets}}
+      <div class="vtm-widget vtm-widget--{{this.kind}} vtm-widget--{{this.size}} {{#if this.isWeather}}vtm-phone-weather-widget{{/if}}" data-widget-id="{{this.id}}" data-kind="{{this.kind}}" data-anchor="{{this.slot}}" data-size="{{this.size}}" style="{{this.style}}" title="{{this.label}}">
+        {{{this.html}}}
+        <button type="button" class="vtm-widget-remove" data-action="remove-widget" title="Remove widget"><i class="fa-solid fa-minus"></i></button>
+        <button type="button" class="vtm-widget-resize" data-action="resize-widget" title="Make it {{#if this.isWide}}small{{else}}wide{{/if}}"><i class="fa-solid {{#if this.isWide}}fa-compress{{else}}fa-expand{{/if}}"></i></button>
+      </div>
+      {{/each}}
+      {{#each this.slots}}
+        {{#if this.app}}
+        <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" data-page="{{../index}}" {{#if this.app.designed}}data-designed{{/if}} style="{{this.style}}{{#if this.app.iconColor}}--vtm-app-color:{{this.app.iconColor}};{{/if}}">
+          <span class="vtm-phone-app-icon">
+            <i class="{{this.app.icon}}"></i>
+            <span class="vtm-phone-app-badge {{#unless this.app.badgeCount}}hidden{{/unless}}">{{this.app.badgeCount}}</span>
+          </span>
+          <span class="vtm-phone-app-label">{{this.app.label}}</span>
+        </button>
+        {{else}}
+        <div class="vtm-phone-app-slot-empty" data-slot="{{this.slot}}" data-page="{{../index}}" style="{{this.style}}"></div>
+        {{/if}}
+      {{/each}}
+    </div>
+    {{/each}}
+    <div class="vtm-phone-library" data-library="1">
+      <button type="button" class="vtm-phone-library-search" data-action="open-search"><i class="fa-solid fa-magnifying-glass"></i> App Library</button>
+      <div class="vtm-phone-library-list">
+        {{#each libraryApps}}
+        {{#if this.letter}}<div class="vtm-phone-library-letter">{{this.letter}}</div>{{/if}}
+        <button type="button" class="vtm-phone-library-row" data-launch-app="{{this.id}}" data-app-id="{{this.id}}" {{#if this.designed}}data-designed{{/if}} {{#if this.iconColor}}style="--vtm-app-color:{{this.iconColor}};"{{/if}}>
+          <span class="vtm-phone-library-icon"><i class="{{this.icon}}"></i></span>
+          <span class="vtm-phone-library-label">{{this.label}}</span>
+          <span class="vtm-phone-app-badge {{#unless this.badgeCount}}hidden{{/unless}}">{{this.badgeCount}}</span>
+        </button>
+        {{/each}}
+      </div>
+    </div>
   </div>
-  {{/if}}
-  {{#each slots}}
-    {{#if this.app}}
-    <button type="button" class="vtm-phone-app" data-app-id="{{this.app.id}}" data-slot="{{this.slot}}" {{#if this.app.color}}style="--vtm-app-color:{{this.app.color}};"{{/if}}>
-      <span class="vtm-phone-app-icon">
-        <i class="{{this.app.icon}}"></i>
-        {{#if this.app.badgeCount}}<span class="vtm-phone-app-badge">{{this.app.badgeCount}}</span>{{/if}}
-      </span>
-      <span class="vtm-phone-app-label">{{this.app.label}}</span>
-    </button>
-    {{else}}
-    <div class="vtm-phone-app-slot-empty" data-slot="{{this.slot}}"></div>
-    {{/if}}
-  {{/each}}
 </div>
 
-{{#if pageDots.length}}
-<div class="vtm-phone-page-dots">
-  {{#each pageDots}}
-  <button type="button" class="vtm-phone-page-dot {{#if this.isActive}}is-active{{/if}}" data-action="goto-page" data-page="{{this.index}}"></button>
-  {{/each}}
+<div class="vtm-phone-home-footer">
+  {{#if canAddWidgets}}<button type="button" class="vtm-widget-add" data-action="add-widget" title="Add a widget"><i class="fa-solid fa-plus"></i></button>{{/if}}
+  <div class="vtm-phone-page-dots">
+    {{#each pageDots}}
+    <button type="button" class="vtm-phone-page-dot {{#if this.isActive}}is-active{{/if}} {{#if this.isLibrary}}is-library{{/if}}" data-action="goto-page" data-page="{{this.index}}" title="{{#if this.isLibrary}}App Library{{else}}Page {{this.number}}{{/if}}"></button>
+    {{/each}}
+  </div>
+  <button type="button" class="vtm-phone-search-pill" data-action="open-search" title="Search (/)"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
 </div>
-{{/if}}
 
 {{#if dockApps.length}}
 <div class="vtm-phone-dock">
   {{#each dockApps}}
-  <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.color}}style="--vtm-app-color:{{this.color}};"{{/if}}>
+  <button type="button" class="vtm-phone-dock-app" data-app-id="{{this.id}}" title="{{this.label}}" {{#if this.designed}}data-designed{{/if}} {{#if this.iconColor}}style="--vtm-app-color:{{this.iconColor}};"{{/if}}>
     <i class="{{this.icon}}"></i>
-    {{#if this.badgeCount}}<span class="vtm-phone-app-badge">{{this.badgeCount}}</span>{{/if}}
+    <span class="vtm-phone-app-badge {{#unless this.badgeCount}}hidden{{/unless}}">{{this.badgeCount}}</span>
   </button>
   {{/each}}
 </div>

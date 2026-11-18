@@ -20,13 +20,19 @@
  */
 
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
-import { getContext, coteriesList, coterieBlock } from './memory.js'
-import { worldContext, buildRevision } from './prompts.js'
+import { coteriesList, coterieBlock } from './memory.js'
+import { buildRevision } from './prompts.js'
+import { requestContext } from './context.js'
 import { sessionSystemPrompt, buildSessionRequest, buildContinueCutOffRequest, continuationSystemPrompt, buildContinuationRequest, buildContinueLiveRequest, recapSystemPrompt, buildRecapRequest } from './prompts-session.js'
 import { normalizeSession, checkSession, incompleteBeats, mergeSessionContinuation, mergeBeats, normalizeContinuation, normalizeRecap, sessionToHtml, liveLogToHtml, recapToHtml, summarizeSession, summarizeLiveLog, condenseRecap } from './spec-session.js'
 import { createSessionJournal, appendLiveEntry, appendContinuation, saveRecap, saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
+import { getThreads, getOrgs, getBoons, applyProposals } from './register-world.js'
+import { castOfWorld } from './cast-world.js'
+import { recapStandingBlock, recapProposals } from './threads.js'
+import { tableSnapshot } from './table-world.js'
+import { tableText } from './table.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -266,6 +272,28 @@ function drawStreamingRecap (r) {
   return `<div class="vtm-forge-cardlet vtm-forge-book vtm-forge-streaming">${recapToHtml(r)}</div>`
 }
 
+/** The rows of what the recap proposes, still to be decided (those applied are left out). */
+export function pendingProposals (journal, recap) {
+  if (!recap?.proposed) return []
+  const applied = new Set(journal.getFlag(MODULE_ID, 'proposalsApplied') ?? [])
+  let castNames = []
+  try { castNames = castOfWorld().map(e => e.name) } catch { castNames = [] }
+  return recapProposals(recap.proposed, { threads: getThreads(), orgs: getOrgs(), boons: getBoons(), castNames }).filter(r => !applied.has(r.key))
+}
+
+const KIND_LABEL = { thread: 'fa-route', org: 'fa-landmark', boon: 'fa-scale-unbalanced', person: 'fa-user' }
+
+function drawProposals (ss, journal, recap, busy) {
+  const rows = pendingProposals(journal, recap)
+  if (!rows.length) return ''
+  ss.ticked ??= new Set()
+  return `<div class="vtm-forge-proposals"><h4><i class="fa-solid fa-list-check"></i> What this session changed, proposed</h4>
+    <p class="vtm-forge-quiet">Nothing is changed until you tick it and press Apply. Threads and boons go to the Register; a person's line goes at the end of their sheet's GM notes.</p>
+    <ul>${rows.map(r => `<li><label class="vtm-forge-check"><input type="checkbox" data-proposal="${esc(r.key)}" ${ss.ticked.has(r.key) ? 'checked' : ''}> <i class="fa-solid ${KIND_LABEL[r.kind]}"></i> <strong>${esc(r.label)}</strong> <span class="vtm-forge-change">${esc(r.change)}</span></label>${r.why ? `<small>${esc(r.why)}</small>` : ''}</li>`).join('')}</ul>
+    <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="apply-proposals" ${busy}><i class="fa-solid fa-check"></i> Apply the ticked changes</button><button type="button" data-act="dismiss-proposals" ${busy}>Dismiss the rest</button></div>
+  </div>`
+}
+
 function drawLiveBoard (app, journal) {
   const ss = app.st.session
   const session = journal.getFlag(MODULE_ID, 'session')
@@ -285,7 +313,8 @@ function drawLiveBoard (app, journal) {
   </div>` : (ss.liveBusy && ss.liveStreamingPreview ? drawStreamingContinuation(ss.liveStreamingPreview) : '')
 
   const recapBlock = recap ? `<div class="vtm-forge-cardlet vtm-forge-book">${recapToHtml(recap)}
-    <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add a compact summary to the Chronicle Memory"><i class="fa-solid fa-brain"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to Memory' : 'Save to Memory'}</button></div>
+    <div class="vtm-forge-row"><button type="button" data-act="save-memory" ${busy || journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'disabled' : ''} title="Add the whole recap to the Chronicle History as the latest session (then update the story so far in the Memory tab)"><i class="fa-solid fa-book"></i> ${journal.getFlag(MODULE_ID, 'recapSavedToMemory') ? 'Saved to the Chronicle History' : 'Save to the Chronicle History'}</button></div>
+    ${drawProposals(ss, journal, recap, busy)}
   </div>` : (ss.recapBusy && ss.recapPreview ? drawStreamingRecap(ss.recapPreview) : '')
 
   return `<section class="vtm-forge-card">
@@ -377,7 +406,8 @@ const previousSessionBlock = () => {
   const j = mostRecentWrappedJournal()
   return j ? condenseRecap(j.getFlag(MODULE_ID, 'recap')) : ''
 }
-const context = ss => worldContext({ memory: getContext(), notes: getConnection().notes, place: coterieBlock(ss.coterieId), previousSession: previousSessionBlock() })
+/** The world for a Session request; `about` is what this call is about (the request, or the live log and the question). */
+const context = async (ss, about = ss.request) => (await requestContext({ about, place: coterieBlock(ss.coterieId), previousSession: previousSessionBlock(), pressures: true })).text
 
 export function bindSession (app, root, on, val) {
   const ss = app.st.session
@@ -401,7 +431,7 @@ export function bindSession (app, root, on, val) {
     }
     ss.streamingPreview = null
     return run(app, 'busy', 'error', 'Writing the session script…', async () => {
-      const ctx = context(ss)
+      const ctx = await context(ss)
       const messages = [{ role: 'system', content: sessionSystemPrompt(ambianceMoodOptions()) }, { role: 'user', content: withAttachments(buildSessionRequest({ request: ss.request, context: ctx }), ss.attachments) }]
       const reply = await ask(app, ss, 'busy', messages, 180000, streamPreview(app, ss, 'streamingPreview', normalizeSession))
       resetPrep(ss)
@@ -513,9 +543,12 @@ export function bindSession (app, root, on, val) {
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
       const existingIds = session.beats.map(b => b.id)
+      // 0.30.0: what is happening at the table now (the live log already goes in its own block)
+      const table = tableText(tableSnapshot({ coterieId: ss.coterieId }), { session: false })
+      const liveCtx = [await context(ss, [ask_, summarizeLiveLog(liveLog.slice(-8)), ss.request].filter(Boolean).join('\n')), table].filter(Boolean).join('\n\n')
       const messages = ss.liveHistory.length
-        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
-        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: context(ss) }) }]
+        ? [...ss.liveHistory, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]
+        : [{ role: 'system', content: continuationSystemPrompt() }, { role: 'user', content: buildContinuationRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), ask: ask_, context: liveCtx }) }]
       const reply = await ask(app, ss, 'liveBusy', messages, 120000, streamPreview(app, ss, 'liveStreamingPreview', raw => normalizeContinuation(raw, existingIds)))
       ss.liveResult = normalizeContinuation(extractJson(reply, { onRepaired: () => { ss.liveTruncated = true } }), existingIds)
       ss.liveHistory = [...messages, { role: 'assistant', content: reply }]
@@ -553,13 +586,38 @@ export function bindSession (app, root, on, val) {
       const j = journal()
       const session = j.getFlag(MODULE_ID, 'session')
       const liveLog = j.getFlag(MODULE_ID, 'liveLog') ?? []
-      const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: context(ss) }) }]
+      const messages = [{ role: 'system', content: recapSystemPrompt() }, { role: 'user', content: buildRecapRequest({ scriptSummary: summarizeSession(session), liveLog: summarizeLiveLog(liveLog), context: await context(ss, summarizeLiveLog(liveLog)), standing: recapStandingBlock({ threads: getThreads(), orgs: getOrgs(), boons: getBoons() }) }) }]
       const reply = await ask(app, ss, 'recapBusy', messages, 180000, streamPreview(app, ss, 'recapPreview', normalizeRecap))
       await saveRecap(j, normalizeRecap(extractJson(reply)))
+      await j.unsetFlag(MODULE_ID, 'proposalsApplied')
+      ss.ticked = new Set()
       ss.recapPreview = null
     })
   })
-  on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle Memory…', async () => {
+  on('[data-proposal]', (e, n) => {
+    ss.ticked ??= new Set()
+    if (n.checked) ss.ticked.add(n.dataset.proposal)
+    else ss.ticked.delete(n.dataset.proposal)
+  }, 'change')
+  const settle = async (keys, note) => {
+    const j = journal()
+    await j.setFlag(MODULE_ID, 'proposalsApplied', [...(j.getFlag(MODULE_ID, 'proposalsApplied') ?? []), ...keys])
+    ss.ticked = new Set()
+    if (note) ui.notifications.info(note)
+  }
+  on('[data-act="apply-proposals"]', () => run(app, 'recapBusy', 'recapError', 'Applying the changes…', async () => {
+    const j = journal()
+    const recap = j.getFlag(MODULE_ID, 'recap')
+    const rows = pendingProposals(j, recap).filter(r => ss.ticked?.has(r.key))
+    if (!rows.length) throw new Error('Tick the changes to make first.')
+    const { done, failed } = await applyProposals(rows, { title: recap.title })
+    await settle(rows.filter(r => !failed.includes(r.label)).map(r => r.key), `Applied: ${done.join('; ')}${failed.length ? `. Couldn't apply: ${failed.join('; ')}` : ''}.`)
+  }))
+  on('[data-act="dismiss-proposals"]', () => run(app, 'recapBusy', 'recapError', 'Dismissing…', async () => {
+    const j = journal()
+    await settle(pendingProposals(j, j.getFlag(MODULE_ID, 'recap')).filter(r => !ss.ticked?.has(r.key)).map(r => r.key), 'The unticked proposals are dismissed.')
+  }))
+  on('[data-act="save-memory"]', () => run(app, 'recapBusy', 'recapError', 'Saving to the Chronicle History…', async () => {
     const j = journal()
     await saveRecapToMemory(j.getFlag(MODULE_ID, 'recap'))
     await markRecapSavedToMemory(j)

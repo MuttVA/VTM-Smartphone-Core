@@ -68,7 +68,7 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   that icon isn't shown to players at all) — each one
   restyles the whole interface (background, panels, borders, glow,
   scanlines, radius, typography), not just an accent color:
-  **Neon Nights** (90s Miami synthwave), **Blood Opera** (a dark, gilded
+  **Neon Nights** (90s Las Vegas synthwave), **Blood Opera** (a dark, gilded
   nightclub), **Second Inquisition** (functional surveillance-gear
   green/amber), **The Blue Room** (a contemporary cobalt nightclub),
   **Shadowlands** (desaturated, faintly decayed, a slow flicker), and

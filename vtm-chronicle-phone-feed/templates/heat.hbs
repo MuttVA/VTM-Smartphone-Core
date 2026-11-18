@@ -1,0 +1,37 @@
+<section class="nf-status {{#if statusOpen}}is-open{{/if}} {{#if heat.flare}}is-flaring{{/if}}">
+  <div class="nf-status-strip" {{#if isGM}}data-action="status-toggle" role="button" tabindex="0" title="{{localize "vtm-chronicle-phone-feed.Heat.Controls"}}"{{/if}}>
+    <span class="nf-meter nf-heat--{{heat.level}} {{#if heat.hot}}is-hot{{/if}}" title="{{localize "vtm-chronicle-phone-feed.Heat.Label"}}">
+      <i class="fa-solid fa-fire"></i>
+      <span class="nf-meter-bar" role="meter" aria-valuemin="0" aria-valuemax="5" aria-valuenow="{{heat.level}}">{{#each heat.segments}}<span class="{{#if this.on}}is-on{{/if}}"></span>{{/each}}</span>
+      <b>{{heat.tier}}</b>
+    </span>
+    {{#if watch}}
+    <span class="nf-meter nf-meter--watch nf-watch--{{watch.level}}" title="{{localize "vtm-chronicle-phone-feed.Watch.Label"}}">
+      <i class="fa-solid fa-crosshairs"></i>
+      <span class="nf-meter-bar">{{#each watch.segments}}<span class="{{#if this.on}}is-on{{/if}}"></span>{{/each}}</span>
+      <b>{{watch.tier}}</b>
+    </span>
+    {{/if}}
+    {{#if isGM}}<i class="fa-solid fa-chevron-down nf-status-caret"></i>{{/if}}
+  </div>
+  {{#unless isGM}}{{#if heat.note}}<p class="nf-heat-note">“{{heat.note}}”</p>{{/if}}{{/unless}}
+  {{#if statusOpen}}
+  <div class="nf-status-panel">
+    <div class="nf-status-row nf-heat--{{heat.level}}">
+      <span class="nf-status-label"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-phone-feed.Heat.Label"}}</span>
+      <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="heat-down" title="{{localize "vtm-chronicle-phone-feed.Heat.Lower"}}" {{#unless heat.canLower}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
+      <input type="text" class="nf-input" data-field="heat-note" maxlength="140" value="{{heat.noteDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Heat.NotePlaceholder"}}">
+      <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="heat-up" title="{{localize "vtm-chronicle-phone-feed.Heat.Raise"}}" {{#unless heat.canRaise}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
+    </div>
+    {{#if watch}}
+    <div class="nf-status-row nf-watch--{{watch.level}}">
+      <span class="nf-status-label nf-status-label--gold"><i class="fa-solid fa-crosshairs"></i> {{localize "vtm-chronicle-phone-feed.Watch.Label"}}</span>
+      <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="watch-down" {{#unless watch.canLower}}disabled{{/unless}}><i class="fa-solid fa-minus"></i></button>
+      <input type="text" class="nf-input" data-field="watch-note" maxlength="140" value="{{watch.noteDraft}}" placeholder="{{localize "vtm-chronicle-phone-feed.Watch.NotePlaceholder"}}">
+      <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="watch-up" {{#unless watch.canRaise}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
+    </div>
+    {{/if}}
+  </div>
+  {{/if}}
+  {{#if heat.breach}}<p class="nf-heat-banner"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "vtm-chronicle-phone-feed.Heat.BreachBanner"}}</p>{{/if}}
+</section>

@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-clock",
   "title": "VtM Chronicle Suite — Clock",
   "description": "A small, movable clock on the Foundry screen: the chronicle's time, date and weather at a glance, without opening the Phone. The GM moves time and sets the weather from it; players see it view-only. With Gambit's FXMaster, the weather also shows on the active map. Works best with vtm-chronicle-phone-calendar and vtm-chronicle-phone-weather installed, but says so plainly if either is missing.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

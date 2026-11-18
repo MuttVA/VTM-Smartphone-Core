@@ -1,0 +1,42 @@
+CHRONICLE MEMORY (the Storyteller's reference for this chronicle; keep everything consistent with it)
+## Overview
+Miami by night. The Prince is Isadora Vance.
+
+THE STORY SO FAR (the chronicle's history, written from the session recaps; what has happened is fixed)
+## Where things stand now
+The docks are contested.
+
+THE CAST
+- Rosa Delacroix: Toreador, owns the Larkspur.
+
+THE REGISTER
+- The Night Shift: an Anarch coterie.
+
+OPEN THREADS
+- Who killed Detective Ruiz?
+
+FROM THE STORYTELLER'S JOURNALS (the passages that bear on this request; as true as the Chronicle Memory. Keep each person's secrets from the other characters)
+### The Larkspur
+A salon above a florist.
+
+RULES REFERENCE (from the Storyteller's own rules library: real entries that bear on this request. Use them to get the mechanics and the power level right; never copy their wording, and never reuse one of their names for something new)
+### A made-up rules entry
+Roll Wits + Insight.
+
+NOTES FOR THIS REQUEST
+Keep it grim.
+
+LOCATION / GROUP FOR THIS REQUEST
+The Night Shift (Anarch coterie), Little Havana.
+
+POWERS OF THE SAME LEVEL (real Auspex level 2 powers from the Storyteller's rules library, for calibration only: match their reach, cost, pool and duration so the new power is neither stronger nor weaker than these. Never copy their wording or reuse their names)
+### A Made-up Power
+Made-up text for the test.
+
+REQUEST
+See through one wall.
+Make it a power.
+Discipline: Auspex.
+Level: 2.
+Give 2 different options or a matching set of 2, in the "items" array.
+Return the JSON object only.

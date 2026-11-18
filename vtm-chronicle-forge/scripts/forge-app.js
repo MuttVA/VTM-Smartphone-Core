@@ -7,7 +7,10 @@
  * State lives on the app instance so it survives re-renders.
  */
 
-import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels } from './ai.js'
+import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels, lastUsage, usageLine } from './ai.js'
+import { lastContext } from './context.js'
+import { loreJournals } from './libraries.js'
+import { DEFAULT_CITY, chronicleCity } from './chronicle.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
@@ -17,6 +20,7 @@ import { newProfileState, drawProfile, bindProfile } from './profile-tab.js'
 import { newSessionState, drawSession, bindSession } from './session-tab.js'
 import { newCharSumState, drawCharSum, bindCharSum } from './charsum-tab.js'
 import { newCoGmState, drawCoGm, bindCoGm } from './cogm-tab.js'
+import { newRegisterState, drawRegister, bindRegister } from './register-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -28,6 +32,7 @@ const TABS = [
   ['session', 'Session', 'fa-clapperboard'],
   ['cogm', 'Co-GM', 'fa-comments'],
   ['lore', 'Lore', 'fa-scroll'],
+  ['register', 'Register', 'fa-landmark'],
   ['encounter', 'Hooks', 'fa-dice-d20'],
   ['charsum', 'Summarize', 'fa-file-import'],
   ['roster', 'Roster', 'fa-users'],
@@ -36,12 +41,14 @@ const TABS = [
 ]
 
 function newState () {
-  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), encounter: newEncounterState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState() }
+  return { tab: 'create', models: [], testResult: '', testOk: false, create: newCreateState(), profile: newProfileState(), session: newSessionState(), lore: newLoreState(), encounter: newEncounterState(), charsum: newCharSumState(), roster: newRosterState(), cogm: newCoGmState(), register: newRegisterState() }
 }
 
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'vtm-forge-app',
+    // vtmc-window: the suite's shared glass frame from Chronicle Suite Core (harmless without it).
+    classes: ['vtmc-window'],
     tag: 'div',
     window: {
       title: `${MODULE_ID}.WindowTitle`,
@@ -89,6 +96,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (st.tab === 'session') body = drawSession(this)
     else if (st.tab === 'cogm') body = drawCoGm(this)
     else if (st.tab === 'lore') body = drawLore(this)
+    else if (st.tab === 'register') body = drawRegister(this)
     else if (st.tab === 'encounter') body = drawEncounter(this)
     else if (st.tab === 'charsum') body = drawCharSum(this)
     else if (st.tab === 'roster') body = drawRoster(this)
@@ -96,7 +104,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else body = connectionTab(st)
 
     root.innerHTML = `<div class="vtm-forge-tabs">${TABS.map(([id, label, icon]) => `<button type="button" class="vtm-forge-tab ${st.tab === id ? 'active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${label}</button>`).join('')}</div>
-      <div class="vtm-forge-body">${body}</div>`
+      <div class="vtm-forge-body">${body}</div>${usageFooter()}`
 
     const bodyEl = root.querySelector('.vtm-forge-body')
     if (bodyEl) bodyEl.scrollTop = scroll
@@ -120,6 +128,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.tab === 'session') bindSession(this, root, on, val)
     if (st.tab === 'cogm') bindCoGm(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
+    if (st.tab === 'register') bindRegister(this, root, on, val)
     if (st.tab === 'encounter') bindEncounter(this, root, on, val)
     if (st.tab === 'charsum') bindCharSum(this, root, on, val)
     if (st.tab === 'roster') bindRoster(this, root, on, val)
@@ -140,6 +149,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'apiKey', val('apiKey') ?? '')
       await s.set(MODULE_ID, 'model', val('model') ?? '')
       await s.set(MODULE_ID, 'notes', val('notes') ?? '')
+      if (game.user.isGM && val('city') !== undefined) await s.set(MODULE_ID, 'city', String(val('city')).trim() || DEFAULT_CITY)
       await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
       await s.set(MODULE_ID, 'reasoningEffort', val('reasoningEffort') ?? '')
       await s.set(MODULE_ID, 'reasoningMaxTokens', Math.max(0, Math.floor(Number(val('reasoningMaxTokens'))) || 0))
@@ -192,6 +202,16 @@ function keepForm (app, val) {
   }
 }
 
+/** One quiet line under every tab: what the last request was sent from, and what it cost. */
+function usageFooter () {
+  const u = lastUsage()
+  const c = lastContext
+  if (!u && !c) return ''
+  const ctx = c ? `${c.mode === 'lean' ? `Memory: ${c.sections} of ${c.of} sections` : 'Memory: everything'}${c.storyChars ? ', the story so far' : ''}${c.past?.length ? `, ${c.past.length} past-session passage${c.past.length === 1 ? '' : 's'}` : ''}${c.cast?.length ? `, ${c.cast.length} of the cast` : ''}${c.orgs?.length ? `, ${c.orgs.length} organization${c.orgs.length === 1 ? '' : 's'}` : ''}${c.boons ? `, ${c.boons} boon${c.boons === 1 ? '' : 's'}` : ''}${c.threads ? `, ${c.threads} thread${c.threads === 1 ? '' : 's'}` : ''}${c.pressures ? ', the pressures' : ''}${c.lore?.length ? `, ${c.lore.length} journal passage${c.lore.length === 1 ? '' : 's'}` : ''}${c.rules?.length ? `, ${c.rules.length} rules entr${c.rules.length === 1 ? 'y' : 'ies'}` : ''}` : ''
+  const cost = u ? (u.none ? 'the service reported no token count' : usageLine(u)) : ''
+  return `<div class="vtm-forge-usage"><i class="fa-solid fa-gauge-simple"></i> Last request: ${esc([ctx, cost].filter(Boolean).join(' · '))}</div>`
+}
+
 /** What the Create tab's ready check reports: is everything the generators need in place? */
 function gatherInfo () {
   const context = getContext()
@@ -201,6 +221,8 @@ function gatherInfo () {
     context,
     size: measure(context),
     sectionsInUse: getSections().filter(s => s.enabled && s.text.trim()).length,
+    lean: getSettings().mode === 'lean',
+    loreCount: loreJournals(getSettings().lore).filter(j => j.on).length,
     coteries: { available: coteriesAvailable(), feeding: getSettings().coteries, count: coteriesCount() }
   }
 }
@@ -224,6 +246,9 @@ function connectionTab (st) {
     <label class="vtm-forge-label">Thinking token budget</label>
     <input type="number" name="reasoningMaxTokens" min="0" step="500" value="${c.reasoningMaxTokens || ''}" placeholder="0 = don't set one">
     <p class="vtm-forge-hint">Both of these only matter for a thinking/reasoning model behind a router that reads them (e.g. OpenRouter with Claude, GPT's o-series) — leave both blank for anything else and nothing is sent. A thinking model shares ONE budget between its reasoning and its visible answer, so if replies run far longer than asked, ignore length instructions, or stop mid-answer with reasoning turned on, that's usually this: either its reasoning is leaking into the visible text (try turning reasoning ON at "Low" or "Medium" if it's currently unset), or reasoning is eating too much of "Longest reply" and starving the actual answer (set a hard, known Thinking token budget here — well under "Longest reply" — instead of leaving it to an opaque effort level). "Longest reply" must always be higher than this number.</p>
+    <label class="vtm-forge-label">The chronicle's city</label>
+    <input type="text" name="city" value="${esc(chronicleCity())}" placeholder="${DEFAULT_CITY}">
+    <p class="vtm-forge-hint">Every prompt that names a city uses this one (its places, geography, climate and rumor mill). Saved for the whole world.</p>
     <label class="vtm-forge-label">Extra notes for this tool only</label>
     <textarea name="notes" rows="5" placeholder="Anything that should go with every request but isn't chronicle lore.">${esc(c.notes)}</textarea>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>

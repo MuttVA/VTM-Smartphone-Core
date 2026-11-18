@@ -16,15 +16,16 @@
 const MODULE_ID = 'vtm-chronicle-phone-map'
 const MAP_MARKER = 'isMapStore'
 const DEFAULT_COLOR = '#8a2a3a'
-// Miami, matching vtm-chronicle-phone-weather's own default location — a GM can immediately overwrite this via "Set Current View as Default".
-const DEFAULT_VIEW = { lat: 25.7617, lng: -80.1918, zoom: 12 }
+// Las Vegas, matching vtm-chronicle-phone-weather's own default location — a GM can immediately overwrite this via "Set Current View as Default".
+const DEFAULT_VIEW = { lat: 36.1699, lng: -115.1398, zoom: 12 }
 const MARKER_ICONS = new Set([
   'fa-solid fa-location-dot', 'fa-solid fa-house', 'fa-solid fa-building',
   'fa-solid fa-martini-glass', 'fa-solid fa-car', 'fa-solid fa-eye',
   'fa-solid fa-triangle-exclamation', 'fa-solid fa-skull'
 ])
 const SAFE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
-const DEFAULT_FILTERS = { marker: true, line: true, polygon: true, onlyMine: false }
+const DEFAULT_FILTERS = { marker: true, line: true, polygon: true, onlyMine: false, people: true }
+let phoneRef = null
 
 /** contentEl -> live map instance state, so a live-sync update or a re-render of the same screen can find the already-running Leaflet map instead of tearing it down and rebuilding it (which would lose the viewer's own pan/zoom). */
 const mapInstances = new Map()
@@ -329,6 +330,7 @@ function cancelDraw (instance) {
   }
   setToolbarActive(instance.contentEl, null)
   instance.contentEl.querySelector('.vtm-map-draw-bar')?.classList.add('hidden')
+  instance.contentEl.querySelector('[data-action="draw-finish"]')?.classList.remove('hidden')
 }
 
 function toggleDrawMode (instance, mode) {
@@ -356,8 +358,126 @@ function finishDraw (instance) {
   openEditPanelForNew(instance, { type, points })
 }
 
+// ------------------------------------------------- people (Find My, 0.3)
+
+function personIcon (person) {
+  if (person.sos) {
+    return L.divIcon({
+      className: 'vtm-map-person vtm-map-sos',
+      html: `<div class="vtm-map-sos-ring"></div><div class="vtm-map-person-face">${person.img ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">` : '<span>!</span>'}</div><div class="vtm-map-person-name">SOS · ${foundry.utils.escapeHTML?.(person.name) ?? person.name}</div>`,
+      iconSize: [44, 56],
+      iconAnchor: [22, 22]
+    })
+  }
+  const face = person.img
+    ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">`
+    : `<span>${(person.name || '?').charAt(0).toUpperCase()}</span>`
+  return L.divIcon({
+    className: `vtm-map-person ${person.mine ? 'is-mine' : ''}`,
+    html: `<div class="vtm-map-person-face">${face}</div><div class="vtm-map-person-name">${foundry.utils.escapeHTML?.(person.name) ?? person.name}</div>`,
+    iconSize: [44, 56],
+    iconAnchor: [22, 22]
+  })
+}
+
+function timeAgo (at) {
+  if (!at) return ''
+  const mins = Math.round((Date.now() - at) / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.round(mins / 60)
+  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`
+}
+
+/** Redraw everyone this viewer may see: shared locations, your own, and (GM) every phone that isn't off grid. */
+function refreshPeople (instance) {
+  if (!instance.peopleGroup) return
+  instance.peopleGroup.clearLayers()
+  if (!instance.filters.people || !phoneRef?.visibleLocations) return
+  for (const person of withSOS(phoneRef.visibleLocations(game.user))) {
+    const marker = L.marker([person.lat, person.lng], { icon: personIcon(person), zIndexOffset: person.sos ? 2000 : 1000 })
+    const note = person.sos ? '<br><strong style="color:#ff3b30">Sent an SOS.</strong>' : person.mine && !person.sharing ? '<br><em>Only you can see this (plus the GM).</em>' : ''
+    marker.bindPopup(`<strong>${foundry.utils.escapeHTML?.(person.name) ?? person.name}</strong><br>${foundry.utils.escapeHTML?.(person.label || '') ?? ''}<br><small>${person.source === 'scene' ? 'From the scene' : 'Checked in'} ${timeAgo(person.at)}</small>${note}`)
+    marker.addTo(instance.peopleGroup)
+  }
+  syncPeopleButtons(instance)
+}
+
+/**
+ * 0.3.1: an SOS sends its sender's location to everyone, whether or not they share it day to day, so
+ * every map shows a pulsing red pin there until it is cancelled (or an hour passes).
+ */
+function withSOS (people) {
+  if (!phoneRef?.activeSOS) return people
+  const out = people.slice()
+  for (const user of game.users) {
+    if (user.isGM) continue
+    const sos = phoneRef.activeSOS(user)
+    const loc = sos?.location
+    if (!sos || Date.now() - (Number(sos.at) || 0) > 60 * 60 * 1000 || !Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) continue
+    const i = out.findIndex(p => p.userId === user.id)
+    const base = i >= 0 ? out[i] : { userId: user.id, name: sos.name || user.character?.name || user.name, img: (user.character && (phoneRef.portraitOf?.(user.character) || user.character.img)) || '', mine: user.id === game.user.id, sharing: false }
+    const pin = { ...base, ...loc, sos: true, label: loc.label || 'SOS', at: sos.at }
+    if (i >= 0) out[i] = pin
+    else out.push(pin)
+  }
+  return out
+}
+
+function ensureSOSStyle () {
+  if (document.getElementById('vtm-map-sos-style')) return
+  const style = document.createElement('style')
+  style.id = 'vtm-map-sos-style'
+  style.textContent = `
+.vtm-map-sos { background: none; border: none; }
+.vtm-map-sos .vtm-map-person-face { box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.75), 0 4px 10px rgba(0, 0, 0, 0.5) !important; position: relative; z-index: 1; }
+.vtm-map-sos .vtm-map-person-name { background: #ff3b30 !important; color: #fff !important; font-weight: 700; }
+.vtm-map-sos-ring { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #ff3b30; animation: vtm-map-sos 1.4s ease-out infinite; pointer-events: none; }
+@keyframes vtm-map-sos { from { transform: scale(0.8); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vtm-map-sos-ring { animation: none; opacity: 0.6; } }
+body.vtmc-reduce-motion .vtm-map-sos-ring { animation: none; opacity: 0.6; }`
+  document.head.appendChild(style)
+}
+
+function syncPeopleButtons (instance) {
+  const sharing = !!phoneRef?.isSharingLocation?.(game.user)
+  const btn = instance.contentEl.querySelector('[data-action="toggle-share"]')
+  btn?.classList.toggle('is-active', sharing)
+  if (btn) btn.title = sharing ? 'Sharing your location (tap to stop)' : 'Share your location with the table'
+}
+
+function focusOn (instance, focus) {
+  if (!focus || !Number.isFinite(focus.lat) || !Number.isFinite(focus.lng)) return
+  instance.map.setView([focus.lat, focus.lng], Math.max(instance.map.getZoom(), 15))
+  L.popup().setLatLng([focus.lat, focus.lng]).setContent(foundry.utils.escapeHTML?.(focus.label || 'Here') ?? 'Here').openOn(instance.map)
+}
+
+function startPlaceMode (instance, mode) {
+  cancelDraw(instance)
+  instance.drawMode = mode
+  const bar = instance.contentEl.querySelector('.vtm-map-draw-bar')
+  bar?.classList.remove('hidden')
+  const hint = instance.contentEl.querySelector('.vtm-map-draw-hint')
+  if (hint) hint.textContent = mode === 'scene' ? 'Tap where this scene takes place' : 'Tap where your character is'
+  bar?.querySelector('[data-action="draw-finish"]')?.classList.add('hidden')
+}
+
 function handleMapClick (instance, latlng) {
   if (!instance.drawMode) return
+  if (instance.drawMode === 'here' || instance.drawMode === 'scene') {
+    const mode = instance.drawMode
+    cancelDraw(instance)
+    instance.contentEl.querySelector('[data-action="draw-finish"]')?.classList.remove('hidden')
+    if (mode === 'scene') {
+      const scene = canvas?.scene
+      if (!scene) return ui.notifications?.warn('No scene is open to pin.')
+      phoneRef?.setSceneLocation?.(scene, latlng.lat, latlng.lng, scene.navName || scene.name)
+      ui.notifications?.info(`"${scene.navName || scene.name}" now happens here. Characters with a token in it show up at this spot.`)
+    } else {
+      phoneRef?.setHere?.(latlng.lat, latlng.lng, '')
+    }
+    return
+  }
   if (instance.drawMode === 'marker') {
     instance.drawMode = null
     setToolbarActive(instance.contentEl, null)
@@ -512,7 +632,7 @@ function wireSearch (instance) {
 /** The filter checkboxes are static markup rendered before instance.filters is known (it loads from a per-client setting, not the template context) — sync their checked state to whatever was actually loaded once, at init. */
 function syncFilterCheckboxes (instance) {
   const contentEl = instance.contentEl
-  const selectorByKey = { marker: '.vtm-map-filter-marker', line: '.vtm-map-filter-line', polygon: '.vtm-map-filter-polygon', onlyMine: '.vtm-map-filter-mine' }
+  const selectorByKey = { marker: '.vtm-map-filter-marker', line: '.vtm-map-filter-line', polygon: '.vtm-map-filter-polygon', onlyMine: '.vtm-map-filter-mine', people: '.vtm-map-filter-people' }
   for (const [key, selector] of Object.entries(selectorByKey)) {
     const input = contentEl.querySelector(selector)
     if (input) input.checked = !!instance.filters[key]
@@ -577,6 +697,13 @@ function wireToolbar (instance) {
   contentEl.querySelector('.vtm-map-filter-line')?.addEventListener('change', (e) => updateFilter(instance, 'line', e.target.checked))
   contentEl.querySelector('.vtm-map-filter-polygon')?.addEventListener('change', (e) => updateFilter(instance, 'polygon', e.target.checked))
   contentEl.querySelector('.vtm-map-filter-mine')?.addEventListener('change', (e) => updateFilter(instance, 'onlyMine', e.target.checked))
+  contentEl.querySelector('.vtm-map-filter-people')?.addEventListener('change', (e) => { updateFilter(instance, 'people', e.target.checked); refreshPeople(instance) })
+  contentEl.querySelector('[data-action="im-here"]')?.addEventListener('click', () => startPlaceMode(instance, 'here'))
+  contentEl.querySelector('[data-action="pin-scene"]')?.addEventListener('click', () => startPlaceMode(instance, 'scene'))
+  contentEl.querySelector('[data-action="toggle-share"]')?.addEventListener('click', async () => {
+    await phoneRef?.setSharingLocation?.(!phoneRef?.isSharingLocation?.(game.user))
+    syncPeopleButtons(instance)
+  })
 }
 
 function initializeMap (contentEl, context) {
@@ -598,6 +725,7 @@ function initializeMap (contentEl, context) {
     context,
     map,
     layerGroup: L.layerGroup().addTo(map),
+    peopleGroup: L.layerGroup().addTo(map),
     activeLayers: new Map(),
     allItems: new Map(),
     lastKnownItemVersions: new Map(),
@@ -611,6 +739,8 @@ function initializeMap (contentEl, context) {
 
   syncFilterCheckboxes(instance)
   checkForMapUpdates(instance)
+  refreshPeople(instance)
+  if (context.params?.focus) setTimeout(() => focusOn(instance, context.params.focus), 250)
   wireToolbar(instance)
   wireSearch(instance)
   map.on('click', (e) => handleMapClick(instance, e.latlng))
@@ -642,6 +772,7 @@ async function renderMapApp (contentEl, context) {
   const existing = mapInstances.get(contentEl)
   if (existing && contentEl.contains(existing.containerEl)) {
     existing.context = context
+    if (context.params?.focus) focusOn(existing, context.params.focus)
     return
   }
   if (existing) {
@@ -656,7 +787,7 @@ async function renderMapApp (contentEl, context) {
 
   const html = await foundry.applications.handlebars.renderTemplate(
     `modules/${MODULE_ID}/templates/map-app.hbs`,
-    { isGM: context.user.isGM }
+    { isGM: context.user.isGM, isPlayer: !context.user.isGM && !context.isNpcPhone && !!context.user.character, canPinScene: context.user.isGM && !!canvas?.scene }
   )
   contentEl.innerHTML = html
   mapInstances.set(contentEl, initializeMap(contentEl, context))
@@ -686,7 +817,21 @@ Hooks.on('updateJournalEntry', (journal) => {
   }
 })
 
+// Phone 0.30: people moved, started or stopped sharing.
+Hooks.on('vtm-chronicle-phone.locationsChanged', () => {
+  for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
+})
+
+// 0.3.1: an SOS sent or cancelled redraws the people layer too.
+Hooks.on('updateUser', (user, changes) => {
+  const f = changes?.flags?.['vtm-chronicle-phone']
+  if (!f || !Object.keys(f).some(k => k.includes('sos'))) return
+  for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
+})
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  phoneRef = phone
+  ensureSOSStyle()
   if (typeof window.L === 'undefined') {
     console.error(`${MODULE_ID} | Leaflet (window.L) is missing — lib/leaflet/leaflet.js failed to load`)
   } else {

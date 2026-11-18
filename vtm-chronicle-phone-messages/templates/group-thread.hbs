@@ -28,7 +28,7 @@
   {{#if this.showAvatar}}
   <div class="vtm-messages-sender-name">{{this.senderName}}</div>
   {{/if}}
-  <div class="vtm-messages-row-wrap {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}}" data-message-id="{{this.id}}">
+  <div class="vtm-messages-row-wrap {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}} {{#if this.pending}}is-pending{{/if}}" data-message-id="{{this.id}}">
     {{#unless this.isMine}}
     <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{this.senderImg}}" alt="">{{/if}}</div>
     {{/unless}}
@@ -65,6 +65,9 @@
       {{/each}}
     </div>
   </div>
+  {{/if}}
+  {{#if this.receiptLabel}}
+  <div class="vtm-messages-receipt">{{this.receiptLabel}}</div>
   {{/if}}
   {{else}}
   <p class="vtm-phone-empty">No messages yet. Say hello!</p>

@@ -1,0 +1,34 @@
+CHRONICLE MEMORY (the Storyteller's reference for this chronicle; keep everything consistent with it)
+## Overview
+Miami by night. The Prince is Isadora Vance.
+
+THE STORY SO FAR (the chronicle's history, written from the session recaps; what has happened is fixed)
+## Where things stand now
+The docks are contested.
+
+THE CAST
+- Rosa Delacroix: Toreador, owns the Larkspur.
+
+THE REGISTER
+- The Night Shift: an Anarch coterie.
+
+OPEN THREADS
+- Who killed Detective Ruiz?
+
+FROM THE STORYTELLER'S JOURNALS (the passages that bear on this request; as true as the Chronicle Memory. Keep each person's secrets from the other characters)
+### The Larkspur
+A salon above a florist.
+
+RULES REFERENCE (from the Storyteller's own rules library: real entries that bear on this request. Use them to get the mechanics and the power level right; never copy their wording, and never reuse one of their names for something new)
+### A made-up rules entry
+Roll Wits + Insight.
+
+NOTES FOR THIS REQUEST
+Keep it grim.
+
+LOCATION / GROUP FOR THIS REQUEST
+The Night Shift (Anarch coterie), Little Havana.
+
+REQUEST
+A fight at the docks.
+Return the JSON object only.

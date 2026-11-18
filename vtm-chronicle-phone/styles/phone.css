@@ -2564,11 +2564,6 @@
   color: var(--vtm-phone-accent-soft);
 }
 
-.vtm-calls-tab--inert {
-  cursor: default;
-  opacity: 0.45;
-}
-
 /* ---------- GM Panel ---------- */
 
 .vtm-gm-panel {
@@ -3516,3 +3511,61 @@
   background: rgba(255, 255, 255, 0.12);
   color: #f1e8e8;
 }
+
+/* ==========================================================================
+   Chronicle UI integration. Only applies when VtM Chronicle Suite Core 0.3+
+   is active (it adds body.vtmc-ui). The phone keeps its owner's own accent
+   color (it's their character's phone); what it borrows from the suite is
+   the type, motion, glass and glow. Tokens: vtm-chronicle-core/DESIGN.md
+   ========================================================================== */
+
+@keyframes vtm-phone-wake {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes vtm-phone-screen-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+body.vtmc-ui #vtm-phone-toggle {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background:
+    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.28), transparent 45%),
+    linear-gradient(150deg, var(--vtm-phone-accent), var(--vtm-phone-accent-dark));
+  box-shadow: var(--vtmc-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 4px rgba(var(--vtm-phone-accent-rgb), 0.12);
+  transition: transform var(--vtmc-dur) var(--vtmc-ease-spring), box-shadow var(--vtmc-dur) var(--vtmc-ease-out), filter var(--vtmc-dur-fast) ease;
+}
+body.vtmc-ui #vtm-phone-toggle:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+  box-shadow: var(--vtmc-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 4px rgba(var(--vtm-phone-accent-rgb), 0.2), 0 0 26px rgba(var(--vtm-phone-accent-rgb), 0.55);
+}
+
+body.vtmc-ui #vtm-phone-frame {
+  font-family: var(--vtmc-font-ui);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 0 0 1px rgba(var(--vtm-phone-accent-rgb), 0.28),
+    0 0 46px rgba(var(--vtm-phone-accent-rgb), 0.16);
+  animation: vtm-phone-wake var(--vtmc-dur-slow) var(--vtmc-ease-out) both;
+}
+body.vtmc-ui .vtm-phone-frame-popup { animation: none; box-shadow: none; }
+
+/* Screen-to-screen motion is done in JS since Phone 0.25 (zoom from the
+   icon, back to Home, unlock), so the screen itself no longer animates. */
+body.vtmc-ui #vtm-phone-frame .vtm-phone-screen,
+body.vtmc-ui .vtm-phone-frame-secondary .vtm-phone-screen {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtm-phone-accent-rgb), 0.5) transparent;
+}
+
+body.vtmc-ui #vtm-phone-frame :is(button, input, select, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--vtm-phone-accent-rgb), 0.45);
+}
+
+body.vtmc-reduce-motion #vtm-phone-frame,
+body.vtmc-reduce-motion #vtm-phone-frame .vtm-phone-screen { animation: none; }

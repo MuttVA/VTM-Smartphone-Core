@@ -1,0 +1,108 @@
+/* ==========================================================================
+   VtM Chronicle Suite — Phone 0.30: screenshots, Show Screen, Find My, SOS.
+   ========================================================================== */
+
+/* Control Center row. */
+.vtm-cc-share { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.vtm-cc-share .vtm-cc-tile { min-width: 0; }
+.vtm-cc-share .vtm-cc-tile span { font-size: 9px; line-height: 1.15; white-space: normal; text-align: center; }
+.vtm-cc-share .vtm-cc-sos { color: #ff6b61; }
+.vtm-cc-share .vtm-cc-sos.is-on { background: #ff3b30 !important; color: #fff; animation: vtm-sos-pulse 1.2s ease-in-out infinite; }
+
+/* Shutter flash and the little thumbnail. */
+.vtm-shot-flash {
+  position: absolute; inset: 0; z-index: 90; pointer-events: none;
+  background: #fff; border-radius: inherit;
+  animation: vtm-shot-flash 0.4s ease-out forwards;
+}
+@keyframes vtm-shot-flash { from { opacity: 0.9; } to { opacity: 0; } }
+.vtm-shot-thumb {
+  position: absolute; left: 14px; bottom: 26px; z-index: 91;
+  width: 64px; height: 120px; padding: 0; border: 3px solid #fff !important; border-radius: 12px;
+  overflow: hidden; background: #000; cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  animation: vtm-shot-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vtm-shot-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@keyframes vtm-shot-in { from { transform: scale(1.6) translateY(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Small sheet floating over a phone (Show Screen picker, SOS confirm). */
+.vtm-share-sheet {
+  position: fixed; z-index: 120; transform: translate(-50%, -50%);
+  box-sizing: border-box; padding: 14px; border-radius: 18px;
+  background: rgba(28, 26, 30, 0.97); color: #f4eef0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, sans-serif); font-size: 13px;
+  max-height: 80vh; overflow: auto;
+}
+.vtm-share-title { font-weight: 700; font-size: 14px; margin-bottom: 10px; text-align: center; }
+.vtm-share-title--sos { color: #ff6b61; }
+.vtm-share-note { margin: 0 0 12px; opacity: 0.75; text-align: center; line-height: 1.35; }
+.vtm-share-preview { display: block; width: 46%; margin: 0 auto 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); }
+.vtm-share-choices { display: flex; flex-direction: column; gap: 6px; }
+.vtm-share-sheet button {
+  width: 100%; margin: 0; padding: 8px 10px; height: auto; min-height: 0; line-height: 1.2;
+  font: inherit; color: inherit; cursor: pointer; text-align: left;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; box-shadow: none;
+}
+.vtm-share-sheet button:hover { background: rgba(255, 255, 255, 0.13); }
+.vtm-share-sheet button.is-primary { background: var(--vtm-phone-accent, #8a2a3a); border-color: transparent; }
+.vtm-share-sheet button.is-danger { background: #ff3b30; border-color: transparent; color: #fff; text-align: center; font-weight: 700; }
+.vtm-share-sheet .vtm-share-cancel { margin-top: 10px; text-align: center; background: transparent; }
+
+/* What someone held out to you. */
+.vtm-shown-screen {
+  position: fixed; z-index: 110; right: 340px; top: 80px; width: 250px;
+  padding: 10px; border-radius: 22px; background: #111014; color: #f4eef0;
+  border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, sans-serif); font-size: 12px;
+  animation: vtm-shot-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vtm-shown-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.vtm-shown-head span { flex: 1; font-weight: 600; }
+.vtm-shown-head button { width: 24px; height: 24px; margin: 0; padding: 0; line-height: 1; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.1); color: inherit; cursor: pointer; }
+.vtm-shown-screen img { display: block; width: 100%; border-radius: 14px; }
+
+/* SOS alarm. */
+.vtm-sos-alert {
+  position: fixed; z-index: 130; top: 16px; left: 50%; transform: translateX(-50%);
+  min-width: 280px; max-width: 360px; padding: 14px 16px; border-radius: 18px;
+  background: linear-gradient(160deg, #ff3b30, #a1150d); color: #fff; text-align: center;
+  box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.35), 0 20px 60px rgba(0, 0, 0, 0.7);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, sans-serif);
+  animation: vtm-sos-pulse 1.2s ease-in-out infinite;
+}
+.vtm-sos-alert.is-cancelled { animation: none; background: #3a3a40; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); }
+.vtm-sos-head { font-weight: 800; letter-spacing: 3px; font-size: 13px; opacity: 0.9; }
+.vtm-sos-name { font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
+.vtm-sos-body { font-size: 13px; opacity: 0.95; }
+.vtm-sos-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.vtm-sos-actions button {
+  margin: 0; padding: 6px 12px; height: auto; line-height: 1.2; width: auto;
+  font: inherit; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer;
+  background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px; box-shadow: none;
+}
+@keyframes vtm-sos-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.35), 0 20px 60px rgba(0, 0, 0, 0.7); }
+  50% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0.1), 0 20px 60px rgba(0, 0, 0, 0.7); }
+}
+body.vtmc-reduce-motion :is(.vtm-sos-alert, .vtm-cc-sos.is-on) { animation: none; }
+
+/* Maps: people (Find My). Styled here because the Maps module has no stylesheet of its own. */
+.vtm-map-people-controls { position: absolute; top: 46px; right: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 6px; }
+.vtm-map-people-controls:empty { display: none; }
+.vtm-map-people-controls .vtm-map-view-btn.is-active { background: #0a84ff; color: #fff; }
+.vtm-map-person { background: none; border: none; }
+.vtm-map-person-face {
+  width: 38px; height: 38px; margin: 0 auto; border-radius: 50%; overflow: hidden;
+  border: 3px solid #fff; background: #8a2a3a; color: #fff;
+  display: flex; align-items: center; justify-content: center; font: 700 15px/1 system-ui, sans-serif;
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.35), 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+.vtm-map-person.is-mine .vtm-map-person-face { box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.45), 0 4px 10px rgba(0, 0, 0, 0.5); }
+.vtm-map-person-face img { width: 100%; height: 100%; object-fit: cover; }
+.vtm-map-person-name {
+  margin-top: 2px; text-align: center; white-space: nowrap; font: 600 10px/1.2 system-ui, sans-serif; color: #111;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+}

@@ -15,7 +15,13 @@
     "warnings": {
       "NoStoreYet": "The shared calls store hasn't been created yet — ask your GM to open the Phone app once first.",
       "AlreadyInCall": "You're already on a call.",
-      "ContactsMissing": "VtM Chronicle Suite — Phone: Calls works best alongside VtM Chronicle Suite — Phone: Contacts, which adds a Call button to each contact."
-    }
+      "ContactsMissing": "VtM Chronicle Suite — Phone: Calls works best alongside VtM Chronicle Suite — Phone: Contacts, which adds a Call button to each contact.",
+      "NoService": "No service. The call could not go through.",
+      "NoServiceVoicemail": "No service. Try again when you have signal."
+    },
+    "NewVoicemail": "New voicemail",
+    "VoicemailFrom": "From {name}",
+    "AudioVoicemail": "Audio message",
+    "VoicemailSent": "Voicemail left."
   }
 }

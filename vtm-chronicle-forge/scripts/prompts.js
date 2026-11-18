@@ -10,6 +10,7 @@
 
 import { TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
+import { depthLine } from './polish.js'
 
 const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}-${hi}`)
 
@@ -73,14 +74,15 @@ Rules:
 - Werewolves — Gifts: use ONLY the Gift category keys listed above, exactly, in "gifts[].gift" — note these mix auspices (ragabash/theurge/philodox/galliard/ahroun), tribes, "native" and "rite" in one flat list. "dots" is a 1-5 rating in that Gift category; list only the Gifts the character actually has (usually 1-3 total), using real Werewolf: the Apocalypse Gift names where one fits, spelled exactly as printed, so it can be found in the game's compendium — invent one (with level/cost/description) only when nothing real fits. A Gift's "level" is its rank (1-5, rarely above the category's own dots); "cost" is Rage dice to activate (usually 0-2); "renown" is whichever of glory/honor/wisdom the Gift's roll draws on. "auspice" and "tribe" are flavor only here (not mechanical items on this kind of character) — use real Garou tribes/auspices. Rage is 1-5; Renown (glory/honor/wisdom) is usually 0-3 for an SPC.
 - A feature's "grants" is RARE: only set it when the merit/background is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary merit/background.
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
-- Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Secrets and hooks must tie into that chronicle's people and places.
+- Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Tie the character to the people already in the chronicle where it fits (a sire, a debt, a rival), and never make a near-copy of one of them. Secrets and hooks must tie into that chronicle's people and places.
 - Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. Keep rules text short and precise; keep flavour vivid.`
 }
 
-export function buildSpcRequest ({ request, spcType, tier, context }) {
+export function buildSpcRequest ({ request, spcType, tier, depth = '', context }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(spcType ? `Character type: ${spcType}.` : 'Choose the character type (mortal, ghoul or vampire) that suits the request.')
   lines.push(tier ? `Threat tier: ${tier}.` : 'Choose a threat tier that suits the request.')
+  if (depthLine(depth)) lines.push(depthLine(depth))
   lines.push('Return the JSON object only.')
   return lines.filter(l => l !== undefined).join('\n')
 }
@@ -162,8 +164,8 @@ Rules:
 - Keep rules text short and precise; keep flavour vivid and specific.`
 }
 
-export function buildItemRequest ({ request, kind, discipline, level, count, context }) {
-  const lines = [context, '', `REQUEST\n${request.trim()}`]
+export function buildItemRequest ({ request, kind, discipline, level, count, context, calibration = '' }) {
+  const lines = [context, ...(calibration ? ['', calibration] : []), '', `REQUEST\n${request.trim()}`]
   if (kind) lines.push(`Make it a ${kind}.`)
   if (kind === 'power' && discipline) lines.push(`Discipline: ${discipline}.`)
   if ((kind === 'power' || kind === 'uniquePower') && level) lines.push(`Level: ${level}.`)
@@ -177,13 +179,22 @@ export function buildItemRequest ({ request, kind, discipline, level, count, con
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n)}…` : text)
 
 /** World context for the prompt: the Chronicle Memory, this tool's notes, the coterie/place chosen, and (Session tab only) the previous session's recap. */
-export function worldContext ({ memory = '', notes = '', place = '', previousSession = '' }) {
+export function worldContext ({ memory = '', story = '', past = '', cast = '', register = '', threads = '', pressures = '', lore = '', rules = '', notes = '', place = '', previousSession = '' }) {
   const parts = []
   if (memory) parts.push(`CHRONICLE MEMORY (the Storyteller's reference for this chronicle; keep everything consistent with it)\n${memory}`)
+  if (story) parts.push(`THE STORY SO FAR (the chronicle's history, written from the session recaps; what has happened is fixed)\n${story}`)
+  if (past) parts.push(`FROM PAST SESSIONS (the parts of the session recaps that bear on this request)\n${past}`)
+  if (cast) parts.push(cast)
+  if (register) parts.push(register)
+  if (threads) parts.push(threads)
+  if (pressures) parts.push(pressures)
+  if (lore) parts.push(`FROM THE STORYTELLER'S JOURNALS (the passages that bear on this request; as true as the Chronicle Memory. Keep each person's secrets from the other characters)\n${lore}`)
+  if (rules) parts.push(`RULES REFERENCE (from the Storyteller's own rules library: real entries that bear on this request. Use them to get the mechanics and the power level right; never copy their wording, and never reuse one of their names for something new)\n${rules}`)
   if (notes) parts.push(`${memory ? 'NOTES FOR THIS REQUEST' : 'CHRONICLE NOTES'}\n${notes}`)
   if (place) parts.push(`LOCATION / GROUP FOR THIS REQUEST\n${place}`)
   if (previousSession) parts.push(`PREVIOUS SESSION (what actually happened last time — keep this new session consistent with it)\n${previousSession}`)
-  return clip(parts.join('\n\n'), memory ? memory.length + 14000 : 9000)
+  const big = memory.length + story.length + past.length + cast.length + register.length + threads.length + pressures.length + lore.length + rules.length
+  return clip(parts.join('\n\n'), big ? big + 14000 : 9000)
 }
 
 export const buildRevision = (instruction, what = 'the result above') => `Revise ${what} as follows: ${instruction.trim()}\nKeep everything else unless the change requires it, keep the numbers consistent, and return the complete updated JSON object only.`

@@ -12,8 +12,8 @@
 
 import { MODULE_ID } from './ai.js'
 import { ensureFolder } from './build-item.js'
-import { addSection, updateSection } from './memory.js'
-import { sessionToHtml, liveLogToHtml, recapToHtml, condenseRecap, normalizeLiveEntry } from './spec-session.js'
+import { addRecap } from './history.js'
+import { sessionToHtml, liveLogToHtml, recapToHtml, recapToText, normalizeLiveEntry } from './spec-session.js'
 
 const htmlFormat = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.HTML ?? 1
 const NONE = () => globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.NONE ?? 0
@@ -69,12 +69,16 @@ export async function saveRecap (journal, recap) {
   return recap
 }
 
-/** Add the recap to the Chronicle Memory as a compact "lorebook" card — key events and open threads, not the full prose. */
+/**
+ * Add the recap to the Chronicle History as the latest session, in full (since 0.26.0; before, a
+ * compact card went into the Chronicle Memory). Its passages then reach every request that they
+ * bear on, and the next "Update the story so far" folds it into the digest. A re-wrapped session
+ * replaces its own page. (The name is kept so older callers still work.)
+ */
 export async function saveRecapToMemory (recap) {
-  const page = await addSection(`Session: ${recap.title}`)
-  await updateSection(page.id, { text: condenseRecap(recap) })
-  return page
+  return addRecap({ title: recap.title, text: recapToText(recap), source: 'session' })
 }
+export const saveRecapToHistory = saveRecapToMemory
 
 /** Marks the journal's recap as saved to Memory, so Roster's button can reflect it without re-checking Memory's own sections. */
 export async function markRecapSavedToMemory (journal) {

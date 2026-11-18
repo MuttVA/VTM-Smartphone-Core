@@ -357,7 +357,9 @@ Hooks.once('init', () => {
     isRunning: () => getState().running,
     formatTime,
     formatDateFull,
-    formatDateShort
+    formatDateShort,
+    // 0.3.2: shared events ({ id, dateKey: 'Y-M-D', text, authorName }) for the phone's Up Next widget.
+    getEvents
   }
 })
 

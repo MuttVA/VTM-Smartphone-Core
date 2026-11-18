@@ -95,7 +95,7 @@ export function normalizeDomain (raw) {
 function normalizeLocation (raw) {
   return {
     sections: nonEmpty([section('Description', raw.description), section('Atmosphere', raw.atmosphere), section('History', raw.history), section('Who holds it', raw.holder), section('Access and daytime use', raw.access ?? raw.daytime), section('Feeding and the Masquerade', raw.feeding)]),
-    entries: nonEmpty([entry('Notable features', list(raw.features).map(named)), entry('People', list(raw.people).map(person))]),
+    entries: nonEmpty([entry('Notable features', list(raw.features).map(named)), entry('People', list(raw.people).map(person)), entry('Rumors', strings(raw.rumors).map(t => ({ label: t, text: '' })))]),
     gm: { hooks: hooks(raw.hooks), secrets: str(raw.secrets), entries: nonEmpty([entry('Security and weaknesses', strings(raw.security ?? raw.weaknesses).map(t => ({ label: t, text: '' }))), ...provenance(raw)]) },
     domain: null
   }

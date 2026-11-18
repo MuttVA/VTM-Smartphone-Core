@@ -1,0 +1,3 @@
+Your reply above was cut off before it finished — a dropped connection or a length limit, not a mistake in what you already wrote. Finish it.
+Give ONE complete, corrected version of that same beat (same id if it had one) — it replaces the cut-off one. Keep what was already good; just finish what was missing, and keep it tighter than last time if a long dictation is what ate the space.
+Reply with the same {"beats":[...]} shape as before, containing only that one corrected beat. Return the JSON object only.

@@ -1,0 +1,47 @@
+<section class="nf-city {{#if city.busy}}is-busy{{/if}}">
+  <div class="nf-city-head">
+    <strong><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "vtm-chronicle-phone-feed.City.Title"}}</strong>
+    {{#if city.queued}}<button type="button" class="nf-pill" data-action="city-stop-drip" title="{{localize "vtm-chronicle-phone-feed.City.StopDrip"}}">{{localize "vtm-chronicle-phone-feed.City.Queued" count=city.queued}}</button>{{/if}}
+  </div>
+  {{#if city.ready}}
+  <textarea class="nf-input" data-field="city-event" rows="3" placeholder="{{localize "vtm-chronicle-phone-feed.City.EventPlaceholder"}}">{{city.event}}</textarea>
+  <div class="nf-row">
+    <select class="nf-input nf-select" data-field="city-count" title="{{localize "vtm-chronicle-phone-feed.City.Count"}}">
+      {{#each city.counts}}<option value="{{this.n}}" {{#if this.selected}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.City.Posts" count=this.n}}</option>{{/each}}
+    </select>
+    <span class="nf-spacer"></span>
+    <button type="button" class="nf-btn" data-action="city-write" {{#if city.busy}}disabled{{/if}}>{{#if city.busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "vtm-chronicle-phone-feed.City.Writing"}}{{else}}{{localize "vtm-chronicle-phone-feed.City.Write"}}{{/if}}</button>
+  </div>
+  {{else if city.installed}}
+  <p class="nf-note">{{localize "vtm-chronicle-phone-feed.City.NotReady"}}</p>
+  {{else}}
+  <p class="nf-note">{{localize "vtm-chronicle-phone-feed.City.NoForge"}}</p>
+  {{/if}}
+  {{#if city.error}}<p class="nf-error">{{city.error}}</p>{{/if}}
+
+  {{#if city.drafts.length}}
+  <div class="nf-city-drafts">
+    {{#each city.drafts}}
+    <div class="nf-city-draft">
+      <div class="nf-city-who">
+        <input type="text" class="nf-input" data-field="city-name" data-id="{{this.i}}" maxlength="40" value="{{this.name}}">
+        <div class="nf-handle-input"><span>@</span><input type="text" class="nf-input" data-field="city-handle" data-id="{{this.i}}" maxlength="20" value="{{this.handle}}"></div>
+        <button type="button" class="nf-icon-btn nf-icon-btn--sm" data-action="city-remove" data-id="{{this.i}}" title="{{localize "vtm-chronicle-phone-feed.City.Remove"}}"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <textarea class="nf-input" data-field="city-text" data-id="{{this.i}}" rows="3" maxlength="500">{{this.text}}</textarea>
+      <label class="nf-check nf-check--gold"><input type="checkbox" data-field="city-breaking" data-id="{{this.i}}" {{#if this.breaking}}checked{{/if}}> <i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</label>
+    </div>
+    {{/each}}
+    <div class="nf-row">
+      <button type="button" class="nf-pill" data-action="city-clear">{{localize "vtm-chronicle-phone-feed.City.Discard"}}</button>
+      <span class="nf-spacer"></span>
+      <button type="button" class="nf-pill" data-action="city-drip" title="{{localize "vtm-chronicle-phone-feed.City.DripHint"}}">{{localize "vtm-chronicle-phone-feed.City.Drip"}}</button>
+      <button type="button" class="nf-pill is-primary" data-action="city-post-all">{{localize "vtm-chronicle-phone-feed.City.PostAll"}}</button>
+    </div>
+  </div>
+  {{/if}}
+  {{#if city.installed}}
+  <button type="button" class="nf-link-btn" data-action="open-prompts" data-job="city"><i class="fa-solid fa-pen-nib"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Edit"}}</button>
+  <button type="button" class="nf-link-btn" data-action="city-memory" {{#if city.busy}}disabled{{/if}}><i class="fa-solid fa-brain"></i> {{localize "vtm-chronicle-phone-feed.City.Memory"}}</button>
+  {{/if}}
+</section>

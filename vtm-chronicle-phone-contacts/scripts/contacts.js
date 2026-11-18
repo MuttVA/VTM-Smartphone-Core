@@ -36,6 +36,13 @@ const relationshipTab = new Map()
 
 // ------------------------------------------------------------------ store
 
+
+/** Phone 0.28+: their default Mind's Theater portrait, else the sheet picture. */
+function faceOf (actor) {
+  if (!actor) return null
+  return phoneRef?.portraitOf?.(actor) || actor.img || null
+}
+
 function getContacts (user) {
   return user.getFlag(MODULE_ID, 'contacts') ?? []
 }
@@ -92,7 +99,7 @@ async function setSelfNickname (actorId, value) {
 }
 
 function getAvailableActors (user) {
-  return game.actors
+  return (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(actor => actor.testUserPermission(user, 'LIMITED'))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -136,7 +143,7 @@ async function renderContactsListScreen (contentEl, context) {
       const actor = game.actors.get(contact.actorId)
       return {
         ...contact,
-        img: contact.img || actor?.img || DEFAULT_IMG,
+        img: contact.img || faceOf(actor) || DEFAULT_IMG,
         actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
         firstTitle: (contact.titles ?? []).find(t => t) || null,
         canMessage: messagesActive,
@@ -212,26 +219,33 @@ async function renderContactsListScreen (contentEl, context) {
     })
   })
 
-  // ---- choose a custom picture ----
+  // ---- choose a custom picture (Phone 0.27+: Photos, Files, Camera, or drop/paste) ----
+  const setContactImage = async (id, path) => {
+    if (!path) return
+    const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
+    if (!cropped) return
+    const contacts = getContacts(identity)
+    const contact = contacts.find(c => c.id === id)
+    if (!contact) return
+    contact.img = cropped
+    await setContacts(contacts, identity)
+    await renderContactsListScreen(contentEl, context)
+  }
   contentEl.querySelectorAll('[data-action="choose-image"]').forEach(button => {
-    button.addEventListener('click', (event) => {
+    button.addEventListener('click', async (event) => {
       const id = event.currentTarget.dataset.id
+      if (phoneRef?.pickImage) {
+        const actorId = getContacts(identity).find(c => c.id === id)?.actorId
+        setContactImage(id, await phoneRef.pickImage({ title: 'Contact photo', portraitsOf: actorId ? [actorId] : null }))
+        return
+      }
       const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-      const picker = new FilePickerImpl({
-        type: 'image',
-        callback: async (path) => {
-          const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
-          if (!cropped) return
-          const contacts = getContacts(identity)
-          const contact = contacts.find(c => c.id === id)
-          if (!contact) return
-          contact.img = cropped
-          await setContacts(contacts, identity)
-          await renderContactsListScreen(contentEl, context)
-        }
-      })
-      picker.render(true)
+      new FilePickerImpl({ type: 'image', callback: (path) => setContactImage(id, path) }).render(true)
     })
+  })
+  // Drop or paste a picture onto a contact's edit panel (or its row) to use it.
+  contentEl.querySelectorAll('.vtm-contact-edit[data-edit-id]').forEach(panel => {
+    phoneRef?.acceptImageDrops?.(panel, (path) => setContactImage(panel.dataset.editId, path), { hint: 'Set contact photo' })
   })
 
   // ---- reset picture back to the linked actor's current portrait ----
@@ -269,7 +283,19 @@ async function renderContactsListScreen (contentEl, context) {
     event.preventDefault()
     const data = new FormData(form)
     const name = (data.get('name') ?? '').toString().trim()
-    const actorId = (data.get('actorId') ?? '').toString()
+    let actorId = (data.get('actorId') ?? '').toString()
+    // Phone 0.29: or type a burner's number.
+    const number = (data.get('number') ?? '').toString().trim()
+    if (number) {
+      const burner = phoneRef?.findBurnerByNumber?.(number)
+      if (!burner) {
+        ui.notifications.warn('Nobody picks up at that number.')
+        return
+      }
+      actorId = burner.id
+      const mine = context.actor?.id
+      if (mine) await phoneRef.learnBurnerNumber?.(burner.id, mine)
+    }
     if (!name || !actorId || !game.actors.get(actorId)) return
 
     await setContacts([...getContacts(identity), {
@@ -302,7 +328,7 @@ async function renderRelationshipScreen (contentEl, context, contactId) {
 
   const data = {
     name: contact.name,
-    img: contact.img || actor?.img || DEFAULT_IMG,
+    img: contact.img || faceOf(actor) || DEFAULT_IMG,
     actorName: actor?.name ?? game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
     isRelationship: tab === 'relationship',
     isBond: tab === 'bond',
