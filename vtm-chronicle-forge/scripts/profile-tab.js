@@ -27,7 +27,7 @@ import { attachRow, bindAttach } from './attach-ui.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
-const PLACEHOLDER = 'e.g. A Ventrue ancilla who runs a boutique bond-trading firm in Brickell and quietly launders for the Prince\'s court, hiding a debt to a Brujah she once betrayed.'
+const PLACEHOLDER = 'e.g. A Ventrue ancilla who runs a high-roller casino host desk on the Strip and quietly launders for the Prince\'s court, hiding a debt to a Brujah she once betrayed.'
 
 export function newProfileState () {
   return {

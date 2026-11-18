@@ -26,8 +26,8 @@ const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean
 const KIND_ICON = { location: 'fa-location-dot', organization: 'fa-people-roof', relationships: 'fa-diagram-project' }
 
 const PLACEHOLDER = {
-  location: 'e.g. A dive bar on Calle Ocho that doubles as neutral ground between the Anarchs and the Prince\'s people, run by someone who owes everyone a favor.',
-  organization: 'e.g. A coterie of Nosferatu information brokers who operate out of a flooded parking garage in Brickell and sell secrets to all sides.',
+  location: 'e.g. A dive bar off Fremont Street that doubles as neutral ground between the Anarchs and the Prince\'s people, run by someone who owes everyone a favor.',
+  organization: 'e.g. A coterie of Nosferatu information brokers who operate out of a shuttered casino\'s service tunnels and sell secrets to all sides.',
   relationships: 'e.g. Who is entangled with the Prince\'s sheriff, and what do the rest of the city\'s Kindred quietly know about it?'
 }
 

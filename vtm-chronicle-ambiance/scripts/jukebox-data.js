@@ -45,7 +45,7 @@ const JOURNAL_FLAG = 'jukeboxStore'
 const JOURNAL_NAME = 'Chronicle Jukebox (do not delete)'
 
 export const PRESETS = [
-  { id: 'neon-nights', name: 'Neon Nights — 90s Miami Synthwave' },
+  { id: 'neon-nights', name: 'Neon Nights — 90s Vegas Synthwave' },
   { id: 'blood-opera', name: 'Blood Opera' },
   { id: 'second-inquisition', name: 'Second Inquisition' },
   { id: 'the-blue-room', name: 'The Blue Room' },

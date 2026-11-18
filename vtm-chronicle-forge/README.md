@@ -768,3 +768,17 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
 - Checks: `node tests/forge-health-test.mjs` (18 checks: each finding, the
   order, the summary line, all-well, and the world check on a bare stand-in
   world). The earlier checks still pass. **Not checked:** in Foundry.
+
+## 0.33.0 (2026-11-18): Las Vegas by Night
+
+- **The chronicle's city is a setting now**, in the Connection tab, saved
+  for the whole world and **Las Vegas** by default (the prompts said Miami
+  before). The encounter, lore and book-profile prompts use it for places,
+  geography, climate and the city's rumor mill; the profile prompt no longer
+  talks about humidity, storms and palm trees. The example text in the
+  Create, Lore and Book Profile tabs is set in Las Vegas.
+- The Ambiance jukebox's first preset is now "Neon Nights — 90s Vegas
+  Synthwave" (same preset, same tracks; only its name changed).
+- Checks: `node tests/forge-city-test.mjs` (6 checks: Las Vegas by default,
+  no Miami left, the setting wins, a blank falls back). The prompt snapshots
+  were updated for the new wording. **Not checked:** in Foundry.

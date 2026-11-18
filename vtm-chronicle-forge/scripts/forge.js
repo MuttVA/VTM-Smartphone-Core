@@ -126,6 +126,9 @@ Hooks.once('init', () => {
     game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
   }
 
+  // 0.33.0: the chronicle's city, for every prompt that names it (world scope: the same for every GM browser)
+  game.settings.register(MODULE_ID, 'city', { scope: 'world', config: false, type: String, default: 'Las Vegas' })
+
   // 0 = the service's own default; some services need a limit set for long book profiles
   game.settings.register(MODULE_ID, 'maxTokens', { scope: 'client', config: false, type: Number, default: 0 })
   // 0 = don't send a thinking budget. A hard, known cap on reasoning tokens (see ai.js's `chat`),

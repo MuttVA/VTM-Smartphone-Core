@@ -104,7 +104,7 @@ function optionRows (cs, vocab) {
 }
 
 const PLACEHOLDER = {
-  spc: 'e.g. A jaded Anarch bouncer at a Little Havana club who secretly reports to the Prince\'s sheriff.',
+  spc: 'e.g. A jaded Anarch bouncer at an off-Strip club who secretly reports to the Prince\'s sheriff.',
   power: 'e.g. A level 3 Obfuscate power that lets the user vanish from a single camera feed, at the cost of leaving a faint blur in the recording.',
   uniquePower: 'e.g. A once-per-night ability, unique to the Prince\'s sheriff, that lets him compel one lie out of anyone who has ever lied to him before.',
   feature: 'e.g. A merit for having a friendly night-shift nurse at a county hospital who looks the other way.',
