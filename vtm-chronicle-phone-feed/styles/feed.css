@@ -3123,3 +3123,20 @@ body.vtmc-reduce-motion .nf .nf-typing-dots i { animation: none !important; }
 .nf-pe-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .nf-pe-foot button { flex: 0 0 auto; width: auto; padding: 0 12px; }
 .nf-pe-foot .nf-pe-save:not(:disabled) { background: linear-gradient(135deg, #ff2d6f, #7b3cf0); border-color: transparent; color: #fff; }
+
+.nf-pe-memory {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 171, 69, 0.3);
+  background: rgba(210, 171, 69, 0.07);
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.nf-pe-memory input { flex: 0 0 auto; margin: 2px 0 0; }
+.nf-pe-memory > i { margin-top: 3px; color: #d2ab45; }
+.nf-pe-memory span { opacity: 0.85; }

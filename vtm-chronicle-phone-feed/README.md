@@ -166,6 +166,11 @@ Forge key lives; players never touch it.
   sends back before saving. The reply format is added automatically, so a
   custom prompt can't break what Nightfeed reads back. *Reset to default*
   undoes one; untouched jobs keep getting future improvements.
+- **Chronicle Memory per job:** each job in that editor has a *Use the
+  Forge's Chronicle Memory* switch. On by default for City reacts, DM
+  replies, brand deals, exposure posts and NPC accounts, so they stay true
+  to your story; off for fan comments and live chat, which run constantly
+  and would get slow and costly. Flip any of them.
 - **Sum up the feed into Chronicle Memory** (in the City reacts panel):
   writes a short section, *Nightfeed: what the city is saying*, covering
   the big stories, who's famous, and anything brushing the Masquerade.

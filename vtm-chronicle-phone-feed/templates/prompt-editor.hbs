@@ -29,6 +29,9 @@
     {{/if}}
 
     <textarea class="nf-pe-text" data-field="prompt" spellcheck="true">{{job.text}}</textarea>
+    {{#if job.canMemory}}
+    <label class="nf-pe-memory"><input type="checkbox" data-field="memory" {{#if job.memory}}checked{{/if}}> <i class="fa-solid fa-book-skull"></i> <span><strong>{{localize "vtm-chronicle-phone-feed.Prompts.Memory"}}</strong> {{localize "vtm-chronicle-phone-feed.Prompts.MemoryHint"}}</span></label>
+    {{/if}}
     {{#if job.unknown}}<p class="nf-pe-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Unknown" vars=job.unknown}}</p>{{/if}}
 
     {{#if job.format}}

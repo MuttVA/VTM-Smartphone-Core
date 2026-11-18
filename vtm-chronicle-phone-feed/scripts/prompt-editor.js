@@ -4,8 +4,8 @@
  * its {placeholders}, a live preview, the fixed reply format and "Try it".
  */
 
-import { JOBS, DEFAULTS, FORMATS, SAMPLES, promptText, isCustom, buildPrompt, unknownVars } from './prompts.js'
-import { forgeReady, promptOverrides, tryPrompt } from './forge-link.js'
+import { JOBS, DEFAULTS, FORMATS, SAMPLES, MEMORY_DEFAULTS, promptText, isCustom, usesMemory, buildPrompt, unknownVars } from './prompts.js'
+import { forgeReady, promptOverrides, memoryChoices, tryPrompt } from './forge-link.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const L = (key, data) => data ? game.i18n.format(`${MODULE_ID}.${key}`, data) : game.i18n.localize(`${MODULE_ID}.${key}`)
@@ -33,6 +33,8 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     super(options)
     const saved = promptOverrides()
     this.drafts = Object.fromEntries(JOBS.map(j => [j.id, promptText(j.id, saved)]))
+    const choices = memoryChoices()
+    this.memory = Object.fromEntries(JOBS.map(j => [j.id, usesMemory(j.id, choices)]))
     this.current = options.job && DEFAULTS[options.job] ? options.job : 'voice'
     this.tryOutput = ''
     this.tryError = ''
@@ -51,14 +53,16 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         icon: j.icon,
         label: L(`Prompts.Job.${j.id}.Label`),
         active: j.id === id,
-        custom: isCustom(j.id, this.drafts)
+        custom: isCustom(j.id, this.drafts, this.memory)
       })),
       job: {
         id,
         label: L(`Prompts.Job.${id}.Label`),
         hint: L(`Prompts.Job.${id}.Hint`),
         text,
-        custom: isCustom(id, this.drafts),
+        custom: isCustom(id, this.drafts, this.memory),
+        memory: this.memory[id],
+        canMemory: id !== 'voice',
         vars: Object.entries(job.vars).map(([name, about]) => ({ name, about, used: text.includes(`{${name}}`) })),
         format: FORMATS[id],
         preview: id === 'voice' ? text : buildPrompt(id, SAMPLES[id], this.drafts),
@@ -84,6 +88,13 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onRender () {
     const root = this.element
     const area = root.querySelector('[data-field="prompt"]')
+
+    root.querySelector('[data-field="memory"]')?.addEventListener('change', (event) => {
+      this._capture()
+      this.memory[this.current] = event.currentTarget.checked
+      this.dirty = true
+      this.render()
+    })
 
     area?.addEventListener('input', () => {
       this.drafts[this.current] = area.value
@@ -114,6 +125,7 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     root.querySelector('[data-action="pe-reset"]')?.addEventListener('click', () => {
       this.drafts[this.current] = DEFAULTS[this.current]
+      this.memory[this.current] = !!MEMORY_DEFAULTS[this.current]
       this.dirty = true
       this.render()
     })
@@ -124,7 +136,7 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         content: `<p>${L('Prompts.ResetAllConfirm')}</p>`
       })
       if (!ok) return
-      for (const j of JOBS) this.drafts[j.id] = DEFAULTS[j.id]
+      for (const j of JOBS) { this.drafts[j.id] = DEFAULTS[j.id]; this.memory[j.id] = !!MEMORY_DEFAULTS[j.id] }
       this.dirty = true
       this.render()
     })
@@ -138,7 +150,7 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       this.tryError = ''
       this.render()
       try {
-        this.tryOutput = await tryPrompt(this.current, this.drafts[this.current], SAMPLES[this.current], this.drafts.voice)
+        this.tryOutput = await tryPrompt(this.current, this.drafts[this.current], SAMPLES[this.current], this.drafts.voice, this.memory[this.current])
       } catch (err) {
         this.tryError = err?.message ?? String(err)
       } finally {
@@ -157,6 +169,9 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       if (text && text !== DEFAULTS[j.id].trim()) out[j.id] = text
     }
     await game.settings.set(MODULE_ID, 'aiPrompts', out)
+    const memory = {}
+    for (const j of JOBS) if (this.memory[j.id] !== !!MEMORY_DEFAULTS[j.id]) memory[j.id] = this.memory[j.id]
+    await game.settings.set(MODULE_ID, 'aiMemory', memory)
     this.dirty = false
     ui.notifications.info(L('Prompts.Saved'))
     this.render()

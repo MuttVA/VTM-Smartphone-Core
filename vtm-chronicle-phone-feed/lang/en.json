@@ -431,7 +431,9 @@
           "Label": "Memory summary",
           "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
         }
-      }
+      },
+      "Memory": "Use the Forge's Chronicle Memory.",
+      "MemoryHint": "Sends what has happened in your chronicle along with this prompt, so the AI stays consistent with your story. Makes each request bigger and slower, which adds up for jobs that run often, like fan comments."
     },
     "Badge": {
       "Given": "Given by the Storyteller",

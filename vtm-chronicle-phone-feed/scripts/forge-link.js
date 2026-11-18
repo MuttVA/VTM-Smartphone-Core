@@ -7,7 +7,7 @@
  * lines.
  */
 
-import { buildPrompt, systemPrompt } from './prompts.js'
+import { buildPrompt, systemPrompt, usesMemory } from './prompts.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -40,6 +40,16 @@ export function promptOverrides () {
   }
 }
 
+/** The GM's per-job choice of sending the Chronicle Memory. */
+export function memoryChoices () {
+  try {
+    return game.settings.get(MODULE_ID, 'aiMemory') ?? {}
+  } catch (err) {
+    return {}
+  }
+}
+
+const mem = id => usesMemory(id, memoryChoices())
 const sys = () => systemPrompt(promptOverrides())
 const build = (id, vars) => buildPrompt(id, vars, promptOverrides())
 
@@ -61,7 +71,7 @@ export async function writeCityReaction (event, { count = 4, accounts = [], heat
     accounts: accounts.length ? accounts.map(a => `- ${a.name} (@${a.handle})`).join('\n') : '(none yet; invent fitting ones)',
     heat: heat ? `How much the city is already talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}. Match the tone to that.` : ''
   })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('city') })
   const posts = Array.isArray(reply?.posts) ? reply.posts : []
   return posts
     .map(p => ({
@@ -92,7 +102,7 @@ export async function writeFanComments (post, count) {
     count
   })
   // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 45000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), timeout: 45000 })
   return (Array.isArray(reply?.comments) ? reply.comments : [])
     .map(c => String(c ?? '').trim().slice(0, 140))
     .filter(Boolean)
@@ -109,7 +119,7 @@ export async function syncMemory (digest, { useAi = true } = {}) {
   if (!api?.upsertSection) throw new Error('This needs a newer Forge (with the upsertSection API).')
   let text = digest
   if (useAi && forgeReady()) {
-    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: false })
+    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: mem('memory') })
     text = String(text ?? '').trim() || digest
   }
   await api.upsertSection(MEMORY_TITLE, text)
@@ -130,7 +140,7 @@ export async function writeNpcSocial (npc) {
     .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
     .join('\n')
   const prompt = build('npc', { character: lines })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('npc') })
   return {
     hasAccount: reply?.hasAccount !== false,
     handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
@@ -147,7 +157,7 @@ export async function writeNpcSocial (npc) {
 export async function writeLiveChat (live, count = 8) {
   const api = forgeApi()
   if (!api || count < 1) return []
-  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 45000 })
+  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: mem('live'), timeout: 45000 })
   return (Array.isArray(reply?.comments) ? reply.comments : [])
     .map(c => String(c ?? '').trim().slice(0, 140))
     .filter(Boolean)
@@ -162,7 +172,7 @@ export async function writeLiveChat (live, count = 8) {
 export async function writeDmReplies (chat) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
-  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, timeout: 60000 })
+  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, withMemory: mem('dm'), timeout: 60000 })
   return (Array.isArray(reply?.replies) ? reply.replies : [])
     .map(r => String(r ?? '').trim().slice(0, 1000))
     .filter(Boolean)
@@ -176,7 +186,7 @@ export async function writeDmReplies (chat) {
 export async function writeDeal (account) {
   const api = forgeApi()
   if (!api) return null
-  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: false, timeout: 60000 })
+  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: mem('deal'), timeout: 60000 })
   const brand = String(reply?.brand ?? '').trim().slice(0, 40)
   const pitch = String(reply?.pitch ?? '').trim().slice(0, 500)
   if (!brand || !pitch) return null
@@ -195,7 +205,7 @@ export async function writeDeal (account) {
 export async function writeExposure (details) {
   const api = forgeApi()
   if (!api) return null
-  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, timeout: 60000 })
+  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, withMemory: mem('exposure'), timeout: 60000 })
   const text = String(reply?.text ?? '').trim().slice(0, 500)
   if (!text) return null
   const name = String(reply?.name ?? '').trim().slice(0, 40) || 'someone'
@@ -207,7 +217,7 @@ export async function writeExposure (details) {
 }
 
 /** For the prompt editor's "Try it": sends one job's prompt as written right now. */
-export async function tryPrompt (id, text, vars, voiceText) {
+export async function tryPrompt (id, text, vars, voiceText, withMemory = false) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
   const overrides = { ...promptOverrides(), [id]: text, ...(voiceText != null ? { voice: voiceText } : {}) }
@@ -215,6 +225,6 @@ export async function tryPrompt (id, text, vars, voiceText) {
   const prompt = id === 'voice'
     ? 'Write one short post a local nightlife account might make tonight.'
     : buildPrompt(id, vars, overrides)
-  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides) }), json, temperature: 1, withMemory: false, timeout: 60000 })
+  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides) }), json, temperature: 1, withMemory, timeout: 60000 })
   return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
 }

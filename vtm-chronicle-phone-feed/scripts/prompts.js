@@ -186,6 +186,28 @@ export const FORMATS = {
   memory: ''
 }
 
+/**
+ * Whether a job sends the Forge's Chronicle Memory (what has happened in the
+ * chronicle) along with the prompt, unless the GM changed it. Fan comments
+ * and live chat run constantly, so they stay small by default.
+ */
+export const MEMORY_DEFAULTS = {
+  voice: false,
+  city: true,
+  fans: false,
+  live: false,
+  dm: true,
+  deal: true,
+  exposure: true,
+  npc: true,
+  memory: false
+}
+
+/** Whether this job sends the Chronicle Memory: the GM's choice, else the default. */
+export function usesMemory (id, choices = {}) {
+  return typeof choices?.[id] === 'boolean' ? choices[id] : !!MEMORY_DEFAULTS[id]
+}
+
 /** Example values for the editor's preview and "Try it". */
 export const SAMPLES = {
   voice: {},
@@ -224,7 +246,7 @@ export function promptText (id, overrides = {}) {
   return custom || DEFAULTS[id] || ''
 }
 
-export const isCustom = (id, overrides = {}) => !!(typeof overrides?.[id] === 'string' && overrides[id].trim() && overrides[id].trim() !== DEFAULTS[id]?.trim())
+export const isCustom = (id, overrides = {}, memory = null) => (memory && usesMemory(id, memory) !== !!MEMORY_DEFAULTS[id]) || !!(typeof overrides?.[id] === 'string' && overrides[id].trim() && overrides[id].trim() !== DEFAULTS[id]?.trim())
 
 /** Fills {placeholders}. Unknown names are left as written, so a typo shows up in the preview. */
 export function fill (text, vars = {}) {

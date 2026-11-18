@@ -3248,6 +3248,14 @@ Hooks.once('init', () => {
     default: {}
   })
 
+  // Per job: send the Forge's Chronicle Memory with it or not ({job: bool}); only changes from the default are stored.
+  game.settings.register(MODULE_ID, 'aiMemory', {
+    scope: 'world',
+    config: false,
+    type: Object,
+    default: {}
+  })
+
   game.settings.registerMenu(MODULE_ID, 'promptsMenu', {
     name: `${MODULE_ID}.Prompts.Title`,
     label: `${MODULE_ID}.Prompts.Open`,
