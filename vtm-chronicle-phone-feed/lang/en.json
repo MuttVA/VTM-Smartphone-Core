@@ -1,0 +1,486 @@
+{
+  "vtm-chronicle-phone-feed": {
+    "AppLabel": "Nightfeed",
+    "Composer": {
+      "Placeholder": "What's happening tonight?",
+      "ReplyPlaceholder": "Reply…",
+      "Post": "Post",
+      "Reply": "Reply",
+      "AsPersona": "Posting as",
+      "PersonaName": "Name (e.g. Desert Wire)",
+      "PersonaHandle": "handle",
+      "Breaking": "Breaking news",
+      "AttachImage": "Attach image",
+      "RemoveImage": "Remove image",
+      "NoIdentity": "You need an assigned character to post on Nightfeed.",
+      "TooLong": "Posts are limited to {max} characters.",
+      "QuotePlaceholder": "Add a comment, or just repost…",
+      "CancelQuote": "Cancel repost",
+      "New": "New post",
+      "PersonaAvatar": "Choose a profile picture",
+      "Location": "Add a location",
+      "LocationPlaceholder": "Where are you? (e.g. Fremont Street)"
+    },
+    "Heat": {
+      "Label": "Masquerade",
+      "Raise": "Raise heat",
+      "Lower": "Lower heat",
+      "NotePlaceholder": "What the city is saying (optional)",
+      "Tier0": "Silent",
+      "Tier1": "Murmurs",
+      "Tier2": "Chatter",
+      "Tier3": "Trending",
+      "Tier4": "Viral",
+      "Tier5": "Breach",
+      "Notify": "Masquerade heat: {tier}",
+      "BreachBanner": "The city is talking. Someone will come asking.",
+      "Controls": "Show the Storyteller controls"
+    },
+    "Post": {
+      "Like": "Like",
+      "Replies": "Replies",
+      "Delete": "Delete",
+      "Pin": "Pin to top",
+      "Unpin": "Unpin",
+      "Scrub": "Scrub",
+      "Restore": "Restore",
+      "MarkBreach": "Mark as Masquerade breach",
+      "UnmarkBreach": "Clear breach mark",
+      "Pinned": "Pinned",
+      "BreakingTag": "Breaking",
+      "BreachTag": "Breach",
+      "Scrubbed": "This post is no longer available.",
+      "ScrubbedGm": "Scrubbed. Only the GM can see the original.",
+      "Empty": "Nothing on the feed yet. The night is young.",
+      "TrendingTag": "Trending",
+      "Repost": "Repost",
+      "Reposted": "{name} reposted",
+      "Live": "The city is reacting",
+      "EmptyFollowing": "Nobody you follow has posted yet. Tap a name to see their profile and follow them.",
+      "EmptyPhotos": "No photos yet.",
+      "PinnedProfile": "Pinned",
+      "More": "More",
+      "Save": "Save",
+      "Unsave": "Remove from saved",
+      "PinProfile": "Pin to your profile",
+      "UnpinProfile": "Unpin from profile",
+      "Sponsored": "Paid partnership",
+      "Views": "{n} views",
+      "NewPosts": "{n} new posts",
+      "SavedToast": "Saved to your collection.",
+      "FirstPost": "Post the first one",
+      "FindPeople": "Find people to follow",
+      "CaughtUp": "You're all caught up",
+      "CaughtUpHint": "Scroll up at the top to refresh."
+    },
+    "Notify": {
+      "NewPost": "{name} posted",
+      "Breaking": "Breaking: {name}",
+      "Reply": "{name} replied to your post",
+      "Mention": "{name} mentioned you",
+      "Dm": "{name} sent you a message",
+      "DmGm": "{name} messaged @{to}",
+      "Live": "{name} started a live video",
+      "Offer": "{name}: paid partnership offer"
+    },
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
+      "NoStore": "Nightfeed isn't ready yet. A GM needs to log in once so the feed can be set up."
+    },
+    "Tabs": {
+      "all": "For you",
+      "following": "Following",
+      "photos": "Photos",
+      "ClearTag": "Clear filter"
+    },
+    "Profile": {
+      "Mine": "My profile",
+      "Back": "Feed",
+      "Edit": "Edit profile",
+      "Cancel": "Cancel",
+      "Save": "Save",
+      "Follow": "Follow",
+      "Following": "Following",
+      "FollowingCount": "Following",
+      "Followers": "Followers",
+      "Posts": "Posts",
+      "BioPlaceholder": "Bio (who are you, after dark?)",
+      "Banner": "Change banner",
+      "RemoveBanner": "Remove banner",
+      "Verified": "Verified",
+      "VerifiedAuto": "Auto",
+      "VerifiedYes": "Always",
+      "VerifiedNo": "Never",
+      "NoPosts": "No posts yet.",
+      "PostsLower": "posts",
+      "FollowersLower": "followers",
+      "FollowingLower": "following",
+      "FollowBack": "Follow back",
+      "FollowsYou": "Follows you",
+      "LinkPlaceholder": "Link (e.g. velvetroom.club)",
+      "MutualsMany": "Followed by {a}, {b} and {n} others you follow",
+      "Mutuals": "Followed by {names}",
+      "CrowdNote": "Plus {n} people from around the city.",
+      "NoPeople": "Nobody here yet.",
+      "Tab": {
+        "posts": "Posts",
+        "media": "Media",
+        "replies": "Replies",
+        "saved": "Saved"
+      },
+      "Empty": {
+        "posts": "No posts yet.",
+        "media": "No photos yet.",
+        "replies": "No replies yet.",
+        "saved": "Nothing saved yet. Tap the bookmark on a post to keep it here."
+      },
+      "AddCloseFriend": "Add to close friends",
+      "RemoveCloseFriend": "Remove from close friends",
+      "Message": "Message",
+      "Private": "Private account",
+      "PrivateTitle": "This account is private",
+      "PrivateBody": "Follow this account to see their posts and stories.",
+      "PrivateToggle": "Private account: only approved followers see your posts and stories",
+      "Requested": "Requested"
+    },
+    "Fame": {
+      "Tier0": "Unknown",
+      "Tier1": "Local",
+      "Tier2": "Rising",
+      "Tier3": "Influencer",
+      "Tier4": "Celebrity",
+      "Next": "{count} followers to {tier}",
+      "Top": "As famous as it gets",
+      "NotifyTitle": "You're {tier} on Nightfeed",
+      "NotifyBody": "{count} followers and counting."
+    },
+    "Gm": {
+      "Boost": "Boost: this post blew up",
+      "Flop": "Flop: the city scrolls past",
+      "Boosted": "Boosted. Heading for about {likes} likes.",
+      "Label": "Storyteller",
+      "Sponsor": "Mark as paid partnership",
+      "Unsponsor": "Remove paid partnership"
+    },
+    "Settings": {
+      "Growth": {
+        "Name": "Nightfeed: audience growth",
+        "Hint": "How quickly the simulated city likes, reposts and follows. Faster suits chronicles where fame is a main thread.",
+        "Slow": "Slow",
+        "Normal": "Normal",
+        "Fast": "Fast",
+        "Wild": "Wild"
+      },
+      "FanComments": {
+        "Name": "Nightfeed: fan comments",
+        "Hint": "Let throwaway city accounts leave short comments on posts as they get attention."
+      },
+      "AiFans": {
+        "Name": "Nightfeed: AI fan comments",
+        "Hint": "When Forge's AI connection is set up, fan comments on posts and the chat on live streams are written by the AI instead of using built-in lines. Runs in the GM's browser."
+      },
+      "NpcSocials": {
+        "Name": "Nightfeed: accounts for Forge characters",
+        "Hint": "When Forge creates an SPC or character, the AI decides whether they'd be on Nightfeed and writes their handle, public bio and follower count. Copies made in one batch share one decision."
+      },
+      "BrandDeals": {
+        "Name": "Brand deals",
+        "Hint": "Brands send paid partnership offers by DM to characters with 5K+ followers, now and then after a post."
+      },
+      "AutoExposure": {
+        "Name": "Strangers notice famous characters",
+        "Hint": "Now and then, after a post by a character with 5K+ followers, a stranger posts something they shouldn't have noticed (a 4 AM photo, a location, a face that hasn't aged). Off: only when the GM sends one."
+      },
+      "AiCity": {
+        "Name": "Nightfeed: AI brand deals and exposure posts",
+        "Hint": "When Forge's AI connection is set up, brand offers and the strangers' exposure posts are written by the AI to fit each character, instead of using built-in lines. Falls back to the built-in lines if the AI fails."
+      }
+    },
+    "City": {
+      "Title": "City reacts",
+      "EventPlaceholder": "What happened? e.g. A warehouse off Industrial Road burned; a witness swears a man walked out of the fire.",
+      "Count": "How many posts",
+      "Posts": "{count} posts",
+      "Write": "Write posts",
+      "Writing": "Writing…",
+      "Remove": "Drop this post",
+      "Discard": "Discard",
+      "Drip": "Drip",
+      "DripHint": "Post the first now and the rest one every 2 minutes (while you stay logged in)",
+      "PostAll": "Post all",
+      "Queued": "{count} queued · stop",
+      "StopDrip": "Stop posting the queued ones",
+      "Dripping": "Posted one. {count} more will follow, one every 2 minutes.",
+      "Memory": "Sum up the feed into Chronicle Memory",
+      "MemorySaved": "Saved to Chronicle Memory: \"{title}\"",
+      "NotReady": "Set up the AI connection in Forge (Connection tab) to write city posts.",
+      "NoForge": "Enable VtM Chronicle Suite — Forge to have the AI write city posts and fan comments.",
+      "Empty": "The AI didn't return any posts. Try again or describe the event in more detail."
+    },
+    "Npc": {
+      "Write": "Write this account with AI (handle, bio, followers)",
+      "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
+      "NoAccount": "Nightfeed: {name} stays off social media.",
+      "Failed": "Nightfeed couldn't write an account for {name}. See the console."
+    },
+    "Nav": {
+      "Back": "Back",
+      "Home": "Home",
+      "Explore": "Explore",
+      "Activity": "Activity",
+      "Profile": "Profile"
+    },
+    "Poll": {
+      "MinutesLeft": "{n}m left",
+      "HoursLeft": "{n}h left",
+      "NeedTwo": "A poll needs at least two options.",
+      "Votes": "{n} votes",
+      "Final": "Final results",
+      "Option": "Option {n}",
+      "AddOption": "Add option",
+      "Runs": "Runs for 24 hours",
+      "Add": "Add a poll"
+    },
+    "Story": {
+      "Delete": "Delete story",
+      "Close": "Close",
+      "SeenBy": "Seen by {n}",
+      "Discard": "Discard",
+      "CaptionPlaceholder": "Add a caption…",
+      "Share": "Share to your story",
+      "Expires": "Stories disappear after 24 hours.",
+      "Yours": "Your story",
+      "Add": "Add",
+      "CloseFriends": "Close friends only"
+    },
+    "Explore": {
+      "Placeholder": "Search people, tags and posts",
+      "TagPosts": "{n} posts",
+      "Nothing": "Nothing matches that yet.",
+      "People": "People",
+      "Tags": "Tags",
+      "Posts": "Posts",
+      "Trending": "Trending tonight",
+      "WhoToFollow": "Who to follow",
+      "Photos": "Popular photos"
+    },
+    "Activity": {
+      "Someone": "Someone",
+      "LikeMany": "{name} and {n} others liked your post.",
+      "Like": "{name} liked your post.",
+      "Milestone": "Your post passed {n} likes.",
+      "Reply": "{name} replied:",
+      "Fans": "{n} new comments on your post.",
+      "Quote": "{name} quoted your post:",
+      "Repost": "{name} reposted your post.",
+      "Mention": "{name} mentioned you:",
+      "Follow": "{name} started following you.",
+      "FollowBack": "Follow back",
+      "Empty": "No activity yet. Post something and the city will notice.",
+      "Approve": "Approve",
+      "Decline": "Decline",
+      "Request": "{name} asked to follow you."
+    },
+    "Deal": {
+      "Title": "Paid partnership offer",
+      "Accept": "Accept deal",
+      "Decline": "Decline",
+      "Brand": "Brand",
+      "Product": "Promote",
+      "Payout": "Pays",
+      "Active": "Accepted deal with {brand}, waiting for the post",
+      "Pending": "An offer is waiting for an answer",
+      "Promoting": "Paid partnership with {brand}. Tag @{handle} and keep the label on.",
+      "Send": "Send a brand deal",
+      "Sent": "{brand} offered {payout}.",
+      "TooSmall": "Brands only notice Rising accounts (5K followers) and up.",
+      "Status": {
+        "open": "Waiting for an answer",
+        "accepted": "Accepted · post about it with the paid partnership label",
+        "declined": "Declined",
+        "posted": "Done · paid"
+      }
+    },
+    "Dm": {
+      "Title": "Messages",
+      "Chats": "Chats",
+      "Requests": "Requests",
+      "RequestsN": "Requests ({n})",
+      "Accept": "Accept",
+      "As": "as {name}",
+      "NeedPersona": "Set a persona name first (post once as the persona), then message from it.",
+      "OfferPreview": "Sent you a paid partnership offer from {brand}",
+      "Photo": "Sent a photo",
+      "Placeholder": "Message…",
+      "RequestNote": "{name} wants to send you a message. They won't know you've seen it until you accept.",
+      "Seen": "Seen",
+      "Send": "Send",
+      "ViewProfile": "View profile",
+      "You": "You",
+      "Empty": "No messages yet. Open a profile and tap Message.",
+      "NoRequests": "No message requests.",
+      "Suggest": "Suggest a reply (AI)",
+      "SuggestFailed": "The AI did not come back with a reply. Try again."
+    },
+    "Exposure": {
+      "latenight": "4 AM photo",
+      "location": "Location leak",
+      "aging": "Hasn't aged",
+      "scene": "Seen at a scene",
+      "mirror": "No reflection",
+      "Auto": "A stranger noticed {name}: {type}.",
+      "Hint": "A stranger posts about this account. Mark it as a breach from its ⋯ menu if it should cost heat.",
+      "Incidents": "{n} incidents",
+      "Posted": "Posted. The account gets a mention notification."
+    },
+    "Live": {
+      "Badge": "LIVE",
+      "Anon": "Comment as a stranger",
+      "CommentPlaceholder": "Say something…",
+      "Cover": "Cover picture",
+      "Done": "Done",
+      "End": "End",
+      "Ended": "This live has ended",
+      "Go": "Go live",
+      "Hint": "Your followers get a notification. The city starts watching within a few seconds.",
+      "Stats": "{peak} peak viewers · {hearts} hearts",
+      "TitlePlaceholder": "What's happening? (optional)",
+      "You": "You (live)"
+    },
+    "Sheet": {
+      "Title": "Create",
+      "Post": "Post",
+      "PostHint": "Photos, polls, a location",
+      "Story": "Story",
+      "StoryHint": "Gone in 24 hours",
+      "Live": "Live",
+      "LiveHint": "Go live to your followers"
+    },
+    "Watch": {
+      "Label": "Watchlist",
+      "NotePlaceholder": "Who is looking (GM only)",
+      "Tier0": "Unnoticed",
+      "Tier1": "Curious",
+      "Tier2": "Asking around",
+      "Tier3": "Following leads",
+      "Tier4": "Closing in",
+      "Tier5": "At the door"
+    },
+    "Shell": {
+      "Home": "Home screen",
+      "More": "More",
+      "PopOut": "Pop out",
+      "Minimize": "Minimize",
+      "Close": "Close phone"
+    },
+    "Ai": {
+      "Writing": "Nightfeed: the AI is writing it…"
+    },
+    "Prompts": {
+      "Title": "Nightfeed AI prompts",
+      "Open": "Edit AI prompts",
+      "Hint": "Rewrite what the AI is told for every Nightfeed job: the city's voice, reactions, fan comments, live chat, DM replies, brand deals, exposure posts, NPC accounts and the memory summary.",
+      "Edit": "Edit the AI prompts",
+      "Edited": "Edited",
+      "Insert": "Insert:",
+      "Unknown": "These placeholders are not filled in for this job and will be sent as written: {vars}",
+      "Format": "Reply format (added automatically, not editable)",
+      "Preview": "Preview with example details",
+      "Result": "What the AI sent back",
+      "Reset": "Reset to default",
+      "ResetAll": "Reset all prompts",
+      "ResetAllConfirm": "Put every prompt back to its default? Your edits are lost when you save.",
+      "Try": "Try it",
+      "NoAi": "Needs the Forge with an AI connection set up.",
+      "Save": "Save prompts",
+      "Saved": "Nightfeed AI prompts saved.",
+      "Job": {
+        "voice": {
+          "Label": "The city's voice",
+          "Hint": "The standing instructions sent with every job except the memory summary: who is writing, the rules of the Masquerade, the tone. Change this to restyle everything at once."
+        },
+        "city": {
+          "Label": "City reacts",
+          "Hint": "The wand panel on your home feed: turns an event you describe into a batch of posts from different accounts."
+        },
+        "fans": {
+          "Label": "Fan comments",
+          "Hint": "Strangers' comments on each post while its likes roll in."
+        },
+        "live": {
+          "Label": "Live chat",
+          "Hint": "The chat lines strangers send when someone goes live."
+        },
+        "dm": {
+          "Label": "DM replies",
+          "Hint": "The wand button in a chat you answer as an NPC or persona: three replies to pick from, which you can edit before sending."
+        },
+        "deal": {
+          "Label": "Brand deals",
+          "Hint": "Brand offers sent to famous characters: the brand, the product, the first message and the catch. The payout is set by fame."
+        },
+        "exposure": {
+          "Label": "Exposure posts",
+          "Hint": "A stranger posting about something odd they noticed about a character."
+        },
+        "npc": {
+          "Label": "NPC accounts",
+          "Hint": "The Nightfeed account (or none) for a character the Forge creates."
+        },
+        "memory": {
+          "Label": "Memory summary",
+          "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
+        }
+      },
+      "Memory": "Use the Forge's Chronicle Memory.",
+      "MemoryHint": "Sends what has happened in your chronicle along with this prompt, so the AI stays consistent with your story. Makes each request bigger and slower, which adds up for jobs that run often, like fan comments.",
+      "CityNote": "{city} works in every prompt: it is the chronicle's city from the Forge's settings."
+    },
+    "Badge": {
+      "Given": "Given by the Storyteller",
+      "Remove": "Remove badge",
+      "Give": "Give badge",
+      "GivePlaceholder": "A badge, e.g. Club royalty",
+      "viral": {
+        "Label": "Went viral",
+        "Hint": "A post passed 1,000 likes."
+      },
+      "trendsetter": {
+        "Label": "Trendsetter",
+        "Hint": "Started a hashtag that three or more accounts picked up."
+      },
+      "partner": {
+        "Label": "Brand partner",
+        "Hint": "Finished a paid brand deal."
+      },
+      "conversation": {
+        "Label": "Conversation starter",
+        "Hint": "A post got 20 or more comments."
+      },
+      "live": {
+        "Label": "Live regular",
+        "Hint": "Went live three or more times."
+      },
+      "storyteller": {
+        "Label": "Storyteller",
+        "Hint": "Shared ten or more stories."
+      },
+      "creator": {
+        "Label": "Creator",
+        "Hint": "Ten or more posts."
+      }
+    },
+    "Week": {
+      "Title": "Your week",
+      "Posts": "{n} posts · last 7 days",
+      "Reach": "Reach",
+      "Likes": "Likes",
+      "Followers": "Followers",
+      "Comments": "Comments",
+      "New": "new",
+      "ByDay": "Likes by day",
+      "Top": "Top post",
+      "Empty": "Nothing posted in the last 7 days."
+    }
+  }
+}

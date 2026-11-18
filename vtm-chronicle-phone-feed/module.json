@@ -1,0 +1,61 @@
+{
+  "id": "vtm-chronicle-phone-feed",
+  "title": "VtM Chronicle Suite — Phone: Nightfeed",
+  "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone: posts with photos and polls, stories, live streams, direct messages, private accounts and close friends, creator badges and a weekly stats card. A simulated city audience likes, comments and follows so fame can grow from Unknown to Celebrity, brands offer paid deals, and fame has a price: costlier breaches, a GM Watchlist and exposure events. With the Forge's AI, the city's reactions, fan comments, live chat, brand deals, exposure posts and suggested NPC replies are written for the moment, from prompts the GM can rewrite. Requires vtm-chronicle-phone.",
+  "version": "0.7.2",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-phone",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.23.0"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "vtm-chronicle-phone-calendar",
+        "type": "module",
+        "reason": "Stamps posts with the chronicle's in-character date and time instead of the real one."
+      },
+      {
+        "id": "vtm-chronicle-forge",
+        "type": "module",
+        "reason": "Lets the GM have the AI write the city's reaction to an event, fan comments, live chat, brand deals, exposure posts, suggested replies in NPC chats, Nightfeed accounts for the characters Forge creates, and a summary of the feed for the Chronicle Memory. Every prompt can be rewritten in Settings."
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/feed.js"
+  ],
+  "styles": [
+    "styles/feed.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ],
+  "socket": true
+}

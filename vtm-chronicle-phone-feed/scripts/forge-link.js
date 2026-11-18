@@ -1,0 +1,239 @@
+/**
+ * Nightfeed ↔ Forge: optional AI writing through the GM's Forge connection.
+ *
+ * Everything here is GM-only and runs in the GM's browser, which is the only
+ * place the Forge API key lives. If Forge isn't installed, active or set up,
+ * every function reports that and Nightfeed carries on with its built-in
+ * lines.
+ */
+
+import { buildPrompt, systemPrompt, usesMemory } from './prompts.js'
+
+const MODULE_ID = 'vtm-chronicle-phone-feed'
+const FORGE_ID = 'vtm-chronicle-forge'
+const MEMORY_TITLE = 'Nightfeed: what the city is saying'
+
+export function forgeApi () {
+  const mod = game.modules.get(FORGE_ID)
+  return mod?.active && typeof mod.api?.ask === 'function' ? mod.api : null
+}
+
+/** True when the GM can use AI writing right now. */
+export function forgeReady () {
+  if (!game.user.isGM) return false
+  const api = forgeApi()
+  try {
+    return !!api && api.isConfigured?.() !== false
+  } catch (err) {
+    return false
+  }
+}
+
+const SETTING = 'aiPrompts'
+
+/** The GM's own prompt versions (Settings → AI prompts). */
+export function promptOverrides () {
+  try {
+    return game.settings.get(MODULE_ID, SETTING) ?? {}
+  } catch (err) {
+    return {}
+  }
+}
+
+/** The GM's per-job choice of sending the Chronicle Memory. */
+export function memoryChoices () {
+  try {
+    return game.settings.get(MODULE_ID, 'aiMemory') ?? {}
+  } catch (err) {
+    return {}
+  }
+}
+
+/** Where the chronicle is set: the Forge's City setting, else Las Vegas. Every prompt can use {city}. */
+export function chronicleCity () {
+  try {
+    return String(game.settings.get(FORGE_ID, 'city') ?? '').trim() || 'Las Vegas'
+  } catch (err) {
+    return 'Las Vegas'
+  }
+}
+
+const mem = id => usesMemory(id, memoryChoices())
+const sys = () => systemPrompt(promptOverrides(), { city: chronicleCity() })
+const build = (id, vars) => buildPrompt(id, { city: chronicleCity(), ...vars }, promptOverrides())
+
+/**
+ * Turns a plain-words event into a batch of posts from different voices.
+ * @param {string} event - what happened, in the GM's words
+ * @param {object} opts
+ * @param {number} opts.count - how many posts (2–8)
+ * @param {{name: string, handle: string}[]} opts.accounts - existing GM personas to reuse where they fit
+ * @param {{level: number, tier: string, note: string}} opts.heat - the current Masquerade heat
+ * @returns {Promise<{name: string, handle: string, text: string, breaking: boolean}[]>}
+ */
+export async function writeCityReaction (event, { count = 4, accounts = [], heat = null } = {}) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const prompt = build('city', {
+    event: String(event).trim(),
+    count,
+    accounts: accounts.length ? accounts.map(a => `- ${a.name} (@${a.handle})`).join('\n') : '(none yet; invent fitting ones)',
+    heat: heat ? `How much the city is already talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}. Match the tone to that.` : ''
+  })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('city') })
+  const posts = Array.isArray(reply?.posts) ? reply.posts : []
+  return posts
+    .map(p => ({
+      name: String(p?.name ?? '').trim().slice(0, 40) || 'Anonymous',
+      handle: String(p?.handle ?? p?.name ?? '').replace(/^@/, '').trim().slice(0, 20),
+      text: String(p?.text ?? '').trim().slice(0, 500),
+      breaking: !!p?.breaking
+    }))
+    .filter(p => p.text)
+    .slice(0, 8)
+}
+
+/**
+ * Fan comments written for one specific post.
+ * @param {object} post - { authorName, text, hasImage, isNews, followers }
+ * @param {number} count
+ * @returns {Promise<string[]>}
+ */
+export async function writeFanComments (post, count) {
+  const api = forgeApi()
+  if (!api || count < 1) return []
+  const prompt = build('fans', {
+    author: post.authorName,
+    followers: post.followers,
+    kind: post.isNews ? ', a news account' : '',
+    text: String(post.text || '(no text)').slice(0, 500),
+    photo: post.hasImage ? '(It includes a photo.)' : '',
+    count
+  })
+  // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), timeout: 45000 })
+  return (Array.isArray(reply?.comments) ? reply.comments : [])
+    .map(c => String(c ?? '').trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, count)
+}
+
+/**
+ * Writes (or rewrites) the "what the city is saying" section of the Chronicle Memory.
+ * @param {string} digest - a plain-text dump of notable posts and accounts
+ * @param {{useAi: boolean}} opts - false stores the digest as-is
+ */
+export async function syncMemory (digest, { useAi = true } = {}) {
+  const api = forgeApi()
+  if (!api?.upsertSection) throw new Error('This needs a newer Forge (with the upsertSection API).')
+  let text = digest
+  if (useAi && forgeReady()) {
+    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: mem('memory') })
+    text = String(text ?? '').trim() || digest
+  }
+  await api.upsertSection(MEMORY_TITLE, text)
+  return MEMORY_TITLE
+}
+
+/**
+ * A Nightfeed account for an NPC: whether they'd have one at all, and if so
+ * a handle, a public bio and a believable follower count.
+ * @param {object} npc - name, title, summary, type, clan, concept, personality, appearance, ambition
+ * @returns {Promise<{hasAccount: boolean, handle: string, bio: string, followers: number}>}
+ */
+export async function writeNpcSocial (npc) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const lines = Object.entries(npc)
+    .filter(([, v]) => v && String(v).trim())
+    .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
+    .join('\n')
+  const prompt = build('npc', { character: lines })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('npc') })
+  return {
+    hasAccount: reply?.hasAccount !== false,
+    handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
+    bio: String(reply?.bio ?? '').trim().slice(0, 160),
+    followers: Math.max(0, Math.min(5000000, Math.round(Number(reply?.followers) || 0)))
+  }
+}
+
+/**
+ * Live chat lines for a stream that just started.
+ * @param {{author: string, followers: string, title: string}} live
+ * @returns {Promise<string[]>}
+ */
+export async function writeLiveChat (live, count = 8) {
+  const api = forgeApi()
+  if (!api || count < 1) return []
+  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: mem('live'), timeout: 45000 })
+  return (Array.isArray(reply?.comments) ? reply.comments : [])
+    .map(c => String(c ?? '').trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, count)
+}
+
+/**
+ * Three replies the GM could send as a persona or NPC in a DM.
+ * @param {object} chat - persona, personaBio, other, otherBio, history, heat
+ * @returns {Promise<string[]>}
+ */
+export async function writeDmReplies (chat) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, withMemory: mem('dm'), timeout: 60000 })
+  return (Array.isArray(reply?.replies) ? reply.replies : [])
+    .map(r => String(r ?? '').trim().slice(0, 1000))
+    .filter(Boolean)
+    .slice(0, 3)
+}
+
+/**
+ * A brand offer written for this account.
+ * @returns {Promise<{brand: string, product: string, pitch: string, catch: string} | null>}
+ */
+export async function writeDeal (account) {
+  const api = forgeApi()
+  if (!api) return null
+  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: mem('deal'), timeout: 60000 })
+  const brand = String(reply?.brand ?? '').trim().slice(0, 40)
+  const pitch = String(reply?.pitch ?? '').trim().slice(0, 500)
+  if (!brand || !pitch) return null
+  return {
+    brand,
+    product: String(reply?.product ?? '').trim().slice(0, 80) || 'a new launch',
+    pitch,
+    catch: String(reply?.catch ?? '').trim().slice(0, 300)
+  }
+}
+
+/**
+ * A stranger's post about something odd they noticed.
+ * @returns {Promise<{name: string, handle: string, text: string} | null>}
+ */
+export async function writeExposure (details) {
+  const api = forgeApi()
+  if (!api) return null
+  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, withMemory: mem('exposure'), timeout: 60000 })
+  const text = String(reply?.text ?? '').trim().slice(0, 500)
+  if (!text) return null
+  const name = String(reply?.name ?? '').trim().slice(0, 40) || 'someone'
+  return {
+    name,
+    handle: String(reply?.handle ?? name).toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20) || 'someone',
+    text
+  }
+}
+
+/** For the prompt editor's "Try it": sends one job's prompt as written right now. */
+export async function tryPrompt (id, text, vars, voiceText, withMemory = false) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const overrides = { ...promptOverrides(), [id]: text, ...(voiceText != null ? { voice: voiceText } : {}) }
+  const json = !['memory', 'voice'].includes(id)
+  const prompt = id === 'voice'
+    ? 'Write one short post a local nightlife account might make tonight.'
+    : buildPrompt(id, { city: chronicleCity(), ...vars }, overrides)
+  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides, { city: chronicleCity() }) }), json, temperature: 1, withMemory, timeout: 60000 })
+  return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
+}

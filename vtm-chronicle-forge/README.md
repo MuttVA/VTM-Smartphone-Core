@@ -782,3 +782,17 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
 - Checks: `node tests/forge-city-test.mjs` (6 checks: Las Vegas by default,
   no Miami left, the setting wins, a blank falls back). The prompt snapshots
   were updated for the new wording. **Not checked:** in Foundry.
+
+## For other modules
+
+`game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:
+
+- `isConfigured()`: whether this browser has an AI connection set up.
+- `ask(prompt, { system, json, temperature, withMemory, timeout })`: one
+  request through the Forge connection, with the Chronicle Memory as
+  context unless `withMemory: false`. With `json: true` the reply comes
+  back as a parsed object. Nightfeed uses this for city posts and fan
+  comments.
+- `upsertSection(title, text)`: adds a Chronicle Memory section with that
+  title, or replaces the text of the existing one.
+
