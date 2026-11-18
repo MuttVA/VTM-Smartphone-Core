@@ -17,13 +17,13 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | Module | What it's for |
 |---|---|
 | [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle, and **Chronicle UI**, the one look (fonts, glass, accent, motion, sounds) every module shares ([DESIGN.md](vtm-chronicle-core/DESIGN.md)) |
-| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen, pop-out browser |
+| [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen with widgets, pop-out browser, drag-and-paste pictures, Photos, Camera, Clock, burner and seized phones, signal by scene |
 | [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
 | [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Miami climate), lock screen widget, ambient sound via Playlists |
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
 | [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Private rich-text Notes app per player |
 | [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
-| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer |
+| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer, voicemail |
 | [vtm-chronicle-phone-map](vtm-chronicle-phone-map/README.md) | Shared live map — pins and labeled routes/territories, synced instantly, free OSM tiles |
 | [vtm-chronicle-phone-feed](vtm-chronicle-phone-feed/README.md) | Nightfeed — the city's in-character social network: profiles, follows, reposts, a simulated audience and fame tiers; GM posts as any outlet, Boosts posts, moderates, and drives a public Masquerade heat meter |
 

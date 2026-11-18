@@ -50,7 +50,7 @@
   {{#if this.showDivider}}
   <div class="vtm-messages-divider">{{this.dividerLabel}}</div>
   {{/if}}
-  <div class="vtm-messages-row-wrap {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}}" data-message-id="{{this.id}}">
+  <div class="vtm-messages-row-wrap {{#if this.isMine}}is-mine{{else}}is-theirs{{/if}} {{#if this.tight}}is-tight{{/if}} {{#if this.pending}}is-pending{{/if}}" data-message-id="{{this.id}}">
     {{#unless this.isMine}}
     <div class="vtm-messages-avatar-slot">{{#if this.showAvatar}}<img class="vtm-messages-msg-avatar" src="{{../otherImg}}" alt="">{{/if}}</div>
     {{/unless}}

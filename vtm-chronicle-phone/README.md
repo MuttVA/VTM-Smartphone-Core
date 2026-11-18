@@ -56,13 +56,97 @@ inside an NPC Phone `actor` is the NPC while `user` stays the GM's own
 account. See Contacts/Notes for the `user` pattern and Messages for the
 `actor` one.
 
-## Lock screen
+## Using it like a modern phone (0.25)
 
-Every time you open the phone, it shows a lock screen first — a big clock,
-any notifications, and a swipe-style Unlock button — before showing
-whatever you were last looking at. Set a 4-digit PIN in Customize if you
-want to actually have to unlock it (in-character flavor, not real
-security); leave it unset and a single tap unlocks it.
+**Lock screen.** Every time you open the phone it shows the lock screen
+first: clock, weather, and your notifications grouped by app (tap "N more"
+to expand a group). Swipe up (on the screen or the home bar at the bottom)
+or tap to unlock. If you've set a 4-digit PIN in Customize, that brings up
+the keypad instead, and you can type the PIN on your keyboard too. Tapping a
+notification opens the app it came from, straight to the right
+conversation, after the PIN. The Flashlight button toggles your phone's
+flashlight (a glow around the phone); the Camera button opens Nightfeed if
+it's installed. The phone locks itself after 5 minutes without use (change
+or turn off in Control Center); it never locks during a call.
+
+**Notifications.** While your phone is open and unlocked, new notifications
+drop in as banners at the top: tap to open, swipe up or sideways to
+dismiss, hover to keep it from timing out. While the phone is closed, a
+small banner slides out next to the phone button, and the button shows a
+red count of notifications you haven't seen yet. Tap the **time** in the
+status bar for the **Notification Center**: everything grouped by app,
+swipe a card sideways (or hover and tap the x) to clear it.
+
+**Control Center.** Tap the **status icons** (top right) for Airplane mode,
+Wi-Fi, Silent, Flashlight, Do Not Disturb, brightness and phone volume,
+Auto-Lock (tap to cycle 1/2/5/10 minutes or off), Lock Now, and shortcuts
+to Calendar/Weather/Notes/Map. These are per device. **Silent** and **Do Not
+Disturb** mute every ring and chime (they set `getInterfaceVolume()` to 0);
+Do Not Disturb also holds back banners and shows a moon on the lock screen.
+The volume slider scales the phone's sounds on top of Foundry's Interface
+Volume. Airplane and Wi-Fi are in-character flavor (the status bar shows
+them).
+
+**Getting around.** Apps zoom open from their icon. Swipe up on the home
+bar (or click it, or press **Esc**) to go Home; swipe right from the left
+edge to go back. Hold the home bar, swipe it up further, or double-click it
+for the **app switcher**: recent apps as cards with a picture of where you
+left them. Tap a card to resume exactly there (same conversation, same
+scroll position); swipe a card up to close it.
+
+**Home screen.** Pages slide under your pointer (drag on empty space, use
+a trackpad's sideways scroll, or tap the dots). The last page is the **App
+Library**, every app A to Z. **Search** (the pill above the dock, a
+downward pull on the home screen, or **/** or **Ctrl+K**) finds apps and
+notifications; arrow keys and Enter work. Press and hold an icon to enter
+**jiggle mode**, then drag icons anywhere, including onto another page by
+holding at the screen's edge; tap Done, empty space, Esc, or the home bar
+to finish. Badges update in place now, so a message arriving mid-drag no
+longer resets the screen.
+
+If your Chronicle Suite Core has **Reduce motion** on (or your system
+does), the phone skips its animations.
+
+## Making it look like a real phone (0.26)
+
+- **The body.** The phone has a metal rim, a black bezel, a faint glass sheen that shifts as you move the mouse over it, and a camera island at the top. Pick the finish in Customize: Graphite, Silver, Gold, Crimson, Midnight Blue, or Cracked (a shattered screen, for the character who's had a rough night).
+- **Wallpapers.** Customize has a gallery of nine built-in wallpapers (Nocturne, Night City, Neon Rain, Blood Moon, Velvet, Embers, Midnight Tide, Obsidian, False Dawn), separately for the home and lock screens. Your own image still works too. The wallpaper sits behind everything, drifts slightly with the mouse, and blurs behind open apps. On a bright wallpaper the clock and status bar turn dark so they stay readable.
+- **Icons.** The suite's own apps have designed icons, and Calendar shows today's date. Pick an icon style in Customize: Default, Tinted (your accent color), Dark, or Clear (frosted glass). An icon you recolored yourself keeps your color.
+- **Status bar.** Drawn signal bars and a battery with its percentage. Brightness in Control Center also changes how much the screen glows on the table around it. The screen dims ten seconds before Auto-Lock.
+- **Battery.** Each player's battery drains slowly while their phone is open (about 1% every 4 minutes) and the GM can set it from the GM Panel: level, and plug it in to charge. At 0% the phone shows an empty battery and won't open until it's charged.
+- **Signal.** The GM Panel sets each player's bars (Auto, or 0 to 4, where 0 is No Service). Other modules can supply signal by location (see below).
+
+## Pictures, widgets, burners and more (0.27)
+
+- **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.
+- **One picture sheet everywhere.** Every "choose a picture" button opens the same sheet: your recent Photos, Camera, Browse Files, and a drop/paste zone, with cropping for profile pictures and banners.
+- **Photos.** A camera roll per character: a grid, a viewer with captions, Show (posts it to chat), set as wallpaper, full-size view, delete. The GM can send a player a photo from the GM Panel, from "Unknown number".
+- **Camera.** Takes a picture of what your character is looking at (the current scene view) and saves it to Photos.
+- **Clock.** Alarms (on phone time, so they follow the chronicle calendar), a sunrise countdown, a timer and a stopwatch. The phone warns you an hour and fifteen minutes before sunrise. Sunrise and sunset times are world settings.
+- **Widgets.** In jiggle mode, the (+) button adds widgets to any home page: Weather, Clock, Sunrise, Up Next (calendar), Messages, Nightfeed, Battery, Photos, each Small or Wide. Drag to move them; tap the corner buttons to resize or remove.
+- **Lock screen styles.** Customize picks the lock clock's font and color and up to three small lock screen widgets (battery, weather, sunrise, next event, messages, next alarm).
+- **Live Activities.** A running call, timer or similar shows in the camera island while you're elsewhere on the phone; tap it to go back.
+- **Signal by scene.** The GM Panel sets the signal for everyone in the current scene (a cellar, a warren). With no bars or Airplane mode, texts wait as "Not delivered" and send themselves when signal returns, incoming texts arrive when it does, and calls go straight to voicemail.
+- **Buzzing.** When your phone rings or gets a notification, everyone sees it buzz over your character's token (unless Do Not Disturb; a world setting turns this off). The phone button shakes too.
+- **Burner phones.** The GM Panel makes a new burner (an NPC phone with a cracked-plastic look) and can hand any NPC phone to a player. The holder gets a second phone button for it, its texts and calls ring for them instead of the GM, and the GM can smash it (it comes back dead and cracked).
+- **Seized phones.** The GM can take a player's phone away (it shows "No SIM") and give it back.
+- **Voicemail.** In Calls. If nobody answers, you're offered to leave one; or start one from the Voicemail tab. Text, or attach a recording. Unheard voicemail shows on the app's badge.
+- **Haptics.** Buttons, keypads and switches give a small tap of motion and sound.
+
+New world settings (Configure Settings): sunrise time, sunset time, sunrise warnings, and showing buzzing phones on tokens. Restart the Foundry server after updating so the new stylesheet loads.
+
+## With Mind's Theater (0.28)
+
+If Mind's Theater is installed, the phone and the stage work together:
+
+- **Faces.** Contacts, Messages, Calls, voicemail, Nightfeed and the GM Panel show each character's **default Theater portrait** (the star in their portrait window) instead of their sheet picture. A photo a player set on a contact still wins.
+- **Portraits in the picture sheet.** "Choose a picture" lists the character's portraits (their sheet picture and their whole Theater suite), and a contact's portraits when you're choosing that contact's photo.
+- **The caller's face right now.** If someone you know calls you (or you call them) while they're on the stage, the call screen shows the portrait they're wearing at that moment.
+- **The phone on the stage.** A small badge over a character on the stage shows their phone ringing or buzzing, "typing…" while they text, and a call timer while they're on a call. Everyone sees it. (World setting: *Show phones on Mind's Theater*.)
+- **Theater shots.** While the Theater is up, Camera takes a picture of the stage, people included, instead of the map.
+- **Stage.** A photo's **Stage** button puts it up on the stage. Players can do it too unless the GM turns off *Players can put photos on Mind's Theater* (their screen asks the GM's, so a GM has to be logged in).
+
+For app authors: `phone.portraitOf(actor)`, `phone.currentPortraitOf(actor)`, `phone.portraitChoices(actor)`, `phone.pickImage({ portraitsOf: [actorId] })`, `phone.registerActorStatus(id, (actorId) => ({ kind: 'ringing' | 'call' | 'typing' | 'buzz', since }) | null)` with `phone.refreshStageStatus()`, and `phone.showOnStage(src, name)`.
 
 ## Customizing app icons
 
@@ -229,6 +313,133 @@ phone.pushNotification({
 `vtm-chronicle-phone-messages` uses this for incoming texts; any app module
 can use it too.
 
+Since 0.25 a notification can also say which app it belongs to, so tapping
+it (on the lock screen, as a banner, or in the Notification Center) opens
+that app with those params:
+
+```js
+phone.pushNotification({
+  title: 'Sofia',
+  body: 'Are you coming tonight?',
+  icon: 'fa-solid fa-comment',
+  appId: 'vtm-chronicle-phone-messages', // optional; without it, an app whose icon matches `icon` is used
+  params: { actorId: sofiaId }            // optional; passed to the app as context.params
+})
+```
+
+Messages and Calls pass these. Notifications show as banners on their own;
+an app doesn't need to do anything else. Other helpers:
+`phone.removeNotification(id, user)`, `phone.clearNotifications(user)`,
+`phone.getDeviceState()` (`{ dnd, silent, airplane, wifi, flashlight,
+brightness, volume, autoLock }`), and the `vtm-chronicle-phone.deviceState`
+hook, called with that object whenever Control Center changes it.
+
+### Battery and signal
+
+```js
+const phone = game.modules.get('vtm-chronicle-phone').api
+phone.getBattery(user)                        // { level: 0-100, charging }
+await phone.setBattery(user, { level: 15 })   // GM or the owner
+await phone.setBattery(user, { charging: true })
+await phone.setSignal(user, 1)                // 0-4 bars, or null for Auto
+// Auto signal: return 0-4 bars, or null to fall through to full signal.
+phone.registerSignalProvider((user) => /* e.g. by scene */ null)
+```
+
+### Pictures (0.27)
+
+```js
+const phone = game.modules.get('vtm-chronicle-phone').api
+// The shared picture sheet. Resolves a path, or null if cancelled.
+const path = await phone.pickImage({ title: 'Profile photo', crop: { aspectRatio: 1, shape: 'circle' } })
+// Let pictures be dragged (or pasted) onto an element. Mark the screen's
+// main target with data-vtm-image-primary="1" so Ctrl+V goes there.
+phone.acceptImageDrops(el, async (path) => { /* use it */ }, { hint: 'Drop to send' })
+await phone.addPhoto(userOrActor, path, { caption: 'Elysium' })
+await phone.sendPhoto(user, path, { from: 'Unknown number' })   // GM
+phone.registerApp({ /* ... */ onImage: async (path, { contentEl, params }) => true, imageHint: 'Drop to post' })
+```
+
+An app's `onImage` gets any picture dropped or pasted on it that no drop
+target took. Return `false` to let it fall through to Photos.
+
+### Live Activities, buzzing and signal (0.27)
+
+```js
+phone.setActivity('call', { icon: 'fa-solid fa-phone', label: 'Prince Kael', startedAt: Date.now(), color: '#32d74b', appId: 'vtm-chronicle-phone-calls' })
+phone.setActivity('timer', { icon: 'fa-solid fa-hourglass', label: 'Timer', endsAt: Date.now() + 60000 })
+phone.clearActivity('call')
+phone.buzz('notify')                          // or 'call' / 'alarm'
+phone.hasService(user)                        // false at 0 bars or (own phone) Airplane mode
+await phone.setSceneSignal(scene, 0)          // GM; null clears it
+Hooks.on('vtm-chronicle-phone.serviceRestored', () => { /* send what was waiting */ })
+Hooks.on('vtm-chronicle-phone.serviceChanged', (hasService) => {})
+```
+
+### Burner and seized phones (0.27, burners reworked in 0.29)
+
+Since 0.29 a burner is not an Actor. It is a phone number kept in one
+shared journal ("Chronicle Burner Phones"), and it opens as a flip phone.
+Its id starts with `burner-`, and `game.actors.get()` returns a small
+stand-in for it (name = its number, `getFlag`/`setFlag`/`update`/
+`testUserPermission`), so apps that work with Actor ids work with burners
+unchanged. Use `phone.allPhoneActors()` instead of `game.actors` when
+listing who someone can text or call.
+
+People get a burner's number when it texts or calls them, when they dial
+it on the Phone keypad, or when they save it in Contacts by number. Only
+then can they see it in their pickers.
+
+```js
+const burner = await phone.createBurner({ holder: user.id })  // GM; holder optional
+await phone.handPhone(burner.id, user.id)     // GM; null takes it back
+await phone.destroyPhone(burner.id)           // GM: smashed and dead
+await phone.deleteBurner(burner.id)           // GM: gone for good
+phone.findBurnerByNumber('312-555-0142')
+await phone.noteContact(fromId, toIds)        // apps call this on every text/call
+phone.heldBy(actorId)                         // userId or null
+phone.myHeldPhones()                          // Actors and burners this player holds
+phone.isHeldByPlayer(actorId)                 // ring the holder, not the GM
+await phone.openHeldPhone(actorId, { appId, params })
+await phone.setSeized(user, true)             // GM
+```
+
+A notification with `params.heldPhone` opens on that held phone.
+
+### Screenshots, Show Screen, Find My and SOS (0.30)
+
+A new Control Center row:
+
+- **Screenshot** saves the screen to Photos (drawn with html2canvas,
+  bundled in `lib/html2canvas`, MIT).
+- **Show Screen** captures the screen and holds it out to everyone or one
+  player; it pops up on their screens (user flag `showing`).
+- **Share Location** lets the table see where your character is on Maps.
+  Where you are = the newer of "I'm here" (tap on Maps, user flag `here`)
+  and your token's scene, if the GM pinned that scene to a place (Maps →
+  clapperboard button, scene flag `mapLocation`). The GM sees every phone
+  that isn't in airplane mode, dead or seized.
+- **SOS** sounds an alarm on every other screen with your location until
+  you cancel it (user flag `sos`).
+
+```js
+await phone.takeScreenshot(view)
+await phone.showScreen(view)
+phone.getLocation(user)              // { lat, lng, label, at, source } or null
+phone.visibleLocations(viewer)       // who this viewer can see on the map
+await phone.setSceneLocation(scene, lat, lng, label)   // GM
+await phone.sendSOS() / phone.cancelSOS()
+await phone.openMapAt({ lat, lng, label })
+```
+
+### Widgets (0.27)
+
+`phone.addWidget(identity, kind, 'small' | 'wide', page)`,
+`phone.removeWidget(identity, id)`, `phone.getWidgets(identity)`. Kinds:
+weather, clock, sunrise, calendar, messages, nightfeed, battery, photos.
+The calendar widget reads `getEvents()` from the Calendar module's api, and
+the Nightfeed widget reads `getPosts()` from Nightfeed's.
+
 ### Showing a badge on your app's icon
 
 ```js
@@ -244,9 +455,9 @@ phone.registerApp({
 })
 ```
 
-Returns 0/falsy for no badge. Recomputed on every home screen render — call
-`phone.refreshHomeScreens()` after something changes it so it updates
-immediately instead of waiting for the next natural re-render.
+Returns 0/falsy for no badge. Call `phone.refreshHomeScreens()` after
+something changes it; since 0.25 that just rewrites the badge numbers on
+screen instead of re-rendering the home screen, so it's cheap to call often.
 
 ### Where to store your app's data
 

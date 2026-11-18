@@ -146,7 +146,7 @@ function getContactDisplay (actorId, user) {
   const selfNickname = contactsApi?.getSelfNickname?.(actorId)
   return {
     name: override?.name || selfNickname || actor?.name || game.i18n.localize(`${MODULE_ID}.UnknownCharacter`),
-    img: override?.img || actor?.img || DEFAULT_IMG
+    img: override?.img || phoneRef?.portraitOf?.(actor) || actor?.img || DEFAULT_IMG
   }
 }
 
@@ -164,13 +164,96 @@ function getConversation (myActorId, otherActorId) {
   return conversations[id] ?? { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
 }
 
-async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}) {
+// ------------------------------------------------------------ no signal
+
+/**
+ * Phone 0.27+: with no bars (or Airplane mode) a text doesn't go out — it
+ * waits in this player's own outbox (a User flag, so it survives a reload)
+ * and sends itself the moment the phone gets signal back. Only the sender
+ * ever sees a waiting message. GMs never queue.
+ */
+function shouldQueue () {
+  if (game.user.isGM || typeof phoneRef?.hasService !== 'function') return false
+  return !phoneRef.hasService(game.user)
+}
+
+function getOutbox () {
+  return game.user.getFlag(MODULE_ID, 'outbox') ?? []
+}
+
+async function queueOutgoing (entry) {
+  const outbox = [...getOutbox(), { id: foundry.utils.randomID(), at: Date.now(), ...entry }]
+  await game.user.setFlag(MODULE_ID, 'outbox', outbox)
+  refreshOpenViews()
+  return null
+}
+
+let flushingOutbox = false
+async function flushOutbox () {
+  if (flushingOutbox || shouldQueue()) return
+  const outbox = getOutbox()
+  if (!outbox.length) return
+  flushingOutbox = true
+  try {
+    await game.user.setFlag(MODULE_ID, 'outbox', [])
+    for (const entry of outbox) {
+      if (entry.groupId) await sendGroupMessage(entry.groupId, entry.myActorId, entry.payload, { force: true })
+      else await sendMessage(entry.myActorId, entry.otherActorId, entry.payload, { force: true })
+    }
+  } finally {
+    flushingOutbox = false
+  }
+  refreshOpenViews()
+}
+
+/** Messages still waiting for signal in one thread, shaped like ordinary rows for the thread template. */
+function pendingRowsFor ({ otherActorId = null, groupId = null, myActorId }) {
+  const label = game.i18n.has?.(`${MODULE_ID}.WaitingForSignal`)
+    ? game.i18n.localize(`${MODULE_ID}.WaitingForSignal`)
+    : 'Not delivered. Waiting for signal…'
+  const rows = getOutbox()
+    .filter(e => e.myActorId === myActorId && (groupId ? e.groupId === groupId : (!e.groupId && e.otherActorId === otherActorId)))
+    .map(e => {
+      const m = e.payload ?? {}
+      return {
+        id: `pending-${e.id}`,
+        senderActorId: myActorId,
+        text: m.text ?? '',
+        imageUrl: m.imageUrl ?? null,
+        videoUrl: m.videoUrl ?? null,
+        kind: m.kind ?? 'text',
+        timestamp: e.at,
+        isMine: true,
+        pending: true,
+        tight: true,
+        showAvatar: false,
+        isMedia: !!(m.imageUrl || m.videoUrl),
+        formattedText: (m.kind === 'image' || m.kind === 'video') ? null : formatMessageText(m.text ?? ''),
+        reactionPills: [],
+        hasReactions: false,
+        receiptLabel: null
+      }
+    })
+  if (rows.length) rows[rows.length - 1].receiptLabel = label
+  return rows
+}
+
+function appendPendingRows (messages, opts) {
+  const pending = pendingRowsFor(opts)
+  if (!pending.length) return messages
+  for (const m of messages) if (m.isMine) m.receiptLabel = null
+  return [...messages, ...pending]
+}
+
+async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}, { force = false } = {}) {
+  if (!force && shouldQueue()) return queueOutgoing({ myActorId, otherActorId, payload: { text, imageUrl, videoUrl, kind } })
   const journal = await ensureStoreJournal()
   if (!journal) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
     return null
   }
 
+  phoneRef?.noteContact?.(myActorId, otherActorId)
   const id = conversationId(myActorId, otherActorId)
   const existing = journal.getFlag(MODULE_ID, `conversations.${id}`) ??
     { id, participants: [myActorId, otherActorId].sort(), messages: [], readUpTo: {} }
@@ -336,9 +419,11 @@ async function createGroup (myActorId, name, memberActorIds) {
   return written
 }
 
-async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}) {
+async function sendGroupMessage (groupId, myActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}, { force = false } = {}) {
+  if (!force && shouldQueue()) return queueOutgoing({ myActorId, groupId, payload: { text, imageUrl, videoUrl, kind } })
   const group = getGroup(groupId)
   if (!group || !isGroupMember(group, myActorId)) return null
+  phoneRef?.noteContact?.(myActorId, group.memberActorIds)
   const message = {
     id: foundry.utils.randomID(),
     senderActorId: myActorId,
@@ -744,6 +829,7 @@ function renderTypingIndicatorEl (contentEl, actorIds, identity) {
 
 /** Re-renders just the typing-indicator element (never the whole thread) in every currently open screen showing this thread — a full re-render would blow away scroll position and whatever the viewer's mid-typing themselves. */
 function refreshTypingIndicator (threadKey) {
+  phoneRef?.refreshStageStatus?.()
   const typingActorIds = [...(typingByThread.get(threadKey)?.keys() ?? [])]
   for (const [contentEl, screen] of openScreens.entries()) {
     if (!contentEl.isConnected) continue
@@ -891,7 +977,7 @@ async function renderList (contentEl, context) {
       .sort((a, b) => b.timestamp - a.timestamp)
   }
 
-  const availableActors = game.actors
+  const availableActors = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -962,6 +1048,45 @@ function wireListListeners (contentEl, context) {
   })
 }
 
+/**
+ * Phone 0.27+: the phone's shared picture sheet (recent Photos, Camera,
+ * Browse, drop or paste), cropped if asked. Falls back to Foundry's own
+ * FilePicker and cropper on older phones.
+ */
+async function chooseImage ({ title = '', crop = null } = {}, apply) {
+  if (typeof phoneRef?.pickImage === 'function') {
+    const path = await phoneRef.pickImage({ title, crop })
+    if (path) await apply(path)
+    return
+  }
+  const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
+  new FilePickerImpl({
+    type: 'image',
+    callback: async (path) => {
+      const finalPath = crop ? await phoneRef?.openImageCropper(path, crop) : path
+      if (finalPath) await apply(finalPath)
+    }
+  }).render(true)
+}
+
+/** Phone 0.27+: lets a picture be dragged (or pasted) onto el. No-op on older phones. */
+function acceptDrop (el, onImage, hint, { primary = false } = {}) {
+  if (!el || typeof phoneRef?.acceptImageDrops !== 'function') return
+  phoneRef.acceptImageDrops(el, onImage, { hint })
+  if (primary) el.dataset.vtmImagePrimary = '1'
+}
+
+/** Drag a picture into a thread (or paste it anywhere on the phone) to send it. */
+function wireThreadImageDrops (contentEl, send) {
+  const hint = game.i18n.has?.(`${MODULE_ID}.DropToSend`) ? game.i18n.localize(`${MODULE_ID}.DropToSend`) : 'Drop to send'
+  acceptDrop(contentEl.querySelector('.vtm-messages-thread-list'), send, hint, { primary: true })
+  acceptDrop(contentEl.querySelector('.vtm-messages-compose-form'), send, hint)
+}
+
+function mediaPayload (path) {
+  return isVideoPath(path) ? { videoUrl: path, kind: 'video' } : { imageUrl: path, kind: 'image' }
+}
+
 async function renderThread (contentEl, context, otherActorId) {
   const prevTracked = openScreens.get(contentEl)
   const isSameConversation = prevTracked?.otherActorId === otherActorId
@@ -1000,7 +1125,7 @@ async function renderThread (contentEl, context, otherActorId) {
   await markConversationRead(myActorId, otherActorId)
   phoneRef?.refreshHomeScreens()
 
-  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
+  const myImg = phoneRef?.portraitOf?.(myActorId) || game.actors.get(myActorId)?.img || DEFAULT_IMG
 
   const messages = conv.messages.map((m, idx) => {
     const prev = conv.messages[idx - 1]
@@ -1035,6 +1160,7 @@ async function renderThread (contentEl, context, otherActorId) {
     }
   })
 
+  const allMessages = appendPendingRows(messages, { otherActorId, myActorId })
   const showSpeakAsPicker = isGM && !context.actor
   const pinnedLabel = (isGM && context.actor) ? context.actor.name : null
 
@@ -1044,7 +1170,7 @@ async function renderThread (contentEl, context, otherActorId) {
       otherName: otherDisplay.name,
       otherImg: otherDisplay.img,
       myImg,
-      messages,
+      messages: allMessages,
       isGM,
       showSpeakAsPicker,
       pinnedLabel,
@@ -1299,6 +1425,13 @@ function wireThreadListeners (contentEl, context, otherActorId) {
       break
     }
   })
+
+  wireThreadImageDrops(contentEl, async (path) => {
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId || !path) return
+    await sendMessage(myActorId, otherActorId, mediaPayload(path))
+    await renderThread(contentEl, context, otherActorId)
+  })
 }
 
 // ------------------------------------------------------------ group thread
@@ -1329,7 +1462,7 @@ async function renderGroupThread (contentEl, context, groupId) {
   await markGroupRead(groupId, myActorId)
   phoneRef?.refreshHomeScreens()
 
-  const myImg = game.actors.get(myActorId)?.img || DEFAULT_IMG
+  const myImg = phoneRef?.portraitOf?.(myActorId) || game.actors.get(myActorId)?.img || DEFAULT_IMG
 
   const messages = group.messages.map((m, idx) => {
     const prev = group.messages[idx - 1]
@@ -1371,7 +1504,7 @@ async function renderGroupThread (contentEl, context, groupId) {
       background: group.background,
       memberCount: group.memberActorIds.length,
       myImg,
-      messages,
+      messages: appendPendingRows(messages, { groupId, myActorId }),
       emoji: EMOJI,
       quickReactions: QUICK_REACTIONS,
       canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active
@@ -1577,6 +1710,13 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
       break
     }
   })
+
+  wireThreadImageDrops(contentEl, async (path) => {
+    const myActorId = resolveMyActorId(context)
+    if (!myActorId || !path) return
+    await sendGroupMessage(groupId, myActorId, mediaPayload(path))
+    await renderGroupThread(contentEl, context, groupId)
+  })
 }
 
 // -------------------------------------------------------------- group info
@@ -1609,7 +1749,7 @@ async function renderGroupInfo (contentEl, context, groupId) {
     }
   })
 
-  const availableToAdd = game.actors
+  const availableToAdd = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && !group.memberActorIds.includes(a.id))
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -1644,21 +1784,16 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
     await renderGroupInfo(contentEl, context, groupId)
   })
 
-  contentEl.querySelector('[data-action="choose-group-icon"]')?.addEventListener('click', () => {
-    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-    const picker = new FilePickerImpl({
-      type: 'image',
-      callback: async (path) => {
-        const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: 1, shape: 'circle', outputWidth: 400 })
-        if (!cropped) return
-        const myActorId = resolveMyActorId(context)
-        if (!myActorId) return
-        await setGroupIcon(groupId, myActorId, cropped)
-        await renderGroupInfo(contentEl, context, groupId)
-      }
-    })
-    picker.render(true)
-  })
+  const iconCrop = { aspectRatio: 1, shape: 'circle', outputWidth: 400 }
+  const applyIcon = async (path) => {
+    const myActorId = resolveMyActorId(context)
+    if (!path || !myActorId) return
+    await setGroupIcon(groupId, myActorId, path)
+    await renderGroupInfo(contentEl, context, groupId)
+  }
+  const iconButton = contentEl.querySelector('[data-action="choose-group-icon"]')
+  iconButton?.addEventListener('click', () => chooseImage({ title: 'Group photo', crop: iconCrop }, applyIcon))
+  acceptDrop(iconButton, async (path) => applyIcon(await phoneRef?.openImageCropper(path, iconCrop)), 'Drop for the group photo')
 
   contentEl.querySelector('[data-action="clear-group-icon"]')?.addEventListener('click', async () => {
     const myActorId = resolveMyActorId(context)
@@ -1667,21 +1802,16 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
     await renderGroupInfo(contentEl, context, groupId)
   })
 
-  contentEl.querySelector('[data-action="choose-group-background"]')?.addEventListener('click', () => {
-    const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
-    const picker = new FilePickerImpl({
-      type: 'image',
-      callback: async (path) => {
-        const cropped = await phoneRef?.openImageCropper(path, { aspectRatio: BACKGROUND_ASPECT, shape: 'rect', outputWidth: 480 })
-        if (!cropped) return
-        const myActorId = resolveMyActorId(context)
-        if (!myActorId) return
-        await setGroupBackground(groupId, myActorId, cropped)
-        await renderGroupInfo(contentEl, context, groupId)
-      }
-    })
-    picker.render(true)
-  })
+  const backgroundCrop = { aspectRatio: BACKGROUND_ASPECT, shape: 'rect', outputWidth: 480 }
+  const applyBackground = async (path) => {
+    const myActorId = resolveMyActorId(context)
+    if (!path || !myActorId) return
+    await setGroupBackground(groupId, myActorId, path)
+    await renderGroupInfo(contentEl, context, groupId)
+  }
+  const backgroundButton = contentEl.querySelector('[data-action="choose-group-background"]')
+  backgroundButton?.addEventListener('click', () => chooseImage({ title: 'Chat background', crop: backgroundCrop }, applyBackground))
+  acceptDrop(backgroundButton, async (path) => applyBackground(await phoneRef?.openImageCropper(path, backgroundCrop)), 'Drop for the background')
 
   contentEl.querySelector('[data-action="clear-group-background"]')?.addEventListener('click', async () => {
     const myActorId = resolveMyActorId(context)
@@ -1740,14 +1870,35 @@ function wireGroupInfoListeners (contentEl, context, groupId) {
 
 // ----------------------------------------------------------- notifications
 
-function notifyIncoming (message) {
-  playNotificationChime(game.user)
-  const { name } = getContactDisplay(message.senderActorId, game.user)
+function notifyIncoming (message, heldActor = null) {
+  playNotificationChime(heldActor ?? game.user)
+  const { name } = getContactDisplay(message.senderActorId, heldActor ?? game.user)
   phoneRef?.pushNotification({
-    title: name,
+    title: heldActor ? `${name} · ${heldActor.name}` : name,
     body: previewTextForMessage(message),
-    icon: 'fa-solid fa-comment'
+    icon: 'fa-solid fa-comment',
+    // Phone 0.25+: tapping the notification opens this conversation (older Phones ignore these).
+    // Phone 0.27+: heldPhone opens it on the burner/NPC phone this player is holding.
+    appId: MODULE_ID,
+    params: heldActor ? { actorId: message.senderActorId, heldPhone: heldActor.id } : { actorId: message.senderActorId }
   }, game.user)
+}
+
+/** Phone 0.27+: NPC/burner phones the GM has handed this player. */
+function myHeldActors () {
+  if (game.user.isGM) return []
+  return phoneRef?.myHeldPhones?.() ?? []
+}
+
+/** Phone 0.27+: an NPC phone a player is holding pings that player, not the GM. */
+function isHeldByPlayer (actorId) {
+  return !!phoneRef?.isHeldByPlayer?.(actorId)
+}
+
+/** With no signal, incoming texts wait (unnotified) until the phone gets bars back. */
+function canReceive () {
+  if (game.user.isGM || typeof phoneRef?.hasService !== 'function') return true
+  return phoneRef.hasService(game.user)
 }
 
 /**
@@ -1776,6 +1927,10 @@ function isPlayerCharacterActor (actorId) {
 function checkForNewMessages () {
   const myActorId = game.user.character?.id
   const conversations = getAllConversations()
+  // No bars: leave the counters where they are, so these all arrive (and
+  // notify) the moment signal comes back.
+  if (!canReceive()) return
+  const held = myHeldActors()
 
   for (const conv of Object.values(conversations)) {
     const prevCount = lastKnownMessageCount.get(conv.id)
@@ -1791,6 +1946,9 @@ function checkForNewMessages () {
       if (myActorId && conv.participants.includes(myActorId) && message.senderActorId !== myActorId) {
         notifyIncoming(message)
       }
+      for (const actor of held) {
+        if (conv.participants.includes(actor.id) && message.senderActorId !== actor.id) notifyIncoming(message, actor)
+      }
 
       // The GM voices every NPC — surface it even if this client has no
       // character of its own, or the recipient isn't who the GM happens
@@ -1802,7 +1960,7 @@ function checkForNewMessages () {
       // of them chimes/opens the NPC's phone — not every GM-level client.
       if (game.user.isGM && game.user.id === game.users.activeGM?.id) {
         const recipientId = conv.participants.find(id => id !== message.senderActorId)
-        if (recipientId && recipientId !== myActorId && !isPlayerCharacterActor(recipientId)) {
+        if (recipientId && recipientId !== myActorId && !isPlayerCharacterActor(recipientId) && !isHeldByPlayer(recipientId)) {
           playNotificationChime(game.actors.get(recipientId))
           phoneRef?.notifyNpcActivity(recipientId, { appId: MODULE_ID, params: { actorId: message.senderActorId } })
         }
@@ -1821,8 +1979,8 @@ function primeMessageTracking () {
   }
 }
 
-function notifyGroupIncoming (group, message) {
-  playNotificationChime(game.user)
+function notifyGroupIncoming (group, message, heldActor = null) {
+  playNotificationChime(heldActor ?? game.user)
   const body = message.kind === 'system'
     ? formatSystemMessage(message, game.user)
     : (message.kind === 'image' || message.kind === 'video')
@@ -1831,7 +1989,9 @@ function notifyGroupIncoming (group, message) {
   phoneRef?.pushNotification({
     title: group.name,
     body,
-    icon: 'fa-solid fa-users'
+    icon: 'fa-solid fa-users',
+    appId: MODULE_ID,
+    params: heldActor ? { groupId: group.id, heldPhone: heldActor.id } : { groupId: group.id }
   }, game.user)
 }
 
@@ -1844,6 +2004,8 @@ function notifyGroupIncoming (group, message) {
 function checkForNewGroupMessages () {
   const myActorId = game.user.character?.id
   const groups = getAllGroups()
+  if (!canReceive()) return
+  const held = myHeldActors()
 
   for (const group of Object.values(groups)) {
     const prevCount = lastKnownGroupMessageCount.get(group.id)
@@ -1859,13 +2021,16 @@ function checkForNewGroupMessages () {
       if (myActorId && group.memberActorIds.includes(myActorId) && message.senderActorId !== myActorId) {
         notifyGroupIncoming(group, message)
       }
+      for (const actor of held) {
+        if (group.memberActorIds.includes(actor.id) && message.senderActorId !== actor.id) notifyGroupIncoming(group, message, actor)
+      }
 
       // Gated to the active GM only — see the identical note in
       // checkForNewMessages() above.
       if (game.user.isGM && game.user.id === game.users.activeGM?.id) {
         for (const memberId of group.memberActorIds) {
           if (memberId === message.senderActorId || memberId === myActorId) continue
-          if (isPlayerCharacterActor(memberId)) continue
+          if (isPlayerCharacterActor(memberId) || isHeldByPlayer(memberId)) continue
           playNotificationChime(game.actors.get(memberId))
           phoneRef?.notifyNpcActivity(memberId, { appId: MODULE_ID, params: { groupId: group.id } })
         }
@@ -1884,18 +2049,28 @@ Hooks.on('updateJournalEntry', (journal) => {
   phoneRef?.refreshHomeScreens()
 })
 
+// Phone 0.27+: signal came back. Send what was waiting, and let anything
+// that arrived meanwhile notify now.
+Hooks.on('vtm-chronicle-phone.serviceRestored', () => {
+  flushOutbox()
+  checkForNewMessages()
+  checkForNewGroupMessages()
+})
+
+Hooks.on('updateUser', (user, changes) => {
+  if (user.id !== game.user.id) return
+  if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.outbox`)) refreshOpenViews()
+})
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
 
   phone.registerApp({
     id: MODULE_ID,
-    // A player's own phone (or a GM "View Player Phone" of one) shows the
-    // Coterie's encrypted messaging app, TORPOR, instead of plain
-    // Messages — an NPC Phone (pinnedActor set) always sees the ordinary
-    // app, since an NPC isn't assumed to be a Coterie member.
-    label: (user, pinnedActor) => (!pinnedActor && user.character) ? 'TORPOR' : game.i18n.localize(`${MODULE_ID}.AppLabel`),
-    icon: (user, pinnedActor) => (!pinnedActor && user.character) ? 'fa-solid fa-lock' : 'fa-solid fa-comment',
-    color: (user, pinnedActor) => (!pinnedActor && user.character) ? '#6c3fa8' : '#34c759',
+    // Plain Messages everywhere (0.12.3: the old chronicle-specific TORPOR branding is gone).
+    label: `${MODULE_ID}.AppLabel`,
+    icon: 'fa-solid fa-comment',
+    color: '#34c759',
     order: 20,
     badge: (user, pinnedActor) => {
       const actorId = pinnedActor?.id ?? user.character?.id
@@ -1905,6 +2080,14 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   })
 
   primeMessageTracking()
+
+  // Phone 0.28+: "typing…" over them on the Mind's Theater stage.
+  phone.registerActorStatus?.(MODULE_ID, (actorId) => {
+    for (const typers of typingByThread.values()) if (typers.has(actorId)) return { kind: 'typing' }
+    return null
+  })
+  // Anything left waiting from an earlier session goes out once there's signal.
+  setTimeout(() => flushOutbox(), 2000)
 
   // Typing indicators are pure ephemeral presence, not journal data — a
   // Foundry socket event is the right tool (no per-keystroke journal

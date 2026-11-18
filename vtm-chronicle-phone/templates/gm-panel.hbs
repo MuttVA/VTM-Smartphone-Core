@@ -1,11 +1,7 @@
 <div class="vtm-phone-statusbar vtm-phone-statusbar--home">
   <span class="vtm-phone-time"></span>
   <div class="vtm-phone-statusbar-right">
-    <span class="vtm-phone-status-icons">
-      <i class="fa-solid fa-signal"></i>
-      <i class="fa-solid fa-wifi"></i>
-      <i class="fa-solid fa-battery-three-quarters"></i>
-    </span>
+    <span class="vtm-phone-status-icons"></span>
     <button type="button" class="vtm-phone-icon-btn" data-action="phone-close" title="Close">
       <i class="fa-solid fa-xmark"></i>
     </button>
@@ -17,6 +13,55 @@
     <i class="fa-solid fa-user-shield"></i> GM Panel
   </div>
 
+  {{#if sceneSignalOptions}}
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>Signal in this scene</span></label>
+    <div class="vtm-gm-scene-signal">
+      <i class="fa-solid fa-tower-cell"></i>
+      <span class="vtm-gm-scene-name">{{sceneName}}</span>
+      <select data-action="scene-signal" title="Everyone in this scene gets this signal">
+        {{#each sceneSignalOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+      </select>
+    </div>
+  </section>
+  {{/if}}
+
+  <section class="vtm-gm-panel-section">
+    <label class="vtm-customize-field"><span>Burner Phones</span></label>
+    <div class="vtm-phone-list">
+      {{#each burners}}
+      <div class="vtm-phone-list-item vtm-gm-panel-row vtm-gm-burner {{#if this.dead}}is-dead{{/if}}" {{#unless this.dead}}data-action="open-npc-phone"{{/unless}} data-actor-id="{{this.id}}">
+        <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+        <div class="vtm-phone-item-body">
+          <div class="vtm-phone-item-title">{{this.number}}{{#if this.dead}} <span class="vtm-gm-burner-dead">smashed</span>{{/if}}</div>
+          <input type="text" class="vtm-gm-burner-label" data-action="burner-label" data-actor-id="{{this.id}}" value="{{this.label}}" placeholder="Note for you (e.g. Marco's burner)">
+          {{#unless this.dead}}
+          <div class="vtm-gm-device vtm-gm-hand">
+            <select data-action="hand-phone" data-actor-id="{{this.id}}" title="Who has it">
+              {{#each this.holderOptions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{#if this.id}}Held by {{/if}}{{this.name}}</option>{{/each}}
+            </select>
+            <button type="button" data-action="destroy-phone" data-actor-id="{{this.id}}" title="Smash it (takes it back, cracked and dead)"><i class="fa-solid fa-hammer"></i></button>
+          </div>
+          {{/unless}}
+        </div>
+        <button type="button" class="vtm-phone-item-action" data-action="delete-burner" data-actor-id="{{this.id}}" title="Throw it away for good">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+      {{else}}
+      <p class="vtm-phone-empty">No burners yet. Make one below; it gets its own number, no Actor needed.</p>
+      {{/each}}
+    </div>
+    <div class="vtm-gm-new-burner">
+      <i class="fa-solid fa-mobile-retro"></i>
+      <select data-action="new-burner" title="Make a new burner phone">
+        <option value="" selected disabled>New burner for…</option>
+        {{#each newBurnerOptions}}<option value="{{this.id}}">{{this.name}}</option>{{/each}}
+        <option value="__keep">Keep it (nobody yet)</option>
+      </select>
+    </div>
+  </section>
+
   <section class="vtm-gm-panel-section">
     <label class="vtm-customize-field"><span>NPC Phones</span></label>
     <div class="vtm-phone-list">
@@ -25,6 +70,12 @@
         <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
         <div class="vtm-phone-item-body">
           <div class="vtm-phone-item-title">{{this.name}}</div>
+          <div class="vtm-gm-device vtm-gm-hand">
+            <select data-action="hand-phone" data-actor-id="{{this.id}}" title="Hand this phone to a player">
+              {{#each this.holderOptions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{#if this.id}}Held by {{/if}}{{this.name}}</option>{{/each}}
+            </select>
+            <button type="button" data-action="destroy-phone" data-actor-id="{{this.id}}" title="Smash it (takes it back, cracked and dead)"><i class="fa-solid fa-hammer"></i></button>
+          </div>
         </div>
         <button type="button" class="vtm-phone-item-action" data-action="remove-npc" data-actor-id="{{this.id}}" title="Remove">
           <i class="fa-solid fa-xmark"></i>
@@ -59,6 +110,21 @@
         {{/if}}
         <div class="vtm-phone-item-body">
           <div class="vtm-phone-item-title">{{this.name}}</div>
+          {{#if this.hasCharacter}}<div class="vtm-gm-player-of">{{this.userName}}</div>{{/if}}
+          <div class="vtm-gm-device" data-user-id="{{this.id}}">
+            <select data-device="character" class="vtm-gm-character" title="Character">
+              {{#each this.characterOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+            <select data-device="level" title="Battery">
+              {{#each this.levelOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+            <button type="button" data-device="charging" class="{{#if this.battery.charging}}is-on{{/if}}" title="Charging"><i class="fa-solid fa-bolt"></i></button>
+            <select data-device="signal" title="Signal">
+              {{#each this.signalOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+            </select>
+            <button type="button" data-device="photo" title="Send them a photo"><i class="fa-solid fa-image"></i></button>
+            <button type="button" data-device="seize" class="{{#if this.seized}}is-on is-danger{{/if}}" title="{{#if this.seized}}Give the phone back{{else}}Seize the phone{{/if}}"><i class="fa-solid fa-hand"></i></button>
+          </div>
         </div>
         <i class="fa-solid fa-arrow-up-right-from-square vtm-gm-panel-row-icon"></i>
       </div>

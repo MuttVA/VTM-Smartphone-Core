@@ -22,6 +22,16 @@
   </button>
   {{/if}}
 
+  <div class="vtm-map-people-controls">
+    {{#if isPlayer}}
+    <button type="button" class="vtm-map-view-btn" data-action="toggle-share" title="Share your location with the table"><i class="fa-solid fa-location-arrow"></i></button>
+    <button type="button" class="vtm-map-view-btn" data-action="im-here" title="I'm here: tap where your character is"><i class="fa-solid fa-street-view"></i></button>
+    {{/if}}
+    {{#if canPinScene}}
+    <button type="button" class="vtm-map-view-btn" data-action="pin-scene" title="Pin the current scene to a place: everyone with a token in it is there"><i class="fa-solid fa-clapperboard"></i></button>
+    {{/if}}
+  </div>
+
   <div class="vtm-map-view-controls">
     <button type="button" class="vtm-map-view-btn" data-action="toggle-filters" title="Show/Hide Layers">
       <i class="fa-solid fa-sliders"></i>
@@ -36,6 +46,7 @@
     <label><input type="checkbox" class="vtm-map-filter-line" checked> Routes</label>
     <label><input type="checkbox" class="vtm-map-filter-polygon" checked> Areas</label>
     <label><input type="checkbox" class="vtm-map-filter-mine"> Only show mine</label>
+    <label><input type="checkbox" class="vtm-map-filter-people" checked> People</label>
   </div>
 
   <div class="vtm-map-draw-bar hidden">

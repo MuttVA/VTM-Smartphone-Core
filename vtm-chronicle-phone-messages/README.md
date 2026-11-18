@@ -74,16 +74,6 @@ thread — text, images, edit/delete your own messages, reactions — plus:
   green call icon that rings every current member at once — see that
   module's own README for how group calls work.
 
-## TORPOR — the Coterie's encrypted app
-
-On a player's own phone (or a GM's "View Player Phone" window onto one),
-Messages presents itself as **TORPOR** — a lock icon and a different color,
-in-fiction "encrypted, untraceable" messaging for the Coterie. A GM's NPC
-Phone always sees the ordinary Messages branding instead, since an NPC
-isn't assumed to be a Coterie member. This is purely cosmetic (name/icon/
-color) — there's no different encryption happening, same shared store
-either way.
-
 ## NPCs (GM)
 
 Give an NPC a phone from the **GM Panel** (your own toggle button) →
