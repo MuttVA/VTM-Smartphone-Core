@@ -1,6 +1,6 @@
 # VtM Chronicle Suite — Coteries
 
-A chronicle-facing group dossier for the *Miami by Night* WoD5e game —
+A chronicle-facing group dossier for a WoD5e chronicle (currently *Las Vegas by Night*) —
 not a mechanical party sheet. Manages four kinds of group under one
 "Coteries" window: **Coteries** (Kindred), **Cells** (Hunter), **Packs**
 (Werewolf), and **Mortal Organizations**. It reads each member's live

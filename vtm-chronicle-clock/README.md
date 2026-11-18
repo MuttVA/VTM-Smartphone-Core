@@ -30,7 +30,7 @@ Theater rather than inside it.
 
 If [FXMaster](https://foundryvtt.com/packages/fxmaster) is installed and
 active, the clock can paint the current weather condition onto the active
-scene automatically (rain, thunderstorm, hurricane, etc. map to FXMaster's
+scene automatically (rain, thunderstorm, dust storm, etc. map to FXMaster's
 own weather presets). Toggle **Indoors** on a scene to suppress it there
 regardless of the chronicle's weather.
 
