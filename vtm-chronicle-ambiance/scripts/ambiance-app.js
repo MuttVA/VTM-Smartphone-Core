@@ -176,6 +176,7 @@ export class AmbianceApp {
 
   async open () {
     this._ensureCreated()
+    if (this.el.hidden) game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('open')
     this.el.hidden = false
     this._clampToViewport()
     await this.render()
@@ -183,6 +184,7 @@ export class AmbianceApp {
 
   close () {
     if (this._progressTimer) { clearInterval(this._progressTimer); this._progressTimer = null }
+    if (this.el && !this.el.hidden) game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('close')
     if (this.el) this.el.hidden = true
   }
 

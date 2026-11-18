@@ -8,6 +8,30 @@
       "HideSuiteButtons": {
         "Name": "Hide Chronicle Suite buttons",
         "Hint": "Hides every floating button the Chronicle Suite modules add (Phone, Coteries, Forge, Ambiance) at once, on your own screen. Each module keeps working — this only hides the icon that opens it."
+      },
+      "UiAccent": {
+        "Name": "Interface accent",
+        "Hint": "The glow color used across every Chronicle Suite window, button and toast on your screen.",
+        "blood": "Blood (neon crimson)",
+        "gold": "Elysium (gold)",
+        "violet": "Anarch (neon violet)",
+        "cyan": "Inquisition (cold cyan)",
+        "ember": "Ember (orange)"
+      },
+      "UiGlass": {
+        "Name": "Glass effects",
+        "Hint": "How much the suite's windows blur the scene behind them. Lower it if Foundry feels slow on your machine.",
+        "high": "Full glass",
+        "low": "Light glass",
+        "off": "Solid (no blur)"
+      },
+      "UiReduceMotion": {
+        "Name": "Reduce motion",
+        "Hint": "Turns off the suite's entrance animations, glows that pulse, and slide-ins. Your operating system's reduced-motion setting is honored either way."
+      },
+      "UiSoundVolume": {
+        "Name": "Interface sounds",
+        "Hint": "Volume of the suite's small interface sounds (opening apps, notifications, alerts). 0 turns them off. Also scaled by Foundry's own Interface volume."
       }
     },
     "warnings": {

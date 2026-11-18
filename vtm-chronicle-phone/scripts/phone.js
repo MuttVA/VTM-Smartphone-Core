@@ -18,6 +18,9 @@
  */
 
 const MODULE_ID = 'vtm-chronicle-phone'
+
+/** The suite's shared interface sounds (Chronicle Suite Core 0.3+); silently does nothing on older Core. */
+const uiSound = (name) => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(name)
 const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
@@ -153,6 +156,7 @@ class PhoneView {
 
     this.activeAppId = id
     this.activeAppParams = params
+    uiSound('tap')
     try {
       const viewingUser = this.viewingUser
       const { label } = this._resolveAppDisplay(app, viewingUser, this.pinnedActor)
@@ -1044,6 +1048,7 @@ class ChroniclePhone {
   }
 
   async open () {
+    if (!this.isOpen) uiSound('open')
     this.isOpen = true
     this.frameEl.classList.remove('hidden')
     this._positionFrame()
@@ -1077,6 +1082,7 @@ class ChroniclePhone {
   }
 
   close () {
+    if (this.isOpen) uiSound('close')
     this.mainView.close()
   }
 

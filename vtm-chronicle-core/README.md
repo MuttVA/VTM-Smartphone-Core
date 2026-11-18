@@ -9,6 +9,13 @@ of its own — installing it alone changes nothing you can see. What it does:
   Settings → Module Settings*, for the rest of the suite to display.
 - Adds a **Rouse Check** helper (roll 1d10; 6–10 costs nothing, 1–5 costs 1
   Hunger) that other suite modules — and your own macros — can call.
+- Ships the suite's shared look, **Chronicle UI**: the fonts, colors, glass
+  window frame, buttons, toasts and small interface sounds every other suite
+  module uses, so they all look like one product. Each player can pick an
+  **Interface accent** (Blood, Elysium gold, Anarch violet, Inquisition cyan,
+  Ember), lower **Glass effects** if Foundry feels slow, turn on **Reduce
+  motion**, and set **Interface sounds** volume, all under *Configure Settings
+  → Module Settings*. Module authors: see [DESIGN.md](DESIGN.md).
 - Exposes all of the above at `game.modules.get('vtm-chronicle-core').api` so
   other modules in the suite (and future modules) can attach to it instead of
   duplicating logic.

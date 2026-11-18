@@ -68,3 +68,25 @@
 .vtm-clock .vtc-indoors { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; margin: 0; }
 .vtm-clock .vtc-indoors input { margin: 0 2px 0 4px; accent-color: rgb(var(--vtc-accent-rgb-bright)); }
 .vtm-clock .vtc-muted { color: var(--vtc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Chronicle UI integration: with Chronicle Suite Core 0.3+ active (body.vtmc-ui)
+   the pill follows the player's suite accent, type and glass setting. */
+body.vtmc-ui .vtm-clock {
+  --vtc-accent-rgb: var(--vtmc-accent-rgb);
+  --vtc-accent-rgb-bright: var(--vtmc-accent-rgb);
+  --vtc-text: var(--vtmc-text);
+  --vtc-text-bright: var(--vtmc-text-bright);
+  --vtc-muted: var(--vtmc-text-dim);
+  --vtc-line: rgba(var(--vtmc-accent-rgb), 0.32);
+  font-family: var(--vtmc-font-ui);
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-radius: var(--vtmc-radius-l);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.12);
+  transition: box-shadow var(--vtmc-dur) var(--vtmc-ease-out), border-color var(--vtmc-dur) ease;
+}
+body.vtmc-ui .vtm-clock:hover { box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow); }
+body.vtmc-ui .vtm-clock .vtc-time { font-weight: 600; text-shadow: 0 0 14px rgba(var(--vtmc-accent-rgb), 0.35); }
+body.vtmc-ui .vtm-clock .vtc-panel { animation: vtmc-fade-in var(--vtmc-dur) var(--vtmc-ease-out) both; }
+body.vtmc-ui .vtm-clock :is(button, .vtc-step, .vtc-wopt) { transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, opacity var(--vtmc-dur-fast) ease; }

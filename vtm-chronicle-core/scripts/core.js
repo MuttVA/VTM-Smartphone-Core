@@ -10,12 +10,17 @@
  * touching the API, since module load order across a world isn't guaranteed.
  */
 
+import { ChronicleUI, registerUiSettings } from './ui.js'
+
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
 
 const ChronicleSuite = {
   id: SUITE_ID,
   modules: new Map(),
+
+  /** Shared look-and-feel runtime: sounds, toasts, theme settings. See scripts/ui.js and DESIGN.md. */
+  ui: ChronicleUI,
 
   /**
    * Sibling suite modules call this during their own `init` so the suite
@@ -101,6 +106,8 @@ Hooks.once('init', () => {
     default: false,
     onChange: (v) => Hooks.callAll(ChronicleSuite.HIDE_BUTTONS_HOOK, v)
   })
+
+  registerUiSettings()
 
   game.modules.get(SUITE_ID).api = ChronicleSuite
 })

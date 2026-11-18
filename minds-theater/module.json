@@ -17,7 +17,8 @@
     "scripts/main.js"
   ],
   "styles": [
-    "styles/minds-theater.css"
+    "styles/minds-theater.css",
+    "styles/chronicle-ui.css"
   ],
   "languages": [
     {
