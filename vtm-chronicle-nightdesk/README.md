@@ -4,7 +4,7 @@ The Storyteller's dashboard for running a night. GM only. Open it with the moon 
 
 ## The window
 
-**Top bar.** The chronicle's name and night number, the in-character time and date with **+10m, +30m, +1h** and jump-to-dusk/midnight/dawn (Calendar), the weather with a condition picker and warmer/colder buttons (Weather), each Coterie's Heat (Coteries), and a **Mood** strip with one button per Ambiance preset plus Silence (Ambiance). The column button hides or shows the side panel. Buttons for the night's flow:
+**Top bar.** The chronicle's name and night number, the in-character time and date with **+10m, +30m, +1h** and jump-to-dusk/midnight/dawn (Calendar), the weather with a condition picker and warmer/colder buttons (Weather), each Coterie's Heat (Coteries). The column button hides or shows the side panel. Buttons for the night's flow:
 
 - **Dusk** starts the next night: bumps the night counter, offers to clear last night's log, and posts a "Night N begins" card.
 - **Frenzy test** calls a Frenzy test on anyone you pick (see The Beast).
@@ -33,7 +33,7 @@ The Storyteller's dashboard for running a night. GM only. Open it with the moon 
 
 - **The Beast** (`vtm-chronicle-beast`) supplies every Beast action and the night log. Without it the roster still shows the tracks and you can set Hunger, but the action buttons and log are hidden.
 - **Chronicle Library** (`vtm-chronicle-library`, your private compendium module) for the Library tab.
-- **Calendar**, **Weather**, **Coteries** and **Ambiance** for the top bar. Each one is optional.
+- **Calendar**, **Weather** and **Coteries** for the top bar. Each one is optional.
 - **Forge** (`vtm-chronicle-forge`, 0.27+ for the Cast, 0.29+ for threads) for Who's here. Without it the tab shows the scene's people only.
 
 The desk remembers, per GM: the tab, filter, sort, compact cards, whether the side panel is open, and the window's size and place.

@@ -3,7 +3,7 @@
 
 import {
   MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
-  search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, playMood, silenceMood, readCast,
+  search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, readCast,
   wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, phone
 } from './desk-data.js'
 
@@ -125,8 +125,6 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('[data-nd=step]', 'click', (e) => stepTime(e.currentTarget.dataset.step))
     on('[data-nd=temp]', 'click', (e) => changeWeather({ tempBy: Number(e.currentTarget.dataset.by) }))
     on('.nd-wx', 'change', (e) => changeWeather({ condition: e.currentTarget.value }))
-    on('[data-nd=mood]', 'click', async (e) => { await playMood(e.currentTarget.dataset.id); this.render({ parts: ['night'] }) })
-    on('[data-nd=silence]', 'click', async () => { await silenceMood(); this.render({ parts: ['night'] }) })
     on('[data-nd=masq]', 'click', (e) => changeMasquerade(Number(e.currentTarget.dataset.by)))
     on('[data-nd=toggle-side]', 'click', async () => { await setView({ side: !getView().side }); this.element.classList.toggle('nd-no-side', !getView().side) })
 

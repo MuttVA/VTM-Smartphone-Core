@@ -45,13 +45,6 @@
     {{/each}}
   </div>
   {{/if}}
-  {{#if night.moods}}
-  <div class="nd-moods">
-    <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Mood"}}</span>
-    {{#each night.moods}}<button type="button" class="nd-mood{{#if active}} active{{/if}}" data-nd="mood" data-id="{{id}}" title="{{name}}"{{#if color}} style="--mood: {{color}}"{{/if}}><i class="{{icon}}"></i><span>{{name}}</span></button>{{else}}<span class="nd-hint">{{localize "vtm-chronicle-nightdesk.night.NoMoods"}}</span>{{/each}}
-    <button type="button" class="nd-mood" data-nd="silence" title="{{localize "vtm-chronicle-nightdesk.night.Silence"}}"><i class="fa-solid fa-volume-xmark"></i></button>
-  </div>
-  {{/if}}
   <div class="nd-night-actions">
     <button type="button" class="vtmc-btn nd-icon-btn" data-nd="toggle-side" title="{{localize "vtm-chronicle-nightdesk.night.ToggleSide"}}"><i class="fa-solid fa-table-columns"></i></button>
     <button type="button" class="vtmc-btn" data-nd="dusk"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.Dusk"}}</button>

@@ -109,7 +109,7 @@ Hooks.once('ready', () => {
   Hooks.on('updateActor', (actor) => { if (rosterUuids().has(actor.uuid)) refresh(['roster']) })
   for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => { if (item.parent && rosterUuids().has(item.parent.uuid)) refresh(['roster']) })
   Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
-  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries|ambiance)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
+  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
   // 0.3.0: the city. Core's Chronicle Wire redraws the City tab; a phone's SOS or location share redraws the cards.
   Hooks.on('vtm-chronicle-core.wire', () => { if (app?.rendered && app.tab === 'city') refresh(['side']) })
   Hooks.on('updateUser', (user, changes) => {

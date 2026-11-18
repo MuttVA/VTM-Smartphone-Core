@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-nightdesk",
   "title": "VtM Chronicle Suite — Night Desk",
-  "description": "The Storyteller's dashboard for running a night: every character on the desk at a glance with one-click Hunger, damage, Willpower, dice pools and Beast actions, group actions on ticked cards, filters and sorting, the chronicle's time, weather and Ambiance mood, coterie Heat, progress clocks that can raise Heat or be shown to players, a Who's here tab from the scene and the Forge's Cast and Register (threads, boons, factions), GM notes, Chronicle Library search and the night's log of Beast events. GM only; best with The Beast and the Forge.",
-  "version": "0.3.0",
+  "description": "The Storyteller's dashboard for running a night: every character on the desk at a glance with one-click Hunger, damage, Willpower, dice pools and Beast actions, group actions on ticked cards, filters and sorting, the chronicle's time, weather, coterie Heat, progress clocks that can raise Heat or be shown to players, a Who's here tab from the scene and the Forge's Cast and Register (threads, boons, factions), GM notes, Chronicle Library search and the night's log of Beast events. GM only; best with The Beast and the Forge.",
+  "version": "0.3.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -45,10 +45,6 @@
       },
       {
         "id": "vtm-chronicle-forge",
-        "type": "module"
-      },
-      {
-        "id": "vtm-chronicle-ambiance",
         "type": "module"
       },
       {

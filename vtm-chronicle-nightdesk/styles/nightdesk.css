@@ -192,24 +192,13 @@
 #vtm-nightdesk .nd-log li.k-stain > i, #vtm-nightdesk .nd-log li.k-remorse > i { color: var(--nd-gold); }
 #vtm-nightdesk .nd-log time { font-size: 10.5px; color: var(--nd-faint); font-variant-numeric: tabular-nums; }
 
-/* ---------------- night bar: time steps, weather, moods ---------------- */
+/* ---------------- night bar: time steps, weather ---------------- */
 
 #vtm-nightdesk .nd-jumps .nd-step { width: auto; padding: 0 8px; border-radius: 999px; font-size: 11px; font-variant-numeric: tabular-nums; }
 #vtm-nightdesk .nd-weather { display: inline-flex; align-items: center; gap: 4px; }
 #vtm-nightdesk .nd-mini { width: 18px; height: 18px; line-height: 16px; padding: 0; font-size: 8px; border-radius: 50%; border: 1px solid var(--nd-line); background: transparent; color: var(--nd-dim); cursor: pointer; }
 #vtm-nightdesk .nd-mini:hover { color: var(--nd-text); border-color: rgba(var(--nd-accent-rgb), 0.6); }
 #vtm-nightdesk .nd-wx { height: 22px; font-size: 11px; padding: 0 4px; background: rgba(0, 0, 0, 0.3); color: var(--nd-text); border: 1px solid var(--nd-line); border-radius: 6px; }
-#vtm-nightdesk .nd-moods { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-#vtm-nightdesk .nd-moods .nd-eyebrow { margin-right: 2px; }
-#vtm-nightdesk .nd-mood {
-  --mood: var(--nd-accent);
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px; font-size: 11px; cursor: pointer;
-  color: var(--nd-dim); background: transparent; border: 1px solid var(--nd-line); transition: color var(--nd-dur), border-color var(--nd-dur), box-shadow var(--nd-dur);
-}
-#vtm-nightdesk .nd-mood i { color: var(--mood); }
-#vtm-nightdesk .nd-mood span { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#vtm-nightdesk .nd-mood:hover { color: var(--nd-text); border-color: var(--mood); }
-#vtm-nightdesk .nd-mood.active { color: var(--nd-text); border-color: var(--mood); box-shadow: 0 0 10px color-mix(in srgb, var(--mood) 45%, transparent); }
 #vtm-nightdesk .nd-icon-btn { width: 30px; padding: 0 !important; }
 
 /* ---------------- roster toolbar and group bar ---------------- */
@@ -332,7 +321,8 @@ body.vtmc-reduce-motion #vtm-nightdesk .nd-badge.nd-sos { animation: none; }
 
 #vtm-nightdesk .nd-city-filters { margin-bottom: 8px; }
 #vtm-nightdesk .nd-city { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-#vtm-nightdesk .nd-city li { display: grid; grid-template-columns: 24px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--nd-line); font-size: 12px; border-left: 2px solid transparent; }
+#vtm-nightdesk .nd-city li.nd-empty { display: block; grid-template-columns: none; border-bottom: 0; padding: 10px 4px; line-height: 1.45; }
+#vtm-nightdesk .nd-city li:not(.nd-empty) { display: grid; grid-template-columns: 24px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--nd-line); font-size: 12px; border-left: 2px solid transparent; }
 #vtm-nightdesk .nd-city li img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: none; cursor: pointer; }
 #vtm-nightdesk .nd-city-icon { color: var(--nd-dim); text-align: center; }
 #vtm-nightdesk .nd-city-text { display: flex; flex-direction: column; min-width: 0; }

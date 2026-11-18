@@ -9,9 +9,7 @@ export const beast = () => (game.modules.get(BEAST_ID)?.active ? game.modules.ge
 const calendar = () => game.modules.get('vtm-chronicle-phone-calendar')?.api ?? null
 const weather = () => game.modules.get('vtm-chronicle-phone-weather')?.api ?? null
 export const FORGE_ID = 'vtm-chronicle-forge'
-export const AMBIANCE_ID = 'vtm-chronicle-ambiance'
 const forge = () => (game.modules.get(FORGE_ID)?.active ? game.modules.get(FORGE_ID).api ?? null : null)
-const ambiance = () => (game.modules.get(AMBIANCE_ID)?.active ? game.modules.get(AMBIANCE_ID).api ?? null : null)
 export const FEED_ID = 'vtm-chronicle-phone-feed'
 export const PHONE_ID = 'vtm-chronicle-phone'
 const feed = () => (game.modules.get(FEED_ID)?.active ? game.modules.get(FEED_ID).api ?? null : null)
@@ -304,8 +302,7 @@ export function readNight () {
     weather: wxDisplay ? { icon: wxDisplay.icon, temp: wxDisplay.temp, condition: wxDisplay.condition } : null,
     conditions: wx?.CONDITIONS ? wx.CONDITIONS.map(c => ({ key: c.key, label: c.label, active: c.key === wx.getWeatherState?.()?.condition })) : [],
     coteries,
-    masquerade: readMasquerade(),
-    moods: readMoods()
+    masquerade: readMasquerade()
   }
 }
 
@@ -352,19 +349,6 @@ export function stepTime (step) {
   if (step === 'm30') return cal.advanceSeconds?.(1800)
   if (step === 'h1') return cal.advanceTime?.('hour', 1)
 }
-
-/* ---------------- Ambiance moods ---------------- */
-
-function readMoods () {
-  const amb = ambiance()
-  if (!amb?.getPresets) return null
-  let current = null
-  try { current = game.settings.get(AMBIANCE_ID, 'currentMood') } catch { /* older Ambiance */ }
-  return amb.getPresets().map(p => ({ id: p.id, name: p.name, icon: p.icon || 'fa-solid fa-music', color: p.color || '', active: p.id === current }))
-}
-
-export const playMood = (id) => ambiance()?.triggerMood?.(id)
-export const silenceMood = () => ambiance()?.silence?.()
 
 /* ---------------- Who's here: the scene, and the Forge's Cast and Register ---------------- */
 
