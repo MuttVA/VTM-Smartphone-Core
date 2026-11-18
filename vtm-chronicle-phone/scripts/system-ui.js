@@ -732,6 +732,7 @@ export class SystemLayer {
             ${tile('autolock', 'fa-solid fa-lock', autoLockLabel, state.autoLock > 0, 'vtm-cc-square')}
             ${this.view.mode !== 'lock' && this.view.canLock ? tile('lock', 'fa-solid fa-mobile-screen-button', 'Lock Now', false, 'vtm-cc-square') : ''}
           </div>
+          ${phone._ccExtraTilesHTML?.(this.view) ?? ''}
           ${shortcuts ? `<div class="vtm-cc-block vtm-cc-apps">${shortcuts}</div>` : ''}
         </div>
       </div>
@@ -768,6 +769,7 @@ export class SystemLayer {
         this.view.launchApp(button.dataset.ccApp)
       })
     })
+    phone._wireCcExtras?.(sheet, this)
     this._wireSheetDismiss(sheet.querySelector('.vtm-sys-grabber'))
   }
 

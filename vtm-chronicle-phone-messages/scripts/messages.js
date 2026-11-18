@@ -2067,13 +2067,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   phone.registerApp({
     id: MODULE_ID,
-    // A player's own phone (or a GM "View Player Phone" of one) shows the
-    // Coterie's encrypted messaging app, TORPOR, instead of plain
-    // Messages — an NPC Phone (pinnedActor set) always sees the ordinary
-    // app, since an NPC isn't assumed to be a Coterie member.
-    label: (user, pinnedActor) => (!pinnedActor && user.character) ? 'TORPOR' : game.i18n.localize(`${MODULE_ID}.AppLabel`),
-    icon: (user, pinnedActor) => (!pinnedActor && user.character) ? 'fa-solid fa-lock' : 'fa-solid fa-comment',
-    color: (user, pinnedActor) => (!pinnedActor && user.character) ? '#6c3fa8' : '#34c759',
+    // Plain Messages everywhere (0.12.3: the old chronicle-specific TORPOR branding is gone).
+    label: `${MODULE_ID}.AppLabel`,
+    icon: 'fa-solid fa-comment',
+    color: '#34c759',
     order: 20,
     badge: (user, pinnedActor) => {
       const actorId = pinnedActor?.id ?? user.character?.id

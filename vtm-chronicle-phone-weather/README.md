@@ -17,10 +17,10 @@ temperature, condition, and the day's High/Low.
   Tropical Storm, Hurricane) from a grid of buttons — quick +/- buttons or
   an exact input for the temperature.
 - **High and Low are calculated automatically**, not typed in by hand —
-  from typical Miami climate data for whatever month the chronicle is
+  from typical Las Vegas climate data for whatever month the chronicle is
   currently in (via `vtm-chronicle-phone-calendar`, if installed; falls
   back to the real-world month otherwise). This is flavor, not a real
-  forecast — it just keeps the numbers plausible for a Miami-set chronicle
+  forecast — it just keeps the numbers plausible for a Las Vegas-set chronicle
   without the GM having to do the math.
 - The lock screen's weather icon swaps to a moon for **Clear** and
   **Partly Cloudy** at night (based on the chronicle's current hour).
@@ -38,7 +38,7 @@ name for each player individually — shown on that player's widget and
 lock screen only (e.g. one player's phone could say "Norwood" while
 another says "South Beach"). This is just the label; the actual weather
 data (temperature, condition, High/Low) stays the same for everyone, since
-it's one shared chronicle. Defaults to "Miami" until set.
+it's one shared chronicle. Defaults to "Las Vegas" until set.
 
 ## Ambient sound per condition
 

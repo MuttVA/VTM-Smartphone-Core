@@ -25,6 +25,7 @@ import {
 } from './device.js'
 import { installExtras } from './extras.js'
 import { installTheater } from './theater.js'
+import { installShare, installShareHooks } from './share.js'
 import { installBurners, installFlipKeys, patchActorLookup, ensureBurnerStore, isBurnerStore, isBurnerId } from './burners.js'
 import {
   getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
@@ -3034,7 +3035,7 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css']) {
+  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css', 'share.css']) {
     const file = `modules/${MODULE_ID}/styles/${name}`
     const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
     if (present) continue
@@ -3049,6 +3050,7 @@ installExtras(ChroniclePhone, PhoneView, { uiSound })
 installTheater(ChroniclePhone, PhoneView)
 installBurners(ChroniclePhone)
 installFlipKeys(ChroniclePhone, { uiSound })
+installShare(ChroniclePhone, { uiSound })
 // Burner ids resolve through game.actors.get() from as early as documents exist.
 Hooks.once('setup', () => patchActorLookup())
 
@@ -3226,6 +3228,7 @@ Hooks.once('ready', async () => {
     if (game.user.isGM && phone.mainView?.mode === 'panel' && phone.isOpen) phone.mainView.renderGmPanel()
   })
   if (game.user.isGM) await ensureBurnerStore()
+  installShareHooks(phone)
   phone.ensureCropUploadDirectory()
   phone.ensurePhotoDirectory()
   phone._renderHeldToggles()

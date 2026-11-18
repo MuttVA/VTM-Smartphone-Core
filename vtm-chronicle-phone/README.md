@@ -406,6 +406,32 @@ await phone.setSeized(user, true)             // GM
 
 A notification with `params.heldPhone` opens on that held phone.
 
+### Screenshots, Show Screen, Find My and SOS (0.30)
+
+A new Control Center row:
+
+- **Screenshot** saves the screen to Photos (drawn with html2canvas,
+  bundled in `lib/html2canvas`, MIT).
+- **Show Screen** captures the screen and holds it out to everyone or one
+  player; it pops up on their screens (user flag `showing`).
+- **Share Location** lets the table see where your character is on Maps.
+  Where you are = the newer of "I'm here" (tap on Maps, user flag `here`)
+  and your token's scene, if the GM pinned that scene to a place (Maps →
+  clapperboard button, scene flag `mapLocation`). The GM sees every phone
+  that isn't in airplane mode, dead or seized.
+- **SOS** sounds an alarm on every other screen with your location until
+  you cancel it (user flag `sos`).
+
+```js
+await phone.takeScreenshot(view)
+await phone.showScreen(view)
+phone.getLocation(user)              // { lat, lng, label, at, source } or null
+phone.visibleLocations(viewer)       // who this viewer can see on the map
+await phone.setSceneLocation(scene, lat, lng, label)   // GM
+await phone.sendSOS() / phone.cancelSOS()
+await phone.openMapAt({ lat, lng, label })
+```
+
 ### Widgets (0.27)
 
 `phone.addWidget(identity, kind, 'small' | 'wide', page)`,

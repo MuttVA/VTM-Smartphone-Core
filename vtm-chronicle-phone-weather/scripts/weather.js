@@ -4,7 +4,7 @@
  * The GM sets a current temperature and a condition (rain, thunderstorm,
  * windy, hurricane, etc) as shared world state; every player sees the same
  * weather, shown on the phone's lock screen. High/Low for the day are
- * calculated automatically from typical Miami climate for whatever month
+ * calculated automatically from typical Las Vegas climate for whatever month
  * the chronicle is currently in (via the Calendar module, if installed —
  * falls back to the real-world month otherwise).
  *
@@ -24,19 +24,20 @@ const CONDITIONS = [
   { key: 'rain', label: 'Rain', icon: 'fa-solid fa-cloud-rain' },
   { key: 'thunderstorm', label: 'Thunderstorm', icon: 'fa-solid fa-cloud-bolt' },
   { key: 'windy', label: 'Windy', icon: 'fa-solid fa-wind' },
+  { key: 'dustStorm', label: 'Dust Storm', icon: 'fa-solid fa-smog' },
   { key: 'tropicalStorm', label: 'Tropical Storm', icon: 'fa-solid fa-cloud-showers-heavy' },
   { key: 'hurricane', label: 'Hurricane', icon: 'fa-solid fa-hurricane' }
 ]
 const CONDITIONS_BY_KEY = new Map(CONDITIONS.map(c => [c.key, c]))
 
-// Typical Miami daily high/low by month (°F) — used only to derive a
+// Typical Las Vegas daily high/low by month (°F) — used only to derive a
 // realistic High/Low swing around whatever temperature the GM sets, not
 // treated as a real forecast.
-const MIAMI_MONTHLY = [
-  { high: 76, low: 60 }, { high: 78, low: 61 }, { high: 80, low: 65 },
-  { high: 83, low: 69 }, { high: 87, low: 73 }, { high: 89, low: 76 },
-  { high: 91, low: 77 }, { high: 91, low: 77 }, { high: 89, low: 76 },
-  { high: 86, low: 73 }, { high: 82, low: 68 }, { high: 78, low: 63 }
+const CLIMATE_MONTHLY = [
+  { high: 58, low: 39 }, { high: 63, low: 43 }, { high: 70, low: 49 },
+  { high: 78, low: 56 }, { high: 89, low: 66 }, { high: 99, low: 75 },
+  { high: 104, low: 81 }, { high: 102, low: 79 }, { high: 94, low: 71 },
+  { high: 81, low: 59 }, { high: 66, low: 46 }, { high: 57, low: 39 }
 ]
 
 let openContentEl = null
@@ -54,7 +55,7 @@ function isNight () {
 }
 
 function computeHighLow (temp, month) {
-  const { high, low } = MIAMI_MONTHLY[month - 1]
+  const { high, low } = CLIMATE_MONTHLY[month - 1]
   const swing = high - low
   return { high: Math.round(temp + swing / 2), low: Math.round(temp - swing / 2) }
 }
@@ -65,7 +66,7 @@ function getWeatherState () {
   const saved = game.settings.get(MODULE_ID, 'weatherState')
   if (saved) return saved
   const month = getChronicleDate().getMonth() + 1
-  return { temp: MIAMI_MONTHLY[month - 1].high - 4, condition: 'clear' }
+  return { temp: CLIMATE_MONTHLY[month - 1].high - 4, condition: 'clear' }
 }
 
 async function setWeatherState (partial) {
@@ -120,14 +121,14 @@ function getWeatherDisplay (user = game.user) {
  * players in the world, not the other way around).
  */
 function getUserLocation (user) {
-  return user?.getFlag(MODULE_ID, 'location') || 'Miami'
+  return user?.getFlag(MODULE_ID, 'location') || 'Las Vegas'
 }
 
 async function setUserLocation (userId, location) {
   if (!game.user.isGM) return
   const user = game.users.get(userId)
   if (!user) return
-  await user.setFlag(MODULE_ID, 'location', location || 'Miami')
+  await user.setFlag(MODULE_ID, 'location', location || 'Las Vegas')
 }
 
 // ------------------------------------------------------------- rendering
