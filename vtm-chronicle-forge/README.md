@@ -783,6 +783,21 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
   no Miami left, the setting wins, a blank falls back). The prompt snapshots
   were updated for the new wording. **Not checked:** in Foundry.
 
+## 0.34.0 (2026-11-18): the suite's shared look
+
+- The Forge now wears Chronicle UI, the look every suite module shares
+  (needs VtM Chronicle Suite Core 0.3+; without Core it looks as before):
+  the glass window frame with a Cinzel title, pill tabs, glass cards with a
+  thin accent edge, small caps labels, the suite's buttons (Generate, Ask
+  and the other main actions glow in the player's accent), a segmented
+  SPC / Power / Merit switch, and the suite's fields and notices.
+- The old gold follows the player's Accent setting, like the rest of the
+  suite. Change it per player in Core's settings.
+- Fix: the Connection tab threw "chronicleCity is not defined" in 0.33.0
+  and drew nothing; the missing import is back.
+- Checks: rendered every tab in a headless browser with Foundry stubbed.
+  **Not checked:** in Foundry.
+
 ## For other modules
 
 `game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:

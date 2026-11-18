@@ -3141,3 +3141,181 @@ body.vtmc-reduce-motion .nf .nf-typing-dots i { animation: none !important; }
 .nf-pe-memory > i { margin-top: 3px; color: #d2ab45; }
 .nf-pe-memory span { opacity: 0.85; }
 .nf-pe-note { margin: 0; opacity: 0.6; font-size: 11.5px; }
+
+/* ==========================================================================
+   Chronicle UI alignment (Nightfeed 0.8). Only with VtM Chronicle Suite
+   Core on (body.vtmc-ui). The social app keeps its own brand: the moon logo,
+   pink wordmark, story rings, compose button and Post buttons. What changes
+   is everything around it, so it sits in the suite like the other apps:
+   - menus, sheets and the tab bar are suite glass,
+   - the Storyteller tools (City reacts, Watchlist, GM tools, the AI prompt
+     editor window) use the suite's cards, eyebrow labels, buttons and the
+     player's accent instead of the old gold,
+   - fields, pills and icon buttons use the suite's lines, radii and timing.
+   See vtm-chronicle-core/DESIGN.md.
+   ========================================================================== */
+
+body.vtmc-ui .nf {
+  --nf-card: var(--vtmc-surface);
+  --nf-shadow: var(--vtmc-shadow-2);
+}
+
+/* Glass for floating layers */
+body.vtmc-ui .nf-menu,
+body.vtmc-ui .nf-shell-menu,
+body.vtmc-ui .nf-sheet {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-color: var(--vtmc-line-strong);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-inset);
+}
+body.vtmc-ui .nf .nf-tabbar {
+  background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  border-top: 1px solid var(--vtmc-line);
+}
+
+/* Fields and secondary buttons share the suite's lines and radii */
+body.vtmc-ui .nf .nf-input {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+}
+body.vtmc-ui .nf textarea.nf-input { border-radius: var(--vtmc-radius-m); }
+body.vtmc-ui .nf .nf-pill {
+  border-color: var(--vtmc-line-strong);
+  background: var(--vtmc-surface-2);
+  box-shadow: var(--vtmc-inset);
+  letter-spacing: 0.02em;
+  transition: background var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, transform var(--vtmc-dur-fast) ease;
+}
+body.vtmc-ui .nf .nf-pill:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--vtmc-line-accent); }
+body.vtmc-ui .nf .nf-pill.is-primary { background: var(--vtmc-text); border-color: transparent; box-shadow: none; }
+body.vtmc-ui .nf .nf-pill.is-primary:hover { background: var(--vtmc-text-bright); }
+body.vtmc-ui .nf .nf-icon-btn { box-shadow: var(--vtmc-inset); }
+body.vtmc-ui .nf .nf-icon-btn:hover { background: var(--vtmc-surface-hover); }
+
+/* Storyteller tools: suite cards with the player's accent */
+body.vtmc-ui .nf-city,
+body.vtmc-ui .nf-watch,
+body.vtmc-ui .nf-gm-tools {
+  position: relative;
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-m);
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(var(--vtmc-accent-rgb), 0.10), transparent 60%),
+    var(--vtmc-glass-sheen), var(--vtmc-surface);
+  box-shadow: var(--vtmc-inset);
+}
+body.vtmc-ui .nf-city::before,
+body.vtmc-ui .nf-watch::before,
+body.vtmc-ui .nf-gm-tools::before {
+  content: '';
+  position: absolute;
+  left: -1px; top: 10px; bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, var(--vtmc-accent), transparent);
+  opacity: 0.75;
+}
+body.vtmc-ui .nf-city:focus-within { border-color: var(--vtmc-line-accent); }
+body.vtmc-ui .nf-city-head strong,
+body.vtmc-ui .nf-watch .nf-heat-label,
+body.vtmc-ui .nf-gm-tools > strong {
+  font-family: var(--vtmc-font-display);
+  font-size: var(--vtmc-text-md);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--vtmc-text-bright);
+}
+body.vtmc-ui .nf-city-head strong i,
+body.vtmc-ui .nf-watch .nf-heat-label i { color: var(--vtmc-accent); }
+body.vtmc-ui .nf-check--gold i { color: var(--vtmc-accent-strong); }
+
+/* The status strip (Heat / Watch) reads like the suite's meters */
+body.vtmc-ui .nf-meter > b {
+  font-size: var(--vtmc-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--vtmc-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* ---------- The AI prompt editor window (vtmc-window frame) ---------- */
+
+body.vtmc-ui .nf-pe { font-size: var(--vtmc-text-md); }
+body.vtmc-ui .nf-pe-jobs {
+  border-right-color: var(--vtmc-line);
+  background: rgba(0, 0, 0, 0.25);
+  padding: 12px 8px;
+}
+body.vtmc-ui .nf-pe .nf-pe-job {
+  border: 1px solid transparent;
+  border-radius: var(--vtmc-radius-s);
+  color: var(--vtmc-text-dim);
+  font: 500 var(--vtmc-text-md)/1.3 var(--vtmc-font-ui);
+  transition: background var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease;
+}
+body.vtmc-ui .nf-pe .nf-pe-job:hover { background: var(--vtmc-surface-hover); color: var(--vtmc-text); }
+body.vtmc-ui .nf-pe .nf-pe-job.is-active {
+  color: var(--vtmc-text-bright);
+  background: var(--vtmc-surface-active);
+  border-color: var(--vtmc-line-accent);
+  box-shadow: 0 0 14px rgba(var(--vtmc-accent-rgb), 0.18);
+}
+body.vtmc-ui .nf-pe .nf-pe-job.is-active i { color: var(--vtmc-accent); }
+body.vtmc-ui .nf-pe-dot { background: var(--vtmc-accent); box-shadow: 0 0 8px rgba(var(--vtmc-accent-rgb), 0.6); }
+body.vtmc-ui .nf-pe-head h2 {
+  font-family: var(--vtmc-font-display);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--vtmc-text-bright);
+  text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .nf-pe-head p { color: var(--vtmc-text-dim); opacity: 1; }
+body.vtmc-ui .nf-pe-tag { background: rgba(var(--vtmc-accent-rgb), 0.14); color: var(--vtmc-accent-strong); border: 1px solid var(--vtmc-line-accent); }
+body.vtmc-ui .nf-pe .nf-pe-var { border-radius: var(--vtmc-radius-xs); font-family: var(--vtmc-font-mono); }
+body.vtmc-ui .nf-pe .nf-pe-var.is-used { border-color: var(--vtmc-line-accent); color: var(--vtmc-accent-strong); }
+body.vtmc-ui .nf-pe .nf-pe-var:hover { background: rgba(var(--vtmc-accent-rgb), 0.14); }
+body.vtmc-ui .nf-pe .nf-pe-text {
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-m);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--vtmc-text);
+  font-family: var(--vtmc-font-mono);
+}
+body.vtmc-ui .nf-pe .nf-pe-text:focus { outline: none; border-color: var(--vtmc-accent); box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.2); }
+body.vtmc-ui .nf-pe-memory {
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-m);
+  background: var(--vtmc-surface);
+}
+body.vtmc-ui .nf-pe-memory > i { color: var(--vtmc-accent); }
+body.vtmc-ui .nf-pe-memory input { accent-color: var(--vtmc-accent); }
+body.vtmc-ui .nf-pe-warn { color: var(--vtmc-warn); }
+body.vtmc-ui .nf-pe pre { border: 1px solid var(--vtmc-line); border-radius: var(--vtmc-radius-s); background: rgba(0, 0, 0, 0.35); }
+body.vtmc-ui .nf-pe-foot { padding-top: 8px; border-top: 1px solid var(--vtmc-line); }
+body.vtmc-ui .nf-pe-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+  background: var(--vtmc-surface-2);
+  color: var(--vtmc-text);
+  font: 600 var(--vtmc-text-sm)/1 var(--vtmc-font-ui);
+  box-shadow: var(--vtmc-inset);
+}
+body.vtmc-ui .nf-pe-foot button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); border-color: var(--vtmc-line-accent); }
+body.vtmc-ui .nf-pe-foot button:disabled { opacity: 0.45; }
+body.vtmc-ui .nf-pe-foot .nf-pe-save:not(:disabled) {
+  color: var(--vtmc-text-on-accent);
+  background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 55%, var(--vtmc-accent-deep) 160%);
+  border-color: rgba(var(--vtmc-accent-rgb), 0.9);
+  box-shadow: var(--vtmc-inset), 0 4px 14px rgba(var(--vtmc-accent-rgb), 0.3);
+}
+body.vtmc-ui .nf-pe-foot .nf-pe-save:not(:disabled):hover { box-shadow: var(--vtmc-inset), var(--vtmc-glow-strong); }

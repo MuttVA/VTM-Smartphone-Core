@@ -10,6 +10,7 @@
 import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels, lastUsage, usageLine } from './ai.js'
 import { lastContext } from './context.js'
 import { loreJournals } from './libraries.js'
+import { DEFAULT_CITY, chronicleCity } from './chronicle.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
@@ -46,6 +47,8 @@ function newState () {
 export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'vtm-forge-app',
+    // vtmc-window: the suite's shared glass frame from Chronicle Suite Core (harmless without it).
+    classes: ['vtmc-window'],
     tag: 'div',
     window: {
       title: `${MODULE_ID}.WindowTitle`,

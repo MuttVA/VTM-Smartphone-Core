@@ -19,10 +19,10 @@
   --vtm-forge-blood: #7d1f2b;
   --vtm-forge-blood-bright: #c0384c;
   --vtm-forge-gold: #c9a227;
-  --vtm-forge-gold-soft: rgba(201, 162, 39, 0.16);
+  --vtm-forge-gold-soft: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.16);
   --vtm-forge-text: #f1e8e6;
   --vtm-forge-text-dim: rgba(241, 232, 230, 0.5);
-  --vtm-forge-border: rgba(201, 162, 39, 0.22);
+  --vtm-forge-border: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.22);
 }
 
 /* ---------- Persistent toggle (GM only) ---------- */
@@ -46,13 +46,13 @@
 }
 
 #vtm-forge-toggle:hover {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 10px rgba(201, 162, 39, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), 0 0 10px rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 #vtm-forge-toggle.dragging {
   cursor: grabbing;
   transform: scale(1.08);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(201, 162, 39, 0.7);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.7);
 }
 
 /* ---------- The window ---------- */
@@ -64,7 +64,7 @@
   color: var(--vtm-forge-text);
   font-size: 13px;
   background:
-    radial-gradient(ellipse at top right, rgba(201, 162, 39, 0.08), transparent 55%),
+    radial-gradient(ellipse at top right, rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.08), transparent 55%),
     var(--vtm-forge-black);
 }
 
@@ -83,7 +83,7 @@
   background: none;
   color: var(--vtm-forge-text-dim);
   padding: 7px 14px;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 1px;
@@ -124,7 +124,7 @@
 
 .vtm-forge-card h3 {
   margin: 0;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 700;
   font-size: 14px;
   letter-spacing: 1px;
@@ -133,7 +133,7 @@
 }
 
 .vtm-forge-label {
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
@@ -155,17 +155,17 @@
   border: 1px solid rgba(214, 138, 44, 0.5);
   border-radius: 3px;
   background: rgba(214, 138, 44, 0.1);
-  color: #f0b060;
+  color: var(--vtmc-warn, #f0b060);
 }
 
 .vtm-forge-status {
   margin: 0;
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 .vtm-forge-error {
   margin: 0;
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
 }
 
 .vtm-forge-row {
@@ -228,7 +228,7 @@
 
 .vtm-forge-root button:hover:not(:disabled) {
   border-color: var(--vtm-forge-gold);
-  background: rgba(201, 162, 39, 0.1);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.1);
 }
 
 .vtm-forge-root button:disabled {
@@ -238,7 +238,7 @@
 
 .vtm-forge-root button.vtm-forge-primary {
   border-color: var(--vtm-forge-gold);
-  background: rgba(201, 162, 39, 0.14);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.14);
   text-transform: uppercase;
 }
 
@@ -272,11 +272,11 @@
 }
 
 .vtm-forge-checks li.ok i {
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 .vtm-forge-checks li.bad i {
-  color: #ff6f7a;
+  color: var(--vtmc-danger, #ff6f7a);
 }
 
 .vtm-forge-checks li.quiet {
@@ -333,7 +333,7 @@
   gap: 10px;
   padding: 8px 10px;
   cursor: pointer;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 600;
   letter-spacing: 0.5px;
 }
@@ -373,14 +373,14 @@
 
 .vtm-forge-root button.vtm-forge-mode {
   padding: 7px 14px;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 600;
   letter-spacing: 0.5px;
 }
 
 .vtm-forge-root button.vtm-forge-mode.active {
   border-color: var(--vtm-forge-gold);
-  background: rgba(201, 162, 39, 0.16);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.16);
   color: var(--vtm-forge-text);
 }
 
@@ -405,7 +405,7 @@
 
 .vtm-forge-ready > summary {
   cursor: pointer;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-weight: 700;
   font-size: 13px;
   letter-spacing: 1px;
@@ -431,7 +431,7 @@
 
 .vtm-forge-preview h4 {
   margin: 8px 0 2px;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-size: 11px;
   letter-spacing: 1.2px;
   text-transform: uppercase;
@@ -488,7 +488,7 @@
 .vtm-forge-headtext h3 {
   margin: 0;
   font-size: 18px;
-  text-shadow: 0 0 16px rgba(192, 56, 76, 0.3);
+  text-shadow: 0 0 16px rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.3);
 }
 
 .vtm-forge-headtext small {
@@ -508,7 +508,7 @@
   border: 1px solid rgba(214, 138, 44, 0.5);
   border-radius: 3px;
   background: rgba(214, 138, 44, 0.1);
-  color: #f0b060;
+  color: var(--vtmc-warn, #f0b060);
   font-size: 12px;
   display: flex;
   flex-direction: column;
@@ -596,11 +596,11 @@
 
 .vtm-forge-found {
   background: rgba(76, 175, 110, 0.16);
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 .vtm-forge-new {
-  background: rgba(201, 162, 39, 0.16);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.16);
   color: var(--vtm-forge-gold);
 }
 
@@ -692,7 +692,7 @@
 }
 
 .vtm-forge-done h3 i {
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 /* ---------- Roster ---------- */
@@ -755,9 +755,9 @@
 .vtm-forge-gm {
   margin-top: 6px;
   padding: 8px 12px 10px;
-  border: 1px dashed rgba(192, 56, 76, 0.5);
+  border: 1px dashed rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.5);
   border-radius: 3px;
-  background: rgba(125, 31, 43, 0.1);
+  background: rgba(var(--vtmc-accent-rgb, 125, 31, 43), 0.1);
 }
 
 .vtm-forge-gm > h4 {
@@ -785,7 +785,7 @@
 }
 
 .vtm-forge-results i.fa-circle-check {
-  color: #4caf6e;
+  color: var(--vtmc-success, #4caf6e);
 }
 
 /* ---------- Profile ---------- */
@@ -797,13 +797,13 @@
 
 .vtm-forge-book h2 {
   margin: 0 0 4px;
-  font-family: 'Cinzel', serif;
+  font-family: var(--vtmc-font-display, 'Cinzel', serif);
   border-bottom: 1px solid var(--vtm-forge-border);
 }
 
 .vtm-forge-book h3 {
   margin: 14px 0 4px;
-  font-family: 'Cinzel', serif;
+  font-family: var(--vtmc-font-display, 'Cinzel', serif);
   font-size: 0.95em;
   letter-spacing: 0.08em;
 }
@@ -827,7 +827,7 @@
   margin: 6px 0;
   padding: 6px 12px;
   border-left: 2px solid var(--vtm-forge-gold);
-  background: rgba(201, 162, 39, 0.06);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.06);
   font-style: italic;
   color: var(--vtm-forge-text);
 }
@@ -871,7 +871,7 @@
 
 .vtm-forge-cogm-msg > strong {
   display: block;
-  font-family: 'VTM Forge Display', serif;
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
   font-size: 10px;
   letter-spacing: 1.2px;
   text-transform: uppercase;
@@ -932,7 +932,7 @@
 }
 
 .vtm-forge-tag.major {
-  border-color: rgba(192, 56, 76, 0.7);
+  border-color: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.7);
   color: #ff8a92;
 }
 
@@ -962,7 +962,7 @@
 
 .vtm-forge-filepick:hover {
   border-color: var(--vtm-forge-gold);
-  background: rgba(201, 162, 39, 0.1);
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.1);
 }
 
 .vtm-forge-filepick.disabled {
@@ -999,7 +999,7 @@
 }
 
 .vtm-forge-chip.bad {
-  border-color: rgba(192, 56, 76, 0.7);
+  border-color: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.7);
   color: #ff8a92;
 }
 
@@ -1014,4 +1014,365 @@
 
 .vtm-forge-chip button:hover:not(:disabled) {
   opacity: 1;
+}
+
+/* ==========================================================================
+   Chronicle UI integration. Only applies when VtM Chronicle Suite Core 0.3+
+   is active (it adds body.vtmc-ui); without Core the palette above is used
+   unchanged. Tokens: vtm-chronicle-core/DESIGN.md
+   ========================================================================== */
+
+body.vtmc-ui #vtm-forge-toggle,
+body.vtmc-ui .vtm-forge-root {
+  --vtm-forge-black: var(--vtmc-ink);
+  --vtm-forge-black-soft: var(--vtmc-ink-2);
+  --vtm-forge-blood: color-mix(in srgb, var(--vtmc-accent) 45%, #14080b);
+  --vtm-forge-blood-dark: color-mix(in srgb, var(--vtmc-accent) 20%, #0a0507);
+  --vtm-forge-blood-bright: color-mix(in srgb, var(--vtmc-accent) 82%, #3a0a12);
+  /* Forge's old gold was decoration, not Camarilla gold, so it follows the
+     player's accent like the rest of the suite (DESIGN.md rule 3). */
+  --vtm-forge-gold: var(--vtmc-accent-strong);
+  --vtm-forge-gold-soft: rgba(var(--vtmc-accent-rgb), 0.14);
+  --vtm-forge-text: var(--vtmc-text);
+  --vtm-forge-text-dim: var(--vtmc-text-dim);
+  --vtm-forge-border: var(--vtmc-line-strong);
+  --vtm-forge-surface: var(--vtmc-surface);
+  --vtm-forge-surface-2: var(--vtmc-surface-2);
+}
+
+body.vtmc-ui #vtm-forge-toggle {
+  border-radius: 14px;
+  border: 1px solid var(--vtmc-line-accent);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.18), transparent 46%),
+    radial-gradient(circle at 50% 120%, rgba(var(--vtmc-accent-rgb), 0.55), transparent 70%),
+    var(--vtmc-glass-strong);
+  backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
+  color: var(--vtmc-text-bright);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset);
+  transition: transform var(--vtmc-dur) var(--vtmc-ease-spring), box-shadow var(--vtmc-dur) var(--vtmc-ease-out), border-color var(--vtmc-dur) ease;
+}
+body.vtmc-ui #vtm-forge-toggle:hover {
+  transform: translateY(-2px);
+  border-color: var(--vtmc-accent);
+  box-shadow: var(--vtmc-shadow-2), var(--vtmc-inset), var(--vtmc-glow-strong);
+}
+body.vtmc-ui #vtm-forge-toggle.dragging {
+  transform: scale(1.08);
+  box-shadow: var(--vtmc-shadow-3), var(--vtmc-glow-strong);
+}
+
+body.vtmc-ui .vtm-forge-root {
+  font-family: var(--vtmc-font-ui);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+body.vtmc-ui .vtm-forge-root :is(button, select, input, textarea) {
+  transition: background-color var(--vtmc-dur-fast) ease, border-color var(--vtmc-dur-fast) ease, color var(--vtmc-dur-fast) ease, box-shadow var(--vtmc-dur) var(--vtmc-ease-out);
+}
+body.vtmc-ui .vtm-forge-root :is(button, select, input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--vtmc-accent);
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .vtm-forge-root :is(h1, h2, h3) {
+  text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+
+
+/* ---------- Chronicle UI 2 (Forge 0.34): the full suite look ----------
+   Glass window, pill tabs, cards, eyebrow labels, suite buttons and fields.
+   Everything stays under body.vtmc-ui, so the Forge is unchanged without Core. */
+
+body.vtmc-ui .vtm-forge-root {
+  font-size: var(--vtmc-text-md);
+  background:
+    radial-gradient(120% 60% at 100% 0%, rgba(var(--vtmc-accent-rgb), 0.07), transparent 60%),
+    transparent;
+}
+
+/* Tabs: one row of pills on a glass strip */
+body.vtmc-ui .vtm-forge-tabs {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0));
+  border-bottom: 1px solid var(--vtmc-line);
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 11px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--vtmc-radius-pill);
+  background: transparent;
+  color: var(--vtmc-text-dim);
+  font: 600 var(--vtmc-text-sm)/1 var(--vtmc-font-ui);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: none;
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-tab i { font-size: 11px; opacity: 0.75; }
+body.vtmc-ui .vtm-forge-root button.vtm-forge-tab:hover:not(:disabled) {
+  color: var(--vtmc-text);
+  background: var(--vtmc-surface-hover);
+  border-color: transparent;
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-tab.active {
+  margin: 0;
+  color: var(--vtmc-text-bright);
+  background: var(--vtmc-surface-active);
+  border-color: var(--vtmc-line-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 14px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-tab.active i { color: var(--vtmc-accent); opacity: 1; }
+
+body.vtmc-ui .vtm-forge-body {
+  padding: var(--vtmc-space-4);
+  gap: var(--vtmc-space-3);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--vtmc-accent-rgb), 0.45) transparent;
+}
+
+/* Cards and panels */
+body.vtmc-ui .vtm-forge-card,
+body.vtmc-ui .vtm-forge-mem-section,
+body.vtmc-ui .vtm-forge-ready,
+body.vtmc-ui .vtm-forge-lib,
+body.vtmc-ui .vtm-forge-refine,
+body.vtmc-ui .vtm-forge-cardlet,
+body.vtmc-ui .vtm-forge-npc,
+body.vtmc-ui .vtm-forge-cast,
+body.vtmc-ui .vtm-forge-thread {
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-m);
+  background: var(--vtmc-glass-sheen), var(--vtmc-surface);
+  box-shadow: var(--vtmc-inset);
+}
+body.vtmc-ui .vtm-forge-card {
+  position: relative;
+  padding: var(--vtmc-space-4);
+  gap: 10px;
+}
+/* a thin accent edge where the old blood stripe was */
+body.vtmc-ui .vtm-forge-card::before {
+  content: '';
+  position: absolute;
+  left: -1px; top: 14px; bottom: 14px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, var(--vtmc-accent), transparent);
+  opacity: 0.7;
+}
+body.vtmc-ui .vtm-forge-card:focus-within { border-color: var(--vtmc-line-strong); }
+body.vtmc-ui .vtm-forge-mem-section:hover,
+body.vtmc-ui .vtm-forge-npc:hover,
+body.vtmc-ui .vtm-forge-cast:hover { border-color: var(--vtmc-line-strong); }
+body.vtmc-ui .vtm-forge-mem-section[open],
+body.vtmc-ui .vtm-forge-lib[open],
+body.vtmc-ui .vtm-forge-ready[open] { border-color: var(--vtmc-line-accent); }
+body.vtmc-ui .vtm-forge-mem-section.off { opacity: 0.6; }
+
+/* Type: Cinzel for titles, Inter caps for labels */
+body.vtmc-ui .vtm-forge-card h3,
+body.vtmc-ui .vtm-forge-headtext h3,
+body.vtmc-ui .vtm-forge-book h2 {
+  font-family: var(--vtmc-font-display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--vtmc-text-bright);
+}
+body.vtmc-ui .vtm-forge-mem-section summary,
+body.vtmc-ui .vtm-forge-lib > summary,
+body.vtmc-ui .vtm-forge-ready > summary {
+  font-family: var(--vtmc-font-display);
+  color: var(--vtmc-text-bright);
+  letter-spacing: 0.05em;
+}
+body.vtmc-ui .vtm-forge-mem-section summary small,
+body.vtmc-ui .vtm-forge-lib > summary small {
+  font-family: var(--vtmc-font-ui);
+  font-size: var(--vtmc-text-xs);
+  letter-spacing: 0.06em;
+  color: var(--vtmc-text-faint);
+}
+body.vtmc-ui .vtm-forge-label,
+body.vtmc-ui .vtm-forge-preview h4,
+body.vtmc-ui .vtm-forge-gm > h4,
+body.vtmc-ui .vtm-forge-cogm-msg > strong {
+  font-family: var(--vtmc-font-ui);
+  font-size: var(--vtmc-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--vtmc-tracking-caps);
+  text-transform: uppercase;
+  color: var(--vtmc-text-faint);
+}
+body.vtmc-ui .vtm-forge-hint,
+body.vtmc-ui .vtm-forge-quiet { color: var(--vtmc-text-dim); font-size: var(--vtmc-text-sm); }
+
+/* Fields */
+body.vtmc-ui .vtm-forge-root :is(input[type="text"], input[type="password"], input[type="number"], input[type="search"], textarea, select) {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--vtmc-text);
+  font: var(--vtmc-text-md)/1.4 var(--vtmc-font-ui);
+}
+body.vtmc-ui .vtm-forge-root :is(input[type="text"], input[type="password"], input[type="number"], input[type="search"], select) {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+body.vtmc-ui .vtm-forge-root textarea { padding: 9px 11px; line-height: 1.5; }
+body.vtmc-ui .vtm-forge-root :is(input, textarea)::placeholder { color: var(--vtmc-text-faint); }
+body.vtmc-ui .vtm-forge-root :is(input, textarea, select):focus {
+  border-color: var(--vtmc-accent);
+  box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.2);
+}
+
+/* Buttons: the suite's vtmc-btn, primary gets the accent gradient */
+body.vtmc-ui .vtm-forge-root button:not(.vtm-forge-tab):not(.vtm-forge-reg-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-s);
+  background: var(--vtmc-surface-2);
+  color: var(--vtmc-text);
+  font: 600 var(--vtmc-text-sm)/1 var(--vtmc-font-ui);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: var(--vtmc-inset);
+}
+body.vtmc-ui .vtm-forge-root button:not(.vtm-forge-tab):not(.vtm-forge-reg-item):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--vtmc-line-accent);
+  color: var(--vtmc-text-bright);
+}
+body.vtmc-ui .vtm-forge-root button:not(.vtm-forge-tab):active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+body.vtmc-ui .vtm-forge-root button.vtm-forge-primary {
+  min-height: 34px;
+  padding: 0 18px;
+  color: var(--vtmc-text-on-accent);
+  background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 55%, var(--vtmc-accent-deep) 160%);
+  border-color: rgba(var(--vtmc-accent-rgb), 0.9);
+  box-shadow: var(--vtmc-inset), 0 4px 14px rgba(var(--vtmc-accent-rgb), 0.3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-primary:hover:not(:disabled) {
+  color: var(--vtmc-text-on-accent);
+  background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 70%);
+  border-color: rgba(var(--vtmc-accent-rgb), 0.9);
+  box-shadow: var(--vtmc-inset), var(--vtmc-glow-strong);
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-primary:disabled {
+  opacity: 1;
+  color: var(--vtmc-text-faint);
+  background: rgba(var(--vtmc-accent-rgb), 0.08);
+  border-color: rgba(var(--vtmc-accent-rgb), 0.25);
+  box-shadow: none;
+}
+
+/* Mode switch (SPC / Power / ...): a segmented control */
+body.vtmc-ui .vtm-forge-modes {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--vtmc-line);
+  border-radius: var(--vtmc-radius-m);
+  background: rgba(0, 0, 0, 0.3);
+  align-self: flex-start;
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-mode {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--vtmc-text-dim);
+  border-radius: var(--vtmc-radius-s);
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-mode.active,
+body.vtmc-ui .vtm-forge-root button.vtm-forge-mode.active:hover {
+  color: var(--vtmc-text-bright);
+  background: var(--vtmc-surface-active);
+  border-color: var(--vtmc-line-accent);
+  box-shadow: 0 0 12px rgba(var(--vtmc-accent-rgb), 0.2);
+}
+body.vtmc-ui .vtm-forge-root button.vtm-forge-mode.active i { color: var(--vtmc-accent); }
+
+/* Notices */
+body.vtmc-ui .vtm-forge-warn,
+body.vtmc-ui .vtm-forge-warnlist {
+  border: 1px solid rgba(245, 184, 61, 0.35);
+  border-left: 3px solid var(--vtmc-warn);
+  border-radius: var(--vtmc-radius-m);
+  background: rgba(245, 184, 61, 0.07);
+  color: var(--vtmc-text);
+}
+body.vtmc-ui .vtm-forge-warn > i:first-child,
+body.vtmc-ui .vtm-forge-warn .fa-triangle-exclamation { color: var(--vtmc-warn); }
+
+/* Upload box, chips, tags */
+body.vtmc-ui .vtm-forge-filepick {
+  border: 1px dashed var(--vtmc-line-strong);
+  border-radius: var(--vtmc-radius-m);
+  color: var(--vtmc-text-dim);
+  background: rgba(255, 255, 255, 0.02);
+}
+body.vtmc-ui .vtm-forge-filepick:hover {
+  border-color: var(--vtmc-line-accent);
+  color: var(--vtmc-text);
+  background: rgba(var(--vtmc-accent-rgb), 0.06);
+}
+body.vtmc-ui .vtm-forge-chip,
+body.vtmc-ui .vtm-forge-tag {
+  border-radius: var(--vtmc-radius-pill);
+  border-color: var(--vtmc-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--vtmc-text-dim);
+  font-family: var(--vtmc-font-ui);
+}
+body.vtmc-ui .vtm-forge-chip.bad,
+body.vtmc-ui .vtm-forge-tag.major { border-color: rgba(255, 77, 94, 0.55); color: var(--vtmc-danger); }
+
+/* Co-GM chat */
+body.vtmc-ui .vtm-forge-cogm-msg { border-radius: var(--vtmc-radius-m); }
+body.vtmc-ui .vtm-forge-cogm-user {
+  background: rgba(var(--vtmc-accent-rgb), 0.1);
+  border-color: var(--vtmc-line-accent);
+}
+body.vtmc-ui .vtm-forge-cogm-assistant {
+  background: var(--vtmc-surface-2);
+  border-color: var(--vtmc-line);
+}
+
+/* Preview and profile book */
+body.vtmc-ui .vtm-forge-root blockquote {
+  border-left-color: var(--vtmc-accent);
+  background: rgba(var(--vtmc-accent-rgb), 0.06);
+  border-radius: 0 var(--vtmc-radius-s) var(--vtmc-radius-s) 0;
+}
+body.vtmc-ui .vtm-forge-gm {
+  border: 1px dashed var(--vtmc-line-accent);
+  border-radius: var(--vtmc-radius-m);
+  background: rgba(var(--vtmc-accent-rgb), 0.05);
+}
+body.vtmc-ui .vtm-forge-npc img,
+body.vtmc-ui .vtm-forge-portrait-thumb { border-radius: var(--vtmc-radius-s); }
+
+/* The token/cost footer */
+body.vtmc-ui .vtm-forge-usage {
+  border-top: 1px solid var(--vtmc-line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--vtmc-text-faint);
+  font: var(--vtmc-text-xs)/1.4 var(--vtmc-font-ui);
+  font-variant-numeric: tabular-nums;
 }

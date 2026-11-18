@@ -247,6 +247,17 @@ in-character date and time instead of "5m ago".
 
 Requires `vtm-chronicle-phone`, which requires `vtm-chronicle-core`.
 
+## The suite's look (0.8.0)
+
+With VtM Chronicle Suite Core 0.3+ on, Nightfeed sits in the suite's
+shared look (Chronicle UI) while keeping its own brand: the moon logo, the
+pink wordmark, story rings and the Post buttons stay pink. Menus, sheets and
+the tab bar are suite glass; fields, pills and icon buttons use the suite's
+lines and radii; the Storyteller tools (City reacts, the Masquerade and
+Watchlist strip, GM tools) are suite cards in the player's accent instead of
+gold; and the AI prompt editor opens in the suite's glass window with the
+suite's buttons. Without Core it looks as before. Not checked in Foundry.
+
 ## Installing it
 
 Copy this `vtm-chronicle-phone-feed` folder into Foundry's

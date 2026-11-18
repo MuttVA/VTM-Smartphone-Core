@@ -16,7 +16,8 @@ export class PromptEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: 'nf-prompt-editor',
     tag: 'div',
-    classes: ['nf-prompts-app'],
+    // vtmc-window: the suite's shared glass frame (Chronicle Suite Core 0.3+, harmless without it).
+    classes: ['nf-prompts-app', 'vtmc-window'],
     window: {
       title: `${MODULE_ID}.Prompts.Title`,
       icon: 'fa-solid fa-pen-nib',
