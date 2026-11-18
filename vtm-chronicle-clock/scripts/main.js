@@ -10,7 +10,7 @@ Hooks.once("init", () => {
   });
   game.settings.register(MODULE_ID, "mapWeather", {
     name: "Weather on the map",
-    hint: "When the weather changes, FXMaster plays the matching effect on the active scene (rain, thunderstorm, hurricane...), and a scene made active picks it up. Mark a scene Indoors on the clock to keep it dry. Needs Gambit's FXMaster. Only the weather the clock put there is ever removed.",
+    hint: "When the weather changes, FXMaster plays the matching effect on the active scene (rain, thunderstorm, dust storm...), and a scene made active picks it up. Mark a scene Indoors on the clock to keep it dry. Needs Gambit's FXMaster. Only the weather the clock put there is ever removed.",
     scope: "world", config: true, type: Boolean, default: true,
     onChange: () => refreshClock()
   });

@@ -19,6 +19,7 @@ export const FX_PRESET = {
   rain: "rain",
   thunderstorm: "thunderstorm",
   windy: null,
+  dustStorm: "heat-wave", // no free dust preset in FXMaster 7.5.2; its amber "heat-wave" haze reads as blowing desert dust
   tropicalStorm: "monsoon",
   hurricane: "hurricane"
 };
