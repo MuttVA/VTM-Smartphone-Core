@@ -40,12 +40,38 @@ Each reply also has buttons to put the whole answer on a Memory card or a New SP
 ### Tool calls and the JSON fallback
 Persona → Tool calls: **Automatic** (default) uses native tool calls, and if the service refuses them, or the model writes its calls as text, it switches that model to plain JSON and remembers it (Forget clears that). **Always plain JSON** does the same work through the reply text: each step the model answers with `{"lookups": [...]}` or `{"reply": "...", "cards": [...]}`. Native calls stream the answer as it's written; JSON shows a character count while it writes.
 
+## Step 2: build the city brick by brick (0.2.0)
+
+### The City tab
+A fourth tab, **City**, is the city build board. Ten areas run down the side: the court and the Prince, sects and factions, domains, havens, Elysia, hunting grounds, SPCs, threats, the timeline and rumors. Each shows how many entries it has and a gold dot when something is missing. The meter at the top counts what is settled (agreed or already in the Forge) out of everything on the board.
+
+Each entry is a tile you can edit in place: a name, a one-line summary, the detail, ties to other names, and its status (**Idea**, **Agreed**, **In the Forge**). Court entries carry an office (Prince, Seneschal, Sheriff, Keeper of Elysium, Harpy, Scourge, Primogen, Baron, Hound), timeline entries a date, and rumors whether they are true, half true or false. Agree turns an idea into a decision. Ask about it drops a question about that entry into Talk.
+
+The board lives in a GM-only journal, "VtM Co-Storyteller City (GM only)", with a readable "City bible" page that is rewritten on every change.
+
+### Gaps
+The board checks itself as you build: no Prince or Baron, a missing court office or Primogen, an area with fewer entries than it usually needs, a player character with no haven, hunting grounds that never say what they risk, rumors none of which are marked true or false, SPCs that are only a name, ideas not decided, and agreed entries not yet in the Forge. Each area lists its own; **All gaps** shows them all.
+
+### Read the chronicle
+**Read the chronicle** fills the board from what the Forge already holds: Register organizations (sects, or threats for hunters and enemies), the cast (anyone whose role names a court office goes to the court, other SPCs to SPCs), Forge Lore places (havens, Elysia, hunting grounds, domains) and open threat threads. It matches by name, fills only blanks, and never overwrites what you wrote.
+
+### Interview me, Pitch three, Check the city
+These start a conversation in Talk. **Interview me** asks about the chosen area one question at a time and records each answer as a board card. **Pitch three** pitches three entries for the area that grow out of what is established. **Check the city** is a Deep pass over the whole board and the chronicle for gaps and contradictions, most important first. The Co-Storyteller always sees a short index of the board and can read it in full with `read_city_board`. It changes it only with `propose_board` cards. **Save what we decided** now includes board entries and Forge Lore places.
+
+### Port to the Forge
+**Port to the Forge** on an agreed entry, or **Port everything agreed**, puts the cards it would apply at the top of the tab. Nothing is written until you press Apply (or Apply all):
+- A court member or SPC becomes a new SPC through the Forge's quick SPC (elite for a Prince, Seneschal or Primogen), or a GM note if their sheet already exists. A court member also gets their line in the Memory section "The court of Las Vegas".
+- Sects and threats become Register organizations (hunters for a Second Inquisition cell and the like).
+- Domains, havens, Elysia and hunting grounds become Forge Lore location journals with a Memory section, updated in place if the journal already exists.
+- Timeline entries and rumors become lines in the Memory sections "Las Vegas: the timeline" and "Las Vegas: rumors on the street", with each rumor's truth kept for the Storyteller. Porting again replaces that line instead of adding it twice.
+
+Once applied, the entry is marked In the Forge with what it became.
+
 ## Notes
 - Requires Core 0.4.0 and Forge 0.36.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
-- Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`).
+- Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
 
 ## Coming next (the plan)
-2. Build Las Vegas by Night brick by brick: a city build board (court, sects, domains, havens, Elysia, hunting grounds, SPCs, threats, timeline, rumors) that flags gaps and contradictions and ports decisions into the Forge.
 3. Session prep in depth, out to the Forge's Session tab as a run sheet.
 4. The live table: a run-the-night view that watches chat and rolls, calls out Hunger 4+, messy criticals and spotlight, gives one-tap help, and writes the Dawn recap.

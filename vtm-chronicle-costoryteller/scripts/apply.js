@@ -8,7 +8,9 @@
  * Returns a short line saying what was done.
  */
 
-import { getSections, addSection, updateSection, getThreads, saveThreads, normalizeThread, getOrgs, saveOrg, normalizeOrg, claims, getBoons, saveBoons, personNoteHtml, forgeApi } from './forge-bridge.js'
+import { getSections, addSection, updateSection, getThreads, saveThreads, normalizeThread, getOrgs, saveOrg, normalizeOrg, claims, getBoons, saveBoons, personNoteHtml, forgeApi, normalizeLore, condenseLore, loreToHtml, loreGmHtml, createLoreJournal } from './forge-bridge.js'
+import { putEntry, markPorted } from './board-world.js'
+import { lineKey, mergeLine } from './board.js'
 import { cardProblem } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
@@ -18,6 +20,10 @@ const MARKDOWN = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ??
 
 async function applyMemory (d) {
   const s = getSections().find(x => lc(x.title) === lc(d.title))
+  if (s && d.mode === 'append' && lineKey(d.text) && !d.text.includes('\n')) {
+    await updateSection(s.id, { text: mergeLine(s.text, d.text) })
+    return `updated "${s.title}"`
+  }
   if (s && d.mode !== 'new') {
     await updateSection(s.id, { text: d.mode === 'replace' ? d.text : `${s.text.trim()}\n\n${d.text}`.trim() })
     return d.mode === 'replace' ? `replaced "${s.title}"` : `added to "${s.title}"`
@@ -125,7 +131,42 @@ async function applyChat (d) {
   return d.to === 'everyone' ? 'posted to chat' : d.to === 'gm' ? 'whispered to the GM' : `whispered to ${d.player}`
 }
 
-const APPLY = { memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+async function applyBoard (d) {
+  const { entry, created } = await putEntry({ ...d, id: d.id || undefined, source: 'the Co-Storyteller' })
+  return `${created ? 'added to' : 'updated on'} the city board (${entry.name})`
+}
+
+/** A place as a Forge Lore journal (the same shape the Forge's Lore tab makes), updated in place when one has its name. */
+async function applyPlace (d) {
+  const spec = normalizeLore({ name: d.name, subtype: d.subtype, summary: d.summary, description: d.description, atmosphere: d.atmosphere, holder: d.holder, feeding: d.feeding, secrets: d.secrets }, 'location')
+  const same = game.journal.find(j => j.getFlag('vtm-chronicle-forge', 'kind') === 'lore' && lc(j.getFlag('vtm-chronicle-forge', 'spec')?.name ?? j.name) === lc(d.name))
+  let journal = same
+  let what
+  if (same) {
+    const pages = same.pages.contents.slice().sort((a, b) => a.sort - b.sort)
+    const main = pages.find(p => p.name !== 'GM Secrets') ?? pages[0]
+    if (main) await main.update({ 'text.content': loreToHtml(spec) || '<p></p>' })
+    const gm = pages.find(p => p.name === 'GM Secrets')
+    const gmHtml = loreGmHtml(spec)
+    if (gm && gmHtml) await gm.update({ 'text.content': gmHtml })
+    else if (gmHtml) await same.createEmbeddedDocuments('JournalEntryPage', [{ name: 'GM Secrets', type: 'text', sort: 200000, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, text: { format: 1, content: gmHtml } }])
+    await same.setFlag('vtm-chronicle-forge', 'spec', spec)
+    what = `updated the Forge Lore journal "${same.name}"`
+  } else {
+    journal = await createLoreJournal(spec, { prompt: '(Co-Storyteller)', model: '', place: d.holder })
+    what = `new Forge Lore journal "${journal.name}"`
+  }
+  if (d.memory === 'yes') {
+    const title = `Location: ${spec.name}`
+    const s = getSections().find(x => lc(x.title) === lc(title))
+    const id = s?.id ?? (await addSection(title)).id
+    await updateSection(id, { text: condenseLore(spec) })
+    what += s ? ' and its Memory section' : ' and a Memory section'
+  }
+  return what
+}
+
+const APPLY = { board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {
@@ -135,6 +176,8 @@ export async function applyCard (card) {
   const fn = APPLY[card.type]
   if (!fn) throw new Error('Unknown card.')
   const result = await fn(card.data)
+  // A card made by "port to the Forge" marks its board entry as ported
+  if (card.link?.boardId) await markPorted(card.link.boardId, { kind: card.type, ref: '', result })
   try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('costoryteller.applied', { type: card.type, result }) } catch { /* the wire is optional */ }
   return result
 }

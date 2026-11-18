@@ -18,6 +18,8 @@ import { systemPrompt, depthOf } from './persona.js'
 import { toolsAsText, parseJsonTurn, resultText } from './protocol.js'
 import { cardOutcomes } from './cards.js'
 import { libraryIndex } from './library.js'
+import { getBoard } from './board-world.js'
+import { boardIndex } from './board.js'
 import { MODULE_ID } from './store.js'
 
 const HISTORY_CHARS = 240000
@@ -115,7 +117,8 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
     city: chronicleCity(),
     depth,
     precedence: MEMORY_PRECEDENCE,
-    library: libraryIndex()
+    library: libraryIndex(),
+    board: boardIndex(getBoard())
   }
 
   const native = async () => {

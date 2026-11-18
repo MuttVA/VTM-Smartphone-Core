@@ -14,7 +14,9 @@ import {
   tableSnapshot, tableText, TABLE_DEFAULTS
 } from './forge-bridge.js'
 import { searchLibrary } from './library.js'
-import { CARD_TYPES, cardFromTool, SPC_TYPES, TIERS, STANCES, BOON_LEVELS, ORG_CATEGORIES } from './cards.js'
+import { CARD_TYPES, cardFromTool, SPC_TYPES, TIERS, STANCES, BOON_LEVELS, ORG_CATEGORIES, PLACE_KINDS } from './cards.js'
+import { AREA_IDS, OFFICES, TRUTHS } from './board.js'
+import { cityText } from './board-world.js'
 import { MODULE_ID } from './store.js'
 
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } })
@@ -35,6 +37,7 @@ export const LOOKUP_TOOLS = [
   fn('read_journal', 'Read a journal (or one page of it) by its name.', { name: S('the journal\'s name'), page: S('a page name (optional)') }, ['name']),
   fn('search_rules', 'Search the V5 rules library (Disciplines and powers, merits and flaws, clans, blood, equipment) for real entries.', { query: S('a power, merit, rule or mechanic') }, ['query']),
   fn('search_library', 'Search the reference library: the files and images the Storyteller gave you to read and remember.', { query: S('what to look for') }, ['query']),
+  fn('read_city_board', 'Read the city build board: the court and the Prince, sects, domains, havens, Elysia, hunting grounds, SPCs, threats, the timeline and rumors, each entry an idea, agreed, or already in the Forge. Give an area for that area with every detail.', { area: E(AREA_IDS, 'one area in full (optional)'), details: { type: 'boolean', description: 'include each entry\'s detail' } }),
   fn('table_now', 'Read the table as it is right now: the chronicle\'s date, hour and weather, the scene and who is on it, the players\' characters\' Hunger, damage and Humanity, the fight, and the last lines of chat and rolls.', {})
 ]
 
@@ -46,6 +49,8 @@ export const PROPOSE_TOOLS = [
   fn('propose_person_note', 'Propose a line for a character\'s GM notes (what they now know, want or owe).', { name: S('the character\'s exact name'), note: S('the note'), ...WHY }, ['name', 'note']),
   fn('propose_npc', 'Propose a new SPC. The Forge builds a full statted sheet from the description when the Storyteller applies it.', { request: S('who they are: name, concept, clan or type, look, voice, wants, secret, where they are found'), spcType: E(SPC_TYPES, 'the kind of character'), tier: E(TIERS, 'how dangerous'), stance: E(STANCES, 'their stance to the coterie'), place: S('where they are found'), ...WHY }, ['request']),
   fn('propose_journal', 'Propose a journal page: a new journal or page, or replacing or adding to one that exists (give its exact names). For handouts, location write-ups, session notes.', { journal: S('the journal\'s name'), page: S('the page\'s name (default: the journal\'s name)'), mode: E(['replace', 'append'], 'default replace'), text: S('the page text, in markdown'), ...WHY }, ['journal', 'text']),
+  fn('propose_board', 'Propose an entry for the city build board, or a change to one (give its id, or the same area and name). Use it while building the city: anything settled goes on as "agreed", options the Storyteller likes but hasn\'t settled as "idea".', { id: S('an existing entry\'s id (optional)'), area: E(AREA_IDS, 'which part of the city'), name: S('the person, place, faction, event or rumor'), status: E(['idea', 'agreed'], 'default idea'), office: E(OFFICES, 'court office, for the court'), when: S('the date or era, for the timeline'), truth: E(TRUTHS, 'for a rumor: true, half or false'), summary: S('one or two lines'), detail: S('everything else that matters: wants, secrets, look, history, risks'), ties: { type: 'array', items: { type: 'string' }, description: 'people, places and factions it ties to' }, ...WHY }, ['area', 'name']),
+  fn('propose_place', 'Propose a place as a Forge Lore journal (a haven, club, district, landmark or business), or an update to one with the same name. Use it to put a decided place into the Forge.', { name: S('the place'), subtype: E(PLACE_KINDS, 'what kind of place'), summary: S('one or two lines'), description: S('what it is and looks like'), atmosphere: S('how it feels'), holder: S('who holds it'), feeding: S('feeding there and the Masquerade risk'), secrets: S('what the players don\'t know'), memory: E(['yes', 'no'], 'also write it to the Chronicle Memory (default yes)'), ...WHY }, ['name']),
   fn('propose_chat', 'Propose a message for the players\' chat: read-aloud narration, an SPC\'s line, or a whisper to one player. It is only posted if the Storyteller applies it.', { text: S('what is posted'), speaker: S('an SPC\'s name, or blank for the narrator'), to: E(['everyone', 'gm', 'player'], 'who sees it (default everyone)'), player: S('the player or their character, when to is "player"'), ...WHY }, ['text'])
 ]
 
@@ -64,7 +69,8 @@ const LABELS = {
   read_journal: a => `Journal › ${a.name}${a.page ? ` › ${a.page}` : ''}`,
   search_rules: a => `Rules: ${a.query}`,
   search_library: a => `Library: ${a.query}`,
-  table_now: () => 'The table now'
+  table_now: () => 'The table now',
+  read_city_board: a => `City board${a.area ? ` › ${a.area}` : ''}`
 }
 export const toolLabel = (name, args = {}) => {
   try { return (LABELS[name]?.(args ?? {}) ?? name).slice(0, 80) } catch { return name }
@@ -236,6 +242,7 @@ export async function runTool (name, args = {}) {
       case 'search_rules': text = await searchRules(a); break
       case 'search_library': text = searchLibrary(String(a.query ?? '')); break
       case 'table_now': text = tableNow(); break
+      case 'read_city_board': text = cityText({ area: a.area ?? '', details: !!a.details || !!a.area }); break
       default: text = `There is no tool called ${name}. The tools are: ${ALL_TOOLS.map(t => t.function.name).join(', ')}.`
     }
     return { text, label }

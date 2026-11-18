@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-costoryteller",
   "title": "VtM Chronicle Suite — Co-Storyteller",
-  "description": "A Storyteller's partner for your VtM V5 chronicle, built on the Forge. Its own workspace with an editable persona that pitches ideas and argues when you're wrong, Quick/Normal/Deep depth and saved conversations. A reference library it reads and remembers. Tools to look up the Chronicle Memory, the cast and their sheets, the Register and boons, threads, the Chronicle History, your journals, the rules library and the table. Every change it wants comes as a card you edit and apply: Memory, threads, Register, boons, GM notes, new SPCs, journal pages and messages to the players' chat. Works with tool-calling models, with a plain-JSON fallback for those that aren't. GM only. Requires the Forge and Core.",
-  "version": "0.1.0",
+  "description": "A Storyteller's partner for your VtM V5 chronicle, built on the Forge. Its own workspace with an editable persona that pitches ideas and argues when you're wrong, Quick/Normal/Deep depth and saved conversations. A reference library it reads and remembers. Tools to look up the Chronicle Memory, the cast and their sheets, the Register and boons, threads, the Chronicle History, your journals, the rules library and the table. Every change it wants comes as a card you edit and apply: Memory, threads, Register, boons, GM notes, new SPCs, journal pages and messages to the players' chat.  A City tab builds your city brick by brick: the court, sects, domains, havens, Elysia, hunting grounds, SPCs, threats, timeline and rumors, with gaps flagged, interviews and pitches, and decisions ported into the Forge as cards. Works with tool-calling models, with a plain-JSON fallback for those that aren't. GM only. Requires the Forge and Core.",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

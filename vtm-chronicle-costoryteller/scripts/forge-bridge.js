@@ -28,3 +28,5 @@ export { MEMORY_PRECEDENCE } from '../../vtm-chronicle-forge/scripts/prompts.js'
 
 /** The Forge's public API (quickSpc, ask, …), or null when the Forge isn't running. */
 export const forgeApi = () => game.modules.get('vtm-chronicle-forge')?.api ?? null
+export { normalizeLore, condenseLore, loreToHtml, loreGmHtml } from '../../vtm-chronicle-forge/scripts/spec-lore.js'
+export { createLoreJournal } from '../../vtm-chronicle-forge/scripts/build-lore.js'

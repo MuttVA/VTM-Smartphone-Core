@@ -8,6 +8,8 @@
  * No Foundry calls here, so it is checked in Node.
  */
 
+import { AREA_IDS, OFFICES, TRUTHS, areaName } from './board.js'
+
 const str = (v, max = 20000) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).trim().slice(0, max))
 const list = v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[;\n,]/) : []).map(x => str(x, 160)).filter(Boolean)
 const oneOf = (v, options, fallback) => (options.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : fallback)
@@ -18,6 +20,7 @@ export const TIERS = ['', 'minor', 'competent', 'dangerous', 'elite']
 export const STANCES = ['', 'ally', 'friendly', 'neutral', 'wary', 'rival', 'enemy']
 export const BOON_LEVELS = ['Trivial', 'Minor', 'Major', 'Blood', 'Life']
 export const ORG_CATEGORIES = ['', 'sect', 'clan', 'coterie', 'cult', 'hunters', 'mortal', 'other']
+export const PLACE_KINDS = ['haven', 'club', 'district', 'landmark', 'business', 'other']
 
 /**
  * The card types. fields: [key, label, kind, options?]. kind: 'text' | 'area' | 'select' | 'list' (comma separated) | 'number'.
@@ -73,6 +76,20 @@ export const CARD_TYPES = {
     fields: [['journal', 'Journal', 'text'], ['page', 'Page', 'text'], ['mode', 'How', 'select', ['replace', 'append']], ['text', 'Text (markdown)', 'area']],
     title: d => `${d.journal || 'Journal'}${d.page ? ` › ${d.page}` : ''}`
   },
+  board: {
+    label: 'City board',
+    icon: 'fa-city',
+    tool: 'propose_board',
+    fields: [['area', 'Area', 'select', AREA_IDS], ['name', 'Name', 'text'], ['status', 'Status', 'select', ['idea', 'agreed']], ['office', 'Court office', 'select', ['', ...OFFICES]], ['when', 'When (timeline)', 'text'], ['truth', 'Is the rumor true?', 'select', TRUTHS], ['summary', 'In a line or two', 'area'], ['detail', 'Detail', 'area'], ['ties', 'Ties (comma separated)', 'list']],
+    title: d => `${areaName(d.area)}: ${d.office ? `${d.office} ` : ''}${d.name || '?'}`
+  },
+  place: {
+    label: 'Forge Lore place',
+    icon: 'fa-location-dot',
+    tool: 'propose_place',
+    fields: [['name', 'Place', 'text'], ['subtype', 'Kind', 'select', PLACE_KINDS], ['memory', 'Also in the Memory', 'select', ['yes', 'no']], ['summary', 'In a line or two', 'area'], ['description', 'Description', 'area'], ['atmosphere', 'Atmosphere', 'area'], ['holder', 'Who holds it', 'text'], ['feeding', 'Feeding and the Masquerade', 'area'], ['secrets', 'Secrets (GM only)', 'area']],
+    title: d => d.name || 'Place'
+  },
   chat: {
     label: 'To the players\' chat',
     icon: 'fa-comment-dots',
@@ -98,6 +115,8 @@ export function normalizeData (type, raw = {}) {
     case 'person': return { name: str(r.name, 120), note: str(r.note, 4000) }
     case 'npc': return { request: str(r.request ?? r.description, 4000), spcType: oneOf(r.spcType ?? r.type, SPC_TYPES, ''), tier: oneOf(r.tier, TIERS, ''), stance: oneOf(r.stance, STANCES, ''), place: str(r.place, 200) }
     case 'journal': return { journal: str(r.journal, 160), page: str(r.page, 160), mode: oneOf(r.mode, ['replace', 'append'], 'replace'), text: str(r.text) }
+    case 'board': return { id: str(r.id, 40), area: oneOf(r.area, AREA_IDS, 'spcs'), name: str(r.name, 160), status: oneOf(r.status, ['idea', 'agreed'], 'idea'), office: OFFICES.find(o => o.toLowerCase() === str(r.office, 40).toLowerCase()) ?? '', when: str(r.when, 80), truth: oneOf(r.truth, TRUTHS, ''), summary: str(r.summary, 600), detail: str(r.detail, 6000), ties: list(r.ties).slice(0, 16) }
+    case 'place': return { name: str(r.name, 120), subtype: oneOf(r.subtype ?? r.kind, PLACE_KINDS, 'other'), memory: oneOf(r.memory, ['yes', 'no'], 'yes'), summary: str(r.summary, 600), description: str(r.description, 4000), atmosphere: str(r.atmosphere, 2000), holder: str(r.holder, 400), feeding: str(r.feeding, 2000), secrets: str(r.secrets, 3000) }
     case 'chat': return { text: str(r.text, 6000), speaker: str(r.speaker, 120), to: oneOf(r.to, ['everyone', 'gm', 'player'], 'everyone'), player: str(r.player, 120) }
     default: return {}
   }
@@ -113,6 +132,8 @@ export function cardProblem (type, d) {
     case 'person': return !d.name ? 'Name the character.' : !d.note ? 'Write the note.' : ''
     case 'npc': return d.request ? '' : 'Describe the SPC.'
     case 'journal': return !d.journal ? 'Name the journal.' : !d.text ? 'Write the text.' : ''
+    case 'board': return d.name ? '' : 'Name it.'
+    case 'place': return d.name ? '' : 'Name the place.'
     case 'chat': return !d.text ? 'Write the text.' : d.to === 'player' && !d.player ? 'Name the player or character.' : ''
     default: return 'Unknown card.'
   }
@@ -129,9 +150,9 @@ export function cardFromTool (tool, args = {}) {
 }
 
 /** A blank card of a type (the Storyteller's own "+ card"). */
-export function blankCard (type, data = {}) {
+export function blankCard (type, data = {}, { why = '', link = null } = {}) {
   if (!CARD_TYPES[type]) return null
-  return { id: newId(), type, data: normalizeData(type, data), why: '', status: 'pending', result: '' }
+  return { id: newId(), type, data: normalizeData(type, data), why, status: 'pending', result: '', ...(link ? { link } : {}) }
 }
 
 /** A card's data from the form's values (strings), back in shape. */

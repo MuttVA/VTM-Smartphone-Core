@@ -1,4 +1,4 @@
-// Co-Storyteller 0.1.0: the pure parts (persona, cards, protocol, markdown), in Node.
+// Co-Storyteller 0.2.0: the pure parts (persona, cards, protocol, markdown, the city board), in Node.
 //   node tests/costoryteller-test.mjs
 let pass = 0
 let fail = 0
@@ -73,6 +73,53 @@ ok(/<h4>The plan<\/h4>/.test(md.html) && /<strong>Ned<\/strong>/.test(md.html) &
 ok(md.passages.length === 1 && md.passages[0] === 'You smell rain\non hot asphalt.' && /data-i="0"/.test(md.html), 'read-aloud passage and its button')
 ok(!/<script>/.test(md.html) && /&lt;script&gt;/.test(md.html), 'html is escaped')
 ok(M.renderMarkdown('a *b* c 2*3*4').html.includes('<em>b</em>'), 'italic')
+
+// --- the city build board (0.2.0)
+const B = await import('../vtm-chronicle-costoryteller/scripts/board.js')
+const e1 = B.normalizeEntry({ area: 'court', name: '  Ada Voss ', office: 'prince', truth: 'true', when: '1950', ties: 'Ned; the Strip, Ned' })
+ok(e1.office === 'Prince' && e1.truth === '' && e1.when === '' && e1.status === 'idea', 'normalize: office matched, other areas\' fields dropped')
+ok(e1.ties.length === 2 && e1.ties[0] === 'Ned', 'normalize: ties split and deduplicated')
+ok(B.normalizeEntry({ area: 'nowhere' }).area === 'spcs' && B.normalizeEntry({}).name === 'Unnamed', 'normalize: fallbacks')
+let ids = 0
+const nid = () => `id${++ids}`
+let r = B.upsertEntry([], { area: 'court', name: 'Ada Voss', office: 'Prince', summary: 'Ventrue, rules from the Stratosphere.' }, { now: 1, newId: nid })
+ok(r.created && r.entry.id === 'id1' && r.list.length === 1, 'upsert: new entry')
+r = B.upsertEntry(r.list, { area: 'court', name: 'the ada voss', detail: 'Embraced 1962.' }, { now: 2, newId: nid })
+ok(!r.created && r.list.length === 1 && r.entry.summary.startsWith('Ventrue') && r.entry.detail === 'Embraced 1962.' && r.entry.name === 'Ada Voss', 'upsert: same name updates and keeps blanks')
+r = B.upsertEntry(r.list, { id: 'id1', status: 'ported', port: { kind: 'npc', result: 'made' } }, { now: 3 })
+r = B.upsertEntry(r.list, { id: 'id1', status: 'agreed', summary: 'Ventrue Prince.' }, { now: 4 })
+ok(r.entry.status === 'ported' && r.entry.summary === 'Ventrue Prince.' && r.entry.port?.kind === 'npc', 'upsert: never falls back from ported to agreed')
+const gaps = B.boardGaps(r.list, { pcs: ['Mara Quinn'], city: 'Las Vegas' })
+ok(!gaps.some(g => /Who rules/.test(g.text)) && gaps.some(g => g.text === 'No Sheriff.'), 'gaps: Prince found, Sheriff missing')
+ok(gaps.some(g => g.area === 'havens' && /Mara Quinn/.test(g.text)), 'gaps: a PC without a haven')
+const withHaven = [...r.list, B.normalizeEntry({ id: 'h', area: 'havens', name: 'A room above the pawn shop', ties: ['Mara'] })]
+ok(!B.boardGaps(withHaven, { pcs: ['Mara Quinn'] }).some(g => /Mara Quinn/.test(g.text)), 'gaps: a haven tied by first name counts')
+ok(B.boardGaps([], { city: 'Las Vegas' }).some(g => /Who rules Las Vegas/.test(g.text)), 'gaps: empty board names the city')
+ok(B.officeOf('Prince of Las Vegas') === 'Prince' && B.officeOf('former Sheriff') === '' && B.officeOf('Toreador Harpy') === 'Harpy' && B.officeOf('a fixer') === '', 'officeOf')
+ok(B.locationArea({ subtype: 'club', name: 'The Velvet Elysium' }) === 'elysia' && B.locationArea({ subtype: 'haven', name: 'x' }) === 'havens' && B.locationArea({ subtype: 'district', name: 'Fremont' }) === 'domains', 'locationArea')
+ok(B.orgArea({ category: 'hunters' }) === 'threats' && B.orgArea({ category: 'sect', standing: -3 }) === 'sects', 'orgArea')
+const prince = r.entry
+let plan = B.portPlan(prince, { has: { actor: () => false }, city: 'Las Vegas' })
+ok(plan[0][0] === 'npc' && plan[0][1].tier === 'elite' && plan[1][0] === 'memory' && plan[1][1].title === 'The court of Las Vegas', 'port: court member becomes an SPC and a court line')
+plan = B.portPlan(prince, { has: { actor: () => true }, city: 'Las Vegas' })
+ok(plan[0][0] === 'person', 'port: an existing sheet gets a GM note instead of a copy')
+ok(B.portPlan(B.normalizeEntry({ area: 'threats', name: 'Second Inquisition cell' }))[0][1].category === 'hunters', 'port: a threat becomes a hunters org')
+const hp = B.portPlan(B.normalizeEntry({ area: 'hunting', name: 'Fremont Street', ties: ['Ned'] }))[0]
+ok(hp[0] === 'place' && hp[1].subtype === 'other' && hp[1].holder === 'Ned', 'port: a hunting ground becomes a Forge Lore place')
+ok(B.portPlan(B.normalizeEntry({ area: 'rumors', name: 'The Prince is gone', truth: 'half' }))[0][1].text.includes('half true'), 'port: a rumor keeps its truth for the Storyteller')
+for (const [type, data] of [...B.portPlan(prince, { city: 'Las Vegas' }), hp]) ok(!C.cardProblem(type, C.blankCard(type, data).data), `port card ${type} is valid`)
+const merged = B.mergeLine('Intro.\n\n- **Prince: Ada Voss**. Old.\n- **Sheriff: Kell**', '- **Prince: Ada Voss**. New.')
+ok(merged.includes('New.') && !merged.includes('Old.') && merged.includes('Sheriff'), 'mergeLine replaces the same line')
+ok(B.mergeLine('Intro.', '- **Harpy: Lu**').endsWith('- **Harpy: Lu**'), 'mergeLine adds a new line')
+const txt = B.boardText(withHaven, {})
+ok(/## The court/.test(txt) && /Prince: Ada Voss/.test(txt) && /id id1/.test(txt) && !/## Rumors/.test(txt), 'boardText lists areas with entries')
+ok(/nothing yet/.test(B.boardText([], { area: 'rumors' })) && B.boardIndex([]) === '', 'boardText and boardIndex when empty')
+ok(B.boardIndex(withHaven).includes('Prince Ada Voss') && B.boardIndex(withHaven, 30).length <= 30, 'boardIndex')
+ok(B.sortArea([B.normalizeEntry({ area: 'timeline', name: 'b', when: '1999' }), B.normalizeEntry({ area: 'timeline', name: 'a', when: '1905' })], 'timeline')[0].when === '1905', 'timeline sorts by year')
+ok(/Las Vegas/.test(B.interviewPrompt('court', 'Las Vegas')) && /propose_board/.test(B.pitchPrompt('rumors', 'Las Vegas') + B.interviewPrompt('court', 'Las Vegas')), 'prompts name the city and the board tool')
+const bc = C.cardFromTool('propose_board', { area: 'rumors', name: 'x', truth: 'half' })
+ok(bc && bc.type === 'board' && !C.cardProblem(bc.type, bc.data), 'propose_board makes a board card')
+ok(!/Miami/i.test(JSON.stringify(B.AREAS) + B.auditPrompt('Las Vegas')), 'no Miami on the board')
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

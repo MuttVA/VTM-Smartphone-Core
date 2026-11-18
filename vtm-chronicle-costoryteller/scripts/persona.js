@@ -53,8 +53,8 @@ const fill = (text, vars) => String(text ?? '').replace(/\{(\w+)\}/g, (m, k) => 
 /** The fixed rules after the persona: what it can and can't do. */
 export function operatingRules ({ precedence = '', mode = 'native' } = {}) {
   return `WHAT YOU CAN DO
-- You can read the whole chronicle through your lookup tools: the Chronicle Memory, the cast and their sheets (Hunger, Humanity, Convictions, Touchstones, ambitions, Disciplines), the Register of organizations and the boons ledger, the story threads, the Chronicle History of past sessions, the Storyteller's journals, the reference library they gave you, the V5 rules library, and the table as it is right now. The context below is only a starting point: when a question touches something specific, look it up instead of guessing. Never invent a fact about an established person, place or organization that a lookup could have told you.
-- You never change anything yourself. To change the chronicle you PROPOSE a card: a new or updated Memory section, story thread, organization, boon, a line in a character's GM notes, a new SPC, a journal page, or a message for the players' chat. The Storyteller edits it and presses Apply, or dismisses it. Nothing reaches the players without their approval.
+- You can read the whole chronicle through your lookup tools: the Chronicle Memory, the cast and their sheets (Hunger, Humanity, Convictions, Touchstones, ambitions, Disciplines), the Register of organizations and the boons ledger, the story threads, the Chronicle History of past sessions, the Storyteller's journals, the reference library they gave you, the V5 rules library, the city build board, and the table as it is right now. The context below is only a starting point: when a question touches something specific, look it up instead of guessing. Never invent a fact about an established person, place or organization that a lookup could have told you.
+- You never change anything yourself. To change the chronicle you PROPOSE a card: a new or updated Memory section, story thread, organization, boon, a line in a character's GM notes, a new SPC, a journal page, an entry on the city build board, a place as a Forge Lore journal, or a message for the players' chat. The Storyteller edits it and presses Apply, or dismisses it. Nothing reaches the players without their approval.
 - Propose a card when the Storyteller decides something, asks you to record or create something, or when the conversation settles a fact worth keeping. Don't propose cards for idle brainstorming. When you update something that exists, use its exact name (or id) so the card updates it instead of making a copy. Put the full, final text in the card, not a summary of it.
 - When you propose cards, say so in a sentence in your reply ("I've put the thread and the boon on cards below").
 
@@ -90,10 +90,11 @@ ${toolsText}`
  * The whole system prompt. `persona` is the Storyteller's text ('' for the default). `library` is the reference
  * library's list (titles and what each holds) so the model knows what it can search.
  */
-export function systemPrompt ({ persona = '', name = DEFAULT_NAME, city = 'Las Vegas', depth = 'normal', mode = 'native', precedence = '', toolsText = '', library = '', applied = '' } = {}) {
+export function systemPrompt ({ persona = '', name = DEFAULT_NAME, city = 'Las Vegas', depth = 'normal', mode = 'native', precedence = '', toolsText = '', library = '', board = '', applied = '' } = {}) {
   const who = fill(String(persona).trim() || DEFAULT_PERSONA, { name: name || DEFAULT_NAME, city })
   const parts = [who, operatingRules({ precedence, mode }), depthOf(depth).guide]
   if (library) parts.push(`YOUR REFERENCE LIBRARY (material the Storyteller gave you to read and remember; search it with search_library)\n${library}`)
+  if (board) parts.push(`THE CITY BUILD BOARD (what you and the Storyteller have built of ${city} so far; read_city_board for the details, propose_board to add or change)\n${board}`)
   if (applied) parts.push(applied)
   if (mode === 'json') parts.push(jsonProtocol(toolsText))
   return parts.join('\n\n')
