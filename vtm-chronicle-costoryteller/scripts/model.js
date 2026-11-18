@@ -1,0 +1,158 @@
+/**
+ * VtM Chronicle Suite — Co-Storyteller: one request to the Forge's AI connection, with tools
+ *
+ * The Forge's own chat() returns text only, so tool calls need this sibling:
+ * the same connection settings (address, key, model, longest reply, reasoning),
+ * the same cache marks for Claude models, the same usage log and hook, plus
+ * `tools` and streamed `tool_calls`. A service that refuses the tools throws a
+ * ToolsRefused error so the caller can switch to the JSON protocol.
+ */
+
+import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID } from './forge-bridge.js'
+import { foldToolDeltas, finishToolCalls, refusedTools } from './protocol.js'
+
+export class ToolsRefused extends Error {}
+
+const endpoint = (base, path) => `${base.replace(/\/+$/, '')}${path}`
+
+// A service that refused the cache marks or the usage request once isn't sent them again this session
+let plainOnly = false
+
+function explain (err, base) {
+  if (err instanceof ToolsRefused) return err
+  if (err.name === 'AbortError') return new Error(err.stopped ? 'Stopped.' : 'The AI service took too long to answer.')
+  if (err instanceof TypeError) return new Error(`Couldn't reach ${base}. Check the address in the Forge's Connection tab, and that the service allows requests from a web page (CORS).`)
+  return err
+}
+
+/** Read a streamed reply: { content, toolCalls, finish, usage }. */
+async function readStream (res, { onText, touch }) {
+  if (!res.body?.getReader || /application\/json/i.test(res.headers?.get?.('content-type') ?? '')) {
+    const body = await res.json()
+    const choice = body?.choices?.[0]
+    return { content: choice?.message?.content ?? '', calls: choice?.message?.tool_calls ?? [], finish: choice?.finish_reason ?? '', usage: body?.usage ?? null }
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let content = ''
+  let finish = ''
+  let usage = null
+  const calls = []
+  const take = line => {
+    if (!line.startsWith('data:')) return
+    const data = line.slice(5).trim()
+    if (!data || data === '[DONE]') return
+    let json
+    try { json = JSON.parse(data) } catch { return }
+    if (json.error) throw new Error(`The AI service reported an error: ${String(json.error.message ?? json.error).slice(0, 300)}`)
+    if (json.usage) usage = json.usage
+    const choice = json.choices?.[0]
+    const piece = choice?.delta?.content ?? choice?.message?.content ?? ''
+    if (piece) content += piece
+    foldToolDeltas(calls, choice?.delta?.tool_calls ?? choice?.message?.tool_calls)
+    if (choice?.finish_reason) finish = choice.finish_reason
+  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      touch()
+      buffer += decoder.decode(value, { stream: true })
+      let i
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        take(buffer.slice(0, i).trim())
+        buffer = buffer.slice(i + 1)
+      }
+      onText?.(content)
+    }
+    take(buffer.trim())
+  } catch (err) {
+    if (err.name === 'AbortError' || /reported an error/.test(err.message)) throw err
+    throw new Error(`The connection to the AI service dropped partway through the reply (after ${content.length.toLocaleString()} characters). Try again.`)
+  }
+  return { content, calls, finish, usage }
+}
+
+/**
+ * One request. `tools`: OpenAI function definitions (none for the JSON protocol). `toolChoice`: 'auto' | 'none'.
+ * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
+ */
+export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal } = {}) {
+  const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
+  if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+  const controller = new AbortController()
+  let timer
+  const touch = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => controller.abort(), timeout)
+  }
+  const stop = () => { controller.stopped = true; controller.abort() }
+  signal?.addEventListener('abort', stop)
+  touch()
+  let tokenKey = 'max_tokens'
+  const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
+  const reasoning = efforts.includes(reasoningEffort) || reasoningMaxTokens > 0
+    ? { ...(efforts.includes(reasoningEffort) ? { effort: reasoningEffort } : {}), ...(reasoningMaxTokens > 0 ? { max_tokens: reasoningMaxTokens } : {}) }
+    : null
+  let extras = !plainOnly
+  let withJson = json
+  const send = () => {
+    const body = {
+      model,
+      messages: extras && wantsCacheMarks(model) ? withCacheMarks(messages) : messages,
+      temperature,
+      stream: true,
+      ...(extras ? { stream_options: { include_usage: true } } : {}),
+      ...(tools?.length ? { tools, tool_choice: toolChoice } : {}),
+      ...(withJson ? { response_format: { type: 'json_object' } } : {}),
+      ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}),
+      ...(reasoning ? { reasoning } : {})
+    }
+    return fetch(endpoint(baseUrl, '/chat/completions'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    })
+  }
+  try {
+    let res = await send()
+    let errText = ''
+    const readError = async () => { errText = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 400) }
+    await readError()
+    if (!res.ok && tools?.length && refusedTools(res.status, errText)) throw new ToolsRefused(`The service refused tool calls: ${errText.slice(0, 200)}`)
+    if (!res.ok && extras && [400, 422].includes(res.status)) {
+      extras = false
+      res = await send()
+      await readError()
+      if (res.ok) plainOnly = true
+      else extras = true
+    }
+    if (!res.ok && maxTokens > 0 && res.status === 400 && /max_completion_tokens/.test(errText)) {
+      tokenKey = 'max_completion_tokens'
+      res = await send()
+      await readError()
+    }
+    if (!res.ok && withJson && [400, 404, 422].includes(res.status)) {
+      withJson = false
+      res = await send()
+      await readError()
+    }
+    if (!res.ok && tools?.length && refusedTools(res.status, errText)) throw new ToolsRefused(`The service refused tool calls: ${errText.slice(0, 200)}`)
+    if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
+    const { content, calls, finish, usage } = await readStream(res, { onText, touch })
+    const u = readUsage(usage, model)
+    usageLog.push(u ?? { none: true, model, at: Date.now() })
+    if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
+    Hooks.callAll(`${FORGE_ID}.usage`, u)
+    const toolCalls = finishToolCalls(calls)
+    if (!content && !toolCalls.length) throw new Error(finish === 'length' ? 'The AI hit its reply-length limit before saying anything. Raise "Longest reply" in the Forge\'s Connection tab.' : 'The AI service sent back an empty answer.')
+    return { content: content ?? '', toolCalls, finish, usage: u }
+  } catch (err) {
+    throw explain(err, baseUrl)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}

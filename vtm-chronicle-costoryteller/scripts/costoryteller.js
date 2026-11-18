@@ -1,0 +1,112 @@
+/**
+ * VtM Chronicle Suite — Co-Storyteller
+ *
+ * A Storyteller's partner for the chronicle, built on the Forge: its own
+ * workspace window with an editable persona, Quick/Normal/Deep depth, saved
+ * conversations, a reference library it reads and remembers, and tools to
+ * look up everything the Forge keeps. Every change it wants comes as a card
+ * the Storyteller edits and applies. GM only. Replaces the Forge's Co-GM tab.
+ */
+
+import { MODULE_ID } from './store.js'
+import { CoStorytellerApp } from './app.js'
+
+const CORE_ID = 'vtm-chronicle-core'
+const FORGE_ID = 'vtm-chronicle-forge'
+const SIZE = 44
+let app = null
+let pos = null
+
+export function openCoStoryteller ({ message = '', tab = '' } = {}) {
+  if (!game.user.isGM) return
+  if (!app) app = new CoStorytellerApp()
+  if (tab) app.tab = tab
+  if (message) app.draft = message
+  app.render(true)
+  game.modules.get(CORE_ID)?.api?.ui?.sound?.('open')
+  return app
+}
+
+// ------------------------------------------------------------ toggle button
+
+const clamp = (x, y) => ({ x: Math.min(Math.max(x, 8), Math.max(8, window.innerWidth - SIZE - 8)), y: Math.min(Math.max(y, 8), Math.max(8, window.innerHeight - SIZE - 8)) })
+const place = (b, x, y) => { pos = clamp(x, y); b.style.left = `${pos.x}px`; b.style.top = `${pos.y}px` }
+
+function injectToggle () {
+  if (document.getElementById('vtm-cost-toggle')) return
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.id = 'vtm-cost-toggle'
+  b.className = 'vtmc-fab'
+  b.title = game.i18n.localize(`${MODULE_ID}.ToggleTitle`)
+  b.innerHTML = '<i class="fa-solid fa-masks-theater"></i>'
+  document.body.appendChild(b)
+  const saved = game.settings.get(MODULE_ID, 'togglePosition') ?? { x: 16, y: 120 }
+  place(b, saved.x, saved.y)
+  let sx, sy, ox, oy, moved
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault()
+    b.setPointerCapture(e.pointerId)
+    sx = e.clientX; sy = e.clientY; ox = pos.x; oy = pos.y; moved = false
+    const move = m => { const dx = m.clientX - sx; const dy = m.clientY - sy; if (Math.hypot(dx, dy) > 6) moved = true; if (moved) place(b, ox + dx, oy + dy) }
+    const up = async () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (moved) await game.settings.set(MODULE_ID, 'togglePosition', pos)
+      else openCoStoryteller()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  })
+  window.addEventListener('resize', () => pos && place(b, pos.x, pos.y))
+}
+
+function applyVisibility () {
+  const b = document.getElementById('vtm-cost-toggle')
+  if (b) b.style.display = game.modules.get(CORE_ID)?.api?.hideButtons?.() ? 'none' : ''
+}
+
+// ---------------------------------------------------------------- lifecycle
+
+Hooks.once('init', () => {
+  const world = (key, type, initial) => game.settings.register(MODULE_ID, key, { scope: 'world', config: false, type, default: initial })
+  const client = (key, type, initial) => game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type, default: initial })
+  world('persona', String, '')
+  world('personaName', String, '')
+  world('depth', String, 'normal')
+  client('toolMode', String, 'auto')
+  client('learnedModes', Object, {})
+  client('includeTable', Boolean, true)
+  client('lastConversation', String, '')
+  client('togglePosition', Object, null)
+
+  game.keybindings?.register?.(MODULE_ID, 'open', {
+    name: `${MODULE_ID}.KeyOpen`,
+    editable: [{ key: 'KeyK', modifiers: ['Control', 'Shift'] }],
+    restricted: true,
+    onDown: () => { openCoStoryteller(); return true }
+  })
+})
+
+Hooks.once(`${CORE_ID}.ready`, () => {
+  if (!game.user.isGM) return
+  // The Forge's own api is set in this same hook, possibly after this one runs, so only check that it is on
+  if (!game.modules.get(FORGE_ID)?.active) {
+    ui.notifications.error(game.i18n.localize(`${MODULE_ID}.NeedsForge`))
+    return
+  }
+  injectToggle()
+  applyVisibility()
+  const hide = game.modules.get(CORE_ID)?.api?.HIDE_BUTTONS_HOOK
+  if (hide) Hooks.on(hide, applyVisibility)
+
+  game.modules.get(MODULE_ID).api = {
+    /** Open the workspace; `message` pre-fills the box, `tab` is 'talk' | 'library' | 'persona'. */
+    open: openCoStoryteller
+  }
+  game.modules.get(CORE_ID)?.api?.registerModule?.(MODULE_ID, { title: 'Co-Storyteller' })
+})
+
+Hooks.once('ready', () => {
+  if (game.user.isGM && !game.modules.get(CORE_ID)?.active) ui.notifications.error(game.i18n.localize(`${MODULE_ID}.CoreMissing`))
+})

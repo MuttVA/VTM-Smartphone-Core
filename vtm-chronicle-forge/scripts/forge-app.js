@@ -24,6 +24,9 @@ import { newRegisterState, drawRegister, bindRegister } from './register-tab.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
+/** The Co-Storyteller's API when that module is on (it replaces the Co-GM tab), else null. */
+const coStoryteller = () => (game.modules.get('vtm-chronicle-costoryteller')?.active ? game.modules.get('vtm-chronicle-costoryteller').api ?? null : null)
+
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
 const TABS = [
@@ -94,6 +97,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.tab === 'create') body = drawCreate(this, gatherInfo())
     else if (st.tab === 'profile') body = drawProfile(this)
     else if (st.tab === 'session') body = drawSession(this)
+    else if (st.tab === 'cogm' && coStoryteller()) body = '<section class="vtm-forge-card"><p class="vtm-forge-hint">The Co-GM is now the Co-Storyteller, in its own window.</p><div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-tab="cogm"><i class="fa-solid fa-masks-theater"></i> Open the Co-Storyteller</button></div></section>'
     else if (st.tab === 'cogm') body = drawCoGm(this)
     else if (st.tab === 'lore') body = drawLore(this)
     else if (st.tab === 'register') body = drawRegister(this)
@@ -103,7 +107,10 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     else if (st.tab === 'memory') body = '<div class="vtm-forge-memory-host"></div>'
     else body = connectionTab(st)
 
-    root.innerHTML = `<div class="vtm-forge-tabs">${TABS.map(([id, label, icon]) => `<button type="button" class="vtm-forge-tab ${st.tab === id ? 'active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${label}</button>`).join('')}</div>
+    // 0.36.0: with the Co-Storyteller on, the Co-GM tab opens it instead (its own window replaces the old chat)
+    const costOn = !!coStoryteller()
+    const tabs = TABS.map(t => (t[0] === 'cogm' && costOn ? ['cogm', 'Co-Storyteller', 'fa-masks-theater'] : t))
+    root.innerHTML = `<div class="vtm-forge-tabs">${tabs.map(([id, label, icon]) => `<button type="button" class="vtm-forge-tab ${st.tab === id ? 'active' : ''}" data-tab="${id}" ${id === 'cogm' && costOn ? 'title="Opens the Co-Storyteller in its own window"' : ''}><i class="fa-solid ${icon}"></i> ${label}${id === 'cogm' && costOn ? ' <i class="fa-solid fa-arrow-up-right-from-square vtm-forge-quiet"></i>' : ''}</button>`).join('')}</div>
       <div class="vtm-forge-body">${body}</div>${usageFooter()}`
 
     const bodyEl = root.querySelector('.vtm-forge-body')
@@ -119,6 +126,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     on('[data-tab]', (e, n) => {
       keepForm(this, val)
+      if (n.dataset.tab === 'cogm' && coStoryteller()) return coStoryteller().open()
       st.tab = n.dataset.tab
       this.draw({ resetScroll: true })
     })
@@ -126,7 +134,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (st.tab === 'create') bindCreate(this, root, on, val)
     if (st.tab === 'profile') bindProfile(this, root, on, val)
     if (st.tab === 'session') bindSession(this, root, on, val)
-    if (st.tab === 'cogm') bindCoGm(this, root, on, val)
+    if (st.tab === 'cogm' && !coStoryteller()) bindCoGm(this, root, on, val)
     if (st.tab === 'lore') bindLore(this, root, on, val)
     if (st.tab === 'register') bindRegister(this, root, on, val)
     if (st.tab === 'encounter') bindEncounter(this, root, on, val)
