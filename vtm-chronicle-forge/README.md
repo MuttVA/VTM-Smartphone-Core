@@ -798,6 +798,17 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
 - Checks: rendered every tab in a headless browser with Foundry stubbed.
   **Not checked:** in Foundry.
 
+## 0.34.1 (2026-11-18): the AI hookup for the rest of the suite
+
+- Fix: `ask`, `isConfigured` and `upsertSection` (below) were documented but
+  missing from the live Forge, so Nightfeed's AI writing (city posts, fan
+  comments, DMs, brand deals, exposure posts, Memory sync) was quietly off.
+  They are back.
+- New `addRecap({ title, text })`: puts a session recap into the Chronicle
+  History. The Night Desk's **Dawn** saves each night's recap there, so the
+  AI remembers what happened.
+- **Not checked:** in Foundry.
+
 ## For other modules
 
 `game.modules.get('vtm-chronicle-forge').api` also offers, GM-only:
@@ -810,4 +821,6 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
   comments.
 - `upsertSection(title, text)`: adds a Chronicle Memory section with that
   title, or replaces the text of the existing one.
+- `addRecap({ title, text, source })` (0.34.1): adds a recap to the
+  Chronicle History, or replaces the one with the same title.
 

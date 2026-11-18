@@ -39,3 +39,22 @@ The Storyteller's dashboard for running a night. GM only. Open it with the moon 
 The desk remembers, per GM: the tab, filter, sort, compact cards, whether the side panel is open, and the window's size and place.
 
 Untested in a live Foundry world so far.
+
+## 0.3.0 (2026-11-18): the city on the desk
+
+- **City tab**: tonight's events from every suite module, live, through
+  Core 0.4's Chronicle Wire: SOS calls, location shares and check-ins,
+  Nightfeed breaches, exposure posts, breaking news and Masquerade Heat,
+  frenzies and other big Beast moments, coterie Heat. Filter by Phones,
+  Nightfeed, Beast or Heat; a pin button opens your phone's Maps on the spot.
+  It starts fresh at Dusk.
+- **Masquerade Heat** from Nightfeed sits in the top bar with − and +.
+- Character cards show a pulsing **SOS** badge and a **sharing location**
+  badge; click either to see where they are. SOS counts as Trouble.
+- **Dawn writes a recap.** It gathers the night's facts (your notes, the
+  city's events, the Beast tally, clocks, Heat), lets you edit them, has the
+  Forge's AI write them up as prose if it is set up, and saves the recap to
+  the Forge's Chronicle History so later AI requests remember the night.
+  Without the Forge it goes to a GM-only "Night Desk recaps" journal. Dawn now
+  works without The Beast too.
+- **Not checked:** in Foundry (mocked harness only).

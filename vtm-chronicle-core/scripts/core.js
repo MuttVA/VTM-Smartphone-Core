@@ -11,6 +11,8 @@
  */
 
 import { ChronicleUI, registerUiSettings } from './ui.js'
+import { ChronicleWire, registerWireSettings, primeWire } from './wire.js'
+import { installBridges } from './bridges.js'
 
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -21,6 +23,9 @@ const ChronicleSuite = {
 
   /** Shared look-and-feel runtime: sounds, toasts, theme settings. See scripts/ui.js and DESIGN.md. */
   ui: ChronicleUI,
+
+  /** The Chronicle Wire: one feed of tonight's city events every module posts to and listens to. See scripts/wire.js. */
+  wire: ChronicleWire,
 
   /**
    * Sibling suite modules call this during their own `init` so the suite
@@ -108,6 +113,17 @@ Hooks.once('init', () => {
   })
 
   registerUiSettings()
+  registerWireSettings()
+
+  // 0.4.0: an exposure post or breach about a character raises their coterie's Heat by one
+  game.settings.register(SUITE_ID, 'exposureHeat', {
+    name: `${SUITE_ID}.settings.ExposureHeat.Name`,
+    hint: `${SUITE_ID}.settings.ExposureHeat.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
 
   game.modules.get(SUITE_ID).api = ChronicleSuite
 })
@@ -125,6 +141,9 @@ Hooks.once('ready', () => {
     }))
     return
   }
+
+  primeWire()
+  installBridges()
 
   console.log(`${SUITE_ID} | Ready — API available at game.modules.get('${SUITE_ID}').api`)
   Hooks.callAll(`${SUITE_ID}.ready`, ChronicleSuite)

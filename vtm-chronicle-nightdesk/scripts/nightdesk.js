@@ -94,7 +94,7 @@ Hooks.once('init', () => {
     onDown: () => { open(); return true }
   })
 
-  game.modules.get(MODULE_ID).api = { open, refresh }
+  game.modules.get(MODULE_ID).api = { open, refresh, openRecap: () => { open(); return app?.recapDialog() } }
 })
 
 Hooks.once('ready', () => {
@@ -109,7 +109,13 @@ Hooks.once('ready', () => {
   Hooks.on('updateActor', (actor) => { if (rosterUuids().has(actor.uuid)) refresh(['roster']) })
   for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => { if (item.parent && rosterUuids().has(item.parent.uuid)) refresh(['roster']) })
   Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
-  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries|ambiance)\./.test(s.key)) refresh(['night']) })
+  Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries|ambiance)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
+  // 0.3.0: the city. Core's Chronicle Wire redraws the City tab; a phone's SOS or location share redraws the cards.
+  Hooks.on('vtm-chronicle-core.wire', () => { if (app?.rendered && app.tab === 'city') refresh(['side']) })
+  Hooks.on('updateUser', (user, changes) => {
+    const f = changes?.flags?.['vtm-chronicle-phone']
+    if (f && Object.keys(f).some(k => /sos|shareLocation|here/.test(k)) && user.character && rosterUuids().has(user.character.uuid)) refresh(['roster'])
+  })
   // Who's here: the scene's tokens and the Forge's Register journal (only redrawn while that tab is showing)
   const castRefresh = () => { if (app?.rendered && app.tab === 'cast') refresh(['side']) }
   for (const h of ['canvasReady', 'createToken', 'deleteToken', 'updateJournalEntry', 'updateJournalEntryPage', 'createJournalEntryPage', 'deleteJournalEntryPage']) Hooks.on(h, castRefresh)

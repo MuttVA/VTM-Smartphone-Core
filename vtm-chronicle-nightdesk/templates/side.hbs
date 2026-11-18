@@ -3,6 +3,30 @@
     {{#each tabs}}<button type="button" data-tab="{{id}}" class="{{#if active}}active{{/if}}">{{label}}</button>{{/each}}
   </nav>
   <div class="nd-side-body vtmc-scroll">
+    {{#if isCity}}
+      {{#if city.hasWire}}
+      <div class="nd-scope nd-city-filters">
+        {{#each cityFilters}}<button type="button" data-city-filter="{{id}}" class="{{#if active}}active{{/if}}">{{label}}</button>{{/each}}
+      </div>
+      <ul class="nd-city">
+        {{#each city.events}}
+        <li class="sev-{{severity}}" data-uuid="{{actorUuid}}" data-lat="{{lat}}" data-lng="{{lng}}" data-place="{{place}}">
+          {{#if img}}<img src="{{img}}" alt="" data-city="sheet">{{else}}<i class="fa-fw {{icon}} nd-city-icon"></i>{{/if}}
+          <span class="nd-city-text"><strong>{{title}}</strong>{{#if detail}}<small>{{detail}}</small>{{/if}}</span>
+          {{#if hasPin}}{{#if ../city.hasMap}}<button type="button" data-city="map" title="{{localize "vtm-chronicle-nightdesk.city.ShowOnMap"}}"><i class="fa-solid fa-map-location-dot"></i></button>{{/if}}{{/if}}
+          <time>{{when}}</time>
+        </li>
+        {{else}}
+        <li class="nd-empty">{{localize "vtm-chronicle-nightdesk.city.Empty"}}</li>
+        {{/each}}
+      </ul>
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.city.Hint"}}</p>
+      <button type="button" class="vtmc-btn vtmc-btn--ghost nd-wide" data-nd="clear-city"><i class="fa-solid fa-broom"></i> {{localize "vtm-chronicle-nightdesk.city.Clear"}}</button>
+      {{else}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.city.NeedsCore"}}</p>
+      {{/if}}
+    {{/if}}
+
     {{#if isClocks}}
       <div class="nd-clocks">
         {{#each clocks}}

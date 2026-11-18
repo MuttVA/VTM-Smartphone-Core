@@ -38,6 +38,8 @@
           <span>{{clan}}{{#if player}} · <span class="nd-player{{#if online}} online{{/if}}">{{player}}</span>{{/if}}</span>
         </div>
         <div class="nd-badges">
+          {{#if sos}}<span class="nd-badge danger nd-sos" data-act="map" title="{{localize "vtm-chronicle-nightdesk.roster.SosHint"}}{{#if sos.where}}: {{sos.where}}{{/if}}"><i class="fa-solid fa-triangle-exclamation"></i> SOS</span>{{/if}}
+          {{#if sharing}}<span class="nd-badge nd-where" data-act="map" title="{{localize "vtm-chronicle-nightdesk.roster.SharingHint"}}{{#if whereLabel}}: {{whereLabel}}{{/if}}"><i class="fa-solid fa-location-crosshairs"></i></span>{{/if}}
           {{#if frenzy}}<span class="nd-badge danger" data-act="end-frenzy" title="{{localize "vtm-chronicle-nightdesk.roster.EndFrenzy"}}"><i class="fa-solid fa-fire"></i> Frenzy</span>{{/if}}
           {{#if compulsion}}<span class="nd-badge violet" data-act="clear-compulsion" title="{{compulsion.text}}"><i class="fa-solid fa-brain"></i> {{compulsion.label}}</span>{{/if}}
           {{#if impaired}}<span class="nd-badge warn"><i class="fa-solid fa-person-falling"></i> Impaired</span>{{/if}}

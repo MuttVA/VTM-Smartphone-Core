@@ -12,6 +12,12 @@ export const FORGE_ID = 'vtm-chronicle-forge'
 export const AMBIANCE_ID = 'vtm-chronicle-ambiance'
 const forge = () => (game.modules.get(FORGE_ID)?.active ? game.modules.get(FORGE_ID).api ?? null : null)
 const ambiance = () => (game.modules.get(AMBIANCE_ID)?.active ? game.modules.get(AMBIANCE_ID).api ?? null : null)
+export const FEED_ID = 'vtm-chronicle-phone-feed'
+export const PHONE_ID = 'vtm-chronicle-phone'
+const feed = () => (game.modules.get(FEED_ID)?.active ? game.modules.get(FEED_ID).api ?? null : null)
+export const phone = () => (game.modules.get(PHONE_ID)?.active ? game.modules.get(PHONE_ID).api ?? null : null)
+/** Core 0.4.0's Chronicle Wire, or null on an older Core. */
+export const wire = () => game.modules.get('vtm-chronicle-core')?.api?.wire ?? null
 
 /* ---------------- the GM's view of the desk (per client: compact cards, sort, filter, tab, side panel) ---------------- */
 
@@ -28,7 +34,7 @@ export function setView (patch) {
 /* ---------------- the desk's own state ---------------- */
 
 function emptyDesk () {
-  return { night: 1, notes: '', clocks: [], pinned: [] }
+  return { night: 1, notes: '', clocks: [], pinned: [], duskAt: 0 }
 }
 
 export function getDesk () {
@@ -153,6 +159,13 @@ function readCard (actor, pinnedSet, selected) {
   const health = track(s.health?.max ?? 0, s.health?.superficial ?? 0, s.health?.aggravated ?? 0)
   const willpower = track(s.willpower?.max ?? 0, s.willpower?.superficial ?? 0, s.willpower?.aggravated ?? 0)
   const owners = game.users.filter(u => !u.isGM && actor.testUserPermission(u, 'OWNER'))
+  const p = phone()
+  // the phone's SOS and Find My, for the player whose character this is (0.3.0)
+  const phoneUser = owners.find(u => u.character?.id === actor.id) ?? null
+  const sos = phoneUser ? phoneUser.getFlag(PHONE_ID, 'sos') ?? null : null
+  const sharing = !!(phoneUser && phoneUser.getFlag(PHONE_ID, 'shareLocation'))
+  let where = null
+  try { where = phoneUser && p?.getLocation ? p.getLocation(phoneUser) : null } catch { where = null }
   const humanityBoxes = []
   for (let i = 1; i <= 10; i++) humanityBoxes.push(i <= humanity ? 'dot' : i > 10 - stains ? 'stain' : 'empty')
   return {
@@ -179,7 +192,11 @@ function readCard (actor, pinnedSet, selected) {
     hurt: (s.health?.superficial ?? 0) + 2 * (s.health?.aggravated ?? 0) + (s.willpower?.superficial ?? 0) + 2 * (s.willpower?.aggravated ?? 0),
     frenzy: !!s.frenzyActive,
     compulsion,
-    impaired: health.impaired || willpower.impaired
+    impaired: health.impaired || willpower.impaired,
+    sos: sos && Date.now() - (Number(sos.at) || 0) < 60 * 60 * 1000 ? { where: sos.location?.label || '', hasPin: !!sos.location } : null,
+    sharing,
+    whereLabel: where?.label || '',
+    hasWhere: !!where
   }
 }
 
@@ -188,7 +205,7 @@ const FILTERS = {
   pcs: (c) => c.pc,
   npcs: (c) => !c.pc,
   kindred: (c) => c.kindred,
-  trouble: (c) => c.hungerHigh || c.frenzy || !!c.compulsion || c.impaired || c.stains > 0
+  trouble: (c) => !!c.sos || c.hungerHigh || c.frenzy || !!c.compulsion || c.impaired || c.stains > 0
 }
 
 const SORTS = {
@@ -287,8 +304,33 @@ export function readNight () {
     weather: wxDisplay ? { icon: wxDisplay.icon, temp: wxDisplay.temp, condition: wxDisplay.condition } : null,
     conditions: wx?.CONDITIONS ? wx.CONDITIONS.map(c => ({ key: c.key, label: c.label, active: c.key === wx.getWeatherState?.()?.condition })) : [],
     coteries,
+    masquerade: readMasquerade(),
     moods: readMoods()
   }
+}
+
+/** Nightfeed's city-wide Masquerade Heat (0-5), or null without Nightfeed. */
+function readMasquerade () {
+  const f = feed()
+  if (!f?.getHeat) return null
+  let heat
+  try { heat = f.getHeat() } catch { return null }
+  const level = Math.max(0, Math.min(5, Number(heat?.level) || 0))
+  return {
+    level,
+    tier: game.i18n.localize(`${FEED_ID}.Heat.Tier${level}`),
+    note: heat?.note ?? '',
+    pips: [1, 2, 3, 4, 5].map(n => ({ on: n <= level })),
+    hot: level >= 4
+  }
+}
+
+/** Raise or lower Nightfeed's Masquerade Heat by one. */
+export async function changeMasquerade (by) {
+  const f = feed()
+  if (!f?.getHeat || !f.setHeat) return
+  const level = Math.max(0, Math.min(5, (Number(f.getHeat()?.level) || 0) + by))
+  return f.setHeat({ level })
 }
 
 /** Nudge the weather: { condition } or { tempBy: ±n }. */
@@ -412,6 +454,116 @@ export function summarizeLog () {
   const counts = {}
   for (const e of beast()?.getLog?.() ?? []) counts[e.kind] = (counts[e.kind] ?? 0) + 1
   return counts
+}
+
+/* ---------------- the city: Core's Chronicle Wire (0.3.0) ---------------- */
+
+const CITY_FILTERS = {
+  all: null,
+  phone: ['phone.'],
+  feed: ['feed.'],
+  beast: ['beast.'],
+  heat: ['feed.heat', 'coterie.heat', 'feed.breach', 'feed.exposure']
+}
+export const CITY_FILTER_IDS = Object.keys(CITY_FILTERS)
+
+/** Tonight's wire events (since Dusk, or the last 100 if the night hasn't been started), for the City tab. */
+export function readCity ({ filter = 'all' } = {}) {
+  const w = wire()
+  if (!w) return { hasWire: false, events: [] }
+  const since = getDesk().duskAt || 0
+  const events = w.recent({ since, types: CITY_FILTERS[filter] ?? null, limit: 100 }).map(e => {
+    const actor = e.actorId ? game.actors.get(e.actorId) : null
+    return {
+      ...e,
+      img: actor?.img ?? '',
+      actorUuid: actor?.uuid ?? '',
+      when: new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      hasPin: !!e.location,
+      lat: e.location?.lat ?? '',
+      lng: e.location?.lng ?? '',
+      place: e.location?.label ?? ''
+    }
+  })
+  return { hasWire: true, events, hasMap: !!phone()?.openMapAt }
+}
+
+/** Open the GM's phone on Maps at a spot. */
+export function openMap (location) {
+  return phone()?.openMapAt?.(location)
+}
+
+const esc2 = (v) => String(v ?? '').replace(/[<>]/g, '')
+
+/**
+ * A plain-text recap of the night: the desk's notes, the city's events, the Beast's big moments and the
+ * clocks. It is what Dawn saves to the Chronicle History, and what the AI turns into prose when the Forge
+ * is set up.
+ */
+export function buildRecapFacts () {
+  const desk = getDesk()
+  const since = desk.duskAt || 0
+  const lines = []
+  const night = readNight()
+  lines.push(`Night ${desk.night}${night.date ? ` (${night.date})` : ''} in ${night.chronicle}.`)
+  if (desk.notes?.trim()) lines.push('', "Storyteller's notes:", desk.notes.trim())
+  const events = (wire()?.recent({ since, limit: 200 }) ?? []).slice().reverse()
+    .filter(e => !['night.dusk', 'night.dawn', 'phone.sharing'].includes(e.type))
+  if (events.length) {
+    lines.push('', 'What happened in the city tonight, in order:')
+    for (const e of events) {
+      const t = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      lines.push(`- ${t} ${esc2(e.title)}${e.detail ? `: ${esc2(e.detail)}` : ''}`)
+    }
+  }
+  const beastLog = (beast()?.getLog?.() ?? []).filter(e => (Number(e.at) || 0) >= since && !['night'].includes(e.kind)).slice().reverse()
+  if (beastLog.length && !wire()) {
+    lines.push('', 'The Beast tonight:')
+    for (const e of beastLog) lines.push(`- ${e.actorName || '?'}: ${e.title || e.kind}`)
+  }
+  const counts = summarizeLog()
+  const tallies = Object.entries(counts).filter(([k]) => k !== 'night').map(([k, n]) => `${k} ${n}`)
+  if (tallies.length) lines.push('', `Beast tally: ${tallies.join(', ')}.`)
+  const clocks = desk.clocks.filter(c => c.filled > 0)
+  if (clocks.length) lines.push('', 'Clocks:', ...clocks.map(c => `- ${c.name}: ${c.filled}/${c.size}`))
+  const heat = night.coteries.map(c => `${c.name} ${c.heat}`)
+  if (night.masquerade) heat.unshift(`Masquerade ${night.masquerade.level} (${night.masquerade.tier})`)
+  if (heat.length) lines.push('', `Heat at dawn: ${heat.join(', ')}.`)
+  return lines.join('\n')
+}
+
+const forgeApi = () => forge()
+export const forgeCanWrite = () => { try { return !!forge()?.ask && forge().isConfigured?.() !== false } catch { return false } }
+export const forgeCanSave = () => typeof forge()?.addRecap === 'function'
+
+/** The AI turns the night's facts into a short recap, in the chronicle's voice. */
+export async function writeRecap (facts) {
+  const f = forgeApi()
+  const prompt = `Write a recap of tonight's session of a Vampire: the Masquerade chronicle for the Storyteller's records, from the facts below.
+Write 2 to 4 short paragraphs of past-tense prose, then a line "Loose ends:" with a short bullet list of what is unresolved.
+Use only the facts given and the chronicle's own context; do not invent new events. Plain text, no headings.
+
+FACTS
+${facts}`
+  return String(await f.ask(prompt, { json: false, temperature: 0.5, withMemory: true, timeout: 120000 }) ?? '').trim()
+}
+
+const RECAP_MARKER = 'isRecapJournal'
+
+/** Save the recap: the Forge's Chronicle History when it can take it, else a GM-only "Night Desk recaps" journal. Returns where it went. */
+export async function saveRecap (title, text) {
+  const f = forge()
+  if (typeof f?.addRecap === 'function') {
+    await f.addRecap({ title, text, source: MODULE_ID })
+    return 'forge'
+  }
+  let j = game.journal.find(x => x.getFlag(MODULE_ID, RECAP_MARKER))
+  if (!j) j = await JournalEntry.create({ name: 'Night Desk recaps (GM only)', ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { [MODULE_ID]: { [RECAP_MARKER]: true } } })
+  const md = CONST.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
+  const same = j.pages.find(p => p.name === title)
+  if (same) await same.update({ text: { format: md, markdown: text, content: '' } })
+  else await j.createEmbeddedDocuments('JournalEntryPage', [{ name: title, type: 'text', sort: Date.now(), text: { format: md, markdown: text, content: '' } }])
+  return 'journal'
 }
 
 /* ---------------- the library search ---------------- */

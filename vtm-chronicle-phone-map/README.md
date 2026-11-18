@@ -72,3 +72,10 @@ suite under **Game Settings → Manage Modules**.
   browser side alone.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
+
+## 0.3.1 (2026-11-18): SOS on the map
+
+A player who sends an SOS from their phone shows on everyone's map as a
+pulsing red pin at the location the SOS carried, even if they don't share
+their location day to day. It goes away when they cancel it, or after an
+hour. **Not checked:** in Foundry.

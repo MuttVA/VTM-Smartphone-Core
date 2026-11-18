@@ -32,6 +32,10 @@
       "UiSoundVolume": {
         "Name": "Interface sounds",
         "Hint": "Volume of the suite's small interface sounds (opening apps, notifications, alerts). 0 turns them off. Also scaled by Foundry's own Interface volume."
+      },
+      "ExposureHeat": {
+        "Name": "Exposure raises coterie Heat",
+        "Hint": "When a Nightfeed post is marked as a Masquerade breach, or a stranger posts something exposing about a character, that character's coterie gains 1 Heat (up to 5). Needs Coteries and Nightfeed."
       }
     },
     "warnings": {
@@ -43,6 +47,26 @@
     "rouse": {
       "Success": "no Hunger gained",
       "Failure": "Hunger increases by 1"
+    },
+    "wire": {
+      "Sos": "{name} sent an SOS",
+      "SosPinned": "Location attached",
+      "SosNoLocation": "Location unknown",
+      "SosCancelled": "{name} cancelled their SOS",
+      "SharingOn": "{name} is sharing their location",
+      "SharingOff": "{name} stopped sharing their location",
+      "CheckIn": "{name} checked in at {place}",
+      "Somewhere": "a pinned spot",
+      "Breach": "Masquerade breach on Nightfeed: a post by {name}",
+      "BreachWhy": "a Masquerade breach on Nightfeed",
+      "Exposure": "{poster} posted something exposing about {name}",
+      "ExposureWhy": "an exposure post on Nightfeed",
+      "News": "Breaking news from {name}",
+      "HeatUp": "Masquerade Heat rose to {level} ({tier})",
+      "HeatDown": "Masquerade Heat fell to {level} ({tier})",
+      "CoterieHeatUp": "{name}'s Heat rose to {heat}",
+      "CoterieHeatDown": "{name}'s Heat fell to {heat}",
+      "HeatLinked": "{name}'s Heat rose to {heat} after {why}."
     }
   }
 }

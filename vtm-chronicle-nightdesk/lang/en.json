@@ -7,6 +7,7 @@
       "Hint": "Opens the Storyteller's night dashboard."
     },
     "tabs": {
+      "city": "City",
       "clocks": "Clocks",
       "notes": "Notes",
       "cast": "Who's here",
@@ -37,7 +38,10 @@
       "Mood": "Mood",
       "NoMoods": "No moods yet: make some in Ambiance.",
       "Silence": "Silence the music",
-      "ToggleSide": "Show or hide the side panel"
+      "ToggleSide": "Show or hide the side panel",
+      "Masquerade": "Masquerade",
+      "MasqueradeHint": "Nightfeed's city-wide Masquerade Heat: how much attention the city is paying",
+      "DawnHint": "End the night: save a recap to the Chronicle History, then everyone with Stains rolls Remorse"
     },
     "roster": {
       "Empty": "No player characters yet. Give your players characters, or drop an Actor here.",
@@ -62,7 +66,10 @@
       "Superficial": "Superficial damage",
       "Aggravated": "Aggravated damage",
       "Roll": "Roll a dice pool for this character",
-      "Show": "Show the portrait to the players"
+      "Show": "Show the portrait to the players",
+      "SosHint": "Their phone sent an SOS. Click to see where",
+      "SharingHint": "Sharing their location. Click to see it on the map",
+      "NoWhere": "{name} hasn't shared a location."
     },
     "slake": {
       "Title": "Slake: {name}",
@@ -155,6 +162,36 @@
       "NoFactions": "No organizations in the Register yet.",
       "NoRegister": "The Forge's Register hasn't been made yet. Open the Forge's Register tab to start it; threads, boons and factions show here once it exists.",
       "NeedsForge": "Turn on the Forge for the Cast by place, open threads, boons and factions. The scene's people show above either way."
+    },
+    "city": {
+      "filter": {
+        "all": "All",
+        "phone": "Phones",
+        "feed": "Nightfeed",
+        "beast": "Beast",
+        "heat": "Heat"
+      },
+      "Empty": "Nothing yet tonight. SOS calls, location shares, Nightfeed exposure, frenzies and Heat changes show up here as they happen.",
+      "Hint": "Starts fresh at Dusk. Events come from every Chronicle Suite module through Core's Chronicle Wire.",
+      "ShowOnMap": "Show on the map",
+      "Clear": "Clear the city feed",
+      "ClearTitle": "Clear the city feed?",
+      "ClearBody": "Every saved city event is removed for every GM. The modules' own data is not touched.",
+      "NeedsCore": "The City feed needs VtM Chronicle Suite Core 0.4.0 or newer."
+    },
+    "recap": {
+      "Title": "Night {night}: the recap",
+      "TitleField": "Title",
+      "DefaultTitle": "Night {night}",
+      "ToForge": "Saved to the Forge's Chronicle History, so every later AI request remembers tonight. Edit the facts below before saving.",
+      "ToJournal": "Saved to the GM-only journal \"Night Desk recaps\". With the Forge active it would go to the Chronicle History instead.",
+      "UseAi": "Have the AI write it up as prose (the facts are kept underneath)",
+      "NoAi": "Set up the Forge's AI connection to have the recap written as prose.",
+      "Save": "Save recap",
+      "Writing": "Writing tonight's recap…",
+      "AiFailed": "The AI recap failed ({error}). Saved the facts as they are.",
+      "SavedForge": "Tonight's recap is in the Chronicle History.",
+      "SavedJournal": "Tonight's recap is in the \"Night Desk recaps\" journal."
     }
   }
 }

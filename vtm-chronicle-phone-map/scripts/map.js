@@ -361,6 +361,14 @@ function finishDraw (instance) {
 // ------------------------------------------------- people (Find My, 0.3)
 
 function personIcon (person) {
+  if (person.sos) {
+    return L.divIcon({
+      className: 'vtm-map-person vtm-map-sos',
+      html: `<div class="vtm-map-sos-ring"></div><div class="vtm-map-person-face">${person.img ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">` : '<span>!</span>'}</div><div class="vtm-map-person-name">SOS · ${foundry.utils.escapeHTML?.(person.name) ?? person.name}</div>`,
+      iconSize: [44, 56],
+      iconAnchor: [22, 22]
+    })
+  }
   const face = person.img
     ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">`
     : `<span>${(person.name || '?').charAt(0).toUpperCase()}</span>`
@@ -386,13 +394,49 @@ function refreshPeople (instance) {
   if (!instance.peopleGroup) return
   instance.peopleGroup.clearLayers()
   if (!instance.filters.people || !phoneRef?.visibleLocations) return
-  for (const person of phoneRef.visibleLocations(game.user)) {
-    const marker = L.marker([person.lat, person.lng], { icon: personIcon(person), zIndexOffset: 1000 })
-    const note = person.mine && !person.sharing ? '<br><em>Only you can see this (plus the GM).</em>' : ''
+  for (const person of withSOS(phoneRef.visibleLocations(game.user))) {
+    const marker = L.marker([person.lat, person.lng], { icon: personIcon(person), zIndexOffset: person.sos ? 2000 : 1000 })
+    const note = person.sos ? '<br><strong style="color:#ff3b30">Sent an SOS.</strong>' : person.mine && !person.sharing ? '<br><em>Only you can see this (plus the GM).</em>' : ''
     marker.bindPopup(`<strong>${foundry.utils.escapeHTML?.(person.name) ?? person.name}</strong><br>${foundry.utils.escapeHTML?.(person.label || '') ?? ''}<br><small>${person.source === 'scene' ? 'From the scene' : 'Checked in'} ${timeAgo(person.at)}</small>${note}`)
     marker.addTo(instance.peopleGroup)
   }
   syncPeopleButtons(instance)
+}
+
+/**
+ * 0.3.1: an SOS sends its sender's location to everyone, whether or not they share it day to day, so
+ * every map shows a pulsing red pin there until it is cancelled (or an hour passes).
+ */
+function withSOS (people) {
+  if (!phoneRef?.activeSOS) return people
+  const out = people.slice()
+  for (const user of game.users) {
+    if (user.isGM) continue
+    const sos = phoneRef.activeSOS(user)
+    const loc = sos?.location
+    if (!sos || Date.now() - (Number(sos.at) || 0) > 60 * 60 * 1000 || !Number.isFinite(loc?.lat) || !Number.isFinite(loc?.lng)) continue
+    const i = out.findIndex(p => p.userId === user.id)
+    const base = i >= 0 ? out[i] : { userId: user.id, name: sos.name || user.character?.name || user.name, img: (user.character && (phoneRef.portraitOf?.(user.character) || user.character.img)) || '', mine: user.id === game.user.id, sharing: false }
+    const pin = { ...base, ...loc, sos: true, label: loc.label || 'SOS', at: sos.at }
+    if (i >= 0) out[i] = pin
+    else out.push(pin)
+  }
+  return out
+}
+
+function ensureSOSStyle () {
+  if (document.getElementById('vtm-map-sos-style')) return
+  const style = document.createElement('style')
+  style.id = 'vtm-map-sos-style'
+  style.textContent = `
+.vtm-map-sos { background: none; border: none; }
+.vtm-map-sos .vtm-map-person-face { box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.75), 0 4px 10px rgba(0, 0, 0, 0.5) !important; position: relative; z-index: 1; }
+.vtm-map-sos .vtm-map-person-name { background: #ff3b30 !important; color: #fff !important; font-weight: 700; }
+.vtm-map-sos-ring { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #ff3b30; animation: vtm-map-sos 1.4s ease-out infinite; pointer-events: none; }
+@keyframes vtm-map-sos { from { transform: scale(0.8); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vtm-map-sos-ring { animation: none; opacity: 0.6; } }
+body.vtmc-reduce-motion .vtm-map-sos-ring { animation: none; opacity: 0.6; }`
+  document.head.appendChild(style)
 }
 
 function syncPeopleButtons (instance) {
@@ -778,8 +822,16 @@ Hooks.on('vtm-chronicle-phone.locationsChanged', () => {
   for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
 })
 
+// 0.3.1: an SOS sent or cancelled redraws the people layer too.
+Hooks.on('updateUser', (user, changes) => {
+  const f = changes?.flags?.['vtm-chronicle-phone']
+  if (!f || !Object.keys(f).some(k => k.includes('sos'))) return
+  for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
+})
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
+  ensureSOSStyle()
   if (typeof window.L === 'undefined') {
     console.error(`${MODULE_ID} | Leaflet (window.L) is missing — lib/leaflet/leaflet.js failed to load`)
   } else {

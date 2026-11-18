@@ -10,6 +10,7 @@
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { ForgeApp } from './forge-app.js'
 import { getContext, getSections, addSection, updateSection } from './memory.js'
+import { addRecap } from './history.js'
 import { worldContext } from './prompts.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
@@ -166,10 +167,10 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     /** True when this browser has an AI connection set up (the key lives only in the GM's browser). */
     isConfigured,
     /**
-     * One request to the GM's AI connection, for other suite modules (e.g. Nightfeed). The
+     * One request to the GM's AI connection, for other suite modules (Nightfeed, the Night Desk). The
      * Chronicle Memory and the Connection tab's notes are sent as context unless withMemory is
      * false. GM-only. With json: true the reply is parsed (and repaired) into an object.
-     *   await api.ask('Write three tweets about…', { system: 'You write…', json: true })
+     *   await api.ask('Write three posts about…', { system: 'You write…', json: true })
      */
     async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000 } = {}) {
       if (!game.user.isGM) throw new Error('The Forge AI connection is GM-only.')
@@ -189,6 +190,15 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       const id = existing?.id ?? (await addSection(title)).id
       await updateSection(id, { text, ...(enabled === undefined ? {} : { enabled }) })
       return id
+    },
+    /**
+     * 0.33.1: add a session recap to the Chronicle History (or replace the one with the same title), so
+     * every later request remembers it. The Night Desk's Dawn saves each night here. GM-only.
+     */
+    async addRecap ({ title, text, source = 'api' } = {}) {
+      if (!game.user.isGM) throw new Error('The Chronicle History is GM-only.')
+      if (!String(text ?? '').trim()) return null
+      return addRecap({ title, text: String(text), source })
     },
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without

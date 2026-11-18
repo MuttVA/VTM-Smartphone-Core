@@ -3,14 +3,15 @@
 
 import {
   MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
-  search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, playMood, silenceMood, readCast
+  search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, playMood, silenceMood, readCast,
+  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, phone
 } from './desk-data.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api
 
 const FILTER_IDS = ['all', 'pcs', 'npcs', 'kindred', 'trouble']
 const SORT_IDS = ['kindred', 'name', 'hunger', 'hurt']
-const TAB_IDS = ['clocks', 'notes', 'cast', 'library', 'log']
+const TAB_IDS = ['city', 'clocks', 'notes', 'cast', 'library', 'log']
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 
@@ -33,6 +34,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   scope = 'library'
   results = []
   place = ''
+  cityFilter = 'all'
   /** uuids of the cards ticked for a group action (this window only, cleared on close) */
   selected = new Set()
 
@@ -92,6 +94,9 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isCast: tab === 'cast',
       isLibrary: tab === 'library',
       isLog: tab === 'log',
+      isCity: tab === 'city',
+      city: tab === 'city' ? readCity({ filter: this.cityFilter }) : null,
+      cityFilters: CITY_FILTER_IDS.map(id => ({ id, label: L(`city.filter.${id}`), active: this.cityFilter === id })),
       cast: tab === 'cast' ? readCast({ place: this.place }) : null,
       clocks: desk.clocks.map(c => ({ ...c, slices: clockSlices(c.size, c.filled), done: c.filled >= c.size, heatName: c.heat ? cots.get(c.heat) ?? '' : '' })),
       notes: desk.notes,
@@ -122,6 +127,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('.nd-wx', 'change', (e) => changeWeather({ condition: e.currentTarget.value }))
     on('[data-nd=mood]', 'click', async (e) => { await playMood(e.currentTarget.dataset.id); this.render({ parts: ['night'] }) })
     on('[data-nd=silence]', 'click', async () => { await silenceMood(); this.render({ parts: ['night'] }) })
+    on('[data-nd=masq]', 'click', (e) => changeMasquerade(Number(e.currentTarget.dataset.by)))
     on('[data-nd=toggle-side]', 'click', async () => { await setView({ side: !getView().side }); this.element.classList.toggle('nd-no-side', !getView().side) })
 
     /* ---- roster: toolbar, selection, cards ---- */
@@ -175,6 +181,12 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       if (act === 'roll') return openRoll(actor)
       if (act === 'show') return showImage(actor.img, actor.name)
+      if (act === 'map') {
+        const user = game.users.find(u => !u.isGM && u.character?.id === actor.id)
+        const p = phone()
+        const loc = (user && p?.activeSOS?.(user)?.location) || (user && p?.getLocation?.(user)) || null
+        return loc ? openMap(loc) : ui.notifications.info(L('roster.NoWhere', { name: actor.name }))
+      }
       if (!b) return
       if (act === 'rouse') return b.rouse(actor)
       if (act === 'slake') return this.slakeDialog(actor)
@@ -234,6 +246,19 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('.nd-orgs li[data-page]', 'click', async (e) => {
       const page = await fromUuid(e.currentTarget.dataset.page)
       page?.parent?.sheet?.render(true, { pageId: page.id })
+    })
+
+    /* ---- the city (Chronicle Wire) ---- */
+    on('[data-city-filter]', 'click', (e) => { this.cityFilter = e.currentTarget.dataset.cityFilter; this.render({ parts: ['side'] }) })
+    on('.nd-city li [data-city=map]', 'click', (e) => {
+      const d = e.currentTarget.closest('li').dataset
+      openMap({ lat: Number(d.lat), lng: Number(d.lng), label: d.place || '' })
+    })
+    on('.nd-city li [data-city=sheet]', 'click', (e) => fromUuidSync(e.currentTarget.closest('li').dataset.uuid)?.sheet?.render(true))
+    on('[data-nd=clear-city]', 'click', async () => {
+      const ok = await DialogV2.confirm({ window: { title: L('city.ClearTitle') }, content: `<p>${L('city.ClearBody')}</p>`, rejectClose: false })
+      if (ok) await wire()?.clear()
+      this.render({ parts: ['side'] })
     })
 
     on('[data-nd=add-clock]', 'click', () => this.clockDialog())
@@ -327,6 +352,41 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render({ parts: ['side'] })
   }
 
+  /** Dawn: offer to save tonight's recap to the Chronicle History (the AI writes it when the Forge is set up). */
+  async recapDialog () {
+    const desk = getDesk()
+    const facts = buildRecapFacts()
+    const canAi = forgeCanWrite()
+    const where = forgeCanSave() ? L('recap.ToForge') : L('recap.ToJournal')
+    const res = await DialogV2.prompt({
+      window: { title: L('recap.Title', { night: desk.night }), icon: 'fa-solid fa-book-open' },
+      classes: ['vtm-beast-dialog', 'nd-recap-dialog'],
+      position: { width: 560 },
+      content: `<div class="vtm-beast-form nd-recap">
+        <p class="nd-hint">${foundry.utils.escapeHTML(where)}</p>
+        <label>${L('recap.TitleField')} <input type="text" name="title" value="${foundry.utils.escapeHTML(L('recap.DefaultTitle', { night: desk.night }))}"></label>
+        <textarea name="facts" rows="12">${foundry.utils.escapeHTML(facts)}</textarea>
+        ${canAi ? `<label class="check"><input type="checkbox" name="ai" checked> ${L('recap.UseAi')}</label>` : `<p class="nd-hint">${L('recap.NoAi')}</p>`}
+      </div>`,
+      ok: { label: L('recap.Save'), icon: 'fa-solid fa-floppy-disk', callback: (e, btn) => ({ title: btn.form.elements.title.value.trim(), facts: btn.form.elements.facts.value, ai: !!btn.form.elements.ai?.checked }) },
+      rejectClose: false
+    })
+    if (!res) return
+    let text = res.facts.trim()
+    if (res.ai) {
+      ui.notifications.info(L('recap.Writing'))
+      try {
+        const prose = await writeRecap(text)
+        if (prose) text = `${prose}\n\n---\n${text}`
+      } catch (err) {
+        console.warn(`${MODULE_ID} | AI recap failed; saving the facts as they are`, err)
+        ui.notifications.warn(L('recap.AiFailed', { error: err.message }))
+      }
+    }
+    const went = await saveRecap(res.title || L('recap.DefaultTitle', { night: desk.night }), text)
+    ui.notifications.info(L(went === 'forge' ? 'recap.SavedForge' : 'recap.SavedJournal'))
+  }
+
   async clockDialog () {
     const cots = coterieChoices()
     const res = await DialogV2.prompt({
@@ -362,15 +422,18 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ? await DialogV2.confirm({ window: { title: L('night.DuskTitle', { night }) }, content: `<p>${L('night.DuskClear')}</p>`, rejectClose: false })
       : false
     if (clear) await b.clearLog()
-    await updateDesk({ night })
+    await updateDesk({ night, duskAt: Date.now() })
+    wire()?.emit('night.dusk', { title: L('night.Begins', { night }), source: MODULE_ID, severity: 'info', data: { night } })
     if (b) await b.postCard({ kind: 'night', title: L('night.Begins', { night }), quote: 'The sun is down. The city is yours again, for a while.', gmOnly: false })
   }
 
   /** Dawn: everyone with Stains rolls Remorse, and the GM gets a summary of the night's Beast events. */
   async closeNight () {
     const b = beast()
-    if (!b) return
     const desk = getDesk()
+    await this.recapDialog()
+    wire()?.emit('night.dawn', { title: L('night.Ends', { night: desk.night }), source: MODULE_ID, severity: 'info', data: { night: desk.night } })
+    if (!b) return
     const counts = summarizeLog()
     const label = { messy: 'Messy Criticals', bestial: 'Bestial Failures', frenzy: 'Frenzies', stain: 'Stain cards', compulsion: 'Compulsions', remorse: 'Remorse rolls', degeneration: 'Degenerations' }
     const lines = Object.entries(label).filter(([k]) => counts[k]).map(([k, v]) => `<strong>${v}</strong> ${counts[k]}`)

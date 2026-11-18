@@ -29,6 +29,15 @@
     </span>
     {{/if}}
   </div>
+  {{#if night.masquerade}}
+  <div class="nd-masq{{#if night.masquerade.hot}} hot{{/if}}" title="{{localize "vtm-chronicle-nightdesk.night.MasqueradeHint"}}{{#if night.masquerade.note}} · {{night.masquerade.note}}{{/if}}">
+    <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Masquerade"}}</span>
+    <button type="button" class="nd-mini" data-nd="masq" data-by="-1"><i class="fa-solid fa-minus"></i></button>
+    <span class="nd-heat-pips">{{#each night.masquerade.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
+    <button type="button" class="nd-mini" data-nd="masq" data-by="1"><i class="fa-solid fa-plus"></i></button>
+    <span class="nd-masq-tier">{{night.masquerade.tier}}</span>
+  </div>
+  {{/if}}
   {{#if night.coteries.length}}
   <div class="nd-heat">
     {{#each night.coteries}}
@@ -49,7 +58,7 @@
     {{#if hasBeast}}
     <button type="button" class="vtmc-btn" data-nd="frenzy-all"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.night.Frenzy"}}</button>
     <button type="button" class="vtmc-btn" data-nd="remorse-all"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.night.Remorse"}}</button>
-    <button type="button" class="vtmc-btn vtmc-btn--primary" data-nd="dawn"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.Dawn"}}</button>
     {{/if}}
+    <button type="button" class="vtmc-btn vtmc-btn--primary" data-nd="dawn" title="{{localize "vtm-chronicle-nightdesk.night.DawnHint"}}"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.Dawn"}}</button>
   </div>
 </header>
