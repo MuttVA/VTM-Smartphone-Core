@@ -1,0 +1,160 @@
+{
+  "vtm-chronicle-nightdesk": {
+    "WindowTitle": "Night Desk",
+    "GMOnly": "The Night Desk is for the Storyteller.",
+    "keybinding": {
+      "Name": "Open the Night Desk",
+      "Hint": "Opens the Storyteller's night dashboard."
+    },
+    "tabs": {
+      "clocks": "Clocks",
+      "notes": "Notes",
+      "cast": "Who's here",
+      "library": "Library",
+      "log": "Tonight"
+    },
+    "night": {
+      "Night": "Night",
+      "Heat": "Coterie Heat",
+      "ToDusk": "Jump to dusk",
+      "ToMidnight": "Jump to midnight",
+      "ToDawn": "Jump to dawn",
+      "Dusk": "Dusk",
+      "Dawn": "Dawn",
+      "Frenzy": "Frenzy test",
+      "Remorse": "Remorse",
+      "DuskTitle": "Night {night}",
+      "DuskClear": "Clear last night's log before starting?",
+      "Begins": "Night {night} begins",
+      "Ends": "Night {night} ends",
+      "Quiet": "A quiet night. The Beast barely stirred.",
+      "Colder": "Colder",
+      "Warmer": "Warmer",
+      "Weather": "Set the weather",
+      "Plus10": "Ten minutes pass",
+      "Plus30": "Half an hour passes",
+      "Plus1h": "An hour passes",
+      "Mood": "Mood",
+      "NoMoods": "No moods yet: make some in Ambiance.",
+      "Silence": "Silence the music",
+      "ToggleSide": "Show or hide the side panel"
+    },
+    "roster": {
+      "Empty": "No player characters yet. Give your players characters, or drop an Actor here.",
+      "DropHint": "Drop an Actor here to keep them on the desk tonight.",
+      "Unpin": "Take off the desk",
+      "EndFrenzy": "End Frenzy",
+      "Rouse": "Rouse the Blood",
+      "Slake": "Slake Hunger",
+      "Frenzy": "Call a Frenzy test",
+      "Compulsion": "Roll a Compulsion",
+      "Stain": "Mark Stains",
+      "Unstain": "Remove a Stain",
+      "Remorse": "Roll Remorse now",
+      "NoneMatch": "Nobody on the desk matches this filter.",
+      "SortBy": "Sort the cards",
+      "SelectAll": "Tick every card shown (again to untick)",
+      "Compact": "Compact cards",
+      "Select": "Tick for a group action",
+      "OpenSheet": "Open the sheet",
+      "TrackHint": "Click: 1 Superficial. Shift-click: 1 Aggravated. Right-click: heal 1 Superficial (Shift: Aggravated).",
+      "Heal": "Heal 1 Superficial (Shift: 1 Aggravated)",
+      "Superficial": "Superficial damage",
+      "Aggravated": "Aggravated damage",
+      "Roll": "Roll a dice pool for this character",
+      "Show": "Show the portrait to the players"
+    },
+    "slake": {
+      "Title": "Slake: {name}",
+      "Amount": "Hunger slaked",
+      "Source": "Where from (optional)",
+      "Ok": "Slake"
+    },
+    "clocks": {
+      "New": "New clock",
+      "Name": "Name",
+      "Size": "Segments",
+      "Add": "Add",
+      "Empty": "No clocks yet. Track a rival's plan, a ticking Masquerade breach, the Prince's patience.",
+      "Heat": "When full, raise Heat for",
+      "NoHeat": "Nobody (just a clock)",
+      "HeatLinked": "Raises this coterie's Heat when full, then starts again",
+      "HeatRaised": "{clock} filled: {coterie}'s Heat rises to {heat}.",
+      "Share": "Show this clock to the players in chat"
+    },
+    "notes": {
+      "Placeholder": "Tonight's beats, names to drop, things the players don't know yet…",
+      "Hint": "Saved for the whole chronicle when you click away. Only GMs see this."
+    },
+    "library": {
+      "Placeholder": "Search: Celerity 3, Haven, Ventrue, shotgun…",
+      "Library": "Chronicle Library",
+      "All": "All compendiums",
+      "NoLibrary": "The Chronicle Library module isn't active in this world. Switch to All compendiums, or turn it on.",
+      "None": "Nothing matches.",
+      "Hint": "Search powers, merits, clans, gear and lore. Click to open; drag onto a sheet to add it."
+    },
+    "log": {
+      "Empty": "Nothing yet tonight.",
+      "Clear": "Clear tonight's log",
+      "ClearTitle": "Clear the log",
+      "ClearBody": "Remove every entry from tonight's log? The chat cards stay.",
+      "NeedsBeast": "The night log comes from The Beast module. Turn it on to see Messy Criticals, Frenzies and Stains here."
+    },
+    "filter": {
+      "all": "All",
+      "allHint": "Everyone on the desk",
+      "pcs": "PCs",
+      "pcsHint": "Player characters",
+      "npcs": "Pinned",
+      "npcsHint": "Characters you dropped on the desk",
+      "kindred": "Kindred",
+      "kindredHint": "Vampires only",
+      "trouble": "Trouble",
+      "troubleHint": "Hunger 4+, Frenzy, a Compulsion, Impaired, or Stains"
+    },
+    "sort": {
+      "kindred": "Kindred first",
+      "name": "Name",
+      "hunger": "Hunger, highest first",
+      "hurt": "Most hurt first"
+    },
+    "group": {
+      "Selected": "{count} ticked",
+      "Rouse": "Rouse the Blood for each ticked Kindred",
+      "RouseShort": "Rouse",
+      "Frenzy": "Call a Frenzy test for the ticked Kindred",
+      "FrenzyShort": "Frenzy",
+      "Remorse": "Ticked Kindred with Stains roll Remorse",
+      "Damage": "Damage the ticked characters",
+      "DamageShort": "Damage",
+      "Unpin": "Take the ticked pinned characters off the desk",
+      "Clear": "Untick all",
+      "DamageTitle": "Damage {count} characters",
+      "Amount": "Damage",
+      "Kind": "Kind",
+      "Track": "Track",
+      "Halve": "Halve Superficial Health damage for Kindred (rounded up)",
+      "Apply": "Apply"
+    },
+    "cast": {
+      "Scene": "On this scene",
+      "PinAll": "Pin everyone",
+      "Hidden": "Hidden token",
+      "Pin": "Keep on the desk tonight",
+      "NoScene": "No tokens on the scene you're viewing.",
+      "Place": "At a place",
+      "PickPlace": "Pick a place from the Cast…",
+      "NobodyThere": "The Cast has nobody at this place.",
+      "Threads": "Open threads",
+      "OpenRegister": "Open the Register",
+      "NoThreads": "No open threads.",
+      "Boons": "Boons in play",
+      "NoBoons": "No boons owed or called in.",
+      "Factions": "Factions",
+      "NoFactions": "No organizations in the Register yet.",
+      "NoRegister": "The Forge's Register hasn't been made yet. Open the Forge's Register tab to start it; threads, boons and factions show here once it exists.",
+      "NeedsForge": "Turn on the Forge for the Cast by place, open threads, boons and factions. The scene's people show above either way."
+    }
+  }
+}
