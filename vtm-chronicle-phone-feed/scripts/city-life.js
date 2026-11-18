@@ -36,7 +36,7 @@ const CATCHES = [
   'You have to post it before midnight tonight and tag their location.',
   'They want exclusivity: no other partnerships for a month, and a monthly check-in call.',
   'They are sending a gift box to your home address. They need the address.',
-  'The shoot is on a yacht. It leaves the dock at sunset and comes back at dawn.',
+  'The shoot is a desert sunrise session out past the city limits. Call time is 5 AM, golden hour is the whole point.',
   'They want you to try the product on camera and describe the taste.',
   'Their marketing lead is a bit too curious: "everyone says you never seem to age, what is your secret?"',
   'The payment comes from an account in a name you recognize from somewhere you would rather forget.'
@@ -137,7 +137,7 @@ const LIVE_LINES = [
   'say hi to me pls', 'first time catching you live!!', 'what are we drinking tonight', 'turn the music up',
   'is that downtown?', 'ok the vibes', 'everyone go follow', 'notification gang 🔔', 'i should be asleep',
   'who else is up this late', 'drop the playlist', 'you look different in person i bet', 'hi chat',
-  'can you read my comment', 'love from the beach 🌊', 'the city at night >>>', 'wait go back', 'lol',
+  'can you read my comment', 'love from the pool 💦', 'the city at night >>>', 'wait go back', 'lol',
   '🔥🔥', '🖤🖤🖤', '😭', '👀'
 ]
 const LIVE_WEIRD = [

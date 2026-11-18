@@ -15,7 +15,7 @@ export const JOBS = [
   {
     id: 'voice',
     icon: 'fa-solid fa-masks-theater',
-    vars: {}
+    vars: { city: 'the chronicle\'s city (the Forge\'s City setting)' }
   },
   {
     id: 'city',
@@ -103,7 +103,7 @@ export const JOBS = [
 ]
 
 export const DEFAULTS = {
-  voice: `You write in-world social media for a Vampire: The Masquerade chronicle, as the city's ordinary mortal residents, outlets and accounts would post it.
+  voice: `You write in-world social media for a Vampire: The Masquerade chronicle set in {city}, as the city's ordinary mortal residents, outlets and accounts would post it.
 Rules:
 - Mortals don't know vampires exist. Strange events can be rumors, jokes, conspiracy theories or eyewitness weirdness, never confirmed fact.
 - Keep every detail consistent with the chronicle memory when it's given. Don't invent major plot facts; react to what you're told.
@@ -214,7 +214,7 @@ export const SAMPLES = {
   city: {
     event: 'A fire broke out at an abandoned warehouse by the river around 2 AM. Witnesses say they saw someone walk out of the flames.',
     count: 4,
-    accounts: '- Riverside Wire (@riversidewire)\n- Night Owl (@nightowl305)',
+    accounts: '- Riverside Wire (@riversidewire)\n- Night Owl (@nightowl702)',
     heat: 'How much the city is already talking about the supernatural (0 silent to 5 out of control): 2 (Whispers). Match the tone to that.'
   },
   fans: { author: 'Mara Vex', followers: '12.4K', kind: '', text: 'rooftop season is back 🖤 who is coming out tonight', photo: '(It includes a photo.)', count: 4 },
@@ -255,16 +255,16 @@ export function fill (text, vars = {}) {
 
 /** The full prompt sent to the AI: the (possibly custom) prompt, filled, plus the fixed reply format. */
 export function buildPrompt (id, vars = {}, overrides = {}) {
-  const body = fill(promptText(id, overrides), vars).replace(/\n{3,}/g, '\n\n').trim()
+  const body = fill(promptText(id, overrides), { city: 'Las Vegas', ...vars }).replace(/\n{3,}/g, '\n\n').trim()
   const format = FORMATS[id]
   return format ? `${body}\n\n${format}` : body
 }
 
 /** The system prompt (the city's voice). */
-export const systemPrompt = (overrides = {}) => promptText('voice', overrides)
+export const systemPrompt = (overrides = {}, vars = {}) => fill(promptText('voice', overrides), { city: 'Las Vegas', ...vars })
 
 /** Placeholders a prompt uses that this job doesn't know about. */
 export function unknownVars (id, text) {
-  const known = JOBS.find(j => j.id === id)?.vars ?? {}
+  const known = { city: true, ...(JOBS.find(j => j.id === id)?.vars ?? {}) }
   return [...new Set([...String(text ?? '').matchAll(/\{(\w+)\}/g)].map(m => m[1]))].filter(v => !Object.hasOwn(known, v))
 }

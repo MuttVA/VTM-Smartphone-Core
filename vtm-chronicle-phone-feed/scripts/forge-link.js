@@ -49,9 +49,18 @@ export function memoryChoices () {
   }
 }
 
+/** Where the chronicle is set: the Forge's City setting, else Las Vegas. Every prompt can use {city}. */
+export function chronicleCity () {
+  try {
+    return String(game.settings.get(FORGE_ID, 'city') ?? '').trim() || 'Las Vegas'
+  } catch (err) {
+    return 'Las Vegas'
+  }
+}
+
 const mem = id => usesMemory(id, memoryChoices())
-const sys = () => systemPrompt(promptOverrides())
-const build = (id, vars) => buildPrompt(id, vars, promptOverrides())
+const sys = () => systemPrompt(promptOverrides(), { city: chronicleCity() })
+const build = (id, vars) => buildPrompt(id, { city: chronicleCity(), ...vars }, promptOverrides())
 
 /**
  * Turns a plain-words event into a batch of posts from different voices.
@@ -224,7 +233,7 @@ export async function tryPrompt (id, text, vars, voiceText, withMemory = false) 
   const json = !['memory', 'voice'].includes(id)
   const prompt = id === 'voice'
     ? 'Write one short post a local nightlife account might make tonight.'
-    : buildPrompt(id, vars, overrides)
-  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides) }), json, temperature: 1, withMemory, timeout: 60000 })
+    : buildPrompt(id, { city: chronicleCity(), ...vars }, overrides)
+  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides, { city: chronicleCity() }) }), json, temperature: 1, withMemory, timeout: 60000 })
   return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
 }

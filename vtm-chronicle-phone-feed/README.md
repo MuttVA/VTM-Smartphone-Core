@@ -118,7 +118,7 @@ Nightfeed is listed under **Chronicle Settings** in the GM Panel.
   runs while a GM is logged in.
 - **Masquerade heat (0–5):** Silent, Murmurs, Chatter, Trending, Viral,
   Breach. Raise and lower it with − and +, and add a short public note
-  ("Clips of the Wynwood fire are everywhere"). Marking a post as a breach
+  ("Clips of the Industrial Road fire are everywhere"). Marking a post as a breach
   raises the heat by one. Players see breach-marked posts as *Trending*,
   never as "breach".
 
@@ -208,11 +208,11 @@ Forge key lives; players never touch it.
 ```js
 const feed = game.modules.get('vtm-chronicle-phone-feed').api
 feed.getHeat()                       // { level, note }
-await feed.setHeat({ level: 3, note: 'Something is trending in Overtown.' })
+await feed.setHeat({ level: 3, note: 'Something is trending on Fremont Street.' })
 feed.getPosts()                      // every post that isn't deleted
 await feed.post({                    // GM only
-  persona: { name: 'Biscayne Wire', handle: 'biscaynewire' },
-  text: 'Power out across Little Havana. #blackout',
+  persona: { name: 'Desert Wire', handle: 'desertwire' },
+  text: 'Power out along Fremont Street. #blackout',
   breaking: true
 })
 // or post as an NPC: feed.post({ actorId: '…', text: '…' })
@@ -227,7 +227,7 @@ await feed.expose(actorId, 'aging')  // GM: latenight, location, aging, scene, m
 feed.getWatch()                      // GM Watchlist { level, note }; setWatch(patch)
 feed.openPrompts('dm')               // GM: the AI prompt editor, optionally on one job
 // feed.post also takes images: [...] (up to 4), location and sponsored
-await feed.setFollowers('p_biscaynewire', 120000)  // personas are p_<handle>
+await feed.setFollowers('p_desertwire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
 feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Actor
 ```

@@ -7,7 +7,7 @@
       "Post": "Post",
       "Reply": "Reply",
       "AsPersona": "Posting as",
-      "PersonaName": "Name (e.g. Biscayne Wire)",
+      "PersonaName": "Name (e.g. Desert Wire)",
       "PersonaHandle": "handle",
       "Breaking": "Breaking news",
       "AttachImage": "Attach image",
@@ -19,7 +19,7 @@
       "New": "New post",
       "PersonaAvatar": "Choose a profile picture",
       "Location": "Add a location",
-      "LocationPlaceholder": "Where are you? (e.g. Little Havana)"
+      "LocationPlaceholder": "Where are you? (e.g. Fremont Street)"
     },
     "Heat": {
       "Label": "Masquerade",
@@ -198,7 +198,7 @@
     },
     "City": {
       "Title": "City reacts",
-      "EventPlaceholder": "What happened? e.g. A warehouse in Wynwood burned; a witness swears a man walked out of the fire.",
+      "EventPlaceholder": "What happened? e.g. A warehouse off Industrial Road burned; a witness swears a man walked out of the fire.",
       "Count": "How many posts",
       "Posts": "{count} posts",
       "Write": "Write posts",
@@ -433,7 +433,8 @@
         }
       },
       "Memory": "Use the Forge's Chronicle Memory.",
-      "MemoryHint": "Sends what has happened in your chronicle along with this prompt, so the AI stays consistent with your story. Makes each request bigger and slower, which adds up for jobs that run often, like fan comments."
+      "MemoryHint": "Sends what has happened in your chronicle along with this prompt, so the AI stays consistent with your story. Makes each request bigger and slower, which adds up for jobs that run often, like fan comments.",
+      "CityNote": "{city} works in every prompt: it is the chronicle's city from the Forge's settings."
     },
     "Badge": {
       "Given": "Given by the Storyteller",

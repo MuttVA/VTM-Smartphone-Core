@@ -3140,3 +3140,4 @@ body.vtmc-reduce-motion .nf .nf-typing-dots i { animation: none !important; }
 .nf-pe-memory input { flex: 0 0 auto; margin: 2px 0 0; }
 .nf-pe-memory > i { margin-top: 3px; color: #d2ab45; }
 .nf-pe-memory span { opacity: 0.85; }
+.nf-pe-note { margin: 0; opacity: 0.6; font-size: 11.5px; }

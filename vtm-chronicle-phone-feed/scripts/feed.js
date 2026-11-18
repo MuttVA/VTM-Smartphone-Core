@@ -3025,8 +3025,8 @@ function startTicker () {
  * For GM macros and other suite modules: posts to the feed as a persona
  * (an outlet or account) or as an Actor, without opening the phone.
  *   game.modules.get('vtm-chronicle-phone-feed').api.post({
- *     persona: { name: 'Biscayne Wire', handle: 'biscaynewire' },
- *     text: 'Power out across Little Havana. #blackout',
+ *     persona: { name: 'Desert Wire', handle: 'desertwire' },
+ *     text: 'Power out along Fremont Street. #blackout',
  *     breaking: true
  *   })
  */
