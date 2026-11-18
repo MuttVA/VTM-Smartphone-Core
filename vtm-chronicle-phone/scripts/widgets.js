@@ -78,6 +78,7 @@ export function defaultWidgets (phone) {
 }
 
 export function getWidgets (phone, identity) {
+  if (identity?.isBurner) return []  // a burner has no widgets
   const saved = identity?.getFlag?.(MODULE_ID, 'widgets')
   const list = Array.isArray(saved) ? saved : defaultWidgets(phone)
   return list.filter(w => WIDGET_KINDS[w.kind]?.available(phone) && validAnchor(w.size, w.slot))

@@ -52,6 +52,8 @@ const CORE_ID = 'vtm-chronicle-core'
 const TOGGLE_SIZE = 56
 const DRAG_THRESHOLD = 6
 /** Apps that sit in the bottom dock unless they say otherwise, like a real phone (Phone, Messages, Camera, the social app). */
+/** What a burner flip phone has (0.30.1). Everything else stays off it. */
+const BURNER_APPS = new Set(['vtm-chronicle-phone-calls', 'vtm-chronicle-phone-messages', 'vtm-chronicle-phone-contacts', 'vtm-phone-camera', 'vtm-phone-photos', 'vtm-phone-clock'])
 const DEFAULT_DOCK = ['vtm-chronicle-phone-calls', 'vtm-chronicle-phone-messages', 'vtm-phone-camera', 'vtm-chronicle-phone-feed']
 const APPS_PER_PAGE = 20
 const dockRank = (app) => { const i = DEFAULT_DOCK.indexOf(app.id); return i === -1 ? 100 + app.order : i } // 4 columns x 5 rows — fills the screen instead of leaving it mostly empty
@@ -270,7 +272,7 @@ class PhoneView {
    */
   async openApp (id, params = null, { originEl = null, animate = true, restoreScroll = null } = {}) {
     const app = this.phone.apps.get(id)
-    if (!app) return this.goHome()
+    if (!app || !this.phone.appAllowedFor(app, this.customizationIdentity)) return this.goHome()
     if (this._renderIfDead()) return
 
     if (this.activeAppId && this.activeAppId !== id) this._rememberActiveApp()
@@ -363,7 +365,7 @@ class PhoneView {
 
   /** Every app with its display info, for Search and the App Library. */
   allAppsForDisplay () {
-    return [...this.phone.apps.values()].map(app => this._displayApp(app))
+    return [...this.phone.apps.values()].filter(app => this.phone.appAllowedFor(app, this.customizationIdentity)).map(app => this._displayApp(app))
   }
 
   /**
@@ -959,7 +961,7 @@ class PhoneView {
       const identity = this.customizationIdentity
       const pinnedActor = this.pinnedActor
 
-      const dockApps = this.phone.dockApps().map(app => this._displayApp(app))
+      const dockApps = this.phone.dockApps(identity).map(app => this._displayApp(app))
         .map(app => this._displayApp(app))
 
       const pages = this.phone.getLayout(identity).map((page, index) => ({
@@ -1592,18 +1594,24 @@ class ChroniclePhone {
    * as empty placeholders) and the real slot index has to travel with
    * each entry once the array is no longer densely 0..19.
    */
+  /** Phone 0.30.1: a burner is a cheap phone, so it only gets the basics. */
+  appAllowedFor (app, identity) {
+    if (!identity?.isBurner) return true
+    return BURNER_APPS.has(typeof app === 'string' ? app : app?.id)
+  }
+
   /** The (at most four) apps shown in the dock; everything else goes on the home pages. */
-  dockApps () {
+  dockApps (identity = null) {
     return [...this.apps.values()]
-      .filter(app => app.dock)
+      .filter(app => app.dock && this.appAllowedFor(app, identity))
       .sort((a, b) => dockRank(a) - dockRank(b))
       .slice(0, 4)
   }
 
   getLayout (user = game.user) {
-    const docked = new Set(this.dockApps().map(app => app.id))
+    const docked = new Set(this.dockApps(user).map(app => app.id))
     const allApps = [...this.apps.values()]
-      .filter(app => !docked.has(app.id))
+      .filter(app => !docked.has(app.id) && this.appAllowedFor(app, user))
       .sort((a, b) => a.order - b.order)
 
     // Phone 0.27: widgets (see scripts/widgets.js) cover icon slots on any page.

@@ -697,7 +697,7 @@ export class SystemLayer {
       ['vtm-chronicle-phone-weather', 'Weather'],
       ['vtm-chronicle-phone-notes', 'Notes'],
       ['vtm-chronicle-phone-map', 'Map']
-    ].filter(([id]) => phone.apps.has(id)).slice(0, 4).map(([id]) => {
+    ].filter(([id]) => phone.apps.has(id) && phone.appAllowedFor(phone.apps.get(id), this.view.customizationIdentity)).slice(0, 4).map(([id]) => {
       const app = phone.apps.get(id)
       const shown = phone.resolveAppDisplay(phone.withIconOverride(app, this.view.customizationIdentity), this.view.viewingUser, this.view.pinnedActor)
       const style = shown.color ? ` style="--vtm-app-color:${esc(shown.color)};"` : ''
