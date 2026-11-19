@@ -67,11 +67,44 @@ These start a conversation in Talk. **Interview me** asks about the chosen area 
 
 Once applied, the entry is marked In the Forge with what it became.
 
+## Step 3: session prep in depth (0.3.0)
+
+### The Prep tab
+A fifth tab, **Prep**, builds the next session as a run sheet.
+
+Down the side:
+- **At the table tonight**: every player character with their Hunger, Humanity and Stains, Willpower left, Ambition and boons. Untick anyone who isn't playing.
+- **What is ripe**: Register clocks more than half full, open threads tied to a character, boons called in or owed by a character, and characters at Hunger 3+ or carrying Stains, best first. The top six are ticked; tick what you want tonight to bear on.
+
+In the pane, say what tonight is about (or leave it blank and let it pick from what is ripe), choose the length (2 to 5 hours) and the depth, and press **Build the run sheet**:
+- **Quick** writes it in one call from what is on the left and the Forge's chronicle context.
+- **Normal** and **Deep** first look things up with the same tools as Talk (sheets, threads, boons, SPCs, places, the last sessions) and write prep notes, then write the run sheet from them. Deep is the one for a paid table.
+
+### The run sheet
+It is a Forge session outline (the dashboard, what is really going on, beats with stakes, read-alouds, branches with dice pools and fail-forward exits, SPC dossiers, clocks, endings, hooks) plus:
+- **Spotlight**: each character's moment tonight, the pressure on them, and the beats where it happens.
+- **Pacing**: minutes for the opening, each beat and the ending, drawn as a bar.
+- **Feeding**: who feeds, where, on whom, with the Predator-type pool, the complication and the Masquerade risk.
+- **Masquerade pressure** and **complications in reserve**.
+- **Handouts and phone messages**, written in full.
+- **Not in the chronicle yet**: the SPCs, places, organizations and threads it uses that don't exist.
+
+The checks at the top flag a character with no spotlight or far less than the others, pacing over or under the length, beats with no time, branches with no pool, beats with no fail-forward or no stakes, a hungry character with no feeding scene, no Masquerade pressure, no reserves, no endings, and SPCs that are neither in the cast nor on the missing list.
+
+Then:
+- **Revise** it in words, or **Fix the problems** the checks found. Each revision rewrites the whole run sheet.
+- **Continue** a reply that was cut off: it adds the missing beats and parts instead of starting over.
+- **Talk it through** opens a conversation in Talk with the run sheet, asking it to poke holes.
+- **To chat** under a read-aloud makes a chat card. Nothing reaches the players until you apply it.
+- **Missing documents** makes cards: a new SPC (through the Forge's quick SPC), a Forge Lore place, a Register organization or a thread for each missing thing, and a page in a GM-only "Handouts: {session}" journal for each handout and phone message. Share that journal with the players when the moment comes.
+- **Send to the Session tab** writes it as an ordinary Forge session journal ("Forge Sessions" folder) with a **Run Sheet** page in front of the Forge's Script and Live Log, and opens the Forge's Session tab on it to run live (log notes, "what happens next", wrap up). Sending again updates the same journal.
+
+The last ten preps are kept in the GM-only journal "VtM Co-Storyteller Prep (GM only)" under **Recent preps**.
+
 ## Notes
-- Requires Core 0.4.0 and Forge 0.36.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
+- Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
 - Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
 
 ## Coming next (the plan)
-3. Session prep in depth, out to the Forge's Session tab as a run sheet.
 4. The live table: a run-the-night view that watches chat and rolls, calls out Hunger 4+, messy criticals and spotlight, gives one-tap help, and writes the Dawn recap.

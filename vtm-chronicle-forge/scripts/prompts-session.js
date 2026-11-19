@@ -16,9 +16,9 @@
 import { MEMORY_PRECEDENCE } from './prompts.js'
 import { PROPOSALS_SCHEMA, PROPOSALS_RULES } from './threads.js'
 
-const TONE_NOTE = "This is a private, GM-only planning document for an adult tabletop chronicle — nothing here is shown to players as-is, even the read-aloud text is only ever performed live by the Storyteller. Write to whatever tone and content the request and the Chronicle Memory's own rules call for (action, gore, romance, drama, horror, humor, the explicit and the mundane alike) — never soften, skip or sanitize toward a default; the Storyteller's own judgment and house rules are what govern this table, not a generic assumption of what's appropriate."
+export const TONE_NOTE = "This is a private, GM-only planning document for an adult tabletop chronicle — nothing here is shown to players as-is, even the read-aloud text is only ever performed live by the Storyteller. Write to whatever tone and content the request and the Chronicle Memory's own rules call for (action, gore, romance, drama, horror, humor, the explicit and the mundane alike) — never soften, skip or sanitize toward a default; the Storyteller's own judgment and house rules are what govern this table, not a generic assumption of what's appropriate."
 
-const SESSION_SCHEMA = `{
+export const SESSION_SCHEMA = `{
   "title": "short session title",
   "premise": "one paragraph: what this session is about, the stakes, the tone, and its emotional core — the one thing it's really about underneath the plot",
   "dashboard": {

@@ -1,8 +1,9 @@
 /**
  * VtM Chronicle Suite — Co-Storyteller: the workspace window
  *
- * One ApplicationV2 window: saved conversations down the side, and four
- * tabs. City is the city build board (city-tab.js). Talk is the conversation itself (streamed replies, what it looked up,
+ * One ApplicationV2 window: saved conversations down the side, and five
+ * tabs. City is the city build board (city-tab.js), Prep the session prep
+ * (prep-tab.js). Talk is the conversation itself (streamed replies, what it looked up,
  * the cards it proposes, read-aloud passages that can go to chat on a card).
  * Library is the reference material it has read and remembered. Persona is
  * who it is, how deep it digs by default, and how it uses tools. Drawn with
@@ -17,6 +18,7 @@ import { DEFAULT_PERSONA, DEPTHS, STARTERS } from './persona.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
 import { addFile, rememberItem } from './library.js'
 import { newCityState, drawCity, bindCity } from './city-tab.js'
+import { newPrepState, drawPrep, bindPrep } from './prep-tab.js'
 import { MODULE_ID, newConversation, listConversations, loadConversation, saveConversation, renameConversation, pinConversation, deleteConversation, listLibrary, updateLibraryItem, deleteLibraryItem } from './store.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
@@ -32,7 +34,7 @@ const when = t => {
 
 const SAVE_DECIDED = 'Look back over this whole conversation. Propose a card for every decision we made and every fact we settled that is not already in the chronicle: city board entries (marked agreed), Memory sections, threads, Register entries, boons, GM notes on characters, new SPCs, Forge Lore places and journal pages. Update what exists instead of duplicating it (look it up first). Then list in a few lines what you put on cards and anything we left undecided.'
 
-const TABS = [['talk', 'fa-comments'], ['city', 'fa-city'], ['library', 'fa-book-bookmark'], ['persona', 'fa-masks-theater']]
+const TABS = [['talk', 'fa-comments'], ['city', 'fa-city'], ['prep', 'fa-clapperboard'], ['library', 'fa-book-bookmark'], ['persona', 'fa-masks-theater']]
 
 export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -60,6 +62,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   abort = null
   renaming = false
   city = newCityState()
+  prep = newPrepState()
 
   async _prepareContext () { return {} }
 
@@ -97,7 +100,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const thread = root.querySelector('.vtm-cost-thread')
     const nearBottom = thread ? thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80 : true
     const scroll = root.querySelector('.vtm-cost-scroll')?.scrollTop ?? 0
-    root.innerHTML = `${this.sidebar()}<main class="vtm-cost-main">${this.topbar()}<div class="vtm-cost-body">${this.tab === 'talk' ? this.talk() : this.tab === 'city' ? drawCity(this) : this.tab === 'library' ? this.library() : this.persona()}</div>${this.footer()}</main>`
+    root.innerHTML = `${this.sidebar()}<main class="vtm-cost-main">${this.topbar()}<div class="vtm-cost-body">${this.tab === 'talk' ? this.talk() : this.tab === 'city' ? drawCity(this) : this.tab === 'prep' ? drawPrep(this) : this.tab === 'library' ? this.library() : this.persona()}</div>${this.footer()}</main>`
     const t = root.querySelector('.vtm-cost-thread')
     if (t) t.scrollTop = toBottom || nearBottom ? t.scrollHeight : t.scrollTop
     const s = root.querySelector('.vtm-cost-scroll')
@@ -125,7 +128,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const name = setting('personaName', '') || L('DefaultName')
     const where = coteriesList()
     const head = this.tab !== 'talk'
-      ? `<h2 class="vtm-cost-title">${this.tab === 'library' ? L('LibraryTitle') : this.tab === 'city' ? L('CityTitle', { city: esc(chronicleCity()) }) : L('PersonaTitle', { name: esc(name) })}</h2>`
+      ? `<h2 class="vtm-cost-title">${this.tab === 'library' ? L('LibraryTitle') : this.tab === 'city' ? L('CityTitle', { city: esc(chronicleCity()) }) : this.tab === 'prep' ? L('PrepTitle') : L('PersonaTitle', { name: esc(name) })}</h2>`
       : this.renaming
         ? `<input type="text" class="vtm-cost-input vtm-cost-title-input" name="title" value="${esc(this.convo?.title ?? '')}" autofocus>`
         : `<h2 class="vtm-cost-title" ${this.convo?.id ? `data-act="rename" title="${L('Rename')}"` : ''}>${esc(title)}</h2>`
@@ -305,6 +308,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     if (this.tab === 'talk') this.bindTalk(on, val, keepDraft)
     if (this.tab === 'city') bindCity(this, on)
+    if (this.tab === 'prep') bindPrep(this, on)
     if (this.tab === 'library') this.bindLibrary(on)
     if (this.tab === 'persona') this.bindPersona(on, val)
   }

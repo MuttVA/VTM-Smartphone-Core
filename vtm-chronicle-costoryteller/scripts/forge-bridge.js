@@ -30,3 +30,6 @@ export { MEMORY_PRECEDENCE } from '../../vtm-chronicle-forge/scripts/prompts.js'
 export const forgeApi = () => game.modules.get('vtm-chronicle-forge')?.api ?? null
 export { normalizeLore, condenseLore, loreToHtml, loreGmHtml } from '../../vtm-chronicle-forge/scripts/spec-lore.js'
 export { createLoreJournal } from '../../vtm-chronicle-forge/scripts/build-lore.js'
+export { normalizeSession, sessionToHtml } from '../../vtm-chronicle-forge/scripts/spec-session.js'
+export { createSessionJournal } from '../../vtm-chronicle-forge/scripts/build-session.js'
+export { SESSION_SCHEMA, TONE_NOTE } from '../../vtm-chronicle-forge/scripts/prompts-session.js'

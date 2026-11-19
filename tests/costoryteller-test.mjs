@@ -1,4 +1,4 @@
-// Co-Storyteller 0.2.0: the pure parts (persona, cards, protocol, markdown, the city board), in Node.
+// Co-Storyteller 0.3.0: the pure parts (persona, cards, protocol, markdown, the city board, session prep), in Node.
 //   node tests/costoryteller-test.mjs
 let pass = 0
 let fail = 0
@@ -120,6 +120,77 @@ ok(/Las Vegas/.test(B.interviewPrompt('court', 'Las Vegas')) && /propose_board/.
 const bc = C.cardFromTool('propose_board', { area: 'rumors', name: 'x', truth: 'half' })
 ok(bc && bc.type === 'board' && !C.cardProblem(bc.type, bc.data), 'propose_board makes a board card')
 ok(!/Miami/i.test(JSON.stringify(B.AREAS) + B.auditPrompt('Las Vegas')), 'no Miami on the board')
+
+// --- session prep (0.3.0)
+const Pr = await import('../vtm-chronicle-costoryteller/scripts/prep.js')
+const { normalizeSession } = await import('../vtm-chronicle-forge/scripts/spec-session.js')
+const { SESSION_SCHEMA, TONE_NOTE } = await import('../vtm-chronicle-forge/scripts/prompts-session.js')
+const mara = Pr.normalizePc({ id: 'm', name: 'Mara Quinn', clan: 'Toreador', hunger: 4, humanity: 6, stains: 2, ambition: 'Own the Strip', owes: ['Mara owes Ned a Minor boon'] })
+const jules = Pr.normalizePc({ id: 'j', name: 'Jules Okafor', hunger: 1, humanity: 8 })
+ok(mara.hunger === 4 && Pr.normalizePc({ hunger: 9 }).hunger === 5 && Pr.normalizePc({}).humanity === 7, 'normalizePc clamps')
+ok(/Hunger 4/.test(Pr.pcLine(mara)) && /2 Stains/.test(Pr.pcLine(mara)) && /Owes: Mara owes Ned/.test(Pr.pcLine(mara)), 'pcLine')
+const ripe = Pr.ripeList({
+  threads: [{ id: 't1', title: 'Mara is being followed', status: 'open', ties: [], detail: '' }, { id: 't2', title: 'A dead tourist', status: 'open', ties: [], detail: '' }, { id: 't3', title: 'Old', status: 'resolved', ties: ['Mara'], detail: '' }],
+  orgs: [{ id: 'o', name: 'Second Inquisition', clock: { label: 'Closing in', size: 6, filled: 5 } }, { id: 'o2', name: 'Anarchs', clock: { label: 'x', size: 6, filled: 1 } }],
+  boons: [{ id: 'b', debtor: 'Mara Quinn', creditor: 'Ned', level: 'Minor', status: 'owed' }, { id: 'b2', debtor: 'X', creditor: 'Y', level: 'Major', status: 'called' }, { id: 'b3', debtor: 'X', creditor: 'Z', level: 'Minor', status: 'owed' }],
+  pcs: [mara, jules]
+})
+ok(ripe[0].kind === 'clock' && /one tick/.test(ripe[0].why), 'ripe: a near-full clock comes first')
+ok(ripe.some(r => r.id === 'thread:t1' && /player character/.test(r.why)) && !ripe.some(r => r.id === 'thread:t3') && !ripe.some(r => r.id === 'clock:o2'), 'ripe: tied threads in, resolved threads and low clocks out')
+ok(ripe.some(r => r.id === 'boon:b2') && !ripe.some(r => r.id === 'boon:b3') && ripe.some(r => /Hunger 4/.test(r.text)) && ripe.some(r => /2 Stains/.test(r.text)), 'ripe: called boons, PC boons, hunger and stains')
+const sys2 = Pr.prepSystemPrompt({ city: 'Las Vegas', schema: SESSION_SCHEMA, tone: TONE_NOTE, minutes: 180 })
+ok(/"runSheet"/.test(sys2) && /"beats"/.test(sys2) && /180 minutes/.test(sys2) && /Las Vegas/.test(sys2) && /feeding scene/.test(sys2), 'prep system prompt: both schemas, length, city, feeding')
+ok(!/feeding scene/.test(Pr.prepSystemPrompt({ schema: SESSION_SCHEMA, feeding: false })), 'prep system prompt without feeding')
+let parsedSchema = true
+try { JSON.parse(sys2.slice(sys2.indexOf('{'), sys2.indexOf('\n}\n') + 2).replace(/"[^"]*"\s*:\s*(\d+)/g, '"x": 1').replace(/\/\*[^*]*\*\//g, '')) } catch { parsedSchema = false }
+ok(parsedSchema, 'the combined schema is valid JSON')
+ok(/Mara Quinn/.test(Pr.prepRequest({ pcs: [mara], ripe: [ripe[0]], minutes: 180 })) && /left it to you/.test(Pr.prepRequest({})), 'prep request')
+ok(/don't propose any cards/i.test(Pr.researchPrompt({ pcs: [mara] })), 'research prompt asks for notes only')
+const full = { title: 'Ledger Night', premise: 'p', beats: [
+  { id: 'S01', title: 'The Strip', question: 'Will Mara feed?', branches: [{ label: 'a', outcome: 'b', roll: 'Wits + Streetwise, Difficulty 3' }, { label: 'c', outcome: 'd' }], exit: { onSuccess: 'x', onFailure: 'y' }, participants: [{ name: 'Ned' }] },
+  { id: 'S02', title: 'The Vault', question: 'q', branches: [{ label: 'a', outcome: 'b', roll: 'r' }], exit: { onSuccess: 'x' } }
+], npcNotes: [{ name: 'Ned' }, { name: 'Vera Lux' }], endings: [{ type: 'quiet', readAloud: 'You go home.' }],
+runSheet: { pcs: [{ name: 'Mara Quinn', spotlight: 'feeds', beats: ['S01'] }], pacing: [{ beat: 'opening', minutes: 10 }, { beat: 'S01', minutes: 60 }, { beat: 'S02', minutes: 30 }], masquerade: [{ beat: 'S01', risk: 'cameras' }], handouts: [{ kind: 'PHONE', from: 'Ned', to: 'Mara Quinn', text: 'Thursday.' }, { kind: 'letter', title: 'The note', text: 'We know.' }, { text: '' }], missing: [{ kind: 'spc', name: 'Vera Lux', brief: 'a casino host and ghoul' }, { kind: 'place', name: 'The Vault', brief: 'a club under the Strip' }, { kind: 'thread', name: 'Ned', brief: '' }, { kind: 'weird', name: 'Q' }] } }
+const rs = Pr.normalizeRunSheet(full, normalizeSession, { minutes: 180 })
+ok(rs.session.beats.length === 2 && rs.sheet.minutes === 180 && rs.sheet.handouts.length === 2 && rs.sheet.handouts[0].kind === 'phone' && rs.sheet.missing.at(-1).kind === 'spc', 'normalizeRunSheet')
+const checks = Pr.checkRunSheet(rs, { pcs: [mara, jules], minutes: 180, castNames: ['Ned', 'Mara Quinn'] })
+const has = re => checks.some(c => re.test(c.text))
+ok(has(/Jules Okafor has no spotlight/) && !has(/Mara Quinn has no spotlight/), 'checks: spotlight by name')
+ok(has(/No fail-forward for S02/) && has(/Mara Quinn \(Hunger 4\) needs to feed/) && has(/80 minutes short/) === false, 'checks: fail-forward and hunger')
+ok(has(/100 minutes, 80 short/), 'checks: pacing short')
+ok(has(/1 of 3 branches/) === false && has(/No complications held in reserve/), 'checks: reserves')
+ok(!has(/Not in the cast.*Vera/), 'checks: a missing SPC on the list is not flagged again')
+ok(Pr.checkRunSheet(rs, { pcs: [], minutes: 60 }).some(c => /40 over/.test(c.text)), 'checks: pacing over')
+ok(Pr.checkRunSheet(rs, { cutOff: true }).some(c => c.level === 'problem' && /cut off after 2 beats/.test(c.text)), 'checks: cut off')
+const counts = Pr.spotlightCount(rs, ['Mara Quinn', 'Jules Okafor'])
+ok(counts['Mara Quinn'] === 1 && counts['Jules Okafor'] === 0, 'spotlight count')
+const docs = Pr.documentCards(rs, { has: { actor: n => n === 'Ned', thread: () => false } })
+const types = docs.map(d => d[0])
+ok(types.includes('npc') && types.includes('place') && types.filter(t => t === 'journal').length === 2, `document cards (${types})`)
+ok(docs.find(d => d[0] === 'npc')[1].spcType === 'ghoul' && docs.find(d => d[0] === 'place')[1].subtype === 'club', 'document cards guess SPC type and place kind')
+ok(docs.find(d => d[0] === 'journal' && /Text: Ned to Mara Quinn/.test(d[1].page))[1].journal === 'Handouts: Ledger Night', 'a phone message becomes a handout page')
+for (const [type, data] of docs) ok(!C.cardProblem(type, C.blankCard(type, data).data), `document card ${type} is valid`)
+ok(!Pr.documentCards(rs, { has: { actor: () => true, lore: () => true, thread: () => true } }).some(d => d[0] === 'npc' || d[0] === 'place' || d[0] === 'thread'), 'nothing is made twice')
+const html = Pr.runSheetHtml(rs, { live: true, checks })
+ok(/Ledger Night/.test(html) && /data-prepchat="ending:0"/.test(html) && /Fail forward/.test(html) && /Wits \+ Streetwise/.test(html) && /vtm-cost-pace/.test(html), 'run sheet html')
+ok(!/data-prepchat/.test(Pr.runSheetHtml(rs)), 'journal html has no buttons')
+ok(!/<script/.test(Pr.runSheetHtml(Pr.normalizeRunSheet({ title: '<script>x</script>', beats: [] }, normalizeSession))), 'run sheet html escapes')
+ok(Pr.passageAt(rs, 'ending:0') === 'You go home.' && Pr.passageAt(rs, 'beat:5') === '', 'passageAt')
+// cut-off replies
+const cut = JSON.stringify(full).slice(0, 420)
+const p1 = Pr.parseReply(cut)
+ok(p1.obj && p1.cutOff && p1.obj.title === 'Ledger Night', 'a cut-off reply is closed and read')
+ok(Pr.parseReply(JSON.stringify(full)).cutOff === false && Pr.parseReply('nope').obj === null, 'parseReply whole and junk')
+let closedAll = true
+const sj = JSON.stringify(full)
+for (let n = 20; n < sj.length; n += 7) { const c = Pr.closeJson(sj.slice(0, n)); try { if (c) JSON.parse(c) } catch { closedAll = false; console.log('closeJson failed at', n, c.slice(-60)); break } }
+ok(closedAll, 'closeJson gives valid JSON at every cut point')
+const half = Pr.normalizeRunSheet({ title: 'Ledger Night', beats: [full.beats[0]] }, normalizeSession)
+const merged2 = Pr.mergeContinuation(half, { beats: [{ ...full.beats[0], title: 'The Strip (fixed)' }, full.beats[1]], runSheet: full.runSheet, endings: full.endings }, normalizeSession)
+ok(merged2.session.beats.length === 2 && merged2.session.beats[0].title === 'The Strip (fixed)' && merged2.sheet.pacing.length === 3 && merged2.session.endings.length === 1, 'mergeContinuation')
+ok(JSON.parse(Pr.sheetJson(rs)).runSheet.minutes === 180, 'sheetJson round trip')
+ok(/Spotlight/.test(Pr.runSheetSummary(rs)) && /S02 The Vault/.test(Pr.runSheetSummary(rs)), 'runSheetSummary')
+ok(/Jules/.test(Pr.fixChange([{ text: 'Jules has no spotlight' }])), 'fixChange')
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

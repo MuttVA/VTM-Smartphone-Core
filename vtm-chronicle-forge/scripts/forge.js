@@ -33,6 +33,15 @@ function openForge () {
   app.render(true)
 }
 
+/** Open the Forge on the Session tab with one session journal (made by the Co-Storyteller's prep, for one). */
+function openSession (journalId) {
+  if (!app) app = new ForgeApp()
+  Object.assign(app.st.session, { journalId: journalId ?? '', liveResult: null, liveTruncated: false, liveHistory: [], liveText: '', liveAsk: '', liveStreamingPreview: null, recapPreview: null })
+  app.st.tab = 'session'
+  if (app.rendered) app.draw({ resetScroll: true })
+  app.render(true)
+}
+
 // ------------------------------------------------------------ toggle button
 // Same draggable, position-persisting fixed button used by the Coteries
 // toggle, defaulting just below it so the two never overlap.
@@ -165,6 +174,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 
   game.modules.get(MODULE_ID).api = {
     open: openForge,
+    /** Open the Session tab on a session journal: api.openSession(journal.id). */
+    openSession,
     getContext,
     getSections,
     /** True when this browser has an AI connection set up (the key lives only in the GM's browser). */

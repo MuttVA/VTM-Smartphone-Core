@@ -12,8 +12,8 @@
 
 import { AREAS, areaName, boardGaps, sortArea, portPlan, interviewPrompt, pitchPrompt, auditPrompt, OFFICES, TRUTHS, STATUSES, normalizeEntry } from './board.js'
 import { getBoard, putEntry, deleteEntry, readChronicle, pcNames } from './board-world.js'
-import { blankCard, cardFromForm } from './cards.js'
-import { applyCard } from './apply.js'
+import { blankCard } from './cards.js'
+import { panelHtml, bindPanel } from './card-panel.js'
 import { chronicleCity } from './forge-bridge.js'
 import { escapeHtml as esc } from './markdown.js'
 import { MODULE_ID } from './store.js'
@@ -75,7 +75,6 @@ export function drawCity (app) {
   const gapCount = id => gaps.filter(g => g.area === id && g.level === 'gap').length
   const areaGaps = gaps.filter(g => g.area === cs.area)
   const entries = sortArea(board.filter(e => e.area === cs.area), cs.area)
-  const pending = cs.cards.filter(c => c.status === 'pending')
   const done = board.filter(e => e.status !== 'idea').length
   const nav = AREAS.map(([id, label, icon]) => `<button type="button" class="vtm-cost-areabtn ${cs.area === id ? 'is-active' : ''}" data-area="${id}"><i class="fa-solid ${icon}"></i><span>${esc(label)}</span><b>${count(id)}</b>${gapCount(id) ? `<em title="${esc(L('City.GapsHere', { n: gapCount(id) }))}"></em>` : ''}</button>`).join('')
   const newDraft = cs.edit === 'new' ? `<article class="vtm-cost-entry is-editing" data-entry="new">${editForm(cs.draft)}<footer><button type="button" class="vtm-cost-btn vtm-cost-primary" data-esave="new"><i class="fa-solid fa-check"></i> ${L('Save')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-ecancel>${L('Cancel')}</button></footer></article>` : ''
@@ -95,7 +94,7 @@ export function drawCity (app) {
       ${cs.busy ? `<p class="vtm-cost-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.note ? `<p class="vtm-cost-status">${esc(cs.note)}</p>` : ''}
       ${cs.gapsOpen ? `<div class="vtm-cost-gaps"><ul>${gaps.map(g => `<li class="is-${g.level}">${g.area ? `<b>${esc(areaName(g.area))}:</b> ` : ''}${esc(g.text)}</li>`).join('') || `<li>${L('City.NoGaps')}</li>`}</ul></div>` : ''}
-      ${pending.length ? `<div class="vtm-cost-waiting"><div class="vtm-cost-row"><h3><i class="fa-solid fa-layer-group"></i> ${esc(L('City.Waiting', { n: pending.length }))}</h3><span class="vtm-cost-grow"></span><button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="city-applyall" ${cs.busy ? 'disabled' : ''}><i class="fa-solid fa-check-double"></i> ${L('City.ApplyAll')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="city-dismissall">${L('City.DismissAll')}</button></div>${pending.map(c => `<p class="vtm-cost-quiet vtm-cost-for">${esc(L('City.For', { name: c.link?.label ?? '' }))}</p>${app.card(c, 'city')}`).join('')}</div>` : ''}
+      ${panelHtml(app, cs.cards, 'city', { busy: !!cs.busy })}
       <div class="vtm-cost-row vtm-cost-areahead">
         <h3>${esc(areaName(cs.area))}</h3>
         <span class="vtm-cost-grow"></span>
@@ -202,50 +201,5 @@ export function bindCity (app, on) {
   })
 
   // ---- the waiting cards (port to the Forge)
-  const find = ref => cs.cards.find(c => c.id === String(ref).split(':')[1])
-  const readCard = (el, c) => {
-    const values = {}
-    el.querySelectorAll('[data-f]').forEach(f => { values[f.dataset.f] = f.value })
-    return cardFromForm(c, values)
-  }
-  root.querySelectorAll('.vtm-cost-waiting [data-f]').forEach(f => f.addEventListener('change', () => {
-    const el = f.closest('[data-card]')
-    const c = find(el.dataset.card)
-    if (c) c.data = readCard(el, c).data
-  }))
-  const apply = async c => {
-    c.applying = true
-    c.error = ''
-    try {
-      c.result = await applyCard(c)
-      c.status = 'applied'
-    } catch (err) {
-      console.error(`${MODULE_ID} |`, err)
-      c.error = err.message
-    }
-    c.applying = false
-  }
-  on('.vtm-cost-waiting [data-apply]', async (e, n) => {
-    const c = find(n.dataset.apply)
-    if (!c || c.applying) return
-    c.data = readCard(n.closest('[data-card]'), c).data
-    await apply(c)
-    redraw()
-  })
-  on('.vtm-cost-waiting [data-dismiss]', (e, n) => { const c = find(n.dataset.dismiss); if (c) c.status = 'dismissed'; redraw() })
-  on('[data-act="city-dismissall"]', () => { for (const c of cs.cards) if (c.status === 'pending') c.status = 'dismissed'; redraw() })
-  on('[data-act="city-applyall"]', async () => {
-    root.querySelectorAll('.vtm-cost-waiting [data-card]').forEach(el => { const c = find(el.dataset.card); if (c) c.data = readCard(el, c).data })
-    const list = cs.cards.filter(c => c.status === 'pending')
-    let i = 0
-    for (const c of list) {
-      cs.busy = L('City.Applying', { i: ++i, n: list.length })
-      redraw()
-      await apply(c)
-    }
-    cs.busy = ''
-    const failed = list.filter(c => c.status === 'pending').length
-    cs.note = failed ? L('City.ApplyFailed', { n: failed }) : L('City.ApplyDone', { n: list.length })
-    redraw()
-  })
+  bindPanel(app, 'city', cs, { redraw })
 }

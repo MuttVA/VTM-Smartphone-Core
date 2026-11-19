@@ -11,6 +11,7 @@
     "Tab": {
       "talk": "Talk",
       "city": "City",
+      "prep": "Prep",
       "library": "Library",
       "persona": "Persona"
     },
@@ -178,6 +179,64 @@
       "Applying": "Applying {i} of {n}…",
       "ApplyFailed": "{n} cards did not apply. Their errors are on them.",
       "ApplyDone": "Applied {n} cards."
+    },
+    "PrepTitle": "Session prep",
+    "Prep": {
+      "Table": "At the table tonight",
+      "Ripe": "What is ripe",
+      "NoPcs": "No player characters yet: give a player ownership of a character.",
+      "NothingRipe": "Nothing stands out: no clocks past half, no open threads or boons tied to a character.",
+      "Boons": "owes {owes}, owed {owed}",
+      "Hunger": "Hunger",
+      "Humanity": "Humanity (minus Stains)",
+      "Willpower": "Willpower left",
+      "Kind": {
+        "clock": "Clock",
+        "thread": "Thread",
+        "boon": "Boon",
+        "pc": "Character"
+      },
+      "Hint": "Pick who is playing and what is ripe on the left, say what you want tonight (or leave it to me), and I will build a run sheet: scenes with stakes and fail-forward, SPCs with voices and secrets, read-alouds, rolls, a feeding scene, Masquerade pressure, complications in reserve, a spotlight check, timed pacing, and handouts.",
+      "About": "What is tonight about?",
+      "AboutPlaceholder": "e.g. The Sheriff calls in the boon one of them owes, on the night the Nosferatu want their ledger back. Or leave it blank and I will pick from what is ripe.",
+      "Length": "Length",
+      "Hours": "{h} hours",
+      "Coterie": "Where",
+      "Depth": "How deep",
+      "DepthHint": {
+        "quick": "Quick: one call, straight from what is on the left and the chronicle context. Cheapest.",
+        "normal": "Normal: I look things up first (sheets, threads, history), then write it.",
+        "deep": "Deep: I look up everything that bears on it and cross-check before I write. Best for a paid table; costs the most."
+      },
+      "Feeding": "A feeding scene",
+      "Handouts": "Handouts and phone messages",
+      "Build": "Build the run sheet",
+      "Drafts": "Recent preps",
+      "Untitled": "Untitled",
+      "Sent": "in the Session tab",
+      "Back": "Setup",
+      "Talk": "Talk it through",
+      "Docs": "Missing documents ({n})",
+      "DocsHint": "Cards for the SPCs, places, organizations and threads the chronicle has no record of yet, and the handouts and phone messages as journal pages. Nothing is made until you press Apply.",
+      "Send": "Send to the Session tab",
+      "Update": "Update the Session tab",
+      "Open": "Open in the Forge",
+      "RevisePlaceholder": "Change it: e.g. \"cut the warehouse scene and give the Toreador more to do\", \"make the Sheriff scarier\"",
+      "Revise": "Revise",
+      "Fix": "Fix the problems ({n})",
+      "Continue": "Continue the cut-off reply",
+      "Working": "Working…",
+      "Stopped": "Stopped.",
+      "Built": "The run sheet is ready. The checks are at the top.",
+      "Revised": "Revised.",
+      "Continued": "Continued.",
+      "SentNote": "Sent to the Forge's Session tab. Start it there when the night begins; the run sheet is the first page of its journal.",
+      "FindInResume": "The run sheet is in the Forge's Session tab, under Resume.",
+      "DocWhy": "Made for the run sheet \"{title}\".",
+      "ChatWhy": "A read-aloud from the run sheet.",
+      "DeleteConfirm": "Delete this prep draft? A session already sent to the Forge stays.",
+      "TalkTitle": "Prep: {title}",
+      "TalkPrompt": "Here is the run sheet for next session. Poke holes in it: what breaks, what drags, which character gets too little, what the players will do that it has not thought of. Then tell me the one change you would make first."
     }
   }
 }
