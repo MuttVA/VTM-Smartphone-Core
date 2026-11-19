@@ -101,10 +101,39 @@ Then:
 
 The last ten preps are kept in the GM-only journal "VtM Co-Storyteller Prep (GM only)" under **Recent preps**.
 
+## Step 4: the live table (0.4.0)
+
+### The Tonight tab
+Pick a Forge session journal (one sent from Prep has its run sheet) and press **Run tonight**. The night is kept on that journal, so a reload or a second GM screen picks it up, and starting the same journal again carries on until its Dawn recap is saved.
+
+- **Pace**: minutes played against the run sheet's minutes, and how far ahead or behind the plan you are. A bar shows how long the current scene has run against its planned time.
+- **Scenes**: click a scene to mark it as started. The current scene shows its stakes, read-aloud, setup, branches with their rolls, what happens on a win or a failure, secrets, the feeding scene and Masquerade risks.
+- **Post to chat** under the opening or a read-aloud posts it at once.
+
+### Watching the table
+While a night runs, the lead GM's screen watches and lists **Calls to watch**:
+- messy criticals and bestial failures in chat rolls (read here only when the Beast module is off, since the Beast already reports them on the Chronicle Wire);
+- Hunger 4 and 5 and new Stains on a player character's sheet, flagging when Stains run past their empty Humanity boxes;
+- frenzy, Compulsions and degeneration from the Beast, Masquerade breaches and exposure, Heat rises and phone SOS calls from the Chronicle Wire.
+
+Each call has **Help**, which asks what to do with it right now. **Spotlight** counts each character's rolls and chat lines and flags anyone who has been quiet for 20 minutes or has had the floor much less than the others. **+** counts a moment by hand.
+
+### One-tap help
+Type what just happened (optional), then: **SPC reacts** (pick one, or press a face in the scene; it keeps the voice from the session's dossier and from earlier tonight), **Describe the scene**, **A ruling with the pool**, **A complication**, **An improvised SPC**, **They went off-script** and **Pace check**. Answers stream into a panel. Quoted lines get **Post to chat**, as the SPC for a reaction or as the Storyteller otherwise. Everything it suggests changing in the chronicle still comes as a card. Help runs on the night's own conversation, which is saved like any other.
+
+### One-click pushes
+The buttons you press act at once, because pressing them is your decision: **Hunger** − and + on each player character's sheet, Masquerade **Heat** − and + (with Nightfeed), **Tick** on a session clock (it creates or ticks that clock on the Night Desk), and **Open the Night Desk**. Tick off **reserves** as you spend them.
+
+### Running notes
+Type a note and press Enter. It is kept with the night and added to the Forge session's Live Log.
+
+### Dawn
+**Dawn** sends the plan, the scenes you marked, your notes, the calls, the spotlight and the spent reserves, and asks for three things: the recap of what actually happened, cards for everything that changed (threads, boons, GM notes, city board entries, Memory), and seeds for the next session.
+- **Save the recap** writes a "Dawn Recap" page in the session journal and adds the session to the Forge's Chronicle History.
+- **Seed the next prep** opens Prep with the seeds filled in.
+- **End the night** stops running it. Its record stays on the journal.
+
 ## Notes
 - Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
 - Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
-
-## Coming next (the plan)
-4. The live table: a run-the-night view that watches chat and rolls, calls out Hunger 4+, messy criticals and spotlight, gives one-tap help, and writes the Dawn recap.

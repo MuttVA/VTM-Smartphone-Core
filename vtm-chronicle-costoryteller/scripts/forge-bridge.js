@@ -33,3 +33,5 @@ export { createLoreJournal } from '../../vtm-chronicle-forge/scripts/build-lore.
 export { normalizeSession, sessionToHtml } from '../../vtm-chronicle-forge/scripts/spec-session.js'
 export { createSessionJournal } from '../../vtm-chronicle-forge/scripts/build-session.js'
 export { SESSION_SCHEMA, TONE_NOTE } from '../../vtm-chronicle-forge/scripts/prompts-session.js'
+export { appendLiveEntry } from '../../vtm-chronicle-forge/scripts/build-session.js'
+export { addRecap } from '../../vtm-chronicle-forge/scripts/history.js'

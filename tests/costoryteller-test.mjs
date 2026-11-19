@@ -1,4 +1,4 @@
-// Co-Storyteller 0.3.0: the pure parts (persona, cards, protocol, markdown, the city board, session prep), in Node.
+// Co-Storyteller 0.4.0: the pure parts (persona, cards, protocol, markdown, the city board, session prep, the live night), in Node.
 //   node tests/costoryteller-test.mjs
 let pass = 0
 let fail = 0
@@ -191,6 +191,59 @@ ok(merged2.session.beats.length === 2 && merged2.session.beats[0].title === 'The
 ok(JSON.parse(Pr.sheetJson(rs)).runSheet.minutes === 180, 'sheetJson round trip')
 ok(/Spotlight/.test(Pr.runSheetSummary(rs)) && /S02 The Vault/.test(Pr.runSheetSummary(rs)), 'runSheetSummary')
 ok(/Jules/.test(Pr.fixChange([{ text: 'Jules has no spotlight' }])), 'fixChange')
+
+// --- the live night
+const Lv = await import('../vtm-chronicle-costoryteller/scripts/live.js')
+const t0 = Date.UTC(2026, 10, 19, 2, 0)
+const night = Lv.newNight({ journalId: 'j1', title: 'Ledger Night', startedAt: t0, pcs: [{ id: 'a' }, { id: 'b' }] })
+ok(night.tally.a.n === 0 && night.alerts.length === 0, 'newNight')
+const nn = Lv.normalizeNight({ ...night, beats: [{ id: 'S01', at: t0 }, { id: '', at: 1 }], notes: [{ at: 1, text: '' }, { at: 2, text: 'x' }], dawn: { at: 3, text: 'r', saved: 1 } })
+ok(nn.beats.length === 1 && nn.notes.length === 1 && nn.dawn.saved === true, 'normalizeNight drops junk')
+ok(Lv.normalizeNight(null).journalId === '' && Lv.normalizeNight(null).dawn === null, 'normalizeNight of nothing')
+ok(Lv.faces({ results: [{ result: 10 }, { result: 3, discarded: true }, { result: 6, active: false }, { result: '7' }] }).join() === '10,7', 'faces drops rerolled dice')
+const messy = Lv.readRoll({ regular: [10, 4], hunger: [10, 2], difficulty: 3 })
+ok(messy.successes === 4 && messy.passed && messy.critical && messy.messy, 'messy critical')
+const clean = Lv.readRoll({ regular: [10, 10], hunger: [3], difficulty: 2 })
+ok(clean.critical && !clean.messy, 'clean critical')
+const best = Lv.readRoll({ regular: [7], hunger: [1, 2], difficulty: 3 })
+ok(!best.passed && best.bestial, 'bestial failure')
+ok(!Lv.readRoll({ regular: [7, 8], hunger: [1], difficulty: 2 }).bestial, 'a win with a 1 on Hunger is not bestial')
+ok(!Lv.readRoll({ regular: [2], hunger: [3] }).passed, 'zero successes fails at difficulty 0')
+ok(Lv.rollAlert('Ada', messy, { title: 'Brawl', actorId: 'a', at: t0 }).kind === 'messy' && /Brawl/.test(Lv.rollAlert('Ada', messy, { title: 'Brawl' }).title), 'rollAlert messy')
+ok(Lv.rollAlert('Ada', best).kind === 'bestial' && Lv.rollAlert('Ada', clean) === null, 'rollAlert bestial and none')
+ok(Lv.wireAlert({ type: 'beast.frenzy', title: 'Frenzy' }).severity === 'danger', 'wire frenzy is danger')
+ok(Lv.wireAlert({ type: 'feed.exposure', title: 'Seen', severity: 'danger' }).severity === 'danger' && Lv.wireAlert({ type: 'feed.exposure', title: 'Seen' }).kind === 'breach', 'wire exposure')
+ok(Lv.wireAlert({ type: 'feed.heat', title: 'Heat down', severity: 'good' }) === null && Lv.wireAlert({ type: 'phone.text' }) === null, 'wire ignores good heat and other events')
+const sa = Lv.sheetAlerts('Ada', { hunger: 3, stains: 0 }, { hunger: 4, stains: 1, humanity: 7 })
+ok(sa.length === 2 && sa[0].kind === 'hunger' && sa[0].severity === 'warn' && /a Stain/.test(sa[1].title), 'sheetAlerts Hunger 4 and a Stain')
+const sa5 = Lv.sheetAlerts('Ada', { hunger: 4, stains: 2 }, { hunger: 5, stains: 4, humanity: 7 })
+ok(sa5[0].severity === 'danger' && /2 Stains/.test(sa5[1].title) && sa5[1].severity === 'danger', 'sheetAlerts Hunger 5 and degeneration')
+ok(Lv.sheetAlerts('Ada', { hunger: 5 }, { hunger: 4 }).length === 0 && Lv.sheetAlerts('Ada', { hunger: 1 }, { hunger: 3 }).length === 0, 'sheetAlerts quiet below 4 and when falling')
+const a1 = Lv.rollAlert('Ada', messy, { actorId: 'a', at: t0 })
+ok(Lv.addAlert(night, a1) && !Lv.addAlert(night, { ...a1, id: 'x', at: t0 + 30000 }) && Lv.addAlert(night, { ...a1, id: 'y', at: t0 + 120000 }) && !Lv.addAlert(night, null), 'addAlert dedupes within a minute')
+Lv.touch(night, 'a', t0 + 25 * 60000)
+Lv.touch(night, null)
+const sp = Lv.spotlight(night, [{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bo' }], { now: t0 + 30 * 60000 })
+ok(sp[0].id === 'b' && sp[0].short && sp[0].quietFor === 30 && !sp[1].short && sp[1].n === 1, 'spotlight: the quiet one first')
+const sheet = { pacing: [{ beat: 'opening', minutes: 10 }, { beat: 'S01', minutes: 30 }, { beat: 'S02', minutes: 40 }] }
+const beats = [{ id: 'S01', title: 'The Strip' }, { id: 'S02', title: 'The Vault' }]
+const pn = Lv.newNight({ startedAt: t0 })
+ok(Lv.paceNow(pn, sheet, beats, t0 + 5 * 60000).drift === -5 && Lv.paceNow(pn, {}, beats, t0 + 25 * 60000).drift === 0, 'paceNow in the opening, with and without pacing')
+pn.beats.push({ id: 'S01', at: t0 + 10 * 60000 })
+const lp1 = Lv.paceNow(pn, sheet, beats, t0 + 55 * 60000)
+ok(lp1.beat.id === 'S01' && lp1.inBeat === 45 && lp1.planned === 30 && lp1.drift === 15 && lp1.total === 80 && lp1.plannedSoFar === 40, 'paceNow behind in a beat')
+ok(/15 minutes behind/.test(Lv.paceLine(lp1, 180)) && /125 left/.test(Lv.paceLine(lp1, 180)), 'paceLine')
+for (const k of [...Lv.HELP_KINDS, 'alert']) ok(Lv.helpPrompt(k, { beat: beats[0], what: 'they ran' }).includes('The Strip') && Lv.helpPrompt(k, { what: 'they ran' }).includes('they ran'), `helpPrompt ${k}`)
+ok(/Vesna/.test(Lv.helpPrompt('spc', { spc: { name: 'Vesna', voice: 'clipped' } })) && /voice: clipped/.test(Lv.helpPrompt('spc', { spc: { name: 'Vesna', voice: 'clipped' } })), 'helpPrompt spc uses the dossier')
+ok(/messy critical/.test(Lv.helpPrompt('alert', { alert: a1 })), 'helpPrompt alert')
+const dp = Lv.dawnPrompt({ title: 'Ledger Night', notes: [{ at: t0, text: 'Ada lied to the Sheriff' }], alerts: [a1], beats: pn.beats, spot: sp, used: ['The cops arrive'] })
+ok(/### Recap/.test(dp) && /### Next session/.test(dp) && /Ada lied/.test(dp) && /S01/.test(dp) && /short tonight/.test(dp) && /The cops arrive/.test(dp), 'dawnPrompt')
+const reply = 'Intro\n### Recap\nThey went in.\nIt went badly.\n### Cards\nx\n### Next session\nThe Sheriff wants answers.'
+ok(Lv.recapPart(reply) === 'They went in.\nIt went badly.' && Lv.nextSeed(reply) === 'The Sheriff wants answers.', 'recapPart and nextSeed')
+ok(Lv.recapPart('just text') === 'just text' && Lv.nextSeed('just text') === '', 'recapPart and nextSeed without headings')
+ok(Lv.isNamed('Ada Voss rolls', 'Ada Voss') && Lv.isNamed('ada swings', 'Ada Voss') && !Lv.isNamed('Adamant', 'Ada Voss') && !Lv.isNamed('Bo is here', 'Bo Lee'), 'isNamed')
+const liveSrc = (await import('node:fs')).readFileSync(new URL('../vtm-chronicle-costoryteller/scripts/live.js', import.meta.url), 'utf8')
+ok(!/Miami|Ambiance/i.test(liveSrc + dp), 'no Miami or Ambiance in the live night')
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

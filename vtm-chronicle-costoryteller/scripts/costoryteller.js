@@ -10,6 +10,7 @@
 
 import { MODULE_ID } from './store.js'
 import { CoStorytellerApp } from './app.js'
+import { installWatchers } from './live-world.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -74,6 +75,7 @@ Hooks.once('init', () => {
   world('persona', String, '')
   world('personaName', String, '')
   world('depth', String, 'normal')
+  world('night', Object, {})
   client('toolMode', String, 'auto')
   client('learnedModes', Object, {})
   client('includeTable', Boolean, true)
@@ -97,11 +99,12 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   }
   injectToggle()
   applyVisibility()
+  installWatchers()
   const hide = game.modules.get(CORE_ID)?.api?.HIDE_BUTTONS_HOOK
   if (hide) Hooks.on(hide, applyVisibility)
 
   game.modules.get(MODULE_ID).api = {
-    /** Open the workspace; `message` pre-fills the box, `tab` is 'talk' | 'library' | 'persona'. */
+    /** Open the workspace; `message` pre-fills the box, `tab` is 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
     open: openCoStoryteller
   }
   game.modules.get(CORE_ID)?.api?.registerModule?.(MODULE_ID, { title: 'Co-Storyteller' })
