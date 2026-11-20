@@ -402,6 +402,57 @@ export function traitLines (sheet, vocab) {
   return lines
 }
 
+/**
+ * The stat block as a city sourcebook prints it, for the manuscript copy: lean and in a fixed
+ * order (Sire, Embraced with the birth year, Ambition, Convictions, Touchstones, Humanity,
+ * Generation, Blood Potency, Attributes, Secondary Attributes, Skills, Disciplines as dots).
+ * Specialties sit between the Skill's name and its dots ("Intimidation (Insults) 4"); the three
+ * Attribute and Skill groups are separated by semicolons, without group labels. Everything the
+ * book does not print (Predator Type, Desire, power names, Merits and Flaws, gear, dice pools)
+ * stays in traitLines() for the Storyteller block and on the actor.
+ * Each line carries `path`, the field it shows, so the Profile tab can make it click-to-edit.
+ */
+export function bookStatLines (sheet, vocab) {
+  const lines = []
+  const add = (label, text, path = '') => { if (text !== '' && text != null) lines.push({ label, text: String(text), path }) }
+  const supernatural = HAS_DISCIPLINES.includes(sheet.charType)
+  const isVampire = sheet.charType === 'vampire' || sheet.charType === 'thinblood'
+
+  if (supernatural) add(sheet.charType === 'ghoul' ? 'Domitor' : 'Sire', sheet.sire, 'sire')
+  if (isVampire && (sheet.embraced || sheet.born)) add('Embraced', [sheet.embraced, sheet.born && `(Born ${sheet.born})`].filter(Boolean).join(' '), 'embraced')
+  else if (!isVampire && sheet.born) add('Born', sheet.born, 'born')
+  add('Ambition', sheet.ambition, 'ambition')
+  add('Convictions', sheet.convictions.map(c => c.conviction).join('; '))
+  add('Touchstones', sheet.convictions.filter(c => c.touchstone).map(c => c.touchstone).join('; '))
+  if (supernatural) add('Humanity', sheet.humanity, 'humanity')
+  if (isVampire) {
+    add('Generation', sheet.generation, 'generation')
+    if (sheet.charType === 'vampire') add('Blood Potency', sheet.bloodPotency, 'bloodPotency')
+  }
+  if (sheet.hunter) {
+    add('Creed', sheet.hunter.creed, 'hunter.creed')
+    add('Desperation', sheet.hunter.desperation, 'hunter.desperation')
+    add('Danger', sheet.hunter.danger, 'hunter.danger')
+  }
+  if (sheet.werewolf) {
+    add('Auspice', sheet.werewolf.auspice, 'werewolf.auspice')
+    add('Tribe', sheet.werewolf.tribe, 'werewolf.tribe')
+    add('Rage', sheet.werewolf.rage, 'werewolf.rage')
+    add('Renown', `Glory ${sheet.werewolf.renown.glory}, Honor ${sheet.werewolf.renown.honor}, Wisdom ${sheet.werewolf.renown.wisdom}`)
+  }
+
+  const attrs = groupByType(vocab.attributes)
+  add('Attributes', ['physical', 'social', 'mental'].map(g => attrs[g].map(a => `${a.name} ${sheet.attributes[a.id] ?? 1}`).join(', ')).filter(Boolean).join('; '))
+  add('Secondary Attributes', `Health ${sheet.health}, Willpower ${sheet.willpower}`)
+  const skills = groupByType(vocab.skills)
+  const skill = s => { const v = sheet.skills[s.id]; return `${s.name}${v.specialties.length ? ` (${v.specialties.join(', ')})` : ''} ${v.value}` }
+  add('Skills', ['physical', 'social', 'mental'].map(g => skills[g].filter(s => sheet.skills[s.id]).map(skill).join(', ')).filter(Boolean).join('; '))
+  add('Disciplines', [...sheet.disciplines].sort((a, b) => nameOf(vocab.disciplines, a.discipline).localeCompare(nameOf(vocab.disciplines, b.discipline))).map(d => `${nameOf(vocab.disciplines, d.discipline)} ${d.dots}`).join(', '))
+  add('Edges', sheet.edges.map(e => `${nameOf(vocab.edges, e.edge)} ${e.dots}`).join(', '))
+  add('Gifts', sheet.gifts.map(g => `${nameOf(vocab.gifts, g.gift)} ${g.dots}`).join(', '))
+  return lines
+}
+
 /** One-line summary for previews. */
 export function summarizeSheet (sheet) {
   const bits = [CHAR_TYPES[sheet.charType]]

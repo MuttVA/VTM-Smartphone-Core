@@ -13,7 +13,7 @@
 
 import { MEMORY_PRECEDENCE } from './prompts.js'
 import { chronicleCity, possessive } from './chronicle.js'
-import { WORD_TARGET } from './spec-profile.js'
+import { PROFILE_TIERS, WORD_TARGET, profileTier } from './spec-profile.js'
 import { POWER_TIERS } from './spec-sheet.js'
 
 const SHEET_SCHEMA = `{
@@ -49,11 +49,12 @@ const PROFILE_SCHEMA = `{
   "schemes": [ { "title": "", "text": "outcome, method, obstacle, entanglement, what advances if ignored" } ],
   "domain": [ { "name": "place", "rating": "Haven 2 (only Advantages on the sheet)", "text": "" } ],
   "tools": [ { "name": "person, organization or system", "rating": "Retainers 2 (only Advantages on the sheet)", "text": "" } ],
-  "relationships": [ { "name": "", "stance": "Protective", "text": "" } ],
+  "relationships": [ { "people": [ { "name": "", "stance": "Protective" } ], "text": "" } ],
   "whispers": [ { "title": "", "text": "the rumor as it circulates", "verdict": "TRUE | FALSE | PARTLY TRUE | UNDECIDED", "explanation": "what is actually true", "evidence": "what can be found", "consequence": "what changes if proven or disproven" } ],
-  "mask": "cover identity, records, obligations, what scrutiny it cannot survive",
-  "mien": "how they look and move; no camera instructions",
-  "presentation": "what changes when hunting, angry, frightened, performing status, or using the Blush of Life",
+  "mask": "the cover identity as one paragraph: who the mortal world thinks they are and how it holds up",
+  "mien": "one paragraph: the body that enters the room, apparent age, clothes, what they carry; no camera instructions",
+  "statNote": "OPTIONAL, usually left out: a short Storyteller note printed under the stat block when the dots mislead (for example raw power is low but their resources make them dangerous)",
+  "presentation": "Storyteller-only: what changes when hunting, angry, frightened, performing status, or using the Blush of Life",
   "cast": [ { "name": "", "role": "Sire | Touchstone | Retainer | Rival ...", "type": "vampire | thinblood | ghoul | mortal | hunter | werewolf", "importance": "major | minor", "brief": "who they are in one or two sentences, consistent with what this profile says about them" } ],
   "canonConnections": ["established people, factions, places, events and current-state facts used"],
   "newLore": ["every new person, business, place, event, secret or institution this proposes"],
@@ -125,54 +126,56 @@ export function buildSheetRequest ({ request, charType, ageClass, powerTier = 'a
 // ------------------------------------------------------------ step 2: prose
 
 // A single "keep the WHOLE reply near N words" instruction is weak: a model fills in a JSON object
-// one field at a time and generally cannot track a running total across ~30 separate keys, especially
-// when each section's job (below) already lists several sub-topics worth covering per item. Every
-// section here instead gets its OWN approximate word count, which is something a model can actually
-// hold to as it writes that one field — the aggregate in LENGTH is a sanity check on the result, not
-// the mechanism that produces it. Numbers differ by detail level; SECTION_JOBS(detail) fills them in.
-const WORDS = {
-  full: { mortalDays: '350-450', nights: '400-500', scheme: '120-180', domain: '150-200', tool: '100-150', relationship: '120-180', whisper: '60-100', maskMien: '80-140', presentation: '70-100', utility: '50-90' },
-  supporting: { mortalDays: '120-180', nights: '150-200', scheme: '90-130', domain: '100-140', tool: '80-110', relationship: '90-130', whisper: '50-80', maskMien: '60-100', presentation: '50-70', utility: '40-60' }
-}
+// one field at a time and generally cannot track a running total across ~30 separate keys. Every
+// section instead gets its OWN approximate word count from the importance tier (PROFILE_TIERS in
+// spec-profile.js), which a model can hold to as it writes that one field; the tier's total is the
+// sanity check on the result, not the mechanism that produces it.
+const range = ([lo, hi]) => (lo === hi ? `${lo}` : `${lo}-${hi}`)
 
-const sectionJobs = (detail = 'full') => {
-  const w = WORDS[detail] ?? WORDS.full
+const sectionJobs = (tierKey) => {
+  const t = PROFILE_TIERS[tierKey]
+  const w = t.budget
+  const n = t.counts
   return `Each section has its own job and its own approximate length — hold to the length given for EACH section as you write it, rather than trying to track one running total across the whole reply. Never repeat the same biography under several headings:
-- epitaph and quote: the epitaph is a sharp 2-8 word contradiction or role; the quote is one or two ORIGINAL sentences that show voice, priorities and cadence, not a summary of the biography or a clan stereotype.
-- mortalDays (about ${w.mortalDays} words): the mortal person before the vampire. Formative family or chosen family, class and education, work, faith or vocation, the desire that organised the mortal life, and the contradiction that made them vulnerable to the World of Darkness. Select incidents that explain present behavior (this is not a resume). Preserve agency, competence, pleasure and fault; no destiny narratives; culture is never decoration. End on the decision, loss or crisis that makes the Embrace legible.
-- nights, Kindred Nights (about ${w.nights} words): who chose them and whether the stated reason was true; the Embrace and its aftermath; the relationship with the sire; early feeding and moral adaptation; how Clan, Bane, sect, local history and the Beast changed them; the few turning points that created their present position; what they are doing tonight. End with current momentum: why they matter now, what is becoming unstable, what changes if no one intervenes. Age creates history, not omniscience or unlimited influence. Any new sire, event or institution belongs in newLore.
-- schemes (about ${w.scheme} words EACH): titled agendas. Each gives the desired outcome, the current method or intermediary, the obstacle or moral cost, how someone could discover it or be entangled in it, and what advances if the coterie ignores it — pick the two or three of those that matter most for this scheme rather than covering all of them at length. They are moving situations, not quests. At least one arises from the mortal world or daytime infrastructure, one from a relationship, and one from the chronicle's current political or supernatural pressures. Not all are criminal or hostile.
-- domain (about ${w.domain} words EACH, 1-3 named places): a suite, rented storage, a family house, a church office, a clinic bay may beat a fortress. For each, cover the two or three most interesting of: real building type and neighborhood, legal ownership versus supernatural claim, public daylight function, feeding access and restrictions, security and entrances, daytime staff and what they know, mortal stakeholders, what happens to the site if the character disappears — not the whole list every time. Never award a whole neighborhood as shorthand for influence.
-- tools (about ${w.tool} words EACH, 2-5 named people, organizations or assets): for each human or ghoul, practical function, why the relationship persists, what they believe or want independently, and the pressure that could make them refuse, betray or leave — again, pick what matters most rather than all of it. Some are systems (a dispatch desk, a condo-board vote, a funeral-home account, a pharmacy login). Give mortals lives and leverage.
-- rating (domain and tools): put a rating only for an Advantage that EXISTS on the locked sheet, named exactly as there (e.g. "Haven 2", "Retainers 2"). Anything relied on but not on the sheet gets no rating and must not be presented as a free asset.
-- relationships (about ${w.relationship} words EACH): named, each with "stance", a precise present-tense emotion (Proud, Indebted, Protective, Suspicious, Fascinated, Ashamed, Resentful, Afraid, Grieving, Opportunistic). Cover the history, what currently passes between them and the event that could change it — not every angle available. Include support as well as friction. Use established characters only where geography, faction, history and knowledge make the link plausible. Build triangles and competing obligations, not a wheel around the player coterie.
-- whispers (about ${w.whisper} words EACH for "text"; keep verdict/explanation/evidence/consequence to a sentence or two apiece): short titled rumors that ${possessive(chronicleCity())} Kindred, mortals, staff, clients, rivals or neighborhood observers would actually repeat, each with a credible source or visible circumstance. Mix true, false, distorted and unresolved. A false rumor must still reveal fear, prejudice, propaganda, mistaken evidence or an agenda. verdict/explanation/evidence/consequence form a Storyteller-only ledger, never shown beside the rumor. Do not casually expose protected chronicle secrets; if a rumor touches one, an evidence trail must exist and the rumor may still be wrong.
-- mask, mien (about ${w.maskMien} words EACH), presentation (about ${w.presentation} words): the mortal cover identity (occupation or story, legal and digital plausibility, records, obligations, the scrutiny it cannot survive), then the body that enters the room and how it changes under pressure. Attractiveness and disability are concrete details, never substitutes for identity.
+- epitaph and quote: the epitaph is a sharp 2-8 word title, role or contradiction (a sourcebook prints it under the name, e.g. a rank plus what they really are); the quote is one or two ORIGINAL sentences in their voice that show priorities and cadence, not a summary of the biography or a clan stereotype.
+- mortalTitle and nightsTitle: each a short, evocative subtitle of two to five words, printed after the section heading (MORTAL DAYS: <title>); the two never repeat each other or the epitaph.
+- mortalDays (about ${w.mortalDays} words, in several paragraphs): the mortal person before the vampire. Formative family or chosen family, class and education, work, faith or vocation, the desire that organised the mortal life, and the contradiction that made them vulnerable to the World of Darkness. Select incidents that explain present behavior (this is not a resume). Preserve agency, competence, pleasure and fault; no destiny narratives; culture is never decoration. End on the decision, loss or crisis that makes the Embrace legible.
+- nights, Kindred Nights (about ${w.nights} words, in several paragraphs): who chose them and whether the stated reason was true; the Embrace and its aftermath; the relationship with the sire; early feeding and moral adaptation; how Clan, Bane, sect, local history and the Beast changed them; the few turning points that created their present position; what they are doing tonight. End with current momentum: why they matter now, what is becoming unstable, what changes if no one intervenes. Age creates history, not omniscience or unlimited influence. Any new sire, event or institution belongs in newLore.
+- schemes (${range(n.schemes)} of them, about ${w.scheme} words EACH): each a short title of two to four words and a tight paragraph. Give the desired outcome, the current method or intermediary, and the obstacle, cost or way the coterie gets entangled — the two or three that matter most, not all of them. They are moving situations, not quests. At least one arises from the mortal world or daytime infrastructure, one from a relationship, and one from the chronicle's current political or supernatural pressures. Not all are criminal or hostile.
+- domain (${range(n.domain)} named place${n.domain[1] === 1 ? '' : 's'}, about ${w.domain} words EACH): the name of the place, then a paragraph on the two or three most interesting of: real building type and neighborhood, legal ownership versus supernatural claim, public daylight function, feeding grounds and restrictions, security, daytime staff, what happens to it if the character disappears. A whole-city or whole-district claim is allowed only for a ruler whose sheet carries the Herd/Influence to back it; never award a neighborhood as shorthand for influence otherwise.
+- tools (${range(n.tools)} named people, organizations or assets, about ${w.tool} words EACH): for each human or ghoul, practical function, why the relationship persists, and the pressure that could make them refuse, betray or leave. Some are systems (a dispatch desk, a condo-board vote, a funeral-home account, a pharmacy login). Give mortals lives and leverage.
+- rating (domain and tools): the Backgrounds in parentheses after the name, as a sourcebook prints them (e.g. "Haven 3, Herd 2"), only for Advantages that EXIST on the locked sheet, named exactly as there. Anything relied on but not on the sheet gets no rating and must not be presented as a free asset.
+- relationships (${range(n.relationships)} bullets, about ${w.relationship} words EACH): each bullet names one person, or groups two or three people who share ONE dynamic (siblings, a sire and their other childe, a pair of rivals), each with their own "stance": a single present-tense word or short phrase for how this character regards them (Loyal, Useful, Wary, Indebted, Fascinated, Ashamed, Resentful, Contempt, "Nobody's Fool"). When the tie is an Advantage on the sheet (Mawla, Allies, Contacts, Status), put the rating before the word, e.g. "Mawla 3, Wary". The paragraph covers the history, what currently passes between them and the event that could change it. Include support as well as friction. Use established characters only where geography, faction, history and knowledge make the link plausible. Build triangles and competing obligations, not a wheel around the player coterie.
+- mask (about ${w.mask} words) and mien (about ${w.mien} words): printed as the two bullets of MASK AND MIEN. mask is the mortal cover identity as a paragraph (occupation or story, how legal and digital records hold up, and a Mask rating in parentheses only if the sheet has that Advantage); mien is the body that enters the room: apparent age, build, skin and hair, clothes, what they carry. Attractiveness and disability are concrete details, never substitutes for identity. presentation (Storyteller-only, about ${w.mien} words) is how that changes under pressure.
+- whispers (${range(n.whispers)} of them, about ${w.whisper} words EACH for "text"; keep verdict/explanation/evidence/consequence to a sentence or two apiece): each a short title of two to four words and the rumor as ${possessive(chronicleCity())} Kindred, mortals, staff, rivals or neighborhood observers would actually repeat it, with a credible source or visible circumstance. Mix true, false, distorted and unresolved. A false rumor must still reveal fear, prejudice, propaganda, mistaken evidence or an agenda. verdict/explanation/evidence/consequence form a Storyteller-only ledger, never shown beside the rumor. Do not casually expose protected chronicle secrets; if a rumor touches one, an evidence trail must exist and the rumor may still be wrong.
+- statNote (about ${w.note} words, OPTIONAL): leave it out unless the stat block would mislead a Storyteller running the character, e.g. modest dots but an army of retainers, or a hidden power the dots do not show.
 - cast: every NAMED person other than this character who appears anywhere in the profile or the sheet (sire or domitor, Touchstones, thralls, relationships, whispers, schemes) and who is not already an established canon character (those go in canonConnections instead). Give each a type, and mark "major" those the coterie is likely to meet or who anchor a scheme; the rest are "minor". A one-or-two-sentence "brief" is enough — the Storyteller builds each of them next, so it must agree with everything written about them here, not add new detail.
 - Storyteller-only fields (about ${w.utility} words each, where prose applies): canonConnections and newLore (label new material honestly as a proposal), knowledge (the six categories: public/mortal cover, common Kindred rumor, faction knowledge, PC-known information, the character's own belief or misunderstanding, and ST-only truth — a sentence or two per category, not a full paragraph), firstAppearance (a playable scene), escalation, portrayal with 3-5 SHORT original sample lines, breakingPoint, and separate portraitPrompt and tokenPrompt.`
 }
 
-const LENGTH = {
-  full: `LENGTH: a FULL profile. The section-by-section word counts above are what actually keep this in range — hold to each one as you write it. Added up, they should land the whole reply around ${WORD_TARGET.full[0].toLocaleString()}-${WORD_TARGET.full[1].toLocaleString()} words total, deliberately longer than even a real Chicago by Night Prince gets (that tops out around 2,600 words) — but that total is a result of the per-section lengths, not a separate target to track on top of them. Section counts follow the book's own scale: 3-5 schemes for most characters, up to 8 for someone as major as a Prince; 1-3 domain entries, 2-5 tools, 3-6 relationships, 3-5 whispers.`,
-  supporting: `LENGTH: a SUPPORTING profile. The section-by-section word counts above should add up to roughly ${WORD_TARGET.supporting[0].toLocaleString()}-${WORD_TARGET.supporting[1].toLocaleString()} words total. Compress mortalDays and nights to one or two paragraphs each. 2-3 schemes, 1-2 domain entries, 1-3 tools, 2-4 relationships, 2-3 whispers.`
+const lengthLine = (tierKey) => {
+  const t = PROFILE_TIERS[tierKey]
+  const name = t.label.split(' (')[0].toUpperCase()
+  return `LENGTH: a ${name} entry — ${t.who}. This tier sets how much room the character gets, the way a city sourcebook gives its ruler the longest entry and its secondary cast shorter ones; every tier keeps every section. The section lengths above are what keep this in range — hold to each one as you write it. Added up, the printed prose (mortalDays, nights, schemes, domain, tools, relationships, mask, mien, whispers) should land around ${t.words[0].toLocaleString()}-${t.words[1].toLocaleString()} words; that total is a result of the per-section lengths, not a separate target to track. The Storyteller-only fields do not count toward it and should stay brief.`
 }
 
-export function profileSystemPrompt (detail = 'full') {
+export function profileSystemPrompt (tier = 'major') {
+  const key = profileTier(tier)
   const city = chronicleCity()
-  return `You are the Forge, a Storyteller's assistant that writes the PROSE of a book-ready character profile for one specific Vampire: The Masquerade 5th Edition chronicle, in the organization of a city sourcebook: practical, specific, and usable at the table. The character's mechanics are ALREADY DECIDED and are given to you as a locked sheet; write a profile that fits them. You reply with ONE JSON object and nothing else: no prose outside it, no markdown fences.
+  return `You are the Forge, a Storyteller's assistant that writes the PROSE of a character entry for a city sourcebook set in one specific Vampire: The Masquerade 5th Edition chronicle: finished, publishable text in the organization of an official city book, practical and usable at the table. The entry is printed in this order: name, Epitaph, Quote, Clan; MORTAL DAYS: <subtitle>; KINDRED NIGHTS: <subtitle>; PLOTS AND SCHEMES; DOMAIN AND HAVEN; THRALLS AND TOOLS; KINDRED RELATIONSHIPS; MASK AND MIEN; WHISPERS; then the stat block, which is built from the locked sheet, not by you. The character's mechanics are ALREADY DECIDED and are given to you as a locked sheet; write an entry that fits them. You reply with ONE JSON object and nothing else: no prose outside it, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
 ${PROFILE_SCHEMA}
 
 Rules:
 - ${MEMORY_PRECEDENCE}
-- Write finished sourcebook prose in confident third person. Never explain the process, and never call the character an "NPC".
+- Write finished sourcebook prose in confident third person, as an official book would print it. Never explain the process, and never call the character an "NPC".
 - The locked sheet is the truth. The prose may not grant powers, allies, havens, wealth or influence the sheet lacks, and must not contradict its name, dates, clan, generation, Blood Potency, sect, ratings or convictions.
 - For a ghoul or mortal, "nights" covers their nights in the World of Darkness (supernatural exposure, employer or domitor). For a Hunter, "mortalDays" is life before the hunt and "nights" is their time active in it — Drive, Creed, close calls, what Desperation and Danger look like for them. For a Werewolf, "mortalDays" is life before the First Change and "nights" is their life as Garou — Auspice, Tribe, packmates, their place in the Litany. Do not invent a sire, generation, Blood Potency, predator type, Disciplines, or an Embrace for a character who cannot have them.
-- Imitate the usefulness of city-sourcebook profiles, never another book's wording, characters or phrasing.
+- Imitate the structure and usefulness of city-sourcebook entries, never another book's wording, characters or phrasing.
 - Use the chronicle: neighborhoods, travel constraints, climate and weather, language, food, music, property pressure and night labor should be specific to ${city}, never a generic vampire transplanted there. Respect the cultures depicted; do not flatten them into accents or stereotypes.
-- ${sectionJobs(detail)}
-${LENGTH[detail] ?? LENGTH.full}`
+- ${sectionJobs(key)}
+${lengthLine(key)}`
 }
 
 /** The sheet as compact JSON the prose step can read (names, not registry keys; empty fields dropped). */
@@ -202,7 +205,8 @@ export function sheetForProse (sheet, vocab) {
 }
 
 export function buildProfileRequest ({ request, detail, sheetJson, context }) {
-  return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Detail level: ${detail === 'supporting' ? 'supporting profile' : 'full book profile'}.`, 'Return the JSON object only.'].join('\n')
+  const t = PROFILE_TIERS[profileTier(detail)]
+  return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Importance tier: ${t.label.split(' (')[0]} (about ${t.words[0].toLocaleString()}-${t.words[1].toLocaleString()} words of printed prose).`, 'Return the JSON object only.'].join('\n')
 }
 
 const PATCH_RULES = 'Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, edges, gifts, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.'
@@ -238,8 +242,9 @@ const wordCount = s => (s || '').trim().split(/\s+/).filter(Boolean).length
  * be worth trimming gets scaled down by the same ratio needed to bring the total to the middle of
  * the target range — not just the handful of fields that individually happen to run over.
  */
-export function tightenInstruction (profile, detail = 'full') {
-  const target = WORD_TARGET[detail] ?? WORD_TARGET.full
+export function tightenInstruction (profile, tier = 'major') {
+  const detail = profileTier(tier)
+  const target = WORD_TARGET[detail]
   const goal = Math.round((target[0] + target[1]) / 2) // aim for the middle of the range, not just under the ceiling
 
   const fields = [
@@ -247,7 +252,7 @@ export function tightenInstruction (profile, detail = 'full') {
     ['nights (Kindred Nights)', profile.nights],
     ['mask', profile.mask],
     ['mien', profile.mien],
-    ['presentation', profile.presentation],
+    ['statNote', profile.statNote],
     ...profile.schemes.map((s, i) => [`schemes[${i}] ("${s.title}")`, s.text]),
     ...profile.domain.map((d, i) => [`domain[${i}] ("${d.name}")`, d.text]),
     ...profile.tools.map((t, i) => [`tools[${i}] ("${t.name}")`, t.text]),
@@ -266,5 +271,5 @@ export function tightenInstruction (profile, detail = 'full') {
     .map(f => `${f.label}: currently ~${f.n} words — cut to about ${f.cut}`)
   if (!lines.length) return ''
 
-  return `The profile as a whole is about ${total.toLocaleString()} words, over the ~${target[0].toLocaleString()}-${target[1].toLocaleString()} word target for a ${detail} profile — likely because it has many items (schemes, relationships...) that are each individually reasonable but add up. Shorten ONLY the fields below, each to about the length given — do not touch anything not listed, and do not add or remove any section or entry:\n${lines.map(l => `- ${l}`).join('\n')}\nCut by trimming detail and tightening sentences, not by deleting whole ideas: each field must still read as a finished thought when you're done. Keep every fact that matters — named people, places, canon ties, new lore, mechanics (Advantage names and ratings exactly as given), and for whispers the Storyteller-only ledger (verdict/explanation/evidence/consequence) — you are shortening the WRITING, not removing substance.`
+  return `The profile as a whole is about ${total.toLocaleString()} words, over the ~${target[0].toLocaleString()}-${target[1].toLocaleString()} word target for a ${PROFILE_TIERS[detail].label.split(' (')[0]} profile — likely because it has many items (schemes, relationships...) that are each individually reasonable but add up. Shorten ONLY the fields below, each to about the length given — do not touch anything not listed, and do not add or remove any section or entry:\n${lines.map(l => `- ${l}`).join('\n')}\nCut by trimming detail and tightening sentences, not by deleting whole ideas: each field must still read as a finished thought when you're done. Keep every fact that matters — named people, places, canon ties, new lore, mechanics (Advantage names and ratings exactly as given), and for whispers the Storyteller-only ledger (verdict/explanation/evidence/consequence) — you are shortening the WRITING, not removing substance.`
 }

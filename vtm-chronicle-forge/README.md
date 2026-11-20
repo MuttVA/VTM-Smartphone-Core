@@ -249,15 +249,33 @@ get reused instead of reinvented).
 - **Book profile** (Profile tab): a full character in the standard of a city
   sourcebook: a complete sheet (all Attributes, Skills with specialties,
   Disciplines with named powers, Advantages with in-world sources, Flaws with
-  consequences, Convictions and Touchstones, predator type) plus an 11-section
-  profile (masthead, Mortal Days, Kindred Nights, Plots and Schemes, Domain
-  and Haven, Thralls and Tools, Kindred Relationships, Whispers, Mask and
-  Mien, Traits, Storyteller Utility) — calibrated against real Chicago by
-  Night SPCs: a minor Anarch runs ~1,700 words across the equivalent prose,
-  an elder Primogen ~1,900, and the Prince himself (its most major SPC, with
-  8 schemes) ~2,600. The "full" length target is deliberately set above that
-  ceiling, at 2,700-3,300 words, so a Forge-written major SPC comes out at
-  least as detailed as the book's own Prince, not merely matching it.
+  consequences, Convictions and Touchstones, predator type) plus an entry laid
+  out like a city sourcebook's: name, Epitaph, Quote, Clan; Mortal Days and
+  Kindred Nights (each with a subtitle); Plots and Schemes; Domain and Haven;
+  Thralls and Tools; Kindred Relationships (one bullet may group several
+  people, each with a stance, e.g. "(Mawla 3, Wary)"); Mask and Mien (two
+  bullets); Whispers; then a lean stat block in the book's order (Sire,
+  Embraced with the birth year, Ambition, Convictions, Touchstones, Humanity,
+  Generation, Blood Potency, Attributes, Secondary Attributes, Skills with
+  specialties, Disciplines as dots) and an optional Storyteller **Note**.
+  Predator type, Desire, power names, Merits and Flaws, gear, dice pools, the
+  whisper truth ledger and the rest sit in the separate Storyteller Utility
+  block, so **Copy book text** is manuscript-ready.
+  **Importance** sets the length, the way a sourcebook gives its ruler the
+  longest entry: **Prince or Archon** ~2,600-3,000 words of prose (5-7
+  schemes, 4-6 relationship bullets, 4-5 whispers), **Major** (Primogen,
+  Sheriff, faction head) ~2,000-2,500, **Notable** ~1,600-1,900 and **Minor**
+  ~1,300-1,500; the stat block adds about 200 more on the page. Each tier
+  gives every section its own word budget (tunable in `spec-profile.js`'s
+  `PROFILE_TIERS`), and Tighten to length uses the same targets. Cast members
+  marked major open as Major, minor ones as Minor; the Register's **To
+  create** list has a **Full profile** button that opens as Notable.
+  **Click to edit stats.** Every value in the stat block is clickable: change
+  one Attribute, a Skill and its specialties ("3 (Grappling)", 0 removes it),
+  a Discipline's dots (or add one), Generation, Blood Potency, Humanity, Sire,
+  dates or Ambition, and only that changes; no AI call. Health and Willpower
+  follow from the Attributes, the checks re-run, and later AI revisions are
+  told about the edit.
   Vampires (and Thin-Bloods, at Blood
   Potency 0), ghouls, mortals, Hunters and Werewolves are all built as their
   own real actor type (`vampire` / `ghoul` / `mortal` / `hunter` / `werewolf`

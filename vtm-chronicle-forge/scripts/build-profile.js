@@ -138,7 +138,7 @@ export function privateNotes (sheet, profile, vocab) {
 // -------------------------------------------------------------------- actor
 
 /** The complete actor data with items embedded. */
-export async function buildProfileActor (sheet, profile, { vocab, resolved, folder, place, prompt, model, img } = {}) {
+export async function buildProfileActor (sheet, profile, { vocab, resolved, folder, place, prompt, model, img, tier } = {}) {
   const items = []
   const meta = { vocab, prompt, model, place }
   const embed = async (hit, generate) => {
@@ -178,7 +178,7 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
     prototypeToken: { name: sheet.alias || sheet.name, actorLink: true, disposition: 0, displayName: 20, ...(img ? { texture: { src: img } } : {}) },
     // The sheet and profile ride along as flags (not just their rendered notes), so Roster's "Edit"
     // can pull this actor back into the Profile tab later without reverse-engineering HTML.
-    flags: { [MODULE_ID]: { generated: true, kind: 'profile', charType: sheet.charType, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', sheet, profile } }
+    flags: { [MODULE_ID]: { generated: true, kind: 'profile', charType: sheet.charType, prompt: prompt ?? '', model: model ?? '', at: Date.now(), place: place ?? '', ...(tier ? { tier } : {}), sheet, profile } }
   }
 }
 

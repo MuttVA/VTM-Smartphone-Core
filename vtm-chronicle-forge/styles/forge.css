@@ -821,6 +821,57 @@
   margin: 4px 0;
 }
 
+/* Click-to-edit stat block: each value is a quiet button that looks like text until hovered */
+.vtm-forge-statblock p {
+  margin: 3px 0;
+}
+
+.vtm-forge-root .vtm-forge-stat {
+  display: inline;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 3px;
+  line-height: inherit;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-bottom: 1px dotted var(--vtm-forge-gold, #c9a227);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.vtm-forge-root .vtm-forge-stat:hover,
+.vtm-forge-root .vtm-forge-stat:focus-visible {
+  background: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.18);
+  outline: none;
+}
+
+.vtm-forge-statedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.vtm-forge-root .vtm-forge-statedit input {
+  width: auto;
+  height: 22px;
+  padding: 0 4px;
+}
+
+.vtm-forge-root .vtm-forge-statedit button,
+.vtm-forge-root .vtm-forge-statblock select {
+  width: auto;
+  height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  line-height: 20px;
+  font-size: 0.85em;
+}
+
 /* ---------- Read-aloud text (Session tab, and anywhere prose quotes a line) ---------- */
 
 .vtm-forge-root blockquote {

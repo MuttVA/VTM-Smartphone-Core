@@ -14,6 +14,7 @@ import { castOfWorld } from './cast-world.js'
 import { peopleQueue, dismissPerson, getDismissedPeople, restorePeople } from './polish-world.js'
 import { personRequest } from './polish.js'
 import { startSpc } from './create-tab.js'
+import { startProfile } from './profile-tab.js'
 import { getOrgs, saveOrg, deleteOrg, getBoons, saveBoons, adoptable, peopleOf, findRegister, getThreads, saveThreads } from './register-world.js'
 import { STATUSES, pressuresFor } from './threads.js'
 import { STANDING, standingName, CATEGORIES, RELATIONS, CLOCK_SIZES, BOON_LEVELS, BOON_STATUS, stepStanding, advanceClock, resetClock, clockDue, boonsOf, namesOf, liveBoon, boonLine } from './register.js'
@@ -113,6 +114,7 @@ function drawPeople (people) {
   const row = p => `<li class="vtm-forge-person">
       <div class="vtm-forge-row"><strong>${esc(p.name)}</strong>${p.role ? `<span class="vtm-forge-quiet">${esc(p.role)}</span>` : ''}
         <button type="button" data-person-make="${esc(p.key)}" title="Open the Create tab with them filled in"><i class="fa-solid fa-wand-magic-sparkles"></i> Create</button>
+        <button type="button" data-person-profile="${esc(p.key)}" title="Open the Profile tab with them filled in, for a full sourcebook entry"><i class="fa-solid fa-book-open"></i> Full profile</button>
         <button type="button" data-person-dismiss="${esc(p.key)}" title="Not someone to make; leave them off this list"><i class="fa-solid fa-eye-slash"></i> Set aside</button></div>
       ${p.note ? `<p>${esc(p.note)}</p>` : ''}<small>Mentioned in ${esc(p.from.join('; '))}</small></li>`
   return `<p class="vtm-forge-quiet">People your Forge lore (its People, Members and ties), your session prep and your recaps name, who have no actor in the world yet, most mentioned first. Create opens the Create tab with what is known about them; the new actor takes them off this list.</p>
@@ -169,6 +171,13 @@ export function bindRegister (app, root, on) {
     startSpc(app.st.create, { request: personRequest(p), spcType: '', coterieId: '' })
     app.st.create.autostart = false // filled in, not sent: the Storyteller picks the type and threat first
     app.st.tab = 'create'
+    app.draw({ resetScroll: true })
+  })
+  on('[data-person-profile]', (e, n) => {
+    const p = safeQueue().find(x => x.key === n.dataset.personProfile)
+    if (!p) return
+    startProfile(app.st.profile, { request: personRequest(p), detail: 'notable' })
+    app.st.tab = 'profile'
     app.draw({ resetScroll: true })
   })
   on('[data-person-dismiss]', async (e, n) => {
