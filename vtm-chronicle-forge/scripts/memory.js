@@ -23,6 +23,7 @@ import { THREAD_DEFAULTS } from './threads.js'
 import { REGISTER_DEFAULTS } from './register.js'
 import { healthCheck } from './health-world.js'
 import { healthSummary } from './health.js'
+import { parseImport, importKind, cleanTitle, titleKey, sectionsToMarkdown } from './memory-import.js'
 
 const MARKER = 'isMemory'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -166,6 +167,50 @@ export async function addSectionsFromFiles (files) {
     }
   }
   return { added, failed }
+}
+
+/**
+ * Write imported sections (from memory-import.js) into the Memory.
+ * sameTitle decides what happens when a title is already there: 'append' adds the text to the end
+ * of that section, 'replace' swaps its text, 'new' adds a second section beside it. Text that is
+ * already in the section word for word is skipped, so importing the same file twice changes nothing.
+ * Several imported sections with one title are joined into one section.
+ */
+export async function importSections (items, { sameTitle = 'append' } = {}) {
+  const byKey = new Map(getSections().map(s => [titleKey(s.title), s]))
+  const touched = new Set()
+  const result = { added: [], replaced: [], appended: [], unchanged: [] }
+  for (const item of items) {
+    const title = cleanTitle(item.title) || 'Imported notes'
+    const text = String(item.text ?? '').trim()
+    const flags = {}
+    if (typeof item.always === 'boolean') flags.always = item.always
+    if (typeof item.enabled === 'boolean') flags.enabled = item.enabled
+    const match = sameTitle === 'new' && !touched.has(byKey.get(titleKey(title))?.id) ? null : byKey.get(titleKey(title))
+    if (!match) {
+      const page = await addSection(title)
+      await updateSection(page.id, { text, ...flags })
+      byKey.set(titleKey(title), { id: page.id, title, text })
+      touched.add(page.id)
+      result.added.push(title)
+      continue
+    }
+    const replace = sameTitle === 'replace' && !touched.has(match.id)
+    if (!replace && text && match.text.includes(text)) { result.unchanged.push(match.title); continue }
+    const merged = replace ? text : [match.text.trim(), text].filter(Boolean).join('\n\n')
+    await updateSection(match.id, { text: merged, ...flags })
+    match.text = merged
+    if (!touched.has(match.id)) result[replace ? 'replaced' : 'appended'].push(match.title)
+    touched.add(match.id)
+  }
+  return result
+}
+
+/** The whole Memory as one Markdown file ("# Title" per section), which Import reads back. */
+export function exportMemoryMarkdown () {
+  const save = foundry.utils.saveDataToFile ?? globalThis.saveDataToFile
+  const world = String(game.world?.id ?? 'chronicle').replace(/[^\w-]+/g, '-')
+  save(sectionsToMarkdown(getSections()), 'text/markdown', `${world}-memory-${new Date().toISOString().slice(0, 10)}.md`)
 }
 
 /** Move a Memory section (an old recap, usually) into the Chronicle History as the latest session. */
@@ -328,6 +373,8 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   let trial = { request: '', result: null, busy: false }
   let libOpen = { health: false, history: false, cast: false, lore: false, rules: false, trial: false, story: false }
   let digestBusy = ''
+  // The Import panel: null when closed; items is the preview once read
+  let imp = null
   await ensureHistory()
 
   const sizes = () => {
@@ -408,6 +455,41 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       </details>`
   }
 
+  const SAME_TITLE = { append: 'Add to the end of it', replace: 'Replace its text', new: 'Keep both (add a new section)' }
+  const importPanel = () => {
+    if (!imp) return ''
+    const head = `<summary><span><i class="fa-solid fa-file-import"></i> Import into the memory</span><small>${imp.items ? `${imp.items.filter(x => x.on).length} of ${imp.items.length} section${imp.items.length === 1 ? '' : 's'} ticked` : 'paste text or add files'}</small></summary>`
+    if (!imp.items) {
+      return `<details class="vtm-forge-mem-section vtm-forge-lib vtm-forge-import" data-imp-panel open>${head}
+        <p class="vtm-forge-hint">Paste your notes or add files: Markdown, text, JSON, HTML or PDF. Each heading (<code># Places and domains</code>) becomes a section; a heading that matches a section you have adds to it. You see every section before anything is saved.</p>
+        <textarea data-imp="text" rows="8" placeholder="# Places and domains&#10;Who holds the Strip, Fremont and the Arts District...&#10;&#10;# Key people and coteries&#10;...">${esc(imp.text)}</textarea>
+        <div class="vtm-forge-row">
+          <label class="vtm-forge-filepick ${busy ? 'disabled' : ''}" title="Pick one or several files; each is read on its own"><i class="fa-solid fa-file-lines"></i> ${imp.files.length ? 'Change files' : 'Add files'}<input type="file" data-imp="files" accept=".md,.markdown,.txt,.json,.html,.htm,.pdf" multiple ${busy ? 'disabled' : ''}></label>
+          ${imp.files.length ? `<span class="vtm-forge-import-files">${imp.files.map(f => esc(f.name)).join(', ')} <button type="button" data-imp-act="clear-files" title="Remove these files"><i class="fa-solid fa-xmark"></i></button></span>` : ''}
+          <label class="vtm-forge-check" title="Off: each file (or the pasted text) becomes one section, headings and all"><input type="checkbox" data-imp="split" ${imp.split ? 'checked' : ''}> Split at headings</label>
+        </div>
+        <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-imp-act="preview" ${busy || (!imp.text.trim() && !imp.files.length) ? 'disabled' : ''}><i class="fa-solid fa-eye"></i> Preview</button><button type="button" data-imp-act="cancel">Cancel</button></div>
+      </details>`
+    }
+    const byKey = new Map(getSections().map(s => [titleKey(s.title), s]))
+    const plan = it => {
+      const m = byKey.get(titleKey(it.title))
+      if (!m || imp.sameTitle === 'new') return 'new section'
+      if (imp.sameTitle === 'replace') return `replaces "${m.title}"`
+      return it.text && m.text.includes(it.text) ? `already in "${m.title}", skipped` : `adds to the end of "${m.title}"`
+    }
+    const on = imp.items.filter(x => x.on).length
+    return `<details class="vtm-forge-mem-section vtm-forge-lib vtm-forge-import" data-imp-panel open>${head}
+      <div class="vtm-forge-row"><label class="vtm-forge-check">When a title is already in the memory <select data-imp="same">${Object.entries(SAME_TITLE).map(([k, v]) => `<option value="${k}" ${imp.sameTitle === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+      <ul class="vtm-forge-lib-list vtm-forge-import-list">${imp.items.map((it, i) => `<li class="${it.on ? 'on' : ''}" title="${esc(it.text.slice(0, 400))}${it.text.length > 400 ? '…' : ''}">
+        <input type="checkbox" data-imp-on="${i}" ${it.on ? 'checked' : ''}>
+        <input type="text" data-imp-title="${i}" value="${esc(it.title)}">
+        <small>${it.text.length.toLocaleString()} chars · ${esc(plan(it))}</small></li>`).join('')}</ul>
+      ${imp.failed?.length ? `<p class="vtm-forge-hint">Couldn't read: ${imp.failed.map(f => `"${esc(f.name)}" (${esc(f.reason)})`).join(', ')}.</p>` : ''}
+      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-imp-act="apply" ${busy || !on ? 'disabled' : ''}><i class="fa-solid fa-file-import"></i> Import ${on} section${on === 1 ? '' : 's'}</button><button type="button" data-imp-act="back"><i class="fa-solid fa-arrow-left"></i> Back</button><button type="button" data-imp-act="cancel">Cancel</button></div>
+    </details>`
+  }
+
   const draw = () => {
     const sections = getSections()
     const settings = getSettings()
@@ -434,7 +516,8 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
           <button type="button" data-act="up" ${i === 0 ? 'disabled' : ''} title="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" data-act="down" ${i === sections.length - 1 ? 'disabled' : ''} title="Move down"><i class="fa-solid fa-arrow-down"></i></button>${DEFAULT_SECTIONS.some(d => d.title === s.title) ? '' : '<button type="button" data-act="to-history" title="Move this section to the Chronicle History as a session recap (for recaps added before 0.26.0)"><i class="fa-solid fa-book"></i></button>'}<button type="button" data-act="delete" title="Delete this section"><i class="fa-solid fa-trash"></i></button></div>
         <textarea data-f="text" rows="10" placeholder="${esc(s.hint)}">${esc(s.text)}</textarea>
       </details>`).join('')}</div>
-      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button></div>
+      <div class="vtm-forge-row"><button type="button" data-act="add" ${busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add a section</button><button type="button" data-act="import" ${busy || imp ? 'disabled' : ''} title="Bring in notes from pasted text or Markdown, text, JSON, HTML or PDF files, split at their headings"><i class="fa-solid fa-file-import"></i> Import</button><button type="button" data-act="export" title="Save every section as one Markdown file (Import reads it back)"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" data-act="open-journal" title="Edit the same text in Foundry's journal"><i class="fa-solid fa-book-open"></i> Open the journal</button></div>
+      ${importPanel()}
       <div class="vtm-forge-row">
         ${coteriesAvailable()
           ? `<label class="vtm-forge-check" title="Adds every coterie's Domain & Politics (sect, territory, haven, threats, resources), as it stands now"><input type="checkbox" data-s="coteries" ${settings.coteries ? 'checked' : ''}> Include my Coteries' domains and politics</label>`
@@ -479,6 +562,79 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
   }
 
   const changed = () => onChange?.()
+
+  /** Read the pasted text and the picked files into the preview list. */
+  const readImport = async () => {
+    const items = []
+    const failed = []
+    try {
+      if (imp.text.trim()) items.push(...parseImport(imp.text, { split: imp.split }))
+    } catch (err) { failed.push({ name: 'pasted text', reason: err.message }) }
+    for (const file of imp.files) {
+      try {
+        const kind = importKind(file.name)
+        const text = kind === 'pdf' ? await pdfText(file) : await file.text()
+        const got = parseImport(text, { kind: kind === 'pdf' ? 'text' : kind, name: file.name, split: imp.split })
+        if (!got.length) failed.push({ name: file.name, reason: kind === 'pdf' ? 'no readable text, it may be a scanned PDF' : 'it is empty' })
+        items.push(...got)
+      } catch (err) { failed.push({ name: file.name, reason: err.message }) }
+    }
+    return { items: items.map(it => ({ ...it, on: !!it.text.trim() })), failed }
+  }
+
+  const bindImport = () => {
+    const panel = host.querySelector('[data-imp-panel]')
+    if (!panel || !imp) return
+    panel.addEventListener('toggle', () => { if (!panel.open) { imp = null; draw() } })
+    panel.querySelector('[data-imp="text"]')?.addEventListener('input', e => {
+      imp.text = e.target.value
+      const btn = panel.querySelector('[data-imp-act="preview"]')
+      if (btn) btn.disabled = busy || (!imp.text.trim() && !imp.files.length)
+    })
+    panel.querySelector('[data-imp="files"]')?.addEventListener('change', e => { imp.files = [...e.target.files]; draw() })
+    panel.querySelector('[data-imp="split"]')?.addEventListener('change', e => { imp.split = e.target.checked })
+    panel.querySelector('[data-imp="same"]')?.addEventListener('change', e => { imp.sameTitle = e.target.value; draw() })
+    panel.querySelectorAll('[data-imp-on]').forEach(input => input.addEventListener('change', () => { imp.items[Number(input.dataset.impOn)].on = input.checked; draw() }))
+    panel.querySelectorAll('[data-imp-title]').forEach(input => input.addEventListener('change', () => { imp.items[Number(input.dataset.impTitle)].title = cleanTitle(input.value) || 'Imported notes'; draw() }))
+    panel.querySelector('[data-imp-act="clear-files"]')?.addEventListener('click', () => { imp.files = []; draw() })
+    panel.querySelectorAll('[data-imp-act="cancel"]').forEach(b => b.addEventListener('click', () => { imp = null; draw() }))
+    panel.querySelector('[data-imp-act="back"]')?.addEventListener('click', () => { imp.items = null; imp.failed = []; draw() })
+    panel.querySelector('[data-imp-act="preview"]')?.addEventListener('click', async () => {
+      busy = true
+      draw()
+      const { items, failed } = await readImport()
+      busy = false
+      if (!imp) return
+      if (!items.length) {
+        note = failed.length ? `Couldn't read: ${failed.map(f => `"${f.name}" (${f.reason})`).join(', ')}.` : 'Nothing to import.'
+      } else {
+        imp.items = items
+        imp.failed = failed
+        note = ''
+      }
+      draw()
+    })
+    panel.querySelector('[data-imp-act="apply"]')?.addEventListener('click', async () => {
+      const picked = imp.items.filter(x => x.on)
+      busy = true
+      draw()
+      try {
+        const r = await importSections(picked, { sameTitle: imp.sameTitle })
+        const list = names => names.map(n => `"${n}"`).join(', ')
+        note = ['Imported.',
+          r.added.length ? `New: ${list(r.added)}.` : '',
+          r.appended.length ? `Added to: ${list(r.appended)}.` : '',
+          r.replaced.length ? `Replaced: ${list(r.replaced)}.` : '',
+          r.unchanged.length ? `Already there, left alone: ${list(r.unchanged)}.` : ''].filter(Boolean).join(' ')
+        imp = null
+      } catch (err) {
+        note = `Couldn't finish the import: ${err.message} Sections written before the error are kept.`
+      }
+      busy = false
+      changed()
+      draw()
+    })
+  }
 
   const bind = () => {
     host.querySelectorAll('.vtm-forge-mem-section[data-id]').forEach(sec => {
@@ -564,6 +720,17 @@ export async function mountMemoryEditor (host, { onChange } = {}) {
       draw()
     })
     host.querySelector('[data-act="open-journal"]').addEventListener('click', () => findJournal()?.sheet.render(true))
+    host.querySelector('[data-act="import"]')?.addEventListener('click', () => {
+      imp = { text: '', files: [], split: true, sameTitle: 'append', items: null, failed: [] }
+      note = ''
+      draw()
+      host.querySelector('[data-imp="text"]')?.focus()
+    })
+    host.querySelector('[data-act="export"]')?.addEventListener('click', () => {
+      try { exportMemoryMarkdown(); note = 'Exported the memory as one Markdown file.' } catch (err) { note = `Couldn't export: ${err.message}` }
+      draw()
+    })
+    bindImport()
     host.querySelector('[data-act="upload-recap"]').addEventListener('change', async e => {
       const files = [...e.target.files]
       e.target.value = ''
