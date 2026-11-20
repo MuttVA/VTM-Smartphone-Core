@@ -15,6 +15,7 @@ import { worldContext } from './prompts.js'
 import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
+import { registerNameSettings } from './names.js'
 import { registerCastJournal, castOfWorld, syncCastJournal } from './cast-world.js'
 
 const CORE_ID = 'vtm-chronicle-core'
@@ -130,6 +131,9 @@ Hooks.once('init', () => {
 
   // 0.33.0: the chronicle's city, for every prompt that names it (world scope: the same for every GM browser)
   game.settings.register(MODULE_ID, 'city', { scope: 'world', config: false, type: String, default: 'Las Vegas' })
+
+  // 0.38.0: real names from Fantasy Name Generators through the Name Bridge (names.js)
+  registerNameSettings()
 
   // 0 = the service's own default; some services need a limit set for long book profiles
   game.settings.register(MODULE_ID, 'maxTokens', { scope: 'client', config: false, type: Number, default: 0 })

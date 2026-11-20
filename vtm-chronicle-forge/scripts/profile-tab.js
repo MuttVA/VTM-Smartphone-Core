@@ -26,6 +26,7 @@ import { castMembers, castRequestText } from './cast.js'
 import { startSpc } from './create-tab.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
+import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -319,7 +320,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 
 const freshProfileMessages = (ps, sheet, context) => [
   { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: withAttachments(buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context }), ps.attachments) }
+  { role: 'user', content: withAttachments(buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '' }), ps.attachments) }
 ]
 
 /**
@@ -393,17 +394,36 @@ export function bindProfile (app, root, on, val) {
       reset(ps)
       ps.vocab = await withLibrary(liveVocab())
       const ctx = await context()
-      const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx })
-      const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
-      const { sheet } = await fetchSheet(app, ps, messages)
-      ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
-      ps.prompt = ps.request
-      ps.place = placeName(ps)
-      // The sheet is kept even if the prose fails, so it can be retried on its own
-      ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
+      // 0.38.0: real names (Name Bridge): the character chooses from a few, the people the entry names take the rest
+      ps.busy = 'Step 1 of 2: getting real names, then designing the character sheet…'
       await app.draw()
-      ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))).profile
-      await autoTighten(app, ps)
+      const names = await takeRealNames({ request: ps.request, cast: 6 })
+      ps.realNames = namesBlock(names.pool)
+      ps.realNamesCast = namesBlock(names.pool.filter(p => p.role === 'cast')) // the profile step: the name is locked by then
+      const namesNote = names.note
+      try {
+        ps.busy = 'Step 1 of 2: designing the character sheet…'
+        await app.draw()
+        const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
+        const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
+        const { sheet } = await fetchSheet(app, ps, messages)
+        ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
+        ps.prompt = ps.request
+        ps.place = placeName(ps)
+        // The sheet is kept even if the prose fails, so it can be retried on its own
+        ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
+        await app.draw()
+        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))).profile
+        await autoTighten(app, ps)
+      } finally {
+        // the names the draft used are kept for it; the rest go back into stock
+        const used = await settleRealNames(names.pool, JSON.stringify([ps.prepared?.sheet ?? {}, ps.prepared?.profile ?? {}]), ps.prepared?.sheet?.name ?? '')
+        const offeredMain = names.pool.some(p => p.role === 'main')
+        const missed = offeredMain && ps.prepared?.sheet && !usedOffered(ps.prepared.sheet.name, names.pool)
+        ps.note = [ps.note, namesNote, used.length ? `Real names used: ${used.map(u => u.name).join(', ')}.` : '', missed ? `The AI did not take one of the real names offered for "${ps.prepared.sheet.name}"; ask it to in a revision if you want one.` : ''].filter(Boolean).join(' ')
+        ps.realNames = ''
+        ps.realNamesCast = ''
+      }
     })
   }
   on('[data-act="generate"]', generate)

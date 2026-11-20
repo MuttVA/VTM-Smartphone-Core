@@ -11,6 +11,7 @@ import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listMo
 import { lastContext } from './context.js'
 import { loreJournals } from './libraries.js'
 import { DEFAULT_CITY, chronicleCity } from './chronicle.js'
+import { DEFAULT_MIX, SITE, namesConfig, parseMix, realNamesStatus, testRealNames } from './names.js'
 import { getContext, getSections, getSettings, measure, mountMemoryEditor, coteriesAvailable, coteriesCount } from './memory.js'
 import { newCreateState, drawCreate, bindCreate } from './create-tab.js'
 import { newRosterState, drawRoster, bindRoster } from './roster-tab.js'
@@ -153,7 +154,27 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
       await s.set(MODULE_ID, 'reasoningEffort', val('reasoningEffort') ?? '')
       await s.set(MODULE_ID, 'reasoningMaxTokens', Math.max(0, Math.floor(Number(val('reasoningMaxTokens'))) || 0))
+      // 0.38.0: real names (the token and port stay in this browser; the mix and the on switch are the world's)
+      if (val('realNamesToken') !== undefined) await s.set(MODULE_ID, 'realNamesToken', String(val('realNamesToken')).trim())
+      if (val('realNamesPort') !== undefined) await s.set(MODULE_ID, 'realNamesPort', Math.floor(Number(val('realNamesPort'))) || 30778)
+      if (game.user.isGM && val('realNamesMix') !== undefined) await s.set(MODULE_ID, 'realNamesMix', parseMix(val('realNamesMix')).length ? String(val('realNamesMix')).trim() : DEFAULT_MIX)
+      if (game.user.isGM && root.querySelector('[name="realNamesOn"]')) await s.set(MODULE_ID, 'realNamesOn', !!root.querySelector('[name="realNamesOn"]').checked)
     }
+    on('[data-act="test-names"]', async () => {
+      await saveConnection()
+      st.namesResult = 'Asking Fantasy Name Generators through the Name Bridge… (the first visit to a page can take a few seconds)'
+      st.namesOk = true
+      await this.draw()
+      try {
+        const r = await testRealNames()
+        st.namesResult = `Working. Real names are on. The site gave: ${r.names.slice(0, 5).join(', ')}…`
+        st.namesOk = true
+      } catch (err) {
+        st.namesResult = `Not working yet: ${err.message}.`
+        st.namesOk = false
+      }
+      this.draw()
+    })
     on('[data-act="save-connection"]', async () => {
       await saveConnection()
       st.testResult = 'Saved.'
@@ -253,5 +274,26 @@ function connectionTab (st) {
     <textarea name="notes" rows="5" placeholder="Anything that should go with every request but isn't chronicle lore.">${esc(c.notes)}</textarea>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>
     ${st.testResult ? `<p class="${st.testOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.testResult)}</p>` : ''}
+  </section>
+  ${realNamesCard(st)}`
+}
+
+/** 0.38.0: real names from Fantasy Name Generators, through the same Name Bridge the Ashenfell Athenaeum uses. */
+function realNamesCard (st) {
+  const n = namesConfig()
+  const s = realNamesStatus()
+  return `<section class="vtm-forge-card">
+    <h3>Real names</h3>
+    <p class="vtm-forge-hint">Characters made in Book Profile and Create get real names from the <a href="${SITE}#realNames" target="_blank" rel="noopener">Real Names</a> pages of Fantasy Name Generators: the AI chooses the character's name from a few unused ones, and the people their entry mentions get names from the same stock. A name is never given twice. It needs the Name Bridge running on this computer (Ashenfell's <code>tools/namebridge</code>, "Start Name Bridge.cmd") and Chrome open with the Ashenfell Names extension.</p>
+    <label class="vtm-forge-check"><input type="checkbox" name="realNamesOn" ${n.on ? 'checked' : ''}> Use real names (switched on by the first test that works)</label>
+    <label class="vtm-forge-label">Name Bridge token</label>
+    <input type="password" name="realNamesToken" value="${esc(n.token)}" placeholder="Paste the token from the Name Bridge's window" autocomplete="off">
+    <label class="vtm-forge-label">Name Bridge port</label>
+    <input type="number" name="realNamesPort" min="1" max="65535" value="${n.port}">
+    <label class="vtm-forge-label">Name mix (one Real Names page and its share per line)</label>
+    <textarea name="realNamesMix" rows="4" placeholder="${esc(DEFAULT_MIX)}">${esc(n.mix)}</textarea>
+    <p class="vtm-forge-hint">The page's address on the site and a number, e.g. <code>italian-names.php 10</code>. The character's own options always include one man's and one woman's name from every page; everyone else is drawn by share. Saved for the whole world.</p>
+    <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test-names"><i class="fa-solid fa-signature"></i> Test real names</button><span class="vtm-forge-quiet">${s.stocked} in stock, ${s.used} given out</span></div>
+    ${st.namesResult ? `<p class="${st.namesOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.namesResult)}</p>` : ''}
   </section>`
 }

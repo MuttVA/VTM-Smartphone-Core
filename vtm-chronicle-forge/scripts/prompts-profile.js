@@ -113,12 +113,13 @@ Rules:
 - Use the chronicle: sects, places and people come from the memory and the location given, never a generic default.`
 }
 
-export function buildSheetRequest ({ request, charType, ageClass, powerTier = 'average', existingNames = [], context }) {
+export function buildSheetRequest ({ request, charType, ageClass, powerTier = 'average', existingNames = [], context, realNames = '' }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(`Character type: ${charType}.`)
   if (ageClass) lines.push(`Age class: ${ageClass}.`)
   lines.push(`Power tier: ${(POWER_TIERS[powerTier] ?? POWER_TIERS.average).label.split(' (')[0]} (see POWER TIER above for the exact numbers).`)
   if (existingNames.length) lines.push(`Names already used by actors in this world (do not reuse them or come close): ${existingNames.slice(0, 200).join('; ')}.`)
+  if (realNames) lines.push(realNames) // 0.38.0: real names from the Name Bridge (names.js)
   lines.push('Return the JSON object only.')
   return lines.join('\n')
 }
@@ -204,9 +205,9 @@ export function sheetForProse (sheet, vocab) {
   return JSON.stringify(data, (k, v) => (v === '' || v === undefined || (Array.isArray(v) && !v.length) ? undefined : v), 1)
 }
 
-export function buildProfileRequest ({ request, detail, sheetJson, context }) {
+export function buildProfileRequest ({ request, detail, sheetJson, context, realNames = '' }) {
   const t = PROFILE_TIERS[profileTier(detail)]
-  return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Importance tier: ${t.label.split(' (')[0]} (about ${t.words[0].toLocaleString()}-${t.words[1].toLocaleString()} words of printed prose).`, 'Return the JSON object only.'].join('\n')
+  return [context, '', `LOCKED CHARACTER SHEET (write to it; do not change it)\n${sheetJson}`, '', `REQUEST\n${request.trim()}`, `Importance tier: ${t.label.split(' (')[0]} (about ${t.words[0].toLocaleString()}-${t.words[1].toLocaleString()} words of printed prose).`, ...(realNames ? [realNames] : []), 'Return the JSON object only.'].join('\n')
 }
 
 const PATCH_RULES = 'Reply with ONLY a JSON object holding the fields that change, using the same key names as before; leave out everything that stays the same. For a list field (such as schemes, relationships, whispers, cast, advantages, flaws, disciplines, edges, gifts, equipment, convictions) give the COMPLETE new list for that field. For attributes, skills and knowledge give only the entries that change (use null to remove a skill). Do not re-send unchanged text. If nothing needs to change, reply {}.'

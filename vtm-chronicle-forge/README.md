@@ -842,3 +842,30 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
 - `addRecap({ title, text, source })` (0.34.1): adds a recap to the
   Chronicle History, or replaces the one with the same title.
 
+
+## 0.38.0 (2026-11-19): real names from Fantasy Name Generators
+
+Characters made in **Book Profile** and in the **Create** tab (SPCs) can now get real names from the
+**Real Names** pages of [Fantasy Name Generators](https://www.fantasynamegenerators.com/#realNames),
+through the same **Name Bridge** the Ashenfell Athenaeum uses (`ashenfell-modules/tools/namebridge`,
+"Start Name Bridge.cmd", with the Ashenfell Names extension in Chrome). The bridge and the extension
+need no change: the Forge only asks them for different pages.
+
+- Before the AI writes a character, the Forge takes a few unused names: one man's and one woman's from
+  every page in the mix, for the character to choose from (the AI must use one exactly), and six more
+  (three for an SPC) for the other people the entry names (a sire, Touchstones, retainers, the cast).
+- The names that end up in the draft are recorded and never offered again; the rest go back into stock.
+  A name an actor in the world already has is never offered.
+- A character the request already names (a cast member, a Register person, "a bouncer named Tony
+  Reyes") keeps that name; only their people get real names.
+- If the bridge is not running, the AI names the character itself as before, and a one-line note says why.
+- Setup, in the **Connection** tab, **Real names**: paste the bridge's token, **Test real names** (the
+  first test that works switches it on). The **name mix** is one Real Names page and its share per
+  line; the default for Las Vegas is `english-names.php 60` (English (American)), `hispanic-names.php 25`,
+  `african-american-names.php 15`. The token stays in this browser; the mix and the stock are the world's.
+- The first character after setup visits each page once (the bridge waits about 12 s between new
+  pages), so it takes up to a minute longer; after that names come from the stock.
+
+Files: `scripts/names.js` (new), `forge.js`, `forge-app.js`, `profile-tab.js`, `create-tab.js`,
+`prompts.js`, `prompts-profile.js`. Tests: `tests/forge-names-test.mjs` (Node, with stand-ins for
+Foundry and the bridge). Not yet tried in Foundry.

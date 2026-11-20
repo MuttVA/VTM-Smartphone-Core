@@ -22,6 +22,7 @@ import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
+import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -296,18 +297,27 @@ export function bindCreate (app, root, on, val) {
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
       // 0.31.0: a new power is measured against real powers of the same Discipline and level
       const cal = cs.mode === 'power' && disciplineName && cs.level ? await calibrationContext({ discipline: disciplineName, level: cs.level }) : { text: '', picks: [] }
+      // 0.38.0: an SPC gets real names (Name Bridge): it chooses its own from a few, anyone it names takes the rest
+      const names = cs.mode === 'spc' ? await takeRealNames({ request: cs.request, cast: 3 }) : { pool: [], note: '' }
       const user = cs.mode === 'spc'
-        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context })
+        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool) })
         : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
-      const reply = await chat(messages)
+      let reply = ''
+      try {
+        reply = await chat(messages)
+      } finally {
+        if (names.pool.length) await settleRealNames(names.pool, reply, '')
+      }
       resetResults(cs)
       await accept(cs, reply, vocab)
+      const spcName = cs.mode === 'spc' ? cs.prepared?.spec?.name ?? '' : ''
+      const namesLine = [names.note, names.pool.some(p => p.role === 'main') && spcName && !usedOffered(spcName, names.pool) ? `The AI did not take one of the real names offered for "${spcName}".` : ''].filter(Boolean).join(' ')
       cs.history = [...messages, { role: 'assistant', content: reply }]
       cs.prompt = cs.request
       cs.place = placeName(cs)
       cs.calibrated = cal.picks.map(p => p.name)
-      cs.note = cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : ''
+      cs.note = [cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : '', namesLine].filter(Boolean).join(' ')
     })
   }
   on('[data-act="generate"]', generate)
