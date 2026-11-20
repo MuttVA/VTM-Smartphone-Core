@@ -23,6 +23,8 @@ import { ITEM_KINDS } from './spec-item.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
+import { chronicleCity } from './chronicle.js'
+const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -298,7 +300,7 @@ export function bindCreate (app, root, on, val) {
       // 0.31.0: a new power is measured against real powers of the same Discipline and level
       const cal = cs.mode === 'power' && disciplineName && cs.level ? await calibrationContext({ discipline: disciplineName, level: cs.level }) : { text: '', picks: [] }
       // 0.38.0: an SPC gets real names (Name Bridge): it chooses its own from a few, anyone it names takes the rest
-      const names = cs.mode === 'spc' ? await takeRealNames({ request: cs.request, cast: 3 }) : { pool: [], note: '' }
+      const names = cs.mode === 'spc' ? await takeRealNames({ request: cs.request, cast: 3, choose: chooseNamePages, charType: cs.spcType, city: chronicleCity() }) : { pool: [], note: '' }
       const user = cs.mode === 'spc'
         ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool) })
         : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })

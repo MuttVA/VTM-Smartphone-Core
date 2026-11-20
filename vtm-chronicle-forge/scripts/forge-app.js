@@ -284,15 +284,15 @@ function realNamesCard (st) {
   const s = realNamesStatus()
   return `<section class="vtm-forge-card">
     <h3>Real names</h3>
-    <p class="vtm-forge-hint">Characters made in Book Profile and Create get real names from the <a href="${SITE}#realNames" target="_blank" rel="noopener">Real Names</a> pages of Fantasy Name Generators: the AI chooses the character's name from a few unused ones, and the people their entry mentions get names from the same stock. A name is never given twice. It needs the Name Bridge running on this computer (Ashenfell's <code>tools/namebridge</code>, "Start Name Bridge.cmd") and Chrome open with the Ashenfell Names extension.</p>
+    <p class="vtm-forge-hint">Characters made in Book Profile and Create get real names from the <a href="${SITE}#realNames" target="_blank" rel="noopener">Real Names</a> pages of Fantasy Name Generators: for each character the AI first picks, from the whole section, the page that matches their ethnicity and heritage (and their era, for someone Embraced long ago) and the pages for the people around them; the character's name is then chosen from a few unused names of that page. A name is never given twice. It needs the Name Bridge running on this computer (Ashenfell's <code>tools/namebridge</code>, "Start Name Bridge.cmd") and Chrome open with the Ashenfell Names extension.</p>
     <label class="vtm-forge-check"><input type="checkbox" name="realNamesOn" ${n.on ? 'checked' : ''}> Use real names (switched on by the first test that works)</label>
     <label class="vtm-forge-label">Name Bridge token</label>
     <input type="password" name="realNamesToken" value="${esc(n.token)}" placeholder="Paste the token from the Name Bridge's window" autocomplete="off">
     <label class="vtm-forge-label">Name Bridge port</label>
     <input type="number" name="realNamesPort" min="1" max="65535" value="${n.port}">
-    <label class="vtm-forge-label">Name mix (one Real Names page and its share per line)</label>
+    <label class="vtm-forge-label">Fallback mix (used only when the AI cannot pick: one Real Names page and its share per line)</label>
     <textarea name="realNamesMix" rows="4" placeholder="${esc(DEFAULT_MIX)}">${esc(n.mix)}</textarea>
-    <p class="vtm-forge-hint">The page's address on the site and a number, e.g. <code>italian-names.php 10</code>. The character's own options always include one man's and one woman's name from every page; everyone else is drawn by share. Saved for the whole world.</p>
+    <p class="vtm-forge-hint">The page's address on the site and a number, e.g. <code>italian-names.php 10</code>. Only used if the page-picking call fails. Saved for the whole world.</p>
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test-names"><i class="fa-solid fa-signature"></i> Test real names</button><span class="vtm-forge-quiet">${s.stocked} in stock, ${s.used} given out</span></div>
     ${st.namesResult ? `<p class="${st.namesOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.namesResult)}</p>` : ''}
   </section>`

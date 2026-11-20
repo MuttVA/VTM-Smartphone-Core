@@ -869,3 +869,21 @@ need no change: the Forge only asks them for different pages.
 Files: `scripts/names.js` (new), `forge.js`, `forge-app.js`, `profile-tab.js`, `create-tab.js`,
 `prompts.js`, `prompts-profile.js`. Tests: `tests/forge-names-test.mjs` (Node, with stand-ins for
 Foundry and the bridge). Not yet tried in Foundry.
+
+## 0.38.1 (2026-11-20): real names that match the character's ethnicity
+
+Real names now come from **any page of the Real Names section** (all 230), chosen per character instead
+of a fixed mix. Before the names are fetched, one small AI call reads the request and picks the page that
+matches the character's ethnicity, nationality or heritage (a Korean-American dealer: Korean; a Cuban
+exile: Hispanic), or their era for someone Embraced long ago (an 1880s miner: Old West or Victorian), plus
+a second page for mixed heritage, and the pages for the people around them (family shares the character's
+heritage; a Las Vegas contact need not). When the request does not say, it picks what is plausible in the
+city and varies it. The note under the draft says where the names came from.
+
+- The character's options: three names of their gender from their page (two of each when not said), one
+  more from a second heritage.
+- Pages with a single list for everyone, or with first names only, work too (the AI adds a surname of the
+  same heritage).
+- The **name mix** in the Connection tab is now only the **fallback**, used when the page-picking call fails.
+
+Tests: `tests/forge-names-test.mjs` (57 checks). Not yet tried in Foundry.

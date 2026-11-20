@@ -27,6 +27,8 @@ import { startSpc } from './create-tab.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
+import { chronicleCity } from './chronicle.js'
+const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -397,7 +399,7 @@ export function bindProfile (app, root, on, val) {
       // 0.38.0: real names (Name Bridge): the character chooses from a few, the people the entry names take the rest
       ps.busy = 'Step 1 of 2: getting real names, then designing the character sheet…'
       await app.draw()
-      const names = await takeRealNames({ request: ps.request, cast: 6 })
+      const names = await takeRealNames({ request: ps.request, cast: 6, choose: chooseNamePages, charType: ps.charType, ageClass: ps.ageClass, city: chronicleCity() })
       ps.realNames = namesBlock(names.pool)
       ps.realNamesCast = namesBlock(names.pool.filter(p => p.role === 'cast')) // the profile step: the name is locked by then
       const namesNote = names.note
