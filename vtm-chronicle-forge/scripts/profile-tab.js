@@ -14,6 +14,7 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
+import { withLibrary } from './library-menu.js'
 import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, tightenInstruction, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, POWER_TIERS, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, profileTier, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
@@ -390,7 +391,7 @@ export function bindProfile (app, root, on, val) {
     }
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
-      ps.vocab = liveVocab()
+      ps.vocab = await withLibrary(liveVocab())
       const ctx = await context()
       const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx })
       const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]

@@ -13,6 +13,7 @@ import { MODULE_ID } from './ai.js'
 import { makeCopies } from './build-spc.js'
 import { resetIndex, findPreferredPowerPack } from './packs.js'
 import { liveVocab } from './vocab.js'
+import { withLibrary } from './library-menu.js'
 import { SPC_TYPES } from './spec-spc.js'
 import { CHAR_TYPES } from './spec-sheet.js'
 import { ITEM_KINDS } from './spec-item.js'
@@ -232,7 +233,7 @@ export function bindRoster (app, root, on, val) {
     const actor = game.actors.get(n.dataset.id)
     if (!actor) return
     try {
-      await start(kind === 'spc' ? app.st.create : app.st.profile, actor, liveVocab())
+      await start(kind === 'spc' ? app.st.create : app.st.profile, actor, await withLibrary(liveVocab()))
       app.st.tab = kind === 'spc' ? 'create' : 'profile'
       app.draw({ resetScroll: true })
     } catch (err) {

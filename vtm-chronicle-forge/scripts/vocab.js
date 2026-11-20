@@ -122,13 +122,18 @@ export function buildVocab ({ attributes = [], skills = [], disciplines = [], ed
     selector,
     label,
     /** The vocabulary block for a system prompt. */
-    promptText: () => [
+    /** The Chronicle Library menu (library-menu.js), when withLibrary() attached one. */
+    library: '',
+    promptText () {
+      return [
       `ATTRIBUTES (use these exact keys): ${attributes.map(a => a.id).join(', ')}`,
       `SKILLS (use these exact keys): ${skills.map(s => s.id).join(', ')}`,
       `DISCIPLINES (use the key before "=" exactly; a plain word means key and name are the same): ${listText(disciplines)}`,
       `HUNTER EDGE CATEGORIES (use the key before "=" exactly; only for a hunter character): ${listText(edges)}`,
-      `WEREWOLF GIFT CATEGORIES (use the key before "=" exactly; only for a werewolf character — note this mixes auspices, tribes, "native" and "rite" in one flat list, same as wod5e itself): ${listText(gifts)}`
-    ].join('\n')
+      `WEREWOLF GIFT CATEGORIES (use the key before "=" exactly; only for a werewolf character — note this mixes auspices, tribes, "native" and "rite" in one flat list, same as wod5e itself): ${listText(gifts)}`,
+      this.library
+    ].filter(Boolean).join('\n')
+    }
   }
 }
 
