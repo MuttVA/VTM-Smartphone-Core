@@ -4,6 +4,7 @@
 
 import { MODULE_ID, BEAST_ID, rosterUuids, clearIndexCache } from './desk-data.js'
 import { NightDeskApp } from './desk-app.js'
+import { CARD_TEMPLATE, popOutCard, detachCard, refreshCards, poppedUuids } from './card-window.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const SIZE = 44
@@ -94,7 +95,11 @@ Hooks.once('init', () => {
     onDown: () => { open(); return true }
   })
 
-  game.modules.get(MODULE_ID).api = { open, refresh, openRecap: () => { open(); return app?.recapDialog() } }
+  // the card is a partial: the roster draws it per character, a popped-out card window draws one
+  const load = foundry.applications.handlebars?.loadTemplates ?? globalThis.loadTemplates
+  load([CARD_TEMPLATE])
+
+  game.modules.get(MODULE_ID).api = { open, refresh, popOutCard, detachCard, openRecap: () => { open(); return app?.recapDialog() } }
 })
 
 Hooks.once('ready', () => {
@@ -108,6 +113,11 @@ Hooks.once('ready', () => {
   // The roster redraws only when one of its own characters changes; the Beast's log and Tenets redraw the side panel; the chronicle clock ticks the top bar once a minute.
   Hooks.on('updateActor', (actor) => { if (rosterUuids().has(actor.uuid)) refresh(['roster']) })
   for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => { if (item.parent && rosterUuids().has(item.parent.uuid)) refresh(['roster']) })
+  // popped-out cards (a small window, or a browser window on another screen) follow their own character
+  const popRefresh = (actor) => { if (actor && poppedUuids().has(actor.uuid)) refreshCards(new Set([actor.uuid])) }
+  Hooks.on('updateActor', popRefresh)
+  for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => popRefresh(item.parent))
+  Hooks.on('updateUser', () => { if (poppedUuids().size) refreshCards() })
   Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
   Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
   // 0.3.0: the city. Core's Chronicle Wire redraws the City tab; a phone's SOS or location share redraws the cards.

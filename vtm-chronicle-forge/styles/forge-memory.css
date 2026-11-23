@@ -113,7 +113,7 @@
 }
 
 .vtm-forge-cast-list li small {
-  flex: 1 1 40%;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -429,3 +429,73 @@
 .vtm-forge-health-list li.tip i { opacity: 0.75; }
 .vtm-forge-health-list li.ok { opacity: 0.7; }
 .vtm-forge-health-list li.ok i { color: #6a9a5b; }
+
+/* Import into the memory: pasted text or files, previewed as a list before anything is saved */
+.vtm-forge-import > textarea {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 0 12px 8px;
+  min-height: 120px;
+  font-family: var(--vtmc-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.vtm-forge-import > .vtm-forge-row {
+  margin: 0 12px 8px;
+  flex-wrap: wrap;
+}
+
+.vtm-forge-import code {
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--vtmc-surface-2, rgba(255, 255, 255, 0.06));
+}
+
+.vtm-forge-import-files {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.7));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vtm-forge-import-files button {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  line-height: 1;
+  padding: 0;
+}
+
+.vtm-forge-import-list {
+  max-height: 320px;
+}
+
+.vtm-forge-import-list li {
+  justify-content: flex-start;
+}
+
+.vtm-forge-import-list li input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.vtm-forge-import-list li input[type="text"] {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+}
+
+.vtm-forge-import-list li small {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

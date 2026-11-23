@@ -143,6 +143,67 @@ function rosterActors () {
   return [...players, ...pinned].filter(a => !seen.has(a.uuid) && seen.add(a.uuid))
 }
 
+/** One card, for a popped-out card window (null if the Actor is gone). */
+export function readOne (uuid) {
+  const actor = fromUuidSync(uuid)
+  if (!actor || actor.documentName !== 'Actor') return null
+  return readCard(actor, new Set(getDesk().pinned), new Set())
+}
+
+/* ---------------- Quick NPC: one line to the Forge, a statted SPC pinned to the desk ---------------- */
+
+const QUICK_TYPES = { mortal: 'mortal', human: 'mortal', ghoul: 'ghoul', vampire: 'vampire', kindred: 'vampire', lick: 'vampire', hunter: 'hunter', werewolf: 'werewolf', garou: 'werewolf' }
+const QUICK_TIERS = { minor: 'minor', weak: 'minor', mook: 'minor', competent: 'competent', tough: 'competent', dangerous: 'dangerous', veteran: 'dangerous', elite: 'elite', elder: 'elite' }
+const QUICK_STANCES = { hostile: 'enemy', enemy: 'enemy', rival: 'rival', wary: 'wary', suspicious: 'wary', neutral: 'neutral', friendly: 'friendly', ally: 'ally', allied: 'ally' }
+
+/**
+ * "bouncer, ghoul, hostile" → { request: 'bouncer', spcType: 'ghoul', tier: '', stance: 'enemy' }.
+ * Comma-separated; any part that is exactly a type, tier or stance word is read as that, the rest is the description.
+ * "elder" means the Elite tier; "x3" or "3x" makes that many copies.
+ */
+export function parseQuickNpc (text) {
+  const out = { request: '', spcType: '', tier: '', stance: '', qty: 1 }
+  const rest = []
+  for (const raw of String(text ?? '').split(',')) {
+    const part = raw.trim()
+    const key = part.toLowerCase()
+    if (!part) continue
+    const n = key.match(/^(?:x\s*(\d+)|(\d+)\s*x)$/)
+    if (n) { out.qty = Math.max(1, Math.min(10, Number(n[1] || n[2]))); continue }
+    if (!out.spcType && QUICK_TYPES[key]) { out.spcType = QUICK_TYPES[key]; continue }
+    if (!out.tier && QUICK_TIERS[key]) { out.tier = QUICK_TIERS[key]; continue }
+    if (!out.stance && QUICK_STANCES[key]) { out.stance = QUICK_STANCES[key]; continue }
+    rest.push(part)
+  }
+  out.request = rest.join(', ')
+  // a bare "ghoul, hostile" still says something: let the type stand in for the description
+  if (!out.request) out.request = [out.tier, out.stance === 'enemy' ? 'hostile' : out.stance, out.spcType].filter(Boolean).join(' ')
+  return out
+}
+
+/** Can the Forge build one right now? '' when it can, else why not. */
+export function quickNpcBlocker () {
+  const f = game.modules.get(FORGE_ID)
+  if (!f?.active) return 'NoForge'
+  if (typeof f.api?.quickSpc !== 'function') return 'OldForge'
+  if (!f.api.isConfigured?.()) return 'NoConnection'
+  return ''
+}
+
+/** Build the SPC through the Forge and pin it (and any copies) to the desk. Returns the Actors made. */
+export async function quickNpc (text) {
+  const q = parseQuickNpc(text)
+  if (!q.request) return []
+  const api = game.modules.get(FORGE_ID).api
+  const { actor, copies = [] } = await api.quickSpc({ request: q.request, spcType: q.spcType, tier: q.tier, stance: q.stance, qty: q.qty }) ?? {}
+  if (!actor) return []
+  const made = [actor, ...copies]
+  const desk = getDesk()
+  for (const a of made) if (!desk.pinned.includes(a.uuid)) desk.pinned.push(a.uuid)
+  await updateDesk({ pinned: desk.pinned })
+  return made
+}
+
 export function rosterUuids () {
   return new Set(rosterActors().map(a => a.uuid))
 }

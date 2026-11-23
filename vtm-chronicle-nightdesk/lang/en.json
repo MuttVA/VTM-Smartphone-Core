@@ -66,7 +66,8 @@
       "Show": "Show the portrait to the players",
       "SosHint": "Their phone sent an SOS. Click to see where",
       "SharingHint": "Sharing their location. Click to see it on the map",
-      "NoWhere": "{name} hasn't shared a location."
+      "NoWhere": "{name} hasn't shared a location.",
+      "PopOut": "Pop this card out into its own window (or drag the card out of the desk)"
     },
     "slake": {
       "Title": "Slake: {name}",
@@ -189,6 +190,22 @@
       "AiFailed": "The AI recap failed ({error}). Saved the facts as they are.",
       "SavedForge": "Tonight's recap is in the Chronicle History.",
       "SavedJournal": "Tonight's recap is in the \"Night Desk recaps\" journal."
+    },
+    "quick": {
+      "Placeholder": "Quick NPC: bouncer, ghoul, hostile",
+      "Hint": "Comma-separated. A type (mortal, ghoul, vampire, hunter, werewolf), a tier (minor, competent, dangerous, elite), a stance (hostile, wary, neutral, friendly, ally) and x3 for copies are picked out; the rest is the description. The Forge writes and builds the SPC and it lands on the desk.",
+      "Go": "Make",
+      "Busy": "The Forge is writing…",
+      "Made": "On the desk: {name}",
+      "Failed": "Quick NPC failed: {error}",
+      "NoForge": "Quick NPC needs the Forge module turned on.",
+      "OldForge": "Quick NPC needs Forge 0.35.0 or newer.",
+      "NoConnection": "Set up the AI connection in the Forge first (Forge → Connection)."
+    },
+    "popout": {
+      "Detach": "Move to its own browser window (second screen)",
+      "Gone": "This character no longer exists.",
+      "Blocked": "The browser blocked the new window. Allow pop-ups for Foundry and try again."
     }
   }
 }
