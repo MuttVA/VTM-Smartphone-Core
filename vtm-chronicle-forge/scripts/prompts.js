@@ -78,11 +78,12 @@ Rules:
 - Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. Keep rules text short and precise; keep flavour vivid.`
 }
 
-export function buildSpcRequest ({ request, spcType, tier, depth = '', context }) {
+export function buildSpcRequest ({ request, spcType, tier, depth = '', context, realNames = '' }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(spcType ? `Character type: ${spcType}.` : 'Choose the character type (mortal, ghoul or vampire) that suits the request.')
   lines.push(tier ? `Threat tier: ${tier}.` : 'Choose a threat tier that suits the request.')
   if (depthLine(depth)) lines.push(depthLine(depth))
+  if (realNames) lines.push(realNames) // 0.38.0: real names from the Name Bridge (names.js)
   lines.push('Return the JSON object only.')
   return lines.filter(l => l !== undefined).join('\n')
 }

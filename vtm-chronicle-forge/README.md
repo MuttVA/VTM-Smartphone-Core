@@ -854,3 +854,61 @@ With the new **Co-Storyteller** module (vtm-chronicle-costoryteller) turned on, 
 ## 0.37.0 (2026-11-18): run sheets from the Co-Storyteller
 
 The Co-Storyteller's Prep tab (Co-Storyteller 0.3.0) writes its run sheets as ordinary Forge session journals, so they show up under Resume in the Session tab and run live like any other session. Two small additions make that work: `api.openSession(journalId)` opens the Session tab on a given session journal, and the session schema and tone note in `prompts-session.js` are now exported so the Co-Storyteller asks for the same shape the Session tab already runs. Nothing else changed.
+
+## 0.38.0 (2026-11-19): real names from Fantasy Name Generators
+
+Characters made in **Book Profile** and in the **Create** tab (SPCs) can now get real names from the
+**Real Names** pages of [Fantasy Name Generators](https://www.fantasynamegenerators.com/#realNames),
+through the same **Name Bridge** the Ashenfell Athenaeum uses (`ashenfell-modules/tools/namebridge`,
+"Start Name Bridge.cmd", with the Ashenfell Names extension in Chrome). The bridge and the extension
+need no change: the Forge only asks them for different pages.
+
+- Before the AI writes a character, the Forge takes a few unused names: one man's and one woman's from
+  every page in the mix, for the character to choose from (the AI must use one exactly), and six more
+  (three for an SPC) for the other people the entry names (a sire, Touchstones, retainers, the cast).
+- The names that end up in the draft are recorded and never offered again; the rest go back into stock.
+  A name an actor in the world already has is never offered.
+- A character the request already names (a cast member, a Register person, "a bouncer named Tony
+  Reyes") keeps that name; only their people get real names.
+- If the bridge is not running, the AI names the character itself as before, and a one-line note says why.
+- Setup, in the **Connection** tab, **Real names**: paste the bridge's token, **Test real names** (the
+  first test that works switches it on). The **name mix** is one Real Names page and its share per
+  line; the default for Las Vegas is `english-names.php 60` (English (American)), `hispanic-names.php 25`,
+  `african-american-names.php 15`. The token stays in this browser; the mix and the stock are the world's.
+- The first character after setup visits each page once (the bridge waits about 12 s between new
+  pages), so it takes up to a minute longer; after that names come from the stock.
+
+Files: `scripts/names.js` (new), `forge.js`, `forge-app.js`, `profile-tab.js`, `create-tab.js`,
+`prompts.js`, `prompts-profile.js`. Tests: `tests/forge-names-test.mjs` (Node, with stand-ins for
+Foundry and the bridge). Not yet tried in Foundry.
+
+## 0.38.1 (2026-11-20): real names that match the character's ethnicity
+
+Real names now come from **any page of the Real Names section** (all 230), chosen per character instead
+of a fixed mix. Before the names are fetched, one small AI call reads the request and picks the page that
+matches the character's ethnicity, nationality or heritage (a Korean-American dealer: Korean; a Cuban
+exile: Hispanic), or their era for someone Embraced long ago (an 1880s miner: Old West or Victorian), plus
+a second page for mixed heritage, and the pages for the people around them (family shares the character's
+heritage; a Las Vegas contact need not). When the request does not say, it picks what is plausible in the
+city and varies it. The note under the draft says where the names came from.
+
+- The character's options: three names of their gender from their page (two of each when not said), one
+  more from a second heritage.
+- Pages with a single list for everyone, or with first names only, work too (the AI adds a surname of the
+  same heritage).
+- The **name mix** in the Connection tab is now only the **fallback**, used when the page-picking call fails.
+
+Tests: `tests/forge-names-test.mjs` (57 checks). Not yet tried in Foundry.
+
+## 0.39.0 (2026-11-23): the Character brief
+
+The Profile tab and the Create tab's SPC mode have a **Character brief** fold-out under the description box, for steering a character in more detail than one paragraph can. Everything in it is optional, and the AI decides whatever is left blank.
+
+- **Fields**, in four groups: who they are (name, clan or bloodline, generation, sect, Predator type, sire, when they were Embraced, born, heritage, gender and apparent age, look; a Hunter gets Creed and Cell, a Werewolf Tribe and Auspice), their place in the city (role, turf, standing, mortal cover, who they answer to), personality and drives (concept, temperament, Ambition, Desire, a Conviction, secret, vice), and mechanics to include (Disciplines or powers, what they are best at, a signature trick, merits/flaws/backgrounds). Clan, sect, Predator type and the like suggest the usual values, but any text is fine.
+- **Must or Lean**: a filled field is a hard rule (Must) that the sheet and the profile both follow, until you switch it to a preference (Lean).
+- **Tone**: tags such as glamorous, menacing, tragic or darkly comic, which shape the voice, schemes and rumors.
+- **Ties**: anyone already in the world, as sire, childe, ally, rival, creditor, Touchstone and so on, with an optional note. The request names them, so the AI also gets what their own sheets say.
+- **Background notes**: a large free area (up to 20,000 characters) for your own lore, history and bullet points. It is treated as canon and woven into the profile as prose.
+- **Avoid**: things to leave out.
+
+The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.

@@ -22,6 +22,11 @@ import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
+import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
+import { chronicleCity } from './chronicle.js'
+import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
+import { briefPanel, bindBrief } from './brief-ui.js'
+const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -29,14 +34,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: []
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief()
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief() })
 }
 
 /**
@@ -52,7 +57,7 @@ export async function startEditSpc (cs, actor, vocab) {
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
-    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '',
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', brief: newBrief(),
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     prepared: { spec, resolved: await resolveSpcItems(spec) },
     history: [
@@ -159,6 +164,7 @@ export function drawCreate (app, info) {
       <label class="vtm-forge-label">Describe what you need</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
       ${optionRows(cs, vocab)}
+      ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
@@ -248,6 +254,7 @@ export function bindCreate (app, root, on, val) {
   }
 
   bindAttach(cs, on, redraw)
+  bindBrief({ get: () => cs.brief, set: b => { cs.brief = b } }, on, val, redraw)
 
   on('[data-mode]', (e, n) => {
     keep()
@@ -279,7 +286,8 @@ export function bindCreate (app, root, on, val) {
   const generate = () => {
     keep()
     const hasImage = cs.attachments.some(a => a.kind === 'image' && a.dataUrl)
-    if (!cs.request.trim()) {
+    const briefed = cs.mode === 'spc' && hasBrief(cs.brief, cs.spcType)
+    if (!cs.request.trim() && !briefed) {
       if (cs.mode === 'spc' && hasImage) {
         cs.request = 'Build this SPC from the attached portrait alone: infer their likely concept, role, age and personality from what the image shows, and invent a fitting name.'
       } else {
@@ -291,23 +299,33 @@ export function bindCreate (app, root, on, val) {
       const vocab = await withLibrary(liveVocab())
       const c = getConnection()
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
-      const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
+      const request = cs.mode === 'spc' ? requestWithBrief(cs.request, cs.brief, cs.spcType) : cs.request
+      const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}\n${briefAbout(cs.brief, cs.spcType)}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
       const { text: context } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
       // 0.31.0: a new power is measured against real powers of the same Discipline and level
       const cal = cs.mode === 'power' && disciplineName && cs.level ? await calibrationContext({ discipline: disciplineName, level: cs.level }) : { text: '', picks: [] }
+      // 0.38.0: an SPC gets real names (Name Bridge): it chooses its own from a few, anyone it names takes the rest
+      const names = cs.mode === 'spc' ? await takeRealNames({ request: requestForNames(cs.request, cs.brief, cs.spcType), cast: 3, choose: chooseNamePages, charType: cs.spcType, city: chronicleCity() }) : { pool: [], note: '' }
       const user = cs.mode === 'spc'
-        ? buildSpcRequest({ request: cs.request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context })
+        ? buildSpcRequest({ request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool) })
         : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
-      const reply = await chat(messages)
+      let reply = ''
+      try {
+        reply = await chat(messages)
+      } finally {
+        if (names.pool.length) await settleRealNames(names.pool, reply, '')
+      }
       resetResults(cs)
       await accept(cs, reply, vocab)
+      const spcName = cs.mode === 'spc' ? cs.prepared?.spec?.name ?? '' : ''
+      const namesLine = [names.note, names.pool.some(p => p.role === 'main') && spcName && !usedOffered(spcName, names.pool) ? `The AI did not take one of the real names offered for "${spcName}".` : ''].filter(Boolean).join(' ')
       cs.history = [...messages, { role: 'assistant', content: reply }]
-      cs.prompt = cs.request
+      cs.prompt = request
       cs.place = placeName(cs)
       cs.calibrated = cal.picks.map(p => p.name)
-      cs.note = cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : ''
+      cs.note = [cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : '', namesLine].filter(Boolean).join(' ')
     })
   }
   on('[data-act="generate"]', generate)
