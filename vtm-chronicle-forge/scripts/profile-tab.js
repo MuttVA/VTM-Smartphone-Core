@@ -28,6 +28,8 @@ import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
 import { chronicleCity } from './chronicle.js'
+import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
+import { briefPanel, bindBrief } from './brief-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -38,7 +40,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: ''
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: '', brief: newBrief()
   }
 }
 
@@ -55,7 +57,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'brief']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -69,7 +71,7 @@ const existingNames = () => game.actors.map(a => a.name)
 export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
   park(ps)
   reset(ps)
-  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', autostart: false })
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', autostart: false, brief: newBrief() })
 }
 
 /**
@@ -87,7 +89,7 @@ export async function startEditProfile (ps, actor, vocab) {
   const profileJson = JSON.stringify(profile)
   const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', scope: 'auto',
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', scope: 'auto', brief: newBrief(),
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -244,6 +246,7 @@ export function drawProfile (app) {
         <label class="vtm-forge-inline" title="How weak or deadly they are — independent of age class"><i class="fa-solid fa-scale-balanced"></i> Power tier <select name="powerTier" ${disabled}>${options(Object.entries(POWER_TIERS).map(([id, t]) => [id, t.label]), ps.powerTier)}</select></label>
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
+      ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
@@ -270,6 +273,9 @@ async function run (app, label, work) {
   ps.busy = ''
   await app.draw()
 }
+
+/** What was typed plus the Character brief: the request every step sends. */
+const fullRequest = ps => requestWithBrief(ps.request, ps.brief, ps.charType)
 
 const placeName = ps => coteriesList().find(c => c.id === ps.coterieId)?.name ?? ''
 const PROFILE_TIMEOUT = 300000
@@ -322,7 +328,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 
 const freshProfileMessages = (ps, sheet, context) => [
   { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: withAttachments(buildProfileRequest({ request: ps.request, detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '' }), ps.attachments) }
+  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '' }), ps.attachments) }
 ]
 
 /**
@@ -363,10 +369,11 @@ export function bindProfile (app, root, on, val) {
     keep()
     return app.draw()
   }
-  const context = async () => (await requestContext({ about: [ps.request, ps.charType, ps.ageClass].filter(Boolean).join('\n'), place: coterieBlock(ps.coterieId) })).text
+  const context = async () => (await requestContext({ about: [ps.request, ps.charType, ps.ageClass, briefAbout(ps.brief, ps.charType)].filter(Boolean).join('\n'), place: coterieBlock(ps.coterieId) })).text
   const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath, tier: profileTier(ps.detail) })
 
   bindAttach(ps, on, redraw)
+  bindBrief({ get: () => ps.brief, set: b => { ps.brief = b } }, on, val, redraw)
 
   // The type decides which other fields exist, so a change redraws
   on('[name="charType"]', () => redraw(), 'change')
@@ -388,8 +395,8 @@ export function bindProfile (app, root, on, val) {
 
   const generate = () => {
     keep()
-    if (!ps.request.trim()) {
-      ps.error = 'Describe the character first.'
+    if (!ps.request.trim() && !hasBrief(ps.brief, ps.charType)) {
+      ps.error = 'Describe the character, or fill in the Character brief, first.'
       return redraw()
     }
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
@@ -399,18 +406,18 @@ export function bindProfile (app, root, on, val) {
       // 0.38.0: real names (Name Bridge): the character chooses from a few, the people the entry names take the rest
       ps.busy = 'Step 1 of 2: getting real names, then designing the character sheet…'
       await app.draw()
-      const names = await takeRealNames({ request: ps.request, cast: 6, choose: chooseNamePages, charType: ps.charType, ageClass: ps.ageClass, city: chronicleCity() })
+      const names = await takeRealNames({ request: requestForNames(ps.request, ps.brief, ps.charType), cast: 6, choose: chooseNamePages, charType: ps.charType, ageClass: ps.ageClass, city: chronicleCity() })
       ps.realNames = namesBlock(names.pool)
       ps.realNamesCast = namesBlock(names.pool.filter(p => p.role === 'cast')) // the profile step: the name is locked by then
       const namesNote = names.note
       try {
         ps.busy = 'Step 1 of 2: designing the character sheet…'
         await app.draw()
-        const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
+        const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
         const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
         const { sheet } = await fetchSheet(app, ps, messages)
         ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
-        ps.prompt = ps.request
+        ps.prompt = fullRequest(ps)
         ps.place = placeName(ps)
         // The sheet is kept even if the prose fails, so it can be retried on its own
         ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
@@ -471,7 +478,7 @@ export function bindProfile (app, root, on, val) {
         // The sheet has no profile yet, so it is written now, with the change in mind
         ps.busy = 'Writing the profile…'
         await app.draw()
-        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}` }, ps.prepared.sheet, await context()))).profile
+        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}`.trim() }, ps.prepared.sheet, await context()))).profile
         await autoTighten(app, ps)
         said.push('profile')
       }
@@ -596,7 +603,7 @@ export function bindProfile (app, root, on, val) {
     const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
     park(ps)
     reset(ps)
-    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'major' : 'minor', ageClass: '', attachments: [], editActorId: '', autostart: true })
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'major' : 'minor', ageClass: '', attachments: [], editActorId: '', autostart: true, brief: newBrief() })
     app.draw({ resetScroll: true })
   })
   on('[data-act="cast-spc"]', (e, n) => {

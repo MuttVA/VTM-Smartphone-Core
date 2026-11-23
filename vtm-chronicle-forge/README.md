@@ -887,3 +887,16 @@ city and varies it. The note under the draft says where the names came from.
 - The **name mix** in the Connection tab is now only the **fallback**, used when the page-picking call fails.
 
 Tests: `tests/forge-names-test.mjs` (57 checks). Not yet tried in Foundry.
+
+## 0.39.0 (2026-11-23): the Character brief
+
+The Profile tab and the Create tab's SPC mode have a **Character brief** fold-out under the description box, for steering a character in more detail than one paragraph can. Everything in it is optional, and the AI decides whatever is left blank.
+
+- **Fields**, in four groups: who they are (name, clan or bloodline, generation, sect, Predator type, sire, when they were Embraced, born, heritage, gender and apparent age, look; a Hunter gets Creed and Cell, a Werewolf Tribe and Auspice), their place in the city (role, turf, standing, mortal cover, who they answer to), personality and drives (concept, temperament, Ambition, Desire, a Conviction, secret, vice), and mechanics to include (Disciplines or powers, what they are best at, a signature trick, merits/flaws/backgrounds). Clan, sect, Predator type and the like suggest the usual values, but any text is fine.
+- **Must or Lean**: a filled field is a hard rule (Must) that the sheet and the profile both follow, until you switch it to a preference (Lean).
+- **Tone**: tags such as glamorous, menacing, tragic or darkly comic, which shape the voice, schemes and rumors.
+- **Ties**: anyone already in the world, as sire, childe, ally, rival, creditor, Touchstone and so on, with an optional note. The request names them, so the AI also gets what their own sheets say.
+- **Background notes**: a large free area (up to 20,000 characters) for your own lore, history and bullet points. It is treated as canon and woven into the profile as prose.
+- **Avoid**: things to leave out.
+
+The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.

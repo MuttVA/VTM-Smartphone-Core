@@ -1427,3 +1427,106 @@ body.vtmc-ui .vtm-forge-usage {
   font: var(--vtmc-text-xs)/1.4 var(--vtmc-font-ui);
   font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================================================
+   Character brief (0.39.0): the optional fold-out under a character request
+   ========================================================================== */
+.vtm-forge-brief {
+  border: 1px solid var(--vtm-forge-border);
+  border-left: 3px solid var(--vtm-forge-gold);
+  border-radius: 3px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.vtm-forge-brief[open] { padding-bottom: 10px; }
+.vtm-forge-brief > summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.vtm-forge-brief > summary .vtm-forge-quiet { font-weight: 400; }
+.vtm-forge-brief > .vtm-forge-hint { margin: 6px 0 2px; }
+.vtm-forge-brief-group {
+  border: none;
+  border-top: 1px solid var(--vtm-forge-border);
+  margin: 8px 0 0;
+  padding: 6px 0 0;
+  min-width: 0;
+}
+.vtm-forge-brief-group legend {
+  font-family: var(--vtmc-font-display, 'VTM Forge Display', serif);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--vtm-forge-gold);
+  padding: 0 6px 0 0;
+}
+.vtm-forge-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px 10px;
+}
+.vtm-forge-brief-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--vtm-forge-text-dim);
+}
+.vtm-forge-brief-group > .vtm-forge-brief-field { margin-top: 6px; }
+.vtm-forge-brief-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
+}
+.vtm-forge-brief-field input { width: 100%; box-sizing: border-box; }
+.vtm-forge-brief-field.filled .vtm-forge-brief-head > span { color: var(--vtm-forge-text); }
+.vtm-forge-brief-lock {
+  flex: 0 0 auto;
+  width: auto;
+  line-height: 1;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--vtm-forge-border);
+  background: none;
+  color: var(--vtm-forge-text-dim);
+  cursor: pointer;
+  visibility: hidden;
+}
+.vtm-forge-brief-field.filled .vtm-forge-brief-lock { visibility: visible; }
+.vtm-forge-brief-lock.must {
+  border-color: rgba(var(--vtmc-gold-rgb, 201, 162, 39), 0.6);
+  color: var(--vtm-forge-gold);
+}
+.vtm-forge-brief-tones { display: flex; flex-wrap: wrap; gap: 5px; }
+.vtm-forge-brief-tone {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--vtm-forge-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--vtm-forge-text-dim);
+  cursor: pointer;
+}
+.vtm-forge-brief-tone.on {
+  border-color: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.8);
+  background: rgba(var(--vtmc-accent-rgb, 192, 56, 76), 0.18);
+  color: var(--vtm-forge-text);
+}
+.vtm-forge-brief textarea[data-brief-notes] { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; }
+.vtm-forge-brief .vtm-forge-row > select { flex: 1 1 140px; min-width: 0; }
+.vtm-forge-brief .vtm-forge-row > input[type="text"] { flex: 2 1 180px; }
+.vtm-forge-brief .vtm-forge-row > button { flex: 0 0 auto; width: auto; }
+body.vtmc-ui .vtm-forge-brief { border-radius: var(--vtmc-radius-m); border-color: var(--vtmc-line); border-left-color: var(--vtmc-line-accent); }
+body.vtmc-ui .vtm-forge-brief-tone.on { border-color: var(--vtmc-line-accent); color: var(--vtmc-text); }
