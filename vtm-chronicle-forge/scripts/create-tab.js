@@ -25,6 +25,7 @@ import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
 import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
+import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
@@ -34,14 +35,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief()
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), joinOrg: null
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief() })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief(), joinOrg: null })
 }
 
 /**
@@ -164,6 +165,7 @@ export function drawCreate (app, info) {
       <label class="vtm-forge-label">Describe what you need</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
       ${optionRows(cs, vocab)}
+      ${cs.mode === 'spc' && cs.joinOrg && !cs.editActorId ? `<p class="vtm-forge-hint vtm-forge-join"><i class="fa-solid fa-landmark"></i> Joins <strong>${esc(cs.joinOrg.name)}</strong> as ${esc(cs.joinOrg.rank)} when created. <button type="button" data-act="join-off" title="Make them without joining">×</button></p>` : ''}
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
@@ -372,6 +374,15 @@ export function bindCreate (app, root, on, val) {
         } else {
           const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty })
           cs.created = { kind: 'spc', actor, group }
+          // 0.40.0: a new member made from the Register joins its organization, with their rank
+          if (cs.joinOrg) {
+            const j = cs.joinOrg
+            cs.joinOrg = null
+            try {
+              await addMembers(j.id, [actor.id, ...group.map(a => a.id)], { ranks: Object.fromEntries([actor, ...group].map(a => [a.id, j.rank])) })
+              cs.note = `${actor.name} joined ${j.name} as ${j.rank}.`
+            } catch (err) { console.warn(`${MODULE_ID} | joining the organization`, err); cs.error = `Created, but couldn't add them to ${j.name}: ${err.message}` }
+          }
         }
       } else {
         const items = cs.prepared.items.filter((_, i) => cs.kept.has(i))
@@ -381,6 +392,7 @@ export function bindCreate (app, root, on, val) {
     })
   })
 
+  on('[data-act="join-off"]', () => { cs.joinOrg = null; redraw() })
   on('[data-act="discard"]', () => {
     resetResults(cs)
     cs.editActorId = ''
