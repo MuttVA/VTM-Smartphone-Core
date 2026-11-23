@@ -135,6 +135,22 @@ function ensureBanner () {
 
 let shownHunger = null
 
+/** The Beast growls when Hunger rises: sounds/growl.ogg (synthesized for this module, see sounds/make-growl.py), a little louder each level.
+ *  Follows the suite's UI sound volume and Foundry's interface volume, so muting UI sounds mutes it too. */
+const GROWL_SRC = `modules/${MODULE_ID}/sounds/growl.ogg`
+function growl (hunger) {
+  let vol
+  try { vol = Number(game.settings.get('vtm-chronicle-core', 'uiSoundVolume') ?? 0.4) } catch { vol = 0.4 }
+  try { vol *= game.settings.get('core', 'globalInterfaceVolume') ?? 1 } catch { /* older core */ }
+  vol = Math.min(1, vol * 2) * (0.6 + 0.08 * hunger)
+  if (!(vol > 0.001)) return
+  try {
+    const a = new Audio(GROWL_SRC)
+    a.volume = Math.min(1, vol)
+    a.play().catch(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'))
+  } catch { game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat') }
+}
+
 /** Redraws the vignette and banner for whichever Kindred this client is following. `pulse`: a Hunger change just happened, flash it once. */
 export function refreshScreen ({ pulse = false } = {}) {
   const on = game.settings.get(MODULE_ID, 'vignette')
@@ -156,7 +172,11 @@ export function refreshScreen ({ pulse = false } = {}) {
     vig.classList.remove('pulse')
     void vig.offsetWidth
     vig.classList.add('pulse')
-    game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(b.hunger >= 5 ? 'heartbeat' : 'notify')
+    const rose = shownHunger !== null && b.hunger > shownHunger
+    if (rose) {
+      growl(b.hunger)
+      if (b.hunger >= 5) setTimeout(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'), 1500)
+    } else game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(b.hunger >= 5 ? 'heartbeat' : 'notify')
   }
   shownHunger = b.hunger
 
