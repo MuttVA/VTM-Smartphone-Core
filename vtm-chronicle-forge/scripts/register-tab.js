@@ -19,11 +19,15 @@ import { getOrgs, getOrg, saveOrg, deleteOrg, getBoons, saveBoons, adoptable, pe
 import { STATUSES, pressuresFor } from './threads.js'
 import { STANDING, standingName, CATEGORIES, RELATIONS, CLOCK_SIZES, BOON_LEVELS, BOON_STATUS, stepStanding, advanceClock, resetClock, clockDue, boonsOf, namesOf, liveBoon, boonLine, orgKey } from './register.js'
 import { saveRewrite, undoFor, undoRewrite, addMembers, adoptAsAlias, getNotSame, markNotSame, setGapDismissed } from './register-world.js'
-import { ORG_DETAILS, ROLES, orgSystemPrompt, buildOrgRequest, buildOrgRewrite, normalizeDraft, duplicateOf, likelyMatch, rewriteRows, applyRows, untiedBack, tieBack, blankOrg, memberRequest, leaderOf } from './register-ai.js'
+import { ORG_DETAILS, ROLES, orgSystemPrompt, buildOrgRequest, buildOrgRewrite, normalizeDraft, duplicateOf, likelyMatch, rewriteRows, applyRows, untiedBack, tieBack, blankOrg, memberRequest, leaderOf, writeUpRequest } from './register-ai.js'
 import { GAP_KINDS } from './gaps.js'
 import { gatherGaps } from './gaps-world.js'
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { requestContext } from './context.js'
+import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
+import { normalizeLore } from './spec-lore.js'
+import { createLoreJournal, createCoterieFromLore } from './build-lore.js'
+import { coteriesAvailable } from './memory.js'
 import { buildPatchRevision, lastJson, applyPatch, compactHistory } from './polish.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -77,6 +81,8 @@ function drawOrgs (rs, orgs, boons) {
   </div>`
 }
 
+const hasCoterie = o => { try { return (game.coteries?.getAllCoteries?.() ?? []).some(c => namesOf(o).some(n => orgKey(n) === orgKey(c.name))) } catch { return false } }
+
 function dossier (o, boons, orgs, rs) {
   const cast = castOfWorld()
   const people = peopleOf(o, cast)
@@ -123,7 +129,7 @@ function dossier (o, boons, orgs, rs) {
     ${theirs.owes.length || theirs.owed.length ? `<label class="vtm-forge-label">Boons</label><ul class="vtm-forge-reg-boonlist">${[...theirs.owes, ...theirs.owed].map(b => `<li class="${liveBoon(b) ? '' : 'settled'}">${esc(boonLine(b))}</li>`).join('')}</ul>` : ''}
     ${field('notes', 'Notes', 2)}
     <div class="vtm-forge-row vtm-forge-reg-foot">${o.source ? `<small>Adopted from ${esc(o.source)}.</small>` : ''}
-      <span class="vtm-forge-reg-foot-ai">${ai ? `<button type="button" data-ract="gen-fleshout" title="Fill what is empty; you tick what to take"><i class="fa-solid fa-wand-magic-sparkles"></i> Flesh out with AI</button><button type="button" data-ract="gen-regen" title="A fresh version of the whole dossier; you tick what to take, with one Undo"><i class="fa-solid fa-arrows-rotate"></i> Regenerate</button>` : ''}</span>
+      <span class="vtm-forge-reg-foot-ai">${ai ? `<button type="button" data-ract="gen-fleshout" title="Fill what is empty; you tick what to take"><i class="fa-solid fa-wand-magic-sparkles"></i> Flesh out with AI</button><button type="button" data-ract="gen-regen" title="A fresh version of the whole dossier; you tick what to take, with one Undo"><i class="fa-solid fa-arrows-rotate"></i> Regenerate</button><button type="button" data-ract="write-up" title="Write the long sourcebook-style journal from this dossier (Forge Lore folder)"><i class="fa-solid fa-book"></i> Write it up</button>${coteriesAvailable() && !hasCoterie(o) ? '<button type="button" data-ract="as-coterie" title="Make it a coterie in the Coteries module, with its Domain &amp; Politics written from this dossier"><i class="fa-solid fa-people-group"></i> Make it a coterie</button>' : ''}` : ''}</span>
       <button type="button" data-ract="delete" class="vtm-forge-danger"><i class="fa-solid fa-trash"></i> Delete</button></div>`
 }
 
@@ -202,7 +208,9 @@ function drawWriter (rs, orgs) {
   }
   const foot = g.draft ? `<div class="vtm-forge-refine"><div class="vtm-forge-row"><input type="text" data-gf="revise" value="" placeholder="Change something: make the leader older, add a feud with the Baron" ${busy}><button type="button" data-ract="gen-revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div></div>
     <div class="vtm-forge-row vtm-forge-actions">${g.mode === 'new'
-      ? `<button type="button" class="vtm-forge-primary" data-ract="gen-create" ${busy || g.dup?.exact ? 'disabled' : ''}><i class="fa-solid fa-landmark"></i> Create</button>`
+      ? `<label class="vtm-forge-inline" title="A second AI call writes the long sourcebook-style journal (structure, members, fractures, resources), in the Forge Lore folder"><input type="checkbox" data-gf="writeUp" ${g.writeUp ? 'checked' : ''} ${busy}> Also write it up as a journal</label>
+         ${coteriesAvailable() ? `<label class="vtm-forge-inline" title="Makes a coterie in the Coteries module, with its Domain &amp; Politics filled in"><input type="checkbox" data-gf="asCoterie" ${g.asCoterie ?? g.draft?.category === 'coterie' ? 'checked' : ''} ${busy}> Also make it a coterie</label>` : ''}
+         <button type="button" class="vtm-forge-primary" data-ract="gen-create" ${busy || g.dup?.exact ? 'disabled' : ''}><i class="fa-solid fa-landmark"></i> Create</button>`
       : `<button type="button" class="vtm-forge-primary" data-ract="gen-apply" ${busy || !g.rows.some(r => r.ticked) ? 'disabled' : ''}><i class="fa-solid fa-check"></i> Apply the ticked changes (${g.rows.filter(r => r.ticked).length})</button>`}
       <button type="button" data-ract="gen-run" ${busy}><i class="fa-solid fa-dice"></i> Try a different one</button><button type="button" data-ract="gen-discard" ${busy}>Discard</button></div>` : ''
   return `<div class="vtm-forge-reg-writer">
@@ -493,7 +501,7 @@ export function bindRegister (app, root, on) {
   on('[data-ract="gen-back"]', () => { rs.gen = null; redraw() })
   on('[data-ract="gen-discard"]', () => { keepGen(); Object.assign(rs.gen, { draft: null, rows: [], history: [], dup: null, dropped: [], note: '' }); redraw() })
   on('[data-ract="gen-run"]', generateOrg)
-  on('[data-gf="detail"], [data-gf="rename"]', () => keepGen(), 'change')
+  on('[data-gf="detail"], [data-gf="rename"], [data-gf="writeUp"], [data-gf="asCoterie"]', () => keepGen(), 'change')
   on('[data-grow]', (e, n) => { const r = g()?.rows[Number(n.dataset.grow)]; if (r) r.ticked = n.checked; keepGen(); redraw() }, 'change')
   on('[data-ract="gen-revise"]', () => {
     const ask = root.querySelector('[data-gf="revise"]')?.value?.trim()
@@ -511,10 +519,54 @@ export function bindRegister (app, root, on) {
   on('[data-ract="gen-dup-flesh"]', (e, n) => { rs.selected = n.dataset.id; openGen('fleshout', n.dataset.id) })
   on('[data-ract="gen-create"]', () => runGen('Creating…', async s => {
     const o = await saveOrg(s.draft)
+    const asCoterie = coteriesAvailable() && (s.asCoterie ?? s.draft.category === 'coterie')
+    let extra = ''
+    if (s.writeUp || asCoterie) {
+      s.busy = s.writeUp ? 'Created. Writing it up…' : 'Created. Writing its Domain & Politics…'
+      redraw()
+      try { extra = await writeUp(o, { journal: !!s.writeUp, coterie: asCoterie }) } catch (err) { console.error(`${MODULE_ID} |`, err); extra = ` The write-up failed (${err.message}); try Write it up on the dossier.` }
+    }
     rs.gen = null
     rs.selected = o.id
-    rs.note = `Created "${o.name}". Set its standing with the coterie, and add its people.`
+    rs.note = `Created "${o.name}".${extra} Set its standing with the coterie, and add its people.`
   }))
+  /** 0.40.0: the long write-up (the old Lore tab's Organization journal) and/or a Coteries-module coterie, from a record. */
+  async function writeUp (org, { journal = true, coterie = false } = {}) {
+    if (!isConfigured()) throw new Error('Set up the AI connection first.')
+    const people = peopleOf(org)
+    const { text: context } = await requestContext({ about: [org.name, org.kindLine, org.wants].filter(Boolean).join('\n'), notes: getConnection().notes })
+    const messages = [{ role: 'system', content: loreSystemPrompt('organization') }, { role: 'user', content: buildLoreRequest({ request: writeUpRequest(org, people), subtype: org.category === 'coterie' ? 'coterie' : '', context }) }]
+    const spec = normalizeLore(extractJson(await chat(messages)), 'organization')
+    spec.name = org.name
+    const done = []
+    if (journal) {
+      const j = await createLoreJournal(spec, { prompt: `Written up from the Register's "${org.name}"`, model: getConnection().model, place: org.places[0] ?? '' })
+      await saveOrg({ ...getOrg(org.id), source: org.source || `the lore journal "${j.name}"` })
+      done.push(` Its write-up is the journal "${j.name}" (Forge Lore folder).`)
+    }
+    if (coterie) {
+      const c = await createCoterieFromLore(spec)
+      done.push(` It is now a coterie in Coteries, with its Domain & Politics.`)
+      if (c?.id) game.coteries?.openCoterie?.(c.id)
+    }
+    return done.join('')
+  }
+  on('[data-ract="write-up"]', async () => {
+    const o = current()
+    if (!o) return
+    rs.note = `Writing up "${o.name}"…`
+    redraw()
+    try { rs.note = `"${o.name}" written up.${await writeUp(o, { journal: true })}` } catch (err) { console.error(`${MODULE_ID} |`, err); rs.note = `Couldn't write it up: ${err.message}` }
+    redraw()
+  })
+  on('[data-ract="as-coterie"]', async () => {
+    const o = current()
+    if (!o) return
+    rs.note = `Writing the Domain & Politics of "${o.name}"…`
+    redraw()
+    try { rs.note = `"${o.name}" made a coterie.${await writeUp(o, { journal: false, coterie: true })}` } catch (err) { console.error(`${MODULE_ID} |`, err); rs.note = `Couldn't make the coterie: ${err.message}` }
+    redraw()
+  })
   on('[data-ract="gen-apply"]', () => runGen('Applying…', async s => {
     const before = getOrg(s.orgId)
     if (!before) throw new Error('That organization is gone.')

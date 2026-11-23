@@ -87,6 +87,11 @@ ok(l2.warn && l2.request.includes('rival claimant'), 'a second leader is told to
 ok(A.memberRequest(chapel, { role: 'custom', post: 'Keeper of the Ledger' }).rank === 'Keeper of the Ledger', 'custom post')
 ok(A.memberRequest(chapel, { role: 'ghoul' }).rank === 'Ghoul', 'ghoul rank')
 
+// the long write-up (the old Lore tab's Organization journal)
+const wu = A.writeUpRequest(R.normalizeOrg({ ...rats, category: 'coterie', wants: 'Every secret' }), [{ name: 'Ned', rank: 'boss' }])
+ok(wu.includes('"The Fremont Rats"') && wu.includes('fill in "domain"') && wu.includes('What they want: Every secret') && wu.includes('Ned (boss)'), 'write-up request keeps the record and asks for a domain for a coterie')
+ok(!A.writeUpRequest(chapel).includes('"domain"'), 'no domain for a cult')
+
 // World gaps
 const people = [
   { id: 'p1', name: 'Sister Vale', story: 'High priestess of the chapel, who buys debts and souls alike from gamblers.', place: 'The Strip', groups: [] },

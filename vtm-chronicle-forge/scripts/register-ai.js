@@ -311,3 +311,16 @@ export function memberRequest (org, { role = 'member', post = '', name = '', ext
   if (warn) L.push(`${lead.name} already leads it: write a rival claimant, a co-leader or the head of one part of it.`)
   return { request: L.join('\n'), rank: rank || 'Member', warn }
 }
+
+/**
+ * 0.40.0: the request for an organization's long write-up (the old Lore tab's Organization journal), from the record kept
+ * in the Register: every fact kept, members and fractures and resources filled in, and for a coterie its Domain & Politics.
+ */
+export function writeUpRequest (org, members = []) {
+  const o = normalizeOrg(org)
+  const parts = [`Write the full lore write-up of the organization "${o.name}" as the Storyteller keeps it below. Keep every fact, name and tie exactly; add the detail a sourcebook entry needs (its structure, named members, fractures, current moves, resources).${o.category === 'coterie' ? ' It is a coterie: fill in "domain".' : ''} Use the name "${o.name}".`]
+  parts.push(recordBlock(o))
+  const m = membersBlock(members)
+  if (m) parts.push(m)
+  return parts.join('\n\n')
+}
