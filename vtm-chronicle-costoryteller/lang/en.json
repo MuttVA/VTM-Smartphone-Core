@@ -9,6 +9,7 @@
     "CoreMissing": "The Co-Storyteller needs VtM Chronicle Suite Core (vtm-chronicle-core).",
     "LearnedJson": "{model} handles tool calls badly, so the Co-Storyteller switched it to plain JSON. Change this in the Persona tab.",
     "Tab": {
+      "overview": "Overview",
       "talk": "Talk",
       "city": "City",
       "prep": "Prep",
@@ -195,7 +196,8 @@
         "clock": "Clock",
         "thread": "Thread",
         "boon": "Boon",
-        "pc": "Character"
+        "pc": "Character",
+        "city": "City"
       },
       "Hint": "Pick who is playing and what is ripe on the left, say what you want tonight (or leave it to me), and I will build a run sheet: scenes with stakes and fail-forward, SPCs with voices and secrets, read-alouds, rolls, a feeding scene, Masquerade pressure, complications in reserve, a spotlight check, timed pacing, and handouts.",
       "About": "What is tonight about?",
@@ -237,7 +239,10 @@
       "ChatWhy": "A read-aloud from the run sheet.",
       "DeleteConfirm": "Delete this prep draft? A session already sent to the Forge stays.",
       "TalkTitle": "Prep: {title}",
-      "TalkPrompt": "Here is the run sheet for next session. Poke holes in it: what breaks, what drags, which character gets too little, what the players will do that it has not thought of. Then tell me the one change you would make first."
+      "TalkPrompt": "Here is the run sheet for next session. Poke holes in it: what breaks, what drags, which character gets too little, what the players will do that it has not thought of. Then tell me the one change you would make first.",
+      "Run": "Run it tonight",
+      "RunHint": "Start the night on this session and go to Tonight.",
+      "BackToTable": "Back to the table"
     },
     "LiveTitle": "Tonight",
     "Live": {
@@ -304,6 +309,40 @@
       "SeedLead": "Follow-up to {title}. Seeds from the last session:",
       "EndConfirm": "End tonight's run? Notes and the recap stay on the session journal.",
       "Narrator": "Storyteller"
+    },
+    "Loop": {
+      "Title": "The chronicle",
+      "Hint": "One cycle for {city}: build the city, prep the session, run it tonight, and at Dawn bring the chronicle up to date and seed the next prep. The card below is always the next step.",
+      "Stage": {
+        "city": "City",
+        "prep": "Prep",
+        "live": "Tonight",
+        "dawn": "Dawn"
+      },
+      "Next": "Next step",
+      "Go": "Go",
+      "Also": "Also waiting",
+      "City": "{city} on the board",
+      "CityEmpty": "Nothing on the board yet.",
+      "OpenCity": "Open the City",
+      "Sessions": "Sessions",
+      "NoSessions": "No sessions yet. Prep one, or make one in the Forge.",
+      "OpenPrep": "Prep",
+      "OpenTonight": "Tonight",
+      "OpenInForge": "Open in the Forge's Session tab",
+      "Status": {
+        "running": "running now",
+        "wrapped": "played, recap saved",
+        "dawn-unsaved": "played, recap not saved",
+        "no-dawn": "played, no Dawn yet",
+        "unplayed": "ready to run"
+      },
+      "Seeds": "Seeds from {title}",
+      "SeedsUsed": "used for a prep",
+      "PrepFromSeeds": "Prep from these seeds",
+      "SwitchTitle": "Another night is running",
+      "SwitchConfirm": "{title} is still running. Stop it and start this one? Its record stays on its journal, and you can carry it on later.",
+      "DraftGone": "That prep draft is gone."
     }
   }
 }

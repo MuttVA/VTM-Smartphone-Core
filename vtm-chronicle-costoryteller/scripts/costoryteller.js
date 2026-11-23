@@ -76,6 +76,7 @@ Hooks.once('init', () => {
   world('personaName', String, '')
   world('depth', String, 'normal')
   world('night', Object, {})
+  world('seeds', Object, {})
   client('toolMode', String, 'auto')
   client('learnedModes', Object, {})
   client('includeTable', Boolean, true)
@@ -104,7 +105,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   if (hide) Hooks.on(hide, applyVisibility)
 
   game.modules.get(MODULE_ID).api = {
-    /** Open the workspace; `message` pre-fills the box, `tab` is 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
+    /** Open the workspace; `message` pre-fills the box, `tab` is 'overview' | 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
     open: openCoStoryteller
   }
   game.modules.get(CORE_ID)?.api?.registerModule?.(MODULE_ID, { title: 'Co-Storyteller' })

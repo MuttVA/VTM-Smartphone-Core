@@ -68,7 +68,7 @@ export function pcLine (p) {
  * What is ripe to come to a head: [{ id, kind, text, why, score }], best first. Clocks near full, open threads tied to a PC,
  * boons called in or owed by a PC, and a PC under pressure (Hunger 3+, Stains, an untouched Touchstone).
  */
-export function ripeList ({ threads = [], orgs = [], boons = [], pcs = [] } = {}) {
+export function ripeList ({ threads = [], orgs = [], boons = [], pcs = [], board = [] } = {}) {
   const out = []
   const names = pcs.map(p => p.name)
   const firstNames = names.map(n => words(n).split(' ')[0]).filter(f => f.length > 2)
@@ -93,6 +93,13 @@ export function ripeList ({ threads = [], orgs = [], boons = [], pcs = [] } = {}
   for (const p of pcs) {
     if (p.hunger >= 3) out.push({ id: `pc:hunger:${p.id || p.name}`, kind: 'pc', text: `${p.name} is at Hunger ${p.hunger}`, why: 'they need to feed, or they Frenzy', score: 40 + p.hunger * 6 })
     if (p.stains) out.push({ id: `pc:stains:${p.id || p.name}`, kind: 'pc', text: `${p.name} carries ${p.stains} Stain${p.stains === 1 ? '' : 's'}`, why: 'Remorse is coming at the end of the session', score: 40 + p.stains * 5 })
+  }
+  // The city board: settled threats, and rumors that are at least half true and touch a player character
+  for (const e of board) {
+    if (!e || e.status === 'idea') continue
+    const mine = touches(`${e.name} ${e.summary ?? ''} ${(e.ties ?? []).join(' ')}`)
+    if (e.area === 'threats') out.push({ id: `city:${e.id || e.name}`, kind: 'city', text: e.name + (e.summary ? `: ${e.summary.slice(0, 140)}` : ''), why: mine ? 'a threat on the city board, tied to a player character' : 'a threat on the city board', score: mine ? 55 : 32 })
+    else if (e.area === 'rumors' && (e.truth === 'true' || e.truth === 'half') && mine) out.push({ id: `city:${e.id || e.name}`, kind: 'city', text: e.name + (e.summary ? `: ${e.summary.slice(0, 140)}` : ''), why: `a ${e.truth === 'half' ? 'half-true' : 'true'} rumor about a player character`, score: 42 })
   }
   return out.sort((a, b) => b.score - a.score)
 }

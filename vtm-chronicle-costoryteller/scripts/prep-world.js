@@ -57,7 +57,7 @@ export function tablePcs () {
 }
 
 /** What is ripe for these characters. */
-export const ripeNow = pcs => ripeList({ threads: getThreads().map(normalizeThread), orgs: getOrgs(), boons: getBoons(), pcs })
+export const ripeNow = pcs => ripeList({ threads: getThreads().map(normalizeThread), orgs: getOrgs(), boons: getBoons(), pcs, board: getBoard() })
 
 /** Whether the chronicle already has a person, place, organization or thread by this name. */
 export function chronicleHas () {

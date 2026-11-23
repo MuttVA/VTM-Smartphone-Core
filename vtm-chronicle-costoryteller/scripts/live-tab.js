@@ -22,6 +22,7 @@ import { runSheetSummary } from './prep.js'
 import { sessionJournals, getNight, nightJournal, nightSession, nightSheet, startNight, endNight, markBeat, addNote, useReserve, dismissAlert, giveSpotlight, setDawn, saveDawnRecap, postNow, pushHunger, heatAvailable, heatNow, pushHeat, deskAvailable, pushClock, openNightDesk, onNight, saveNight } from './live-world.js'
 import { spotlight, paceNow, paceLine, helpPrompt, dawnPrompt, nextSeed, recapPart } from './live.js'
 import { panelHtml, bindPanel } from './card-panel.js'
+import { saveSeeds } from './loop-world.js'
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
@@ -183,7 +184,10 @@ async function ask (app, prompt, { label, kind = 'help', depth = 'quick', speake
     ls.cards = [...ls.cards.filter(c => c.status === 'pending'), ...out.cards]
     convo.id = await saveConversation(convo, { name: setting('personaName', '') || L('DefaultName') })
     if (n.convoId !== convo.id) { n.convoId = convo.id; saveNight() }
-    if (kind === 'dawn') setDawn(out.content)
+    if (kind === 'dawn') {
+      setDawn(out.content)
+      await saveSeeds({ journalId: n.journalId, title: n.title, text: nextSeed(out.content) })
+    }
     game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('message')
   } catch (err) {
     console.error(`${MODULE_ID} |`, err)
@@ -289,7 +293,9 @@ export function bindLive (app, on) {
   on('[data-act="live-seed"]', () => {
     const seed = nextSeed(ls.help?.text ?? getNight()?.dawn?.text ?? '')
     app.prep.draft = null
+    app.prep.cards = []
     app.prep.request = seed ? `${L('Live.SeedLead', { title: n.title })}\n${seed}` : ''
+    app.prep.seeded = !!seed
     app.tab = 'prep'
     redraw()
   })
@@ -300,6 +306,7 @@ export function bindLive (app, on) {
     ls.help = null
     ls.cards = []
     ls.convo = null
+    app.tab = 'overview'
     redraw()
   })
   bindPanel(app, 'live', ls, { redraw, after: async () => { if (ls.convo?.id) await saveConversation(ls.convo, { name: setting('personaName', '') || L('DefaultName') }) } })
