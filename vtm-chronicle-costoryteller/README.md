@@ -1,0 +1,139 @@
+# VtM Chronicle Suite — Co-Storyteller
+
+A Storyteller's partner for the chronicle (Las Vegas by Night, or whichever city the Forge's Connection tab names). GM only. Built on the **Forge**: it uses the Forge's AI connection, Chronicle Memory, Cast, Register, threads, Chronicle History, Lore and Rules libraries and attachment reader directly, so nothing is kept twice. It replaces the Forge's old Co-GM tab: with this module on, that tab opens the Co-Storyteller.
+
+Open it with its floating button (the masks, below the Forge's), **Ctrl+Shift+K**, the Forge's Co-Storyteller tab, or `game.modules.get('vtm-chronicle-costoryteller').api.open({ message, tab })`.
+
+## Step 1: the workspace and its hands (0.1.0)
+
+### The workspace
+- **Its own window**: saved conversations down the side (search, pin, rename by clicking the title, delete), and three tabs: Talk, Library, Persona.
+- **Saved conversations**: every conversation is kept in the GM-only journal *VtM Co-Storyteller Conversations (GM only)*, one page each, with a readable transcript. Reopen any of them and carry on: it remembers what it was sent before and only sends what's new.
+- **Depth**: Quick (a fast answer, at most 2 rounds of lookups), Normal (looks up what bears on it, up to 5 rounds), Deep (digs through everything, cross-checks for gaps and contradictions, up to 10 rounds, a structured answer with options and a recommendation). Pick it per message; the default is in Persona.
+- **Starters** on an empty conversation: What's ripe right now, Find the gaps, Pitch me three, Poke holes in my plan.
+- **Save what we decided**: asks it to go back over the whole conversation and put every decision on cards, updating what exists instead of duplicating it.
+
+### The persona
+Persona tab: a name and the persona text. The default is opinionated: it pitches ideas without being asked, argues once (with its reason and a better version) when an idea contradicts canon, breaks V5 rules, steals a player's spotlight or lets the Masquerade off lightly, and then respects your call. `{name}` and `{city}` are filled in. The rules about what it can do (look things up, never change anything without a card) are always added after the persona, so an edited persona can't switch them off.
+
+### The reference library
+Library tab: drop in PDFs, text, markdown, JSON or images. Each file is kept whole in *VtM Co-Storyteller Library (GM only)*, and read once to remember it: dense notes and keywords (a long PDF is read in parts and merged). You can edit what it remembers, switch an item off, or have it read again. Every conversation is told what the library holds, and `search_library` finds the passages. Images are saved to `worlds/<world>/costoryteller/` and described by the model, so they need a vision model. A file attached to one message (the paperclip) can be kept in the library from its chip. This journal carries the module's flag, so the Forge's Lore library leaves it out.
+
+### Its hands: lookups
+It looks up instead of guessing: `search_memory`, `search_cast`, `read_character` (the whole sheet: Hunger, Humanity and Stains, Health, Willpower, Convictions and Touchstones, ambition and desire, Attributes, Skills, Disciplines, powers, merits and flaws, biography and GM notes), `list_register`, `read_org`, `list_boons`, `list_threads`, `search_history`, `search_journals`, `read_journal`, `search_rules` (the Chronicle Library), `search_library` and `table_now`. Each reply shows what it looked up.
+
+The first message of a conversation also carries the Forge's usual context (the Memory, the story so far, cast, Register, threads and pressures, journals, rules) and, if Persona → "Send what's happening at the table" is on, the table now; later messages carry only what changed.
+
+### Cards: nothing changes until you apply it
+Every change comes as a card in the reply. Edit any field, then **Apply** or **Dismiss**:
+- **Memory**: append to, replace, or start a Chronicle Memory section.
+- **Thread**: a new story thread, or an update to one (by id or title).
+- **Register**: a new organization, or an update (by name; notes are added, standing steps by one, a new clock label starts at 0).
+- **Boon**: a new boon, or a change of status to a live one between the same two.
+- **GM note**: a line at the end of a character's GM notes.
+- **New SPC**: the Forge's Quick NPC builds a full statted sheet (detailed depth) from the description.
+- **Journal**: a new GM-only journal or page, or replacing or adding to one.
+- **To chat**: read-aloud narration, an SPC's line, or a whisper to one player. This is the only card that reaches the players, and only when you press Post it. Every read-aloud passage in a reply has a **Send to chat** button, which only opens one of these cards.
+
+Each reply also has buttons to put the whole answer on a Memory card or a New SPC card. The next message tells it what you applied and dismissed, so it doesn't propose the same thing again. Applying emits `costoryteller.applied` on the Chronicle Wire.
+
+### Tool calls and the JSON fallback
+Persona → Tool calls: **Automatic** (default) uses native tool calls, and if the service refuses them, or the model writes its calls as text, it switches that model to plain JSON and remembers it (Forget clears that). **Always plain JSON** does the same work through the reply text: each step the model answers with `{"lookups": [...]}` or `{"reply": "...", "cards": [...]}`. Native calls stream the answer as it's written; JSON shows a character count while it writes.
+
+## Step 2: build the city brick by brick (0.2.0)
+
+### The City tab
+A fourth tab, **City**, is the city build board. Ten areas run down the side: the court and the Prince, sects and factions, domains, havens, Elysia, hunting grounds, SPCs, threats, the timeline and rumors. Each shows how many entries it has and a gold dot when something is missing. The meter at the top counts what is settled (agreed or already in the Forge) out of everything on the board.
+
+Each entry is a tile you can edit in place: a name, a one-line summary, the detail, ties to other names, and its status (**Idea**, **Agreed**, **In the Forge**). Court entries carry an office (Prince, Seneschal, Sheriff, Keeper of Elysium, Harpy, Scourge, Primogen, Baron, Hound), timeline entries a date, and rumors whether they are true, half true or false. Agree turns an idea into a decision. Ask about it drops a question about that entry into Talk.
+
+The board lives in a GM-only journal, "VtM Co-Storyteller City (GM only)", with a readable "City bible" page that is rewritten on every change.
+
+### Gaps
+The board checks itself as you build: no Prince or Baron, a missing court office or Primogen, an area with fewer entries than it usually needs, a player character with no haven, hunting grounds that never say what they risk, rumors none of which are marked true or false, SPCs that are only a name, ideas not decided, and agreed entries not yet in the Forge. Each area lists its own; **All gaps** shows them all.
+
+### Read the chronicle
+**Read the chronicle** fills the board from what the Forge already holds: Register organizations (sects, or threats for hunters and enemies), the cast (anyone whose role names a court office goes to the court, other SPCs to SPCs), Forge Lore places (havens, Elysia, hunting grounds, domains) and open threat threads. It matches by name, fills only blanks, and never overwrites what you wrote.
+
+### Interview me, Pitch three, Check the city
+These start a conversation in Talk. **Interview me** asks about the chosen area one question at a time and records each answer as a board card. **Pitch three** pitches three entries for the area that grow out of what is established. **Check the city** is a Deep pass over the whole board and the chronicle for gaps and contradictions, most important first. The Co-Storyteller always sees a short index of the board and can read it in full with `read_city_board`. It changes it only with `propose_board` cards. **Save what we decided** now includes board entries and Forge Lore places.
+
+### Port to the Forge
+**Port to the Forge** on an agreed entry, or **Port everything agreed**, puts the cards it would apply at the top of the tab. Nothing is written until you press Apply (or Apply all):
+- A court member or SPC becomes a new SPC through the Forge's quick SPC (elite for a Prince, Seneschal or Primogen), or a GM note if their sheet already exists. A court member also gets their line in the Memory section "The court of Las Vegas".
+- Sects and threats become Register organizations (hunters for a Second Inquisition cell and the like).
+- Domains, havens, Elysia and hunting grounds become Forge Lore location journals with a Memory section, updated in place if the journal already exists.
+- Timeline entries and rumors become lines in the Memory sections "Las Vegas: the timeline" and "Las Vegas: rumors on the street", with each rumor's truth kept for the Storyteller. Porting again replaces that line instead of adding it twice.
+
+Once applied, the entry is marked In the Forge with what it became.
+
+## Step 3: session prep in depth (0.3.0)
+
+### The Prep tab
+A fifth tab, **Prep**, builds the next session as a run sheet.
+
+Down the side:
+- **At the table tonight**: every player character with their Hunger, Humanity and Stains, Willpower left, Ambition and boons. Untick anyone who isn't playing.
+- **What is ripe**: Register clocks more than half full, open threads tied to a character, boons called in or owed by a character, and characters at Hunger 3+ or carrying Stains, best first. The top six are ticked; tick what you want tonight to bear on.
+
+In the pane, say what tonight is about (or leave it blank and let it pick from what is ripe), choose the length (2 to 5 hours) and the depth, and press **Build the run sheet**:
+- **Quick** writes it in one call from what is on the left and the Forge's chronicle context.
+- **Normal** and **Deep** first look things up with the same tools as Talk (sheets, threads, boons, SPCs, places, the last sessions) and write prep notes, then write the run sheet from them. Deep is the one for a paid table.
+
+### The run sheet
+It is a Forge session outline (the dashboard, what is really going on, beats with stakes, read-alouds, branches with dice pools and fail-forward exits, SPC dossiers, clocks, endings, hooks) plus:
+- **Spotlight**: each character's moment tonight, the pressure on them, and the beats where it happens.
+- **Pacing**: minutes for the opening, each beat and the ending, drawn as a bar.
+- **Feeding**: who feeds, where, on whom, with the Predator-type pool, the complication and the Masquerade risk.
+- **Masquerade pressure** and **complications in reserve**.
+- **Handouts and phone messages**, written in full.
+- **Not in the chronicle yet**: the SPCs, places, organizations and threads it uses that don't exist.
+
+The checks at the top flag a character with no spotlight or far less than the others, pacing over or under the length, beats with no time, branches with no pool, beats with no fail-forward or no stakes, a hungry character with no feeding scene, no Masquerade pressure, no reserves, no endings, and SPCs that are neither in the cast nor on the missing list.
+
+Then:
+- **Revise** it in words, or **Fix the problems** the checks found. Each revision rewrites the whole run sheet.
+- **Continue** a reply that was cut off: it adds the missing beats and parts instead of starting over.
+- **Talk it through** opens a conversation in Talk with the run sheet, asking it to poke holes.
+- **To chat** under a read-aloud makes a chat card. Nothing reaches the players until you apply it.
+- **Missing documents** makes cards: a new SPC (through the Forge's quick SPC), a Forge Lore place, a Register organization or a thread for each missing thing, and a page in a GM-only "Handouts: {session}" journal for each handout and phone message. Share that journal with the players when the moment comes.
+- **Send to the Session tab** writes it as an ordinary Forge session journal ("Forge Sessions" folder) with a **Run Sheet** page in front of the Forge's Script and Live Log, and opens the Forge's Session tab on it to run live (log notes, "what happens next", wrap up). Sending again updates the same journal.
+
+The last ten preps are kept in the GM-only journal "VtM Co-Storyteller Prep (GM only)" under **Recent preps**.
+
+## Step 4: the live table (0.4.0)
+
+### The Tonight tab
+Pick a Forge session journal (one sent from Prep has its run sheet) and press **Run tonight**. The night is kept on that journal, so a reload or a second GM screen picks it up, and starting the same journal again carries on until its Dawn recap is saved.
+
+- **Pace**: minutes played against the run sheet's minutes, and how far ahead or behind the plan you are. A bar shows how long the current scene has run against its planned time.
+- **Scenes**: click a scene to mark it as started. The current scene shows its stakes, read-aloud, setup, branches with their rolls, what happens on a win or a failure, secrets, the feeding scene and Masquerade risks.
+- **Post to chat** under the opening or a read-aloud posts it at once.
+
+### Watching the table
+While a night runs, the lead GM's screen watches and lists **Calls to watch**:
+- messy criticals and bestial failures in chat rolls (read here only when the Beast module is off, since the Beast already reports them on the Chronicle Wire);
+- Hunger 4 and 5 and new Stains on a player character's sheet, flagging when Stains run past their empty Humanity boxes;
+- frenzy, Compulsions and degeneration from the Beast, Masquerade breaches and exposure, Heat rises and phone SOS calls from the Chronicle Wire.
+
+Each call has **Help**, which asks what to do with it right now. **Spotlight** counts each character's rolls and chat lines and flags anyone who has been quiet for 20 minutes or has had the floor much less than the others. **+** counts a moment by hand.
+
+### One-tap help
+Type what just happened (optional), then: **SPC reacts** (pick one, or press a face in the scene; it keeps the voice from the session's dossier and from earlier tonight), **Describe the scene**, **A ruling with the pool**, **A complication**, **An improvised SPC**, **They went off-script** and **Pace check**. Answers stream into a panel. Quoted lines get **Post to chat**, as the SPC for a reaction or as the Storyteller otherwise. Everything it suggests changing in the chronicle still comes as a card. Help runs on the night's own conversation, which is saved like any other.
+
+### One-click pushes
+The buttons you press act at once, because pressing them is your decision: **Hunger** − and + on each player character's sheet, Masquerade **Heat** − and + (with Nightfeed), **Tick** on a session clock (it creates or ticks that clock on the Night Desk), and **Open the Night Desk**. Tick off **reserves** as you spend them.
+
+### Running notes
+Type a note and press Enter. It is kept with the night and added to the Forge session's Live Log.
+
+### Dawn
+**Dawn** sends the plan, the scenes you marked, your notes, the calls, the spotlight and the spent reserves, and asks for three things: the recap of what actually happened, cards for everything that changed (threads, boons, GM notes, city board entries, Memory), and seeds for the next session.
+- **Save the recap** writes a "Dawn Recap" page in the session journal and adds the session to the Forge's Chronicle History.
+- **Seed the next prep** opens Prep with the seeds filled in.
+- **End the night** stops running it. Its record stays on the journal.
+
+## Notes
+- Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
+- Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
+- Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.

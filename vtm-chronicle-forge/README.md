@@ -828,3 +828,11 @@ Phase 7, the last of the plan. **Not yet tried in Foundry.**
 - `addRecap({ title, text, source })` (0.34.1): adds a recap to the
   Chronicle History, or replaces the one with the same title.
 
+
+## 0.36.0 (2026-11-18): the Co-GM tab opens the Co-Storyteller
+
+With the new **Co-Storyteller** module (vtm-chronicle-costoryteller) turned on, the Co-GM tab is renamed Co-Storyteller and opens its workspace window instead of the old chat: saved conversations, an editable persona, Quick/Normal/Deep depth, a reference library, tools to look things up, and cards you approve for every change. With that module off, the old Co-GM chat is still here, unchanged. Nothing else in the Forge changed; the Co-Storyteller uses the Forge's connection, Memory, Cast, Register, threads, History and libraries directly.
+
+## 0.37.0 (2026-11-18): run sheets from the Co-Storyteller
+
+The Co-Storyteller's Prep tab (Co-Storyteller 0.3.0) writes its run sheets as ordinary Forge session journals, so they show up under Resume in the Session tab and run live like any other session. Two small additions make that work: `api.openSession(journalId)` opens the Session tab on a given session journal, and the session schema and tone note in `prompts-session.js` are now exported so the Co-Storyteller asks for the same shape the Session tab already runs. Nothing else changed.

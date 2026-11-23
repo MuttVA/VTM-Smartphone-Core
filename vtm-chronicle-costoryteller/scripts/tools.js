@@ -1,0 +1,253 @@
+/**
+ * VtM Chronicle Suite — Co-Storyteller: its hands
+ *
+ * The lookups read the chronicle where the Forge keeps it (Memory, Cast,
+ * sheets, Register, boons, threads, History, journals, the rules library, the
+ * table) and the reference library. They only read. The propose_ tools never
+ * write either: each one puts a card in front of the Storyteller (cards.js),
+ * and only the card's Apply button changes anything (apply.js).
+ */
+
+import {
+  getSections, castOfWorld, castLine, getOrgs, getBoons, getThreads, peopleOf, recordMarkdown, boonLine, boonsOf, namesOf, liveBoon,
+  standingName, claims, getRecaps, getDigest, getLore, getRules, rulesAvailable, getSettings, pick, passages, stripHtml, pageText,
+  tableSnapshot, tableText, TABLE_DEFAULTS
+} from './forge-bridge.js'
+import { searchLibrary } from './library.js'
+import { CARD_TYPES, cardFromTool, SPC_TYPES, TIERS, STANCES, BOON_LEVELS, ORG_CATEGORIES, PLACE_KINDS } from './cards.js'
+import { AREA_IDS, OFFICES, TRUTHS } from './board.js'
+import { cityText } from './board-world.js'
+import { MODULE_ID } from './store.js'
+
+const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } })
+const S = (description, extra = {}) => ({ type: 'string', description, ...extra })
+const E = (values, description) => ({ type: 'string', enum: values.filter(Boolean), description })
+const WHY = { why: S('one short line for the Storyteller: why this change') }
+
+export const LOOKUP_TOOLS = [
+  fn('search_memory', 'Search the Chronicle Memory (the Storyteller\'s own notes on the chronicle) for passages about something, or read one section whole by its title.', { query: S('what to look for'), section: S('a section title to read whole (optional)') }),
+  fn('search_cast', 'List the people of the chronicle (SPCs and the players\' characters) who match a name, clan, place or group, with one line each. Leave query empty for everyone.', { query: S('a name, clan, role, place or group (optional)') }),
+  fn('read_character', 'Read one character in full: who they are, their story and secrets, and their sheet (clan, Hunger, Humanity and Stains, Health and Willpower, Convictions and Touchstones, ambition and desire, Attributes, Skills, Disciplines and powers, merits and flaws, and the GM notes).', { name: S('the character\'s name') }, ['name']),
+  fn('list_register', 'List every organization in the Register (sects, courts, coteries, cults, hunters, mortal powers) with its standing with the coterie and its next move.', {}),
+  fn('read_org', 'Read one organization\'s full record from the Register: what they want, the face they show, their secret, their clock, ties, people, holdings and boons.', { name: S('the organization\'s name') }, ['name']),
+  fn('list_boons', 'List the boons ledger: who owes whom, at what weight, and whether it was called in or paid. Give a name to see only the boons that involve it.', { name: S('a person or organization (optional)'), all: { type: 'boolean', description: 'include paid and broken boons' } }),
+  fn('list_threads', 'List the story threads (the chronicle\'s open questions): open ones in play, dormant ones kept for later, resolved ones.', { status: E(['open', 'dormant', 'resolved', 'all'], 'which threads (default: open and dormant)'), query: S('only threads about this (optional)') }),
+  fn('search_history', 'Search the Chronicle History: where things stand now, and what happened in past sessions about something.', { query: S('what to look for') }, ['query']),
+  fn('search_journals', 'Search the Storyteller\'s journals (lore, locations, book profiles, wrapped sessions) for passages about something.', { query: S('what to look for') }, ['query']),
+  fn('read_journal', 'Read a journal (or one page of it) by its name.', { name: S('the journal\'s name'), page: S('a page name (optional)') }, ['name']),
+  fn('search_rules', 'Search the V5 rules library (Disciplines and powers, merits and flaws, clans, blood, equipment) for real entries.', { query: S('a power, merit, rule or mechanic') }, ['query']),
+  fn('search_library', 'Search the reference library: the files and images the Storyteller gave you to read and remember.', { query: S('what to look for') }, ['query']),
+  fn('read_city_board', 'Read the city build board: the court and the Prince, sects, domains, havens, Elysia, hunting grounds, SPCs, threats, the timeline and rumors, each entry an idea, agreed, or already in the Forge. Give an area for that area with every detail.', { area: E(AREA_IDS, 'one area in full (optional)'), details: { type: 'boolean', description: 'include each entry\'s detail' } }),
+  fn('table_now', 'Read the table as it is right now: the chronicle\'s date, hour and weather, the scene and who is on it, the players\' characters\' Hunger, damage and Humanity, the fight, and the last lines of chat and rolls.', {})
+]
+
+export const PROPOSE_TOOLS = [
+  fn('propose_memory', 'Propose a change to the Chronicle Memory: add to a section, replace it, or start a new one. Use the exact title of an existing section to update it.', { title: S('the section\'s title'), mode: E(['append', 'replace', 'new'], 'append (default) adds the text to the end'), text: S('the text to write, in full'), ...WHY }, ['title', 'text']),
+  fn('propose_thread', 'Propose a new story thread, or a change to one (give its exact title or id).', { id: S('an existing thread\'s id (optional)'), title: S('the thread'), status: E(['open', 'dormant', 'resolved'], 'default open'), detail: S('where it stands now and what could happen next'), ties: { type: 'array', items: { type: 'string' }, description: 'the people and organizations it involves' }, ...WHY }, ['title']),
+  fn('propose_org', 'Propose a new organization for the Register, or a change to one (give its exact name). Only the fields you give change; notes are added to its notes.', { name: S('the organization'), category: E(ORG_CATEGORIES, 'its kind'), kindLine: S('one line: what it is'), wants: S('what they want'), face: S('the face they show'), secrets: S('their secret (GM only)'), clockLabel: S('their next move, as a clock\'s label'), standing: { type: 'number', description: 'step their standing with the coterie: -1, 0 or +1' }, notes: S('notes to add'), ...WHY }, ['name']),
+  fn('propose_boon', 'Propose a new boon in the ledger, or a change of status to one that exists (same debtor and creditor).', { debtor: S('who owes'), creditor: S('who is owed'), level: E(BOON_LEVELS, 'its weight'), what: S('what it was for'), status: E(['owed', 'called', 'paid', 'broken'], 'default owed'), note: S('a note'), ...WHY }, ['debtor', 'creditor']),
+  fn('propose_person_note', 'Propose a line for a character\'s GM notes (what they now know, want or owe).', { name: S('the character\'s exact name'), note: S('the note'), ...WHY }, ['name', 'note']),
+  fn('propose_npc', 'Propose a new SPC. The Forge builds a full statted sheet from the description when the Storyteller applies it.', { request: S('who they are: name, concept, clan or type, look, voice, wants, secret, where they are found'), spcType: E(SPC_TYPES, 'the kind of character'), tier: E(TIERS, 'how dangerous'), stance: E(STANCES, 'their stance to the coterie'), place: S('where they are found'), ...WHY }, ['request']),
+  fn('propose_journal', 'Propose a journal page: a new journal or page, or replacing or adding to one that exists (give its exact names). For handouts, location write-ups, session notes.', { journal: S('the journal\'s name'), page: S('the page\'s name (default: the journal\'s name)'), mode: E(['replace', 'append'], 'default replace'), text: S('the page text, in markdown'), ...WHY }, ['journal', 'text']),
+  fn('propose_board', 'Propose an entry for the city build board, or a change to one (give its id, or the same area and name). Use it while building the city: anything settled goes on as "agreed", options the Storyteller likes but hasn\'t settled as "idea".', { id: S('an existing entry\'s id (optional)'), area: E(AREA_IDS, 'which part of the city'), name: S('the person, place, faction, event or rumor'), status: E(['idea', 'agreed'], 'default idea'), office: E(OFFICES, 'court office, for the court'), when: S('the date or era, for the timeline'), truth: E(TRUTHS, 'for a rumor: true, half or false'), summary: S('one or two lines'), detail: S('everything else that matters: wants, secrets, look, history, risks'), ties: { type: 'array', items: { type: 'string' }, description: 'people, places and factions it ties to' }, ...WHY }, ['area', 'name']),
+  fn('propose_place', 'Propose a place as a Forge Lore journal (a haven, club, district, landmark or business), or an update to one with the same name. Use it to put a decided place into the Forge.', { name: S('the place'), subtype: E(PLACE_KINDS, 'what kind of place'), summary: S('one or two lines'), description: S('what it is and looks like'), atmosphere: S('how it feels'), holder: S('who holds it'), feeding: S('feeding there and the Masquerade risk'), secrets: S('what the players don\'t know'), memory: E(['yes', 'no'], 'also write it to the Chronicle Memory (default yes)'), ...WHY }, ['name']),
+  fn('propose_chat', 'Propose a message for the players\' chat: read-aloud narration, an SPC\'s line, or a whisper to one player. It is only posted if the Storyteller applies it.', { text: S('what is posted'), speaker: S('an SPC\'s name, or blank for the narrator'), to: E(['everyone', 'gm', 'player'], 'who sees it (default everyone)'), player: S('the player or their character, when to is "player"'), ...WHY }, ['text'])
+]
+
+export const ALL_TOOLS = [...LOOKUP_TOOLS, ...PROPOSE_TOOLS]
+
+const LABELS = {
+  search_memory: a => `Memory${a.section ? ` › ${a.section}` : a.query ? `: ${a.query}` : ''}`,
+  search_cast: a => `Cast${a.query ? `: ${a.query}` : ''}`,
+  read_character: a => `Sheet › ${a.name}`,
+  list_register: () => 'Register',
+  read_org: a => `Register › ${a.name}`,
+  list_boons: a => `Boons${a.name ? ` › ${a.name}` : ''}`,
+  list_threads: a => `Threads${a.query ? `: ${a.query}` : ''}`,
+  search_history: a => `History: ${a.query}`,
+  search_journals: a => `Journals: ${a.query}`,
+  read_journal: a => `Journal › ${a.name}${a.page ? ` › ${a.page}` : ''}`,
+  search_rules: a => `Rules: ${a.query}`,
+  search_library: a => `Library: ${a.query}`,
+  table_now: () => 'The table now',
+  read_city_board: a => `City board${a.area ? ` › ${a.area}` : ''}`
+}
+export const toolLabel = (name, args = {}) => {
+  try { return (LABELS[name]?.(args ?? {}) ?? name).slice(0, 80) } catch { return name }
+}
+
+// -------------------------------------------------------------- readers
+
+const lc = s => String(s ?? '').toLowerCase().trim()
+const cut = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
+const val = v => (v && typeof v === 'object' ? Number(v.value) : Number(v)) || 0
+
+/** One actor by name: exact, then starts-with, then contains. */
+export function findActor (name) {
+  const n = lc(name)
+  if (!n) return null
+  const all = game.actors?.contents ?? []
+  return all.find(a => lc(a.name) === n) ?? all.find(a => lc(a.name).startsWith(n)) ?? all.find(a => lc(a.name).includes(n)) ?? null
+}
+
+const dots = obj => Object.entries(obj ?? {}).map(([k, v]) => [k, val(v)]).filter(([, n]) => n > 0).map(([k, n]) => `${k[0].toUpperCase()}${k.slice(1)} ${n}`).join(', ')
+
+/** The sheet as text, read defensively from WoD5e's data. */
+export function sheetText (a) {
+  const s = a.system ?? {}
+  const h = s.headers ?? {}
+  const lines = []
+  const clan = a.items.find(i => i.type === 'clan')?.name
+  const pred = a.items.find(i => /predator/i.test(i.type))?.name
+  lines.push(`${a.name}: ${[a.type === 'spc' ? `SPC (${s.spcType ?? ''})` : a.type, clan, pred && `predator type ${pred}`].filter(Boolean).join(', ')}${a.hasPlayerOwner ? ' (a player\'s character)' : ''}`)
+  for (const [k, label] of [['concept', 'Concept'], ['ambition', 'Ambition'], ['desire', 'Desire'], ['sire', 'Sire'], ['domitor', 'Domitor'], ['generation', 'Generation'], ['tenets', 'Chronicle tenets'], ['touchstones', 'Convictions and Touchstones']]) {
+    const t = stripHtml(String(h[k] ?? ''))
+    if (t) lines.push(`${label}: ${cut(t, 900)}`)
+  }
+  const track = (label, t) => (t && Number(t.max) ? `${label} ${t.max} (${Number(t.superficial) || 0} superficial, ${Number(t.aggravated) || 0} aggravated)` : '')
+  const state = [s.hunger && `Hunger ${val(s.hunger)}`, s.humanity && `Humanity ${val(s.humanity)}${Number(s.humanity?.stains) ? `, ${s.humanity.stains} Stains` : ''}`, track('Health', s.health), track('Willpower', s.willpower), s.blood?.potency !== undefined && `Blood Potency ${Number(s.blood.potency) || 0}`].filter(Boolean)
+  if (state.length) lines.push(state.join('; '))
+  const attrs = dots(s.attributes)
+  if (attrs) lines.push(`Attributes: ${attrs}`)
+  const skills = Object.entries(s.skills ?? {}).filter(([, v]) => val(v) > 0).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${val(v)}${v?.specialties?.length ? ` (${v.specialties.map(x => x.name ?? x).join(', ')})` : ''}`).join(', ')
+  if (skills) lines.push(`Skills: ${skills}`)
+  const discs = dots(s.disciplines)
+  if (discs) lines.push(`Disciplines: ${discs}`)
+  if (s.spcType && s.standarddicepools) {
+    const pools = Object.entries(s.standarddicepools).filter(([, v]) => val(v) > 0).map(([k, v]) => `${k} ${val(v)}`).join(', ')
+    if (pools) lines.push(`Dice pools: ${pools}`)
+  }
+  const powers = a.items.filter(i => i.type === 'power').map(i => `${i.name}${i.system?.discipline ? ` (${i.system.discipline} ${i.system.level ?? ''})` : ''}`.trim())
+  if (powers.length) lines.push(`Powers: ${powers.join(', ')}`)
+  const feats = a.items.filter(i => i.type === 'feature').map(i => `${i.name}${i.system?.featuretype ? ` [${i.system.featuretype}${i.system.points ? ` ${i.system.points}` : ''}]` : ''}`)
+  if (feats.length) lines.push(`Merits, flaws and backgrounds: ${feats.join(', ')}`)
+  const bio = stripHtml(String(s.biography ?? ''))
+  if (bio) lines.push(`Biography: ${cut(bio, 2500)}`)
+  const gm = stripHtml(String(s.privatenotes ?? ''))
+  if (gm) lines.push(`GM notes (secret): ${cut(gm, 2500)}`)
+  return lines.join('\n')
+}
+
+function searchMemory ({ query = '', section = '' }) {
+  const sections = getSections().filter(s => s.enabled && s.text.trim())
+  if (section) {
+    const s = sections.find(x => lc(x.title) === lc(section)) ?? sections.find(x => lc(x.title).includes(lc(section)))
+    if (s) return `## ${s.title}\n${cut(s.text, 12000)}`
+  }
+  const items = []
+  sections.forEach((s, si) => { for (const p of passages(s.text)) items.push({ text: p.text, title: s.title, key: `${si}:${p.at}`, order: si * 100000 + p.at }) })
+  const chosen = pick(query || section, items, { count: 8, maxChars: 8000 })
+  const titles = `Sections: ${sections.map(s => s.title).join('; ')}`
+  return chosen.length ? `${chosen.map(c => `## ${c.title}\n${c.text}`).join('\n\n')}\n\n${titles}` : `Nothing in the Memory bears on "${query}". ${titles}`
+}
+
+function searchCast ({ query = '' }) {
+  const cast = castOfWorld()
+  const q = lc(query)
+  const hits = q ? cast.filter(e => [e.name, e.what, e.place, ...(e.groups ?? [])].some(x => lc(x).includes(q))) : cast
+  const list = (hits.length ? hits : cast).slice(0, 60).map(castLine)
+  return `${hits.length || !q ? '' : `No one matches "${query}"; everyone:\n`}${list.join('\n') || 'The cast is empty.'}${cast.length > 60 ? `\n(${cast.length - 60} more)` : ''}`
+}
+
+function readCharacter ({ name }) {
+  const a = findActor(name)
+  if (!a) return `No character called "${name}". ${searchCast({ query: '' }).split('\n').slice(0, 40).join('\n')}`
+  const entry = castOfWorld({ all: true }).find(e => e.id === a.id)
+  return [sheetText(a), entry?.bio && `STORY\n${cut(entry.bio, 4000)}`].filter(Boolean).join('\n\n')
+}
+
+function listRegister () {
+  const orgs = getOrgs()
+  if (!orgs.length) return 'The Register is empty.'
+  return orgs.map(o => `- ${o.name}${o.kindLine ? ` (${o.kindLine})` : ''}: ${standingName(o.standing)} with the coterie${o.clock.label ? `; next move "${o.clock.label}" ${o.clock.filled}/${o.clock.size}${o.clock.filled >= o.clock.size ? ' DUE' : ''}` : ''}${o.wants ? `; wants ${cut(o.wants, 160)}` : ''}`).join('\n')
+}
+
+function readOrg ({ name }) {
+  const o = getOrgs().find(x => claims(x, name)) ?? getOrgs().find(x => lc(x.name).includes(lc(name)))
+  if (!o) return `No organization called "${name}". ${listRegister()}`
+  return `# ${o.name} (id ${o.id})\n${recordMarkdown(o, { members: peopleOf(o), boons: boonsOf(getBoons(), namesOf(o)) })}`
+}
+
+function listBoons ({ name = '', all = false }) {
+  let boons = getBoons()
+  if (!all) boons = boons.filter(liveBoon)
+  if (name) boons = boons.filter(b => [b.debtor, b.creditor].some(x => lc(x).includes(lc(name))))
+  return boons.length ? boons.map(b => `- ${boonLine(b)}`).join('\n') : 'No boons match.'
+}
+
+function listThreads ({ status = '', query = '' }) {
+  let ts = getThreads()
+  ts = status === 'all' ? ts : status ? ts.filter(t => t.status === status) : ts.filter(t => t.status !== 'resolved')
+  if (query) {
+    const items = ts.map((t, i) => ({ text: `${t.title} ${t.detail} ${t.ties.join(' ')}`, key: t.id, order: i, t }))
+    ts = pick(query, items, { count: 12, maxChars: 20000 }).map(x => x.t)
+  }
+  return ts.length ? ts.map(t => `- [${t.status}] ${t.title} (id ${t.id})${t.ties.length ? ` [${t.ties.join(', ')}]` : ''}${t.detail ? `: ${t.detail}` : ''}`).join('\n') : 'No threads match.'
+}
+
+function searchHistory ({ query }) {
+  const digest = getDigest()
+  const items = []
+  getRecaps().filter(r => r.enabled).forEach((r, ri) => { for (const p of passages(r.text)) items.push({ text: p.text, title: r.title, key: `${r.id}:${p.at}`, order: ri * 100000 + p.at }) })
+  const chosen = pick(query, items, { count: 6, maxChars: 7000 })
+  return [digest && `THE STORY SO FAR\n${cut(digest, 3000)}`, chosen.length ? `FROM THE SESSIONS\n${chosen.map(c => `### ${c.title}\n${c.text}`).join('\n\n')}` : 'No past session bears on that.'].filter(Boolean).join('\n\n')
+}
+
+function readJournal ({ name, page = '' }) {
+  const all = game.journal?.contents ?? []
+  const j = all.find(x => lc(x.name) === lc(name)) ?? all.find(x => lc(x.name).includes(lc(name)))
+  if (!j) return `No journal called "${name}".`
+  const pages = j.pages.contents.slice().sort((a, b) => a.sort - b.sort)
+  const chosen = page ? pages.filter(p => lc(p.name).includes(lc(page))) : pages
+  const body = (chosen.length ? chosen : pages).map(p => `## ${p.name}\n${p.type === 'text' ? pageText(p) : `(${p.type} page)`}`).join('\n\n')
+  return `# ${j.name}\nPages: ${pages.map(p => p.name).join('; ')}\n\n${cut(body, 14000)}`
+}
+
+async function searchRules ({ query }) {
+  if (!rulesAvailable()) return 'The rules library (vtm-chronicle-library) is not active. Use your knowledge of V5, and say so.'
+  const got = await getRules(query, { ...getSettings().rules, enabled: true, passages: 5, maxChars: 7000 })
+  return got.text || 'No rules entry matches.'
+}
+
+function tableNow () {
+  const snap = tableSnapshot({ parts: TABLE_DEFAULTS })
+  return tableText(snap, TABLE_DEFAULTS) || 'Nothing is known about the table right now (no scene, calendar or chat).'
+}
+
+/**
+ * Run one tool call. Returns { text, card?, label }. A propose_ tool returns a card and tells the model it is waiting
+ * for the Storyteller.
+ */
+export async function runTool (name, args = {}) {
+  const a = args && typeof args === 'object' ? args : {}
+  const label = toolLabel(name, a)
+  if (name.startsWith('propose_')) {
+    const card = cardFromTool(name, a)
+    if (!card) return { text: `There is no tool called ${name}.`, label }
+    return { text: `The ${CARD_TYPES[card.type].label} card is in front of the Storyteller. Nothing has changed yet: they will edit it and apply it or dismiss it.`, card, label: `Card: ${CARD_TYPES[card.type].label}` }
+  }
+  try {
+    let text
+    switch (name) {
+      case 'search_memory': text = searchMemory(a); break
+      case 'search_cast': text = searchCast(a); break
+      case 'read_character': text = readCharacter(a); break
+      case 'list_register': text = listRegister(); break
+      case 'read_org': text = readOrg(a); break
+      case 'list_boons': text = listBoons(a); break
+      case 'list_threads': text = listThreads(a); break
+      case 'search_history': text = searchHistory(a); break
+      case 'search_journals': text = getLore(String(a.query ?? ''), { ...getSettings().lore, passages: 6, maxChars: 8000 }).text || 'No journal passage bears on that.'; break
+      case 'read_journal': text = readJournal(a); break
+      case 'search_rules': text = await searchRules(a); break
+      case 'search_library': text = searchLibrary(String(a.query ?? '')); break
+      case 'table_now': text = tableNow(); break
+      case 'read_city_board': text = cityText({ area: a.area ?? '', details: !!a.details || !!a.area }); break
+      default: text = `There is no tool called ${name}. The tools are: ${ALL_TOOLS.map(t => t.function.name).join(', ')}.`
+    }
+    return { text, label }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | ${name}`, err)
+    return { text: `The lookup failed: ${err.message}`, label, failed: true }
+  }
+}
