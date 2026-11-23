@@ -9,6 +9,7 @@
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { coteriesList, coterieBlock } from './memory.js'
 import { requestContext } from './context.js'
+import { withLibrary } from './library-menu.js'
 import { liveVocab } from './vocab.js'
 import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision } from './prompts.js'
 import { DEPTHS, buildPatchRevision, lastJson, applyPatch, compactHistory, changedLine, nameClashes } from './polish.js'
@@ -287,7 +288,7 @@ export function bindCreate (app, root, on, val) {
       }
     }
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
-      const vocab = liveVocab()
+      const vocab = await withLibrary(liveVocab())
       const c = getConnection()
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
       const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')

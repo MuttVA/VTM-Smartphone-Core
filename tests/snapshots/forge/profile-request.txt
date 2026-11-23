@@ -34,5 +34,5 @@ LOCKED CHARACTER SHEET (write to it; do not change it)
 
 REQUEST
 A Ventrue ancilla.
-Detail level: full book profile.
+Importance tier: Major (about 2,000-2,500 words of printed prose).
 Return the JSON object only.

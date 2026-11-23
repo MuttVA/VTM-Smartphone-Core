@@ -34,9 +34,12 @@ const PREFERRED_LABELS = ['disciplines redux']
 /** Compendium module ids whose packs are treated as the preferred, canonical source for their splat — ranked with the VtM compendium, same tier, below the world's own items. */
 const PREFERRED_COMPENDIUMS = ['vampire-the-masquerade-5e-compendium', 'hunter-the-reckoning-5e-compendium', 'werewolf-the-apocalypse-5e-compendium']
 
-/** Lower is better: the world's own items and preferred packs, then the splat compendiums, then other packs, then the wod5e system's. */
+/** Lower is better: the world's own items, the Chronicle Library and preferred packs, then the splat compendiums, then other packs, then the wod5e system's. */
 export const rank = (collection, label = '') => {
   if (collection === 'world') return 0
+  // The Storyteller's own Chronicle Library comes first, ahead of the stock compendiums: its
+  // Remastered Disciplines share names with official powers, and those versions are the ones used.
+  if (collection.startsWith('vtm-chronicle-library.')) return 0
   if (PREFERRED_LABELS.includes(String(label).trim().toLowerCase())) return 0
   if (PREFERRED_COMPENDIUMS.some(id => collection.startsWith(`${id}.`))) return 1
   if (collection.startsWith('wod5e.')) return 3

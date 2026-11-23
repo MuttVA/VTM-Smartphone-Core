@@ -14,9 +14,11 @@ import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.
 import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { requestContext } from './context.js'
 import { liveVocab } from './vocab.js'
+import { withLibrary } from './library-menu.js'
 import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfileRequest, buildSheetPatch, buildProfilePatch, tightenInstruction, sheetForProse } from './prompts-profile.js'
 import { CHAR_TYPES, AGE_CLASSES, POWER_TIERS, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
-import { DETAIL, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
+import { DETAIL, profileTier, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
+import { statRows, statPatch, statValue } from './stat-edit.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
 import { mark } from './preview-spc.js'
 import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
@@ -31,9 +33,9 @@ const PLACEHOLDER = 'e.g. A Ventrue ancilla who runs a high-roller casino host d
 
 export function newProfileState () {
   return {
-    request: '', detail: 'full', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
+    request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: ''
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: ''
   }
 }
 
@@ -46,6 +48,7 @@ const reset = ps => {
   ps.results = []
   ps.error = ''
   ps.note = ''
+  ps.statEdit = ''
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
@@ -55,6 +58,16 @@ const park = ps => {
 }
 
 const existingNames = () => game.actors.map(a => a.name)
+
+/**
+ * Fill the Profile tab with a request from elsewhere (the Register's "To create" list), setting
+ * any draft in progress aside first. Not sent: the Storyteller checks the type and importance.
+ */
+export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
+  park(ps)
+  reset(ps)
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', autostart: false })
+}
 
 /**
  * Pull an existing Forge-made profile actor's sheet and profile back into this
@@ -69,8 +82,9 @@ export async function startEditProfile (ps, actor, vocab) {
   reset(ps)
   const sheetJson = JSON.stringify(sheet)
   const profileJson = JSON.stringify(profile)
+  const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: 'full', coterieId: '', attachments: [], portraitPath: '', scope: 'auto',
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', scope: 'auto',
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -81,7 +95,7 @@ export async function startEditProfile (ps, actor, vocab) {
       { role: 'assistant', content: sheetJson }
     ],
     profileHistory: [
-      { role: 'system', content: profileSystemPrompt('full') },
+      { role: 'system', content: profileSystemPrompt(tier) },
       { role: 'user', content: `Here is the locked character sheet and the existing profile to edit:\n${sheetForProse(sheet, vocab)}\n\nExisting profile:\n${profileJson}` },
       { role: 'assistant', content: profileJson }
     ],
@@ -127,6 +141,37 @@ function castCard (ps) {
     <ul class="vtm-forge-castlist">${rows}</ul></div>`
 }
 
+/**
+ * The stat block in the book's order, every value a button: click one to change just that value
+ * (an Attribute, a Skill and its specialties, a Discipline's dots, Generation, Blood Potency...)
+ * without asking the AI to revise anything. Health and Willpower follow from the Attributes.
+ */
+function statBlock (ps) {
+  const { sheet } = ps.prepared
+  const busy = !!ps.busy
+  const startValue = p => { const v = statValue(sheet, p); return v === '0' ? '1' : v } // a newly added Skill or Discipline starts at 1
+  const chip = it => {
+    if (!it.path) return `${it.name ? `${esc(it.name)} ` : ''}${esc(it.value)}`
+    if (ps.statEdit === it.path) {
+      return `<span class="vtm-forge-statedit">${it.name ? `${esc(it.name)} ` : ''}<input type="text" name="statValue" data-path="${esc(it.path)}" value="${esc(startValue(it.path))}" size="${Math.max(3, Math.min(40, String(it.value).length + 2))}">
+        <button type="button" data-act="stat-save" title="Save (Enter)"><i class="fa-solid fa-check"></i></button><button type="button" data-act="stat-cancel" title="Cancel (Esc)"><i class="fa-solid fa-xmark"></i></button></span>`
+    }
+    return `${it.name ? `${esc(it.name)} ` : ''}<button type="button" class="vtm-forge-stat" data-act="stat-edit" data-path="${esc(it.path)}" ${busy ? 'disabled' : ''} title="Click to change only this">${esc(it.value)}</button>`
+  }
+  const pending = ps.statEdit && !statRows(sheet, ps.vocab).some(r => [...(r.items ?? []), ...(r.groups ?? []).flat()].some(it => it.path === ps.statEdit))
+  const rows = statRows(sheet, ps.vocab).map(r => {
+    let body = r.groups ? r.groups.filter(g => g.length).map(g => g.map(chip).join(', ')).join('; ') : r.items.map((it, i) => (r.label === 'Embraced' && i === 1 ? `(Born ${chip({ ...it, name: '' })})` : chip(it))).join(r.label === 'Embraced' ? ' ' : ', ')
+    if (pending && r.add && ps.statEdit.startsWith(`${r.add.group}.`)) {
+      const id = ps.statEdit.split('.')[1]
+      body += `${body ? ', ' : ''}${chip({ name: r.add.options.find(o => o[0] === id)?.[1] ?? id, value: '1', path: ps.statEdit })}`
+    } else if (r.add?.options.length) {
+      body += ` <select name="statAdd" data-group="${r.add.group}" ${busy ? 'disabled' : ''} title="Add one"><option value="">+ add</option>${r.add.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`
+    }
+    return `<p><strong>${esc(r.label)}:</strong> ${body}</p>`
+  }).join('')
+  return `<h3>TRAITS</h3><div class="vtm-forge-statblock">${rows}<p class="vtm-forge-hint"><i class="fa-solid fa-hand-pointer"></i> Click any value to change just that. Convictions and Touchstones change through Revise.</p></div>`
+}
+
 function preview (ps) {
   const { sheet, profile } = ps.prepared
   const vocab = ps.vocab
@@ -136,12 +181,12 @@ function preview (ps) {
 
   let book = ''
   if (profile) {
-    const pub = profileBlocks(sheet, profile, vocab, { stOnly: false })
-    const full = profileBlocks(sheet, profile, vocab, { stOnly: true })
+    const pub = profileBlocks(sheet, profile, vocab, { stOnly: false, stats: false })
+    const full = profileBlocks(sheet, profile, vocab, { stOnly: true, stats: false })
     const st = full.slice(pub.length)
-    book = `<div class="vtm-forge-book">${blocksToHtml(pub)}</div>${st.length ? `<div class="vtm-forge-gm vtm-forge-book"><h4><i class="fa-solid fa-lock"></i> GM only</h4>${blocksToHtml(st)}</div>` : ''}`
+    book = `<div class="vtm-forge-book">${blocksToHtml(pub)}${statBlock(ps)}${profile.statNote ? `<p><strong>Note:</strong> ${esc(profile.statNote)}</p>` : ''}</div>${st.length ? `<div class="vtm-forge-gm vtm-forge-book"><h4><i class="fa-solid fa-lock"></i> GM only</h4>${blocksToHtml(st)}</div>` : ''}`
   } else {
-    book = `<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> The character sheet is ready, but its profile hasn't been written yet. <button type="button" data-act="write-profile" ${busy}><i class="fa-solid fa-feather-pointed"></i> Write the profile</button></p>`
+    book = `<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> The character sheet is ready, but its profile hasn't been written yet. <button type="button" data-act="write-profile" ${busy}><i class="fa-solid fa-feather-pointed"></i> Write the profile</button></p><div class="vtm-forge-book">${statBlock(ps)}</div>`
   }
 
   const portrait = `<div class="vtm-forge-portrait-picker">
@@ -190,7 +235,7 @@ export function drawProfile (app) {
       <label class="vtm-forge-label">Describe the character</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER)}" ${disabled}>${esc(ps.request)}</textarea>
       <div class="vtm-forge-row">
-        <label class="vtm-forge-inline">Detail <select name="detail" ${disabled}>${options(Object.entries(DETAIL), ps.detail)}</select></label>
+        <label class="vtm-forge-inline" title="How much room the character gets, the way a city sourcebook gives its ruler the longest entry">Importance <select name="detail" ${disabled}>${options(Object.entries(DETAIL), profileTier(ps.detail))}</select></label>
         <label class="vtm-forge-inline">Type <select name="charType" ${disabled}>${options(Object.entries(CHAR_TYPES), ps.charType)}</select></label>
         ${ageable ? `<label class="vtm-forge-inline">Age class <select name="ageClass" ${disabled}>${options(AGE_CLASSES.map(a => [a, a[0].toUpperCase() + a.slice(1)]), ps.ageClass, 'Any')}</select></label>` : ''}
         <label class="vtm-forge-inline" title="How weak or deadly they are — independent of age class"><i class="fa-solid fa-scale-balanced"></i> Power tier <select name="powerTier" ${disabled}>${options(Object.entries(POWER_TIERS).map(([id, t]) => [id, t.label]), ps.powerTier)}</select></label>
@@ -316,7 +361,7 @@ export function bindProfile (app, root, on, val) {
     return app.draw()
   }
   const context = async () => (await requestContext({ about: [ps.request, ps.charType, ps.ageClass].filter(Boolean).join('\n'), place: coterieBlock(ps.coterieId) })).text
-  const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath })
+  const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath, tier: profileTier(ps.detail) })
 
   bindAttach(ps, on, redraw)
 
@@ -346,7 +391,7 @@ export function bindProfile (app, root, on, val) {
     }
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
-      ps.vocab = liveVocab()
+      ps.vocab = await withLibrary(liveVocab())
       const ctx = await context()
       const sheetUser = buildSheetRequest({ request: ps.request, charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx })
       const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
@@ -474,6 +519,51 @@ export function bindProfile (app, root, on, val) {
     ps.results.push({ key: 'memory', text: 'Saved a compact summary to the Chronicle Memory (GM-only) — names, relationships and open threads only, not the full text, so it stays cheap to send with every future request. Edit or switch it off in the Memory tab; the actor and journal still hold the full profile.' })
   }))
 
+  // ---- click-to-edit stat block
+  const focusStat = () => setTimeout(() => {
+    const input = app.root?.querySelector('[name="statValue"]')
+    if (input) { input.focus(); input.select() }
+  }, 0)
+  on('[data-act="stat-edit"]', (e, n) => {
+    keep()
+    ps.statEdit = n.dataset.path
+    ps.error = ''
+    Promise.resolve(redraw()).then(focusStat)
+  })
+  on('[name="statAdd"]', (e, n) => {
+    if (!n.value) return
+    keep()
+    ps.statEdit = `${n.dataset.group}.${n.value}`
+    Promise.resolve(redraw()).then(focusStat)
+  }, 'change')
+  const cancelStat = () => { ps.statEdit = ''; redraw() }
+  const saveStat = () => {
+    const path = ps.statEdit
+    const input = val('statValue')
+    if (!path || input === undefined) return
+    keep()
+    return run(app, 'Updating the sheet…', async () => {
+      const { patch, label, from, to, note } = statPatch(ps.prepared.sheet, path, input, ps.vocab)
+      ps.statEdit = ''
+      if (from === to) return
+      ps.sheetRaw = mergePatch(ps.sheetRaw, patch)
+      const sheet = normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType, powerTier: ps.powerTier })
+      ps.prepared.sheet = sheet
+      ps.prepared.resolved = await resolveSheetItems(sheet)
+      // Later AI revisions build on the edited sheet, not the one they last wrote
+      const said = `The Storyteller changed ${label} from ${from || 'nothing'} to ${to} by hand.`
+      if (ps.sheetHistory.length) ps.sheetHistory = [...ps.sheetHistory, { role: 'user', content: `${said} The full sheet is now as follows; build any later change on it.` }, { role: 'assistant', content: JSON.stringify(ps.sheetRaw) }]
+      if (ps.profileHistory.length) ps.profileHistory = [...ps.profileHistory, { role: 'user', content: `${said} The locked sheet is now:\n${sheetForProse(sheet, ps.vocab)}\nNothing in the profile needs rewriting for this unless asked. Reply {}.` }, { role: 'assistant', content: '{}' }]
+      ps.results = []
+      ps.note = `${label}: ${from || '—'} → ${to}. Nothing else was touched.${note ? ` ${note}` : ''} If the profile text mentions it, use Revise with "Profile text only".`
+    })
+  }
+  on('[data-act="stat-save"]', saveStat)
+  on('[data-act="stat-cancel"]', cancelStat)
+  on('[name="statValue"]', e => {
+    if (e.key === 'Enter') { e.preventDefault(); saveStat() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelStat() }
+  }, 'keydown')
+
   // ---- the cast chain
   const castMember = n => castMembers(ps.prepared.profile, ps.prepared.sheet, existingNames())[Number(n.dataset.cast)]
   on('[data-act="cast-full"]', (e, n) => {
@@ -484,7 +574,7 @@ export function bindProfile (app, root, on, val) {
     const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
     park(ps)
     reset(ps)
-    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'full' : 'supporting', ageClass: '', attachments: [], editActorId: '', autostart: true })
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'major' : 'minor', ageClass: '', attachments: [], editActorId: '', autostart: true })
     app.draw({ resetScroll: true })
   })
   on('[data-act="cast-spc"]', (e, n) => {
