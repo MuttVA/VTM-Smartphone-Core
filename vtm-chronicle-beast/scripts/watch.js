@@ -135,7 +135,7 @@ function ensureBanner () {
 
 let shownHunger = null
 
-/** The Beast growls when Hunger rises: sounds/growl.ogg (synthesized for this module, see sounds/make-growl.py), a little louder each level.
+/** The Beast growls when Hunger rises: sounds/growl.ogg (a trimmed CC0 tiger recording, see sounds/CREDITS.md), a little louder each level.
  *  Follows the suite's UI sound volume and Foundry's interface volume, so muting UI sounds mutes it too. */
 const GROWL_SRC = `modules/${MODULE_ID}/sounds/growl.ogg`
 function growl (hunger) {
@@ -175,7 +175,7 @@ export function refreshScreen ({ pulse = false } = {}) {
     const rose = shownHunger !== null && b.hunger > shownHunger
     if (rose) {
       growl(b.hunger)
-      if (b.hunger >= 5) setTimeout(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'), 1500)
+      if (b.hunger >= 5) setTimeout(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'), 2400)
     } else game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(b.hunger >= 5 ? 'heartbeat' : 'notify')
   }
   shownHunger = b.hunger
