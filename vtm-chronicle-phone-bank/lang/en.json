@@ -15,6 +15,12 @@
       "largeThreshold": {
         "name": "Paper-trail threshold",
         "hint": "Payments and transfers at or above this many dollars also post a bank.large event to the Chronicle Wire, so Night Desk and the Co-Storyteller see the money move."
+      },
+      "defaultStyle": {
+        "name": "Default money style",
+        "hint": "How characters keep their money unless you set it per character on their account page. Bank: an ordinary banking app that leaves a paper trail. Ledger: a worn notebook of cash, chips and gold, for someone who never touches anything traceable.",
+        "bank": "Bank app",
+        "ledger": "Ledger (cash only, no paper trail)"
       }
     },
     "errors": {

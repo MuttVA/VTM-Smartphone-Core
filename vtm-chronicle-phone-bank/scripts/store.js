@@ -9,9 +9,9 @@
  */
 
 import {
-  normalizeTable, costRating, needsRoll, rollOutcome, coverAmount, clampDots,
-  TIERS, INCOME_SOURCES, money
+  normalizeTable, costRating, needsRoll, rollOutcome, coverAmount, clampDots, money
 } from './money.js'
+import { words, TIER_NAMES, INCOME_SOURCES } from './words.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-bank'
 export const SOCKET = `module.${MODULE_ID}`
@@ -23,6 +23,13 @@ export const setting = (key) => { try { return game.settings.get(MODULE_ID, key)
 export const bankName = () => setting('bankName') || 'Mojave Mutual'
 export const rollTrigger = () => (setting('rollTrigger') === 'gm' ? 'gm' : 'auto')
 export const table = () => normalizeTable(setting('moneyTable'))
+export const defaultStyle = () => (setting('defaultStyle') === 'ledger' ? 'ledger' : 'bank')
+
+/** 'bank' or 'ledger' for this character: their own choice, else the world default. */
+export function styleOf (actor) {
+  const own = actor?.getFlag?.(MODULE_ID, 'account')?.style
+  return own === 'ledger' || own === 'bank' ? own : defaultStyle()
+}
 
 /* ------------------------------------------------------------- sheet reading */
 
@@ -62,6 +69,7 @@ export function getAccount (actor) {
       pending: Array.isArray(stored.pending) ? stored.pending : [],
       lowerAsk: stored.lowerAsk ?? null,
       lastPayday: stored.lastPayday ?? null,
+      style: stored.style === 'ledger' || stored.style === 'bank' ? stored.style : null,
       seeded: true
     }
   }
@@ -75,6 +83,7 @@ export function getAccount (actor) {
     pending: [],
     lowerAsk: null,
     lastPayday: null,
+    style: null,
     seeded: false
   }
 }
@@ -101,11 +110,12 @@ function owners (actor) {
 
 /** Push a bank notification to every player who owns this Actor (and the GM's own phone for NPCs). */
 async function notify (actor, title, body) {
+  if (styleOf(actor) === 'ledger') title = 'Ledger'
   const p = phoneRef ?? phone()
   if (!p?.pushNotification) return
   const targets = owners(actor)
   for (const user of targets) {
-    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-building-columns', appId: MODULE_ID, params: { actorId: actor.id } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await p.pushNotification({ title, body, icon: words(styleOf(actor)).icon, appId: MODULE_ID, params: { actorId: actor.id } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -114,6 +124,7 @@ function wire (type, data) {
 }
 
 function wireLarge (actor, amount, what) {
+  if (styleOf(actor) === 'ledger') return // cash leaves no paper trail
   const threshold = Number(setting('largeThreshold')) || 10000
   if (Math.abs(amount) >= threshold) {
     wire('bank.large', { title: `${actor.name}: ${what}, ${money(Math.abs(amount))}`, detail: 'A traceable money move above the paper-trail threshold.', actorId: actor.id, severity: 'warn', data: { amount } })
@@ -125,22 +136,24 @@ function wireLarge (actor, amount, what) {
 /** Post a purchase (no roll left to make). Returns 'paid' | 'declined'. */
 async function postPurchase (actor, acct, { merchant, amount, note = '' }) {
   const dots = resourcesDots(actor)
+  const W = words(styleOf(actor))
   if (acct.frozen) {
-    acct.tx.unshift(newTx(merchant, 0, 'declined', 'Declined · account restricted'))
+    acct.tx.unshift(newTx(merchant, 0, 'declined', W.txDeclinedFrozen))
     return 'declined'
   }
   const cover = coverAmount(amount, acct.balance)
   if (cover > 0 && dots === 0) {
-    acct.tx.unshift(newTx(merchant, 0, 'declined', 'Declined · insufficient funds'))
+    acct.tx.unshift(newTx(merchant, 0, 'declined', W.txDeclinedBroke))
     return 'declined'
   }
   if (cover > 0) {
-    acct.tx.unshift(newTx('Transfer from Savings', cover, 'in', 'Internal transfer'))
+    acct.tx.unshift(newTx(W.txCover, cover, 'in', W.txCoverMeta))
     acct.balance += cover
   }
   acct.balance = Math.round((acct.balance - amount) * 100) / 100
-  acct.tx.unshift(newTx(merchant, -amount, 'out', note || 'Debit card'))
-  wire('bank.purchase', { title: `${actor.name} paid ${merchant}, ${money(amount)}`, actorId: actor.id, data: { amount, merchant } })
+  acct.tx.unshift(newTx(merchant, -amount, 'out', note || W.txCard))
+  const ledger = styleOf(actor) === 'ledger'
+  wire('bank.purchase', { title: `${actor.name} paid ${merchant}, ${money(amount)}${ledger ? ' (cash)' : ''}`, detail: ledger ? 'Cash from their ledger: no paper trail.' : '', actorId: actor.id, data: { amount, merchant, cash: ledger } })
   wireLarge(actor, amount, `paid ${merchant}`)
   return cover > 0 ? 'covered' : 'paid'
 }
@@ -193,26 +206,27 @@ const OPS = {
     amount = Math.round(Number(amount) * 100) / 100
     if (!(amount > 0)) return { status: 'error' }
     const a = getAccount(from); const b = getAccount(to)
+    const WA = words(styleOf(from)); const WB = words(styleOf(to))
     if (a.frozen) {
-      a.tx.unshift(newTx(`To ${to.name}`, 0, 'declined', 'Declined · account restricted'))
+      a.tx.unshift(newTx(to.name, 0, 'declined', WA.txDeclinedFrozen))
       await saveAccount(from, a)
       return { status: 'declined' }
     }
     const cover = coverAmount(amount, a.balance)
     if (cover > 0 && resourcesDots(from) === 0) {
-      a.tx.unshift(newTx(`To ${to.name}`, 0, 'declined', 'Declined · insufficient funds'))
+      a.tx.unshift(newTx(to.name, 0, 'declined', WA.txDeclinedBroke))
       await saveAccount(from, a)
       return { status: 'declined' }
     }
-    if (cover > 0) { a.tx.unshift(newTx('Transfer from Savings', cover, 'in', 'Internal transfer')); a.balance += cover }
+    if (cover > 0) { a.tx.unshift(newTx(WA.txCover, cover, 'in', WA.txCoverMeta)); a.balance += cover }
     const note = String(memo || '').trim().slice(0, 60)
     a.balance = Math.round((a.balance - amount) * 100) / 100
-    a.tx.unshift(newTx(to.name, -amount, 'out', note ? `Sent · "${note}"` : 'Sent'))
+    a.tx.unshift(newTx(to.name, -amount, 'out', note ? `${WA.txSent} · "${note}"` : WA.txSent))
     b.balance = Math.round((b.balance + amount) * 100) / 100
-    b.tx.unshift(newTx(from.name, amount, 'in', note ? `Received · "${note}"` : 'Received'))
+    b.tx.unshift(newTx(from.name, amount, 'in', note ? `${WB.txReceived} · "${note}"` : WB.txReceived))
     await saveAccount(from, a)
     await saveAccount(to, b)
-    await notify(to, bankName(), `${from.name} sent you ${money(amount)}${note ? `: "${note}"` : '.'}`)
+    await notify(to, bankName(), WB.nGot(from.name, money(amount), note))
     wire('bank.transfer', { title: `${from.name} sent ${to.name} ${money(amount)}`, detail: note, actorId: from.id, data: { amount, toId: to.id } })
     wireLarge(from, amount, `sent money to ${to.name}`)
     return { status: cover > 0 ? 'covered' : 'paid' }
@@ -226,7 +240,7 @@ const OPS = {
     const p = acct.pending.find(x => x.id === pendingId); if (!p) return { status: 'error' }
     p.status = 'prompted'
     await saveAccount(actor, acct)
-    await notify(actor, bankName(), `Please verify your payment of ${money(p.amount)} to ${p.merchant}.`)
+    await notify(actor, bankName(), words(styleOf(actor)).nVerify(money(p.amount), p.merchant))
     return { status: 'ok' }
   },
 
@@ -237,7 +251,7 @@ const OPS = {
     acct.pending = acct.pending.filter(x => x.id !== pendingId)
     const status = await postPurchase(actor, acct, { merchant: p.merchant, amount: p.amount })
     await saveAccount(actor, acct)
-    await notify(actor, bankName(), `Your payment of ${money(p.amount)} to ${p.merchant} went through.`)
+    await notify(actor, bankName(), words(styleOf(actor)).nThrough(money(p.amount), p.merchant))
     return { status }
   },
 
@@ -246,9 +260,9 @@ const OPS = {
     const acct = getAccount(actor)
     const p = acct.pending.find(x => x.id === pendingId); if (!p) return { status: 'error' }
     acct.pending = acct.pending.filter(x => x.id !== pendingId)
-    acct.tx.unshift(newTx(p.merchant, 0, 'declined', 'Declined'))
+    acct.tx.unshift(newTx(p.merchant, 0, 'declined', words(styleOf(actor)).txDeclined))
     await saveAccount(actor, acct)
-    await notify(actor, bankName(), `Your payment of ${money(p.amount)} to ${p.merchant} was declined.`)
+    await notify(actor, bankName(), words(styleOf(actor)).nDeclined(money(p.amount), p.merchant))
     return { status: 'ok' }
   },
 
@@ -268,9 +282,9 @@ const OPS = {
       if (acct.balance > income * 3) {
         const trim = Math.round((acct.balance - income * 2) * 100) / 100
         acct.balance -= trim
-        acct.tx.unshift(newTx('Transfer to Savings', -trim, 'out', 'Internal transfer'))
+        acct.tx.unshift(newTx(words(styleOf(actor)).txTrim, -trim, 'out', words(styleOf(actor)).txCoverMeta))
       }
-      await notify(actor, bankName(), `Your account has changed to ${TIERS[newDots]}. Your new terms are in your Documents.`)
+      await notify(actor, bankName(), words(styleOf(actor)).nLower(TIER_NAMES[styleOf(actor)][newDots]))
       wire('bank.resourcesLost', { title: `${actor.name} lost a dot of Resources (now ${newDots})`, actorId: actor.id, severity: 'warn' })
     }
     acct.lowerAsk = null
@@ -285,9 +299,10 @@ const OPS = {
     const acct = getAccount(actor)
     const signed = kind === 'deposit' ? amount : -amount
     acct.balance = Math.round((acct.balance + signed) * 100) / 100
-    acct.tx.unshift(newTx(name || (kind === 'deposit' ? 'Deposit' : 'Card purchase'), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? 'Deposit' : 'Debit card')))
+    const W = words(styleOf(actor))
+    acct.tx.unshift(newTx(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
     await saveAccount(actor, acct)
-    if (kind === 'deposit') await notify(actor, bankName(), `A deposit of ${money(amount)} has posted to your account.`)
+    if (kind === 'deposit') await notify(actor, bankName(), W.nDeposit(money(amount)))
     wire(kind === 'deposit' ? 'bank.deposit' : 'bank.purchase', { title: `${actor.name}: ${kind === 'deposit' ? 'deposit from' : 'charge from'} ${name}, ${money(amount)}`, detail: 'Posted by the Storyteller.', actorId: actor.id })
     return { status: 'ok' }
   },
@@ -321,8 +336,17 @@ const OPS = {
     const acct = getAccount(actor)
     acct.frozen = !!frozen
     await saveAccount(actor, acct)
-    await notify(actor, bankName(), frozen ? 'Your account has been temporarily restricted. Please call us.' : 'The restriction on your account has been lifted.')
+    await notify(actor, bankName(), frozen ? words(styleOf(actor)).nFrozen : words(styleOf(actor)).nUnfrozen)
     wire('bank.frozen', { title: `${actor.name}'s account ${frozen ? 'restricted' : 'unrestricted'}`, actorId: actor.id, severity: frozen ? 'warn' : 'info' })
+    return { status: 'ok' }
+  },
+
+  /** Bank or ledger, for one character. */
+  async stStyle ({ actorId, style }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    acct.style = style === 'ledger' || style === 'bank' ? style : null
+    await saveAccount(actor, acct)
     return { status: 'ok' }
   },
 
@@ -336,10 +360,11 @@ const OPS = {
       if (!(income > 0)) continue
       const acct = getAccount(actor)
       acct.balance = Math.round((acct.balance + income) * 100) / 100
-      acct.tx.unshift(newTx(INCOME_SOURCES[dots], income, 'in', 'Direct deposit'))
+      const style = styleOf(actor)
+      acct.tx.unshift(newTx(INCOME_SOURCES[style][dots], income, 'in', words(style).txPayday))
       acct.lastPayday = Date.now()
       await saveAccount(actor, acct)
-      await notify(actor, bankName(), `Your deposit of ${money(income)} has posted.`)
+      await notify(actor, bankName(), words(style).nPayday(money(income)))
       n++
     }
     if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid`, severity: 'good' })
@@ -347,7 +372,7 @@ const OPS = {
   }
 }
 
-const GM_ONLY = new Set(['stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'payday'])
+const GM_ONLY = new Set(['stStyle', 'stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'payday'])
 
 /* ------------------------------------------------------------ the relay */
 

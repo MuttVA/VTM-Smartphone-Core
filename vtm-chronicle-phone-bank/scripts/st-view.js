@@ -4,8 +4,9 @@
  */
 
 import { TIERS, money, parseAmount, freeBelow, DEFAULT_TABLE } from './money.js'
+import { TIER_NAMES } from './words.js'
 import {
-  MODULE_ID, getAccount, hasAccount, resourcesDots, financeDots, request, rollTrigger, table, bankName
+  MODULE_ID, getAccount, hasAccount, resourcesDots, financeDots, request, rollTrigger, table, bankName, styleOf
 } from './store.js'
 import { esc, header } from './player-view.js'
 
@@ -36,10 +37,18 @@ export function renderStoryteller (contentEl, state, ctx) {
         <div><span>Resources</span><strong class="gold">${dotsText(dots)}</strong></div>
         <div><span>Finance</span><strong>${financeDots(actor)}</strong></div>
         <div><span>Strain</span><strong>+${acct.strain}</strong></div>
-        <div><span>Account</span><strong>${esc(TIERS[dots])}</strong></div>
+        <div><span>${styleOf(actor) === 'ledger' ? 'Ledger' : 'Account'}</span><strong>${esc(TIER_NAMES[styleOf(actor)][dots])}</strong></div>
         <div><span>Balance</span><strong>${esc(money(acct.balance))}</strong></div>
         <div><span>No roll below</span><strong>${esc(money(freeBelow(dots, table())))}</strong></div>
         <div class="wide"><span>Net worth (Resources ${dots})</span><strong>${esc(table().levels[dots].netWorth)}</strong></div>
+      </div>
+      <div class="mmb-card mmb-form">
+        <span class="mmb-label">How ${esc(actor.name)} keeps money</span>
+        <div class="mmb-actions two">
+          <button class="mmb-btn ${styleOf(actor) === 'bank' ? '' : 'ghost'}" data-act="style" data-val="bank" aria-pressed="${styleOf(actor) === 'bank'}">${esc(bankName())}</button>
+          <button class="mmb-btn ${styleOf(actor) === 'ledger' ? '' : 'ghost'}" data-act="style" data-val="ledger" aria-pressed="${styleOf(actor) === 'ledger'}">Ledger</button>
+        </div>
+        <span class="mmb-sub">${styleOf(actor) === 'ledger' ? 'A notebook of cash, chips and gold. Nothing traceable: big moves never reach the Chronicle Wire as a paper trail.' : 'An ordinary bank app. Big moves leave a paper trail on the Chronicle Wire.'}${acct.style ? '' : ' (world default)'}</span>
       </div>
       ${acct.frozen ? '<div class="mmb-note bad">This account is restricted. Payments and transfers are declined.</div>' : ''}
       <form class="mmb-card mmb-form" data-form="post">
@@ -130,7 +139,7 @@ export function renderStoryteller (contentEl, state, ctx) {
       <ul class="mmb-card mmb-list">
         ${actors.length ? actors.map(a => {
           const acct = getAccount(a); const d = resourcesDots(a)
-          const flags = [acct.frozen ? 'Restricted' : '', acct.pending.length ? `${acct.pending.length} pending` : '', acct.strain ? `strain +${acct.strain}` : ''].filter(Boolean).join(' · ')
+          const flags = [styleOf(a) === 'ledger' ? 'Ledger' : '', acct.frozen ? 'Restricted' : '', acct.pending.length ? `${acct.pending.length} pending` : '', acct.strain ? `strain +${acct.strain}` : ''].filter(Boolean).join(' · ')
           return `<li><button class="mmb-person" data-act="open" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span><span class="mmb-tx-meta"><span class="gold">${dotsText(d)}</span>${flags ? ` · ${esc(flags)}` : ''}</span></span><span class="mmb-tx-amt">${esc(money(acct.balance))}</span></button></li>`
         }).join('') : '<li class="mmb-none">No player characters yet.</li>'}
       </ul>
@@ -195,6 +204,7 @@ export function renderStoryteller (contentEl, state, ctx) {
       return
     }
     if (a === 'payday-one') return act('payday', { actorIds: [state.actorId] })
+    if (a === 'style') return act('stStyle', { actorId: state.actorId, style: btn.dataset.val })
     if (a === 'reseed') return act('stReseed', { actorId: state.actorId })
     if (a === 'strain0') return act('stResetStrain', { actorId: state.actorId })
     if (a === 'freeze') return act('stFreeze', { actorId: state.actorId, frozen: !getAccount(game.actors.get(state.actorId)).frozen })

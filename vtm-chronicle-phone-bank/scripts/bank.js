@@ -12,7 +12,8 @@
  */
 
 import { DEFAULT_TABLE } from './money.js'
-import { MODULE_ID, listenSocket, setPhone, bankName } from './store.js'
+import { MODULE_ID, listenSocket, setPhone, bankName, styleOf } from './store.js'
+import { words } from './words.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
 
@@ -52,6 +53,13 @@ Hooks.once('init', () => {
     choices: { auto: `${MODULE_ID}.settings.rollTrigger.auto`, gm: `${MODULE_ID}.settings.rollTrigger.gm` },
     onChange: () => redrawAll()
   })
+  game.settings.register(MODULE_ID, 'defaultStyle', {
+    name: `${MODULE_ID}.settings.defaultStyle.name`,
+    hint: `${MODULE_ID}.settings.defaultStyle.hint`,
+    scope: 'world', config: true, type: String, default: 'bank',
+    choices: { bank: `${MODULE_ID}.settings.defaultStyle.bank`, ledger: `${MODULE_ID}.settings.defaultStyle.ledger` },
+    onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
+  })
   game.settings.register(MODULE_ID, 'largeThreshold', {
     name: `${MODULE_ID}.settings.largeThreshold.name`,
     hint: `${MODULE_ID}.settings.largeThreshold.hint`,
@@ -71,15 +79,21 @@ Hooks.once('ready', () => {
   }
 })
 
+function styleFor (user, pinnedActor) {
+  const actor = pinnedActor ?? (user?.isGM ? null : user?.character)
+  return actor ? styleOf(actor) : 'bank'
+}
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   setPhone(phone)
   phone.registerApp({
     id: MODULE_ID,
-    // The icon carries the bank's in-world name, like a real banking app would.
-    label: bankName(),
-    icon: 'fa-solid fa-building-columns',
+    // The icon follows the character: the bank's in-world name, or a notebook called "Ledger".
+    // The GM's own phone (the Storyteller desk) always shows the bank.
+    label: (user, pinnedActor) => words(styleFor(user, pinnedActor)).title ?? bankName(),
+    icon: (user, pinnedActor) => words(styleFor(user, pinnedActor)).icon,
     order: 35,
-    color: '#0b5c63',
+    color: (user, pinnedActor) => words(styleFor(user, pinnedActor)).color,
     adminAccess: true,
     badge: (user, pinnedActor) => {
       const actor = pinnedActor ?? user?.character
@@ -118,7 +132,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 Hooks.on('updateActor', (actor, changes) => {
   if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) {
     redrawAll(actor.id)
-    game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() // the Verify badge
+    const phone = game.modules.get('vtm-chronicle-phone')?.api
+    // A prompted roll changes the badge. (A style change swaps the icon the next time the home screen draws.)
+    phone?.refreshHomeScreens?.()
   }
 })
 const itemChanged = (item) => { if (item.parent?.documentName === 'Actor' && item.type === 'feature') redrawAll(item.parent.id) }

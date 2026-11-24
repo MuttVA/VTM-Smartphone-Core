@@ -145,3 +145,57 @@
 .mmb-die.crit { background: #d2ab45; color: #1a1206; }
 .mmb-chat-result.ok { color: #2f9e5f; font-weight: 600; }
 .mmb-chat-result.fail { color: #d64545; font-weight: 600; }
+
+/* ------------------------------------------------------------------ Ledger style
+   A worn notebook kept by someone who won't touch anything traceable: leather cover, ruled paper,
+   handwritten entries in ink. Same markup as the bank, re-dressed. */
+.mmb.mmb-ledger {
+  --mmb-brand: #3b2a1a;
+  --mmb-brand-dark: #24180e;
+  --mmb-brand-soft: rgba(59, 42, 26, 0.1);
+  --mmb-ink: #2b2118;
+  --mmb-muted: #6a5947;
+  --mmb-card: transparent;
+  --mmb-good: #2f5d34;
+  --mmb-good-soft: rgba(47, 93, 52, 0.12);
+  --mmb-bad: #8c1d18;
+  --mmb-bad-soft: rgba(140, 29, 24, 0.08);
+  --mmb-warn: #7a3b0c;
+  --mmb-hand: 'Segoe Print', 'Ink Free', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  background-color: #efe5cf;
+  background-image:
+    linear-gradient(90deg, transparent 30px, rgba(176, 58, 46, 0.35) 30px, rgba(176, 58, 46, 0.35) 31px, transparent 31px),
+    repeating-linear-gradient(180deg, transparent 0, transparent 27px, rgba(70, 110, 150, 0.22) 27px, rgba(70, 110, 150, 0.22) 28px);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.mmb-ledger .mmb-header { background: linear-gradient(180deg, #4a3522, #3b2a1a); border-bottom: 3px solid #24180e; }
+.mmb-ledger .mmb-brand strong { font-family: var(--mmb-hand); font-size: 17px; letter-spacing: 0.02em; color: #f1e3c4; }
+.mmb-ledger .mmb-brand span { color: #d9c49b; opacity: 1; }
+.mmb-ledger .mmb-body { padding-left: 38px; }
+.mmb-ledger .mmb-card { box-shadow: none; border-radius: 0; }
+.mmb-ledger .mmb-account { padding: 4px 0 8px; border-bottom: 2px solid rgba(43, 33, 24, 0.5); }
+.mmb-ledger .mmb-acct-name { font-family: var(--mmb-hand); color: var(--mmb-muted); font-size: 14px; }
+.mmb-ledger .mmb-balance, .mmb-ledger .mmb-big { font-family: var(--mmb-hand); font-weight: 400; font-size: 32px; color: var(--mmb-ink); }
+.mmb-ledger .mmb-h, .mmb-ledger .mmb-center h3 { font-family: var(--mmb-hand); font-weight: 400; }
+.mmb-ledger .mmb-list-title, .mmb-ledger .mmb-tx-name, .mmb-ledger .mmb-tx-amt, .mmb-ledger .mmb-summary strong { font-family: var(--mmb-hand); font-weight: 400; }
+.mmb-ledger .mmb-list-title { padding-left: 0; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.mmb-ledger .mmb-tx, .mmb-ledger .mmb-person { padding-left: 0; padding-right: 0; }
+.mmb-ledger .mmb-tx-icon, .mmb-ledger .mmb-avatar { display: none; }
+.mmb-ledger .mmb-tx-amt.in { color: var(--mmb-good); }
+.mmb-ledger .mmb-tx-amt.out, .mmb-ledger .mmb-tx-amt:not(.in):not(.declined) { color: var(--mmb-ink); }
+.mmb-ledger .mmb-tx-amt.declined { color: var(--mmb-bad); text-decoration: line-through; }
+.mmb-ledger .mmb-tx-meta.mmb-wrap { white-space: normal; }
+.mmb-ledger .mmb .mmb-btn, .mmb.mmb-ledger .mmb-btn { border-radius: 4px; background: #3b2a1a; color: #f1e3c4; font-family: Georgia, serif; font-weight: 600; }
+.mmb.mmb-ledger .mmb-btn:hover { background: #24180e; }
+.mmb.mmb-ledger .mmb-btn.ghost { background: rgba(255, 250, 238, 0.6); color: #3b2a1a; box-shadow: inset 0 0 0 1px rgba(59, 42, 26, 0.45); }
+.mmb.mmb-ledger .mmb-back, .mmb.mmb-ledger .mmb-link-btn, .mmb-ledger .mmb-link { color: #3b2a1a; font-family: var(--mmb-hand); }
+.mmb-ledger .mmb-note { border-radius: 2px; background: rgba(255, 250, 238, 0.55); }
+.mmb-ledger .mmb-note.info { background: rgba(255, 250, 238, 0.7); border: 1px dashed rgba(59, 42, 26, 0.5); }
+.mmb-ledger .mmb-note.warn { background: none; border: 0; border-left: 3px solid #b03a2e; border-radius: 0; color: #8c1d18; font-family: var(--mmb-hand); transform: rotate(-1deg); }
+.mmb-ledger .mmb-note.bad { background: rgba(140, 29, 24, 0.08); border: 1px solid rgba(140, 29, 24, 0.4); }
+.mmb-ledger .mmb-shield { background: #3b2a1a; color: #f1e3c4; }
+.mmb-ledger .mmb-summary { border: 1px dashed rgba(59, 42, 26, 0.45); background: rgba(255, 250, 238, 0.5); }
+.mmb.mmb-ledger .mmb-form input:not([type="radio"]) { background: rgba(255, 250, 238, 0.7); border: 0; border-bottom: 1px solid #3b2a1a; border-radius: 0; font-family: var(--mmb-hand); font-size: 16px; }
+.mmb-ledger .mmb-badge-icon { background: rgba(59, 42, 26, 0.12); color: #3b2a1a; font-family: var(--mmb-hand); }
+.mmb-ledger .mmb-badge-icon.good { background: rgba(47, 93, 52, 0.14); color: #2f5d34; }
+.mmb-ledger .mmb-badge-icon.bad, .mmb-ledger .mmb-badge-icon.warn { background: rgba(140, 29, 24, 0.12); color: #8c1d18; }

@@ -29,21 +29,8 @@ export const DEFAULT_TABLE = {
   ]
 }
 
-/** The in-app account name for each dot. Players see these, never the dots. */
+/** The bank account name for each dot (the ledger's names are in words.js). */
 export const TIERS = ['Basic Checking', 'Everyday Checking', 'Plus Checking', 'Premier Checking', 'Private Banking', 'Private Client']
-
-/** What the dots stand for, as the "Savings & investments" line on the home screen. */
-export const WEALTH_LINES = [
-  'No linked accounts',
-  'Linked savings',
-  'Savings and a brokerage account',
-  'Savings, brokerage and a home equity line',
-  'Managed portfolio with a personal advisor',
-  'Trusts and holdings, private banker on call'
-]
-
-/** Where a payday deposit says it came from. */
-export const INCOME_SOURCES = ['Cash deposit', 'Payroll', 'Payroll direct deposit', 'Payroll direct deposit', 'Brokerage distribution', 'Trust distribution']
 
 export const clampDots = (n) => Math.max(0, Math.min(5, Math.round(Number(n) || 0)))
 

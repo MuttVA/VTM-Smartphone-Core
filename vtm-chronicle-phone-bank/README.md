@@ -49,6 +49,15 @@ A new account starts at the typical checking balance for its dots. Payday deposi
 - **Automatic:** the player's phone asks them to verify, and the roll happens when they tap it.
 - **Storyteller prompts:** the payment shows as "processing" until you prompt a roll, let it through, or decline it.
 
+## The Ledger (no paper trail)
+
+Some characters never touch a bank. Flip them to the **Ledger** and the app becomes a worn notebook instead: parchment, handwriting, a "Ledger" icon with a book on the home screen.
+
+- **Per character:** open their account on your Storyteller desk and choose *Bank* or *Ledger* under "How they keep money". **Default money style** in the module settings sets everyone who hasn't been chosen.
+- **Liquid assets only:** "Cash on hand" instead of a balance, and "The stash" (bills, gold coins, casino chips, bearer bonds, loose stones) instead of savings. The tiers read Pocket change, A coffee can of bills, A shoebox of cash, A floor safe, Safe-deposit boxes under other names, Caches across the city.
+- **Same rules:** the Resources roll, strain and lost dots work exactly as for the bank, in notebook words ("This'll stretch you thin. Can you scrape it together?").
+- **No paper trail:** ledger money never raises `bank.large` on the Chronicle Wire, and its payments are marked as cash. The notebook works without phone signal.
+
 ## The Storyteller's side
 
 Open the Bank on your own phone (or from Chronicle Settings in the GM Panel):
@@ -63,7 +72,7 @@ An NPC phone shows that NPC's own bank, so NPCs can pay characters.
 
 - Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).
 - Every change runs on one client: a GM's own, or the lead GM's for a player (over the module socket), so a transfer between two characters is never half done.
-- Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
+- Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default, bank accounts only), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
 - Tests: `node tests/bank-test.mjs`.
 
 ## Not in this version

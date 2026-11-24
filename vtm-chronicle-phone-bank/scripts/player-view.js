@@ -9,12 +9,11 @@
  *   balance
  */
 
+import { needsRoll, money, signedMoney, parseAmount } from './money.js'
 import {
-  TIERS, WEALTH_LINES, needsRoll, insightText, money, signedMoney, parseAmount
-} from './money.js'
-import {
-  MODULE_ID, getAccount, resourcesDots, financeDots, request, bankName, rollTrigger, table
+  MODULE_ID, getAccount, resourcesDots, financeDots, request, bankName, rollTrigger, table, styleOf
 } from './store.js'
+import { words, TIER_NAMES, RESERVE_LINES } from './words.js'
 import { resourcesRoll } from './roll.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -29,9 +28,9 @@ function when (at) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
-function txRow (t) {
+function txRowHtml (t, W) {
   const cls = t.kind === 'in' ? 'in' : t.kind === 'declined' ? 'declined' : 'out'
-  const amount = t.kind === 'declined' ? 'Declined' : signedMoney(t.amount)
+  const amount = t.kind === 'declined' ? W.txDeclined : signedMoney(t.amount)
   return `<li class="mmb-tx">
     <span class="mmb-tx-icon ${cls}" aria-hidden="true">${esc((t.name || '?').charAt(0).toUpperCase())}</span>
     <span class="mmb-tx-main"><span class="mmb-tx-name">${esc(t.name)}</span><span class="mmb-tx-meta">${esc(t.meta)} · ${esc(when(t.at))}</span></span>
@@ -75,101 +74,109 @@ function knownName (actor, toId, ctx) {
  * (screen, the payment being made, the last result).
  */
 export function renderPlayer (contentEl, actor, state, ctx) {
-  const name = bankName()
   const root = document.createElement('div')
   root.className = 'mmb mmb-player'
 
   if (!actor) {
-    root.innerHTML = `${header(name, '')}<div class="mmb-body"><div class="mmb-empty"><strong>No account on this phone.</strong><span>Assign a character to this player to open their account.</span></div></div>`
+    root.innerHTML = `${header(bankName(), '', 'bank')}<div class="mmb-body"><div class="mmb-empty"><strong>No account on this phone.</strong><span>Assign a character to this player to open their account.</span></div></div>`
     contentEl.replaceChildren(root)
     return
   }
 
-  const phone = ctx.phone
-  const serviceOk = phone?.hasService ? phone.hasService(ctx.user, ctx.isNpcPhone ? actor : null) !== false : true
   const acct = getAccount(actor)
+  const style = styleOf(actor)
+  const W = words(style)
+  if (style === 'ledger') root.classList.add('mmb-ledger')
+  const name = W.title ?? bankName()
+  const phone = ctx.phone
+  // A notebook doesn't need a signal.
+  const serviceOk = style === 'ledger' || !phone?.hasService || phone.hasService(ctx.user, ctx.isNpcPhone ? actor : null) !== false
   const dots = resourcesDots(actor)
-  const tier = TIERS[dots]
+  const tier = TIER_NAMES[style][dots]
   const first = (actor.name || '').split(/\s+/)[0]
   const go = (screen, extra = {}) => { Object.assign(state, { screen, ...extra }); ctx.rerender() }
+  const txRow = (t) => txRowHtml(t, W)
 
   let body = ''
   const screen = serviceOk ? (state.screen || 'home') : 'noservice'
 
   if (screen === 'noservice') {
-    body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div><h3>No connection</h3><p>${esc(name)} can't connect right now. Check your signal and try again.</p></div>`
+    body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div>${W.noService(esc(name))}</div>`
   } else if (screen === 'offline') {
-    body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div><h3>We can't reach our servers</h3><p>Online banking is temporarily unavailable. Please try again later.</p><button class="mmb-btn ghost" data-act="home">Back to accounts</button></div>`
+    body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div>${W.offline}<button class="mmb-btn ghost" data-act="home">${esc(W.back)}</button></div>`
   } else if (screen === 'activity') {
-    body = `<button class="mmb-back" data-act="home">‹ Accounts</button><h2 class="mmb-h">Activity</h2>
-      <ul class="mmb-card mmb-list">${acct.tx.length ? acct.tx.map(txRow).join('') : '<li class="mmb-none">No transactions yet.</li>'}</ul>`
+    body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.activityTitle)}</h2>
+      <ul class="mmb-card mmb-list">${acct.tx.length ? acct.tx.map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}</ul>`
   } else if (screen === 'pay') {
-    body = `<button class="mmb-back" data-act="home">‹ Accounts</button><h2 class="mmb-h">Pay</h2>
-      <p class="mmb-sub">Pay a merchant from ${esc(tier)} ••${esc(acct.last4)}.</p>
+    body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.payTitle)}</h2>
+      <p class="mmb-sub">${esc(W.payFrom(tier, acct.last4))}</p>
       <form class="mmb-card mmb-form" data-form="pay">
-        <label>Pay to<input name="merchant" required maxlength="80" placeholder="Merchant or business" value="${esc(state.draft?.merchant ?? '')}"></label>
+        <label>${esc(W.payTo)}<input name="merchant" required maxlength="80" placeholder="${esc(W.payPlaceholder)}" value="${esc(state.draft?.merchant ?? '')}"></label>
         <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00" value="${esc(state.draft?.amount ?? '')}"></label>
-        <button class="mmb-btn" type="submit">Continue</button>
+        <button class="mmb-btn" type="submit">${esc(W.continue)}</button>
       </form>`
   } else if (screen === 'confirm' || screen === 'verify') {
     const sel = state.sel
     const verify = screen === 'verify' || (needsRoll(sel.amount, dots, table()) && rollTrigger() === 'auto')
-    body = `<button class="mmb-back" data-act="${screen === 'verify' ? 'home' : 'pay'}">‹ ${screen === 'verify' ? 'Accounts' : 'Pay'}</button>
-      <div class="mmb-card mmb-summary"><span class="mmb-sub">You're paying</span><strong>${esc(sel.merchant)}</strong><span class="mmb-big">${esc(money(sel.amount))}</span><span class="mmb-sub">From ${esc(tier)} ••${esc(acct.last4)}</span></div>
+    body = `<button class="mmb-back" data-act="${screen === 'verify' ? 'home' : 'pay'}">‹ ${esc(screen === 'verify' ? W.home : W.pay)}</button>
+      <div class="mmb-card mmb-summary"><span class="mmb-sub">${esc(W.payingLine)}</span><strong>${esc(sel.merchant)}</strong><span class="mmb-big">${esc(money(sel.amount))}</span><span class="mmb-sub">${esc(W.fromLine(tier, acct.last4))}</span></div>
       ${verify
-        ? `<div class="mmb-note info"><span class="mmb-shield" aria-hidden="true">✓</span><span>This is a large payment for your account. For your security, we need you to verify it.</span></div>
-           <button class="mmb-btn" data-act="verify"${state.busy ? ' disabled' : ''}>${state.busy ? 'Verifying…' : 'Verify and pay'}</button>`
-        : `<button class="mmb-btn" data-act="pay-now"${state.busy ? ' disabled' : ''}>${state.busy ? 'Sending…' : `Pay ${esc(money(sel.amount))}`}</button>`}`
+        ? `<div class="mmb-note info"><span class="mmb-shield" aria-hidden="true">${style === 'ledger' ? '?' : '✓'}</span><span>${esc(W.verifyNote)}</span></div>
+           <button class="mmb-btn" data-act="verify"${state.busy ? ' disabled' : ''}>${esc(state.busy ? W.verifying : W.verifyBtn)}</button>`
+        : `<button class="mmb-btn" data-act="pay-now"${state.busy ? ' disabled' : ''}>${esc(state.busy ? W.sending : W.payNow(money(sel.amount)))}</button>`}`
   } else if (screen === 'processing') {
-    body = `<div class="mmb-center"><div class="mmb-badge-icon" aria-hidden="true">◷</div><h3>Payment processing</h3><p>${esc(money(state.sel?.amount))} to ${esc(state.sel?.merchant)}. We'll notify you when it's complete.</p><button class="mmb-btn ghost" data-act="home">Back to accounts</button></div>`
+    body = `<div class="mmb-center"><div class="mmb-badge-icon" aria-hidden="true">◷</div><h3>${esc(W.processingTitle)}</h3><p>${esc(W.processingBody(money(state.sel?.amount), state.sel?.merchant ?? ''))}</p><button class="mmb-btn ghost" data-act="home">${esc(W.back)}</button></div>`
   } else if (screen === 'done') {
     const r = state.result ?? {}
     const declined = r.status === 'declined'
     body = `<div class="mmb-center">
       <div class="mmb-badge-icon ${declined ? 'bad' : 'good'}" aria-hidden="true">${declined ? '×' : '✓'}</div>
-      <h3>${declined ? 'Payment declined' : state.sentTo ? 'Money sent' : 'Payment sent'}</h3>
-      <p>${esc(money(state.sel?.amount))} ${state.sentTo ? 'to' : 'to'} ${esc(state.sentTo ?? state.sel?.merchant)}</p>
-      ${declined ? `<p class="mmb-sub">${acct.frozen ? 'Your account is restricted. Please call us.' : 'There isn\'t enough money in your account for this payment.'}</p>` : ''}
-      ${r.status === 'covered' ? '<div class="mmb-note">We moved money from your savings to cover this payment.</div>' : ''}
-      <button class="mmb-btn ghost" data-act="home">Done</button></div>`
+      <h3>${esc(declined ? W.declinedTitle : state.sentTo ? W.sentTitle : W.paidTitle)}</h3>
+      <p>${esc(money(state.sel?.amount))} · ${esc(state.sentTo ?? state.sel?.merchant)}</p>
+      ${declined ? `<p class="mmb-sub">${esc(acct.frozen ? W.declinedFrozen : W.declinedBroke)}</p>` : ''}
+      ${r.status === 'covered' ? `<div class="mmb-note">${esc(W.covered)}</div>` : ''}
+      <button class="mmb-btn ghost" data-act="home">${esc(W.done)}</button></div>`
   } else if (screen === 'send') {
     const list = recipients(actor, ctx)
-    body = `<button class="mmb-back" data-act="home">‹ Accounts</button><h2 class="mmb-h">Send money</h2><p class="mmb-sub">Send to someone in your contacts in seconds.</p>
-      <ul class="mmb-card mmb-list">${list.length ? list.map(a => `<li><button class="mmb-person" data-act="send-to" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span>${a.sub ? `<span class="mmb-tx-meta">${esc(a.sub)}</span>` : ''}</span><span class="mmb-link">Send</span></button></li>`).join('') : '<li class="mmb-none">Nobody to send to yet. Add people in Contacts.</li>'}</ul>`
+    body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.sendTitle)}</h2><p class="mmb-sub">${esc(W.sendSub)}</p>
+      <ul class="mmb-card mmb-list">${list.length ? list.map(a => `<li><button class="mmb-person" data-act="send-to" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span>${a.sub ? `<span class="mmb-tx-meta">${esc(a.sub)}</span>` : ''}</span><span class="mmb-link">${esc(W.send)}</span></button></li>`).join('') : '<li class="mmb-none">Nobody to send to yet. Add people in Contacts.</li>'}</ul>`
   } else if (screen === 'send-amount') {
-    body = `<button class="mmb-back" data-act="send">‹ Send</button><h2 class="mmb-h">Send to ${esc(knownName(actor, state.toId, ctx))}</h2>
+    body = `<button class="mmb-back" data-act="send">‹ ${esc(W.send)}</button><h2 class="mmb-h">${esc(W.sendTo(knownName(actor, state.toId, ctx)))}</h2>
       <form class="mmb-card mmb-form" data-form="send">
         <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00"></label>
-        <label>What's it for? (optional)<input name="memo" maxlength="60" placeholder="Memo"></label>
-        <button class="mmb-btn" type="submit"${state.busy ? ' disabled' : ''}>${state.busy ? 'Sending…' : 'Send'}</button>
+        <label>${esc(W.memo)}<input name="memo" maxlength="60" placeholder="Memo"></label>
+        <button class="mmb-btn" type="submit"${state.busy ? ' disabled' : ''}>${esc(state.busy ? W.sending : W.sendBtn)}</button>
       </form>`
   } else {
     const prompted = acct.pending.filter(p => p.status === 'prompted')
     const review = acct.pending.filter(p => p.status !== 'prompted')
-    const insight = insightText(acct.strain)
+    const insight = W.insight[Math.min(acct.strain, 3)]
+    const pill = style === 'ledger' ? '' : `<span class="mmb-pill">${dots >= 4 ? 'PRIVATE' : dots === 3 ? 'PREMIER' : 'MEMBER'}</span>`
+    const reserve = style === 'ledger' ? `${tier}. ${RESERVE_LINES.ledger[dots]}.` : RESERVE_LINES.bank[dots]
     body = `
-      ${acct.frozen ? '<div class="mmb-note bad"><strong>Your account is temporarily restricted.</strong> Card payments and transfers are on hold while we review recent activity. Call 1-800-555-0143.</div>' : ''}
-      ${prompted.map(p => `<div class="mmb-note info"><span><strong>Action needed:</strong> verify your payment of ${esc(money(p.amount))} to ${esc(p.merchant)}.</span><button class="mmb-btn small" data-act="open-verify" data-id="${p.id}">Verify</button></div>`).join('')}
+      ${acct.frozen ? `<div class="mmb-note bad">${W.frozen}</div>` : ''}
+      ${prompted.map(p => `<div class="mmb-note info"><span>${W.actionNeeded(esc(money(p.amount)), esc(p.merchant))}</span><button class="mmb-btn small" data-act="open-verify" data-id="${p.id}">${esc(W.actionBtn)}</button></div>`).join('')}
       <div class="mmb-card mmb-account">
-        <div class="mmb-row-between"><span class="mmb-acct-name">${esc(tier)} ••${esc(acct.last4)}</span><span class="mmb-pill">${dots >= 4 ? 'PRIVATE' : dots === 3 ? 'PREMIER' : 'MEMBER'}</span></div>
+        <div class="mmb-row-between"><span class="mmb-acct-name">${esc(style === 'ledger' ? W.balanceLabel : `${tier} ••${acct.last4}`)}</span>${pill}</div>
         <span class="mmb-balance">${esc(money(acct.balance))}</span>
-        <span class="mmb-sub">Available balance</span>
+        ${style === 'ledger' ? '' : `<span class="mmb-sub">${esc(W.balanceLabel)}</span>`}
       </div>
       <div class="mmb-actions">
-        <button class="mmb-btn" data-act="pay"${acct.frozen ? ' disabled' : ''}>Pay</button>
-        <button class="mmb-btn ghost" data-act="send"${acct.frozen ? ' disabled' : ''}>Send</button>
-        <button class="mmb-btn ghost" data-act="activity">Activity</button>
+        <button class="mmb-btn" data-act="pay"${acct.frozen ? ' disabled' : ''}>${esc(W.pay)}</button>
+        <button class="mmb-btn ghost" data-act="send"${acct.frozen ? ' disabled' : ''}>${esc(W.send)}</button>
+        <button class="mmb-btn ghost" data-act="activity">${esc(W.activity)}</button>
       </div>
-      ${review.length ? `<ul class="mmb-card mmb-list"><li class="mmb-list-title">Processing</li>${review.map(p => `<li class="mmb-tx"><span class="mmb-tx-icon pending" aria-hidden="true">◷</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(p.merchant)}</span><span class="mmb-tx-meta">Pending</span></span><span class="mmb-tx-amt">${esc(signedMoney(-p.amount))}</span></li>`).join('')}</ul>` : ''}
-      <div class="mmb-card mmb-list"><div class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">Savings &amp; investments</span><span class="mmb-tx-meta">${esc(WEALTH_LINES[dots])}</span></span></div></div>
-      ${insight ? `<div class="mmb-note warn"><span><strong>Spending insight</strong><br>${esc(insight)}</span></div>` : ''}
-      <ul class="mmb-card mmb-list"><li class="mmb-list-title">Recent transactions</li>
-        ${acct.tx.length ? acct.tx.slice(0, 4).map(txRow).join('') : '<li class="mmb-none">No transactions yet.</li>'}
-        ${acct.tx.length > 4 ? '<li><button class="mmb-link-btn" data-act="activity">See all activity</button></li>' : ''}
+      ${review.length ? `<ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.processing)}</li>${review.map(p => `<li class="mmb-tx"><span class="mmb-tx-icon pending" aria-hidden="true">◷</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(p.merchant)}</span><span class="mmb-tx-meta">${esc(W.pendingMeta)}</span></span><span class="mmb-tx-amt">${esc(signedMoney(-p.amount))}</span></li>`).join('')}</ul>` : ''}
+      <div class="mmb-card mmb-list"><div class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(W.reserveTitle)}</span><span class="mmb-tx-meta mmb-wrap">${esc(reserve)}</span></span></div></div>
+      ${insight ? `<div class="mmb-note warn"><span><strong>${esc(W.insightTitle)}</strong><br>${esc(insight)}</span></div>` : ''}
+      <ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.recent)}</li>
+        ${acct.tx.length ? acct.tx.slice(0, 4).map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}
+        ${acct.tx.length > 4 ? `<li><button class="mmb-link-btn" data-act="activity">${esc(W.seeAll)}</button></li>` : ''}
       </ul>`
   }
 
-  root.innerHTML = `${header(name, `${greetingWord()}, ${first}`)}<div class="mmb-body">${body}</div>`
+  const sub = W.greeting ? `${greetingWord()}, ${first}` : actor.name
+  root.innerHTML = `${header(name, sub, style)}<div class="mmb-body">${body}</div>`
   contentEl.replaceChildren(root)
 
   /* ---------------- wiring ---------------- */
@@ -235,6 +242,8 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   })
 }
 
-export function header (name, greeting) {
-  return `<header class="mmb-header">${LOGO}<span class="mmb-brand"><strong>${esc(name)}</strong>${greeting ? `<span>${esc(greeting)}</span>` : ''}</span></header>`
+const BOOK = `<svg class="mmb-logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="3" width="21" height="26" rx="2" fill="#3b2a1a"/><rect x="9" y="3" width="2" height="26" fill="#2a1d11"/><rect x="14" y="9" width="10" height="2" rx="1" fill="#c9a66b"/><rect x="14" y="13" width="7" height="2" rx="1" fill="#c9a66b"/></svg>`
+
+export function header (name, greeting, style = 'bank') {
+  return `<header class="mmb-header">${style === 'ledger' ? BOOK : LOGO}<span class="mmb-brand"><strong>${esc(name)}</strong>${greeting ? `<span>${esc(greeting)}</span>` : ''}</span></header>`
 }
