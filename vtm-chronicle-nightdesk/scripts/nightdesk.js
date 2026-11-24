@@ -118,10 +118,11 @@ Hooks.once('ready', () => {
   Hooks.on('updateActor', popRefresh)
   for (const h of ['createItem', 'deleteItem']) Hooks.on(h, (item) => popRefresh(item.parent))
   Hooks.on('updateUser', () => { if (poppedUuids().size) refreshCards() })
-  Hooks.on(`${BEAST_ID}.changed`, () => refresh(['side']))
+  // 0.5.0: only the tab showing the Beast's log redraws; otherwise its badge counts up (a redraw mid-typing would lose the GM's notes)
+  Hooks.on(`${BEAST_ID}.changed`, () => app?.onFeed('log'))
   Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
   // 0.3.0: the city. Core's Chronicle Wire redraws the City tab; a phone's SOS or location share redraws the cards.
-  Hooks.on('vtm-chronicle-core.wire', () => { if (app?.rendered && app.tab === 'city') refresh(['side']) })
+  Hooks.on('vtm-chronicle-core.wire', () => app?.onFeed('city'))
   Hooks.on('updateUser', (user, changes) => {
     const f = changes?.flags?.['vtm-chronicle-phone']
     if (f && Object.keys(f).some(k => /sos|shareLocation|here/.test(k)) && user.character && rosterUuids().has(user.character.uuid)) refresh(['roster'])

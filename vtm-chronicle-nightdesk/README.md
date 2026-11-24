@@ -4,7 +4,7 @@ The Storyteller's dashboard for running a night. GM only. Open it with the moon 
 
 ## The window
 
-**Top bar.** The chronicle's name and night number, the in-character time and date with **+10m, +30m, +1h** and jump-to-dusk/midnight/dawn (Calendar), the weather with a condition picker and warmer/colder buttons (Weather), each Coterie's Heat (Coteries). The column button hides or shows the side panel. Buttons for the night's flow:
+**Command bar.** The chronicle's name and night number; the in-character time (click it for **+10m, +30m, +1h** and jump-to-dusk/midnight/dawn, with Calendar); chips for the weather (condition and warmer/colder, with Weather), Masquerade Heat (Nightfeed) and each Coterie's Heat (Coteries), each opening a small panel. The column button hides or shows the side panel. Buttons for the night's flow (Frenzy test and Remorse are in the **Beast** menu):
 
 - **Dusk** starts the next night: bumps the night counter, offers to clear last night's log, and posts a "Night N begins" card.
 - **Frenzy test** calls a Frenzy test on anyone you pick (see The Beast).
@@ -60,3 +60,41 @@ Untested in a live Foundry world so far.
   Without the Forge it goes to a GM-only "Night Desk recaps" journal. Dawn now
   works without The Beast too.
 - **Not checked:** in Foundry (mocked harness only).
+
+## 0.5.0 (2026-11-24): smoother, sleeker, easier
+
+A redesign of the whole window. Everything it did before still works; the
+controls moved to where you'd look for them.
+
+- **One-line command bar.** The night and the city on the left; a big clock
+  (click it for +10m, +30m, +1h and jumps to dusk, midnight or dawn); chips for
+  the weather, Masquerade Heat and coterie Heat that each open a small panel to
+  change them (the panel stays open while you click, so +10m three times is
+  three clicks); Dusk and Dawn on the right, and Frenzy test and Remorse for
+  everyone in a **Beast** menu. On a narrow window the chips move to a second row.
+- **Cleaner cards.** Four labelled actions (Roll, Rouse, Slake, Frenzy; Roll
+  and Show for mortals), and a **⋯ menu** for Compulsion, Mark Stains, Remove a
+  Stain, Remorse, Open the sheet, Show the portrait, Open their account, Pop out
+  and Send to another screen, and Take off the desk. The tick box appears on
+  hover (and stays while anything is ticked). A green dot on the portrait means
+  the player is online. Hovering the Hunger drops previews the level a click
+  would set. **Whatever just changed glows for a moment** (Hunger, Humanity,
+  money, Health, Willpower), so you can see what a roll or a player did.
+- **One-row roster toolbar.** **Find** a character by name (press **/**; Enter
+  opens the sheet of a single match; Esc clears), the filters as one segmented
+  control (Trouble's count turns red when anyone is in trouble), sort,
+  Roomy/Compact, tick all, and **+ NPC**, which opens the Quick NPC line only
+  when you want it.
+- **The group bar floats** at the bottom of the roster instead of pushing every
+  card down. Esc unticks everyone.
+- **Side tabs** are icons, with the open tab's name showing. City and Tonight
+  show **unread counts** (red when something serious happened, like an SOS or a
+  frenzy), and a new event no longer redraws the tab you're on, so typing in
+  Notes is never interrupted.
+- **Keys** while you're working in the desk: **/** find, **1-6** switch tabs,
+  **Esc** closes a panel or menu, clears the find, or unticks. They stop as soon
+  as you click outside the desk, so the macro bar's number keys still work.
+- **Polish.** One control size throughout, focus rings for the keyboard, soft
+  entrance motion that switches off with Reduce motion, and friendlier empty
+  states.
+- **Not checked:** in Foundry (mocked browser harness only).

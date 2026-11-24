@@ -1,37 +1,56 @@
 {{!-- One character card: the roster draws one per character, and a popped-out card window draws just this. --}}
-<article draggable="true" class="nd-card{{#if frenzy}} is-frenzy{{/if}}{{#if hungerHigh}} is-hungry{{/if}}{{#if selected}} is-selected{{/if}}" data-uuid="{{uuid}}">
+<article draggable="true" class="nd-card{{#if frenzy}} is-frenzy{{/if}}{{#if hungerHigh}} is-hungry{{/if}}{{#if selected}} is-selected{{/if}}{{#if sos}} is-sos{{/if}}" data-uuid="{{uuid}}" data-name="{{name}}">
   <div class="nd-card-head">
-    <button type="button" class="nd-check{{#if selected}} on{{/if}}" data-act="select" title="{{localize "vtm-chronicle-nightdesk.roster.Select"}}"><i class="fa-solid fa-check"></i></button>
-    <img src="{{img}}" alt="" data-act="sheet" title="{{localize "vtm-chronicle-nightdesk.roster.OpenSheet"}}">
+    <button type="button" class="nd-check{{#if selected}} on{{/if}}" data-act="select" title="{{localize "vtm-chronicle-nightdesk.roster.Select"}}" aria-pressed="{{#if selected}}true{{else}}false{{/if}}"><i class="fa-solid fa-check"></i></button>
+    <span class="nd-avatar{{#if player}}{{#if online}} online{{/if}}{{/if}}">
+      <img src="{{img}}" alt="" data-act="sheet" title="{{localize "vtm-chronicle-nightdesk.roster.OpenSheet"}}">
+    </span>
     <div class="nd-id">
-      <strong>{{name}}</strong>
+      <strong title="{{name}}">{{name}}</strong>
       <span>{{clan}}{{#if player}} · <span class="nd-player{{#if online}} online{{/if}}">{{player}}</span>{{/if}}</span>
     </div>
     <div class="nd-badges">
       {{#if sos}}<span class="nd-badge danger nd-sos" data-act="map" title="{{localize "vtm-chronicle-nightdesk.roster.SosHint"}}{{#if sos.where}}: {{sos.where}}{{/if}}"><i class="fa-solid fa-triangle-exclamation"></i> SOS</span>{{/if}}
       {{#if sharing}}<span class="nd-badge nd-where" data-act="map" title="{{localize "vtm-chronicle-nightdesk.roster.SharingHint"}}{{#if whereLabel}}: {{whereLabel}}{{/if}}"><i class="fa-solid fa-location-crosshairs"></i></span>{{/if}}
       {{#if frenzy}}<span class="nd-badge danger" data-act="end-frenzy" title="{{localize "vtm-chronicle-nightdesk.roster.EndFrenzy"}}"><i class="fa-solid fa-fire"></i> Frenzy</span>{{/if}}
-      {{#if compulsion}}<span class="nd-badge violet" data-act="clear-compulsion" title="{{compulsion.text}}"><i class="fa-solid fa-brain"></i> {{compulsion.label}}</span>{{/if}}
-      {{#if impaired}}<span class="nd-badge warn"><i class="fa-solid fa-person-falling"></i> Impaired</span>{{/if}}
-      <button type="button" class="nd-x nd-popout-btn" data-act="popout" title="{{localize "vtm-chronicle-nightdesk.roster.PopOut"}}"><i class="fa-solid fa-up-right-from-square"></i></button>
-      {{#if pinned}}<button type="button" class="nd-x nd-unpin" data-act="unpin" title="{{localize "vtm-chronicle-nightdesk.roster.Unpin"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+      {{#if compulsion}}<span class="nd-badge violet" data-act="clear-compulsion" title="{{compulsion.text}} · {{localize "vtm-chronicle-nightdesk.roster.EndCompulsion"}}"><i class="fa-solid fa-brain"></i> {{compulsion.label}}</span>{{/if}}
+      {{#if impaired}}<span class="nd-badge warn" title="{{localize "vtm-chronicle-nightdesk.roster.ImpairedHint"}}"><i class="fa-solid fa-person-falling"></i> Impaired</span>{{/if}}
+    </div>
+    <div class="nd-menu-wrap">
+      <button type="button" class="nd-more" data-card-menu title="{{localize "vtm-chronicle-nightdesk.roster.More"}}" aria-haspopup="menu"><i class="fa-solid fa-ellipsis"></i></button>
+      <div class="nd-pop nd-card-menu" role="menu">
+        {{#if kindred}}{{#if hasBeast}}
+        <button type="button" role="menuitem" data-act="compulsion"><i class="fa-solid fa-brain"></i> {{localize "vtm-chronicle-nightdesk.roster.Compulsion"}}</button>
+        <button type="button" role="menuitem" data-act="stain"><i class="fa-solid fa-hand-holding-droplet"></i> {{localize "vtm-chronicle-nightdesk.roster.Stain"}}</button>
+        <button type="button" role="menuitem" data-act="unstain"{{#unless stains}} disabled{{/unless}}><i class="fa-solid fa-eraser"></i> {{localize "vtm-chronicle-nightdesk.roster.Unstain"}}</button>
+        <button type="button" role="menuitem" data-act="remorse"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.roster.Remorse"}}</button>
+        <hr>
+        {{/if}}{{/if}}
+        <button type="button" role="menuitem" data-act="sheet"><i class="fa-solid fa-id-card"></i> {{localize "vtm-chronicle-nightdesk.roster.OpenSheet"}}</button>
+        <button type="button" role="menuitem" data-act="show"><i class="fa-solid fa-eye"></i> {{localize "vtm-chronicle-nightdesk.roster.Show"}}</button>
+        {{#if money}}<button type="button" role="menuitem" data-act="bank"><i class="fa-solid fa-building-columns"></i> {{localize "vtm-chronicle-nightdesk.roster.OpenBank"}}</button>{{/if}}
+        <button type="button" role="menuitem" class="nd-desk-only" data-act="popout"><i class="fa-solid fa-up-right-from-square"></i> {{localize "vtm-chronicle-nightdesk.roster.PopOutShort"}}</button>
+        <button type="button" role="menuitem" class="nd-desk-only" data-act="detach"><i class="fa-solid fa-display"></i> {{localize "vtm-chronicle-nightdesk.roster.DetachShort"}}</button>
+        {{#if pinned}}<hr><button type="button" role="menuitem" class="danger" data-act="unpin"><i class="fa-solid fa-thumbtack-slash"></i> {{localize "vtm-chronicle-nightdesk.roster.Unpin"}}</button>{{/if}}
+      </div>
     </div>
   </div>
 
+  <div class="nd-stats">
   {{#if kindred}}
-  <div class="nd-row">
+  <div class="nd-row{{#if flash.hunger}} nd-flash{{/if}}">
     <span class="nd-label">Hunger</span>
-    <span class="nd-pips">{{#each hungerPips}}<button type="button" class="nd-pip{{#if on}} on{{/if}}" data-n="{{n}}" aria-label="Hunger {{n}}"></button>{{/each}}</span>
-    <span class="nd-label nd-bp">BP {{bloodPotency}}</span>
+    <span class="nd-pips" title="{{localize "vtm-chronicle-nightdesk.roster.HungerHint"}}">{{#each hungerPips}}<button type="button" class="nd-pip{{#if on}} on{{/if}}" data-n="{{n}}" aria-label="Hunger {{n}}"></button>{{/each}}</span>
+    <span class="nd-num nd-bp" title="Blood Potency">BP {{bloodPotency}}</span>
   </div>
-  <div class="nd-row nd-detail">
+  <div class="nd-row nd-detail{{#if flash.humanity}} nd-flash{{/if}}">
     <span class="nd-label">Humanity</span>
     <span class="nd-humanity">{{#each humanityBoxes}}<i class="{{this}}"></i>{{/each}}</span>
-    <span class="nd-num">{{humanity}}{{#if stains}} <em>+{{stains}}</em>{{/if}}</span>
+    <span class="nd-num">{{humanity}}{{#if stains}} <em title="Stains">+{{stains}}</em>{{/if}}</span>
   </div>
   {{/if}}
   {{#if money}}
-  <div class="nd-row nd-money" data-act="bank" title="{{money.title}}">
+  <div class="nd-row nd-money nd-detail{{#if flash.money}} nd-flash{{/if}}" data-act="bank" title="{{money.title}}">
     <span class="nd-label">{{#if money.ledger}}Cash{{else}}Resources{{/if}}</span>
     <span class="nd-res">{{#each money.dotPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
     {{#if money.strain}}<span class="nd-strain" title="Each strain adds +1 Difficulty to the next Resources roll">+{{money.strain}}</span>{{/if}}
@@ -40,7 +59,7 @@
     <span class="nd-num">{{money.balanceText}}</span>
   </div>
   {{/if}}
-  <div class="nd-row" data-track="health">
+  <div class="nd-row{{#if flash.health}} nd-flash{{/if}}" data-track="health">
     <span class="nd-label">Health</span>
     <span class="nd-track" title="{{localize "vtm-chronicle-nightdesk.roster.TrackHint"}}">{{#each health.boxes}}<i class="{{this}}"></i>{{/each}}</span>
     <span class="nd-dmg">
@@ -49,7 +68,7 @@
       <button type="button" data-dmg="agg" class="agg" title="{{localize "vtm-chronicle-nightdesk.roster.Aggravated"}}">A</button>
     </span>
   </div>
-  <div class="nd-row" data-track="willpower">
+  <div class="nd-row{{#if flash.willpower}} nd-flash{{/if}}" data-track="willpower">
     <span class="nd-label">Willpower</span>
     <span class="nd-track" title="{{localize "vtm-chronicle-nightdesk.roster.TrackHint"}}">{{#each willpower.boxes}}<i class="{{this}}"></i>{{/each}}</span>
     <span class="nd-dmg">
@@ -58,18 +77,18 @@
       <button type="button" data-dmg="agg" class="agg" title="{{localize "vtm-chronicle-nightdesk.roster.Aggravated"}}">A</button>
     </span>
   </div>
+  </div>
 
   <div class="nd-actions">
-    <button type="button" data-act="roll" title="{{localize "vtm-chronicle-nightdesk.roster.Roll"}}"><i class="fa-solid fa-dice-d10"></i></button>
+    <button type="button" data-act="roll" title="{{localize "vtm-chronicle-nightdesk.roster.Roll"}}"><i class="fa-solid fa-dice-d10"></i><span>{{localize "vtm-chronicle-nightdesk.roster.RollShort"}}</span></button>
     {{#if kindred}}{{#if hasBeast}}
-    <button type="button" data-act="rouse" title="{{localize "vtm-chronicle-nightdesk.roster.Rouse"}}"><i class="fa-solid fa-droplet"></i></button>
-    <button type="button" data-act="slake" title="{{localize "vtm-chronicle-nightdesk.roster.Slake"}}"><i class="fa-solid fa-glass-water"></i></button>
-    <button type="button" data-act="frenzy" title="{{localize "vtm-chronicle-nightdesk.roster.Frenzy"}}"><i class="fa-solid fa-fire"></i></button>
-    <button type="button" data-act="compulsion" title="{{localize "vtm-chronicle-nightdesk.roster.Compulsion"}}"><i class="fa-solid fa-brain"></i></button>
-    <button type="button" data-act="stain" title="{{localize "vtm-chronicle-nightdesk.roster.Stain"}}"><i class="fa-solid fa-hand-holding-droplet"></i></button>
-    <button type="button" data-act="unstain" title="{{localize "vtm-chronicle-nightdesk.roster.Unstain"}}"><i class="fa-solid fa-eraser"></i></button>
-    <button type="button" data-act="remorse" title="{{localize "vtm-chronicle-nightdesk.roster.Remorse"}}"><i class="fa-solid fa-scale-balanced"></i></button>
-    {{/if}}{{/if}}
-    <button type="button" data-act="show" title="{{localize "vtm-chronicle-nightdesk.roster.Show"}}"><i class="fa-solid fa-eye"></i></button>
+    <button type="button" data-act="rouse" title="{{localize "vtm-chronicle-nightdesk.roster.Rouse"}}"><i class="fa-solid fa-droplet"></i><span>{{localize "vtm-chronicle-nightdesk.roster.RouseShort"}}</span></button>
+    <button type="button" data-act="slake" title="{{localize "vtm-chronicle-nightdesk.roster.Slake"}}"><i class="fa-solid fa-glass-water"></i><span>{{localize "vtm-chronicle-nightdesk.roster.SlakeShort"}}</span></button>
+    <button type="button" data-act="frenzy" title="{{localize "vtm-chronicle-nightdesk.roster.Frenzy"}}"><i class="fa-solid fa-fire"></i><span>{{localize "vtm-chronicle-nightdesk.roster.FrenzyShort"}}</span></button>
+    {{else}}
+    <button type="button" data-act="show" title="{{localize "vtm-chronicle-nightdesk.roster.Show"}}"><i class="fa-solid fa-eye"></i><span>{{localize "vtm-chronicle-nightdesk.roster.ShowShort"}}</span></button>
+    {{/if}}{{else}}
+    <button type="button" data-act="show" title="{{localize "vtm-chronicle-nightdesk.roster.Show"}}"><i class="fa-solid fa-eye"></i><span>{{localize "vtm-chronicle-nightdesk.roster.ShowShort"}}</span></button>
+    {{/if}}
   </div>
 </article>

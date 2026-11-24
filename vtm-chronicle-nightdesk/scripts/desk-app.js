@@ -1,10 +1,13 @@
 // Night Desk: the GM's window. Three parts, re-rendered separately so a Hunger change on one character redraws the roster without touching the notes the GM is typing:
-// `night` (the top bar), `roster` (one card per character), and `side` (tabs: Clocks, Notes, Library, Log).
+// `night` (the command bar), `roster` (one card per character), and `side` (tabs: City, Clocks, Notes, Who's here, Library, Tonight).
+// 0.5.0: the command bar's chips open small panels that survive a redraw, the roster has find-by-name, a floating group bar and a brief glow on whatever
+// just changed, the side tabs carry unread counts, and the window has keys: / find, 1-6 tabs, Esc closes a panel or unticks.
 
 import {
   MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
   search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, readCast,
-  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, quickNpc, quickNpcBlocker
+  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, quickNpc, quickNpcBlocker,
+  unreadCounts
 } from './desk-data.js'
 import { bindCards, popOutCard, CARD_DRAG } from './card-window.js'
 
@@ -13,6 +16,17 @@ const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applicat
 const FILTER_IDS = ['all', 'pcs', 'npcs', 'kindred', 'trouble']
 const SORT_IDS = ['kindred', 'name', 'hunger', 'hurt']
 const TAB_IDS = ['city', 'clocks', 'notes', 'cast', 'library', 'log']
+const TAB_ICONS = { city: 'fa-city', clocks: 'fa-clock', notes: 'fa-feather', cast: 'fa-people-group', library: 'fa-book', log: 'fa-paw' }
+
+/** What a card shows, per track, so a redraw can tell which rows just changed and glow them for a moment. */
+const signature = (c) => ({
+  hunger: String(c.hunger),
+  humanity: `${c.humanity}/${c.stains}`,
+  health: c.health?.boxes?.join(',') ?? '',
+  willpower: c.willpower?.boxes?.join(',') ?? '',
+  money: c.money ? `${c.money.dots}/${c.money.balanceText}/${c.money.strain}/${c.money.waiting}` : ''
+})
+const isTyping = (t) => !!t?.closest?.('input, textarea, select, [contenteditable]')
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 
@@ -40,6 +54,14 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   quick = { busy: false, text: '' }
   /** uuids of the cards ticked for a group action (this window only, cleared on close) */
   selected = new Set()
+  /** find-by-name text over the roster (filters in place, no redraw) */
+  find = ''
+  /** whether the Quick NPC line is showing */
+  quickOpen = false
+  /** the command-bar panel that is open ('time', 'weather', 'masq', 'heat', 'beast'), kept open across redraws */
+  menu = null
+  /** each card's last drawn values, to glow what changed */
+  lastSeen = new Map()
 
   constructor (options = {}) {
     const saved = game.settings.get(MODULE_ID, 'windowPosition')
@@ -62,14 +84,127 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   _onClose (options) {
     super._onClose?.(options)
     this.selected.clear()
+    this.menu = null
+    this.lastSeen.clear()
+    if (this._docDown) document.removeEventListener('pointerdown', this._docDown, true)
+    if (this._docKey) document.removeEventListener('keydown', this._docKey, true)
+    this._docDown = this._docKey = null
+  }
+
+  /**
+   * Window-wide keys and click-away for the command bar's panels, bound once per opening. Keys go through the document because a redraw
+   * takes focus away from the button that was clicked; they only count while the GM's last click was on the desk.
+   */
+  _onFirstRender (context, options) {
+    super._onFirstRender?.(context, options)
+    this._docDown = (e) => {
+      this.engaged = !!this.element?.contains(e.target)
+      if (!this.menu) return
+      const open = this.element?.querySelector(`[data-pop-key="${this.menu}"]`)
+      if (open && open.contains(e.target)) return
+      this.setMenu(null)
+    }
+    this._docKey = (e) => {
+      if (!this.rendered || !this.engaged) return
+      // typing somewhere else (chat, a sheet) is never ours
+      if (isTyping(e.target) && !this.element.contains(e.target)) return
+      this._onKey(e)
+    }
+    document.addEventListener('pointerdown', this._docDown, true)
+    document.addEventListener('keydown', this._docKey, true)
+    this.engaged = true
+  }
+
+  _onKey (e) {
+    if (e.key === 'Escape') {
+      if (this.menu) { this.setMenu(null); e.stopPropagation(); return }
+      const open = this.element.querySelector('.nd-menu-wrap.open')
+      if (open) { open.classList.remove('open', 'up', 'fixed'); e.stopPropagation(); return }
+      if (e.target?.classList?.contains('nd-find-input') && e.target.value) { e.target.value = ''; this.applyFind(''); e.stopPropagation(); return }
+      if (this.selected.size) { this.selected.clear(); this.render({ parts: ['roster'] }); e.stopPropagation() }
+      return
+    }
+    if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === '/') {
+      // stopPropagation: Foundry's own keys (the macro hotbar's 1-0) shouldn't fire while the desk has focus
+      e.preventDefault(); e.stopPropagation()
+      this.element.querySelector('.nd-find-input')?.focus()
+      return
+    }
+    const n = Number(e.key)
+    if (e.key.length === 1 && n >= 1 && n <= TAB_IDS.length) { e.preventDefault(); e.stopPropagation(); this.showTab(TAB_IDS[n - 1]) }
+  }
+
+  async showTab (tab) {
+    await setView({ tab })
+    this.render({ parts: ['side'] })
+  }
+
+  /** Open (or close, with null) one of the command bar's panels. */
+  setMenu (key) {
+    this.menu = key
+    for (const w of this.element?.querySelectorAll('[data-pop-key]') ?? []) w.classList.toggle('open', w.dataset.popKey === key)
+  }
+
+  /** Hide the cards whose name doesn't contain the find text. In place: no redraw, so typing stays smooth. */
+  applyFind (text = this.find) {
+    this.find = text
+    const q = String(text ?? '').trim().toLowerCase()
+    const root = this.element?.querySelector('.nd-roster')
+    if (!root) return
+    let shown = 0
+    let total = 0
+    for (const card of root.querySelectorAll('.nd-card[data-uuid]')) {
+      total++
+      const hit = !q || (card.dataset.name ?? '').toLowerCase().includes(q)
+      card.hidden = !hit
+      if (hit) shown++
+    }
+    const none = root.querySelector('.nd-find-none')
+    if (none) none.hidden = !(q && total && !shown)
+    this.element.querySelector('.nd-find')?.classList.toggle('active', !!q)
+  }
+
+  /** The unread counts on the City and Tonight tabs, updated in place (a redraw would cost the GM their place in the notes). */
+  updateBadges () {
+    const counts = unreadCounts(this.seen())
+    for (const id of ['city', 'log']) {
+      const badge = this.element?.querySelector(`[data-tab-badge="${id}"]`)
+      if (!badge) continue
+      const { n, alert } = counts[id]
+      const show = n > 0 && this.tab !== id
+      badge.hidden = !show
+      badge.textContent = n > 99 ? '99+' : String(n)
+      badge.classList.toggle('alert', show && alert)
+    }
+  }
+
+  seen () { return getView().seen ?? {} }
+
+  /** Something new on the wire or in the Beast's log: redraw the tab that shows it, or just bump its badge. */
+  onFeed (tab) {
+    if (!this.rendered) return
+    if (this.tab === tab) this.render({ parts: ['side'] })
+    else this.updateBadges()
   }
 
   _onRender (context, options) {
     super._onRender?.(context, options)
     this.element.classList.toggle('nd-no-side', !getView().side)
+    const parts = options?.parts ?? ['night', 'roster', 'side']
+    if (parts.includes('night') && this.menu) {
+      const w = this.element.querySelector(`[data-pop-key="${this.menu}"]`)
+      if (w) { w.classList.add('open', 'no-anim'); requestAnimationFrame(() => w.classList.remove('no-anim')) } else this.menu = null
+    }
+    if (parts.includes('roster')) this.applyFind()
+    if (parts.includes('side')) {
+      // looking at City or Tonight marks it read
+      if (this.tab === 'city' || this.tab === 'log') setView({ seen: { ...this.seen(), [this.tab]: Date.now() } }).then(() => this.updateBadges())
+      else this.updateBadges()
+    }
   }
 
-  async _prepareContext () {
+  async _prepareContext (options) {
     const desk = getDesk()
     const b = beast()
     const view = getView()
@@ -79,7 +214,18 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const u of this.selected) if (!live.has(u)) this.selected.delete(u)
     const picked = everyone.filter(c => this.selected.has(c.uuid))
     const { cards, counts, total } = readRoster({ filter: view.filter, sort: view.sort, selected: this.selected })
+    // glow the rows that changed since the roster was last drawn (only when the roster itself is being drawn)
+    const drawingRoster = !options?.parts || options.parts.includes('roster')
+    if (drawingRoster) {
+      for (const c of cards) {
+        const now = signature(c)
+        const was = this.lastSeen.get(c.uuid)
+        if (was) c.flash = Object.fromEntries(Object.keys(now).map(k => [k, now[k] !== was[k]]))
+        this.lastSeen.set(c.uuid, now)
+      }
+    }
     const tab = this.tab
+    const unread = unreadCounts(view.seen ?? {})
     const cots = new Map(coterieChoices().map(c => [c.id, c.name]))
     return {
       hasBeast: !!b,
@@ -87,12 +233,22 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       night: readNight(),
       roster: cards,
       rosterTotal: total,
-      filters: FILTER_IDS.map(id => ({ id, label: L(`filter.${id}`), hint: L(`filter.${id}Hint`), count: counts[id] ?? 0, active: view.filter === id })),
+      filters: FILTER_IDS.map(id => ({ id, label: L(`filter.${id}`), hint: L(`filter.${id}Hint`), count: counts[id] ?? 0, active: view.filter === id, hot: id === 'trouble' && (counts[id] ?? 0) > 0 })),
       sorts: SORT_IDS.map(id => ({ id, label: L(`sort.${id}`), active: view.sort === id })),
       selection: { count: picked.length, kindred: picked.some(c => c.kindred) },
       quick: this.quick,
+      quickOpen: this.quickOpen || this.quick.busy || !!this.quick.text,
+      find: this.find,
       tab,
-      tabs: TAB_IDS.map(id => ({ id, label: L(`tabs.${id}`), active: tab === id })),
+      tabs: TAB_IDS.map((id, i) => ({
+        id,
+        label: L(`tabs.${id}`),
+        icon: TAB_ICONS[id],
+        key: i + 1,
+        active: tab === id,
+        badge: tab !== id && unread[id]?.n ? (unread[id].n > 99 ? '99+' : unread[id].n) : 0,
+        alert: tab !== id && !!unread[id]?.alert
+      })),
       isClocks: tab === 'clocks',
       isNotes: tab === 'notes',
       isCast: tab === 'cast',
@@ -122,12 +278,13 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     /* ---- night bar ---- */
     on('[data-nd=dusk]', 'click', () => this.beginNight())
     on('[data-nd=dawn]', 'click', () => this.closeNight())
-    on('[data-nd=frenzy-all]', 'click', () => b?.openFrenzyCaller())
-    on('[data-nd=remorse-all]', 'click', () => b?.callRemorse())
+    on('[data-nd=frenzy-all]', 'click', () => { this.setMenu(null); b?.openFrenzyCaller() })
+    on('[data-nd=remorse-all]', 'click', () => { this.setMenu(null); b?.callRemorse() })
+    on('[data-menu]', 'click', (e) => { const k = e.currentTarget.dataset.menu; this.setMenu(this.menu === k ? null : k) })
+    on('[data-nd=wx]', 'click', (e) => changeWeather({ condition: e.currentTarget.dataset.condition }))
     on('[data-nd=jump]', 'click', (e) => game.modules.get('vtm-chronicle-phone-calendar')?.api?.advanceToHour(Number(e.currentTarget.dataset.hour)))
     on('[data-nd=step]', 'click', (e) => stepTime(e.currentTarget.dataset.step))
     on('[data-nd=temp]', 'click', (e) => changeWeather({ tempBy: Number(e.currentTarget.dataset.by) }))
-    on('.nd-wx', 'change', (e) => changeWeather({ condition: e.currentTarget.value }))
     on('[data-nd=masq]', 'click', (e) => changeMasquerade(Number(e.currentTarget.dataset.by)))
     on('[data-nd=toggle-side]', 'click', async () => { await setView({ side: !getView().side }); this.element.classList.toggle('nd-no-side', !getView().side) })
 
@@ -135,6 +292,24 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('[data-filter]', 'click', async (e) => { await setView({ filter: e.currentTarget.dataset.filter }); this.render({ parts: ['roster'] }) })
     on('.nd-sort', 'change', async (e) => { await setView({ sort: e.currentTarget.value }); this.render({ parts: ['roster'] }) })
     on('[data-nd=compact]', 'click', async () => { await setView({ compact: !getView().compact }); this.render({ parts: ['roster'] }) })
+    on('[data-nd=quick-toggle]', 'click', () => {
+      if (this.quick.busy) return
+      this.quickOpen = !(this.quickOpen || !!this.quick.text)
+      if (!this.quickOpen) this.quick = { busy: false, text: '' }
+      this.quickFocus = this.quickOpen
+      this.render({ parts: ['roster'] })
+    })
+    const find = el.querySelector('.nd-find-input')
+    if (find) {
+      find.addEventListener('input', () => this.applyFind(find.value))
+      find.addEventListener('keydown', (e) => {
+        // Enter on a single match opens its sheet
+        if (e.key !== 'Enter') return
+        const hits = [...el.querySelectorAll('.nd-card[data-uuid]:not([hidden])')]
+        if (hits.length === 1) fromUuidSync(hits[0].dataset.uuid)?.sheet?.render(true)
+      })
+      if (this.findFocus) { find.focus(); this.findFocus = false }
+    }
     on('[data-nd=select-all]', 'click', () => {
       const shown = [...el.querySelectorAll('.nd-card[data-uuid]')].map(n => n.dataset.uuid)
       const all = shown.every(u => this.selected.has(u))
@@ -169,6 +344,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const quick = el.querySelector('.nd-quick')
     if (quick) {
       quick.addEventListener('submit', (e) => { e.preventDefault(); this.runQuickNpc(quick.elements.quick.value) })
+      quick.elements.quick.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.quick.busy) { e.stopPropagation(); this.quickOpen = false; this.quick = { busy: false, text: '' }; this.render({ parts: ['roster'] }) } })
       if (this.quickFocus) { quick.elements.quick.focus(); this.quickFocus = false }
     }
 
@@ -195,7 +371,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /* ---- side tabs ---- */
-    on('[data-tab]', 'click', async (e) => { await setView({ tab: e.currentTarget.dataset.tab }); this.render({ parts: ['side'] }) })
+    on('[data-tab]', 'click', (e) => this.showTab(e.currentTarget.dataset.tab))
 
     /* ---- who's here ---- */
     const personOf = (node) => fromUuidSync(node.closest('[data-uuid]')?.dataset.uuid)

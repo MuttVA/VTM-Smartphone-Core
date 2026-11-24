@@ -24,6 +24,63 @@ export async function slakeDialog (actor) {
   if (n) beast()?.slake(actor, n.n, { source: n.src })
 }
 
+/* ---------------- the card's ⋯ menu (works in the desk, a card window and a browser-window card) ---------------- */
+
+const menuDocs = new WeakSet()
+
+/** Close every open card menu in this document (except `keep`). */
+function closeCardMenus (doc, keep = null) {
+  for (const w of doc.querySelectorAll('.nd-menu-wrap.open:not([data-pop-key])')) if (w !== keep) w.classList.remove('open', 'up', 'fixed')
+}
+
+/** One click-away listener per document, however many times the cards are redrawn. */
+function watchMenus (doc) {
+  if (!doc || menuDocs.has(doc)) return
+  menuDocs.add(doc)
+  doc.addEventListener('pointerdown', (e) => {
+    const wrap = e.target?.closest?.('.nd-menu-wrap:not([data-pop-key])')
+    closeCardMenus(doc, wrap)
+  }, true)
+  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && doc.querySelector('.nd-menu-wrap.open:not([data-pop-key])')) closeCardMenus(doc) })
+  // a fixed menu would float away from its card when the roster scrolls or the window moves
+  doc.addEventListener('scroll', (e) => { if (!e.target?.closest?.('.nd-pop')) closeCardMenus(doc) }, true)
+  doc.defaultView?.addEventListener('resize', () => closeCardMenus(doc))
+}
+
+/** Open a card's menu below its button, or above when there isn't room below inside whatever scrolls it. */
+function toggleCardMenu (btn) {
+  const wrap = btn.closest('.nd-menu-wrap')
+  const doc = btn.ownerDocument
+  const opening = !wrap.classList.contains('open')
+  closeCardMenus(doc)
+  if (!opening) return
+  // fixed to the viewport so the roster's scroll box can't clip it; below the button, or above when there's more room there
+  wrap.classList.add('open', 'fixed')
+  const pop = wrap.querySelector('.nd-pop')
+  if (!pop) return
+  const view = doc.defaultView
+  // the window it sits in: its edges bound the menu, and a window with a backdrop blur or transform becomes what "fixed" is measured from
+  const host = btn.closest('.application')
+  const hr = host?.getBoundingClientRect() ?? { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight }
+  const cs = host ? view.getComputedStyle(host) : null
+  const anchored = !!cs && [cs.backdropFilter, cs.webkitBackdropFilter, cs.transform, cs.filter].some(v => v && v !== 'none')
+  const ox = anchored ? hr.left + (host.clientLeft || 0) : 0
+  const oy = anchored ? hr.top + (host.clientTop || 0) : 0
+  const b = btn.getBoundingClientRect()
+  pop.style.maxHeight = ''
+  const h = pop.offsetHeight
+  const w = pop.offsetWidth
+  const below = hr.bottom - b.bottom - 12
+  const above = b.top - hr.top - 12
+  const down = below >= h || below >= above
+  pop.style.maxHeight = `${Math.max(120, down ? below : above)}px`
+  const top = down ? b.bottom + 6 : Math.max(hr.top + 8, b.top - 6 - Math.min(h, above))
+  const left = Math.max(hr.left + 8, Math.min(b.right - w, hr.right - w - 8))
+  pop.style.top = `${top - oy}px`
+  pop.style.left = `${left - ox}px`
+  if (!down) wrap.classList.add('up')
+}
+
 /**
  * Every control on the cards inside `el`. `host` handles what depends on where the card is:
  * onSelect(actor) for the tick box (the desk only) and onUnpin(actor).
@@ -32,6 +89,8 @@ export function bindCards (el, host = {}) {
   const on = (sel, type, fn) => el.querySelectorAll(sel).forEach(n => n.addEventListener(type, fn))
   const actorOf = (node) => fromUuidSync(node.closest('[data-uuid]')?.dataset.uuid)
   const trackOf = (node) => node.closest('[data-track]')?.dataset.track
+  watchMenus(el.ownerDocument)
+  on('[data-card-menu]', 'click', (e) => { e.stopPropagation(); toggleCardMenu(e.currentTarget) })
 
   on('[data-dmg]', 'click', (e) => {
     const actor = actorOf(e.currentTarget)
@@ -65,6 +124,8 @@ export function bindCards (el, host = {}) {
     const actor = actorOf(e.currentTarget)
     if (!actor) return
     const act = e.currentTarget.dataset.act
+    // a menu item closes its menu
+    if (e.currentTarget.closest('.nd-pop')) closeCardMenus(e.currentTarget.ownerDocument)
     const b = beast()
     if (act === 'sheet') return actor.sheet.render(true)
     if (act === 'unpin') return host.onUnpin ? host.onUnpin(actor) : unpin(actor.uuid)
