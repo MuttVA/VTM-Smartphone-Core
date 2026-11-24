@@ -2,11 +2,11 @@
  * Mojave Mutual: the pure money rules. No Foundry calls in this file, so it can be tested in Node.
  *
  * Resources dots stand for net worth. Each dot sets a monthly income, a typical checking balance,
- * and (through the cost bands) the size of purchase that can go through without a roll.
+ * and (through "no roll below") the size of purchase that can go through without a roll.
  *
  * The house rule (Poorly's):
- *  - A purchase gets a cost rating from the bands. A roll is needed when the rating is at or above
- *    the character's Resources (and the rating is at least 1: under the first band never rolls).
+ *  - A roll is needed when the price is at or above the "no roll below" for the character's dots.
+ *    The purchase's cost rating is the highest dot level whose "no roll below" the price reaches.
  *  - The roll is Finance + Resources against Difficulty = cost rating + strain. Plain d10s, no Hunger:
  *    6+ is a success, each pair of 10s adds two more.
  *  - Fail: the purchase goes through, Resources drop by one (the Storyteller confirms), strain resets.
@@ -14,17 +14,19 @@
  */
 
 export const DEFAULT_TABLE = {
-  // One row per Resources dot, 0-5. Dollars are 2024 dollars.
+  // One row per Resources dot, 0-5, all editable by the Storyteller. Dollars are 2024 dollars.
+  //  netWorth     what the dots stand for (Storyteller-only text)
+  //  income       monthly payday deposit
+  //  checking     the balance a new account starts with
+  //  noRollBelow  purchases under this go through with no roll at this many dots
   levels: [
-    { income: 0, checking: 150 },
-    { income: 2200, checking: 1500 },
-    { income: 4500, checking: 6000 },
-    { income: 8000, checking: 15000 },
-    { income: 20000, checking: 60000 },
-    { income: 100000, checking: 300000 }
-  ],
-  // The lowest price of cost rating 1, 2, 3, 4 and 5. Under the first is cost 0.
-  bands: [100, 1000, 5000, 25000, 250000]
+    { netWorth: 'under $1,000', income: 0, checking: 150, noRollBelow: 100 },
+    { netWorth: '$1,000 to $20,000', income: 2200, checking: 1500, noRollBelow: 100 },
+    { netWorth: '$20,000 to $100,000', income: 4500, checking: 6000, noRollBelow: 1000 },
+    { netWorth: '$100,000 to $400,000', income: 8000, checking: 15000, noRollBelow: 5000 },
+    { netWorth: '$400,000 to $2 million', income: 20000, checking: 60000, noRollBelow: 25000 },
+    { netWorth: '$2 million and up', income: 100000, checking: 300000, noRollBelow: 250000 }
+  ]
 }
 
 /** The in-app account name for each dot. Players see these, never the dots. */
@@ -45,37 +47,43 @@ export const INCOME_SOURCES = ['Cash deposit', 'Payroll', 'Payroll direct deposi
 
 export const clampDots = (n) => Math.max(0, Math.min(5, Math.round(Number(n) || 0)))
 
-/** A table read back from settings, with every missing or broken value replaced by the default. */
+/** A table read back from settings, with every missing or broken value replaced by the default. Reads the 0.1.0 shape ({ bands }) too. */
 export function normalizeTable (raw) {
   const t = raw && typeof raw === 'object' ? raw : {}
+  const oldBands = Array.isArray(t.bands) && t.bands.length === 5 ? t.bands : null
+  const num = (v, d) => (v !== '' && v != null && Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : d)
   const levels = DEFAULT_TABLE.levels.map((def, i) => {
-    const row = Array.isArray(t.levels) ? t.levels[i] : null
-    const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : d)
-    return { income: num(row?.income, def.income), checking: num(row?.checking, def.checking) }
+    const row = Array.isArray(t.levels) ? (t.levels[i] ?? {}) : {}
+    const fromBands = oldBands ? oldBands[Math.max(i, 1) - 1] : undefined
+    return {
+      netWorth: typeof row.netWorth === 'string' && row.netWorth.trim() ? row.netWorth.trim().slice(0, 60) : def.netWorth,
+      income: num(row.income, def.income),
+      checking: num(row.checking, def.checking),
+      noRollBelow: Math.max(1, num(row.noRollBelow ?? fromBands, def.noRollBelow))
+    }
   })
-  let bands = Array.isArray(t.bands) && t.bands.length === 5 ? t.bands.map(Number) : DEFAULT_TABLE.bands.slice()
-  if (bands.some((b, i) => !Number.isFinite(b) || b <= 0 || (i > 0 && b <= bands[i - 1]))) bands = DEFAULT_TABLE.bands.slice()
-  return { levels, bands }
+  return { levels }
 }
 
-/** Cost rating 0-5 for a price. */
+/**
+ * Cost rating 0-5 for a price: the highest Resources level whose "no roll below" the price reaches.
+ * So with the default table a $6,000 purchase is cost 3 (it reaches 3 dots' $5,000 but not 4 dots' $25,000).
+ */
 export function costRating (price, table = DEFAULT_TABLE) {
   const p = Math.abs(Number(price) || 0)
   let rating = 0
-  for (const b of table.bands) if (p >= b) rating++
+  for (let d = 1; d <= 5; d++) if (p >= table.levels[d].noRollBelow) rating = d
   return rating
 }
 
-/** The price at which a character with these dots starts needing a roll ("no roll below"). */
+/** The price at which a character with these dots starts needing a roll. */
 export function freeBelow (dots, table = DEFAULT_TABLE) {
-  const d = clampDots(dots)
-  return table.bands[Math.max(d, 1) - 1]
+  return table.levels[clampDots(dots)].noRollBelow
 }
 
-/** Does this purchase call for a Resources roll? */
+/** Does this purchase call for a Resources roll? (At or above the character's own "no roll below".) */
 export function needsRoll (price, dots, table = DEFAULT_TABLE) {
-  const rating = costRating(price, table)
-  return rating > 0 && rating >= clampDots(dots)
+  return Math.abs(Number(price) || 0) >= freeBelow(dots, table)
 }
 
 export function rollSpec ({ price, dots, finance, strain }, table = DEFAULT_TABLE) {

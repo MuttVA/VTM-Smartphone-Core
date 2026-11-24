@@ -33,13 +33,13 @@ The game shows through bank language only:
 | 4 | $400k to $2M | $20,000 | $60,000 | $25,000 |
 | 5 | $2M and up | $100,000 | $300,000 | $250,000 |
 
-Cost ratings: under $100 is cost 0 and never rolls; 1 is $100+, 2 is $1,000+, 3 is $5,000+, 4 is $25,000+, 5 is $250,000+. The Storyteller can edit every number in the app (Edit the money table).
+Every row is editable in the Storyteller's app (Edit the money table): net worth, income, starting checking and "no roll below" for each dot. A purchase's cost rating, the Difficulty before strain, is the highest dot level whose "no roll below" the price reaches. With the defaults that's cost 1 from $100, 2 from $1,000, 3 from $5,000, 4 from $25,000 and 5 from $250,000.
 
 A new account starts at the typical checking balance for its dots. Payday deposits the monthly income.
 
 ## The Resources roll
 
-- A roll is needed when a purchase's cost rating is **at or above** the character's Resources.
+- A roll is needed when a purchase is **at or above** the "no roll below" for the character's Resources.
 - The pool is **Finance + Resources**, against **Difficulty = cost rating + strain**. Plain d10s, no Hunger dice: 6 or more is a success, and each pair of 10s adds two more.
 - **Fail:** the purchase still goes through, strain resets to 0, and the Storyteller gets a one-click "Lower Resources" card. Confirming lowers the Resources background on the sheet by one.
 - **Succeed:** Resources hold, and strain goes up by one, so the next roll is one harder.

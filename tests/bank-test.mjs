@@ -37,11 +37,15 @@ ok(M.money(1234.5) === '$1,234.50' && M.signedMoney(-20) === '−$20.00' && M.si
 ok(M.insightText(0) === '' && /little more/.test(M.insightText(1)) && /well above/.test(M.insightText(5)), 'spending insight wording')
 ok(M.TIERS.length === 6 && M.TIERS[5] === 'Private Client', 'six account names')
 
-// --- normalizeTable
-const bad = M.normalizeTable({ levels: [{ income: -5, checking: 'x' }], bands: [5, 4, 3, 2, 1] })
-ok(bad.levels[0].income === 0 && bad.levels[0].checking === 150 && bad.bands[0] === 100, 'broken table falls back to defaults')
-const custom = M.normalizeTable({ levels: [{}, { income: 3000, checking: 2000 }], bands: [50, 500, 5000, 50000, 500000] })
-ok(custom.levels[1].income === 3000 && custom.bands[0] === 50 && custom.levels[4].income === 20000, 'custom values kept, rest default')
+// --- normalizeTable and an edited table
+const bad = M.normalizeTable({ levels: [{ income: -5, checking: 'x', noRollBelow: 0, netWorth: '' }] })
+ok(bad.levels[0].income === 0 && bad.levels[0].checking === 150 && bad.levels[0].noRollBelow === 1 && bad.levels[0].netWorth === 'under $1,000', 'broken row falls back to defaults')
+const old = M.normalizeTable({ levels: [], bands: [50, 500, 5000, 50000, 500000] })
+ok(old.levels[1].noRollBelow === 50 && old.levels[2].noRollBelow === 500 && old.levels[5].noRollBelow === 500000, '0.1.0 bands read as no-roll-below')
+const mine = M.normalizeTable({ levels: [{}, { netWorth: 'scraping by', income: 3000, noRollBelow: 300 }, { noRollBelow: 2000 }] })
+ok(mine.levels[1].income === 3000 && mine.levels[1].netWorth === 'scraping by' && mine.levels[4].income === 20000, 'custom values kept, rest default')
+ok(!M.needsRoll(299, 1, mine) && M.needsRoll(300, 1, mine) && !M.needsRoll(1999, 2, mine) && M.needsRoll(2000, 2, mine), 'edited no-roll-below drives the roll')
+ok(M.costRating(2500, mine) === 2 && M.costRating(299, mine) === 0 && M.costRating(6000, mine) === 3, 'cost rating follows the edited table')
 
 // --- the ops, against a mocked Foundry (this client is the GM)
 const settings = new Map([['bankName', 'Mojave Mutual'], ['rollTrigger', 'auto'], ['largeThreshold', 10000], ['moneyTable', null]])

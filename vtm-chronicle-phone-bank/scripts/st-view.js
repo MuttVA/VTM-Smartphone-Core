@@ -39,6 +39,7 @@ export function renderStoryteller (contentEl, state, ctx) {
         <div><span>Account</span><strong>${esc(TIERS[dots])}</strong></div>
         <div><span>Balance</span><strong>${esc(money(acct.balance))}</strong></div>
         <div><span>No roll below</span><strong>${esc(money(freeBelow(dots, table())))}</strong></div>
+        <div class="wide"><span>Net worth (Resources ${dots})</span><strong>${esc(table().levels[dots].netWorth)}</strong></div>
       </div>
       ${acct.frozen ? '<div class="mmb-note bad">This account is restricted. Payments and transfers are declined.</div>' : ''}
       <form class="mmb-card mmb-form" data-form="post">
@@ -68,15 +69,16 @@ export function renderStoryteller (contentEl, state, ctx) {
     const t = table()
     body = `<button class="mmb-back" data-act="list">‹ All accounts</button>
       <h2 class="mmb-h">Money table</h2>
-      <p class="mmb-sub">What each Resources dot is worth in 2024 dollars. Players never see this.</p>
-      <form class="mmb-card mmb-form" data-form="table">
-        <table class="mmb-table"><thead><tr><th>Dots</th><th>Income / mo</th><th>Checking</th></tr></thead><tbody>
-          ${t.levels.map((row, i) => `<tr><th>${i}</th><td><input name="income${i}" inputmode="numeric" value="${row.income}" aria-label="Income at ${i} dots"></td><td><input name="checking${i}" inputmode="numeric" value="${row.checking}" aria-label="Checking at ${i} dots"></td></tr>`).join('')}
-        </tbody></table>
-        <p class="mmb-sub">Cost rating bands: the lowest price of each cost. Under the first is cost 0 and never rolls.</p>
-        <table class="mmb-table"><tbody>
-          ${t.bands.map((b, i) => `<tr><th>Cost ${i + 1}</th><td colspan="2"><input name="band${i}" inputmode="numeric" value="${b}" aria-label="Cost ${i + 1} starts at"></td></tr>`).join('')}
-        </tbody></table>
+      <p class="mmb-sub">What each Resources dot is worth, in 2024 dollars. Players never see this.</p>
+      <form class="mmb-form mmb-table-form" data-form="table">
+        ${t.levels.map((row, i) => `<fieldset class="mmb-card mmb-level">
+          <legend><span class="gold">${dotsText(i)}</span> ${i} ${i === 1 ? 'dot' : 'dots'} · ${esc(TIERS[i])}</legend>
+          <label class="wide">Net worth it stands for<input name="netWorth${i}" maxlength="60" value="${esc(row.netWorth)}"></label>
+          <label>Income / month<input name="income${i}" inputmode="numeric" value="${row.income}"></label>
+          <label>No roll below<input name="noRollBelow${i}" inputmode="numeric" value="${row.noRollBelow}"></label>
+          <label>Starting checking<input name="checking${i}" inputmode="numeric" value="${row.checking}"></label>
+        </fieldset>`).join('')}
+        <p class="mmb-sub">A purchase at or above a character's "no roll below" needs a roll. Its cost rating (the Difficulty before strain) is the highest dot level whose "no roll below" the price reaches.</p>
         <div class="mmb-actions two"><button class="mmb-btn" type="submit">Save table</button><button class="mmb-btn ghost" type="button" data-act="table-default">Back to defaults</button></div>
       </form>`
   } else {
@@ -149,10 +151,10 @@ export function renderStoryteller (contentEl, state, ctx) {
     } else if (form.dataset.form === 'table') {
       const num = (k) => Math.max(0, Math.round(Number(String(data[k]).replace(/[$,\s]/g, '')) || 0))
       const next = {
-        levels: [0, 1, 2, 3, 4, 5].map(i => ({ income: num(`income${i}`), checking: num(`checking${i}`) })),
-        bands: [0, 1, 2, 3, 4].map(i => num(`band${i}`))
+        levels: [0, 1, 2, 3, 4, 5].map(i => ({ netWorth: String(data[`netWorth${i}`] || '').trim(), income: num(`income${i}`), checking: num(`checking${i}`), noRollBelow: Math.max(1, num(`noRollBelow${i}`)) }))
       }
-      if (next.bands.some((b, i) => b <= 0 || (i > 0 && b <= next.bands[i - 1]))) return ui.notifications.warn('Each cost band must start higher than the one before.')
+      const nrb = next.levels.map(l => l.noRollBelow)
+      if (nrb.some((v, i) => i > 1 && v < nrb[i - 1])) ui.notifications.warn('Heads up: "no roll below" goes down somewhere between dots. Saved anyway.')
       await game.settings.set(MODULE_ID, 'moneyTable', next)
       ui.notifications.info('Money table saved.')
       go('list')
