@@ -44,12 +44,30 @@ const greetingWord = () => {
   return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-/** Other characters this phone can send money to: player characters, plus NPCs with an account when the GM is holding the phone. */
-function recipients (actor) {
-  const isGM = game.user.isGM
-  return game.actors.contents
-    .filter(a => a.id !== actor.id && (a.hasPlayerOwner || (isGM && a.getFlag(MODULE_ID, 'account'))))
-    .sort((x, y) => x.name.localeCompare(y.name))
+/**
+ * Who this phone can send money to: every player character, plus anyone (an SPC included) saved in
+ * this phone's Contacts, shown under the contact's name. Burner numbers can't receive money.
+ */
+function recipients (actor, ctx) {
+  const identity = ctx.isNpcPhone ? actor : ctx.user
+  const contacts = identity?.getFlag?.('vtm-chronicle-phone-contacts', 'contacts') ?? []
+  const byId = new Map()
+  for (const a of game.actors.contents) {
+    if (a.id !== actor.id && a.hasPlayerOwner) byId.set(a.id, { id: a.id, name: a.name })
+  }
+  for (const c of contacts) {
+    const a = game.actors.get(c.actorId)
+    if (!a || a.id === actor.id || String(c.actorId).startsWith('burner-') || a.isBurner) continue
+    byId.set(a.id, { id: a.id, name: c.name || a.name, sub: c.name && c.name !== a.name && a.hasPlayerOwner ? a.name : '' })
+  }
+  return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name))
+}
+
+/** The name this phone knows a character by (their Contacts name, else the sheet name). */
+function knownName (actor, toId, ctx) {
+  const identity = ctx.isNpcPhone ? actor : ctx.user
+  const c = (identity?.getFlag?.('vtm-chronicle-phone-contacts', 'contacts') ?? []).find(x => x.actorId === toId)
+  return c?.name || game.actors.get(toId)?.name || ''
 }
 
 /**
@@ -115,12 +133,11 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       ${r.status === 'covered' ? '<div class="mmb-note">We moved money from your savings to cover this payment.</div>' : ''}
       <button class="mmb-btn ghost" data-act="home">Done</button></div>`
   } else if (screen === 'send') {
-    const list = recipients(actor)
-    body = `<button class="mmb-back" data-act="home">‹ Accounts</button><h2 class="mmb-h">Send money</h2><p class="mmb-sub">Send to someone in seconds.</p>
-      <ul class="mmb-card mmb-list">${list.length ? list.map(a => `<li><button class="mmb-person" data-act="send-to" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span></span><span class="mmb-link">Send</span></button></li>`).join('') : '<li class="mmb-none">Nobody to send to yet.</li>'}</ul>`
+    const list = recipients(actor, ctx)
+    body = `<button class="mmb-back" data-act="home">‹ Accounts</button><h2 class="mmb-h">Send money</h2><p class="mmb-sub">Send to someone in your contacts in seconds.</p>
+      <ul class="mmb-card mmb-list">${list.length ? list.map(a => `<li><button class="mmb-person" data-act="send-to" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span>${a.sub ? `<span class="mmb-tx-meta">${esc(a.sub)}</span>` : ''}</span><span class="mmb-link">Send</span></button></li>`).join('') : '<li class="mmb-none">Nobody to send to yet. Add people in Contacts.</li>'}</ul>`
   } else if (screen === 'send-amount') {
-    const to = game.actors.get(state.toId)
-    body = `<button class="mmb-back" data-act="send">‹ Send</button><h2 class="mmb-h">Send to ${esc(to?.name ?? '')}</h2>
+    body = `<button class="mmb-back" data-act="send">‹ Send</button><h2 class="mmb-h">Send to ${esc(knownName(actor, state.toId, ctx))}</h2>
       <form class="mmb-card mmb-form" data-form="send">
         <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00"></label>
         <label>What's it for? (optional)<input name="memo" maxlength="60" placeholder="Memo"></label>
@@ -177,9 +194,9 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     } else if (form.dataset.form === 'send') {
       const amount = parseAmount(data.amount)
       if (!Number.isFinite(amount)) { ui.notifications.warn('Enter an amount.'); return }
-      const to = game.actors.get(state.toId)
       state.sel = { amount }
-      run('transfer', { fromId: actor.id, toId: state.toId, amount, memo: data.memo }, (r) => go('done', { result: r, sentTo: to?.name }))
+      const toName = knownName(actor, state.toId, ctx)
+      run('transfer', { fromId: actor.id, toId: state.toId, amount, memo: data.memo }, (r) => go('done', { result: r, sentTo: toName }))
     }
   })
 

@@ -7,7 +7,7 @@ A banking app for the VtM Chronicle Phone, called **Mojave Mutual** by default (
 - **Accounts:** the balance, the account name, a "Savings & investments" line, recent transactions, and anything still processing.
 - **Pay:** type a merchant and an amount. Small payments just go through.
 - **Verify this payment:** a large payment for the account asks the player to verify it. That button is really the Resources roll (below). The dice appear in Foundry chat, not on the phone.
-- **Send:** send money to another character. They get a notification.
+- **Send:** send money to any player character, or to anyone saved in the phone's Contacts (SPCs included, shown by their contact name). They get a notification.
 - **Activity:** the full history.
 
 The game shows through bank language only:
@@ -54,7 +54,7 @@ A new account starts at the typical checking balance for its dots. Payday deposi
 Open the Bank on your own phone (or from Chronicle Settings in the GM Panel):
 
 - **Waiting on you:** payments to prompt, let through or decline, and failed rolls to confirm.
-- **Accounts:** every player character (and any NPC with an account) with dots, strain and balance. Open one to post a charge or deposit from any merchant, set the balance, reset it to the Resources level, reset strain, pay them, or restrict the account.
+- **Accounts:** every player character (and any NPC with an account) with dots, strain and balance. Open one to post a charge or deposit from any merchant, move money to or from any other character (PC or SPC), set the balance, reset it to the Resources level, reset strain, pay them, or restrict the account.
 - **Payday for all** and the **money table**.
 
 An NPC phone shows that NPC's own bank, so NPCs can pay characters.

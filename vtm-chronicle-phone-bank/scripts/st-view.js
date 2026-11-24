@@ -52,6 +52,17 @@ export function renderStoryteller (contentEl, state, ctx) {
         <label>Note shown to the player (optional)<input name="meta" maxlength="80" placeholder="Debit card · last night, 4:02 AM"></label>
         <button class="mmb-btn" type="submit">Post it</button>
       </form>
+      <form class="mmb-card mmb-form" data-form="move">
+        <span class="mmb-label">Move money</span>
+        <div class="mmb-seg" role="group" aria-label="Direction">
+          <label><input type="radio" name="dir" value="out" checked> From ${esc(actor.name)}</label>
+          <label><input type="radio" name="dir" value="in"> To ${esc(actor.name)}</label>
+        </div>
+        <label>Other character<select name="other" required>${game.actors.contents.filter(o => o.id !== actor.id && !o.isBurner).sort((x, y) => (Number(y.hasPlayerOwner) - Number(x.hasPlayerOwner)) || x.name.localeCompare(y.name)).map(o => `<option value="${o.id}">${esc(o.name)}${o.hasPlayerOwner ? '' : ' (SPC)'}</option>`).join('')}</select></label>
+        <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00"></label>
+        <label>Memo both sides see (optional)<input name="memo" maxlength="60" placeholder="For the job at the Strip"></label>
+        <button class="mmb-btn" type="submit">Send transfer</button>
+      </form>
       <form class="mmb-card mmb-form" data-form="balance">
         <label>Set balance<input name="balance" inputmode="decimal" value="${esc(acct.balance.toFixed(2))}"></label>
         <button class="mmb-btn ghost" type="submit">Save balance</button>
@@ -144,6 +155,12 @@ export function renderStoryteller (contentEl, state, ctx) {
       const amount = parseAmount(data.amount)
       if (!Number.isFinite(amount) || !String(data.name).trim()) return ui.notifications.warn('Enter a name and an amount.')
       await act('stPost', { actorId: state.actorId, kind: data.kind, name: String(data.name).trim(), amount, meta: String(data.meta || '').trim() })
+    } else if (form.dataset.form === 'move') {
+      const amount = parseAmount(data.amount)
+      if (!Number.isFinite(amount) || !data.other) return ui.notifications.warn('Pick a character and an amount.')
+      const [fromId, toId] = data.dir === 'in' ? [data.other, state.actorId] : [state.actorId, data.other]
+      const r = await act('transfer', { fromId, toId, amount, memo: String(data.memo || '').trim() })
+      if (r?.status === 'declined') ui.notifications.warn('Declined: the sender has no savings to cover it, or the account is restricted.')
     } else if (form.dataset.form === 'balance') {
       const n = Number(String(data.balance).replace(/[$,\s]/g, ''))
       if (!Number.isFinite(n)) return ui.notifications.warn('Enter a number.')
