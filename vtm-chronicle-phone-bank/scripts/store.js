@@ -1,0 +1,413 @@
+/**
+ * Mojave Mutual: where accounts live and how they change.
+ *
+ * Each character's account is one flag on its Actor (`flags.vtm-chronicle-phone-bank.account`), so NPC
+ * phones work with no setup. Every change goes through applyOp(): a GM runs it on their own client,
+ * and a player's client sends it over the module socket to the lead GM, who runs it and answers.
+ * One client doing the writing keeps transfers between two Actors atomic, lets the GM push
+ * notifications to other players, and is where the Chronicle Wire events come from.
+ */
+
+import {
+  normalizeTable, costRating, needsRoll, rollOutcome, coverAmount, clampDots,
+  TIERS, INCOME_SOURCES, money
+} from './money.js'
+
+export const MODULE_ID = 'vtm-chronicle-phone-bank'
+export const SOCKET = `module.${MODULE_ID}`
+const MAX_TX = 200
+
+/* ------------------------------------------------------------------ settings */
+
+export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
+export const bankName = () => setting('bankName') || 'Mojave Mutual'
+export const rollTrigger = () => (setting('rollTrigger') === 'gm' ? 'gm' : 'auto')
+export const table = () => normalizeTable(setting('moneyTable'))
+
+/* ------------------------------------------------------------- sheet reading */
+
+/** Every Resources background on the sheet; the highest rating wins. */
+export function resourcesItems (actor) {
+  return (actor?.items?.contents ?? actor?.items ?? []).filter(i =>
+    i.type === 'feature' && i.system?.featuretype === 'background' && /resources/i.test(i.name ?? ''))
+}
+
+export function resourcesDots (actor) {
+  const items = resourcesItems(actor)
+  return items.length ? clampDots(Math.max(...items.map(i => Number(i.system?.points) || 0))) : 0
+}
+
+export function financeDots (actor) {
+  return Math.max(0, Number(actor?.system?.skills?.finance?.value) || 0)
+}
+
+/* ------------------------------------------------------------------ accounts */
+
+function last4 (id) {
+  let h = 7
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 10000
+  return String(h).padStart(4, '0')
+}
+
+/** The account as stored, or a fresh one seeded from the Resources dots (not saved until something changes). */
+export function getAccount (actor) {
+  const stored = actor?.getFlag?.(MODULE_ID, 'account')
+  if (stored && typeof stored === 'object' && Number.isFinite(Number(stored.balance))) {
+    return {
+      balance: Number(stored.balance),
+      strain: Number(stored.strain) || 0,
+      frozen: !!stored.frozen,
+      last4: stored.last4 || last4(actor.id),
+      tx: Array.isArray(stored.tx) ? stored.tx : [],
+      pending: Array.isArray(stored.pending) ? stored.pending : [],
+      lowerAsk: stored.lowerAsk ?? null,
+      lastPayday: stored.lastPayday ?? null,
+      seeded: true
+    }
+  }
+  const dots = resourcesDots(actor)
+  return {
+    balance: table().levels[dots].checking,
+    strain: 0,
+    frozen: false,
+    last4: last4(actor?.id ?? ''),
+    tx: [],
+    pending: [],
+    lowerAsk: null,
+    lastPayday: null,
+    seeded: false
+  }
+}
+
+export const hasAccount = (actor) => !!actor?.getFlag?.(MODULE_ID, 'account')
+
+async function saveAccount (actor, acct) {
+  const { seeded, ...rest } = acct
+  rest.tx = rest.tx.slice(0, MAX_TX)
+  await actor.setFlag(MODULE_ID, 'account', rest)
+}
+
+const newTx = (name, amount, kind, meta = '') => ({ id: foundry.utils.randomID(), at: Date.now(), name: String(name).slice(0, 80), amount, kind, meta: String(meta).slice(0, 80) })
+
+/* ------------------------------------------------------------- side effects */
+
+const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? globalThis.vtmChroniclePhone ?? null
+let phoneRef = null
+export function setPhone (p) { phoneRef = p }
+
+function owners (actor) {
+  return game.users.filter(u => !u.isGM && actor.testUserPermission?.(u, 'OWNER'))
+}
+
+/** Push a bank notification to every player who owns this Actor (and the GM's own phone for NPCs). */
+async function notify (actor, title, body) {
+  const p = phoneRef ?? phone()
+  if (!p?.pushNotification) return
+  const targets = owners(actor)
+  for (const user of targets) {
+    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-building-columns', appId: MODULE_ID, params: { actorId: actor.id } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+  }
+}
+
+function wire (type, data) {
+  try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit(type, { source: MODULE_ID, icon: 'fa-solid fa-building-columns', ...data }) } catch { /* the wire is optional */ }
+}
+
+function wireLarge (actor, amount, what) {
+  const threshold = Number(setting('largeThreshold')) || 10000
+  if (Math.abs(amount) >= threshold) {
+    wire('bank.large', { title: `${actor.name}: ${what}, ${money(Math.abs(amount))}`, detail: 'A traceable money move above the paper-trail threshold.', actorId: actor.id, severity: 'warn', data: { amount } })
+  }
+}
+
+/* ------------------------------------------------------------------ the ops */
+
+/** Post a purchase (no roll left to make). Returns 'paid' | 'declined'. */
+async function postPurchase (actor, acct, { merchant, amount, note = '' }) {
+  const dots = resourcesDots(actor)
+  if (acct.frozen) {
+    acct.tx.unshift(newTx(merchant, 0, 'declined', 'Declined · account restricted'))
+    return 'declined'
+  }
+  const cover = coverAmount(amount, acct.balance)
+  if (cover > 0 && dots === 0) {
+    acct.tx.unshift(newTx(merchant, 0, 'declined', 'Declined · insufficient funds'))
+    return 'declined'
+  }
+  if (cover > 0) {
+    acct.tx.unshift(newTx('Transfer from Savings', cover, 'in', 'Internal transfer'))
+    acct.balance += cover
+  }
+  acct.balance = Math.round((acct.balance - amount) * 100) / 100
+  acct.tx.unshift(newTx(merchant, -amount, 'out', note || 'Debit card'))
+  wire('bank.purchase', { title: `${actor.name} paid ${merchant}, ${money(amount)}`, actorId: actor.id, data: { amount, merchant } })
+  wireLarge(actor, amount, `paid ${merchant}`)
+  return cover > 0 ? 'covered' : 'paid'
+}
+
+function applyRoll (actor, acct, roll, merchant, amount) {
+  const dots = resourcesDots(actor)
+  const out = rollOutcome({ successes: roll.successes, difficulty: roll.difficulty, strain: acct.strain, dots })
+  acct.strain = out.strain
+  if (out.lowerDot) {
+    acct.lowerAsk = { at: Date.now(), from: dots, to: dots - 1, merchant, amount, successes: roll.successes, difficulty: roll.difficulty }
+    wire('bank.resourcesRoll', { title: `${actor.name} failed a Resources roll: ${merchant}, ${money(amount)}`, detail: `${roll.successes} successes against Difficulty ${roll.difficulty}. Waiting for the Storyteller to lower Resources.`, actorId: actor.id, severity: 'warn' })
+  } else if (out.ok) {
+    wire('bank.resourcesRoll', { title: `${actor.name} made a Resources roll: ${merchant}, ${money(amount)}`, detail: `${roll.successes} successes against Difficulty ${roll.difficulty}. Strain is now +${out.strain}.`, actorId: actor.id, severity: 'good' })
+  }
+  return out
+}
+
+const OPS = {
+  /** A player pays a merchant. Carries `roll` when the phone already rolled. */
+  async purchase ({ actorId, merchant, amount, roll = null, pendingId = null }) {
+    const actor = game.actors.get(actorId)
+    if (!actor) return { status: 'error' }
+    amount = Math.round(Number(amount) * 100) / 100
+    merchant = String(merchant || 'Card purchase').trim().slice(0, 80)
+    if (!(amount > 0)) return { status: 'error' }
+    const acct = getAccount(actor)
+    const dots = resourcesDots(actor)
+    if (pendingId) acct.pending = acct.pending.filter(p => p.id !== pendingId)
+
+    const rolls = needsRoll(amount, dots, table())
+    if (rolls && !roll && !acct.frozen) {
+      // Storyteller-prompts mode (or a phone that skipped the roll): wait for the Storyteller.
+      const id = pendingId || foundry.utils.randomID()
+      acct.pending.unshift({ id, at: Date.now(), merchant, amount, rating: costRating(amount, table()), status: 'review' })
+      await saveAccount(actor, acct)
+      wire('bank.pending', { title: `${actor.name} wants to pay ${merchant}, ${money(amount)}`, detail: 'Waiting for the Storyteller in the Bank app.', actorId: actor.id })
+      return { status: 'pending', pendingId: id }
+    }
+    let outcome = null
+    if (roll && !acct.frozen) outcome = applyRoll(actor, acct, roll, merchant, amount)
+    const status = await postPurchase(actor, acct, { merchant, amount })
+    await saveAccount(actor, acct)
+    return { status, outcome }
+  },
+
+  /** Money between two characters. */
+  async transfer ({ fromId, toId, amount, memo = '' }) {
+    const from = game.actors.get(fromId); const to = game.actors.get(toId)
+    if (!from || !to || from.id === to.id) return { status: 'error' }
+    amount = Math.round(Number(amount) * 100) / 100
+    if (!(amount > 0)) return { status: 'error' }
+    const a = getAccount(from); const b = getAccount(to)
+    if (a.frozen) {
+      a.tx.unshift(newTx(`To ${to.name}`, 0, 'declined', 'Declined · account restricted'))
+      await saveAccount(from, a)
+      return { status: 'declined' }
+    }
+    const cover = coverAmount(amount, a.balance)
+    if (cover > 0 && resourcesDots(from) === 0) {
+      a.tx.unshift(newTx(`To ${to.name}`, 0, 'declined', 'Declined · insufficient funds'))
+      await saveAccount(from, a)
+      return { status: 'declined' }
+    }
+    if (cover > 0) { a.tx.unshift(newTx('Transfer from Savings', cover, 'in', 'Internal transfer')); a.balance += cover }
+    const note = String(memo || '').trim().slice(0, 60)
+    a.balance = Math.round((a.balance - amount) * 100) / 100
+    a.tx.unshift(newTx(to.name, -amount, 'out', note ? `Sent · "${note}"` : 'Sent'))
+    b.balance = Math.round((b.balance + amount) * 100) / 100
+    b.tx.unshift(newTx(from.name, amount, 'in', note ? `Received · "${note}"` : 'Received'))
+    await saveAccount(from, a)
+    await saveAccount(to, b)
+    await notify(to, bankName(), `${from.name} sent you ${money(amount)}${note ? `: "${note}"` : '.'}`)
+    wire('bank.transfer', { title: `${from.name} sent ${to.name} ${money(amount)}`, detail: note, actorId: from.id, data: { amount, toId: to.id } })
+    wireLarge(from, amount, `sent money to ${to.name}`)
+    return { status: cover > 0 ? 'covered' : 'paid' }
+  },
+
+  /* ----- Storyteller-only from here (GM clients only) ----- */
+
+  async stPrompt ({ actorId, pendingId }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    const p = acct.pending.find(x => x.id === pendingId); if (!p) return { status: 'error' }
+    p.status = 'prompted'
+    await saveAccount(actor, acct)
+    await notify(actor, bankName(), `Please verify your payment of ${money(p.amount)} to ${p.merchant}.`)
+    return { status: 'ok' }
+  },
+
+  async stAllow ({ actorId, pendingId }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    const p = acct.pending.find(x => x.id === pendingId); if (!p) return { status: 'error' }
+    acct.pending = acct.pending.filter(x => x.id !== pendingId)
+    const status = await postPurchase(actor, acct, { merchant: p.merchant, amount: p.amount })
+    await saveAccount(actor, acct)
+    await notify(actor, bankName(), `Your payment of ${money(p.amount)} to ${p.merchant} went through.`)
+    return { status }
+  },
+
+  async stDecline ({ actorId, pendingId }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    const p = acct.pending.find(x => x.id === pendingId); if (!p) return { status: 'error' }
+    acct.pending = acct.pending.filter(x => x.id !== pendingId)
+    acct.tx.unshift(newTx(p.merchant, 0, 'declined', 'Declined'))
+    await saveAccount(actor, acct)
+    await notify(actor, bankName(), `Your payment of ${money(p.amount)} to ${p.merchant} was declined.`)
+    return { status: 'ok' }
+  },
+
+  /** Confirm (or wave off) the dot lost on a failed roll. */
+  async stLower ({ actorId, confirm }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    if (!acct.lowerAsk) return { status: 'error' }
+    if (confirm) {
+      const items = resourcesItems(actor)
+      const top = items.sort((x, y) => (Number(y.system?.points) || 0) - (Number(x.system?.points) || 0))[0]
+      const dots = resourcesDots(actor)
+      if (top && dots > 0) await top.update({ 'system.points': dots - 1 })
+      const newDots = Math.max(dots - 1, 0)
+      const income = table().levels[newDots].checking
+      // A balance far above what the new level supports gets trimmed back into "savings".
+      if (acct.balance > income * 3) {
+        const trim = Math.round((acct.balance - income * 2) * 100) / 100
+        acct.balance -= trim
+        acct.tx.unshift(newTx('Transfer to Savings', -trim, 'out', 'Internal transfer'))
+      }
+      await notify(actor, bankName(), `Your account has changed to ${TIERS[newDots]}. Your new terms are in your Documents.`)
+      wire('bank.resourcesLost', { title: `${actor.name} lost a dot of Resources (now ${newDots})`, actorId: actor.id, severity: 'warn' })
+    }
+    acct.lowerAsk = null
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
+  },
+
+  async stPost ({ actorId, kind, name, amount, meta = '' }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    amount = Math.round(Number(amount) * 100) / 100
+    if (!(amount > 0)) return { status: 'error' }
+    const acct = getAccount(actor)
+    const signed = kind === 'deposit' ? amount : -amount
+    acct.balance = Math.round((acct.balance + signed) * 100) / 100
+    acct.tx.unshift(newTx(name || (kind === 'deposit' ? 'Deposit' : 'Card purchase'), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? 'Deposit' : 'Debit card')))
+    await saveAccount(actor, acct)
+    if (kind === 'deposit') await notify(actor, bankName(), `A deposit of ${money(amount)} has posted to your account.`)
+    wire(kind === 'deposit' ? 'bank.deposit' : 'bank.purchase', { title: `${actor.name}: ${kind === 'deposit' ? 'deposit from' : 'charge from'} ${name}, ${money(amount)}`, detail: 'Posted by the Storyteller.', actorId: actor.id })
+    return { status: 'ok' }
+  },
+
+  async stSetBalance ({ actorId, balance }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    acct.balance = Math.round(Number(balance) * 100) / 100 || 0
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
+  },
+
+  async stReseed ({ actorId }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    acct.balance = table().levels[resourcesDots(actor)].checking
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
+  },
+
+  async stResetStrain ({ actorId }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    acct.strain = 0
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
+  },
+
+  async stFreeze ({ actorId, frozen }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    acct.frozen = !!frozen
+    await saveAccount(actor, acct)
+    await notify(actor, bankName(), frozen ? 'Your account has been temporarily restricted. Please call us.' : 'The restriction on your account has been lifted.')
+    wire('bank.frozen', { title: `${actor.name}'s account ${frozen ? 'restricted' : 'unrestricted'}`, actorId: actor.id, severity: frozen ? 'warn' : 'info' })
+    return { status: 'ok' }
+  },
+
+  /** Monthly income for the given accounts (or every account the GM can see in the bank). */
+  async payday ({ actorIds }) {
+    let n = 0
+    for (const id of actorIds ?? []) {
+      const actor = game.actors.get(id); if (!actor) continue
+      const dots = resourcesDots(actor)
+      const income = table().levels[dots].income
+      if (!(income > 0)) continue
+      const acct = getAccount(actor)
+      acct.balance = Math.round((acct.balance + income) * 100) / 100
+      acct.tx.unshift(newTx(INCOME_SOURCES[dots], income, 'in', 'Direct deposit'))
+      acct.lastPayday = Date.now()
+      await saveAccount(actor, acct)
+      await notify(actor, bankName(), `Your deposit of ${money(income)} has posted.`)
+      n++
+    }
+    if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid`, severity: 'good' })
+    return { status: 'ok', count: n }
+  }
+}
+
+const GM_ONLY = new Set(['stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'payday'])
+
+/* ------------------------------------------------------------ the relay */
+
+let queue = Promise.resolve()
+function runQueued (fn) {
+  const next = queue.then(fn, fn)
+  queue = next.catch(() => {})
+  return next
+}
+
+const isLeadGM = () => !!game.user?.isGM && (game.users.activeGM ? game.users.activeGM.id === game.user.id : true)
+
+/** May this user ask for an op on this actor? Players only for Actors they own. */
+function allowed (user, op, payload) {
+  if (user?.isGM) return true
+  if (GM_ONLY.has(op)) return false
+  const id = op === 'transfer' ? payload.fromId : payload.actorId
+  const actor = game.actors.get(id)
+  return !!actor?.testUserPermission?.(user, 'OWNER')
+}
+
+const waiting = new Map()
+
+/**
+ * Do an op. A GM runs it here; a player asks the lead GM. Resolves with the op's result,
+ * or { status: 'offline' } when no GM is connected (the bank "can't be reached").
+ */
+export async function request (op, payload) {
+  if (!OPS[op]) return { status: 'error' }
+  if (game.user.isGM) return runQueued(() => OPS[op](payload))
+  if (!game.users.activeGM) return { status: 'offline' }
+  const reqId = foundry.utils.randomID()
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { waiting.delete(reqId); resolve({ status: 'offline' }) }, 10000)
+    waiting.set(reqId, (result) => { clearTimeout(timer); resolve(result) })
+    game.socket.emit(SOCKET, { type: 'op', op, payload, reqId, userId: game.user.id })
+  })
+}
+
+export function listenSocket () {
+  game.socket.on(SOCKET, async (msg) => {
+    if (!msg || typeof msg !== 'object') return
+    if (msg.type === 'done') {
+      if (msg.userId !== game.user.id) return
+      const cb = waiting.get(msg.reqId)
+      if (cb) { waiting.delete(msg.reqId); cb(msg.result) }
+      return
+    }
+    if (msg.type === 'op' && isLeadGM()) {
+      const user = game.users.get(msg.userId)
+      let result
+      try {
+        result = allowed(user, msg.op, msg.payload ?? {}) && OPS[msg.op]
+          ? await runQueued(() => OPS[msg.op](msg.payload ?? {}))
+          : { status: 'error' }
+      } catch (err) {
+        console.error(`${MODULE_ID} | ${msg.op} failed`, err)
+        result = { status: 'error' }
+      }
+      game.socket.emit(SOCKET, { type: 'done', reqId: msg.reqId, userId: msg.userId, result })
+    }
+  })
+}

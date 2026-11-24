@@ -1,0 +1,24 @@
+{
+  "vtm-chronicle-phone-bank": {
+    "AppLabel": "Bank",
+    "settings": {
+      "bankName": {
+        "name": "Bank name",
+        "hint": "The in-world name of the bank, shown on the app icon and inside the app."
+      },
+      "rollTrigger": {
+        "name": "When the Resources roll happens",
+        "hint": "Automatic: a payment whose cost is at or above the character's Resources asks the player to verify it, and the Finance + Resources roll happens then. Storyteller prompts: those payments wait as \"processing\" in the Storyteller's Bank app until you prompt a roll, let them through, or decline them.",
+        "auto": "Automatic",
+        "gm": "Storyteller prompts"
+      },
+      "largeThreshold": {
+        "name": "Paper-trail threshold",
+        "hint": "Payments and transfers at or above this many dollars also post a bank.large event to the Chronicle Wire, so Night Desk and the Co-Storyteller see the money move."
+      }
+    },
+    "errors": {
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Bank requires the vtm-chronicle-phone module to be installed and enabled."
+    }
+  }
+}

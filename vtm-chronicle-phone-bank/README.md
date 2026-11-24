@@ -1,0 +1,71 @@
+# VtM Chronicle Suite — Phone: Bank
+
+A banking app for the VtM Chronicle Phone, called **Mojave Mutual** by default (change it under the module settings). The money follows the character's **Resources** background, but players only ever see an ordinary bank.
+
+## What players see
+
+- **Accounts:** the balance, the account name, a "Savings & investments" line, recent transactions, and anything still processing.
+- **Pay:** type a merchant and an amount. Small payments just go through.
+- **Verify this payment:** a large payment for the account asks the player to verify it. That button is really the Resources roll (below). The dice appear in Foundry chat, not on the phone.
+- **Send:** send money to another character. They get a notification.
+- **Activity:** the full history.
+
+The game shows through bank language only:
+
+| Game | In the app |
+|---|---|
+| Resources dots | The account name: Basic, Everyday, Plus or Premier Checking, Private Banking, Private Client |
+| A roll is needed | "For your security, verify this payment" |
+| Strain | A "Spending insight" card |
+| Paying more than checking holds | A "Transfer from Savings" line right before the charge |
+| A lost dot | A notification: "Your account has changed to …" |
+| Restricted by the Storyteller | "Your account is temporarily restricted" |
+| No GM online | "We can't reach our servers" |
+
+## The money table (2024 dollars)
+
+| Dots | Net worth it stands for | Income / month | Typical checking | No roll below |
+|---|---|---|---|---|
+| 0 | under $1,000 | none | $150 | $100 |
+| 1 | $1k to $20k | $2,200 | $1,500 | $100 |
+| 2 | $20k to $100k | $4,500 | $6,000 | $1,000 |
+| 3 | $100k to $400k | $8,000 | $15,000 | $5,000 |
+| 4 | $400k to $2M | $20,000 | $60,000 | $25,000 |
+| 5 | $2M and up | $100,000 | $300,000 | $250,000 |
+
+Cost ratings: under $100 is cost 0 and never rolls; 1 is $100+, 2 is $1,000+, 3 is $5,000+, 4 is $25,000+, 5 is $250,000+. The Storyteller can edit every number in the app (Edit the money table).
+
+A new account starts at the typical checking balance for its dots. Payday deposits the monthly income.
+
+## The Resources roll
+
+- A roll is needed when a purchase's cost rating is **at or above** the character's Resources.
+- The pool is **Finance + Resources**, against **Difficulty = cost rating + strain**. Plain d10s, no Hunger dice: 6 or more is a success, and each pair of 10s adds two more.
+- **Fail:** the purchase still goes through, strain resets to 0, and the Storyteller gets a one-click "Lower Resources" card. Confirming lowers the Resources background on the sheet by one.
+- **Succeed:** Resources hold, and strain goes up by one, so the next roll is one harder.
+
+**When it happens** is a world setting, also switchable from the Storyteller's app:
+
+- **Automatic:** the player's phone asks them to verify, and the roll happens when they tap it.
+- **Storyteller prompts:** the payment shows as "processing" until you prompt a roll, let it through, or decline it.
+
+## The Storyteller's side
+
+Open the Bank on your own phone (or from Chronicle Settings in the GM Panel):
+
+- **Waiting on you:** payments to prompt, let through or decline, and failed rolls to confirm.
+- **Accounts:** every player character (and any NPC with an account) with dots, strain and balance. Open one to post a charge or deposit from any merchant, set the balance, reset it to the Resources level, reset strain, pay them, or restrict the account.
+- **Payday for all** and the **money table**.
+
+An NPC phone shows that NPC's own bank, so NPCs can pay characters.
+
+## Under the hood
+
+- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).
+- Every change runs on one client: a GM's own, or the lead GM's for a player (over the module socket), so a transfer between two characters is never half done.
+- Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
+- Tests: `node tests/bank-test.mjs`.
+
+## Not in this version
+
+Cards and cash, ATM trails, recurring charges, Payday at Dawn through Night Desk, Nightfeed sponsorship deposits, casino markers, a Debts view with boons, a coterie account, and the spending trail on Maps. See the design doc for the plan.

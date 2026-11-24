@@ -1,0 +1,127 @@
+// Phone: Bank 0.1.0 ("Mojave Mutual"): the money rules, plus the account ops run against a mocked Foundry as the GM.
+//   node tests/bank-test.mjs
+let pass = 0
+let fail = 0
+const ok = (cond, what) => { if (cond) pass++; else { fail++; console.log(`FAIL: ${what}`) } }
+
+const M = await import('../vtm-chronicle-phone-bank/scripts/money.js')
+
+// --- cost ratings and when a roll is needed (at or above Resources)
+ok(M.costRating(99) === 0 && M.costRating(100) === 1 && M.costRating(999) === 1, 'cost 0/1 boundary at $100')
+ok(M.costRating(1000) === 2 && M.costRating(4999) === 2 && M.costRating(5000) === 3, 'cost 2/3 at $1k/$5k')
+ok(M.costRating(25000) === 4 && M.costRating(249999) === 4 && M.costRating(250000) === 5 && M.costRating(9e9) === 5, 'cost 4/5 at $25k/$250k')
+ok(!M.needsRoll(50, 0), 'under $100 never rolls, even at 0 dots')
+ok(M.needsRoll(120, 1), 'Resources 1 rolls on a $120 dinner (at or above)')
+ok(!M.needsRoll(999, 2) && M.needsRoll(1000, 2), 'Resources 2 free below $1,000')
+ok(!M.needsRoll(249999, 5) && M.needsRoll(250000, 5), 'Resources 5 only rolls at $250k+')
+ok(M.freeBelow(0) === 100 && M.freeBelow(1) === 100 && M.freeBelow(2) === 1000 && M.freeBelow(5) === 250000, 'no-roll-below per dot')
+
+// --- the roll
+const spec = M.rollSpec({ price: 18500, dots: 2, finance: 2, strain: 1 })
+ok(spec.rating === 3 && spec.pool === 4 && spec.difficulty === 4, 'pool Finance + Resources, Difficulty cost + strain')
+ok(M.rollSpec({ price: 500, dots: 0, finance: 0, strain: 0 }).pool === 1, 'pool is never below one die')
+ok(M.countSuccesses([1, 5, 6, 9]) === 2, '6+ counts')
+ok(M.countSuccesses([10, 10, 3]) === 4, 'a pair of 10s is a critical (+2)')
+ok(M.countSuccesses([10, 10, 10]) === 5, 'three 10s: one pair')
+let o = M.rollOutcome({ successes: 4, difficulty: 4, strain: 1, dots: 2 })
+ok(o.ok && o.strain === 2 && !o.lowerDot, 'success: strain +1, keep the dot')
+o = M.rollOutcome({ successes: 1, difficulty: 4, strain: 3, dots: 2 })
+ok(!o.ok && o.strain === 0 && o.lowerDot, 'failure: strain resets, a dot to lower')
+ok(!M.rollOutcome({ successes: 0, difficulty: 1, strain: 0, dots: 0 }).lowerDot, 'nothing to lower at 0 dots')
+
+// --- money helpers
+ok(M.coverAmount(500, 800) === 0, 'no cover when checking has it')
+ok(M.coverAmount(1000, 800) === 500, 'cover rounds up with a cushion')
+ok(M.parseAmount('$1,200.50') === 1200.5 && Number.isNaN(M.parseAmount('abc')) && Number.isNaN(M.parseAmount('-5')), 'parseAmount')
+ok(M.money(1234.5) === '$1,234.50' && M.signedMoney(-20) === '−$20.00' && M.signedMoney(5) === '+$5.00', 'formatting')
+ok(M.insightText(0) === '' && /little more/.test(M.insightText(1)) && /well above/.test(M.insightText(5)), 'spending insight wording')
+ok(M.TIERS.length === 6 && M.TIERS[5] === 'Private Client', 'six account names')
+
+// --- normalizeTable
+const bad = M.normalizeTable({ levels: [{ income: -5, checking: 'x' }], bands: [5, 4, 3, 2, 1] })
+ok(bad.levels[0].income === 0 && bad.levels[0].checking === 150 && bad.bands[0] === 100, 'broken table falls back to defaults')
+const custom = M.normalizeTable({ levels: [{}, { income: 3000, checking: 2000 }], bands: [50, 500, 5000, 50000, 500000] })
+ok(custom.levels[1].income === 3000 && custom.bands[0] === 50 && custom.levels[4].income === 20000, 'custom values kept, rest default')
+
+// --- the ops, against a mocked Foundry (this client is the GM)
+const settings = new Map([['bankName', 'Mojave Mutual'], ['rollTrigger', 'auto'], ['largeThreshold', 10000], ['moneyTable', null]])
+const wire = []
+const notes = []
+function makeActor (id, name, dots, finance, owned = true) {
+  const flags = {}
+  const items = [{ type: 'feature', name: 'Resources', system: { featuretype: 'background', points: dots }, async update (u) { this.system.points = u['system.points'] } }]
+  return {
+    id, name, hasPlayerOwner: owned, items, system: { skills: { finance: { value: finance } } },
+    getFlag: (m, k) => flags[m]?.[k], setFlag: async (m, k, v) => { flags[m] = flags[m] || {}; flags[m][k] = structuredClone(v) },
+    testUserPermission: (u) => owned && u.id === 'p1'
+  }
+}
+const nadia = makeActor('a1', 'Nadia Reyes', 2, 2)
+const marisol = makeActor('a2', 'Marisol V.', 4, 1)
+const broke = makeActor('a3', 'Static', 0, 1)
+const actors = [nadia, marisol, broke]
+globalThis.foundry = { utils: { randomID: () => Math.random().toString(36).slice(2, 12), deepClone: (x) => structuredClone(x) } }
+globalThis.game = {
+  user: { id: 'gm', isGM: true },
+  users: Object.assign([{ id: 'gm', isGM: true }, { id: 'p1', isGM: false }], { activeGM: { id: 'gm' } }),
+  actors: { get: (id) => actors.find(a => a.id === id), contents: actors },
+  settings: { get: (m, k) => settings.get(k) },
+  modules: { get: (id) => id === 'vtm-chronicle-core' ? { api: { wire: { emit: (type, d) => wire.push({ type, ...d }) } } } : null }
+}
+const S = await import('../vtm-chronicle-phone-bank/scripts/store.js')
+S.setPhone({ pushNotification: async (n, user) => notes.push({ ...n, user: user.id }) })
+
+ok(S.resourcesDots(nadia) === 2 && S.financeDots(nadia) === 2, 'reads Resources and Finance off the sheet')
+ok(S.getAccount(nadia).balance === 6000 && !S.hasAccount(nadia), 'fresh account seeded from the table, not saved')
+
+let r = await S.request('purchase', { actorId: 'a1', merchant: 'Suite upgrade', amount: 380 })
+ok(r.status === 'paid' && S.getAccount(nadia).balance === 5620, 'small purchase posts with no roll')
+ok(wire.some(w => w.type === 'bank.purchase'), 'purchase on the wire')
+
+r = await S.request('purchase', { actorId: 'a1', merchant: 'Valley Auto Sales', amount: 18500, roll: { pool: 4, difficulty: 3, values: [6, 7, 8, 2], successes: 3 } })
+let acct = S.getAccount(nadia)
+ok(r.status === 'covered' && acct.tx[1].name === 'Transfer from Savings' && acct.balance >= 0, 'big buy covered from savings first')
+ok(acct.strain === 1 && !acct.lowerAsk, 'successful roll adds strain')
+ok(wire.some(w => w.type === 'bank.large'), 'large money move on the wire')
+
+r = await S.request('purchase', { actorId: 'a1', merchant: 'Skyline Residences', amount: 140000, roll: { pool: 4, difficulty: 5, values: [1, 2, 6, 3], successes: 1 } })
+acct = S.getAccount(nadia)
+ok(acct.strain === 0 && acct.lowerAsk?.from === 2 && acct.lowerAsk?.to === 1, 'failed roll resets strain and asks the Storyteller')
+await S.request('stLower', { actorId: 'a1', confirm: true })
+ok(S.resourcesDots(nadia) === 1 && !S.getAccount(nadia).lowerAsk, 'one click lowers Resources on the sheet')
+ok(notes.some(n => /changed to Everyday Checking/.test(n.body)), 'player gets the bank letter')
+
+// Storyteller-prompts mode
+settings.set('rollTrigger', 'gm')
+r = await S.request('purchase', { actorId: 'a2', merchant: 'Penthouse deposit', amount: 300000 })
+ok(r.status === 'pending' && S.getAccount(marisol).pending.length === 1, 'needs-a-roll buy waits as pending')
+const pid = r.pendingId
+await S.request('stPrompt', { actorId: 'a2', pendingId: pid })
+ok(S.getAccount(marisol).pending[0].status === 'prompted', 'Storyteller prompts the roll')
+r = await S.request('purchase', { actorId: 'a2', merchant: 'Penthouse deposit', amount: 300000, pendingId: pid, roll: { pool: 5, difficulty: 5, values: [6, 6, 6, 6, 6], successes: 5 } })
+ok(S.getAccount(marisol).pending.length === 0 && S.getAccount(marisol).strain === 1, 'verified payment clears pending')
+r = await S.request('purchase', { actorId: 'a2', merchant: 'Bribe', amount: 30000 })
+await S.request('stDecline', { actorId: 'a2', pendingId: r.pendingId })
+ok(S.getAccount(marisol).tx[0].kind === 'declined', 'Storyteller can decline')
+
+// transfers, broke, frozen, payday
+const before = S.getAccount(marisol).balance
+r = await S.request('transfer', { fromId: 'a2', toId: 'a3', amount: 200, memo: 'for the ride' })
+ok(r.status === 'paid' && S.getAccount(broke).balance === 350 && S.getAccount(marisol).balance === before - 200, 'transfer moves money both ways')
+ok(notes.some(n => /sent you \$200\.00/.test(n.body)), 'recipient notified')
+r = await S.request('purchase', { actorId: 'a3', merchant: 'Diner', amount: 80 })
+r = await S.request('transfer', { fromId: 'a3', toId: 'a1', amount: 5000 })
+ok(r.status === 'declined', 'no savings at 0 dots: declined')
+await S.request('stFreeze', { actorId: 'a1', frozen: true })
+r = await S.request('purchase', { actorId: 'a1', merchant: 'Gas', amount: 40 })
+ok(r.status === 'declined', 'restricted account declines')
+await S.request('stFreeze', { actorId: 'a1', frozen: false })
+const b1 = S.getAccount(nadia).balance
+await S.request('payday', { actorIds: ['a1', 'a3'] })
+ok(S.getAccount(nadia).balance === b1 + 2200, 'payday pays the income for the current dots')
+ok(S.getAccount(broke).tx[0].name !== 'Cash deposit', 'no payday at 0 dots')
+await S.request('stPost', { actorId: 'a1', kind: 'charge', name: 'Room 1412', amount: 1180, meta: 'Debit card · 4:02 AM' })
+ok(S.getAccount(nadia).tx[0].name === 'Room 1412', 'Storyteller posts a charge')
+
+console.log(`bank: ${pass} passed, ${fail} failed`)
+if (fail) process.exit(1)

@@ -1,0 +1,127 @@
+/**
+ * VtM Chronicle Suite — Phone: Bank ("Mojave Mutual" by default)
+ *
+ * A banking app for the phone whose money follows the Resources background. Players see an ordinary
+ * bank; the Storyteller sees dots, strain and an inbox of payments waiting on them.
+ *
+ *   money.js        pure rules (the money table, cost ratings, the Resources roll)
+ *   store.js        accounts on Actor flags, every change as an op, the GM relay over the socket
+ *   roll.js         the Resources roll, made on the paying player's client and posted to chat
+ *   player-view.js  the player's banking app
+ *   st-view.js      the Storyteller's side
+ */
+
+import { DEFAULT_TABLE } from './money.js'
+import { MODULE_ID, listenSocket, setPhone, bankName } from './store.js'
+import { renderPlayer } from './player-view.js'
+import { renderStoryteller } from './st-view.js'
+
+/** Every place the app is drawn right now, so a change to an account redraws it everywhere. */
+const mounts = new Set()
+
+function redrawAll (actorId = null) {
+  for (const m of [...mounts]) {
+    if (!m.el.isConnected || m.el.dataset.mmbMount !== m.token) { mounts.delete(m); continue }
+    if (actorId && m.actorId && m.actorId !== actorId && !m.storyteller) continue
+    if (m.state.busy) continue
+    m.draw()
+  }
+}
+
+function injectStylesheet () {
+  // Foundry only reads a module's `styles` at server start, so make sure ours is on the page anyway.
+  const href = `modules/${MODULE_ID}/styles/bank.css`
+  if (document.querySelector(`link[href$="${href}"]`)) return
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = href
+  document.head.appendChild(link)
+}
+
+Hooks.once('init', () => {
+  game.settings.register(MODULE_ID, 'bankName', {
+    name: `${MODULE_ID}.settings.bankName.name`,
+    hint: `${MODULE_ID}.settings.bankName.hint`,
+    scope: 'world', config: true, type: String, default: 'Mojave Mutual',
+    onChange: () => redrawAll()
+  })
+  game.settings.register(MODULE_ID, 'rollTrigger', {
+    name: `${MODULE_ID}.settings.rollTrigger.name`,
+    hint: `${MODULE_ID}.settings.rollTrigger.hint`,
+    scope: 'world', config: true, type: String, default: 'auto',
+    choices: { auto: `${MODULE_ID}.settings.rollTrigger.auto`, gm: `${MODULE_ID}.settings.rollTrigger.gm` },
+    onChange: () => redrawAll()
+  })
+  game.settings.register(MODULE_ID, 'largeThreshold', {
+    name: `${MODULE_ID}.settings.largeThreshold.name`,
+    hint: `${MODULE_ID}.settings.largeThreshold.hint`,
+    scope: 'world', config: true, type: Number, default: 10000
+  })
+  game.settings.register(MODULE_ID, 'moneyTable', {
+    scope: 'world', config: false, type: Object, default: foundry.utils.deepClone(DEFAULT_TABLE),
+    onChange: () => redrawAll()
+  })
+})
+
+Hooks.once('ready', () => {
+  injectStylesheet()
+  listenSocket()
+  if (!game.modules.get('vtm-chronicle-phone')?.active) {
+    ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
+  }
+})
+
+Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  setPhone(phone)
+  phone.registerApp({
+    id: MODULE_ID,
+    // The icon carries the bank's in-world name, like a real banking app would.
+    label: bankName(),
+    icon: 'fa-solid fa-building-columns',
+    order: 35,
+    color: '#0b5c63',
+    adminAccess: true,
+    badge: (user, pinnedActor) => {
+      const actor = pinnedActor ?? user?.character
+      const acct = actor?.getFlag?.(MODULE_ID, 'account')
+      return (acct?.pending ?? []).filter(p => p.status === 'prompted').length
+    },
+    render: (contentEl, context) => {
+      injectStylesheet()
+      // The GM's own main phone is the Storyteller desk. An NPC phone, or a GM looking at a
+      // player's phone, shows that character's own bank.
+      const storyteller = game.user.isGM && !context.isNpcPhone && context.user?.id === game.user.id
+      const actor = storyteller ? null : context.actor
+      const token = foundry.utils.randomID()
+      contentEl.dataset.mmbMount = token
+      const params = context.params ?? {}
+      const state = storyteller ? { screen: params.actorId ? 'account' : 'list', actorId: params.actorId ?? null } : { screen: 'home' }
+      const mount = { el: contentEl, token, actorId: actor?.id ?? null, storyteller, state, draw: null }
+      const ctx = { phone, user: context.user, isNpcPhone: context.isNpcPhone, rerender: () => mount.draw() }
+      mount.draw = () => {
+        if (!contentEl.isConnected || contentEl.dataset.mmbMount !== token) { mounts.delete(mount); return }
+        try {
+          if (storyteller) renderStoryteller(contentEl, state, ctx)
+          else renderPlayer(contentEl, actor, state, ctx)
+        } catch (err) {
+          console.error(`${MODULE_ID} | render failed`, err)
+        }
+      }
+      mounts.add(mount)
+      mount.draw()
+    }
+  })
+  game.modules.get('vtm-chronicle-core')?.api?.registerModule?.(MODULE_ID, { title: `Phone: Bank (${bankName()})` })
+})
+
+// Any change to an account, or to the Resources background behind it, redraws the open app.
+Hooks.on('updateActor', (actor, changes) => {
+  if (foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) {
+    redrawAll(actor.id)
+    game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() // the Verify badge
+  }
+})
+const itemChanged = (item) => { if (item.parent?.documentName === 'Actor' && item.type === 'feature') redrawAll(item.parent.id) }
+Hooks.on('updateItem', itemChanged)
+Hooks.on('createItem', itemChanged)
+Hooks.on('deleteItem', itemChanged)
