@@ -100,6 +100,27 @@ const newTx = (name, amount, kind, meta = '') => ({ id: foundry.utils.randomID()
 
 /* ------------------------------------------------------------- side effects */
 
+/**
+ * Tell the Storyteller something needs them (a failed roll to confirm, a payment to let through).
+ * Ops run on a GM's client, so this lands there: a toast, a notification on the GM's own phone that
+ * opens the account, and a whisper in chat so it is still there after a reload.
+ */
+async function alertStoryteller (actor, title, body) {
+  if (!game.user?.isGM) return
+  try { ui.notifications?.warn(`${title}: ${body}`) } catch { /* no UI in tests */ }
+  const p = phoneRef ?? phone()
+  try { await p?.pushNotification?.({ title, body, icon: 'fa-solid fa-building-columns', appId: MODULE_ID, params: { actorId: actor.id } }, game.user) } catch (err) { console.warn(`${MODULE_ID} | GM notification failed`, err) }
+  try {
+    const gms = game.users.filter(u => u.isGM).map(u => u.id)
+    if (typeof ChatMessage === 'undefined') return
+    await ChatMessage.create({
+      content: `<div class="mmb-chat"><div class="mmb-chat-head">${title}</div><div>${body}</div><div class="mmb-chat-pool">Open the Bank on your phone (or the money line on Night Desk) to act on it.</div></div>`,
+      whisper: gms,
+      speaker: { alias: bankName() }
+    })
+  } catch (err) { console.warn(`${MODULE_ID} | GM chat whisper failed`, err) }
+}
+
 const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? globalThis.vtmChroniclePhone ?? null
 let phoneRef = null
 export function setPhone (p) { phoneRef = p }
@@ -165,6 +186,7 @@ function applyRoll (actor, acct, roll, merchant, amount) {
   if (out.lowerDot) {
     acct.lowerAsk = { at: Date.now(), from: dots, to: dots - 1, merchant, amount, successes: roll.successes, difficulty: roll.difficulty }
     wire('bank.resourcesRoll', { title: `${actor.name} failed a Resources roll: ${merchant}, ${money(amount)}`, detail: `${roll.successes} successes against Difficulty ${roll.difficulty}. Waiting for the Storyteller to lower Resources.`, actorId: actor.id, severity: 'warn' })
+    alertStoryteller(actor, `${actor.name} failed a Resources roll`, `${merchant}, ${money(amount)}: ${roll.successes} successes against Difficulty ${roll.difficulty}. Confirm to lower Resources from ${dots} to ${dots - 1}.`)
   } else if (out.ok) {
     wire('bank.resourcesRoll', { title: `${actor.name} made a Resources roll: ${merchant}, ${money(amount)}`, detail: `${roll.successes} successes against Difficulty ${roll.difficulty}. Strain is now +${out.strain}.`, actorId: actor.id, severity: 'good' })
   }
@@ -190,6 +212,7 @@ const OPS = {
       acct.pending.unshift({ id, at: Date.now(), merchant, amount, rating: costRating(amount, table()), status: 'review' })
       await saveAccount(actor, acct)
       wire('bank.pending', { title: `${actor.name} wants to pay ${merchant}, ${money(amount)}`, detail: 'Waiting for the Storyteller in the Bank app.', actorId: actor.id })
+      await alertStoryteller(actor, `${actor.name} wants to pay ${merchant}`, `${money(amount)}. It needs your call: prompt a Resources roll, let it through, or decline.`)
       return { status: 'pending', pendingId: id }
     }
     let outcome = null

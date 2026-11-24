@@ -1,7 +1,7 @@
 // Night Desk: one character card's controls, bound the same way wherever the card is drawn (the desk's roster, a popped-out card window inside Foundry,
 // or a card sent to its own browser window for a second monitor), and the two pop-out kinds themselves.
 
-import { MODULE_ID, beast, readOne, unpin, changeTrack, openRoll, showImage, openMap, phone } from './desk-data.js'
+import { MODULE_ID, beast, bank, readOne, unpin, changeTrack, openRoll, showImage, openMap, phone } from './desk-data.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api
 
@@ -73,6 +73,7 @@ export function bindCards (el, host = {}) {
     if (act === 'detach') return detachCard(actor.uuid)
     if (act === 'roll') return openRoll(actor)
     if (act === 'show') return showImage(actor.img, actor.name)
+    if (act === 'bank') return bank()?.openAccount?.(actor)
     if (act === 'map') {
       const user = game.users.find(u => !u.isGM && u.character?.id === actor.id)
       const p = phone()

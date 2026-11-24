@@ -30,6 +30,16 @@
     <span class="nd-num">{{humanity}}{{#if stains}} <em>+{{stains}}</em>{{/if}}</span>
   </div>
   {{/if}}
+  {{#if money}}
+  <div class="nd-row nd-money" data-act="bank" title="{{money.title}}">
+    <span class="nd-label">{{#if money.ledger}}Cash{{else}}Resources{{/if}}</span>
+    <span class="nd-res">{{#each money.dotPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
+    {{#if money.strain}}<span class="nd-strain" title="Each strain adds +1 Difficulty to the next Resources roll">+{{money.strain}}</span>{{/if}}
+    {{#if money.waiting}}<span class="nd-badge warn nd-bank-wait"><i class="fa-solid fa-hourglass-half"></i> {{money.waiting}}</span>{{/if}}
+    {{#if money.frozen}}<i class="fa-solid fa-lock nd-bank-lock"></i>{{/if}}
+    <span class="nd-num">{{money.balanceText}}</span>
+  </div>
+  {{/if}}
   <div class="nd-row" data-track="health">
     <span class="nd-label">Health</span>
     <span class="nd-track" title="{{localize "vtm-chronicle-nightdesk.roster.TrackHint"}}">{{#each health.boxes}}<i class="{{this}}"></i>{{/each}}</span>

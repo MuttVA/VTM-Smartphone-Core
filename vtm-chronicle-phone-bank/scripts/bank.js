@@ -12,8 +12,9 @@
  */
 
 import { DEFAULT_TABLE } from './money.js'
-import { MODULE_ID, listenSocket, setPhone, bankName, styleOf } from './store.js'
-import { words } from './words.js'
+import { MODULE_ID, listenSocket, setPhone, bankName, styleOf, getAccount, hasAccount, resourcesDots } from './store.js'
+import { money } from './money.js'
+import { words, TIER_NAMES } from './words.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
 
@@ -71,7 +72,41 @@ Hooks.once('init', () => {
   })
 })
 
+/**
+ * For other modules (Night Desk): a character's money at a glance, and a way to open their account.
+ *   api.summary(actor)     -> { hasAccount, style, tier, dots, balance, balanceText, strain, frozen, waiting, prompted }
+ *   api.openAccount(actor) -> opens the GM's phone on that character's account
+ */
+function summary (actor) {
+  if (!actor) return null
+  const acct = getAccount(actor)
+  const style = styleOf(actor)
+  const dots = resourcesDots(actor)
+  return {
+    hasAccount: hasAccount(actor),
+    style,
+    tier: TIER_NAMES[style]?.[dots] ?? '',
+    dots,
+    balance: acct.balance,
+    balanceText: money(acct.balance),
+    strain: acct.strain ?? 0,
+    frozen: !!acct.frozen,
+    // waiting on the Storyteller: payments to let through, and a failed roll to confirm
+    waiting: (acct.pending ?? []).filter(p => p.status === 'review').length + (acct.lowerAsk ? 1 : 0),
+    // waiting on the player: a roll they've been asked to make
+    prompted: (acct.pending ?? []).filter(p => p.status === 'prompted').length
+  }
+}
+
+async function openAccount (actor) {
+  const phone = game.modules.get('vtm-chronicle-phone')?.api
+  if (!phone || !actor) return
+  if (!phone.isOpen) await phone.open?.()
+  await phone.mainView?.openApp(MODULE_ID, { actorId: actor.id })
+}
+
 Hooks.once('ready', () => {
+  game.modules.get(MODULE_ID).api = { summary, openAccount }
   injectStylesheet()
   listenSocket()
   if (!game.modules.get('vtm-chronicle-phone')?.active) {

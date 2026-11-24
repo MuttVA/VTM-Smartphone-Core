@@ -365,3 +365,13 @@ body.vtmc-reduce-motion :is(#vtm-nightdesk, .vtm-nd-popout) .nd-badge.nd-sos { a
 /* the browser-window card (second screen): the whole page is the card */
 body.nd-detached-body { margin: 0; min-height: 100vh; background: var(--vtmc-ink, #0f0a0c); overflow: auto; }
 body.nd-detached-body #nd-detached { padding: 10px; color: var(--nd-text); font-family: var(--nd-font); }
+
+/* 0.4.1: the money line (Phone: Bank) — Resources dots, cash on hand, strain and anything waiting on the Storyteller. Click opens the account. */
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-money { cursor: pointer; border-radius: 6px; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-money:hover { background: rgba(255, 255, 255, 0.04); }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-res { display: inline-flex; gap: 4px; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-res i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--nd-gold); opacity: 0.55; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-res i.on { background: var(--nd-gold); opacity: 1; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-strain { font-size: 11px; color: var(--nd-warn, #e0a64a); font-variant-numeric: tabular-nums; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-bank-wait { cursor: pointer; }
+:is(#vtm-nightdesk, .vtm-nd-popout) .nd-bank-lock { font-size: 10px; color: var(--nd-blood); }
