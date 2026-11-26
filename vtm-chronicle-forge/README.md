@@ -913,6 +913,10 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.41.0 (2026-11-26): Nightfeed account setup
+
+While the Nightfeed phone app is on, the Profile tab and the Create tab's SPC mode have a **Nightfeed account** fold-out under the Character brief: whether the character is on Nightfeed at all (Let the AI decide, Has an account, Stays off it), a free-text note on how their account looks ("a private finsta with about 300 followers, blurry casino photos"), and how many past posts to write (none, a few, some, lots). Leave it alone and Nightfeed's own setting decides, as before. Anything set there rides on the new actor as a Nightfeed flag (copies included), and Nightfeed 0.9.0 writes the account and its post history when the actor is created. The Forge itself sends nothing extra to the AI. `api.quickSpc` takes the same choice as `nightfeed: { mode, notes, history }`. Not shown when editing an existing actor; Nightfeed's moon button on a character sheet covers that.
+
 ## 0.40.0 (2026-11-23): the Register catches up with the Athenaeum
 
 The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the first Forge port (0.28.0). This brings the same depth to the Forge's Register tab. The Co-GM workspace, run sheets and the live session bar are the Co-Storyteller's.

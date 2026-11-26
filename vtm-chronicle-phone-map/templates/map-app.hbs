@@ -1,6 +1,8 @@
 <div class="vtm-map-screen">
   <div class="vtm-map-canvas"></div>
 
+  <div class="vtm-map-trail-banner hidden"><i class="fa-solid fa-route"></i><span class="vtm-map-trail-text"></span><button type="button" data-action="trail-close" title="Close the trail"><i class="fa-solid fa-xmark"></i></button></div>
+
   <div class="vtm-map-toolbar">
     <button type="button" class="vtm-map-tool-btn" data-action="tool-pin" title="Add Pin">
       <i class="fa-solid fa-location-dot"></i>
@@ -47,6 +49,7 @@
     <label><input type="checkbox" class="vtm-map-filter-polygon" checked> Areas</label>
     <label><input type="checkbox" class="vtm-map-filter-mine"> Only show mine</label>
     <label><input type="checkbox" class="vtm-map-filter-people" checked> People</label>
+    <label><input type="checkbox" class="vtm-map-filter-feed" checked> Nightfeed posts</label>
   </div>
 
   <div class="vtm-map-draw-bar hidden">

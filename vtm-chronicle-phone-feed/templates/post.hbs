@@ -43,14 +43,24 @@
   {{#if isScrubbed}}<p class="nf-scrubbed nf-scrubbed--gm"><i class="fa-solid fa-eye-slash"></i> {{localize "vtm-chronicle-phone-feed.Post.ScrubbedGm"}}</p>{{/if}}
   {{#if sponsored}}<div class="nf-sponsored"><i class="fa-solid fa-handshake"></i> {{localize "vtm-chronicle-phone-feed.Post.Sponsored"}}</div>{{/if}}
   {{#if html}}<div class="nf-body" data-dbl="{{id}}">{{{html}}}</div>{{/if}}
-  {{#if location}}<div class="nf-location"><i class="fa-solid fa-location-dot"></i> {{location}}</div>{{/if}}
+  {{#if location}}{{#if hasGeo}}<button type="button" class="nf-location nf-location--map" data-action="geo" data-id="{{id}}" title="{{localize "vtm-chronicle-phone-feed.Geo.Open"}}"><i class="fa-solid fa-location-dot"></i> {{location}} <i class="fa-solid fa-map nf-location-map"></i></button>{{else}}<div class="nf-location"><i class="fa-solid fa-location-dot"></i> {{location}}</div>{{/if}}{{/if}}
 
-  {{#if images.length}}
+  {{#if reel}}
+  <div class="nf-media nf-media--reel" data-dbl="{{id}}">
+    {{#if reel.video}}
+    <button type="button" class="nf-reel" data-action="reel-play" title="{{reel.desc}}"><video src="{{reel.video}}" muted loop playsinline preload="metadata"></video><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span></button>
+    {{else}}
+    <div class="nf-reel nf-ghost" style="{{reel.style}}" role="img" aria-label="{{reel.desc}}" title="{{reel.desc}}"><span class="nf-ghost-glow"></span><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span><span class="nf-reel-bar"><i></i></span></div>
+    {{/if}}
+    {{#if burst}}<i class="fa-solid fa-heart nf-burst"></i>{{/if}}
+  </div>
+  {{else if hasMedia}}
   <div class="nf-media" data-dbl="{{id}}">
     <div class="nf-carousel {{#if multi}}is-multi{{/if}}">
       {{#each images}}<button type="button" class="nf-slide" data-action="image" data-src="{{this.src}}"><img src="{{this.src}}" alt="" loading="lazy"></button>{{/each}}
+      {{#each ghosts}}<div class="nf-slide nf-ghost" style="{{this.style}}" role="img" aria-label="{{this.desc}}" title="{{this.desc}}"><span class="nf-ghost-glow"></span><i class="fa-regular fa-image"></i></div>{{/each}}
     </div>
-    {{#if multi}}<div class="nf-dots">{{#each images}}<span class="nf-dot {{#unless this.i}}is-on{{/unless}}"></span>{{/each}}</div>{{/if}}
+    {{#if multi}}<div class="nf-dots">{{#each dots}}<span class="nf-dot {{#if this.on}}is-on{{/if}}"></span>{{/each}}</div>{{/if}}
     {{#if burst}}<i class="fa-solid fa-heart nf-burst"></i>{{/if}}
   </div>
   {{/if}}
@@ -68,7 +78,7 @@
     <button type="button" class="nf-poll-option" data-action="vote" data-id="{{../id}}" data-option="{{this.id}}">{{this.text}}</button>
     {{/if}}
     {{/each}}
-    <div class="nf-poll-meta">{{localize "vtm-chronicle-phone-feed.Poll.Votes" n=poll.total}} · {{#if poll.closed}}{{localize "vtm-chronicle-phone-feed.Poll.Final"}}{{else}}{{poll.left}}{{/if}}</div>
+    <div class="nf-poll-meta">{{nfCount poll.total "Poll.Votes"}} · {{#if poll.closed}}{{localize "vtm-chronicle-phone-feed.Poll.Final"}}{{else}}{{poll.left}}{{/if}}</div>
   </div>
   {{/if}}
 
@@ -83,7 +93,8 @@
       <span>@{{embed.author.handle}} · {{embed.timeLabel}}</span>
     </button>
     {{#if embed.html}}<div class="nf-body">{{{embed.html}}}</div>{{/if}}
-    {{#if embed.image}}<button type="button" class="nf-slide nf-slide--embed" data-action="image" data-src="{{embed.image}}"><img src="{{embed.image}}" alt="" loading="lazy"></button>{{/if}}
+    {{#if embed.image}}<button type="button" class="nf-slide nf-slide--embed" data-action="image" data-src="{{embed.image}}"><img src="{{embed.image}}" alt="" loading="lazy"></button>
+    {{else if embed.ghost}}<div class="nf-slide nf-slide--embed nf-ghost" style="{{embed.ghost.style}}" role="img" aria-label="{{embed.ghost.desc}}" title="{{embed.ghost.desc}}"><span class="nf-ghost-glow"></span><i class="fa-regular fa-image"></i></div>{{/if}}
   </div>
   {{/if}}
   {{/if}}
@@ -118,7 +129,7 @@
       <span class="nf-avatar nf-avatar--sm">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
       {{/if}}
       <div class="nf-reply-body">
-        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><span>{{this.timeLabel}}</span></div>
+        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><span>{{this.timeLabel}}</span>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
         <div class="nf-body">{{{this.html}}}</div>
       </div>
       {{#if this.canDelete}}

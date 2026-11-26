@@ -1530,3 +1530,12 @@ body.vtmc-ui .vtm-forge-usage {
 .vtm-forge-brief .vtm-forge-row > button { flex: 0 0 auto; width: auto; }
 body.vtmc-ui .vtm-forge-brief { border-radius: var(--vtmc-radius-m); border-color: var(--vtmc-line); border-left-color: var(--vtmc-line-accent); }
 body.vtmc-ui .vtm-forge-brief-tone.on { border-color: var(--vtmc-line-accent); color: var(--vtmc-text); }
+
+/* ==========================================================================
+   Nightfeed account (0.41.0): the fold-out under the Character brief
+   ========================================================================== */
+.vtm-forge-nightfeed { margin-top: 6px; }
+.vtm-forge-nightfeed > summary > i { color: #ff2d6f; }
+.vtm-forge-nightfeed .vtm-forge-brief-tones { margin: 6px 0 8px; }
+.vtm-forge-nightfeed textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.vtm-forge-nightfeed > .vtm-forge-inline { margin-top: 8px; }

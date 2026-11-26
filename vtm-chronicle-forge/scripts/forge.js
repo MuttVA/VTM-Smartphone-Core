@@ -20,6 +20,7 @@ import { registerNameSettings } from './names.js'
 import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from './cast-world.js'
 import { STANCES } from './world-cast.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
+import { feedFlags, newNightfeed } from './nightfeed-ui.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -224,8 +225,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
      * Quick NPC box. spcType / tier / stance are optional; depth defaults to a quick sketch; qty > 1
      * makes numbered copies, as the Create tab does. Returns { actor, copies }.
      *   await api.quickSpc({ request: 'bouncer at the Neon Saint', spcType: 'ghoul', stance: 'enemy' })
+     * 0.41.0: nightfeed { mode: 'auto'|'yes'|'none', notes, history: 'none'|'few'|'some'|'lots' } sets up their Nightfeed account.
      */
-    async quickSpc ({ request, spcType = '', tier = '', depth = 'quick', stance = '', place = '', qty = 1 } = {}) {
+    async quickSpc ({ request, spcType = '', tier = '', depth = 'quick', stance = '', place = '', qty = 1, nightfeed = null } = {}) {
       if (!game.user.isGM) throw new Error('The Forge is GM-only.')
       if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
       if (!String(request ?? '').trim()) throw new Error('Describe the character first.')
@@ -239,7 +241,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       ])
       const prepared = await prepareSpc(extractJson(reply), vocab, { spcType: type })
       const n = Math.max(1, Math.min(10, Number(qty) || 1))
-      const { actor, group } = await commitSpc(prepared, { vocab, prompt: String(request), model: getConnection().model ?? '', place, qty: n })
+      const flags = nightfeed ? feedFlags({ ...newNightfeed(), ...nightfeed }) : null
+      const { actor, group } = await commitSpc(prepared, { vocab, prompt: String(request), model: getConnection().model ?? '', place, qty: n, flags })
       const copies = (group ?? []).filter(a => a && a.id !== actor?.id)
       if (actor && STANCES.includes(stance)) {
         const disposition = ['ally', 'friendly'].includes(stance) ? 1 : ['rival', 'enemy'].includes(stance) ? -1 : 0

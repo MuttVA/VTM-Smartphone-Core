@@ -126,7 +126,8 @@
         "posts": "Posts",
         "media": "Media",
         "replies": "Replies",
-        "saved": "Saved"
+        "saved": "Saved",
+        "reels": "Reels"
       },
       "Empty": {
         "posts": "No posts yet.",
@@ -141,7 +142,8 @@
       "PrivateTitle": "This account is private",
       "PrivateBody": "Follow this account to see their posts and stories.",
       "PrivateToggle": "Private account: only approved followers see your posts and stories",
-      "Requested": "Requested"
+      "Requested": "Requested",
+      "PostsLowerOne": "post"
     },
     "Fame": {
       "Tier0": "Unknown",
@@ -181,7 +183,7 @@
       },
       "NpcSocials": {
         "Name": "Nightfeed: accounts for Forge characters",
-        "Hint": "When Forge creates an SPC or character, the AI decides whether they'd be on Nightfeed and writes their handle, public bio and follower count. Copies made in one batch share one decision."
+        "Hint": "When Forge creates an SPC or character, they get a Nightfeed account: the AI decides whether they'd be on it and writes their handle, public bio, follower count and past posts. A Nightfeed setup filled in on the Forge always counts, even with this off. Copies made in one batch share one account decision."
       },
       "BrandDeals": {
         "Name": "Brand deals",
@@ -194,6 +196,26 @@
       "AiCity": {
         "Name": "Nightfeed: AI brand deals and exposure posts",
         "Hint": "When Forge's AI connection is set up, brand offers and the strangers' exposure posts are written by the AI to fit each character, instead of using built-in lines. Falls back to the built-in lines if the AI fails."
+      },
+      "AskOnNewSpc": {
+        "Name": "Nightfeed: ask when I make an SPC",
+        "Hint": "When the GM creates an SPC by hand (not through the Forge), a small window asks how their Nightfeed account is set up. Any character sheet's moon button opens the same window later."
+      },
+      "npcReactions": {
+        "Name": "SPCs react to player posts",
+        "Hint": "Storyteller characters with an account like posts from the player characters they follow (or who follow them), and now and then leave a comment in their own voice. With the Forge's AI the comments are written for each character; without it they are short built-in lines."
+      },
+      "npcReplies": {
+        "Name": "SPCs answer replies",
+        "Hint": "When a player replies to an SPC's post (old history posts too), or @mentions an SPC in a thread they commented on, the SPC answers a few minutes later. Needs the Forge's AI; without it you get a notice so you can answer by hand."
+      },
+      "geotags": {
+        "Name": "Post locations on the map",
+        "Hint": "Puts posts that name a place on the Maps app, so anyone can see where an account posts from. Places are matched to your Maps pins first, then looked up on OpenStreetMap near the chronicle's city (from the GM's browser)."
+      },
+      "hunters": {
+        "Name": "Hunters notice famous characters",
+        "Hint": "When the Watchlist is at 3 or more, a character with exposure incidents may pick up a hunter: a harmless-looking account that follows them, likes their old posts, turns up where they post and finally makes contact. Only the GM sees who the hunter is. You can always start one by hand from a profile's GM tools."
       }
     },
     "City": {
@@ -218,10 +240,12 @@
       "Empty": "The AI didn't return any posts. Try again or describe the event in more detail."
     },
     "Npc": {
-      "Write": "Write this account with AI (handle, bio, followers)",
+      "Write": "Nightfeed account setup",
       "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
       "NoAccount": "Nightfeed: {name} stays off social media.",
-      "Failed": "Nightfeed couldn't write an account for {name}. See the console."
+      "Failed": "Nightfeed couldn't write an account for {name}. See the console.",
+      "CreatedHistory": "Nightfeed: {name} now posts as @{handle} ({count} followers), with {posts} past posts.",
+      "HistoryDone": "Nightfeed: {name} has {posts} past posts."
     },
     "Nav": {
       "Back": "Back",
@@ -239,7 +263,8 @@
       "Option": "Option {n}",
       "AddOption": "Add option",
       "Runs": "Runs for 24 hours",
-      "Add": "Add a poll"
+      "Add": "Add a poll",
+      "VotesOne": "{n} vote"
     },
     "Story": {
       "Delete": "Delete story",
@@ -262,7 +287,8 @@
       "Posts": "Posts",
       "Trending": "Trending tonight",
       "WhoToFollow": "Who to follow",
-      "Photos": "Popular photos"
+      "Photos": "Popular photos",
+      "TagPostsOne": "{n} post"
     },
     "Activity": {
       "Someone": "Someone",
@@ -279,7 +305,8 @@
       "Empty": "No activity yet. Post something and the city will notice.",
       "Approve": "Approve",
       "Decline": "Decline",
-      "Request": "{name} asked to follow you."
+      "Request": "{name} asked to follow you.",
+      "FansOne": "{n} new comment on your post."
     },
     "Deal": {
       "Title": "Paid partnership offer",
@@ -354,7 +381,9 @@
       "Story": "Story",
       "StoryHint": "Gone in 24 hours",
       "Live": "Live",
-      "LiveHint": "Go live to your followers"
+      "LiveHint": "Go live to your followers",
+      "Reel": "Reel",
+      "ReelHint": "A short video clip"
     },
     "Watch": {
       "Label": "Watchlist",
@@ -425,11 +454,23 @@
         },
         "npc": {
           "Label": "NPC accounts",
-          "Hint": "The Nightfeed account (or none) for a character the Forge creates."
+          "Hint": "The Nightfeed account (or none) for a character the Forge creates or you set up from a sheet: handle, bio, followers and how they post."
         },
         "memory": {
           "Label": "Memory summary",
           "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
+        },
+        "history": {
+          "Label": "Post history",
+          "Hint": "The past posts written for a character's account, so their profile isn't empty. Photos are described, then shown blurred."
+        },
+        "react": {
+          "Label": "SPC comments",
+          "Hint": "What a Storyteller character says when they comment on a player's post, or answer a reply to one of theirs."
+        },
+        "hunter": {
+          "Label": "Hunters",
+          "Hint": "A hunter's posts: turning up where a character posts, then reaching out to them."
         }
       },
       "Memory": "Use the Forge's Chronicle Memory.",
@@ -480,7 +521,95 @@
       "New": "new",
       "ByDay": "Likes by day",
       "Top": "Top post",
-      "Empty": "Nothing posted in the last 7 days."
+      "Empty": "Nothing posted in the last 7 days.",
+      "PostsOne": "{n} post · last 7 days",
+      "TitleOther": "Their week"
+    },
+    "Setup": {
+      "Title": "Nightfeed account",
+      "SheetButton": "Nightfeed account",
+      "ModeLabel": "Are they on Nightfeed?",
+      "Mode": {
+        "auto": "Let the AI decide",
+        "yes": "Has an account",
+        "none": "Stays off it"
+      },
+      "NotesLabel": "How is their Nightfeed set up? (optional)",
+      "NotesPlaceholder": "e.g. A private finsta with about 300 followers: blurry casino photos, posts only after midnight, never shows their face. Or: a polished promoter account, 40K followers, posts every night from the clubs.",
+      "HistoryLabel": "Past posts",
+      "History": {
+        "none": "None",
+        "few": "A few (6)",
+        "some": "Some (12)",
+        "lots": "Lots (24)"
+      },
+      "HintAi": "The AI writes their handle, bio, follower count and past posts from this note and their sheet. Photos show as blurred placeholders.",
+      "HintNoAi": "No AI connection, so they get a plain account and built-in posts. Set up the Forge to have them written for this character.",
+      "DontAsk": "Don't ask when I make an SPC",
+      "Skip": "Skip",
+      "Cancel": "Cancel",
+      "Go": "Set up account",
+      "Rewrite": "Rewrite account",
+      "HistoryOnly": "Only the posts",
+      "Status": {
+        "New": "No account yet",
+        "None": "Stays off social media",
+        "Has": "@{handle} · {followers} followers · {posts} posts"
+      }
+    },
+    "Reel": {
+      "Tag": "Reel",
+      "Add": "Reel (short video)",
+      "Label": "Reel",
+      "DescPlaceholder": "What does the clip show? e.g. \"a slow pan across the strip from a rooftop at 3am\"",
+      "AddVideo": "Attach a video file",
+      "RemoveVideo": "Remove the video",
+      "Hint": "Without a video it shows blurred, like an old post. Reels travel further than posts, and more eyes means more risk.",
+      "NeedDesc": "Say what the reel shows, or attach a video.",
+      "Explore": "Reels"
+    },
+    "Geo": {
+      "Open": "Show on the map",
+      "Trail": "Where they post from (Maps)"
+    },
+    "Cast": {
+      "AnswerByHand": "{who} replied to {name}. Answer as {name} from the GM phone (the Forge's AI can do it for you).",
+      "NpcMark": "Written for this SPC"
+    },
+    "Hunter": {
+      "Spawn": "A hunter takes notice",
+      "SpawnHint": "A harmless-looking account starts quietly watching this character. Only you see who it is.",
+      "Spawned": "@{handle} has started watching {name}.",
+      "Noticed": "Someone noticed {name}: @{handle} is watching them now (see their profile).",
+      "Ready": "The hunter @{handle} has closed in on {name} and is ready to move. Your call.",
+      "Wire": "A hunter (@{handle}) is ready to move on {name}",
+      "Replied": "{who} replied to the hunter {handle}.",
+      "Watched": "Watched by @{handle}",
+      "IsHunter": "Hunter watching @{target}",
+      "Next": "Next move",
+      "CallOff": "Call off the hunter",
+      "CalledOff": "The hunter backs off.",
+      "Stage": {
+        "follow": "about to follow",
+        "likes": "about to like old posts",
+        "coincidence": "about to turn up where they post",
+        "contact": "about to make contact",
+        "ready": "about to move",
+        "done": "ready to move"
+      }
+    },
+    "Highlight": {
+      "Title": "Add to highlights",
+      "AddTo": "Add to",
+      "New": "A new highlight",
+      "Name": "Name (for a new one)",
+      "NamePlaceholder": "e.g. Nights out",
+      "Save": "Add",
+      "Saved": "Added to your highlights.",
+      "Default": "Highlights",
+      "Add": "Add to highlights",
+      "Remove": "Remove from this highlight",
+      "Pinned": "Pinned to their profile"
     }
   }
 }

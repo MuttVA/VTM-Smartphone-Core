@@ -30,6 +30,7 @@ import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names
 import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
+import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -40,7 +41,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: '', brief: newBrief()
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed()
   }
 }
 
@@ -57,7 +58,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'brief']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'brief', 'nightfeed']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -247,6 +248,7 @@ export function drawProfile (app) {
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
       ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
+      ${ps.editActorId ? '' : nightfeedPanel(ps.nightfeed ??= newNightfeed(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
@@ -374,6 +376,7 @@ export function bindProfile (app, root, on, val) {
 
   bindAttach(ps, on, redraw)
   bindBrief({ get: () => ps.brief, set: b => { ps.brief = b } }, on, val, redraw)
+  bindNightfeed(() => (ps.nightfeed ??= newNightfeed()), on, redraw)
 
   // The type decides which other fields exist, so a change redraws
   on('[name="charType"]', () => redraw(), 'change')
@@ -530,7 +533,7 @@ export function bindProfile (app, root, on, val) {
         ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
         ps.editActorId = ''
       } else {
-        const actor = await createProfileActor(sheet, profile, { ...meta(), resolved })
+        const actor = await createProfileActor(sheet, profile, { ...meta(), resolved, flags: feedFlags(ps.nightfeed) })
         ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
       }
     })
