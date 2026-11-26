@@ -252,6 +252,35 @@ Hooks.on('createActor', (actor) => {
   }
 })
 
+/**
+ * wod5e only draws a group actor as a folder (with its members tucked inside)
+ * when the group sits at the top level of the Actors sidebar: its
+ * WoDActorDirectory reads game.actors.tree.entries, which holds root-level
+ * actors only. A group that ends up inside a Foundry folder turns into a plain
+ * actor row with the hooded default icon, and its members spill out beside it.
+ * So group actors (any group, not just ours) are kept at the root: a folder is
+ * stripped on create and on move, and the active GM moves any stray group back
+ * to the top on load.
+ */
+Hooks.on('preCreateActor', (actor) => {
+  if (actor.type === 'group' && actor.folder) actor.updateSource({ folder: null })
+})
+
+Hooks.on('preUpdateActor', (actor, changes) => {
+  if (actor.type !== 'group' || !changes.folder) return
+  changes.folder = null
+  ui.notifications.info(game.i18n.format(`${MODULE_ID}.warnings.GroupStaysAtTop`, { name: actor.name }))
+})
+
+Hooks.once('ready', async () => {
+  if (!game.users.activeGM?.isSelf) return
+  const stray = game.actors.filter(a => a.type === 'group' && a.folder)
+  if (!stray.length) return
+  await Actor.updateDocuments(stray.map(a => ({ _id: a.id, folder: null })))
+  console.log(`${MODULE_ID} | Moved ${stray.length} group actor(s) back to the top of the Actors sidebar: ${stray.map(a => a.name).join(', ')}`)
+  ui.actors?.render()
+})
+
 Hooks.on('deleteActor', (actor) => {
   const directory = syncActorDirectoryGroups()
   if (directory) {

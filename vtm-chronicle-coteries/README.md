@@ -73,6 +73,13 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   with only Known visibility see a small slice of it (Sect, Territory
   name, and a rumor blurb the GM writes for them).
 
+- **Coteries stay at the top of the Actors list.** wod5e only draws a
+  group actor as a folder (members tucked inside) when it sits at the
+  root of the Actors sidebar. Inside a Foundry folder it becomes a plain
+  actor row. So this module keeps every group actor at the root: a
+  folder is ignored on create or move, and the GM's client moves any
+  stray group back to the top when the world loads (0.4.2).
+
 ## Scope notes
 
 Status, Boons, and Blood Bonds are deliberately not built — they're
