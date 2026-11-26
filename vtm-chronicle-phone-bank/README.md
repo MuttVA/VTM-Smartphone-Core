@@ -1,0 +1,80 @@
+# VtM Chronicle Suite — Phone: Bank
+
+A banking app for the VtM Chronicle Phone, called **Mojave Mutual** by default (change it under the module settings). The money follows the character's **Resources** background, but players only ever see an ordinary bank.
+
+## What players see
+
+- **Accounts:** the balance, the account name, a "Savings & investments" line, recent transactions, and anything still processing.
+- **Pay:** type a merchant and an amount. Small payments just go through.
+- **Verify this payment:** a large payment for the account asks the player to verify it. That button is really the Resources roll (below). The dice appear in Foundry chat, not on the phone.
+- **Send:** send money to any player character, or to anyone saved in the phone's Contacts (SPCs included, shown by their contact name). They get a notification.
+- **Activity:** the full history.
+
+The game shows through bank language only:
+
+| Game | In the app |
+|---|---|
+| Resources dots | The account name: Basic, Everyday, Plus or Premier Checking, Private Banking, Private Client |
+| A roll is needed | "For your security, verify this payment" |
+| Strain | A "Spending insight" card |
+| Paying more than checking holds | A "Transfer from Savings" line right before the charge |
+| A lost dot | A notification: "Your account has changed to …" |
+| Restricted by the Storyteller | "Your account is temporarily restricted" |
+| No GM online | "We can't reach our servers" |
+
+## The money table (2024 dollars)
+
+| Dots | Net worth it stands for | Income / month | Typical checking | No roll below |
+|---|---|---|---|---|
+| 0 | under $1,000 | none | $150 | $100 |
+| 1 | $1k to $20k | $2,200 | $1,500 | $100 |
+| 2 | $20k to $100k | $4,500 | $6,000 | $1,000 |
+| 3 | $100k to $400k | $8,000 | $15,000 | $5,000 |
+| 4 | $400k to $2M | $20,000 | $60,000 | $25,000 |
+| 5 | $2M and up | $100,000 | $300,000 | $250,000 |
+
+Every row is editable in the Storyteller's app (Edit the money table): net worth, income, starting checking and "no roll below" for each dot. A purchase's cost rating, the Difficulty before strain, is the highest dot level whose "no roll below" the price reaches. With the defaults that's cost 1 from $100, 2 from $1,000, 3 from $5,000, 4 from $25,000 and 5 from $250,000.
+
+A new account starts at the typical checking balance for its dots. Payday deposits the monthly income.
+
+## The Resources roll
+
+- A roll is needed when a purchase is **at or above** the "no roll below" for the character's Resources.
+- The pool is **Finance + Resources**, against **Difficulty = cost rating + strain**. Plain d10s, no Hunger dice: 6 or more is a success, and each pair of 10s adds two more.
+- **Fail:** the purchase still goes through, strain resets to 0, and the Storyteller gets a one-click "Lower Resources" card. Confirming lowers the Resources background on the sheet by one.
+- **Succeed:** Resources hold, and strain goes up by one, so the next roll is one harder.
+
+**When it happens** is a world setting, also switchable from the Storyteller's app:
+
+- **Automatic:** the player's phone asks them to verify, and the roll happens when they tap it.
+- **Storyteller prompts:** the payment shows as "processing" until you prompt a roll, let it through, or decline it.
+
+## The Ledger (no paper trail)
+
+Some characters never touch a bank. Flip them to the **Ledger** and the app becomes a worn notebook instead: parchment, handwriting, a "Ledger" icon with a book on the home screen.
+
+- **Per character:** open their account on your Storyteller desk and choose *Bank* or *Ledger* under "How they keep money". **Default money style** in the module settings sets everyone who hasn't been chosen.
+- **Liquid assets only:** "Cash on hand" instead of a balance, and "The stash" (bills, gold coins, casino chips, bearer bonds, loose stones) instead of savings. The tiers read Pocket change, A coffee can of bills, A shoebox of cash, A floor safe, Safe-deposit boxes under other names, Caches across the city.
+- **Same rules:** the Resources roll, strain and lost dots work exactly as for the bank, in notebook words ("This'll stretch you thin. Can you scrape it together?").
+- **No paper trail:** ledger money never raises `bank.large` on the Chronicle Wire, and its payments are marked as cash. The notebook works without phone signal.
+
+## The Storyteller's side
+
+Open the Bank on your own phone (or from Chronicle Settings in the GM Panel):
+
+- **Waiting on you:** payments to prompt, let through or decline, and failed rolls to confirm.
+- **Accounts:** every player character (and any NPC with an account) with dots, strain and balance. Open one to post a charge or deposit from any merchant, move money to or from any other character (PC or SPC), set the balance, reset it to the Resources level, reset strain, pay them, or restrict the account.
+- **Payday for all** and the **money table**.
+
+An NPC phone shows that NPC's own bank, so NPCs can pay characters.
+
+## Under the hood
+
+- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).
+- Every change runs on one client: a GM's own, or the lead GM's for a player (over the module socket), so a transfer between two characters is never half done.
+- Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default, bank accounts only), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
+- Tests: `node tests/bank-test.mjs`.
+
+## Not in this version
+
+Cards and cash, ATM trails, recurring charges, Payday at Dawn through Night Desk, Nightfeed sponsorship deposits, casino markers, a Debts view with boons, a coterie account, and the spending trail on Maps. See the design doc for the plan.

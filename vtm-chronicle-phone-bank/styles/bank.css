@@ -1,0 +1,201 @@
+/* VtM Chronicle Suite — Phone: Bank ("Mojave Mutual").
+   A light, ordinary-bank look on purpose: inside the dark phone it should read as a real banking app.
+   Every rule is scoped under .mmb (phone CSS is global). */
+
+.mmb {
+  --mmb-brand: #0b5c63;
+  --mmb-brand-dark: #073d42;
+  --mmb-brand-soft: #e6f2f2;
+  --mmb-sun: #e9893f;
+  --mmb-ink: #16202a;
+  --mmb-muted: #475467;
+  --mmb-line: #e4e7ec;
+  --mmb-bg: #f3f4f6;
+  --mmb-card: #ffffff;
+  --mmb-good: #12723f;
+  --mmb-good-soft: #e3f5ea;
+  --mmb-warn: #7a4504;
+  --mmb-warn-soft: #fff8ec;
+  --mmb-bad: #7a1d14;
+  --mmb-bad-soft: #fdecea;
+  --mmb-gold: #9a7417;
+  min-height: 100%;
+  box-sizing: border-box;
+  background: var(--mmb-bg);
+  color: var(--mmb-ink);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+}
+.mmb *, .mmb *::before, .mmb *::after { box-sizing: border-box; }
+
+/* Foundry styles every button, input and h2 globally; reset them inside the app. */
+.mmb :where(button, input) { font: inherit; color: inherit; margin: 0; box-shadow: none; text-shadow: none; }
+.mmb :where(button) { background: none; border: 0; width: auto; height: auto; line-height: inherit; padding: 0; cursor: pointer; }
+.mmb :where(h2, h3) { border: 0; margin: 0; font-family: inherit; color: inherit; text-shadow: none; }
+.mmb :where(ul) { list-style: none; margin: 0; padding: 0; }
+.mmb :where(p) { margin: 0; }
+
+.mmb-header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--mmb-brand); color: #fff; }
+.mmb-logo { width: 30px; height: 30px; flex: none; }
+.mmb-brand { display: flex; flex-direction: column; min-width: 0; }
+.mmb-brand strong { font-size: 15px; letter-spacing: -0.01em; }
+.mmb-brand span { font-size: 12px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.mmb-body { padding: 14px 12px 18px; display: flex; flex-direction: column; gap: 12px; }
+.mmb-h { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.mmb-sub { font-size: 12px; color: var(--mmb-muted); }
+.mmb-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mmb-muted); margin-top: 4px; }
+.mmb-row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+.mmb-card { background: var(--mmb-card); border-radius: 16px; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
+.mmb-account { padding: 16px; display: flex; flex-direction: column; gap: 2px; }
+.mmb-acct-name { font-size: 13px; font-weight: 600; color: var(--mmb-muted); }
+.mmb-pill { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; background: var(--mmb-brand-soft); color: var(--mmb-brand); }
+.mmb-balance { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+
+.mmb-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mmb-actions.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mmb-actions.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.mmb .mmb-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--mmb-brand); color: #fff; font-weight: 600; font-size: 14px; text-align: center; }
+.mmb .mmb-btn:hover { background: var(--mmb-brand-dark); }
+.mmb .mmb-btn.ghost { background: var(--mmb-card); color: var(--mmb-brand); box-shadow: inset 0 0 0 1px #c7d7d8; }
+.mmb .mmb-btn.ghost:hover { background: var(--mmb-brand-soft); }
+.mmb .mmb-btn.danger { background: #b42318; color: #fff; }
+.mmb .mmb-btn.small { min-height: 36px; font-size: 12px; padding: 0 10px; border-radius: 10px; }
+.mmb .mmb-btn:disabled { opacity: 0.5; cursor: default; }
+.mmb .mmb-btn:focus-visible, .mmb .mmb-back:focus-visible, .mmb .mmb-person:focus-visible, .mmb .mmb-link-btn:focus-visible { outline: 2px solid var(--mmb-brand); outline-offset: 2px; }
+
+.mmb .mmb-back { align-self: flex-start; min-height: 36px; font-size: 14px; font-weight: 600; color: var(--mmb-brand); }
+.mmb .mmb-link-btn { width: 100%; min-height: 40px; font-size: 13px; font-weight: 600; color: var(--mmb-brand); }
+.mmb-link { font-size: 13px; font-weight: 600; color: var(--mmb-brand); }
+
+.mmb-list { padding: 4px 0; }
+.mmb-list-title { font-size: 13px; font-weight: 600; padding: 10px 14px 4px; }
+.mmb-none { padding: 12px 14px; font-size: 13px; color: var(--mmb-muted); }
+.mmb-tx, .mmb .mmb-person { display: flex; align-items: center; gap: 10px; padding: 9px 14px; width: 100%; text-align: left; }
+.mmb .mmb-person:hover { background: #f8f9fb; }
+.mmb-tx-icon, .mmb-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; background: #eef0f3; color: #344054; }
+.mmb-tx-icon.in { background: var(--mmb-good-soft); color: var(--mmb-good); }
+.mmb-tx-icon.declined { background: var(--mmb-bad-soft); color: var(--mmb-bad); }
+.mmb-tx-icon.pending { background: var(--mmb-brand-soft); color: var(--mmb-brand); }
+.mmb-avatar { background: var(--mmb-brand-soft); color: var(--mmb-brand); }
+.mmb-tx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mmb-tx-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mmb-tx-meta { font-size: 11px; color: var(--mmb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mmb-tx-amt { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.mmb-tx-amt.in { color: var(--mmb-good); }
+.mmb-tx-amt.declined { color: var(--mmb-bad); font-weight: 500; font-size: 12px; }
+
+.mmb-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 14px; font-size: 13px; background: var(--mmb-card); color: var(--mmb-muted); }
+.mmb-note.info { background: #eef6f6; border: 1px solid #c7dfe0; color: var(--mmb-ink); }
+.mmb-note.warn { background: var(--mmb-warn-soft); border: 1px solid #f4d9a8; color: var(--mmb-warn); }
+.mmb-note.bad { background: var(--mmb-bad-soft); border: 1px solid #f3b4ad; color: var(--mmb-bad); display: block; }
+.mmb-shield { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--mmb-brand); color: #fff; font-size: 13px; }
+
+.mmb-summary { padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.mmb-big { font-size: 30px; font-weight: 700; margin-top: 4px; }
+
+.mmb-center { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 32px 8px 8px; }
+.mmb-center h3 { font-size: 20px; font-weight: 700; }
+.mmb-center p { color: var(--mmb-muted); max-width: 260px; }
+.mmb-center .mmb-btn { min-width: 180px; }
+.mmb-badge-icon { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; background: var(--mmb-brand-soft); color: var(--mmb-brand); }
+.mmb-badge-icon.good { background: var(--mmb-good-soft); color: var(--mmb-good); }
+.mmb-badge-icon.bad, .mmb-badge-icon.warn { background: var(--mmb-bad-soft); color: var(--mmb-bad); }
+
+.mmb-form { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.mmb-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--mmb-muted); }
+.mmb .mmb-form select, .mmb .mmb-form input:not([type="radio"]) { width: 100%; min-height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid #cfd4dc; background: #fff; color: var(--mmb-ink); font-size: 14px; font-weight: 400; }
+.mmb .mmb-form select:focus, .mmb .mmb-form input:focus { outline: 2px solid var(--mmb-brand); outline-offset: 0; border-color: var(--mmb-brand); }
+.mmb-empty { display: flex; flex-direction: column; gap: 6px; padding: 24px 8px; text-align: center; color: var(--mmb-muted); }
+
+/* Storyteller side */
+.mmb-st .gold { color: var(--mmb-gold); letter-spacing: 1px; }
+.mmb-st-facts { padding: 12px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mmb-st-facts div { display: flex; flex-direction: column; gap: 1px; }
+.mmb-st-facts span { font-size: 11px; color: var(--mmb-muted); }
+.mmb-st-facts strong { font-size: 14px; }
+.mmb-inbox { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.mmb-inbox.warn { border: 1px solid #f4d9a8; background: var(--mmb-warn-soft); }
+.mmb-inbox.bad { border: 1px solid #f3b4ad; background: var(--mmb-bad-soft); }
+.mmb-seg { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.mmb-seg label { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--mmb-ink); }
+.mmb-table { width: 100%; border-collapse: collapse; background: none; border: 0; margin: 0; }
+.mmb-table th, .mmb-table td { padding: 3px 4px; text-align: left; font-size: 12px; border: 0; background: none; }
+.mmb .mmb-table input { min-height: 34px !important; }
+
+.mmb-st-facts .wide { grid-column: 1 / -1; }
+.mmb-table-form { padding: 0; }
+.mmb .mmb-level { margin: 0; padding: 10px 12px 12px; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mmb .mmb-level legend { float: left; width: 100%; padding: 0; margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--mmb-ink); grid-column: 1 / -1; }
+.mmb-level .wide { grid-column: 1 / -1; }
+
+/* The Resources roll chat card (dark, to sit in Foundry's chat log) */
+.mmb-chat { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mmb-chat-head { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 11px; opacity: 0.8; }
+.mmb-chat-what { font-weight: 600; }
+.mmb-chat-pool { font-size: 12px; opacity: 0.85; }
+.mmb-chat-dice { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.mmb-die { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; background: rgba(127, 127, 127, 0.2); }
+.mmb-die.hit { background: #0b5c63; color: #fff; }
+.mmb-die.crit { background: #d2ab45; color: #1a1206; }
+.mmb-chat-result.ok { color: #2f9e5f; font-weight: 600; }
+.mmb-chat-result.fail { color: #d64545; font-weight: 600; }
+
+/* ------------------------------------------------------------------ Ledger style
+   A worn notebook kept by someone who won't touch anything traceable: leather cover, ruled paper,
+   handwritten entries in ink. Same markup as the bank, re-dressed. */
+.mmb.mmb-ledger {
+  --mmb-brand: #3b2a1a;
+  --mmb-brand-dark: #24180e;
+  --mmb-brand-soft: rgba(59, 42, 26, 0.1);
+  --mmb-ink: #2b2118;
+  --mmb-muted: #6a5947;
+  --mmb-card: transparent;
+  --mmb-good: #2f5d34;
+  --mmb-good-soft: rgba(47, 93, 52, 0.12);
+  --mmb-bad: #8c1d18;
+  --mmb-bad-soft: rgba(140, 29, 24, 0.08);
+  --mmb-warn: #7a3b0c;
+  --mmb-hand: 'Segoe Print', 'Ink Free', 'Bradley Hand', 'Comic Neue', 'Comic Sans MS', cursive;
+  background-color: #efe5cf;
+  background-image:
+    linear-gradient(90deg, transparent 30px, rgba(176, 58, 46, 0.35) 30px, rgba(176, 58, 46, 0.35) 31px, transparent 31px),
+    repeating-linear-gradient(180deg, transparent 0, transparent 27px, rgba(70, 110, 150, 0.22) 27px, rgba(70, 110, 150, 0.22) 28px);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.mmb-ledger .mmb-header { background: linear-gradient(180deg, #4a3522, #3b2a1a); border-bottom: 3px solid #24180e; }
+.mmb-ledger .mmb-brand strong { font-family: var(--mmb-hand); font-size: 17px; letter-spacing: 0.02em; color: #f1e3c4; }
+.mmb-ledger .mmb-brand span { color: #d9c49b; opacity: 1; }
+.mmb-ledger .mmb-body { padding-left: 38px; }
+.mmb-ledger .mmb-card { box-shadow: none; border-radius: 0; }
+.mmb-ledger .mmb-account { padding: 4px 0 8px; border-bottom: 2px solid rgba(43, 33, 24, 0.5); }
+.mmb-ledger .mmb-acct-name { font-family: var(--mmb-hand); color: var(--mmb-muted); font-size: 14px; }
+.mmb-ledger .mmb-balance, .mmb-ledger .mmb-big { font-family: var(--mmb-hand); font-weight: 400; font-size: 32px; color: var(--mmb-ink); }
+.mmb-ledger .mmb-h, .mmb-ledger .mmb-center h3 { font-family: var(--mmb-hand); font-weight: 400; }
+.mmb-ledger .mmb-list-title, .mmb-ledger .mmb-tx-name, .mmb-ledger .mmb-tx-amt, .mmb-ledger .mmb-summary strong { font-family: var(--mmb-hand); font-weight: 400; }
+.mmb-ledger .mmb-list-title { padding-left: 0; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.mmb-ledger .mmb-tx, .mmb-ledger .mmb-person { padding-left: 0; padding-right: 0; }
+.mmb-ledger .mmb-tx-icon, .mmb-ledger .mmb-avatar { display: none; }
+.mmb-ledger .mmb-tx-amt.in { color: var(--mmb-good); }
+.mmb-ledger .mmb-tx-amt.out, .mmb-ledger .mmb-tx-amt:not(.in):not(.declined) { color: var(--mmb-ink); }
+.mmb-ledger .mmb-tx-amt.declined { color: var(--mmb-bad); text-decoration: line-through; }
+.mmb-ledger .mmb-tx-meta.mmb-wrap { white-space: normal; }
+.mmb-ledger .mmb .mmb-btn, .mmb.mmb-ledger .mmb-btn { border-radius: 4px; background: #3b2a1a; color: #f1e3c4; font-family: Georgia, serif; font-weight: 600; }
+.mmb.mmb-ledger .mmb-btn:hover { background: #24180e; }
+.mmb.mmb-ledger .mmb-btn.ghost { background: rgba(255, 250, 238, 0.6); color: #3b2a1a; box-shadow: inset 0 0 0 1px rgba(59, 42, 26, 0.45); }
+.mmb.mmb-ledger .mmb-back, .mmb.mmb-ledger .mmb-link-btn, .mmb-ledger .mmb-link { color: #3b2a1a; font-family: var(--mmb-hand); }
+.mmb-ledger .mmb-note { border-radius: 2px; background: rgba(255, 250, 238, 0.55); }
+.mmb-ledger .mmb-note.info { background: rgba(255, 250, 238, 0.7); border: 1px dashed rgba(59, 42, 26, 0.5); }
+.mmb-ledger .mmb-note.warn { background: none; border: 0; border-left: 3px solid #b03a2e; border-radius: 0; color: #8c1d18; font-family: var(--mmb-hand); transform: rotate(-1deg); }
+.mmb-ledger .mmb-note.bad { background: rgba(140, 29, 24, 0.08); border: 1px solid rgba(140, 29, 24, 0.4); }
+.mmb-ledger .mmb-shield { background: #3b2a1a; color: #f1e3c4; }
+.mmb-ledger .mmb-summary { border: 1px dashed rgba(59, 42, 26, 0.45); background: rgba(255, 250, 238, 0.5); }
+.mmb.mmb-ledger .mmb-form input:not([type="radio"]) { background: rgba(255, 250, 238, 0.7); border: 0; border-bottom: 1px solid #3b2a1a; border-radius: 0; font-family: var(--mmb-hand); font-size: 16px; }
+.mmb-ledger .mmb-badge-icon { background: rgba(59, 42, 26, 0.12); color: #3b2a1a; font-family: var(--mmb-hand); }
+.mmb-ledger .mmb-badge-icon.good { background: rgba(47, 93, 52, 0.14); color: #2f5d34; }
+.mmb-ledger .mmb-badge-icon.bad, .mmb-ledger .mmb-badge-icon.warn { background: rgba(140, 29, 24, 0.12); color: #8c1d18; }

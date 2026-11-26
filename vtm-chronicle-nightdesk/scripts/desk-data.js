@@ -16,6 +16,25 @@ const feed = () => (game.modules.get(FEED_ID)?.active ? game.modules.get(FEED_ID
 export const phone = () => (game.modules.get(PHONE_ID)?.active ? game.modules.get(PHONE_ID).api ?? null : null)
 /** Core 0.4.0's Chronicle Wire, or null on an older Core. */
 export const wire = () => game.modules.get('vtm-chronicle-core')?.api?.wire ?? null
+export const BANK_ID = 'vtm-chronicle-phone-bank'
+/** Phone: Bank 0.1.4's api (summary, openAccount), or null. */
+export const bank = () => (game.modules.get(BANK_ID)?.active ? game.modules.get(BANK_ID).api ?? null : null)
+
+/** The money line on a card: Resources dots, cash, strain and anything waiting on the Storyteller. */
+function readMoney (actor) {
+  const b = bank()
+  if (!b?.summary) return null
+  let m = null
+  try { m = b.summary(actor) } catch { return null }
+  // only characters who have money worth showing: an account, or Resources on the sheet
+  if (!m || (!m.hasAccount && !m.dots)) return null
+  return {
+    ...m,
+    dotPips: [1, 2, 3, 4, 5].map(n => ({ on: n <= m.dots })),
+    ledger: m.style === 'ledger',
+    title: [m.tier, m.strain ? `strain ${m.strain}` : '', m.frozen ? 'restricted' : ''].filter(Boolean).join(' · ')
+  }
+}
 
 /* ---------------- the GM's view of the desk (per client: compact cards, sort, filter, tab, side panel) ---------------- */
 
@@ -255,7 +274,8 @@ function readCard (actor, pinnedSet, selected) {
     sos: sos && Date.now() - (Number(sos.at) || 0) < 60 * 60 * 1000 ? { where: sos.location?.label || '', hasPin: !!sos.location } : null,
     sharing,
     whereLabel: where?.label || '',
-    hasWhere: !!where
+    hasWhere: !!where,
+    money: readMoney(actor)
   }
 }
 
@@ -508,6 +528,7 @@ const CITY_FILTERS = {
   phone: ['phone.'],
   feed: ['feed.'],
   beast: ['beast.'],
+  money: ['bank.'],
   heat: ['feed.heat', 'coterie.heat', 'feed.breach', 'feed.exposure']
 }
 export const CITY_FILTER_IDS = Object.keys(CITY_FILTERS)

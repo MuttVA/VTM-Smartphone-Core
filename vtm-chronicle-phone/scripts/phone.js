@@ -805,7 +805,9 @@ class PhoneView {
       const settingsApps = [...this.phone.apps.values()]
         .filter(app => app.adminAccess)
         .sort((a, b) => a.order - b.order)
-        .map(app => ({ id: app.id, label: game.i18n.localize(app.label), icon: app.icon, color: app.color }))
+        // label/icon/color may be functions (the Bank's follow the character), so resolve them
+        // the same way the home screen does instead of localizing the raw value.
+        .map(app => ({ id: app.id, ...this.phone.resolveAppDisplay(app, game.user, null) }))
 
       const html = await foundry.applications.handlebars.renderTemplate(
         `modules/${MODULE_ID}/templates/gm-panel.hbs`,
