@@ -71,6 +71,17 @@ export async function removePreset (id) {
   await savePresets(getPresets().filter(p => p.id !== id))
 }
 
+/**
+ * How loud the current mood plays relative to its own volume. A Venue
+ * (venue-data.js) that layers a mood UNDER a Jukebox playlist sets this
+ * below 1, so the casino floor murmurs under the song instead of fighting
+ * it; triggering a mood straight from the palette puts it back to 1.
+ */
+export function getBedScale () {
+  const v = Number(game.settings.get(MODULE_ID, 'bedScale'))
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1
+}
+
 export function getCurrentMoodId () {
   return game.settings.get(MODULE_ID, 'currentMood') || ''
 }
@@ -139,7 +150,7 @@ async function playTrackAt (playlist, preset, index) {
   const updates = playlist.sounds
     .filter(s => s.playing && s.id !== target?.id)
     .map(s => ({ _id: s.id, playing: false }))
-  if (target) updates.push({ _id: target.id, playing: true, volume: preset.volume ?? 0.5 })
+  if (target) updates.push({ _id: target.id, playing: true, volume: (preset.volume ?? 0.5) * getBedScale() })
   if (updates.length) await playlist.updateEmbeddedDocuments('PlaylistSound', updates)
 }
 
@@ -148,11 +159,14 @@ async function playTrackAt (playlist, preset, index) {
  * whatever else was playing (fading out), both via each PlaylistSound's
  * own `fade` duration so every connected client hears the same crossfade
  * at the same moment. Also eases scene darkness in the background. GM-only
- * in practice: only the GM-gated palette calls this.
+ * in practice: only the GM-gated palette and Venues call this.
+ * `volumeScale` (0-1) is the Venue's ambient-bed level; see getBedScale.
  */
-export async function triggerMood (presetId) {
+export async function triggerMood (presetId, { volumeScale = 1 } = {}) {
   const preset = getPresets().find(p => p.id === presetId)
   if (!preset) return
+
+  if (getBedScale() !== volumeScale) await game.settings.set(MODULE_ID, 'bedScale', volumeScale)
 
   const playlist = await ensurePlaylist()
   await playTrackAt(playlist, preset, 0)

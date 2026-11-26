@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-ambiance",
   "title": "VtM Chronicle Suite — Ambiance",
-  "description": "A GM-triggered mood engine (crossfading ambient audio and scene darkness through real Foundry Playlists) plus a Jukebox: a standalone synthwave/gothic/clinical prop window with six visual presets, YouTube playlists synced for everyone at the table, drag-reorderable queues, and a Car Radio layout where players get full control. Requires vtm-chronicle-core.",
-  "version": "0.8.0",
+  "description": "A GM-triggered mood engine (crossfading ambient audio and scene darkness through real Foundry Playlists) plus a Jukebox: YouTube songs and whole playlists synced for everyone at the table, ten looks including four Las Vegas skins, one-click Venues that set the playlist, ambient bed and look together, a Car Radio layout where players get full control, and music that goes far away when your Kindred hits Hunger 5 or Frenzy. Requires vtm-chronicle-core.",
+  "version": "0.9.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

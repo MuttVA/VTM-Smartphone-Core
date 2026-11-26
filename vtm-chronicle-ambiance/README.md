@@ -64,10 +64,15 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   "now playing" state keeps them all pointed at the same video and
   position; there's no video window, just the title, channel, a
   YouTube-sourced thumbnail, and an animated equalizer.
-- **Six complete visual presets** (gear icon, top right — GM-only, so
+- **Ten complete visual presets** (gear icon, top right — GM-only, so
   that icon isn't shown to players at all) — each one
   restyles the whole interface (background, panels, borders, glow,
-  scanlines, radius, typography), not just an accent color:
+  scanlines, radius, typography), not just an accent color. Four are
+  Las Vegas: **Strip Marquee** (casino-sign gold and magenta, a ring of
+  chasing marquee bulbs), **Fremont Neon** (old downtown tube lettering
+  that buzzes now and then), **Lounge Act** (velvet, brass and slow
+  drifting smoke) and **Desert Highway** (an amber car-stereo display on
+  the road out of town, made for Car Radio). The rest:
   **Neon Nights** (90s Las Vegas synthwave), **Blood Opera** (a dark, gilded
   nightclub), **Second Inquisition** (functional surveillance-gear
   green/amber), **The Blue Room** (a contemporary cobalt nightclub),
@@ -103,6 +108,43 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.9.0
+
+- **Everyone stays on the same beat.** Every client now checks its own
+  player against the shared state every few seconds and pulls itself back
+  if it has wandered more than 2 seconds. Timing uses Foundry's server
+  clock rather than each computer's own, which differ. Seeks (the bar,
+  ±10s) now reach every player; before, only the person seeking moved.
+- **Auto-advance no longer needs the GM's player to hear the end.** The
+  lead GM moves the queue on; if its player never reported "ended"
+  (autoplay blocked, a stall), its clock check does it anyway. With no GM
+  online in Car Radio mode, the first connected player takes over.
+- **Import a whole YouTube playlist.** Paste a playlist page link
+  (`youtube.com/playlist?list=...`). A GM gets a new Jukebox playlist
+  named after it; a player in Car Radio adds the songs to the playlist
+  they're browsing. No API key: a throwaway hidden player reads the list
+  (YouTube caps that at about 200 songs). A link to one song inside a
+  playlist still queues just that song, with a hint.
+- **Venues.** One click (the Venues strip under the header, GM only)
+  sets a Jukebox playlist, an ambient bed under it (any Mood, at its own
+  lower "bed level", or fade the ambience out) and a look, together.
+  "Add the Vegas starter set" makes Casino Floor, The Lounge, Fremont
+  Dive Bar, Elysium Penthouse, Desert Highway and Haven with their looks
+  set; link your own playlists and moods to them. Everyone sees "Playing
+  in ..." under the song until a different playlist is played.
+- **Car Radio stations.** Each playlist gets its own made-up FM frequency
+  and K-call letters on the Car Radio display.
+- **The Beast muffles the music.** When the Kindred a player is playing
+  (a controlled token they own, else their assigned character) reaches
+  Hunger 5 or goes into Frenzy, that player's music goes far away: the
+  Jukebox drops to about a third (a fifth in Frenzy), the ambient bed is
+  low-passed to a dull thud, a soft heartbeat plays under it, and the
+  window blurs red. Only that player hears it; the GM never does. The
+  Jukebox itself can't be truly filtered (browsers don't let a page touch
+  a YouTube iframe's audio), so it's volume plus everything around it.
+  Module settings: "Muffle the Jukebox at Hunger 5 or Frenzy" (world) and
+  "Heartbeat under muffled music" (each player).
+
 ## Scope notes
 
 - The Mood tab is GM-only (reachable from the gear-icon settings menu,
@@ -121,7 +163,7 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   solid rather than spreading thin across a dozen features at once:
   a request-approval/voting pipeline for Car Radio (it's full-control or
   nothing, there's no "Locked / Requests / Pass the Aux / Vote" tiering),
-  bulk-importing a whole YouTube playlist URL at once, JSON export/import
+  JSON export/import
   with schema migration or undo, pop-out/mini-player window tiers, and
   per-track metadata beyond what's needed to display it (tags, notes,
   custom overrides, start/end trim points). "Listeners" in the status bar
@@ -139,4 +181,6 @@ api.getPresets()              // [{ id, name, icon, color, tracks, activeTrackIn
 api.triggerMood(presetId)     // crossfades to that mood, starting at its first track
 api.skipTrack(presetId)       // advances that mood to its next track, if it's the one currently playing
 api.silence()                 // fades everything out
+api.getVenues()               // [{ id, name, icon, color, playlistId, start, moodId, bedLevel, skin }, ...]
+api.triggerVenue(venueId)     // look + playlist + ambient bed in one go
 ```
