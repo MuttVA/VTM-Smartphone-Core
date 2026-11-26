@@ -305,6 +305,58 @@ Hooks.on('renderActorDirectory', (app, element) => {
   const html = element instanceof HTMLElement ? element : element?.[0]
   if (!html) return
   for (const group of game.actors.filter(a => a.type === 'group' && a.folder)) drawNestedGroup(html, group)
+  showLinkedMembers(html)
 })
+
+/**
+ * Foundry draws one sidebar row per actor, so a character who belongs to
+ * several groups could only ever sit under one of them. After wod5e (and
+ * drawNestedGroup) have moved each real row under a group, every other group
+ * that lists that character gets a linked copy of the row: same portrait and
+ * name, marked with a link icon. The copy has no data-entry-id, so Foundry's
+ * own handlers (context menu, search, folder drops) leave it alone; it gets
+ * its own click (open the sheet) and drag (same drag data as the actor).
+ */
+function showLinkedMembers (html) {
+  for (const group of game.actors.filter(a => a.type === 'group')) {
+    const groupElement = html.querySelector(`.group-item[data-entry-id='${group.id}']`)
+    const list = groupElement?.querySelector(':scope > .subdirectory')
+    if (!list) continue
+    for (const uuid of group.system?.members ?? []) {
+      const member = fromUuidSync(uuid)
+      if (!member) continue
+      if (list.querySelector(`:scope > [data-entry-id='${member.id}'], :scope > [data-linked-entry-id='${member.id}']`)) continue
+      const real = html.querySelector(`.directory-item[data-entry-id='${member.id}']`)
+      if (!real) continue
+      list.appendChild(linkedCopy(real, member))
+    }
+  }
+}
+
+function linkedCopy (real, actor) {
+  const copy = real.cloneNode(true)
+  copy.removeAttribute('data-entry-id')
+  copy.removeAttribute('data-document-id')
+  copy.dataset.linkedEntryId = actor.id
+  copy.classList.add('vtm-coterie-linked')
+  copy.querySelectorAll('[data-entry-id], [data-document-id]').forEach(el => { el.removeAttribute('data-entry-id'); el.removeAttribute('data-document-id') })
+  const name = copy.querySelector('.entry-name')
+  if (name) {
+    name.insertAdjacentHTML('beforeend', '<i class="fas fa-link vtm-coterie-linked-icon"></i>')
+    name.title = game.i18n.localize(`${MODULE_ID}.LinkedEntryTip`)
+  }
+  copy.setAttribute('draggable', 'true')
+  copy.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    actor.sheet.render(true)
+  })
+  copy.addEventListener('contextmenu', (event) => event.stopPropagation())
+  copy.addEventListener('dragstart', (event) => {
+    event.stopPropagation()
+    event.dataTransfer.setData('text/plain', JSON.stringify(actor.toDragData()))
+  })
+  return copy
+}
 
 Hooks.on('deleteActor', () => refreshOpenDirectory())

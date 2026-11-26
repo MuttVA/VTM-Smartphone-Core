@@ -80,6 +80,12 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   packs and organizations can be dragged into and between folders and
   still look like folders (0.4.3). It also makes a newly created group
   show as a folder without a reload.
+- **One character, several groups.** A character who belongs to more
+  than one coterie or organization shows under each of them in the
+  Actors sidebar. The real row sits under one group and the others get a
+  linked copy (italic, with a link icon) that opens the same sheet and
+  drags like the real actor. Move the character between folders from
+  the real row (0.4.4).
 
 ## Scope notes
 

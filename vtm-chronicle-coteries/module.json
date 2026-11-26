@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-coteries",
   "title": "VtM Chronicle Suite — Coteries",
   "description": "A live, chronicle-facing group dossier for Coteries, Hunter Cells, Werewolf Packs, and Mortal Organizations — not a party sheet. Reads portrait, identity, mechanical stats, Health, and Willpower directly from each member's real Actor, with an anatomical Health Doll, a Willpower Eye, and a data-driven Crippling Injury engine that applies real dice-pool penalties on the Actor itself. Three-state per-player visibility (Hidden/Known/Member). Requires vtm-chronicle-core.",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

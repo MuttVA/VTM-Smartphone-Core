@@ -1380,3 +1380,8 @@ body.vtmc-ui .vtm-coteries-app :is(button, select, input, textarea):focus-visibl
 body.vtmc-ui .vtm-coteries-app :is(h1, h2, h3) {
   text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
 }
+
+/* 0.4.4: linked copies of a character who belongs to several groups (Actors sidebar) */
+.vtm-coterie-linked { opacity: 0.85; }
+.vtm-coterie-linked .entry-name { font-style: italic; }
+.vtm-coterie-linked-icon { margin-left: 6px; font-size: 0.75em; opacity: 0.7; }
