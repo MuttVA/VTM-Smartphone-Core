@@ -7,7 +7,8 @@
  * lines.
  */
 
-import { buildPrompt, systemPrompt, usesMemory } from './prompts.js'
+import { buildPrompt, systemPrompt, usesMemory, promptText } from './prompts.js'
+import { setupLine } from './history.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -135,27 +136,67 @@ export async function syncMemory (digest, { useAi = true } = {}) {
   return MEMORY_TITLE
 }
 
+/** The character's details as prompt lines ("key: value"). */
+const characterLines = npc => Object.entries(npc)
+  .filter(([, v]) => v && String(v).trim())
+  .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
+  .join('\n')
+
+/**
+ * A job's prompt with the Storyteller's setup line in it: in {setup} when the
+ * prompt has that placeholder, otherwise added at the end (an older custom
+ * prompt still follows the setup).
+ */
+function withSetup (id, vars, setup) {
+  const line = setupLine(setup)
+  const hasSlot = promptText(id, promptOverrides()).includes('{setup}')
+  const prompt = build(id, { ...vars, setup: hasSlot ? line : '' })
+  return !hasSlot && line ? `${prompt}\n\n${line}` : prompt
+}
+
 /**
  * A Nightfeed account for an NPC: whether they'd have one at all, and if so
- * a handle, a public bio and a believable follower count.
+ * a handle, a public bio, a believable follower count and how they post.
  * @param {object} npc - name, title, summary, type, clan, concept, personality, appearance, ambition
- * @returns {Promise<{hasAccount: boolean, handle: string, bio: string, followers: number}>}
+ * @param {object} [setup] - the Storyteller's setup ({mode, notes, history}), see history.js
+ * @returns {Promise<{hasAccount: boolean, handle: string, bio: string, followers: number, private: boolean, style: string}>}
  */
-export async function writeNpcSocial (npc) {
+export async function writeNpcSocial (npc, setup = null) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
-  const lines = Object.entries(npc)
-    .filter(([, v]) => v && String(v).trim())
-    .map(([k, v]) => `${k}: ${String(v).trim().slice(0, 400)}`)
-    .join('\n')
-  const prompt = build('npc', { character: lines })
+  const prompt = withSetup('npc', { character: characterLines(npc) }, setup)
   const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('npc') })
   return {
-    hasAccount: reply?.hasAccount !== false,
+    hasAccount: setup?.mode === 'yes' ? true : reply?.hasAccount !== false,
     handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
     bio: String(reply?.bio ?? '').trim().slice(0, 160),
-    followers: Math.max(0, Math.min(5000000, Math.round(Number(reply?.followers) || 0)))
+    followers: Math.max(0, Math.min(5000000, Math.round(Number(reply?.followers) || 0))),
+    private: reply?.private === true,
+    style: String(reply?.style ?? '').trim().slice(0, 240)
   }
+}
+
+/**
+ * Past posts for an account, so its profile has a history.
+ * @param {object} account - name, handle, bio, followers (label), style, character (the npc details)
+ * @param {number} count
+ * @param {object} [setup]
+ * @returns {Promise<{text: string, photo: string, location: string, daysAgo: number, comments: string[]}[]>}
+ */
+export async function writeHistory (account, count, setup = null) {
+  const api = forgeApi()
+  if (!api || count < 1) return []
+  const prompt = withSetup('history', {
+    name: account.name,
+    handle: account.handle,
+    bio: account.bio || '(none)',
+    followers: account.followers,
+    style: account.style || '(decide from who they are)',
+    character: characterLines(account.character ?? {}),
+    count
+  }, setup)
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('history'), timeout: 120000 })
+  return Array.isArray(reply?.posts) ? reply.posts.slice(0, count) : []
 }
 
 /**
@@ -223,6 +264,30 @@ export async function writeExposure (details) {
     handle: String(reply?.handle ?? name).toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20) || 'someone',
     text
   }
+}
+
+/**
+ * An SPC's comment on a post, or their answer to a reply.
+ * @param {object} details - name, handle, bio, style, character (npc details), author, post, thread, task
+ * @returns {Promise<string>}
+ */
+export async function writeReaction (details) {
+  const api = forgeApi()
+  if (!api) return ''
+  const reply = await api.ask(build('react', { ...details, character: characterLines(details.character ?? {}), thread: details.thread || '(none yet)' }), { system: sys(), json: true, temperature: 0.95, withMemory: mem('react'), timeout: 45000 })
+  return String(reply?.text ?? '').trim().slice(0, 300)
+}
+
+/**
+ * A hunter's next post or reply.
+ * @param {object} details - persona, bio, target, place, recent, stage
+ * @returns {Promise<string>}
+ */
+export async function writeHunterPost (details) {
+  const api = forgeApi()
+  if (!api) return ''
+  const reply = await api.ask(build('hunter', details), { system: sys(), json: true, temperature: 1, withMemory: mem('hunter'), timeout: 60000 })
+  return String(reply?.text ?? '').trim().slice(0, 400)
 }
 
 /** For the prompt editor's "Try it": sends one job's prompt as written right now. */

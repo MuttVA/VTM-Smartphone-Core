@@ -141,12 +141,13 @@ Forge key lives; players never touch it.
   comments* setting; without Forge the built-in lines are used.
 - **Accounts for Forge characters:** when Forge creates an SPC or
   character, the AI decides whether they'd be on Nightfeed at all (plenty
-  of Kindred aren't) and, if so, writes a handle, a public bio and a
-  follower count that fits who they are. It never sees their secrets or
-  history, since the profile is public. A batch of copies ("Thug ×5") gets
-  one decision, not five. On any character's profile, the GM's wand button
-  writes (or rewrites) the account for an existing Actor. Turn the
-  automatic part off with *Nightfeed: accounts for Forge characters*.
+  of Kindred aren't) and, if so, writes a handle, a public bio, a
+  follower count that fits who they are, how they post, and their past
+  posts (see *Account setup and post history* below). It never sees their
+  secrets or history, since the profile is public. A batch of copies
+  ("Thug ×5") gets one account, not five. Turn the automatic part off with
+  *Nightfeed: accounts for Forge characters*; a setup you fill in on the
+  Forge still counts.
 - **AI live chat:** when someone goes live, the strangers' chat is written
   for that stream (same setting as fan comments).
 - **Suggested replies** in DMs: when you answer as an NPC, outlet, brand or
@@ -203,6 +204,112 @@ Forge key lives; players never touch it.
   tick *Comment as a stranger* for a random account. With Forge, the
   stream's first chat lines are AI-written for its title.
 
+## Account setup and post history (0.9.0)
+
+Every character can come with a **Nightfeed setup**: whether they're on
+Nightfeed at all (*Let the AI decide*, *Has an account*, *Stays off it*), an
+optional note on how their account looks ("a private finsta with about 300
+followers, blurry casino photos, posts only after midnight"), and how many
+**past posts** to write (none, a few, some or lots: 0, 6, 12 or 24).
+
+- **On the Forge:** the Profile tab and the Create tab's SPC mode have a
+  *Nightfeed account* fold-out under the Character brief (only while
+  Nightfeed is on). Leave it alone and the usual happens; anything you set
+  there is used when the actor is created. Night Desk's Quick NPC and
+  macros can pass the same choice to the Forge's `quickSpc({ nightfeed })`.
+- **On the character sheet:** when the GM makes an SPC by hand (not through
+  the Forge), a small *Nightfeed account* window opens over the new sheet.
+  **Skip** it, or tick *Don't ask when I make an SPC* (also the setting
+  *Nightfeed: ask when I make an SPC*). Every character sheet has a **moon
+  button** in its title bar for the GM that opens the same window later,
+  and so does the moon button on a character's Nightfeed profile. With an
+  account already there it offers **Rewrite account** or **Only the posts**.
+- **Post history:** the past posts are written for that character (in their
+  voice, spread over the weeks and months before tonight, a couple of
+  strangers' comments on some) and kept on their profile, in search and in
+  their Media tab. They never show in the home feed, never notify anyone
+  and don't count toward Activity or *Your week*. Old posts show their age
+  as 3d, 5w or 1y (or the chronicle's date with Phone: Calendar).
+- **Photos without pictures:** Nightfeed has no files for those old photos,
+  so each one is a **blurred placeholder**: soft out-of-focus light in
+  colours taken from what the photo showed (neon pinks, casino gold, desert
+  orange, pool blue…), with the description on hover.
+- **Without an AI connection** the account is a plain one (follower count
+  taken from your note when it gives one, e.g. "3K followers") and the
+  posts come from a built-in list. With the Forge set up, the *NPC
+  accounts* and *Post history* prompts in *Edit AI prompts* do the writing,
+  and both follow your setup note.
+
+## Tidier (0.9.0)
+
+- Poll vote buttons were squashed flat by Foundry's button reset; they're
+  full height again.
+- A post's **⋯** menu near the bottom of the screen opened under the tab
+  bar. The feed now scrolls just enough to show all of it.
+- "1 posts", "1 votes" and "1 new comments" now read "1 post", "1 vote"
+  and "1 new comment".
+- On a profile, *Your week* (or *Their week*, for the GM looking at someone
+  else) is folded to one row until tapped, and the GM's Storyteller tools
+  fold away the same way, so the posts start much higher up.
+- While editing a profile, only Cancel and the edit form show; the Message,
+  Follow and close-friend buttons step aside.
+- Players no longer see an empty *Silent* Masquerade row on the home feed.
+  The meter appears once the city is talking (heat above 0, or a note).
+
+## The city's cast (0.10.0)
+
+**SPCs react to player posts.** A Storyteller character with a Nightfeed
+account who follows a player character (or whom the character follows)
+likes their new posts partway through the post's wave, and about one time
+in four leaves a comment in their own voice. With the Forge's AI the
+comment is written for that character (the *SPC comments* prompt);
+without it they get a short built-in line. Settings: *SPCs react to player
+posts*.
+
+**SPCs answer.** When a player replies to an SPC's post, old history posts
+included, the SPC answers one to four minutes later, starting with
+@their handle. A player can also pull an SPC back into a thread they
+commented on by @mentioning them. Needs the AI; without it the GM gets a
+notice to answer by hand. At most 12 answers per thread, and only to
+replies from the last three hours. The GM sees a small wand next to lines
+written this way. Settings: *SPCs answer replies*.
+
+**Places on the map.** A post that names a place gets a point on the Maps
+app: a Maps pin with the same label first, else an OpenStreetMap lookup
+near the chronicle's city (from the GM's browser, at most one a second,
+remembered per place). The location under a post opens Maps there; a
+profile's map button opens that account's **trail**, their posts joined
+in order, numbered oldest first. Maps has a *Nightfeed posts* layer with
+everyone's geotagged posts. Players only see posts they could see in the
+app (a private account stays private). The composer suggests Maps pin
+names and places you've posted from before. Settings: *Post locations on
+the map* (off means no lookups).
+
+**Hunters (GM).** From a character's GM tools, *A hunter takes notice*
+starts a harmless-looking account watching them. Every 20 to 40 minutes it
+moves one step: it follows them, likes their oldest posts, posts about
+turning up where they usually post, replies to them, and then tells you it
+is ready to move (a notice, and a *danger* line on the Chronicle Wire).
+Only the GM sees who is a hunter: a red strip on both profiles shows the
+stage, with *Next move* and a call-off button. A player replying to the
+hunter tells you. With the setting *Hunters notice famous characters* on,
+a character with exposure incidents may pick one up by themselves while
+the Watchlist is at 3 or more. The *Hunters* prompt writes their posts.
+
+**Reels.** *Reel* in the + sheet, or the clapperboard in the composer.
+Describe the clip, and attach a video file if you can browse files. A reel
+with a file plays in the feed (tap to play or pause); one without is drawn
+blurred, like an old photo, with a play button, its length and its plays.
+Reels get a bigger wave (about 1.8 times the likes, four times the views),
+and double the chance of an automatic exposure afterwards. They have a
+strip on Explore and a *Reels* tab on profiles. Written post history can
+include reels when they suit the character.
+
+**Small touches.** The composer glows softly while you type. Pulling the
+home feed to refresh shows shimmering placeholder posts. On your own story,
+the + button adds it to a **highlight**: a circle on your profile that keeps
+the story after its 24 hours are up.
+
 ## For macros and other modules
 
 ```js
@@ -229,7 +336,13 @@ feed.openPrompts('dm')               // GM: the AI prompt editor, optionally on 
 // feed.post also takes images: [...] (up to 4), location and sponsored
 await feed.setFollowers('p_desertwire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
-feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Actor
+feed.writeSocial(actorId, setup)    // GM: account + post history (AI with the Forge, built-in without)
+// setup: { mode: 'auto'|'yes'|'none', notes: 'how the account looks', history: 'none'|'few'|'some'|'lots' }
+feed.writeHistory(actorId, setup)   // GM: only (re)write the post history
+feed.openSetup(actorId)             // GM: the Nightfeed account window
+feed.geotags({ viewer, key })       // posts with a place on the map (key: one account's trail)
+await feed.spawnHunter(actorId)     // GM: a hunter starts watching this character
+feed.getHunters()                   // GM: the hunters at work; feed.callOffHunter(id)
 ```
 
 ## Storage
