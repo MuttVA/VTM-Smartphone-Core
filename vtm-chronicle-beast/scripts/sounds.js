@@ -1,6 +1,6 @@
 // The Beast, heard. Each step up the Hunger track has its own sound, getting worse as it climbs: a stomach rumble, a guttural growl, an animal snarl, then
-// a roar on the way to 5. At Hunger 5 (or in Frenzy) a real heartbeat loops on that player's own client until it drops. A sigh of relief plays when Hunger
-// goes down. Every clip is a trimmed public-domain or freely licensed recording: see sounds/CREDITS.md.
+// a roar on the way to 5. At Hunger 5 (or in Frenzy) a real heartbeat loops on that player's own client until it drops. When Hunger goes down (which
+// always means feeding) the player hears a bite and two pulls of blood. Every clip is a trimmed public-domain or freely licensed recording: see sounds/CREDITS.md.
 //
 // Volume follows the suite's UI sound volume (vtm-chronicle-core) and Foundry's interface volume, and each player can switch the sounds off in their own
 // settings. Ambiance's music muffle asks ownsHeartbeat() before drawing its own heartbeat, so there is only ever one.
@@ -18,7 +18,7 @@ const RISE = {
   4: { src: path('hunger-up-4.ogg'), gain: 0.85 },
   5: { src: path('hunger-up-5.ogg'), gain: 1 }
 }
-const FALL = { src: path('hunger-down.ogg'), gain: 0.6 }
+const FALL = { src: path('hunger-down.ogg'), gain: 0.75 }
 const HEARTBEAT = { src: path('heartbeat-loop.ogg'), gain: 0.55 }
 /** How long the roar runs before the heartbeat takes over, and how fast the heart goes in Frenzy. */
 const ROAR_MS = 3200

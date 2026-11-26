@@ -13,7 +13,7 @@
       "announceHunger": { "Name": "Log every Hunger change", "Hint": "Write each Hunger change to the night log the Night Desk shows. Hunger 5 is always announced." },
       "tenets": { "Name": "Chronicle Tenets", "Hint": "One per line. These are the choices on the Stain window." },
       "vignette": { "Name": "Hunger vignette", "Hint": "Darken and redden the edges of your screen as your character's Hunger rises, with a banner for an active Compulsion or Frenzy." },
-      "hungerSounds": { "Name": "Hunger sounds", "Hint": "Hear the Beast as your character's Hunger moves: a stomach rumble, a growl, a snarl and a roar on the way up, a heartbeat at Hunger 5 or in Frenzy until it drops, and a sigh when you feed. Uses the suite's UI sound volume." }
+      "hungerSounds": { "Name": "Hunger sounds", "Hint": "Hear the Beast as your character's Hunger moves: a stomach rumble, a growl, a snarl and a roar on the way up, a heartbeat at Hunger 5 or in Frenzy until it drops, and a bite and drink when you feed. Uses the suite's UI sound volume." }
     },
     "banner": { "Frenzy": "Frenzy", "FrenzyLine": "The Beast has the wheel. Play it, or spend Willpower to claw back a turn." },
     "roll": {
