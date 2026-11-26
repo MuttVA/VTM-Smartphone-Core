@@ -118,9 +118,16 @@ function applyButtonVisibility () {
 }
 
 /** Re-renders the directory window only if it's actually open, so an unrelated actor update elsewhere in the world doesn't do any work. */
-function refreshOpenDirectory () {
+/**
+ * Debounced: adding one member fires two Actor updates (the coterie's member
+ * list, then the member's own system.group), and dragging people in one after
+ * another fires a burst of them. Re-rendering the whole window (every member
+ * card, Health Doll and Willpower Eye) on each one made it lag, so a burst
+ * now collapses into a single re-render.
+ */
+const refreshOpenDirectory = foundry.utils.debounce(() => {
   if (directoryApp?.rendered) directoryApp.render()
-}
+}, 120)
 
 const CoteriesAPI = {
   getCoterie (id) {

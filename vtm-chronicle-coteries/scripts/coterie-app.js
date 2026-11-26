@@ -502,7 +502,8 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
       return
     }
     if (data?.type !== 'Actor' || !data.uuid) return
-    const added = await addMember(this.selectedId, data.uuid)
-    if (added) this.render()
+    // No render here: the updateActor hook in coteries.js already refreshes
+    // this window (debounced), so a second immediate render only added lag.
+    await addMember(this.selectedId, data.uuid)
   }
 }
