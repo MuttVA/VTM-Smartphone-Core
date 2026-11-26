@@ -108,6 +108,24 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.10.0
+
+- **A cleaner, more immersive window.** The current song's artwork,
+  blurred and tinted, fills the background, so the Jukebox changes colour
+  with every track. Glass cards with room between them replace the ruled
+  grid; the artwork is the centrepiece; transport is quiet icon buttons
+  around one bold play button; the progress knob only shows when you
+  reach for it (and now actually follows the song). The status bar is one
+  quiet line.
+- **Playlists rail.** In Jukebox mode the playlists column is a slim
+  strip of covers that opens over the window on hover or keyboard focus.
+- **Mini player.** The shrink button in the header (each person's own
+  choice) collapses the window to a small floating bar: artwork, title,
+  venue or Beast note, progress, previous / play / next, mute.
+- **Skins feel physical.** Strip Marquee's bulbs sit in a dark band round
+  the frame; Fremont Neon's frame and cover are lit glass tubes; Lounge
+  Act gets a brass rail.
+
 ## New in 0.9.0
 
 - **Everyone stays on the same beat.** Every client now checks its own

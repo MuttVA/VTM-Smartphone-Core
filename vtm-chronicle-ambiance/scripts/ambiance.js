@@ -162,6 +162,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxVolume', { scope: 'client', config: false, type: Number, default: 70 })
   game.settings.register(MODULE_ID, 'jukeboxMuted', { scope: 'client', config: false, type: Boolean, default: false })
   game.settings.register(MODULE_ID, 'jukeboxFxOn', { scope: 'client', config: false, type: Boolean, default: true })
+  // Full window or the small floating "now playing" bar — each person's own choice.
+  game.settings.register(MODULE_ID, 'jukeboxMini', { scope: 'client', config: false, type: Boolean, default: false })
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })

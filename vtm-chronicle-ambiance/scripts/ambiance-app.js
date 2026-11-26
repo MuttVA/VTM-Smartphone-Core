@@ -154,9 +154,11 @@ export class AmbianceApp {
 
     this.el.addEventListener('pointerdown', (event) => {
       const onHandle = event.target.closest('.vtm-jbx-resize-handle')
-      const onHeader = event.target.closest('.vtm-jbx-header')
+      const onHeader = event.target.closest('.vtm-jbx-header, .vtm-jbx-mini-drag')
       if (!onHandle && !onHeader) return
       if (onHeader && event.target.closest('button, select, input, a')) return
+      // The mini player is a fixed size; only the full window resizes.
+      if (onHandle && this.el.classList.contains('is-mini')) return
 
       mode = onHandle ? 'resize' : 'drag'
       event.preventDefault()
@@ -315,6 +317,8 @@ export class AmbianceApp {
       isCarRadioMode: isCarRadio,
       modeIcon: isCarRadio ? 'fa-car' : 'fa-crown',
       modeStatusLabel: isCarRadio ? 'CAR RADIO' : 'GM CONTROL',
+      modeStatusText: isCarRadio ? 'Car Radio: everyone drives' : 'Storyteller at the decks',
+      mini: !!game.settings.get(MODULE_ID, 'jukeboxMini'),
       requestsLabel: isCarRadio ? 'ON' : 'OFF',
       listenerCount: game.users.filter(u => u.active).length,
       preset: presetId,
@@ -360,6 +364,7 @@ export class AmbianceApp {
 
     const context = await this._prepareContext()
     root.innerHTML = await foundry.applications.handlebars.renderTemplate(TEMPLATE_PATH, context)
+    root.classList.toggle('is-mini', !!context.jukebox.mini)
 
     if (this._editorOpen) {
       const details = root.querySelector('.vtm-amb-editor')
@@ -409,6 +414,14 @@ export class AmbianceApp {
 
   _bindWindowChrome (root, context) {
     root.querySelector('[data-action="close-app"]')?.addEventListener('click', () => this.close())
+
+    root.querySelector('[data-action="toggle-mini"]')?.addEventListener('click', async () => {
+      const mini = !game.settings.get(MODULE_ID, 'jukeboxMini')
+      await game.settings.set(MODULE_ID, 'jukeboxMini', mini)
+      if (mini) this.tab = 'jukebox'
+      await this.render()
+      this._clampToViewport()
+    })
 
     root.querySelectorAll('[data-action="set-mode"]').forEach(btn => {
       btn.addEventListener('click', async () => {
