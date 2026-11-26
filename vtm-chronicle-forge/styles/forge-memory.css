@@ -499,3 +499,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 0.40.0: the Register's writer, new members, drops, likely matches, World gaps */
+.vtm-forge-root button.vtm-forge-reg-gen { width: 100%; justify-content: center; }
+.vtm-forge-reg-cand > span { display: flex; flex-direction: column; min-width: 0; }
+.vtm-forge-reg-cand small.vtm-forge-like { color: var(--vtm-forge-gold, #c9a227); opacity: 1; }
+.vtm-forge-reg-cand small.vtm-forge-like a { cursor: pointer; text-decoration: underline dotted; }
+.vtm-forge-dropping { outline: 2px dashed var(--vtm-forge-gold, #c9a227); outline-offset: 2px; }
+.vtm-forge-reg-drophint { font-size: 11px; margin: 2px 0 0; }
+.vtm-forge-reg-blank { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vtm-forge-reg-foot-ai { display: inline-flex; gap: 6px; margin-left: auto; margin-right: 8px; }
+.vtm-forge-reg-back ul { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtm-forge-reg-back li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.vtm-forge-reg-back li button { margin-left: auto; flex: 0 0 auto; }
+.vtm-forge-reg-member { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.vtm-forge-reg-member input[data-mf="extra"] { width: 100%; }
+.vtm-forge-reg-writer { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vtm-forge-reg-writer > .vtm-forge-row h3 { margin: 0; border: none; font-size: 16px; }
+.vtm-forge-reg-writer textarea { width: 100%; }
+.vtm-forge-reg-draft { border: 1px solid var(--vtm-forge-line, rgba(241, 232, 230, 0.14)); border-radius: 8px; padding: 10px 12px; }
+.vtm-forge-reg-draft h3 { margin: 0; border: none; }
+.vtm-forge-reg-draft h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--vtm-forge-gold, #c9a227); border: none; }
+.vtm-forge-reg-draft p { margin: 0 0 4px; white-space: pre-wrap; }
+.vtm-forge-reg-rows { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.vtm-forge-reg-rows th, .vtm-forge-reg-rows td { text-align: left; vertical-align: top; padding: 5px 6px; border-bottom: 1px solid var(--vtm-forge-line, rgba(241, 232, 230, 0.1)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vtm-forge-reg-rows thead th:nth-child(1) { width: 26px; }
+.vtm-forge-reg-rows thead th:nth-child(2) { width: 110px; }
+.vtm-forge-reg-rows tr:not(.on) td:last-child { opacity: 0.55; }
+.vtm-forge-reg-rows tr.on td.old { text-decoration: line-through; opacity: 0.55; }
+.vtm-forge-reg-rows small { color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.5)); font-weight: 400; }
+.vtm-forge-gaps-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vtm-forge-gaps-head button { margin-left: auto; }
+.vtm-forge-meter { flex: 0 0 160px; height: 8px; border-radius: 4px; background: rgba(241, 232, 230, 0.1); overflow: hidden; }
+.vtm-forge-meter i { display: block; height: 100%; background: var(--vtm-forge-gold, #c9a227); }
+.vtm-forge-gap .vtm-forge-row { flex-wrap: wrap; align-items: center; gap: 6px; }
+.vtm-forge-gap .vtm-forge-row > span { flex: 1 1 220px; min-width: 0; color: var(--vtm-forge-text-dim, rgba(241, 232, 230, 0.7)); }
+.vtm-forge-gap.settled { opacity: 0.55; }
+.vtm-forge-join { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) { .vtm-forge-reg { grid-template-columns: 1fr; } }

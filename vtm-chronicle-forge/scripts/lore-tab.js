@@ -94,6 +94,7 @@ function preview (ls) {
 
 export function drawLore (app) {
   const ls = app.st.lore
+  if (ls.kind === 'organization' && !ls.prepared) ls.kind = 'location' // 0.40.0: organizations are the Register's
   const configured = isConfigured()
   const subtypes = SUBTYPES[ls.kind]
   const where = coteriesList()
@@ -102,7 +103,8 @@ export function drawLore (app) {
   return `
     ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
     <section class="vtm-forge-card">
-      <div class="vtm-forge-modes">${Object.entries(LORE_KINDS).map(([id, label]) => `<button type="button" class="vtm-forge-mode ${ls.kind === id ? 'active' : ''}" data-lore-kind="${id}" ${disabled}><i class="fa-solid ${KIND_ICON[id]}"></i> ${label}</button>`).join('')}</div>
+      <div class="vtm-forge-modes">${Object.entries(LORE_KINDS).filter(([id]) => id !== 'organization').map(([id, label]) => `<button type="button" class="vtm-forge-mode ${ls.kind === id ? 'active' : ''}" data-lore-kind="${id}" ${disabled}><i class="fa-solid ${KIND_ICON[id]}"></i> ${label}</button>`).join('')}</div>
+      <p class="vtm-forge-quiet">Organizations and coteries are made in the Register: <button type="button" data-lore-register>Generate organization</button> (it can also write the long journal and make a coterie). Organization journals you made here before can be adopted there.</p>
       <label class="vtm-forge-label">Describe what you need</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[ls.kind])}" ${disabled}>${esc(ls.request)}</textarea>
       <div class="vtm-forge-row">
@@ -158,6 +160,14 @@ export function bindLore (app, root, on, val) {
 
   bindAttach(ls, on, redraw)
 
+  on('[data-lore-register]', () => {
+    const rs = app.st.register
+    rs.view = 'orgs'
+    rs.selected = ''
+    rs.gen = { mode: 'new', orgId: '', request: ls.request ?? '', place: '', detail: 'standard', steer: '', rename: false, busy: '', error: '', note: '', draft: null, rows: [], history: [], dup: null, dropped: [] }
+    app.st.tab = 'register'
+    app.draw({ resetScroll: true })
+  })
   on('[data-lore-kind]', (e, n) => {
     keep()
     ls.kind = n.dataset.loreKind

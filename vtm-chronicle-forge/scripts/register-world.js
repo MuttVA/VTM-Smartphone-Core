@@ -39,7 +39,13 @@ export const getOrg = id => getOrgs().find(o => o.id === id) ?? null
 export const getBoons = () => (findRegister()?.getFlag(MODULE_ID, 'boons') ?? []).map(normalizeBoon)
 
 /** An organization's people, from the live cast. */
-export const peopleOf = (org, cast = castOfWorld()) => membersOf(org, cast)
+export const peopleOf = (org, cast = castOfWorld()) => membersOf(org, withMembers(cast, org))
+
+/** 0.40.0: someone added by hand is listed even when their sheet is too thin for the cast. */
+function withMembers (cast, org) {
+  const missing = (org?.members ?? []).filter(id => !cast.some(e => e.id === id)).map(id => game.actors?.get(id)).filter(Boolean)
+  return missing.length ? [...cast, ...missing.map(a => ({ id: a.id, name: a.name, what: a.type === 'spc' ? 'SPC' : '', place: '', groups: [] }))] : cast
+}
 
 /** Rewrite one organization's readable page from its record. */
 async function writePage (page, org, cast) {
@@ -210,4 +216,74 @@ export async function applyProposals (rows, { title = 'Session' } = {}) {
     done.push(r.label)
   }
   return { done, failed }
+}
+
+// ------------------------------------------------------- 0.40.0: the writer
+
+/** Save a Flesh out or Regenerate, keeping the record before it for one Undo. */
+export async function saveRewrite (before, after, { undo = true } = {}) {
+  const saved = await saveOrg(after)
+  const page = findRegister()?.pages.get(saved.id)
+  if (page) {
+    if (undo) await page.setFlag(MODULE_ID, 'orgPrevious', { record: { ...normalizeOrg(before), id: '' }, after: JSON.stringify({ ...saved, id: '' }), at: Date.now() })
+    else await page.unsetFlag(MODULE_ID, 'orgPrevious')
+  }
+  return saved
+}
+
+/** The Undo there is for an organization, only while nothing has changed since: { at } or null. */
+export function undoFor (id) {
+  const page = findRegister()?.pages.get(id)
+  const prev = page?.getFlag(MODULE_ID, 'orgPrevious')
+  if (!prev?.record) return null
+  const now = JSON.stringify({ ...normalizeOrg({ ...page.getFlag(MODULE_ID, 'org'), id: page.id }), id: '' })
+  return now === prev.after ? { at: prev.at } : null
+}
+
+/** Put the record back as it was before the last regenerate or flesh out (once). */
+export async function undoRewrite (id) {
+  const page = findRegister()?.pages.get(id)
+  const prev = page?.getFlag(MODULE_ID, 'orgPrevious')
+  if (!prev?.record || !undoFor(id)) return null
+  const back = await saveOrg({ ...prev.record, id })
+  await page.unsetFlag(MODULE_ID, 'orgPrevious')
+  return back
+}
+
+/** Add people to an organization by actor id (a drop, the picker, a new member). Returns { added, already }. */
+export async function addMembers (orgId, actorIds, { ranks = {} } = {}) {
+  const o = getOrg(orgId)
+  if (!o) return { added: [], already: [] }
+  const cast = castOfWorld({ all: true })
+  const have = new Set(peopleOf(o, cast).map(p => p.id))
+  const added = actorIds.filter(id => !have.has(id))
+  const already = actorIds.filter(id => have.has(id))
+  const r = { ...o.ranks }
+  for (const [id, rank] of Object.entries(ranks)) if (rank) r[id] = rank
+  await saveOrg({ ...o, members: [...new Set([...o.members, ...actorIds])], excluded: o.excluded.filter(x => !actorIds.includes(x)), ranks: r })
+  return { added, already }
+}
+
+/** Something that could be adopted is the same group as an organization kept: its name becomes one the organization goes by. */
+export async function adoptAsAlias (orgId, name) {
+  const o = getOrg(orgId)
+  if (!o) return null
+  return saveOrg({ ...o, aliases: [...o.aliases, name] })
+}
+
+/** "No, a different group": never offered as that organization again. Kept on the Register journal. */
+export const getNotSame = () => findRegister()?.getFlag(MODULE_ID, 'notSame') ?? {}
+export async function markNotSame (key, orgName) {
+  const j = await ensureRegister()
+  const all = { ...getNotSame() }
+  all[key] = [...new Set([...(all[key] ?? []), orgName])]
+  await j.setFlag(MODULE_ID, 'notSame', all)
+}
+
+/** World gaps the Storyteller dismissed (meant to be that way). */
+export const getDismissedGaps = () => findRegister()?.getFlag(MODULE_ID, 'dismissedGaps') ?? []
+export async function setGapDismissed (key, dismissed = true) {
+  const j = await ensureRegister()
+  const now = getDismissedGaps().filter(k => k !== key)
+  await j.setFlag(MODULE_ID, 'dismissedGaps', dismissed ? [...now, key] : now)
 }
