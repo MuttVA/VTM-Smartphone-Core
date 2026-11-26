@@ -256,6 +256,60 @@ followers, blurry casino photos, posts only after midnight"), and how many
 - Players no longer see an empty *Silent* Masquerade row on the home feed.
   The meter appears once the city is talking (heat above 0, or a note).
 
+## The city's cast (0.10.0)
+
+**SPCs react to player posts.** A Storyteller character with a Nightfeed
+account who follows a player character (or whom the character follows)
+likes their new posts partway through the post's wave, and about one time
+in four leaves a comment in their own voice. With the Forge's AI the
+comment is written for that character (the *SPC comments* prompt);
+without it they get a short built-in line. Settings: *SPCs react to player
+posts*.
+
+**SPCs answer.** When a player replies to an SPC's post, old history posts
+included, the SPC answers one to four minutes later, starting with
+@their handle. A player can also pull an SPC back into a thread they
+commented on by @mentioning them. Needs the AI; without it the GM gets a
+notice to answer by hand. At most 12 answers per thread, and only to
+replies from the last three hours. The GM sees a small wand next to lines
+written this way. Settings: *SPCs answer replies*.
+
+**Places on the map.** A post that names a place gets a point on the Maps
+app: a Maps pin with the same label first, else an OpenStreetMap lookup
+near the chronicle's city (from the GM's browser, at most one a second,
+remembered per place). The location under a post opens Maps there; a
+profile's map button opens that account's **trail**, their posts joined
+in order, numbered oldest first. Maps has a *Nightfeed posts* layer with
+everyone's geotagged posts. Players only see posts they could see in the
+app (a private account stays private). The composer suggests Maps pin
+names and places you've posted from before. Settings: *Post locations on
+the map* (off means no lookups).
+
+**Hunters (GM).** From a character's GM tools, *A hunter takes notice*
+starts a harmless-looking account watching them. Every 20 to 40 minutes it
+moves one step: it follows them, likes their oldest posts, posts about
+turning up where they usually post, replies to them, and then tells you it
+is ready to move (a notice, and a *danger* line on the Chronicle Wire).
+Only the GM sees who is a hunter: a red strip on both profiles shows the
+stage, with *Next move* and a call-off button. A player replying to the
+hunter tells you. With the setting *Hunters notice famous characters* on,
+a character with exposure incidents may pick one up by themselves while
+the Watchlist is at 3 or more. The *Hunters* prompt writes their posts.
+
+**Reels.** *Reel* in the + sheet, or the clapperboard in the composer.
+Describe the clip, and attach a video file if you can browse files. A reel
+with a file plays in the feed (tap to play or pause); one without is drawn
+blurred, like an old photo, with a play button, its length and its plays.
+Reels get a bigger wave (about 1.8 times the likes, four times the views),
+and double the chance of an automatic exposure afterwards. They have a
+strip on Explore and a *Reels* tab on profiles. Written post history can
+include reels when they suit the character.
+
+**Small touches.** The composer glows softly while you type. Pulling the
+home feed to refresh shows shimmering placeholder posts. On your own story,
+the + button adds it to a **highlight**: a circle on your profile that keeps
+the story after its 24 hours are up.
+
 ## For macros and other modules
 
 ```js
@@ -286,6 +340,9 @@ feed.writeSocial(actorId, setup)    // GM: account + post history (AI with the F
 // setup: { mode: 'auto'|'yes'|'none', notes: 'how the account looks', history: 'none'|'few'|'some'|'lots' }
 feed.writeHistory(actorId, setup)   // GM: only (re)write the post history
 feed.openSetup(actorId)             // GM: the Nightfeed account window
+feed.geotags({ viewer, key })       // posts with a place on the map (key: one account's trail)
+await feed.spawnHunter(actorId)     // GM: a hunter starts watching this character
+feed.getHunters()                   // GM: the hunters at work; feed.callOffHunter(id)
 ```
 
 ## Storage

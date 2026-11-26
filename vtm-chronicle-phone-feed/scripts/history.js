@@ -120,8 +120,8 @@ export function pastEngagement (followers, hasPhoto, rnd = Math.random) {
  * Turns the AI's (or the built-in) list into post records' main fields,
  * dated before `now` and oldest last. Nothing Foundry-specific: feed.js adds
  * the author and the ids.
- * @param {object[]} raw - [{text, photo, location, daysAgo, comments}]
- * @returns {{text: string, photo: string, location: string, created: number, comments: string[], likes: number, reposts: number}[]}
+ * @param {object[]} raw - [{text, photo, video, location, daysAgo, comments}]
+ * @returns {{text: string, photo: string, video: string, location: string, created: number, comments: string[], likes: number, reposts: number}[]}
  */
 export function planHistory (raw, { followers = 0, now = Date.now(), dayMs = 86400000, seed = '' } = {}) {
   const rnd = seeded(`${seed}|${raw?.length ?? 0}`)
@@ -129,17 +129,19 @@ export function planHistory (raw, { followers = 0, now = Date.now(), dayMs = 864
   const out = []
   for (const p of Array.isArray(raw) ? raw : []) {
     const text = String(p?.text ?? '').trim().slice(0, 500)
-    const photo = String(p?.photo ?? '').trim().slice(0, 120)
-    if (!text && !photo) continue
+    const video = String(p?.video ?? '').trim().slice(0, 120)
+    const photo = video ? '' : String(p?.photo ?? '').trim().slice(0, 120)
+    if (!text && !photo && !video) continue
     // Days keep growing down the list, whatever the AI sent.
     let days = Math.max(1, Number(p?.daysAgo) || 0)
     if (days <= lastDays) days = lastDays + 0.4 + rnd() * 2
     lastDays = days
     const hours = 1 + rnd() * 6 // posted at night, a few hours before dawn
-    const { likes, reposts } = pastEngagement(followers, !!photo, rnd)
+    const { likes, reposts } = pastEngagement(followers * (video ? 1.6 : 1), !!(photo || video), rnd)
     out.push({
       text,
       photo,
+      video,
       location: String(p?.location ?? '').trim().slice(0, 60),
       created: Math.round(now - days * dayMs - hours * 3600000),
       comments: (Array.isArray(p?.comments) ? p.comments : []).map(c => String(c ?? '').trim().slice(0, 140)).filter(Boolean).slice(0, 3),

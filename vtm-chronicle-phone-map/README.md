@@ -73,6 +73,15 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 0.4.0 (2026-11-26): Nightfeed posts on the map
+
+With Nightfeed 0.10, posts that name a place show as small moon pins with
+the poster's face (Layers: *Nightfeed posts*). Tap one for the post, *Open
+post* (straight to it in Nightfeed) or *Their trail*: that account's posts
+joined in order and numbered, oldest first, with a banner on top to close
+it. Nightfeed's profile map button opens a trail directly. Players only see
+posts they could see in Nightfeed. **Not checked:** in Foundry.
+
 ## 0.3.1 (2026-11-18): SOS on the map
 
 A player who sends an SOS from their phone shows on everyone's map as a

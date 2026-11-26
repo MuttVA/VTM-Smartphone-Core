@@ -266,6 +266,30 @@ export async function writeExposure (details) {
   }
 }
 
+/**
+ * An SPC's comment on a post, or their answer to a reply.
+ * @param {object} details - name, handle, bio, style, character (npc details), author, post, thread, task
+ * @returns {Promise<string>}
+ */
+export async function writeReaction (details) {
+  const api = forgeApi()
+  if (!api) return ''
+  const reply = await api.ask(build('react', { ...details, character: characterLines(details.character ?? {}), thread: details.thread || '(none yet)' }), { system: sys(), json: true, temperature: 0.95, withMemory: mem('react'), timeout: 45000 })
+  return String(reply?.text ?? '').trim().slice(0, 300)
+}
+
+/**
+ * A hunter's next post or reply.
+ * @param {object} details - persona, bio, target, place, recent, stage
+ * @returns {Promise<string>}
+ */
+export async function writeHunterPost (details) {
+  const api = forgeApi()
+  if (!api) return ''
+  const reply = await api.ask(build('hunter', details), { system: sys(), json: true, temperature: 1, withMemory: mem('hunter'), timeout: 60000 })
+  return String(reply?.text ?? '').trim().slice(0, 400)
+}
+
 /** For the prompt editor's "Try it": sends one job's prompt as written right now. */
 export async function tryPrompt (id, text, vars, voiceText, withMemory = false) {
   const api = forgeApi()

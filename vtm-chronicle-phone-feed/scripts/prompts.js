@@ -109,6 +109,33 @@ export const JOBS = [
     }
   },
   {
+    id: 'react',
+    icon: 'fa-solid fa-comment-dots',
+    vars: {
+      name: 'the character who is commenting',
+      handle: 'their handle',
+      bio: 'their public bio',
+      style: 'how they post, from their account',
+      character: 'the commenting character\'s details, one per line',
+      author: 'who wrote the post they are answering',
+      post: 'the post',
+      thread: 'the comments so far, oldest first',
+      task: 'what to write: a comment on the post, or an answer to the last reply'
+    }
+  },
+  {
+    id: 'hunter',
+    icon: 'fa-solid fa-user-secret',
+    vars: {
+      persona: 'the hunter\'s cover account (name and handle)',
+      bio: 'the cover account\'s bio',
+      target: 'the character they are watching (name and @handle)',
+      place: 'a place the character often posts from',
+      recent: 'the character\'s latest posts',
+      stage: 'coincidence (a post of their own) or contact (a reply to the character)'
+    }
+  },
+  {
     id: 'memory',
     icon: 'fa-solid fa-brain',
     vars: {
@@ -194,9 +221,37 @@ How they post: {style}
 Write their {count} most recent posts from before tonight, newest first, spread over the past weeks and months the way this person really posts (some post every night, some once a month).
 - Each sounds like them, at most 220 characters. Hashtags and emoji only if they'd use them.
 - A post may have a photo: say in a few words what it shows (e.g. "neon sign over a wet parking lot"); leave "photo" empty for a text-only post. Use photos as often as this person would.
+- A post may instead be a short video (a reel): describe it in "video" the same way and leave "photo" empty. Only if this person would post videos.
 - Never reveal anything supernatural. Kindred keep their mortal-facing mask: no daylight photos, no mirrors, nothing that would give them away.
 - "daysAgo" is how many days before tonight it was posted (1 or more), growing down the list.
 - "comments" holds 0 to 2 short comments strangers left on it.`,
+
+  react: `{name} (@{handle}) is a character in the chronicle with an account on the city's social network, "Nightfeed".
+About them:
+{character}
+Public bio: {bio}
+How they post: {style}
+
+{author} posted:
+"{post}"
+
+Comments so far:
+{thread}
+
+{task}
+- Write it as {name} would, in their own voice and with what they know about {author}. It's public: anyone can read it.
+- At most 160 characters. Hashtags and emoji only if they'd use them.
+- Kindred never say anything supernatural in public. They hint, tease, warn or flirt.`,
+
+  hunter: `A hunter is quietly watching {target} on the city's social network, "Nightfeed", through a harmless-looking account: {persona} ({bio}).
+{target} often posts from: {place}
+Their latest posts:
+{recent}
+
+Write the hunter's next move, stage "{stage}":
+- coincidence: a post on their own account that mentions being at {place} or seeing someone there, innocent to anyone else but unsettling to {target}. Don't @mention them.
+- contact: a reply to {target} that starts with their @handle: friendly on the surface, but it shows the hunter has noticed something (their hours, their places, that they never change).
+At most 200 characters. Sound like an ordinary local, never like a hunter. Never name vampires.`,
 
   memory: `Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
 
@@ -215,7 +270,9 @@ export const FORMATS = {
   deal: 'Reply with JSON only: {"brand":"Brand Name","product":"what they want promoted, a short phrase","pitch":"the first DM","catch":"the complication, one or two sentences"}',
   exposure: 'Reply with JSON only: {"name":"Display Name","handle":"handlewithoutat","text":"the post"}',
   npc: 'Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234,"private":false,"style":"..."}',
-  history: 'Reply with JSON only: {"posts":[{"text":"...","photo":"","location":"","daysAgo":2,"comments":["..."]}]}',
+  history: 'Reply with JSON only: {"posts":[{"text":"...","photo":"","video":"","location":"","daysAgo":2,"comments":["..."]}]}',
+  react: 'Reply with JSON only: {"text":"..."}',
+  hunter: 'Reply with JSON only: {"text":"..."}',
   memory: ''
 }
 
@@ -234,6 +291,8 @@ export const MEMORY_DEFAULTS = {
   exposure: true,
   npc: true,
   history: true,
+  react: false,
+  hunter: true,
   memory: false
 }
 
@@ -280,6 +339,25 @@ export const SAMPLES = {
     setup: '',
     character: 'type: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone',
     count: 6
+  },
+  react: {
+    name: 'Ines Okafor',
+    handle: 'inesafterdark',
+    bio: 'promoter · guest list in bio · see you at 1am',
+    style: 'posts every night, mostly blurry club photos',
+    character: 'type: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone',
+    author: 'Mara Vex (@maravex)',
+    post: 'rooftop season is back 🖤 who is coming out tonight',
+    thread: '@nightowl702: me!!',
+    task: 'Write the comment Ines leaves on this post.'
+  },
+  hunter: {
+    persona: 'Dale R. (@desertdad_photo42)',
+    bio: 'just a guy with a camera',
+    target: 'Mara Vex (@maravex)',
+    place: 'Fremont Street',
+    recent: '- "rooftop season is back 🖤"\n- "the city looks better at 4 AM"',
+    stage: 'coincidence'
   },
   memory: { digest: 'Notable posts:\n- Riverside Wire: "Fire at the old warehouse, crews on scene" (2.1K likes)\n- Mara Vex: "rooftop season is back" (640 likes)' }
 }

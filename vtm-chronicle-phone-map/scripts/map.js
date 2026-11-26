@@ -24,7 +24,7 @@ const MARKER_ICONS = new Set([
   'fa-solid fa-triangle-exclamation', 'fa-solid fa-skull'
 ])
 const SAFE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
-const DEFAULT_FILTERS = { marker: true, line: true, polygon: true, onlyMine: false, people: true }
+const DEFAULT_FILTERS = { marker: true, line: true, polygon: true, onlyMine: false, people: true, feed: true }
 let phoneRef = null
 
 /** contentEl -> live map instance state, so a live-sync update or a re-render of the same screen can find the already-running Leaflet map instead of tearing it down and rebuilding it (which would lose the viewer's own pan/zoom). */
@@ -289,6 +289,146 @@ function checkForMapUpdates (instance) {
       instance.lastKnownItemVersions.delete(itemId)
     }
   }
+}
+
+// -------------------------------------------------------------- Nightfeed posts (0.4.0)
+
+const FEED_ID = 'vtm-chronicle-phone-feed'
+const feedApi = () => {
+  const mod = game.modules.get(FEED_ID)
+  return mod?.active && typeof mod.api?.geotags === 'function' ? mod.api : null
+}
+const escText = s => foundry.utils.escapeHTML?.(String(s ?? '')) ?? String(s ?? '')
+
+function feedPinIcon (tag, n = null) {
+  const face = tag.avatar ? `<img src="${escText(tag.avatar)}" alt="">` : `<span>${escText(tag.initials || (tag.name || '?').charAt(0))}</span>`
+  return L.divIcon({
+    className: `vtm-map-feed-pin ${n ? 'is-trail' : ''}`,
+    html: `<div class="vtm-map-feed-face">${face}</div><i class="fa-solid fa-moon"></i>${n ? `<b>${n}</b>` : ''}`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -16]
+  })
+}
+
+/** A post's popup: who, where, when, what, and a way into Nightfeed. */
+function feedPopup (instance, tag) {
+  const el = document.createElement('div')
+  el.className = 'vtm-map-feed-popup'
+  el.innerHTML = `<strong>@${escText(tag.handle)}</strong> <small>${escText(tag.time)}${tag.history ? '' : ''}</small>
+    <div class="vtm-map-feed-where"><i class="fa-solid fa-location-dot"></i> ${escText(tag.label)}</div>
+    ${tag.text ? `<p>${escText(tag.text)}</p>` : tag.reel ? '<p><i class="fa-solid fa-clapperboard"></i> Reel</p>' : ''}`
+  const open = typeof instance.context.openApp === 'function'
+  if (open) {
+    const row = document.createElement('div')
+    row.className = 'vtm-map-feed-actions'
+    const post = document.createElement('button')
+    post.type = 'button'
+    post.innerHTML = '<i class="fa-solid fa-moon"></i> Open post'
+    post.addEventListener('click', () => instance.context.openApp(FEED_ID, { profile: tag.key, post: tag.postId }))
+    row.append(post)
+    if (instance.trailKey !== tag.key) {
+      const trail = document.createElement('button')
+      trail.type = 'button'
+      trail.innerHTML = '<i class="fa-solid fa-route"></i> Their trail'
+      trail.addEventListener('click', () => { instance.map.closePopup(); showTrail(instance, tag.key) })
+      row.append(trail)
+    }
+    el.append(row)
+  }
+  return el
+}
+
+/** Posts at the same spot fan out a little, so each pin can be tapped. */
+function spread (tags) {
+  const seen = new Map()
+  return tags.map(t => {
+    const k = `${t.lat.toFixed(4)},${t.lng.toFixed(4)}`
+    const n = seen.get(k) ?? 0
+    seen.set(k, n + 1)
+    if (!n) return t
+    const angle = n * 2.4
+    const r = 0.00018 * Math.sqrt(n)
+    return { ...t, lat: t.lat + Math.sin(angle) * r, lng: t.lng + Math.cos(angle) * r }
+  })
+}
+
+/** Redraws the Nightfeed layer and, when one is open, an account's trail. */
+function refreshFeed (instance) {
+  if (!instance.feedGroup) return
+  instance.feedGroup.clearLayers()
+  instance.trailGroup.clearLayers()
+  const api = feedApi()
+  const banner = instance.contentEl.querySelector('.vtm-map-trail-banner')
+  if (!api) { banner?.classList.add('hidden'); return }
+  const viewer = resolveMyActorId(instance.context)
+  if (instance.trailKey) {
+    const trail = api.geotags({ viewer, key: instance.trailKey })
+    const points = spread(trail)
+    if (points.length > 1) L.polyline(points.map(p => [p.lat, p.lng]), { color: '#ff2d6f', weight: 3, opacity: 0.85, dashArray: '6 7' }).addTo(instance.trailGroup)
+    points.forEach((t, i) => {
+      L.marker([t.lat, t.lng], { icon: feedPinIcon(t, i + 1), zIndexOffset: 1500 + i }).bindPopup(() => feedPopup(instance, t)).addTo(instance.trailGroup)
+    })
+    if (banner) {
+      banner.classList.remove('hidden')
+      const who = trail[0]?.handle ?? api.getProfile?.(instance.trailKey)?.handle ?? ''
+      banner.querySelector('.vtm-map-trail-text').textContent = trail.length
+        ? `@${who}'s trail · ${trail.length} ${trail.length === 1 ? 'post' : 'posts'}, oldest first`
+        : 'No posts with a place on the map yet.'
+    }
+    if (points.length && !instance.trailFitted) {
+      instance.trailFitted = true
+      instance.map.fitBounds(L.latLngBounds(points.map(p => [p.lat, p.lng])).pad(0.3), { maxZoom: 15 })
+    }
+  } else {
+    banner?.classList.add('hidden')
+  }
+  if (!instance.filters.feed) return
+  // The rest of the city's posts, the newest 150, quieter than a trail.
+  const others = api.geotags({ viewer }).filter(t => t.key !== instance.trailKey).slice(-150)
+  for (const t of spread(others)) {
+    L.marker([t.lat, t.lng], { icon: feedPinIcon(t), zIndexOffset: 500 }).bindPopup(() => feedPopup(instance, t)).addTo(instance.feedGroup)
+  }
+}
+
+function showTrail (instance, key) {
+  instance.trailKey = key || null
+  instance.trailFitted = false
+  refreshFeed(instance)
+}
+
+let feedTimer = null
+function scheduleFeedRefresh () {
+  clearTimeout(feedTimer)
+  feedTimer = setTimeout(() => {
+    for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshFeed(instance)
+  }, 400)
+}
+
+function ensureFeedStyle () {
+  if (document.getElementById('vtm-map-feed-style')) return
+  const style = document.createElement('style')
+  style.id = 'vtm-map-feed-style'
+  style.textContent = `
+.vtm-map-feed-pin { background: none; border: none; }
+.vtm-map-feed-pin .vtm-map-feed-face { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: linear-gradient(145deg, #ff2d6f, #5b1fa8); color: #fff; font: 700 12px/1 var(--vtmc-font-ui, system-ui, sans-serif); box-shadow: 0 0 0 2px #fff, 0 3px 8px rgba(0, 0, 0, 0.45); }
+.vtm-map-feed-pin .vtm-map-feed-face img { width: 100%; height: 100%; object-fit: cover; }
+.vtm-map-feed-pin > i { position: absolute; right: -4px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: #1a0f1f; color: #ff7aa2; font-size: 8px; box-shadow: 0 0 0 1.5px #fff; }
+.vtm-map-feed-pin.is-trail .vtm-map-feed-face { box-shadow: 0 0 0 2px #ff2d6f, 0 3px 8px rgba(0, 0, 0, 0.45); }
+.vtm-map-feed-pin > b { position: absolute; left: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #ff2d6f; color: #fff; font: 800 10px/16px var(--vtmc-font-ui, system-ui, sans-serif); text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+.vtm-map-feed-popup { min-width: 170px; max-width: 220px; font-size: 12px; }
+.vtm-map-feed-popup small { opacity: 0.65; }
+.vtm-map-feed-popup p { margin: 6px 0 0; line-height: 1.35; }
+.vtm-map-feed-where { margin-top: 2px; opacity: 0.8; }
+.vtm-map-feed-where i { color: #ff2d6f; }
+.vtm-map-feed-actions { display: flex; gap: 6px; margin-top: 8px; }
+.vtm-map-feed-actions button { flex: 1 1 auto; padding: 4px 6px; border: none; border-radius: 7px; background: linear-gradient(135deg, #ff2d6f, #7b3cf0); color: #fff; font: 600 11px/1.2 var(--vtmc-font-ui, system-ui, sans-serif); cursor: pointer; }
+.vtm-map-trail-banner { position: absolute; bottom: 72px; left: 50%; z-index: 1000; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(20, 10, 24, 0.88); backdrop-filter: blur(8px); color: #fff; font: 600 11.5px/1.2 var(--vtmc-font-ui, system-ui, sans-serif); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 45, 111, 0.45); }
+.vtm-map-trail-banner.hidden { display: none; }
+.vtm-map-trail-banner > i { color: #ff2d6f; }
+.vtm-map-trail-banner button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: #fff; cursor: pointer; }
+.vtm-map-trail-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`
+  document.head.appendChild(style)
 }
 
 // -------------------------------------------------------------- drawing
@@ -632,7 +772,7 @@ function wireSearch (instance) {
 /** The filter checkboxes are static markup rendered before instance.filters is known (it loads from a per-client setting, not the template context) — sync their checked state to whatever was actually loaded once, at init. */
 function syncFilterCheckboxes (instance) {
   const contentEl = instance.contentEl
-  const selectorByKey = { marker: '.vtm-map-filter-marker', line: '.vtm-map-filter-line', polygon: '.vtm-map-filter-polygon', onlyMine: '.vtm-map-filter-mine', people: '.vtm-map-filter-people' }
+  const selectorByKey = { marker: '.vtm-map-filter-marker', line: '.vtm-map-filter-line', polygon: '.vtm-map-filter-polygon', onlyMine: '.vtm-map-filter-mine', people: '.vtm-map-filter-people', feed: '.vtm-map-filter-feed' }
   for (const [key, selector] of Object.entries(selectorByKey)) {
     const input = contentEl.querySelector(selector)
     if (input) input.checked = !!instance.filters[key]
@@ -698,6 +838,8 @@ function wireToolbar (instance) {
   contentEl.querySelector('.vtm-map-filter-polygon')?.addEventListener('change', (e) => updateFilter(instance, 'polygon', e.target.checked))
   contentEl.querySelector('.vtm-map-filter-mine')?.addEventListener('change', (e) => updateFilter(instance, 'onlyMine', e.target.checked))
   contentEl.querySelector('.vtm-map-filter-people')?.addEventListener('change', (e) => { updateFilter(instance, 'people', e.target.checked); refreshPeople(instance) })
+  contentEl.querySelector('.vtm-map-filter-feed')?.addEventListener('change', (e) => { updateFilter(instance, 'feed', e.target.checked); refreshFeed(instance) })
+  contentEl.querySelector('[data-action="trail-close"]')?.addEventListener('click', () => showTrail(instance, null))
   contentEl.querySelector('[data-action="im-here"]')?.addEventListener('click', () => startPlaceMode(instance, 'here'))
   contentEl.querySelector('[data-action="pin-scene"]')?.addEventListener('click', () => startPlaceMode(instance, 'scene'))
   contentEl.querySelector('[data-action="toggle-share"]')?.addEventListener('click', async () => {
@@ -726,6 +868,10 @@ function initializeMap (contentEl, context) {
     map,
     layerGroup: L.layerGroup().addTo(map),
     peopleGroup: L.layerGroup().addTo(map),
+    feedGroup: L.layerGroup().addTo(map),
+    trailGroup: L.layerGroup().addTo(map),
+    trailKey: context.params?.feedTrail ?? null,
+    trailFitted: false,
     activeLayers: new Map(),
     allItems: new Map(),
     lastKnownItemVersions: new Map(),
@@ -740,6 +886,7 @@ function initializeMap (contentEl, context) {
   syncFilterCheckboxes(instance)
   checkForMapUpdates(instance)
   refreshPeople(instance)
+  refreshFeed(instance)
   if (context.params?.focus) setTimeout(() => focusOn(instance, context.params.focus), 250)
   wireToolbar(instance)
   wireSearch(instance)
@@ -773,6 +920,7 @@ async function renderMapApp (contentEl, context) {
   if (existing && contentEl.contains(existing.containerEl)) {
     existing.context = context
     if (context.params?.focus) focusOn(existing, context.params.focus)
+    if (context.params?.feedTrail && context.params.feedTrail !== existing.trailKey) showTrail(existing, context.params.feedTrail)
     return
   }
   if (existing) {
@@ -806,6 +954,8 @@ Hooks.once('init', () => {
 })
 
 Hooks.on('updateJournalEntry', (journal) => {
+  // 0.4.0: Nightfeed posts got (or lost) a place.
+  if (journal.getFlag(FEED_ID, 'isFeedStore')) return scheduleFeedRefresh()
   if (!journal.getFlag(MODULE_ID, MAP_MARKER)) return
   for (const [contentEl, instance] of [...mapInstances.entries()]) {
     if (!contentEl.isConnected || !contentEl.contains(instance.containerEl)) {
@@ -832,6 +982,7 @@ Hooks.on('updateUser', (user, changes) => {
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
   ensureSOSStyle()
+  ensureFeedStyle()
   if (typeof window.L === 'undefined') {
     console.error(`${MODULE_ID} | Leaflet (window.L) is missing — lib/leaflet/leaflet.js failed to load`)
   } else {
