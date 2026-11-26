@@ -73,6 +73,20 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   with only Known visibility see a small slice of it (Sect, Territory
   name, and a rumor blurb the GM writes for them).
 
+- **Coteries can live in folders.** wod5e draws a group actor as a
+  folder (members tucked inside) only at the root of the Actors sidebar,
+  and always moves it to the top. This module draws a group that sits
+  inside a Foundry folder the same way, in place, so coteries, cells,
+  packs and organizations can be dragged into and between folders and
+  still look like folders (0.4.3). It also makes a newly created group
+  show as a folder without a reload.
+- **One character, several groups.** A character who belongs to more
+  than one coterie or organization shows under each of them in the
+  Actors sidebar. The real row sits under one group and the others get a
+  linked copy (italic, with a link icon) that opens the same sheet and
+  drags like the real actor. Move the character between folders from
+  the real row (0.4.4).
+
 ## Scope notes
 
 Status, Boons, and Blood Bonds are deliberately not built — they're

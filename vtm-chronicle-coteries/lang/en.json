@@ -8,6 +8,7 @@
     "ConfirmCreateScar": "Create a scar to remember this injury? Purely narrative — no mechanical effect unless you configure one later.",
     "ScarDescriptionPrompt": "Scar description (optional):",
     "ConfirmRemoveInjury": "Remove this injury permanently? This can't be undone — to keep a record of it, use Mark Healed instead.",
+    "LinkedEntryTip": "Also listed here: this character belongs to more than one group. Click to open the sheet.",
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Coteries requires the VtM Chronicle Suite — Core module to be active.",
       "WrongSystem": "VtM Chronicle Suite — Coteries requires the wod5e game system (this world is running \"{actual}\")."

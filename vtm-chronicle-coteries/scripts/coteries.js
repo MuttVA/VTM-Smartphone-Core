@@ -118,9 +118,16 @@ function applyButtonVisibility () {
 }
 
 /** Re-renders the directory window only if it's actually open, so an unrelated actor update elsewhere in the world doesn't do any work. */
-function refreshOpenDirectory () {
+/**
+ * Debounced: adding one member fires two Actor updates (the coterie's member
+ * list, then the member's own system.group), and dragging people in one after
+ * another fires a burst of them. Re-rendering the whole window (every member
+ * card, Health Doll and Willpower Eye) on each one made it lag, so a burst
+ * now collapses into a single re-render.
+ */
+const refreshOpenDirectory = foundry.utils.debounce(() => {
   if (directoryApp?.rendered) directoryApp.render()
-}
+}, 120)
 
 const CoteriesAPI = {
   getCoterie (id) {
@@ -225,38 +232,138 @@ Hooks.on('updateActor', (actor) => {
 })
 
 /**
- * Works around a wod5e bug (system/ui/wod-actor-directory.js): WoDActorDirectory
- * only computes its `groups` list — which of the actors in the sidebar get the
- * folder-icon/expand treatment — once, in its constructor. Any "group" actor
- * created afterward (any group type, not just ours) never enters that list, so
- * it renders as a plain actor row until the page is reloaded and the directory
- * is rebuilt from scratch. Not something patchable from this module's own data
- * — `.groups` lives on wod5e's sidebar class — so this keeps that one array in
- * sync from the outside instead: a plain public property, feature-detected so
- * a future wod5e refactor that removes or renames it just makes this a no-op
- * rather than a crash. Applies to every group actor (wod5e's own filter is
- * `actor.type === 'group'`, with no notion of "ours"), and to every client,
- * since any connected user's own sidebar has the same stale snapshot.
+ * Group actors (coteries, cells, packs, organizations: any wod5e "group") in
+ * the Actors sidebar. wod5e's WoDActorDirectory (system/ui/wod-actor-directory.js)
+ * turns each entry of its `groups` array into a folder-like row with the
+ * members tucked inside, then moves that row to the very top of the list. Two
+ * problems with that, both fixed from out here:
+ *
+ * 1. It fills `groups` once, in its constructor, so a group created later
+ *    shows as a plain actor row until a reload.
+ * 2. It only looks at root-level actors, and it always moves the row to the
+ *    top. A group kept inside a Foundry folder turned into a plain actor row
+ *    with the hooded icon, and its members spilled out beside it.
+ *
+ * So `groups` becomes a live getter over the root-level groups (wod5e keeps
+ * drawing those exactly as before), and groups inside a folder get the same
+ * folder-like treatment here, in place, so they stay inside their folder and
+ * can be dragged between folders like any actor. Feature-detected: if a
+ * future wod5e drops `.groups`, none of this runs.
  */
-function syncActorDirectoryGroups () {
+const rootGroups = () => game.actors.filter(a => a.type === 'group' && !a.folder)
+
+function installLiveGroupList () {
   const directory = ui.actors
-  return Array.isArray(directory?.groups) ? directory : null
+  if (!directory || !('groups' in directory)) return
+  Object.defineProperty(directory, 'groups', { configurable: true, get: rootGroups, set: () => {} })
+  directory.render()
 }
 
-Hooks.on('createActor', (actor) => {
-  if (actor.type !== 'group') return
-  const directory = syncActorDirectoryGroups()
-  if (directory && !directory.groups.some(g => g.id === actor.id)) {
-    directory.groups.push(actor)
-    directory.render()
+Hooks.once('ready', installLiveGroupList)
+
+function escapeHtml (text) {
+  const div = document.createElement('div')
+  div.textContent = text ?? ''
+  return div.innerHTML
+}
+
+function drawNestedGroup (html, group) {
+  const groupElement = html.querySelector(`.directory-item[data-entry-id='${group.id}']`)
+  if (!groupElement || groupElement.classList.contains('group-item')) return
+
+  groupElement.setAttribute('data-uuid', `Actor.${group.id}`)
+  groupElement.classList.remove('entry')
+  groupElement.classList.add('group-item', 'flexcol', 'document')
+  if (group.system?.collapsed && game.user.isGM) groupElement.classList.add('collapsed')
+
+  groupElement.querySelectorAll(':scope > .entry-name, :scope > .thumbnail').forEach(el => el.remove())
+  groupElement.insertAdjacentHTML('beforeend', `
+    <header class="group-header ${escapeHtml(group.system?.groupType)} flexrow">
+      <h3 class="noborder"><i class="fas fa-folder-open fa-fw"></i> ${escapeHtml(group.name)}</h3>
+      <a class="create-button open-sheet" data-uuid="Actor.${group.id}" title="${escapeHtml(game.i18n.localize('WOD5E.OpenSheet'))}"><i class="fas fa-user"></i></a>
+    </header>
+    <ol class="subdirectory"></ol>`)
+
+  groupElement.querySelector(':scope > .group-header')?.addEventListener('click', async (event) => {
+    event.preventDefault()
+    groupElement.classList.toggle('collapsed')
+    if (game.user.isGM) await group.update({ 'system.collapsed': !group.system.collapsed })
+  })
+  groupElement.querySelector(':scope > .group-header .open-sheet')?.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    group.sheet.render(true)
+  })
+
+  const list = groupElement.querySelector(':scope > .subdirectory')
+  for (const uuid of group.system?.members ?? []) {
+    const member = fromUuidSync(uuid)
+    const memberElement = member && html.querySelector(`.directory-item[data-entry-id='${member.id}']`)
+    if (memberElement && !memberElement.contains(groupElement)) list.appendChild(memberElement)
   }
+
+  const ownershipViewer = groupElement.querySelector(':scope > .ownership-viewer')
+  const header = groupElement.querySelector(':scope > .group-header')
+  if (ownershipViewer && header) header.appendChild(ownershipViewer)
+}
+
+Hooks.on('renderActorDirectory', (app, element) => {
+  if (!('groups' in app)) return
+  const html = element instanceof HTMLElement ? element : element?.[0]
+  if (!html) return
+  for (const group of game.actors.filter(a => a.type === 'group' && a.folder)) drawNestedGroup(html, group)
+  showLinkedMembers(html)
 })
 
-Hooks.on('deleteActor', (actor) => {
-  const directory = syncActorDirectoryGroups()
-  if (directory) {
-    const index = directory.groups.findIndex(g => g.id === actor.id)
-    if (index >= 0) directory.groups.splice(index, 1)
+/**
+ * Foundry draws one sidebar row per actor, so a character who belongs to
+ * several groups could only ever sit under one of them. After wod5e (and
+ * drawNestedGroup) have moved each real row under a group, every other group
+ * that lists that character gets a linked copy of the row: same portrait and
+ * name, marked with a link icon. The copy has no data-entry-id, so Foundry's
+ * own handlers (context menu, search, folder drops) leave it alone; it gets
+ * its own click (open the sheet) and drag (same drag data as the actor).
+ */
+function showLinkedMembers (html) {
+  for (const group of game.actors.filter(a => a.type === 'group')) {
+    const groupElement = html.querySelector(`.group-item[data-entry-id='${group.id}']`)
+    const list = groupElement?.querySelector(':scope > .subdirectory')
+    if (!list) continue
+    for (const uuid of group.system?.members ?? []) {
+      const member = fromUuidSync(uuid)
+      if (!member) continue
+      if (list.querySelector(`:scope > [data-entry-id='${member.id}'], :scope > [data-linked-entry-id='${member.id}']`)) continue
+      const real = html.querySelector(`.directory-item[data-entry-id='${member.id}']`)
+      if (!real) continue
+      list.appendChild(linkedCopy(real, member))
+    }
   }
-  refreshOpenDirectory()
-})
+}
+
+function linkedCopy (real, actor) {
+  const copy = real.cloneNode(true)
+  copy.removeAttribute('data-entry-id')
+  copy.removeAttribute('data-document-id')
+  copy.dataset.linkedEntryId = actor.id
+  copy.classList.add('vtm-coterie-linked')
+  copy.querySelectorAll('[data-entry-id], [data-document-id]').forEach(el => { el.removeAttribute('data-entry-id'); el.removeAttribute('data-document-id') })
+  const name = copy.querySelector('.entry-name')
+  if (name) {
+    name.insertAdjacentHTML('beforeend', '<i class="fas fa-link vtm-coterie-linked-icon"></i>')
+    name.title = game.i18n.localize(`${MODULE_ID}.LinkedEntryTip`)
+  }
+  copy.setAttribute('draggable', 'true')
+  copy.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    actor.sheet.render(true)
+  })
+  copy.addEventListener('contextmenu', (event) => event.stopPropagation())
+  copy.addEventListener('dragstart', (event) => {
+    event.stopPropagation()
+    event.dataTransfer.setData('text/plain', JSON.stringify(actor.toDragData()))
+  })
+  return copy
+}
+
+Hooks.on('deleteActor', () => refreshOpenDirectory())
