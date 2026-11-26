@@ -90,7 +90,22 @@ export const JOBS = [
     id: 'npc',
     icon: 'fa-solid fa-user-plus',
     vars: {
-      character: 'the character\'s details from the Forge, one per line'
+      character: 'the character\'s details from the Forge, one per line',
+      setup: 'how you said their account is set up (empty when you didn\'t say)'
+    }
+  },
+  {
+    id: 'history',
+    icon: 'fa-solid fa-clock-rotate-left',
+    vars: {
+      name: 'the character\'s name',
+      handle: 'their handle',
+      bio: 'their public bio',
+      followers: 'their follower count',
+      style: 'how they post, from their account',
+      setup: 'how you said their account is set up (empty when you didn\'t say)',
+      character: 'the character\'s details from the Forge, one per line',
+      count: 'how many posts to write'
     }
   },
   {
@@ -164,7 +179,24 @@ Decide how this character presents on the city's social network, "Nightfeed".
 - Many Kindred avoid social media entirely (old, paranoid, or careful about the Masquerade); others use a mortal-facing persona. Mortals usually have an account. Decide what fits this character.
 - The bio is what strangers see: public-facing, in the character's own voice or their persona's, at most 150 characters. Never reveal supernatural secrets in it.
 - The handle is lowercase letters and digits only, at most 20 characters.
-- Followers should fit who they are in the city: a nobody has tens or hundreds; a local name has thousands; a club owner, artist or public figure has tens of thousands; only real celebrities have hundreds of thousands.`,
+- Followers should fit who they are in the city: a nobody has tens or hundreds; a local name has thousands; a club owner, artist or public figure has tens of thousands; only real celebrities have hundreds of thousands.
+- "style" says in one sentence how and what they post: how often, photos or words, the mood. "private" is true only for a locked account that approves its followers.
+{setup}`,
+
+  history: `{name} (@{handle}) has had an account on the city's social network, "Nightfeed", for a while.
+About them:
+{character}
+Public bio: {bio}
+Followers: {followers}
+How they post: {style}
+{setup}
+
+Write their {count} most recent posts from before tonight, newest first, spread over the past weeks and months the way this person really posts (some post every night, some once a month).
+- Each sounds like them, at most 220 characters. Hashtags and emoji only if they'd use them.
+- A post may have a photo: say in a few words what it shows (e.g. "neon sign over a wet parking lot"); leave "photo" empty for a text-only post. Use photos as often as this person would.
+- Never reveal anything supernatural. Kindred keep their mortal-facing mask: no daylight photos, no mirrors, nothing that would give them away.
+- "daysAgo" is how many days before tonight it was posted (1 or more), growing down the list.
+- "comments" holds 0 to 2 short comments strangers left on it.`,
 
   memory: `Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
 
@@ -182,7 +214,8 @@ export const FORMATS = {
   dm: 'Reply with JSON only: {"replies":["...","...","..."]}',
   deal: 'Reply with JSON only: {"brand":"Brand Name","product":"what they want promoted, a short phrase","pitch":"the first DM","catch":"the complication, one or two sentences"}',
   exposure: 'Reply with JSON only: {"name":"Display Name","handle":"handlewithoutat","text":"the post"}',
-  npc: 'Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234}',
+  npc: 'Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234,"private":false,"style":"..."}',
+  history: 'Reply with JSON only: {"posts":[{"text":"...","photo":"","location":"","daysAgo":2,"comments":["..."]}]}',
   memory: ''
 }
 
@@ -200,6 +233,7 @@ export const MEMORY_DEFAULTS = {
   deal: true,
   exposure: true,
   npc: true,
+  history: true,
   memory: false
 }
 
@@ -236,7 +270,17 @@ export const SAMPLES = {
     recent: '- "rooftop season is back 🖤"\n- "the city looks better at 4 AM"',
     heat: '2 (Whispers)'
   },
-  npc: { character: 'name: Ines Okafor\ntype: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone' },
+  npc: { character: 'name: Ines Okafor\ntype: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone', setup: 'How the Storyteller wants this account set up (follow it): a busy promoter account, about 20K followers, posts every night from the clubs.' },
+  history: {
+    name: 'Ines Okafor',
+    handle: 'inesafterdark',
+    bio: 'promoter · guest list in bio · see you at 1am',
+    followers: '18.2K',
+    style: 'posts every night, mostly blurry club photos and lineup announcements',
+    setup: '',
+    character: 'type: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone',
+    count: 6
+  },
   memory: { digest: 'Notable posts:\n- Riverside Wire: "Fire at the old warehouse, crews on scene" (2.1K likes)\n- Mara Vex: "rooftop season is back" (640 likes)' }
 }
 

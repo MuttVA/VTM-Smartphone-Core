@@ -27,6 +27,7 @@ import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
+import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -35,14 +36,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), joinOrg: null
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief(), joinOrg: null })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null })
 }
 
 /**
@@ -167,6 +168,7 @@ export function drawCreate (app, info) {
       ${optionRows(cs, vocab)}
       ${cs.mode === 'spc' && cs.joinOrg && !cs.editActorId ? `<p class="vtm-forge-hint vtm-forge-join"><i class="fa-solid fa-landmark"></i> Joins <strong>${esc(cs.joinOrg.name)}</strong> as ${esc(cs.joinOrg.rank)} when created. <button type="button" data-act="join-off" title="Make them without joining">×</button></p>` : ''}
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
+      ${cs.mode === 'spc' && !cs.editActorId ? nightfeedPanel(cs.nightfeed ??= newNightfeed(), { busy: !!cs.busy }) : ''}
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
@@ -257,6 +259,7 @@ export function bindCreate (app, root, on, val) {
 
   bindAttach(cs, on, redraw)
   bindBrief({ get: () => cs.brief, set: b => { cs.brief = b } }, on, val, redraw)
+  bindNightfeed(() => (cs.nightfeed ??= newNightfeed()), on, redraw)
 
   on('[data-mode]', (e, n) => {
     keep()
@@ -372,7 +375,8 @@ export function bindCreate (app, root, on, val) {
           cs.created = { kind: 'spc', actor, group: [], edited: true }
           cs.editActorId = ''
         } else {
-          const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty })
+          // 0.41.0: the Nightfeed account choice rides on the new actor; Nightfeed writes it
+          const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty, flags: feedFlags(cs.nightfeed) })
           cs.created = { kind: 'spc', actor, group }
           // 0.40.0: a new member made from the Register joins its organization, with their rank
           if (cs.joinOrg) {

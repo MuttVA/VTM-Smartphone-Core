@@ -45,12 +45,13 @@
   {{#if html}}<div class="nf-body" data-dbl="{{id}}">{{{html}}}</div>{{/if}}
   {{#if location}}<div class="nf-location"><i class="fa-solid fa-location-dot"></i> {{location}}</div>{{/if}}
 
-  {{#if images.length}}
+  {{#if hasMedia}}
   <div class="nf-media" data-dbl="{{id}}">
     <div class="nf-carousel {{#if multi}}is-multi{{/if}}">
       {{#each images}}<button type="button" class="nf-slide" data-action="image" data-src="{{this.src}}"><img src="{{this.src}}" alt="" loading="lazy"></button>{{/each}}
+      {{#each ghosts}}<div class="nf-slide nf-ghost" style="{{this.style}}" role="img" aria-label="{{this.desc}}" title="{{this.desc}}"><span class="nf-ghost-glow"></span><i class="fa-regular fa-image"></i></div>{{/each}}
     </div>
-    {{#if multi}}<div class="nf-dots">{{#each images}}<span class="nf-dot {{#unless this.i}}is-on{{/unless}}"></span>{{/each}}</div>{{/if}}
+    {{#if multi}}<div class="nf-dots">{{#each dots}}<span class="nf-dot {{#if this.on}}is-on{{/if}}"></span>{{/each}}</div>{{/if}}
     {{#if burst}}<i class="fa-solid fa-heart nf-burst"></i>{{/if}}
   </div>
   {{/if}}
@@ -68,7 +69,7 @@
     <button type="button" class="nf-poll-option" data-action="vote" data-id="{{../id}}" data-option="{{this.id}}">{{this.text}}</button>
     {{/if}}
     {{/each}}
-    <div class="nf-poll-meta">{{localize "vtm-chronicle-phone-feed.Poll.Votes" n=poll.total}} · {{#if poll.closed}}{{localize "vtm-chronicle-phone-feed.Poll.Final"}}{{else}}{{poll.left}}{{/if}}</div>
+    <div class="nf-poll-meta">{{nfCount poll.total "Poll.Votes"}} · {{#if poll.closed}}{{localize "vtm-chronicle-phone-feed.Poll.Final"}}{{else}}{{poll.left}}{{/if}}</div>
   </div>
   {{/if}}
 
@@ -83,7 +84,8 @@
       <span>@{{embed.author.handle}} · {{embed.timeLabel}}</span>
     </button>
     {{#if embed.html}}<div class="nf-body">{{{embed.html}}}</div>{{/if}}
-    {{#if embed.image}}<button type="button" class="nf-slide nf-slide--embed" data-action="image" data-src="{{embed.image}}"><img src="{{embed.image}}" alt="" loading="lazy"></button>{{/if}}
+    {{#if embed.image}}<button type="button" class="nf-slide nf-slide--embed" data-action="image" data-src="{{embed.image}}"><img src="{{embed.image}}" alt="" loading="lazy"></button>
+    {{else if embed.ghost}}<div class="nf-slide nf-slide--embed nf-ghost" style="{{embed.ghost.style}}" role="img" aria-label="{{embed.ghost.desc}}" title="{{embed.ghost.desc}}"><span class="nf-ghost-glow"></span><i class="fa-regular fa-image"></i></div>{{/if}}
   </div>
   {{/if}}
   {{/if}}

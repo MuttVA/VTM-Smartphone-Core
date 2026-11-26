@@ -141,12 +141,13 @@ Forge key lives; players never touch it.
   comments* setting; without Forge the built-in lines are used.
 - **Accounts for Forge characters:** when Forge creates an SPC or
   character, the AI decides whether they'd be on Nightfeed at all (plenty
-  of Kindred aren't) and, if so, writes a handle, a public bio and a
-  follower count that fits who they are. It never sees their secrets or
-  history, since the profile is public. A batch of copies ("Thug ×5") gets
-  one decision, not five. On any character's profile, the GM's wand button
-  writes (or rewrites) the account for an existing Actor. Turn the
-  automatic part off with *Nightfeed: accounts for Forge characters*.
+  of Kindred aren't) and, if so, writes a handle, a public bio, a
+  follower count that fits who they are, how they post, and their past
+  posts (see *Account setup and post history* below). It never sees their
+  secrets or history, since the profile is public. A batch of copies
+  ("Thug ×5") gets one account, not five. Turn the automatic part off with
+  *Nightfeed: accounts for Forge characters*; a setup you fill in on the
+  Forge still counts.
 - **AI live chat:** when someone goes live, the strangers' chat is written
   for that stream (same setting as fan comments).
 - **Suggested replies** in DMs: when you answer as an NPC, outlet, brand or
@@ -203,6 +204,58 @@ Forge key lives; players never touch it.
   tick *Comment as a stranger* for a random account. With Forge, the
   stream's first chat lines are AI-written for its title.
 
+## Account setup and post history (0.9.0)
+
+Every character can come with a **Nightfeed setup**: whether they're on
+Nightfeed at all (*Let the AI decide*, *Has an account*, *Stays off it*), an
+optional note on how their account looks ("a private finsta with about 300
+followers, blurry casino photos, posts only after midnight"), and how many
+**past posts** to write (none, a few, some or lots: 0, 6, 12 or 24).
+
+- **On the Forge:** the Profile tab and the Create tab's SPC mode have a
+  *Nightfeed account* fold-out under the Character brief (only while
+  Nightfeed is on). Leave it alone and the usual happens; anything you set
+  there is used when the actor is created. Night Desk's Quick NPC and
+  macros can pass the same choice to the Forge's `quickSpc({ nightfeed })`.
+- **On the character sheet:** when the GM makes an SPC by hand (not through
+  the Forge), a small *Nightfeed account* window opens over the new sheet.
+  **Skip** it, or tick *Don't ask when I make an SPC* (also the setting
+  *Nightfeed: ask when I make an SPC*). Every character sheet has a **moon
+  button** in its title bar for the GM that opens the same window later,
+  and so does the moon button on a character's Nightfeed profile. With an
+  account already there it offers **Rewrite account** or **Only the posts**.
+- **Post history:** the past posts are written for that character (in their
+  voice, spread over the weeks and months before tonight, a couple of
+  strangers' comments on some) and kept on their profile, in search and in
+  their Media tab. They never show in the home feed, never notify anyone
+  and don't count toward Activity or *Your week*. Old posts show their age
+  as 3d, 5w or 1y (or the chronicle's date with Phone: Calendar).
+- **Photos without pictures:** Nightfeed has no files for those old photos,
+  so each one is a **blurred placeholder**: soft out-of-focus light in
+  colours taken from what the photo showed (neon pinks, casino gold, desert
+  orange, pool blue…), with the description on hover.
+- **Without an AI connection** the account is a plain one (follower count
+  taken from your note when it gives one, e.g. "3K followers") and the
+  posts come from a built-in list. With the Forge set up, the *NPC
+  accounts* and *Post history* prompts in *Edit AI prompts* do the writing,
+  and both follow your setup note.
+
+## Tidier (0.9.0)
+
+- Poll vote buttons were squashed flat by Foundry's button reset; they're
+  full height again.
+- A post's **⋯** menu near the bottom of the screen opened under the tab
+  bar. The feed now scrolls just enough to show all of it.
+- "1 posts", "1 votes" and "1 new comments" now read "1 post", "1 vote"
+  and "1 new comment".
+- On a profile, *Your week* (or *Their week*, for the GM looking at someone
+  else) is folded to one row until tapped, and the GM's Storyteller tools
+  fold away the same way, so the posts start much higher up.
+- While editing a profile, only Cancel and the edit form show; the Message,
+  Follow and close-friend buttons step aside.
+- Players no longer see an empty *Silent* Masquerade row on the home feed.
+  The meter appears once the city is talking (heat above 0, or a note).
+
 ## For macros and other modules
 
 ```js
@@ -229,7 +282,10 @@ feed.openPrompts('dm')               // GM: the AI prompt editor, optionally on 
 // feed.post also takes images: [...] (up to 4), location and sponsored
 await feed.setFollowers('p_desertwire', 120000)  // personas are p_<handle>
 await feed.boost(postId)            // GM only; also feed.flop(postId)
-feed.writeSocial(actorId)           // GM + Forge: AI-written account for an Actor
+feed.writeSocial(actorId, setup)    // GM: account + post history (AI with the Forge, built-in without)
+// setup: { mode: 'auto'|'yes'|'none', notes: 'how the account looks', history: 'none'|'few'|'some'|'lots' }
+feed.writeHistory(actorId, setup)   // GM: only (re)write the post history
+feed.openSetup(actorId)             // GM: the Nightfeed account window
 ```
 
 ## Storage

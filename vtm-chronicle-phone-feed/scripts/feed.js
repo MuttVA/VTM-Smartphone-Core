@@ -31,7 +31,9 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeLiveChat, writeDmReplies, writeDeal, writeExposure } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure } from './forge-link.js'
+import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
+import { openSetupWindow, addSheetButton } from './setup-ui.js'
 import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
@@ -382,13 +384,8 @@ function chronicleStamp () {
   }
 }
 
-function relativeTime (ms) {
-  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000))
-  if (s < 45) return 'now'
-  if (s < 3600) return `${Math.round(s / 60)}m`
-  if (s < 86400) return `${Math.round(s / 3600)}h`
-  return `${Math.round(s / 86400)}d`
-}
+/** "now", "5m", "3h", "4d", then weeks and years for an account's older history. */
+const relativeTime = ms => shortAge(ms)
 
 const timeLabel = entry => entry.chronicleLabel || relativeTime(entry.created)
 
@@ -406,7 +403,7 @@ function unseenCount (user, pinnedActor) {
   const activity = myActorId ? unreadActivity(user, myActorId) : 0
   const dms = myActorId ? unreadDms(myActorId, false) : 0
   return activity + dms + getAllPosts().filter(p =>
-    !p.deleted && !p.scrubbed &&
+    !p.deleted && !p.scrubbed && !p.history &&
     p.created > lastSeen &&
     p.authorUserId !== user.id &&
     (!myActorId || p.authorActorId !== myActorId)
@@ -497,7 +494,8 @@ function buildActivity (myKey) {
   if (!myKey) return []
   const items = []
   const tsOf = (v, fallback) => typeof v === 'number' ? v : fallback
-  const posts = getAllPosts().filter(p => !p.deleted)
+  // An account's written history happened before the chronicle's tonight: nothing in it is news.
+  const posts = getAllPosts().filter(p => !p.deleted && !p.history)
   const handle = accountOf(myKey)?.handle?.toLowerCase()
   const mentionRe = handle ? new RegExp(`(^|\\s)@${handle.replace(/[^a-z0-9_-]/g, '')}(\\b|$)`, 'i') : null
 
@@ -897,11 +895,18 @@ function restoreFocus (contentEl, focus) {
 }
 
 const imagesOf = post => (post.images?.length ? post.images : (post.image ? [post.image] : [])).filter(Boolean)
+/** Photos in an account's written history: only a description, drawn as a blurred placeholder. */
+const ghostsOf = post => (Array.isArray(post.photos) ? post.photos : []).filter(Boolean)
+const ghostView = (post, i = 0) => {
+  const desc = ghostsOf(post)[i]
+  return desc ? { desc, style: photoStyle(desc, `${post.id}:${i}`) } : null
+}
+const hasAnyMedia = post => imagesOf(post).length + ghostsOf(post).length > 0
 
 /** A compact view of a reposted/quoted post. */
 function buildEmbed (post, isGM) {
   if (!post || post.deleted || (post.scrubbed && !isGM)) return { missing: true }
-  return { id: post.id, author: authorOf(post), html: richText(post.text), image: imagesOf(post)[0] ?? null, timeLabel: timeLabel(post) }
+  return { id: post.id, author: authorOf(post), html: richText(post.text), image: imagesOf(post)[0] ?? null, ghost: imagesOf(post).length ? null : ghostView(post), timeLabel: timeLabel(post) }
 }
 
 function pollView (post, myKey, isGM) {
@@ -950,7 +955,9 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
   const realReposts = getAllPosts().filter(p => p.repostOf === post.id && !p.deleted).length
   const reposts = realReposts + (crowd.reposts ?? 0)
   const images = hidden ? [] : imagesOf(post)
-  const plainRepost = !!post.repostOf && !post.text && !images.length
+  const ghosts = hidden ? [] : ghostsOf(post).map((desc, i) => ghostView(post, i))
+  const slides = images.length + ghosts.length
+  const plainRepost = !!post.repostOf && !post.text && !slides
   const views = Math.round((crowd.likes ?? 0) * (post.viewsFactor ?? 9)) + realLikes * 4 + replies.length * 3
   const mine = isMine(post, identity)
   const burst = (bursts.get(post.id) ?? 0) > Date.now()
@@ -959,7 +966,10 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     author: authorOf(post),
     html: hidden ? '' : richText(post.text),
     images: images.map((src, i) => ({ src, i })),
-    multi: images.length > 1,
+    ghosts,
+    hasMedia: slides > 0,
+    multi: slides > 1,
+    dots: Array.from({ length: slides }, (_, i) => ({ on: i === 0 })),
     poll: hidden ? null : pollView(post, myKey, isGM),
     location: hidden ? '' : post.location ?? '',
     sponsored: !!post.sponsored && !hidden,
@@ -1002,6 +1012,16 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     canDelete: mine && !isGM,
     isGM
   }
+}
+
+/** An open post menu low on the screen would sit under the tab bar: scroll just enough to show all of it. */
+function keepMenuInView (contentEl) {
+  const menu = contentEl.querySelector('.nf-menu')
+  if (!menu) return
+  const bar = contentEl.querySelector('.nf-tabbar')
+  const limit = (bar?.getBoundingClientRect().top ?? contentEl.getBoundingClientRect().bottom) - 8
+  const over = menu.getBoundingClientRect().bottom - limit
+  if (over > 0) contentEl.scrollTop += over
 }
 
 function sortPosts (posts) {
@@ -1067,7 +1087,7 @@ function weekCard (key, all) {
   const stored = getProfiles()[key] ?? {}
   const w = weekStats({
     key,
-    posts: all.filter(p => !p.repostOf || p.text),
+    posts: all.filter(p => (!p.repostOf || p.text) && !p.history),
     keyOf: profileKeyOf,
     likesOf: engagementOf,
     viewsOf,
@@ -1142,7 +1162,8 @@ async function renderFeed (contentEl, context) {
       if (!screen.cutoff || scrollTop < 40 || prevView !== 'home') screen.cutoff = Date.now()
       const followed = new Set(followingKeys(myKey))
       if (myKey) followed.add(myKey)
-      let posts = visible
+      // Written history stays on profiles (and in search); the home feed is what's happening now.
+      let posts = visible.filter(p => !p.history)
       if (screen.feedTab === 'following') posts = posts.filter(p => followed.has(profileKeyOf(p)))
       const isNew = p => p.created > screen.cutoff && !isMine(p, identity)
       data.newCount = posts.filter(isNew).length
@@ -1178,14 +1199,14 @@ async function renderFeed (contentEl, context) {
         data.posts = sortPosts(visible.filter(p => String(p.text ?? '').toLowerCase().includes(q) || String(p.location ?? '').toLowerCase().includes(q))).slice(0, 20).map(p => pv(p))
         data.nothing = !data.accounts.length && !data.tags.length && !data.posts.length
       } else {
-        const recent = visible.filter(p => !p.scrubbed).sort((a, b) => b.created - a.created).slice(0, 80)
+        const recent = visible.filter(p => !p.scrubbed && !p.history).sort((a, b) => b.created - a.created).slice(0, 80)
         const counts = tagCounts(recent)
         data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0) }))
         const followed = new Set(followingKeys(myKey))
         data.suggested = allAccountKeys().filter(k => k !== myKey && !followed.has(k))
           .sort((a, b) => followerCount(b) - followerCount(a)).slice(0, 6)
           .map(k => ({ ...accountOf(k, cache), canFollow: !!myKey }))
-        data.grid = visible.filter(p => !p.scrubbed && imagesOf(p).length)
+        data.grid = visible.filter(p => !p.scrubbed && !p.history && imagesOf(p).length)
           .sort((a, b) => engagementOf(b) - engagementOf(a)).slice(0, 18)
           .map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 }))
       }
@@ -1202,7 +1223,7 @@ async function renderFeed (contentEl, context) {
           like: others ? L('Activity.LikeMany', { name: first, n: compact(others) }) : L('Activity.Like', { name: first }),
           milestone: L('Activity.Milestone', { n: compact(item.count) }),
           reply: L('Activity.Reply', { name: first }),
-          fans: L('Activity.Fans', { n: item.count }),
+          fans: L(Number(item.count) === 1 ? 'Activity.FansOne' : 'Activity.Fans', { n: item.count }),
           quote: L('Activity.Quote', { name: first }),
           repost: L('Activity.Repost', { name: first }),
           mention: L('Activity.Mention', { name: first }),
@@ -1256,7 +1277,9 @@ async function renderFeed (contentEl, context) {
         privateDraft: screen.privateDraft ?? !!stored.private,
         badges: locked ? [] : badgesOf(key, all),
         week: (isMe || isGM) && !locked ? weekCard(key, all) : null,
-        weekOpen: screen.weekOpen !== false,
+        // Folded to one tidy row until opened (and kept that way while the app is open).
+        weekOpen: screen.weekOpen === true,
+        gmToolsOpen: !!screen.gmToolsOpen,
         gmTools: isGM && !key.startsWith('p_') ? {
           exposures: Object.entries(EXPOSURE).map(([type, e]) => ({ type, icon: e.icon, label: L(`Exposure.${type}`) })),
           incidents: incidentsFor(key),
@@ -1275,12 +1298,12 @@ async function renderFeed (contentEl, context) {
         handleDraft: screen.handleDraft ?? profile.handle,
         linkDraft: screen.linkDraft ?? stored.link ?? '',
         canEditHandle: !key.startsWith('p_'),
-        canAi: isGM && !key.startsWith('p_') && forgeReady(),
+        canAi: isGM && !key.startsWith('p_') && !!game.actors.get(key),
         aiBusy: socialQueue.includes(key),
         followersDraft: screen.followersDraft ?? profile.followers,
         bioMax: BIO_LEN,
         tabs: ['posts', 'media', 'replies', ...(isMe ? ['saved'] : [])].map(id => ({ id, label: L(`Profile.Tab.${id}`), active: screen.profileTab === id })),
-        media: screen.profileTab === 'media' && !locked ? own.filter(p => !p.scrubbed && imagesOf(p).length).map(p => ({ id: p.id, src: imagesOf(p)[0], multi: imagesOf(p).length > 1 })) : null,
+        media: screen.profileTab === 'media' && !locked ? own.filter(p => !p.scrubbed && hasAnyMedia(p)).map(p => ({ id: p.id, src: imagesOf(p)[0] ?? null, ghost: imagesOf(p).length ? null : ghostView(p), multi: imagesOf(p).length + ghostsOf(p).length > 1 })) : null,
         posts: list.map(p => pv(p, { profilePinned: stored.pinnedPost })),
         emptyText: L(`Profile.Empty.${screen.profileTab}`)
       })
@@ -1462,6 +1485,7 @@ async function renderFeed (contentEl, context) {
   contentEl.innerHTML = html
   contentEl.scrollTop = prevView === screen.view ? scrollTop : 0
   wireFeed(contentEl, context, screen, identity)
+  keepMenuInView(contentEl)
   restoreFocus(contentEl, focus)
   scheduleStory(contentEl, context, screen)
   saveDrafts(screen)
@@ -1882,6 +1906,7 @@ function wireFeed (contentEl, context, screen, identity) {
   if (!root) return
   const myKey = myProfileKey(identity)
   wireImageDrops(contentEl, context, screen, identity, root)
+  root.querySelector('[data-fold="gm-tools"]')?.addEventListener('toggle', e => { screen.gmToolsOpen = e.currentTarget.open })
 
   const counter = root.querySelector('[data-role="counter"]')
   const draftField = root.querySelector('[data-field="draft"]')
@@ -2011,7 +2036,7 @@ function wireFeed (contentEl, context, screen, identity) {
         screen.shellMenu = !contentEl.querySelector('.nf-shell-menu')
         return renderFeed(contentEl, context)
       case 'week-toggle':
-        screen.weekOpen = screen.weekOpen === false
+        screen.weekOpen = screen.weekOpen !== true
         return renderFeed(contentEl, context)
 
       // ---- navigation
@@ -2238,8 +2263,8 @@ function wireFeed (contentEl, context, screen, identity) {
         return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
       case 'ai-profile':
         if (!game.user.isGM || !screen.profileKey || screen.profileKey.startsWith('p_')) return
-        queueSocial(screen.profileKey, { force: true })
-        return renderFeed(contentEl, context)
+        openSetup(game.actors.get(screen.profileKey))
+        return
 
       // ---- create sheet
       case 'create':
@@ -2667,7 +2692,7 @@ function memoryDigest () {
   }
 
   const engagement = p => Object.values(p.likes ?? {}).filter(Boolean).length + (p.crowd?.likes ?? 0)
-  const posts = getAllPosts().filter(p => !p.deleted && !p.scrubbed && p.text)
+  const posts = getAllPosts().filter(p => !p.deleted && !p.scrubbed && !p.history && p.text)
   const notable = posts
     .map(p => ({ p, score: engagement(p) + (p.pinned ? 1e6 : 0) + (p.breach ? 5e5 : 0) + (p.kind === 'news' ? 1e4 : 0) }))
     .sort((a, b) => b.score - a.score)
@@ -2722,27 +2747,45 @@ function npcBrief (actor) {
   const spec = flags.spec ?? {}
   const sheet = flags.sheet ?? {}
   const strip = html => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  // A sheet made by hand: what wod5e's own fields say (type, concept, ambition, apparent age, look, bio).
+  const sys = actor.system ?? {}
+  const clanItem = actor.items?.find?.(i => i.type === 'clan')?.name ?? ''
   return {
     name: actor.name,
     title: spec.title ?? sheet.title ?? '',
-    type: spec.spcType ?? sheet.charType ?? actor.type ?? '',
-    clan: spec.vampire?.clan ?? sheet.clan ?? '',
+    type: spec.spcType ?? sheet.charType ?? sys.spcType ?? actor.type ?? '',
+    clan: spec.vampire?.clan ?? sheet.clan ?? clanItem,
     summary: spec.summary ?? sheet.summary ?? '',
-    concept: spec.bio?.concept ?? sheet.concept ?? '',
+    concept: spec.bio?.concept ?? sheet.concept ?? sys.headers?.concept ?? '',
     personality: spec.bio?.personality ?? '',
-    appearance: spec.bio?.appearance ?? '',
-    ambition: spec.bio?.ambition ?? '',
+    appearance: spec.bio?.appearance ?? strip(sys.appearance).slice(0, 300),
+    ambition: spec.bio?.ambition ?? sys.headers?.ambition ?? '',
+    age: sys.bio?.age?.apparent ?? '',
     // Deliberately not secrets or history: the result is a public profile.
-    notes: spec.summary ? '' : strip(actor.system?.description ?? actor.system?.biography).slice(0, 600)
+    notes: spec.summary ? '' : strip(sys.description || sys.biography).slice(0, 600)
   }
 }
 
-function queueSocial (actorId, { force = false } = {}) {
-  if (!isActiveGM() || !forgeReady()) return
-  if (socialQueue.includes(actorId)) return
-  if (!force && getProfiles()[actorId]?.social) return
+/** Accounts waiting in the queue: the setup to use and whether only the history is rewritten. */
+const pendingSetups = new Map()
+
+/** The Nightfeed setup the Forge or the Storyteller left on an Actor (a flag), if any. */
+const setupOf = actor => actor?.flags?.[MODULE_ID]?.setup ?? null
+
+/**
+ * Give an Actor a Nightfeed account (AI-written when the Forge is set up,
+ * otherwise a plain one) and, unless the setup says none, a post history.
+ * @returns {boolean} whether it was queued
+ */
+function queueSocial (actorId, { force = false, setup = null, historyOnly = false } = {}) {
+  if (!game.user.isGM || !findStore()) return false
+  if (socialQueue.includes(actorId)) return false
+  if (!force && getProfiles()[actorId]?.social) return false
+  pendingSetups.set(actorId, { setup: setup ? normalizeSetup(setup) : null, historyOnly })
   socialQueue.push(actorId)
+  refreshOpenViews()
   runSocialQueue()
+  return true
 }
 
 async function runSocialQueue () {
@@ -2752,21 +2795,13 @@ async function runSocialQueue () {
     while (socialQueue.length) {
       const actorId = socialQueue[0]
       const actor = game.actors.get(actorId)
+      const job = pendingSetups.get(actorId) ?? {}
+      pendingSetups.delete(actorId)
       if (actor) {
         try {
-          const social = await writeNpcSocial(npcBrief(actor))
-          const real = realFollowerKeys(getProfiles()[actorId]).length
-          await writeStore(social.hasAccount
-            ? {
-                [`profiles.${actorId}.social`]: 'forge',
-                [`profiles.${actorId}.bio`]: social.bio,
-                [`profiles.${actorId}.handle`]: social.handle,
-                [`profiles.${actorId}.crowdFollowers`]: Math.max(0, social.followers - real)
-              }
-            : { [`profiles.${actorId}.social`]: 'none' }, { quiet: true })
-          ui.notifications.info(social.hasAccount
-            ? L('Npc.Created', { name: actor.name, handle: social.handle || slugHandle(actor.name), count: compact(social.followers) })
-            : L('Npc.NoAccount', { name: actor.name }))
+          const setup = normalizeSetup(job.setup ?? setupOf(actor))
+          if (job.historyOnly) await rewriteHistory(actor, setup)
+          else await buildAccount(actor, setup)
         } catch (err) {
           console.error(`${MODULE_ID} | NPC account for ${actor.name} failed`, err)
           ui.notifications.warn(L('Npc.Failed', { name: actor.name }))
@@ -2780,16 +2815,209 @@ async function runSocialQueue () {
   }
 }
 
+/** Without the AI: a plain account, its size taken from the notes when they say ("about 3K followers"). */
+function builtInSocial (actor, setup) {
+  const stored = getProfiles()[actor.id] ?? {}
+  const notes = setup.notes.toLowerCase()
+  const m = notes.match(/(\d+(?:[.,]\d+)?)\s*(k|m)?\s*(?:followers|follows|fans)/)
+  const followers = m
+    ? Math.round(parseFloat(m[1].replace(',', '.')) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1))
+    : stored.social && stored.social !== 'none' ? followerCount(actor.id) : Math.round(150 + Math.random() * 2400)
+  // An account that already exists keeps its handle and bio; only the AI rewrites those.
+  return {
+    hasAccount: true,
+    handle: stored.handle || slugHandle(actor.name),
+    bio: stored.bio ?? '',
+    followers,
+    private: /\b(private|locked|finsta)\b/.test(notes) || (!notes && !!stored.private),
+    style: ''
+  }
+}
+
+async function buildAccount (actor, setup) {
+  const actorId = actor.id
+  if (setup.mode === 'none') {
+    await writeStore({ [`profiles.${actorId}.social`]: 'none' }, { quiet: true })
+    await clearHistory(actorId)
+    ui.notifications.info(L('Npc.NoAccount', { name: actor.name }))
+    return
+  }
+  const brief = npcBrief(actor)
+  const ai = forgeReady()
+  const social = ai ? await writeNpcSocial(brief, setup) : builtInSocial(actor, setup)
+  if (!social.hasAccount) {
+    await writeStore({ [`profiles.${actorId}.social`]: 'none' }, { quiet: true })
+    await clearHistory(actorId)
+    ui.notifications.info(L('Npc.NoAccount', { name: actor.name }))
+    return
+  }
+  const handle = social.handle || slugHandle(actor.name)
+  const real = realFollowerKeys(getProfiles()[actorId]).length
+  await writeStore({
+    [`profiles.${actorId}.social`]: ai ? 'forge' : 'builtin',
+    [`profiles.${actorId}.bio`]: social.bio,
+    [`profiles.${actorId}.handle`]: handle,
+    [`profiles.${actorId}.crowdFollowers`]: Math.max(0, social.followers - real),
+    [`profiles.${actorId}.private`]: !!social.private,
+    [`profiles.${actorId}.style`]: social.style
+  }, { quiet: true })
+  const posts = await writeAccountHistory(actor, setup, { handle, bio: social.bio, followers: social.followers, style: social.style, brief, ai })
+  ui.notifications.info(posts
+    ? L('Npc.CreatedHistory', { name: actor.name, handle, count: compact(social.followers), posts })
+    : L('Npc.Created', { name: actor.name, handle, count: compact(social.followers) }))
+}
+
+/** Only the history again, for an account that already exists. */
+async function rewriteHistory (actor, setup) {
+  const stored = getProfiles()[actor.id] ?? {}
+  const handle = stored.handle || slugHandle(actor.name)
+  const posts = await writeAccountHistory(actor, { ...setup, history: setup.history === 'none' ? 'some' : setup.history }, {
+    handle, bio: stored.bio ?? '', followers: followerCount(actor.id), style: stored.style ?? '', brief: npcBrief(actor), ai: forgeReady()
+  })
+  ui.notifications.info(L('Npc.HistoryDone', { name: actor.name, posts }))
+}
+
+/** Writes (or replaces) an account's history. Returns how many posts it has now. */
+async function writeAccountHistory (actor, setup, { handle, bio, followers, style, brief, ai }) {
+  const count = HISTORY_SIZES[setup.history] ?? 0
+  if (!count) {
+    await clearHistory(actor.id)
+    return 0
+  }
+  let raw = []
+  if (ai) {
+    try {
+      raw = await writeHistory({ name: actor.name, handle, bio, followers: compact(followers), style, character: brief }, count, setup)
+    } catch (err) {
+      console.warn(`${MODULE_ID} | AI post history for ${actor.name} failed; using built-in posts`, err)
+    }
+  }
+  if (!raw.length) raw = fallbackHistory(count, actor.id)
+  return storeHistory(actor, raw, followers)
+}
+
+/** The chronicle's date for a moment in the past (with the calendar module), for an old post's label. */
+function chronicleDateAt (ms) {
+  const cal = game.modules.get(CALENDAR_ID)
+  const api = cal?.active ? cal.api : null
+  if (!api?.getCurrentDate || !api.formatDateShort) return null
+  try {
+    const now = api.getCurrentDate()
+    const then = new Date(now.getTime() - (Date.now() - ms))
+    return api.formatDateShort(then)
+  } catch (err) {
+    return null
+  }
+}
+
+async function clearHistory (actorId) {
+  const old = getAllPosts().filter(p => p.history && p.authorActorId === actorId)
+  if (old.length) await writeStore(Object.fromEntries(old.map(p => [`posts.-=${p.id}`, null])), { quiet: true })
+}
+
+async function storeHistory (actor, raw, followers) {
+  await clearHistory(actor.id)
+  const planned = planHistory(raw, { followers, seed: actor.id, dayMs: DAY_MS })
+  if (!planned.length) return 0
+  const changes = {}
+  for (const h of planned) {
+    const id = foundry.utils.randomID()
+    const replies = {}
+    h.comments.forEach((text, i) => {
+      const rid = foundry.utils.randomID()
+      const handle = fanHandle()
+      const created = h.created + (i + 1) * (10 + Math.random() * 50) * 60000
+      replies[rid] = { id: rid, authorUserId: null, authorActorId: null, authorName: null, persona: { name: handle, handle, avatar: '' }, crowd: true, text, created, chronicleLabel: chronicleDateAt(created), deleted: false }
+    })
+    changes[`posts.${id}`] = {
+      id,
+      authorUserId: game.user.id,
+      authorActorId: actor.id,
+      authorName: actor.name,
+      persona: null,
+      text: h.text,
+      image: null,
+      images: [],
+      photos: h.photo ? [h.photo] : [],
+      poll: null,
+      location: h.location,
+      sponsored: false,
+      kind: 'post',
+      repostOf: null,
+      created: h.created,
+      chronicleLabel: chronicleDateAt(h.created),
+      viewsFactor: Math.round((6 + Math.random() * 8) * 10) / 10,
+      likes: {},
+      replies,
+      pinned: false,
+      scrubbed: false,
+      breach: false,
+      deleted: false,
+      // Written history: shown on the profile and in search, never in the home feed or as news.
+      history: true,
+      crowd: { likes: h.likes, reposts: h.reposts, followers: 0, done: true }
+    }
+  }
+  await writeStore(changes, { quiet: true })
+  return planned.length
+}
+
 /** Forge just made an SPC or character: give them a Nightfeed account (once per batch of copies). */
 function onActorCreated (actor) {
-  if (!isActiveGM() || !game.settings.get(MODULE_ID, 'npcSocials')) return
+  if (!isActiveGM()) return
   const flags = actor.flags?.['vtm-chronicle-forge']
   if (!flags?.generated || !['spc', 'profile'].includes(flags.kind)) return
+  const setup = setupOf(actor)
+  // The Storyteller's own choice on the Forge wins over the world setting.
+  if (!game.settings.get(MODULE_ID, 'npcSocials') && !setupIsExplicit(setup)) return
+  if (flags.copyOf) return
   const batchKey = `${flags.kind}:${flags.spec?.name ?? flags.sheet?.name ?? actor.name}`
   const last = recentSpecs.get(batchKey) ?? 0
   recentSpecs.set(batchKey, Date.now())
   if (Date.now() - last < 60 * 1000) return
-  queueSocial(actor.id)
+  queueSocial(actor.id, { setup })
+}
+
+/** What the setup window shows about an account that already exists. */
+function accountStatus (actorId) {
+  const stored = getProfiles()[actorId]
+  if (!stored) return null
+  if (stored.social === 'none') return { social: 'none' }
+  if (!stored.social && !stored.handle) return null
+  return {
+    social: stored.social,
+    handle: stored.handle || slugHandle(game.actors.get(actorId)?.name),
+    followers: compact(followerCount(actorId)),
+    posts: getAllPosts().filter(p => !p.deleted && p.authorActorId === actorId).length
+  }
+}
+
+/** GM: the "Nightfeed account" window for this Actor. */
+function openSetup (actor, { fresh = false } = {}) {
+  if (!game.user.isGM || !actor) return null
+  return openSetupWindow({
+    actor,
+    setup: setupOf(actor),
+    status: accountStatus(actor.id),
+    fresh,
+    aiReady: forgeReady(),
+    onSubmit: async ({ setup, dontAsk, historyOnly, skipped }) => {
+      if (dontAsk) await game.settings.set(MODULE_ID, 'askOnNewSpc', false)
+      if (skipped || !setup) return null
+      await actor.setFlag(MODULE_ID, 'setup', setup)
+      if (!findStore()) await ensureStore()
+      return queueSocial(actor.id, { force: true, setup, historyOnly })
+    }
+  })
+}
+
+/** The GM made an SPC by hand (not through the Forge): ask how their Nightfeed looks. */
+function offerSetup (actor, options, userId) {
+  if (userId !== game.user.id || !game.user.isGM || actor.type !== 'spc') return
+  if (actor.flags?.['vtm-chronicle-forge']?.generated || setupOf(actor)) return
+  if (!game.settings.get(MODULE_ID, 'askOnNewSpc')) return
+  // After the new sheet has opened, so the window lands on top of it.
+  setTimeout(() => openSetup(actor, { fresh: true }), 700)
 }
 
 // ------------------------------------------------------------------ the city (engagement waves)
@@ -3083,7 +3311,7 @@ function checkForNewActivity () {
   for (const post of getAllPosts()) {
     const isNew = !knownPostIds.has(post.id)
     knownPostIds.add(post.id)
-    if (isNew && !post.deleted && post.authorUserId !== game.user.id && !game.user.isGM) {
+    if (isNew && !post.deleted && !post.history && post.authorUserId !== game.user.id && !game.user.isGM) {
       const name = authorOf(post).name
       const myHandle = myActorId ? accountOf(myActorId)?.handle : null
       const mentioned = !!myHandle && new RegExp(`(^|\\s)@${myHandle}(\\b|$)`, 'i').test(post.text ?? '')
@@ -3222,6 +3450,15 @@ Hooks.once('init', () => {
     default: true
   })
 
+  game.settings.register(MODULE_ID, 'askOnNewSpc', {
+    name: `${MODULE_ID}.Settings.AskOnNewSpc.Name`,
+    hint: `${MODULE_ID}.Settings.AskOnNewSpc.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
+  })
+
   game.settings.register(MODULE_ID, 'aiFans', {
     name: `${MODULE_ID}.Settings.AiFans.Name`,
     hint: `${MODULE_ID}.Settings.AiFans.Hint`,
@@ -3274,6 +3511,12 @@ Hooks.once('init', () => {
     default: true
   })
 
+  // "1 post" / "3 posts": {{nfCount n "Key"}} formats Key (or KeyOne when n is 1) with n;
+  // {{nfWord n "Key"}} gives only the word.
+  const one = (n, key) => (String(n) === '1' && game.i18n.has?.(`${MODULE_ID}.${key}One`)) ? `${key}One` : key
+  Handlebars.registerHelper('nfCount', (n, key) => L(one(n, key), { n }))
+  Handlebars.registerHelper('nfWord', (n, key) => L(one(n, key)))
+
   const load = foundry.applications?.handlebars?.loadTemplates ?? globalThis.loadTemplates
   load({
     'nf-post': `${TEMPLATE_DIR}/post.hbs`,
@@ -3290,7 +3533,14 @@ Hooks.on('updateJournalEntry', (journal) => {
   phoneRef?.refreshHomeScreens()
 })
 
-Hooks.on('createActor', (actor) => onActorCreated(actor))
+Hooks.on('createActor', (actor, options, userId) => {
+  onActorCreated(actor)
+  offerSetup(actor, options, userId)
+})
+
+// A moon button in every character sheet's title bar opens the Nightfeed account window (GM).
+Hooks.on('renderActorSheetV2', (app, element) => addSheetButton(app, element, actor => openSetup(actor)))
+Hooks.on('renderActorSheet', (app, element) => addSheetButton(app, element, actor => openSetup(actor)))
 
 Hooks.on('createJournalEntry', (journal) => {
   if (!journal.getFlag(MODULE_ID, STORE_MARKER)) return
@@ -3332,8 +3582,18 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     getProfile: key => buildProfile(key),
     setFollowers,
     boost: boostPost,
-    /** GM: have the AI write (or rewrite) a Nightfeed account for this Actor. */
-    writeSocial: actorId => queueSocial(actorId, { force: true }),
+    /**
+     * GM: write (or rewrite) a Nightfeed account and post history for this Actor.
+     * setup: { mode: 'auto'|'yes'|'none', notes: 'how the account looks', history: 'none'|'few'|'some'|'lots' }
+     */
+    writeSocial: async (actorId, setup = null) => {
+      if (setup && game.user.isGM) await game.actors.get(actorId)?.setFlag(MODULE_ID, 'setup', normalizeSetup(setup))
+      return queueSocial(actorId, { force: true, setup })
+    },
+    /** GM: only (re)write this account's post history. */
+    writeHistory: (actorId, setup = null) => queueSocial(actorId, { force: true, setup, historyOnly: true }),
+    /** GM: open the "Nightfeed account" window for this Actor. */
+    openSetup: actorId => openSetup(game.actors.get(actorId)),
     flop: flopPost,
     /** Direct message between two accounts (Actor ids or p_<handle>). */
     sendMessage: (from, to, text, opts = {}) => sendDm({ from, to, text, ...opts }),

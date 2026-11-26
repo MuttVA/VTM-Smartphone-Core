@@ -141,7 +141,8 @@
       "PrivateTitle": "This account is private",
       "PrivateBody": "Follow this account to see their posts and stories.",
       "PrivateToggle": "Private account: only approved followers see your posts and stories",
-      "Requested": "Requested"
+      "Requested": "Requested",
+      "PostsLowerOne": "post"
     },
     "Fame": {
       "Tier0": "Unknown",
@@ -181,7 +182,7 @@
       },
       "NpcSocials": {
         "Name": "Nightfeed: accounts for Forge characters",
-        "Hint": "When Forge creates an SPC or character, the AI decides whether they'd be on Nightfeed and writes their handle, public bio and follower count. Copies made in one batch share one decision."
+        "Hint": "When Forge creates an SPC or character, they get a Nightfeed account: the AI decides whether they'd be on it and writes their handle, public bio, follower count and past posts. A Nightfeed setup filled in on the Forge always counts, even with this off. Copies made in one batch share one account decision."
       },
       "BrandDeals": {
         "Name": "Brand deals",
@@ -194,6 +195,10 @@
       "AiCity": {
         "Name": "Nightfeed: AI brand deals and exposure posts",
         "Hint": "When Forge's AI connection is set up, brand offers and the strangers' exposure posts are written by the AI to fit each character, instead of using built-in lines. Falls back to the built-in lines if the AI fails."
+      },
+      "AskOnNewSpc": {
+        "Name": "Nightfeed: ask when I make an SPC",
+        "Hint": "When the GM creates an SPC by hand (not through the Forge), a small window asks how their Nightfeed account is set up. Any character sheet's moon button opens the same window later."
       }
     },
     "City": {
@@ -218,10 +223,12 @@
       "Empty": "The AI didn't return any posts. Try again or describe the event in more detail."
     },
     "Npc": {
-      "Write": "Write this account with AI (handle, bio, followers)",
+      "Write": "Nightfeed account setup",
       "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
       "NoAccount": "Nightfeed: {name} stays off social media.",
-      "Failed": "Nightfeed couldn't write an account for {name}. See the console."
+      "Failed": "Nightfeed couldn't write an account for {name}. See the console.",
+      "CreatedHistory": "Nightfeed: {name} now posts as @{handle} ({count} followers), with {posts} past posts.",
+      "HistoryDone": "Nightfeed: {name} has {posts} past posts."
     },
     "Nav": {
       "Back": "Back",
@@ -239,7 +246,8 @@
       "Option": "Option {n}",
       "AddOption": "Add option",
       "Runs": "Runs for 24 hours",
-      "Add": "Add a poll"
+      "Add": "Add a poll",
+      "VotesOne": "{n} vote"
     },
     "Story": {
       "Delete": "Delete story",
@@ -262,7 +270,8 @@
       "Posts": "Posts",
       "Trending": "Trending tonight",
       "WhoToFollow": "Who to follow",
-      "Photos": "Popular photos"
+      "Photos": "Popular photos",
+      "TagPostsOne": "{n} post"
     },
     "Activity": {
       "Someone": "Someone",
@@ -279,7 +288,8 @@
       "Empty": "No activity yet. Post something and the city will notice.",
       "Approve": "Approve",
       "Decline": "Decline",
-      "Request": "{name} asked to follow you."
+      "Request": "{name} asked to follow you.",
+      "FansOne": "{n} new comment on your post."
     },
     "Deal": {
       "Title": "Paid partnership offer",
@@ -425,11 +435,15 @@
         },
         "npc": {
           "Label": "NPC accounts",
-          "Hint": "The Nightfeed account (or none) for a character the Forge creates."
+          "Hint": "The Nightfeed account (or none) for a character the Forge creates or you set up from a sheet: handle, bio, followers and how they post."
         },
         "memory": {
           "Label": "Memory summary",
           "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
+        },
+        "history": {
+          "Label": "Post history",
+          "Hint": "The past posts written for a character's account, so their profile isn't empty. Photos are described, then shown blurred."
         }
       },
       "Memory": "Use the Forge's Chronicle Memory.",
@@ -480,7 +494,41 @@
       "New": "new",
       "ByDay": "Likes by day",
       "Top": "Top post",
-      "Empty": "Nothing posted in the last 7 days."
+      "Empty": "Nothing posted in the last 7 days.",
+      "PostsOne": "{n} post · last 7 days",
+      "TitleOther": "Their week"
+    },
+    "Setup": {
+      "Title": "Nightfeed account",
+      "SheetButton": "Nightfeed account",
+      "ModeLabel": "Are they on Nightfeed?",
+      "Mode": {
+        "auto": "Let the AI decide",
+        "yes": "Has an account",
+        "none": "Stays off it"
+      },
+      "NotesLabel": "How is their Nightfeed set up? (optional)",
+      "NotesPlaceholder": "e.g. A private finsta with about 300 followers: blurry casino photos, posts only after midnight, never shows their face. Or: a polished promoter account, 40K followers, posts every night from the clubs.",
+      "HistoryLabel": "Past posts",
+      "History": {
+        "none": "None",
+        "few": "A few (6)",
+        "some": "Some (12)",
+        "lots": "Lots (24)"
+      },
+      "HintAi": "The AI writes their handle, bio, follower count and past posts from this note and their sheet. Photos show as blurred placeholders.",
+      "HintNoAi": "No AI connection, so they get a plain account and built-in posts. Set up the Forge to have them written for this character.",
+      "DontAsk": "Don't ask when I make an SPC",
+      "Skip": "Skip",
+      "Cancel": "Cancel",
+      "Go": "Set up account",
+      "Rewrite": "Rewrite account",
+      "HistoryOnly": "Only the posts",
+      "Status": {
+        "New": "No account yet",
+        "None": "Stays off social media",
+        "Has": "@{handle} · {followers} followers · {posts} posts"
+      }
     }
   }
 }

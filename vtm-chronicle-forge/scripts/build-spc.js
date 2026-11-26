@@ -101,7 +101,7 @@ export function biographyParts (spec, resolved, place) {
 }
 
 /** The complete actor data, with items embedded. */
-export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model, img } = {}) {
+export async function buildActorData (spec, { vocab, resolved, folder, place, prompt, model, img, flags = null } = {}) {
   const isVampire = spec.spcType === 'vampire'
   const isVampireType = isVampire || spec.spcType === 'ghoul'
   const isHunter = spec.spcType === 'hunter'
@@ -177,7 +177,8 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
     prototypeToken: { name: spec.name, actorLink: false, disposition: 0, displayName: 20, ...(img ? { texture: { src: img } } : {}) },
     // The spec itself rides along as a flag (not just its rendered stats), so Roster's "Edit" can
     // pull this actor back into the Create tab later without trying to reverse-engineer it from the sheet.
-    flags: { [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '', spec } }
+    // `flags`: other modules' flags for a new actor (0.41.0: the Nightfeed account setup)
+    flags: { ...(flags ?? {}), [MODULE_ID]: { generated: true, kind: 'spc', prompt: prompt ?? '', model: model ?? '', at: Date.now(), title: spec.title, place: place ?? '', spec } }
   }
 }
 

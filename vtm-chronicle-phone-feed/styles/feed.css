@@ -3319,3 +3319,137 @@ body.vtmc-ui .nf-pe-foot .nf-pe-save:not(:disabled) {
   box-shadow: var(--vtmc-inset), 0 4px 14px rgba(var(--vtmc-accent-rgb), 0.3);
 }
 body.vtmc-ui .nf-pe-foot .nf-pe-save:not(:disabled):hover { box-shadow: var(--vtmc-inset), var(--vtmc-glow-strong); }
+
+/* ==========================================================================
+   0.9.0: written post history, the account setup window, tidy-ups
+   ========================================================================== */
+
+/* Foundry's button reset (height: auto above) squashed the poll's vote buttons. */
+.nf .nf-poll-option { min-height: 32px; line-height: 1.2; padding: 6px 12px; }
+
+/* A photo in an account's written history: no file, so a soft blur in colours that suit what it showed. */
+.nf .nf-ghost {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: default;
+  background:
+    radial-gradient(circle at var(--nf-ph-x, 30%) var(--nf-ph-y, 40%), var(--nf-ph-a, #ff2d6f) 0, transparent 55%),
+    radial-gradient(circle at calc(100% - var(--nf-ph-x, 30%)) calc(100% - var(--nf-ph-y, 40%)), var(--nf-ph-c, #7b3cf0) 0, transparent 60%),
+    linear-gradient(var(--nf-ph-angle, 135deg), var(--nf-ph-b, #2a0f5b), #08060a);
+}
+.nf .nf-slide.nf-ghost { aspect-ratio: 4 / 5; max-height: 340px; }
+.nf .nf-slide--embed.nf-ghost { aspect-ratio: 16 / 9; max-height: 180px; }
+.nf .nf-ghost-glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 60% 30%, rgba(255, 255, 255, 0.22), transparent 40%),
+    radial-gradient(circle at 25% 75%, var(--nf-ph-a, #ff2d6f), transparent 45%);
+  filter: blur(28px);
+  opacity: 0.8;
+  mix-blend-mode: screen;
+}
+.nf .nf-ghost::after {
+  /* out-of-focus lights and a vignette, so it reads as a blurred night photo rather than a flat gradient */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 22% 30%, rgba(255, 255, 255, 0.28) 0 4%, transparent 7%),
+    radial-gradient(circle at 70% 22%, rgba(255, 240, 210, 0.22) 0 3%, transparent 6%),
+    radial-gradient(circle at 58% 64%, rgba(255, 255, 255, 0.16) 0 5%, transparent 9%),
+    linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.35)),
+    radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.5));
+  filter: blur(3px);
+  pointer-events: none;
+}
+.nf .nf-slide.nf-ghost > i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 15px;
+}
+.nf .nf-slide--embed.nf-ghost > i { width: 30px; height: 30px; font-size: 12px; }
+.nf .nf-grid-cell.nf-ghost .nf-ghost-glow { filter: blur(16px); }
+.nf .nf-grid-cell.nf-ghost > i { z-index: 1; }
+
+/* Storyteller tools on a profile fold away to one row. */
+.nf details.nf-gm-tools > summary { list-style: none; cursor: pointer; }
+.nf details.nf-gm-tools > summary::-webkit-details-marker { display: none; }
+.nf details.nf-gm-tools:not([open]) > summary { margin: 0; }
+.nf .nf-fold-caret { font-size: 9px; margin-right: 4px; transition: transform var(--nf-fast) ease; }
+.nf details.nf-gm-tools[open] .nf-fold-caret { transform: rotate(90deg); }
+.nf details.nf-gm-tools[open] > summary { margin-bottom: 8px; }
+
+/* The "Nightfeed account" window (from a character sheet, or when the GM makes an SPC). */
+.nf-setup-app .window-content { padding: 14px 16px 6px; }
+.nf-setup {
+  --nf-pink: #ff2d6f;
+  --nf-violet: #7b3cf0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, sans-serif);
+  color: var(--vtmc-text, #f3ebed);
+}
+.nf-setup-head { display: flex; align-items: center; gap: 12px; }
+.nf-setup-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nf-setup-head strong { font-size: 15px; font-weight: 700; }
+.nf-setup-head small { font-size: 12px; color: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64)); }
+.nf-setup-head small i { margin-right: 4px; color: var(--nf-pink); }
+.nf-setup-logo {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%);
+  box-shadow: 0 4px 16px rgba(255, 45, 111, 0.35);
+  color: #fff;
+  font-size: 16px;
+}
+.nf-setup-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nf-setup-mode { position: relative; cursor: pointer; }
+.nf-setup-mode input { position: absolute; opacity: 0; pointer-events: none; }
+.nf-setup-mode span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 4px;
+  border: 1px solid var(--vtmc-line-strong, rgba(255, 255, 255, 0.16));
+  border-radius: var(--vtmc-radius-m, 11px);
+  background: var(--vtmc-surface, rgba(255, 255, 255, 0.04));
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.nf-setup-mode span i { font-size: 15px; color: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64)); }
+.nf-setup-mode input:checked + span { border-color: var(--nf-pink); background: rgba(255, 45, 111, 0.12); }
+.nf-setup-mode input:checked + span i { color: var(--nf-pink); }
+.nf-setup-mode input:focus-visible + span { box-shadow: 0 0 0 2px rgba(255, 45, 111, 0.35); }
+.nf-setup-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; }
+.nf-setup-field textarea { min-height: 96px; resize: vertical; font: 400 13px/1.45 var(--vtmc-font-ui, 'Inter', system-ui, sans-serif); }
+.nf-setup-inline { flex-direction: row; align-items: center; justify-content: space-between; }
+.nf-setup-inline select { width: auto; min-width: 170px; }
+.nf-setup-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64)); }
+.nf-setup-hint i { margin-right: 4px; }
+.nf-setup-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64)); }
+.nf-setup-app .form-footer button[data-action="go"] {
+  background: linear-gradient(135deg, #ff2d6f, #7b3cf0);
+  border-color: transparent;
+  color: #fff;
+}
+/* The moon button in a character sheet's title bar. */
+.nf-sheet-btn { color: #ff7aa2; }
