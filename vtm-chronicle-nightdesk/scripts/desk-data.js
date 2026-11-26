@@ -383,6 +383,9 @@ export function readNight () {
     weather: wxDisplay ? { icon: wxDisplay.icon, temp: wxDisplay.temp, condition: wxDisplay.condition } : null,
     conditions: wx?.CONDITIONS ? wx.CONDITIONS.map(c => ({ key: c.key, label: c.label, active: c.key === wx.getWeatherState?.()?.condition })) : [],
     coteries,
+    // the command bar shows the hottest coterie; the rest are in its panel
+    heatTop: coteries.length ? [...coteries].sort((a, b) => b.heat - a.heat)[0] : null,
+    heatMore: Math.max(0, coteries.length - 1),
     masquerade: readMasquerade()
   }
 }
@@ -690,3 +693,23 @@ export async function search (query, { scope = 'library', limit = 80 } = {}) {
 }
 
 export const clearIndexCache = () => indexCache.clear()
+
+/* ---------------- 0.5.0: unread counts on the side tabs ---------------- */
+
+/** How many City events and Tonight log entries arrived after the GM last looked at each tab. `seen` = { city: ms, log: ms }. */
+export function unreadCounts (seen = {}) {
+  const dusk = getDesk().duskAt || 0
+  let city = 0
+  let cityAlert = false
+  try {
+    const evs = wire()?.recent({ since: Math.max(dusk, Number(seen.city) || 0), limit: 200 }) ?? []
+    const fresh = evs.filter(e => (Number(e.at) || 0) > (Number(seen.city) || 0))
+    city = fresh.length
+    cityAlert = fresh.some(e => e.severity === 'danger')
+  } catch { city = 0 }
+  const log = (beast()?.getLog?.() ?? []).filter(e => (Number(e.at) || 0) > (Number(seen.log) || 0) && e.kind !== 'night')
+  return {
+    city: { n: city, alert: cityAlert },
+    log: { n: log.length, alert: log.some(e => ['frenzy', 'bestial', 'messy'].includes(e.kind)) }
+  }
+}

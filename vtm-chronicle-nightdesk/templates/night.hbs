@@ -1,57 +1,112 @@
+{{!-- The command bar: one row. Where the night stands on the left, the city's state as chips (each opens a small panel), the night's flow on the right. --}}
 <header class="nd-night">
   <div class="nd-title">
     <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Night"}} {{night.night}}</span>
-    <h2>{{night.chronicle}}</h2>
+    <h2 title="{{night.chronicle}}">{{night.chronicle}}</h2>
   </div>
-  <div class="nd-when">
-    {{#if night.time}}<span class="nd-time">{{night.time}}</span><span class="nd-date">{{night.date}}</span>{{/if}}
+
+  <div class="nd-chips">
+    {{#if night.time}}
+    <div class="nd-menu-wrap" data-pop-key="time">
+      <button type="button" class="nd-chip nd-clock-chip" data-menu="time" title="{{localize "vtm-chronicle-nightdesk.night.TimeHint"}}" aria-haspopup="true">
+        <span class="nd-time">{{night.time}}</span><span class="nd-date">{{night.date}}</span>{{#if night.hasCalendar}}<i class="fa-solid fa-chevron-down nd-caret"></i>{{/if}}
+      </button>
+      {{#if night.hasCalendar}}
+      <div class="nd-pop nd-pop-time">
+        <p class="nd-pop-note"><strong>{{night.time}}</strong> · {{night.date}}</p>
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.Pass"}}</span>
+        <div class="nd-seg">
+          <button type="button" data-nd="step" data-step="m10" title="{{localize "vtm-chronicle-nightdesk.night.Plus10"}}">+10m</button>
+          <button type="button" data-nd="step" data-step="m30" title="{{localize "vtm-chronicle-nightdesk.night.Plus30"}}">+30m</button>
+          <button type="button" data-nd="step" data-step="h1" title="{{localize "vtm-chronicle-nightdesk.night.Plus1h"}}">+1h</button>
+        </div>
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.JumpTo"}}</span>
+        <div class="nd-seg">
+          <button type="button" data-nd="jump" data-hour="18" title="{{localize "vtm-chronicle-nightdesk.night.ToDusk"}}"><i class="fa-solid fa-sun-plant-wilt"></i> {{localize "vtm-chronicle-nightdesk.night.DuskShort"}}</button>
+          <button type="button" data-nd="jump" data-hour="0" title="{{localize "vtm-chronicle-nightdesk.night.ToMidnight"}}"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.MidnightShort"}}</button>
+          <button type="button" data-nd="jump" data-hour="6" title="{{localize "vtm-chronicle-nightdesk.night.ToDawn"}}"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.DawnShort"}}</button>
+        </div>
+      </div>
+      {{/if}}
+    </div>
+    {{/if}}
+
     {{#if night.weather}}
-    <span class="nd-weather">
-      <i class="{{night.weather.icon}}"></i>
-      <button type="button" class="nd-mini" data-nd="temp" data-by="-1" title="{{localize "vtm-chronicle-nightdesk.night.Colder"}}"><i class="fa-solid fa-minus"></i></button>
-      <span>{{night.weather.temp}}°</span>
-      <button type="button" class="nd-mini" data-nd="temp" data-by="1" title="{{localize "vtm-chronicle-nightdesk.night.Warmer"}}"><i class="fa-solid fa-plus"></i></button>
-      {{#if night.conditions.length}}
-      <select class="nd-wx" title="{{localize "vtm-chronicle-nightdesk.night.Weather"}}">
-        {{#each night.conditions}}<option value="{{key}}"{{#if active}} selected{{/if}}>{{label}}</option>{{/each}}
-      </select>
-      {{else}}{{night.weather.condition}}{{/if}}
-    </span>
+    <div class="nd-menu-wrap" data-pop-key="weather">
+      <button type="button" class="nd-chip" data-menu="weather" title="{{localize "vtm-chronicle-nightdesk.night.Weather"}}" aria-haspopup="true">
+        <i class="{{night.weather.icon}}"></i><span class="nd-chip-val">{{night.weather.temp}}°</span><span class="nd-chip-sub">{{night.weather.condition}}</span><i class="fa-solid fa-chevron-down nd-caret"></i>
+      </button>
+      <div class="nd-pop nd-pop-weather">
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.Temperature"}}</span>
+        <div class="nd-stepper">
+          <button type="button" data-nd="temp" data-by="-1" title="{{localize "vtm-chronicle-nightdesk.night.Colder"}}"><i class="fa-solid fa-minus"></i></button>
+          <span>{{night.weather.temp}}°</span>
+          <button type="button" data-nd="temp" data-by="1" title="{{localize "vtm-chronicle-nightdesk.night.Warmer"}}"><i class="fa-solid fa-plus"></i></button>
+        </div>
+        {{#if night.conditions.length}}
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.Sky"}}</span>
+        <div class="nd-choice-grid">
+          {{#each night.conditions}}<button type="button" data-nd="wx" data-condition="{{key}}" class="{{#if active}}active{{/if}}">{{label}}</button>{{/each}}
+        </div>
+        {{/if}}
+      </div>
+    </div>
     {{/if}}
-    {{#if night.hasCalendar}}
-    <span class="nd-jumps">
-      <button type="button" class="nd-step" data-nd="step" data-step="m10" title="{{localize "vtm-chronicle-nightdesk.night.Plus10"}}">+10m</button>
-      <button type="button" class="nd-step" data-nd="step" data-step="m30" title="{{localize "vtm-chronicle-nightdesk.night.Plus30"}}">+30m</button>
-      <button type="button" class="nd-step" data-nd="step" data-step="h1" title="{{localize "vtm-chronicle-nightdesk.night.Plus1h"}}">+1h</button>
-      <button type="button" data-nd="jump" data-hour="18" title="{{localize "vtm-chronicle-nightdesk.night.ToDusk"}}"><i class="fa-solid fa-sun-plant-wilt"></i></button>
-      <button type="button" data-nd="jump" data-hour="0" title="{{localize "vtm-chronicle-nightdesk.night.ToMidnight"}}"><i class="fa-solid fa-moon"></i></button>
-      <button type="button" data-nd="jump" data-hour="6" title="{{localize "vtm-chronicle-nightdesk.night.ToDawn"}}"><i class="fa-solid fa-sun"></i></button>
-    </span>
+
+    {{#if night.masquerade}}
+    <div class="nd-menu-wrap" data-pop-key="masq">
+      <button type="button" class="nd-chip nd-masq{{#if night.masquerade.hot}} hot{{/if}}" data-menu="masq" title="{{localize "vtm-chronicle-nightdesk.night.MasqueradeHint"}}{{#if night.masquerade.note}} · {{night.masquerade.note}}{{/if}}" aria-haspopup="true">
+        <i class="fa-solid fa-mask"></i><span class="nd-heat-pips">{{#each night.masquerade.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span><i class="fa-solid fa-chevron-down nd-caret"></i>
+      </button>
+      <div class="nd-pop nd-pop-masq">
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.Masquerade"}}</span>
+        <div class="nd-stepper">
+          <button type="button" data-nd="masq" data-by="-1" title="{{localize "vtm-chronicle-nightdesk.night.MasqDown"}}"><i class="fa-solid fa-minus"></i></button>
+          <span class="nd-heat-pips nd-heat-big">{{#each night.masquerade.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
+          <button type="button" data-nd="masq" data-by="1" title="{{localize "vtm-chronicle-nightdesk.night.MasqUp"}}"><i class="fa-solid fa-plus"></i></button>
+        </div>
+        <p class="nd-pop-note"><strong>{{night.masquerade.tier}}</strong>{{#if night.masquerade.note}} · {{night.masquerade.note}}{{/if}}</p>
+        <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.night.MasqueradeHint"}}</p>
+      </div>
+    </div>
+    {{/if}}
+
+    {{#if night.coteries.length}}
+    <div class="nd-menu-wrap" data-pop-key="heat">
+      <button type="button" class="nd-chip nd-heat-chip" data-menu="heat" title="{{localize "vtm-chronicle-nightdesk.night.Heat"}}" aria-haspopup="true">
+        <i class="fa-solid fa-temperature-arrow-up"></i>
+        <span class="nd-chip-sub">{{night.heatTop.name}}</span>
+        <span class="nd-heat-pips">{{#each night.heatTop.heatPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
+        {{#if night.heatMore}}<em class="nd-chip-more">+{{night.heatMore}}</em>{{/if}}
+        <i class="fa-solid fa-chevron-down nd-caret"></i>
+      </button>
+      <div class="nd-pop nd-pop-heat">
+        <span class="nd-pop-h">{{localize "vtm-chronicle-nightdesk.night.Heat"}}</span>
+        <ul class="nd-heat-list">
+          {{#each night.coteries}}
+          <li><span>{{name}}</span><span class="nd-heat-pips">{{#each heatPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></li>
+          {{/each}}
+        </ul>
+        <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.night.HeatHint"}}</p>
+      </div>
+    </div>
     {{/if}}
   </div>
-  {{#if night.masquerade}}
-  <div class="nd-masq{{#if night.masquerade.hot}} hot{{/if}}" title="{{localize "vtm-chronicle-nightdesk.night.MasqueradeHint"}}{{#if night.masquerade.note}} · {{night.masquerade.note}}{{/if}}">
-    <span class="nd-eyebrow">{{localize "vtm-chronicle-nightdesk.night.Masquerade"}}</span>
-    <button type="button" class="nd-mini" data-nd="masq" data-by="-1"><i class="fa-solid fa-minus"></i></button>
-    <span class="nd-heat-pips">{{#each night.masquerade.pips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span>
-    <button type="button" class="nd-mini" data-nd="masq" data-by="1"><i class="fa-solid fa-plus"></i></button>
-    <span class="nd-masq-tier">{{night.masquerade.tier}}</span>
-  </div>
-  {{/if}}
-  {{#if night.coteries.length}}
-  <div class="nd-heat">
-    {{#each night.coteries}}
-    <span class="nd-heat-row" title="{{localize "vtm-chronicle-nightdesk.night.Heat"}}"><span>{{name}}</span><span class="nd-heat-pips">{{#each heatPips}}<i class="{{#if on}}on{{/if}}"></i>{{/each}}</span></span>
-    {{/each}}
-  </div>
-  {{/if}}
+
   <div class="nd-night-actions">
-    <button type="button" class="vtmc-btn nd-icon-btn" data-nd="toggle-side" title="{{localize "vtm-chronicle-nightdesk.night.ToggleSide"}}"><i class="fa-solid fa-table-columns"></i></button>
-    <button type="button" class="vtmc-btn" data-nd="dusk"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.Dusk"}}</button>
     {{#if hasBeast}}
-    <button type="button" class="vtmc-btn" data-nd="frenzy-all"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.night.Frenzy"}}</button>
-    <button type="button" class="vtmc-btn" data-nd="remorse-all"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.night.Remorse"}}</button>
+    <div class="nd-menu-wrap" data-pop-key="beast">
+      <button type="button" class="nd-btn" data-menu="beast" aria-haspopup="menu"><i class="fa-solid fa-paw"></i> {{localize "vtm-chronicle-nightdesk.night.Beast"}} <i class="fa-solid fa-chevron-down nd-caret"></i></button>
+      <div class="nd-pop nd-pop-right" role="menu">
+        <button type="button" role="menuitem" data-nd="frenzy-all"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.night.FrenzyLong"}}</button>
+        <button type="button" role="menuitem" data-nd="remorse-all"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.night.RemorseLong"}}</button>
+      </div>
+    </div>
     {{/if}}
-    <button type="button" class="vtmc-btn vtmc-btn--primary" data-nd="dawn" title="{{localize "vtm-chronicle-nightdesk.night.DawnHint"}}"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.Dawn"}}</button>
+    <div class="nd-flow">
+      <button type="button" class="nd-btn" data-nd="dusk" title="{{localize "vtm-chronicle-nightdesk.night.DuskHint"}}"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.night.Dusk"}}</button>
+      <button type="button" class="nd-btn nd-btn-primary" data-nd="dawn" title="{{localize "vtm-chronicle-nightdesk.night.DawnHint"}}"><i class="fa-solid fa-sun"></i> {{localize "vtm-chronicle-nightdesk.night.Dawn"}}</button>
+    </div>
+    <button type="button" class="nd-btn nd-icon-btn" data-nd="toggle-side" title="{{localize "vtm-chronicle-nightdesk.night.ToggleSide"}}"><i class="fa-solid fa-table-columns"></i></button>
   </div>
 </header>

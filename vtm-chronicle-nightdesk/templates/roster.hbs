@@ -1,42 +1,59 @@
-<section class="nd-roster-wrap{{#if view.compact}} is-compact{{/if}}">
+<section class="nd-roster-wrap{{#if view.compact}} is-compact{{/if}}{{#if selection.count}} has-selection{{/if}}">
   <div class="nd-toolbar">
-    <span class="nd-filters">
-      {{#each filters}}<button type="button" data-filter="{{id}}" class="{{#if active}}active{{/if}}" title="{{hint}}">{{label}} <em>{{count}}</em></button>{{/each}}
+    <label class="nd-find" title="{{localize "vtm-chronicle-nightdesk.roster.FindHint"}}">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" class="nd-find-input" value="{{find}}" placeholder="{{localize "vtm-chronicle-nightdesk.roster.Find"}}" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <span class="nd-filters" role="tablist">
+      {{#each filters}}<button type="button" data-filter="{{id}}" class="{{#if active}}active{{/if}}{{#if hot}} hot{{/if}}" title="{{hint}}" role="tab" aria-selected="{{#if active}}true{{else}}false{{/if}}">{{label}} <em>{{count}}</em></button>{{/each}}
     </span>
     <span class="nd-tools">
       <select class="nd-sort" title="{{localize "vtm-chronicle-nightdesk.roster.SortBy"}}">
         {{#each sorts}}<option value="{{id}}"{{#if active}} selected{{/if}}>{{label}}</option>{{/each}}
       </select>
-      <button type="button" data-nd="select-all" title="{{localize "vtm-chronicle-nightdesk.roster.SelectAll"}}"><i class="fa-solid fa-check-double"></i></button>
-      <button type="button" data-nd="compact" class="{{#if view.compact}}active{{/if}}" title="{{localize "vtm-chronicle-nightdesk.roster.Compact"}}"><i class="fa-solid fa-table-cells{{#unless view.compact}}-large{{/unless}}"></i></button>
+      <button type="button" class="nd-tool" data-nd="compact" title="{{#if view.compact}}{{localize "vtm-chronicle-nightdesk.roster.Comfortable"}}{{else}}{{localize "vtm-chronicle-nightdesk.roster.Compact"}}{{/if}}"><i class="fa-solid {{#if view.compact}}fa-table-cells-large{{else}}fa-table-cells{{/if}}"></i></button>
+      <button type="button" class="nd-tool" data-nd="select-all" title="{{localize "vtm-chronicle-nightdesk.roster.SelectAll"}}"><i class="fa-solid fa-check-double"></i></button>
+      <button type="button" class="nd-tool nd-tool-wide{{#if quickOpen}} active{{/if}}" data-nd="quick-toggle" title="{{localize "vtm-chronicle-nightdesk.quick.Hint"}}"><i class="fa-solid fa-user-plus"></i> {{localize "vtm-chronicle-nightdesk.quick.Button"}}</button>
     </span>
   </div>
 
+  {{#if quickOpen}}
   <form class="nd-quick{{#if quick.busy}} busy{{/if}}" autocomplete="off">
-    <i class="fa-solid fa-user-plus"></i>
+    <i class="fa-solid fa-wand-magic-sparkles"></i>
     <input type="text" name="quick" class="nd-quick-input" value="{{quick.text}}" placeholder="{{localize "vtm-chronicle-nightdesk.quick.Placeholder"}}" title="{{localize "vtm-chronicle-nightdesk.quick.Hint"}}"{{#if quick.busy}} disabled{{/if}}>
-    <button type="submit" class="nd-quick-go"{{#if quick.busy}} disabled{{/if}}>{{#if quick.busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "vtm-chronicle-nightdesk.quick.Busy"}}{{else}}<i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "vtm-chronicle-nightdesk.quick.Go"}}{{/if}}</button>
+    <button type="submit" class="nd-quick-go"{{#if quick.busy}} disabled{{/if}}>{{#if quick.busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "vtm-chronicle-nightdesk.quick.Busy"}}{{else}}{{localize "vtm-chronicle-nightdesk.quick.Go"}} <kbd>↵</kbd>{{/if}}</button>
+    {{#unless quick.busy}}<button type="button" class="nd-quick-x" data-nd="quick-toggle" title="{{localize "vtm-chronicle-nightdesk.quick.Close"}}"><i class="fa-solid fa-xmark"></i></button>{{/unless}}
   </form>
-
-  {{#if selection.count}}
-  <div class="nd-selbar">
-    <strong>{{localize "vtm-chronicle-nightdesk.group.Selected" count=selection.count}}</strong>
-    {{#if hasBeast}}{{#if selection.kindred}}
-    <button type="button" data-group="rouse" title="{{localize "vtm-chronicle-nightdesk.group.Rouse"}}"><i class="fa-solid fa-droplet"></i> {{localize "vtm-chronicle-nightdesk.group.RouseShort"}}</button>
-    <button type="button" data-group="frenzy" title="{{localize "vtm-chronicle-nightdesk.group.Frenzy"}}"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.group.FrenzyShort"}}</button>
-    <button type="button" data-group="remorse" title="{{localize "vtm-chronicle-nightdesk.group.Remorse"}}"><i class="fa-solid fa-scale-balanced"></i></button>
-    {{/if}}{{/if}}
-    <button type="button" data-group="damage" title="{{localize "vtm-chronicle-nightdesk.group.Damage"}}"><i class="fa-solid fa-heart-crack"></i> {{localize "vtm-chronicle-nightdesk.group.DamageShort"}}</button>
-    <button type="button" data-group="pin" title="{{localize "vtm-chronicle-nightdesk.group.Unpin"}}"><i class="fa-solid fa-thumbtack-slash"></i></button>
-    <button type="button" data-group="clear" class="nd-sel-clear" title="{{localize "vtm-chronicle-nightdesk.group.Clear"}}"><i class="fa-solid fa-xmark"></i></button>
-  </div>
   {{/if}}
 
   <div class="nd-roster vtmc-scroll">
-    {{#unless roster.length}}<p class="nd-empty">{{#if rosterTotal}}{{localize "vtm-chronicle-nightdesk.roster.NoneMatch"}}{{else}}{{localize "vtm-chronicle-nightdesk.roster.Empty"}}{{/if}}</p>{{/unless}}
+    {{#unless roster.length}}
+    <div class="nd-empty-state">
+      <i class="fa-solid {{#if rosterTotal}}fa-filter-circle-xmark{{else}}fa-user-group{{/if}}"></i>
+      <p>{{#if rosterTotal}}{{localize "vtm-chronicle-nightdesk.roster.NoneMatch"}}{{else}}{{localize "vtm-chronicle-nightdesk.roster.Empty"}}{{/if}}</p>
+      {{#if rosterTotal}}<button type="button" class="nd-btn" data-filter="all">{{localize "vtm-chronicle-nightdesk.roster.ShowAll"}}</button>{{/if}}
+    </div>
+    {{/unless}}
     {{#each roster}}
     {{> "modules/vtm-chronicle-nightdesk/templates/card.hbs" hasBeast=@root.hasBeast}}
     {{/each}}
-    <p class="nd-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "vtm-chronicle-nightdesk.roster.DropHint"}}</p>
+    <p class="nd-find-none" hidden>{{localize "vtm-chronicle-nightdesk.roster.FindNone"}}</p>
+    {{#if roster.length}}<p class="nd-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "vtm-chronicle-nightdesk.roster.DropHint"}}</p>{{/if}}
   </div>
+
+  {{#if selection.count}}
+  <div class="nd-selbar" role="toolbar">
+    <strong><span class="nd-selcount">{{selection.count}}</span> {{localize "vtm-chronicle-nightdesk.group.TickedWord"}}</strong>
+    <span class="nd-selbar-sep"></span>
+    {{#if hasBeast}}{{#if selection.kindred}}
+    <button type="button" data-group="rouse" title="{{localize "vtm-chronicle-nightdesk.group.Rouse"}}"><i class="fa-solid fa-droplet"></i> {{localize "vtm-chronicle-nightdesk.group.RouseShort"}}</button>
+    <button type="button" data-group="frenzy" title="{{localize "vtm-chronicle-nightdesk.group.Frenzy"}}"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-nightdesk.group.FrenzyShort"}}</button>
+    <button type="button" data-group="remorse" title="{{localize "vtm-chronicle-nightdesk.group.Remorse"}}"><i class="fa-solid fa-scale-balanced"></i> {{localize "vtm-chronicle-nightdesk.group.RemorseShort"}}</button>
+    {{/if}}{{/if}}
+    <button type="button" data-group="damage" title="{{localize "vtm-chronicle-nightdesk.group.Damage"}}"><i class="fa-solid fa-heart-crack"></i> {{localize "vtm-chronicle-nightdesk.group.DamageShort"}}</button>
+    <button type="button" data-group="pin" title="{{localize "vtm-chronicle-nightdesk.group.Unpin"}}"><i class="fa-solid fa-thumbtack-slash"></i></button>
+    <button type="button" data-group="clear" class="nd-sel-clear" title="{{localize "vtm-chronicle-nightdesk.group.Clear"}}"><i class="fa-solid fa-xmark"></i> <kbd>Esc</kbd></button>
+  </div>
+  {{/if}}
 </section>

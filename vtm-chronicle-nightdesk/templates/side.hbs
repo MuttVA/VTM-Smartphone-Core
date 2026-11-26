@@ -1,6 +1,6 @@
 <aside class="nd-side">
-  <nav class="nd-tabs">
-    {{#each tabs}}<button type="button" data-tab="{{id}}" class="{{#if active}}active{{/if}}">{{label}}</button>{{/each}}
+  <nav class="nd-tabs" role="tablist">
+    {{#each tabs}}<button type="button" data-tab="{{id}}" class="{{#if active}}active{{/if}}" role="tab" aria-selected="{{#if active}}true{{else}}false{{/if}}" title="{{label}} ({{key}})"><i class="fa-solid {{icon}}"></i><span class="nd-tab-label">{{label}}</span><em class="nd-tab-badge{{#if alert}} alert{{/if}}" data-tab-badge="{{id}}"{{#unless badge}} hidden{{/unless}}>{{badge}}</em></button>{{/each}}
   </nav>
   <div class="nd-side-body vtmc-scroll">
     {{#if isCity}}
@@ -17,7 +17,7 @@
           <time>{{when}}</time>
         </li>
         {{else}}
-        <li class="nd-empty">{{localize "vtm-chronicle-nightdesk.city.Empty"}}</li>
+        <li class="nd-empty nd-empty-state"><i class="fa-solid fa-city"></i><p>{{localize "vtm-chronicle-nightdesk.city.Empty"}}</p></li>
         {{/each}}
       </ul>
       <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.city.Hint"}}</p>
@@ -42,7 +42,7 @@
           </span>
         </div>
         {{else}}
-        <p class="nd-empty">{{localize "vtm-chronicle-nightdesk.clocks.Empty"}}</p>
+        <div class="nd-empty-state"><i class="fa-solid fa-clock"></i><p>{{localize "vtm-chronicle-nightdesk.clocks.Empty"}}</p></div>
         {{/each}}
       </div>
       <button type="button" class="vtmc-btn nd-wide" data-nd="add-clock"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-nightdesk.clocks.New"}}</button>
@@ -141,7 +141,7 @@
         {{#each log}}
         <li class="k-{{kind}}"><i class="fa-solid {{icon}}"></i><span class="nd-log-text"><strong>{{actorName}}</strong> {{title}}</span><time>{{when}}</time></li>
         {{else}}
-        <li class="nd-empty">{{localize "vtm-chronicle-nightdesk.log.Empty"}}</li>
+        <li class="nd-empty nd-empty-state"><i class="fa-solid fa-paw"></i><p>{{localize "vtm-chronicle-nightdesk.log.Empty"}}</p></li>
         {{/each}}
       </ul>
       <button type="button" class="vtmc-btn vtmc-btn--ghost nd-wide" data-nd="clear-log"><i class="fa-solid fa-broom"></i> {{localize "vtm-chronicle-nightdesk.log.Clear"}}</button>

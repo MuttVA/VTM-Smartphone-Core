@@ -38,7 +38,22 @@
       "ToggleSide": "Show or hide the side panel",
       "Masquerade": "Masquerade",
       "MasqueradeHint": "Nightfeed's city-wide Masquerade Heat: how much attention the city is paying",
-      "DawnHint": "End the night: save a recap to the Chronicle History, then everyone with Stains rolls Remorse"
+      "DawnHint": "End the night: save a recap to the Chronicle History, then everyone with Stains rolls Remorse",
+      "TimeHint": "The chronicle's time. Click to move it on.",
+      "Pass": "Let time pass",
+      "JumpTo": "Jump to",
+      "DuskShort": "Dusk",
+      "MidnightShort": "Midnight",
+      "DawnShort": "Dawn",
+      "Temperature": "Temperature",
+      "Sky": "Sky",
+      "MasqDown": "Cool the city down",
+      "MasqUp": "Turn the heat up",
+      "HeatHint": "Coterie Heat changes in the Coteries window, or when a linked clock fills.",
+      "Beast": "Beast",
+      "FrenzyLong": "Call a Frenzy test…",
+      "RemorseLong": "Everyone with Stains rolls Remorse",
+      "DuskHint": "Start the next night: the night counter goes up, the City feed starts fresh, and the players get a card"
     },
     "roster": {
       "Empty": "No player characters yet. Give your players characters, or drop an Actor here.",
@@ -67,7 +82,24 @@
       "SosHint": "Their phone sent an SOS. Click to see where",
       "SharingHint": "Sharing their location. Click to see it on the map",
       "NoWhere": "{name} hasn't shared a location.",
-      "PopOut": "Pop this card out into its own window (or drag the card out of the desk)"
+      "PopOut": "Pop this card out into its own window (or drag the card out of the desk)",
+      "EndCompulsion": "click to end it",
+      "ImpairedHint": "Impaired: a full Health or Willpower track (−2 dice)",
+      "More": "More actions",
+      "OpenBank": "Open their account",
+      "PopOutShort": "Pop out into a window",
+      "DetachShort": "Send to another screen",
+      "HungerHint": "Click a drop to set Hunger (click the top one again to lower it)",
+      "RollShort": "Roll",
+      "RouseShort": "Rouse",
+      "SlakeShort": "Slake",
+      "FrenzyShort": "Frenzy",
+      "ShowShort": "Show",
+      "Find": "Find…",
+      "FindHint": "Type part of a name. Press / to jump here, Enter opens the sheet of a single match, Esc clears.",
+      "FindNone": "Nobody on the desk by that name.",
+      "Comfortable": "Roomy cards",
+      "ShowAll": "Show everyone"
     },
     "slake": {
       "Title": "Slake: {name}",
@@ -140,7 +172,9 @@
       "Kind": "Kind",
       "Track": "Track",
       "Halve": "Halve Superficial Health damage for Kindred (rounded up)",
-      "Apply": "Apply"
+      "Apply": "Apply",
+      "TickedWord": "ticked",
+      "RemorseShort": "Remorse"
     },
     "cast": {
       "Scene": "On this scene",
@@ -201,7 +235,9 @@
       "Failed": "Quick NPC failed: {error}",
       "NoForge": "Quick NPC needs the Forge module turned on.",
       "OldForge": "Quick NPC needs Forge 0.35.0 or newer.",
-      "NoConnection": "Set up the AI connection in the Forge first (Forge → Connection)."
+      "NoConnection": "Set up the AI connection in the Forge first (Forge → Connection).",
+      "Button": "NPC",
+      "Close": "Close (Esc)"
     },
     "popout": {
       "Detach": "Move to its own browser window (second screen)",
