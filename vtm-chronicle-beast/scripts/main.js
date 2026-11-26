@@ -9,6 +9,7 @@ import {
   rollCompulsion, resolveCompulsion, rouse, slake
 } from './mechanics.js'
 import { startWatching, refreshScreen } from './watch.js'
+import { ownsHeartbeat, resetSounds } from './sounds.js'
 import * as rules from './rules.js'
 
 const CORE_ID = 'vtm-chronicle-core'
@@ -50,7 +51,9 @@ const API = {
   // The night log and a free-text card (the Night Desk's "close the night" uses it)
   getLog,
   clearLog,
-  postCard
+  postCard,
+  // Sound: true while the Beast is drawing the Hunger 5 / Frenzy heartbeat itself, so Ambiance's music muffle skips its own
+  ownsHeartbeat
 }
 
 function registerSettings () {
@@ -75,6 +78,7 @@ function registerSettings () {
   S('announceHunger', { scope: 'world', config: true, type: Boolean, default: true })
   S('tenets', { scope: 'world', config: true, type: String, default: DEFAULT_TENETS, onChange: () => Hooks.callAll(`${MODULE_ID}.changed`) })
   S('vignette', { scope: 'client', config: true, type: Boolean, default: true, onChange: () => refreshScreen() })
+  S('hungerSounds', { scope: 'client', config: true, type: Boolean, default: true, onChange: () => { resetSounds(); refreshScreen() } })
   game.settings.register(MODULE_ID, 'nightLog', {
     scope: 'world',
     config: false,

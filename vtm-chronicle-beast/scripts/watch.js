@@ -5,6 +5,7 @@ import { MODULE_ID, isKindred, readBeast, isLeadGM, followedActor, esc } from '.
 import { faces, readVampireRoll, hungerState } from './rules.js'
 import { postCard, appendLog, line } from './cards.js'
 import { rollCompulsion, routePrompt, resolveCompulsion } from './mechanics.js'
+import { hungerSounds } from './sounds.js'
 
 /* ---------------- reading rolls (lead GM only) ---------------- */
 
@@ -134,22 +135,8 @@ function ensureBanner () {
 }
 
 let shownHunger = null
-
-/** The Beast growls when Hunger rises: sounds/growl.ogg (a trimmed CC0 tiger recording, see sounds/CREDITS.md), a little louder each level.
- *  Follows the suite's UI sound volume and Foundry's interface volume, so muting UI sounds mutes it too. */
-const GROWL_SRC = `modules/${MODULE_ID}/sounds/growl.ogg`
-function growl (hunger) {
-  let vol
-  try { vol = Number(game.settings.get('vtm-chronicle-core', 'uiSoundVolume') ?? 0.4) } catch { vol = 0.4 }
-  try { vol *= game.settings.get('core', 'globalInterfaceVolume') ?? 1 } catch { /* older core */ }
-  vol = Math.min(1, vol * 2) * (0.6 + 0.08 * hunger)
-  if (!(vol > 0.001)) return
-  try {
-    const a = new Audio(GROWL_SRC)
-    a.volume = Math.min(1, vol)
-    a.play().catch(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'))
-  } catch { game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat') }
-}
+/** Whose Hunger shownHunger is: switching to another token is not a Hunger change, so it makes no sound. */
+let shownActorId = null
 
 /** Redraws the vignette and banner for whichever Kindred this client is following. `pulse`: a Hunger change just happened, flash it once. */
 export function refreshScreen ({ pulse = false } = {}) {
@@ -157,26 +144,26 @@ export function refreshScreen ({ pulse = false } = {}) {
   const actor = followedActor()
   const vig = ensureVignette()
   const banner = ensureBanner()
+  // Sounds follow the character even with the vignette switched off: they have their own setting.
+  const beast = actor ? readBeast(actor) : null
+  const sameActor = !!actor && actor.id === shownActorId
+  shownActorId = actor?.id ?? null
+  hungerSounds(beast, sameActor ? shownHunger : null)
   if (!actor || !on) {
     vig.dataset.hunger = '0'
     vig.classList.remove('on')
     banner.classList.remove('on')
-    shownHunger = null
+    shownHunger = beast ? beast.hunger : null
     return
   }
-  const b = readBeast(actor)
+  const b = beast
   vig.dataset.hunger = String(b.hunger)
   vig.classList.toggle('on', b.hunger > 0 || b.frenzy)
   vig.classList.toggle('frenzy', b.frenzy)
-  if (pulse || (shownHunger !== null && shownHunger !== b.hunger)) {
+  if (pulse || (shownHunger !== null && shownHunger !== b.hunger && sameActor)) {
     vig.classList.remove('pulse')
     void vig.offsetWidth
     vig.classList.add('pulse')
-    const rose = shownHunger !== null && b.hunger > shownHunger
-    if (rose) {
-      growl(b.hunger)
-      if (b.hunger >= 5) setTimeout(() => game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('heartbeat'), 2400)
-    } else game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(b.hunger >= 5 ? 'heartbeat' : 'notify')
   }
   shownHunger = b.hunger
 
