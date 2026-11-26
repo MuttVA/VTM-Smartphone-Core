@@ -256,7 +256,8 @@
   opacity: 0.7;
 }
 
-.vtm-amb-field {
+.vtm-amb-field,
+.vtm-venue-field {
   padding: 5px 7px;
   border-radius: 3px;
   border: 1px solid var(--vtm-amb-border);
@@ -401,7 +402,9 @@
 /* ---------- Hidden YouTube host (youtube-player.js) ---------- */
 
 #vtm-jukebox-player,
-#vtm-jukebox-player iframe {
+#vtm-jukebox-player iframe,
+.vtm-jukebox-reader,
+.vtm-jukebox-reader iframe {
   position: fixed;
   bottom: 0;
   right: 0;
@@ -457,6 +460,9 @@
 }
 
 .vtm-jbx-root * { box-sizing: border-box; }
+
+/* The hidden attribute always wins over a component's own display rule (the settings pop, the audio prompt, the add-link message). */
+.vtm-jbx-root [hidden] { display: none !important; }
 
 .vtm-jbx-root *::-webkit-scrollbar { width: 8px; height: 8px; }
 .vtm-jbx-root *::-webkit-scrollbar-track { background: transparent; }
@@ -604,6 +610,387 @@
   94% { filter: brightness(1.15); }
   95% { filter: brightness(0.75); }
 }
+
+/* =====================================================================
+   The Las Vegas skins (0.9.0). Same token contract as every preset above,
+   plus a few skin-only touches (marquee bulbs, tube-neon title, smoke,
+   horizon) that all switch off with the lightbulb / reduced motion.
+   ===================================================================== */
+
+/* ---------- Strip Marquee — casino-sign gold and magenta, chasing bulbs ---------- */
+
+.vtm-jbx-root[data-preset="strip-marquee"] {
+  --jb-bg: #10060f;
+  --jb-bg-image:
+    radial-gradient(ellipse at 50% -20%, rgba(255, 207, 90, 0.18), transparent 55%),
+    radial-gradient(ellipse at 100% 110%, rgba(255, 63, 164, 0.16), transparent 50%),
+    linear-gradient(180deg, #24091f 0%, #10060f 65%);
+  --jb-surface: rgba(255, 230, 170, 0.035);
+  --jb-surface-raised: rgba(255, 207, 90, 0.07);
+  --jb-border: rgba(255, 207, 90, 0.32);
+  --jb-border-active: #ffcf5a;
+  --jb-text: #fff5e1;
+  --jb-text-muted: rgba(255, 245, 225, 0.56);
+  --jb-accent: #ffcf5a;
+  --jb-accent-2: #ff3fa4;
+  --jb-glow: 0 0 18px rgba(255, 63, 164, 0.45);
+  --jb-glow-accent: 0 0 14px rgba(255, 207, 90, 0.6);
+  --jb-radius-s: 4px;
+  --jb-radius-m: 8px;
+  --jb-radius-l: 14px;
+  --jb-scanline-opacity: 0;
+  --jb-bulb: #ffe7a3;
+}
+
+/* A ring of marquee bulbs round the whole window, chasing. */
+.vtm-jbx-root[data-preset="strip-marquee"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 49;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 3px;
+  background:
+    radial-gradient(circle, var(--jb-bulb) 0 1.6px, rgba(255, 207, 90, 0.25) 2.4px, transparent 3.2px) 0 0 / 14px 14px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: vtm-jb-marquee 1.1s steps(2) infinite;
+  filter: drop-shadow(0 0 3px rgba(255, 207, 90, 0.8));
+}
+
+@keyframes vtm-jb-marquee { to { background-position: 14px 0; } }
+
+.vtm-jbx-root[data-preset="strip-marquee"] .vtm-jbx-brand-title {
+  color: var(--jb-accent);
+  letter-spacing: 4px;
+  text-shadow: 0 0 6px rgba(255, 207, 90, 0.9), 0 0 18px rgba(255, 63, 164, 0.6);
+}
+
+.vtm-jbx-root[data-preset="strip-marquee"] .vtm-jbx-art-frame {
+  border: 2px solid var(--jb-accent);
+  box-shadow: 0 0 0 4px rgba(255, 63, 164, 0.25), var(--jb-glow), 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Fremont Neon — old downtown tube signs that buzz ---------- */
+
+.vtm-jbx-root[data-preset="fremont-neon"] {
+  --jb-bg: #0b0a0d;
+  --jb-bg-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 46px),
+    radial-gradient(ellipse at 20% -10%, rgba(255, 90, 54, 0.16), transparent 55%),
+    radial-gradient(ellipse at 90% 0%, rgba(63, 240, 255, 0.12), transparent 50%),
+    linear-gradient(180deg, #1a1416 0%, #0b0a0d 70%);
+  --jb-surface: rgba(255, 255, 255, 0.03);
+  --jb-surface-raised: rgba(63, 240, 255, 0.05);
+  --jb-border: rgba(63, 240, 255, 0.28);
+  --jb-border-active: #3ff0ff;
+  --jb-text: #f2fbff;
+  --jb-text-muted: rgba(242, 251, 255, 0.5);
+  --jb-accent: #ff5a36;
+  --jb-accent-2: #3ff0ff;
+  --jb-glow: 0 0 16px rgba(63, 240, 255, 0.5);
+  --jb-glow-accent: 0 0 12px rgba(255, 90, 54, 0.65);
+  --jb-radius-s: 10px;
+  --jb-radius-m: 14px;
+  --jb-radius-l: 20px;
+  --jb-font-display: 'Brush Script MT', 'Segoe Script', 'Lucida Handwriting', cursive;
+  --jb-scanline-opacity: 0.02;
+}
+
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jbx-brand-title {
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-transform: none;
+  color: #fff2ec;
+  text-shadow: 0 0 3px #fff, 0 0 8px #ff5a36, 0 0 18px #ff5a36, 0 0 32px rgba(255, 90, 54, 0.6);
+  animation: vtm-jb-buzz 6s infinite steps(1);
+}
+
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jb-title {
+  font-size: 19px;
+  font-weight: 400;
+  color: #fff2ec;
+  text-shadow: 0 0 3px #fff, 0 0 9px var(--jb-accent), 0 0 20px var(--jb-accent);
+}
+
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jbx-col-head { font-family: var(--jb-font-ui); color: var(--jb-accent-2); text-shadow: 0 0 8px rgba(63, 240, 255, 0.6); }
+
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jbx-art-frame {
+  border: 2px solid var(--jb-accent-2);
+  box-shadow: 0 0 6px var(--jb-accent-2), inset 0 0 8px rgba(63, 240, 255, 0.5), 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* A tired tube: mostly on, the odd stutter. */
+@keyframes vtm-jb-buzz {
+  0%, 61%, 64%, 66%, 100% { opacity: 1; }
+  62% { opacity: 0.35; }
+  65% { opacity: 0.6; }
+}
+
+/* ---------- Lounge Act — velvet booths, brass rail, cigarette smoke ---------- */
+
+.vtm-jbx-root[data-preset="lounge-act"] {
+  --jb-bg: #12060a;
+  --jb-bg-image:
+    radial-gradient(ellipse at 50% -15%, rgba(212, 168, 90, 0.16), transparent 55%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, #3a0f1d 0%, #1c0710 45%, #12060a 100%);
+  --jb-surface: rgba(255, 220, 200, 0.03);
+  --jb-surface-raised: rgba(212, 168, 90, 0.07);
+  --jb-border: rgba(212, 168, 90, 0.3);
+  --jb-border-active: #d4a85a;
+  --jb-text: #f8ebe0;
+  --jb-text-muted: rgba(248, 235, 224, 0.52);
+  --jb-accent: #d4a85a;
+  --jb-accent-2: #9e2a4a;
+  --jb-glow: 0 0 22px rgba(212, 168, 90, 0.25);
+  --jb-glow-accent: 0 0 10px rgba(212, 168, 90, 0.4);
+  --jb-radius-s: 3px;
+  --jb-radius-m: 6px;
+  --jb-radius-l: 12px;
+  --jb-font-display: Georgia, 'Times New Roman', serif;
+  --jb-scanline-opacity: 0;
+}
+
+.vtm-jbx-root[data-preset="lounge-act"] .vtm-jbx-brand-title,
+.vtm-jbx-root[data-preset="lounge-act"] .vtm-jb-title {
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 1px;
+}
+
+.vtm-jbx-root[data-preset="lounge-act"] .vtm-jbx-brand-title { font-size: 19px; color: var(--jb-accent); }
+
+/* Slow smoke drifting across the room. */
+.vtm-jbx-root[data-preset="lounge-act"]::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  z-index: 48;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 40% 18% at 30% 60%, rgba(255, 240, 230, 0.05), transparent 70%),
+    radial-gradient(ellipse 35% 14% at 70% 35%, rgba(255, 240, 230, 0.045), transparent 70%),
+    radial-gradient(ellipse 30% 12% at 50% 85%, rgba(255, 240, 230, 0.04), transparent 70%);
+  animation: vtm-jb-smoke 38s ease-in-out infinite alternate;
+}
+
+@keyframes vtm-jb-smoke {
+  from { transform: translate(-4%, 2%) scale(1); }
+  to { transform: translate(5%, -3%) scale(1.08); }
+}
+
+.vtm-jbx-root[data-preset="lounge-act"] .vtm-jbx-art-frame {
+  border: 1px solid var(--jb-accent);
+  box-shadow: 0 0 0 5px rgba(158, 42, 74, 0.35), 0 0 0 6px rgba(212, 168, 90, 0.4), 0 10px 26px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Desert Highway — a night dashboard on the empty road out ---------- */
+
+.vtm-jbx-root[data-preset="desert-highway"] {
+  --jb-bg: #0a0910;
+  --jb-bg-image:
+    linear-gradient(0deg, rgba(255, 120, 40, 0.22) 0%, rgba(255, 120, 40, 0.06) 16%, transparent 34%),
+    radial-gradient(ellipse at 50% 120%, rgba(255, 150, 60, 0.3), transparent 45%),
+    linear-gradient(180deg, #0c0d1f 0%, #15112a 55%, #2a1420 100%);
+  --jb-surface: rgba(255, 200, 140, 0.03);
+  --jb-surface-raised: rgba(255, 179, 71, 0.06);
+  --jb-border: rgba(255, 179, 71, 0.26);
+  --jb-border-active: #ffb347;
+  --jb-text: #ffe9cf;
+  --jb-text-muted: rgba(255, 233, 207, 0.5);
+  --jb-accent: #ffb347;
+  --jb-accent-2: #ff6a3d;
+  --jb-glow: 0 0 14px rgba(255, 179, 71, 0.35);
+  --jb-glow-accent: 0 0 10px rgba(255, 179, 71, 0.6);
+  --jb-radius-s: 3px;
+  --jb-radius-m: 6px;
+  --jb-radius-l: 12px;
+  --jb-font-display: 'Courier New', ui-monospace, monospace;
+  --jb-scanline-opacity: 0.03;
+}
+
+.vtm-jbx-root[data-preset="desert-highway"] .vtm-jbx-brand-title { letter-spacing: 5px; color: var(--jb-accent); text-shadow: var(--jb-glow-accent); }
+
+.vtm-jbx-root[data-preset="desert-highway"] .vtm-jb-title {
+  font-family: 'Courier New', ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+/* The LCD of a car stereo: amber segments on near-black glass. */
+.vtm-jbx-root[data-preset="desert-highway"] .vtm-jbx-track-meta {
+  padding: 8px 10px;
+  border-radius: var(--jb-radius-s);
+  background: linear-gradient(180deg, rgba(20, 10, 0, 0.75), rgba(0, 0, 0, 0.85));
+  box-shadow: inset 0 0 0 1px rgba(255, 179, 71, 0.2), inset 0 0 14px rgba(0, 0, 0, 0.8);
+}
+
+/* Effects off / reduced motion: the skin-only layers go too. */
+.vtm-jbx-root[data-fx="off"][data-preset="strip-marquee"]::after,
+.vtm-jbx-root[data-fx="off"][data-preset="lounge-act"]::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .vtm-jbx-root[data-preset="strip-marquee"]::after,
+  .vtm-jbx-root[data-preset="lounge-act"]::after,
+  .vtm-jbx-root[data-muffled] .vtm-jbx-body::after { animation: none; }
+}
+
+/* ---------- Car Radio station dial (every skin) ---------- */
+
+.vtm-jbx-station { display: none; }
+
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jbx-station {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-family: 'Courier New', ui-monospace, monospace;
+  color: var(--jb-accent);
+  text-shadow: 0 0 6px var(--jb-accent);
+}
+
+.vtm-jbx-station-freq { font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+.vtm-jbx-station-band { font-size: 9px; letter-spacing: 2px; opacity: 0.8; }
+.vtm-jbx-station-call { margin-left: auto; font-size: 11px; letter-spacing: 3px; opacity: 0.85; }
+
+/* ---------- Venues strip (GM, above the three columns) ---------- */
+
+.vtm-jbx-venues {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--jb-border);
+  background: var(--jb-surface);
+  min-width: 0;
+}
+
+.vtm-jbx-venues-label {
+  flex: 0 0 auto;
+  font-family: var(--jb-font-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--jb-text-muted);
+}
+
+.vtm-jbx-venue-chips {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  scrollbar-width: none;
+}
+.vtm-jbx-venue-chips::-webkit-scrollbar { display: none; }
+
+.vtm-jbx-venue-chip {
+  --venue-color: var(--jb-accent);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--venue-color) 45%, transparent);
+  background: color-mix(in srgb, var(--venue-color) 8%, transparent);
+  color: var(--jb-text);
+  font-size: 11px;
+  font-family: var(--jb-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vtm-jbx-venue-chip i { color: var(--venue-color); }
+.vtm-jbx-venue-chip:hover:not(:disabled) { border-color: var(--venue-color); }
+.vtm-jbx-venue-chip.is-active {
+  border-color: var(--venue-color);
+  background: color-mix(in srgb, var(--venue-color) 22%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--venue-color) 45%, transparent);
+}
+.vtm-jbx-venue-chip:disabled { opacity: 0.6; cursor: progress; }
+
+.vtm-jbx-venues-empty { font-size: 11px; color: var(--jb-text-muted); font-style: italic; }
+
+.vtm-jbx-venue-edit {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--jb-radius-s);
+  border: 1px solid var(--jb-border);
+  background: none;
+  color: var(--jb-text-muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+.vtm-jbx-venue-edit:hover { color: var(--jb-accent); border-color: var(--jb-border-active); }
+
+.vtm-jbx-venue-now {
+  margin-top: 5px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--jb-text-muted);
+}
+.vtm-jbx-venue-now i { color: var(--jb-accent); margin-right: 3px; }
+.vtm-jbx-venue-now strong { color: var(--jb-text); }
+
+.vtm-jbx-status-venue { display: flex; align-items: center; gap: 5px; color: var(--jb-text); }
+.vtm-jbx-status-venue i { color: var(--jb-accent); }
+
+/* ---------- Venues editor tab ---------- */
+
+.vtm-venue-panel .vtm-amb-editor-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.vtm-venue-panel input[type="range"] { accent-color: var(--jb-accent); }
+.vtm-venue-row { border-left: 3px solid var(--venue-color, var(--vtm-amb-gold)); }
+.vtm-venue-row-actions { display: flex; justify-content: space-between; gap: 8px; }
+.vtm-venue-footer { display: flex; gap: 8px; flex-wrap: wrap; }
+.vtm-venue-footer .vtm-amb-add-preset-btn { flex: 1 1 200px; }
+
+/* ---------- The Beast muffles the music (muffle.js) ---------- */
+
+.vtm-jbx-root[data-muffled] .vtm-jbx-body,
+.vtm-jbx-root[data-muffled] .vtm-jbx-venues {
+  filter: blur(0.6px) saturate(0.55) brightness(0.8);
+  transition: filter 1.2s ease;
+}
+
+.vtm-jbx-root[data-muffled] .vtm-jbx-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(120, 0, 12, 0.45) 100%);
+  animation: vtm-jb-pulse 1.05s ease-in-out infinite;
+}
+
+.vtm-jbx-root[data-muffled="frenzy"] .vtm-jbx-body::after { animation-duration: 0.64s; background: radial-gradient(ellipse at 50% 50%, transparent 25%, rgba(150, 0, 15, 0.6) 100%); }
+
+.vtm-jbx-root[data-muffled] .vtm-jbx-body { position: relative; }
+
+@keyframes vtm-jb-pulse { 0%, 100% { opacity: 0.55; } 18% { opacity: 1; } 40% { opacity: 0.7; } }
+
+.vtm-jbx-muffle-note {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 30, 45, 0.6);
+  background: rgba(120, 0, 12, 0.35);
+  color: #ffd6da;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  filter: none;
+}
+.vtm-jbx-muffle-note i { color: #ff4d5e; }
 
 /* ---------- Header (drag handle — see _bindWindowChrome) ---------- */
 
@@ -1519,3 +1906,279 @@ body.vtmc-ui .vtm-amb-app :is(button, select, input, textarea):focus-visible {
 body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
   text-shadow: 0 0 18px rgba(var(--vtmc-accent-rgb), 0.22);
 }
+
+/* ==========================================================================
+   0.10.0 — cleaner, more immersive. This layer sits after everything above
+   and only restyles; the markup contract and every --jb-* token are the
+   same, so each skin still reads through. Skin-specific rules above keep
+   their higher specificity where they mean to.
+   ========================================================================== */
+
+/* ---------- Artwork backdrop: the song's own colours behind everything ---------- */
+
+.vtm-jbx-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.vtm-jbx-backdrop img {
+  position: absolute;
+  inset: -15%;
+  width: 130%;
+  height: 130%;
+  object-fit: cover;
+  filter: blur(48px) saturate(1.5);
+  opacity: 0.42;
+  transform: scale(1.05);
+  transition: opacity 0.8s ease;
+}
+/* Fade the art into the skin's own colour toward the edges, so the skin still owns the window. */
+.vtm-jbx-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 38%, transparent 0%, color-mix(in srgb, var(--jb-bg) 70%, transparent) 70%, var(--jb-bg) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--jb-bg) 35%, transparent), color-mix(in srgb, var(--jb-bg) 80%, transparent));
+}
+.vtm-jbx-root[data-preset="meridian-clinical"] .vtm-jbx-backdrop img { opacity: 0.22; filter: blur(48px) saturate(1.1); }
+.vtm-jbx-root[data-fx="off"] .vtm-jbx-backdrop img { opacity: 0.18; }
+
+.vtm-jbx-root > .vtm-jbx-header,
+.vtm-jbx-root > .vtm-amb-tab-panel,
+.vtm-jbx-root > .vtm-jbx-mini { position: relative; z-index: 1; }
+
+/* ---------- Header: lighter, no hard rule under it ---------- */
+
+.vtm-jbx-header {
+  padding: 12px 16px 10px;
+  border-bottom: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--jb-bg) 55%, transparent), transparent);
+}
+.vtm-jbx-modeswitch { background: color-mix(in srgb, var(--jb-bg) 45%, transparent); border-color: color-mix(in srgb, var(--jb-border) 60%, transparent); backdrop-filter: blur(8px); }
+.vtm-jbx-mode-btn { letter-spacing: 0.6px; text-transform: none; font-size: 12px; }
+.vtm-jbx-icon-btn {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--jb-text) 6%, transparent);
+  border-radius: 50%;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vtm-jbx-icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--jb-text) 12%, transparent); border-color: transparent; }
+.vtm-jbx-brand-sub { text-transform: none; letter-spacing: 0.3px; font-size: 10px; }
+.vtm-jbx-settings-pop { backdrop-filter: blur(16px); background: color-mix(in srgb, var(--jb-bg) 88%, transparent); }
+
+/* ---------- Venues strip: floats, no band ---------- */
+
+.vtm-jbx-venues { border-bottom: none; background: none; padding: 2px 16px 8px; }
+.vtm-jbx-venues-label { text-transform: none; letter-spacing: 0.3px; font-size: 11px; font-weight: 500; }
+.vtm-jbx-venue-chip { backdrop-filter: blur(6px); background: color-mix(in srgb, var(--venue-color) 10%, color-mix(in srgb, var(--jb-bg) 40%, transparent)); }
+
+/* ---------- Body: glass cards with air between them, not a ruled grid ---------- */
+
+.vtm-jbx-body {
+  gap: 12px;
+  padding: 4px 14px 10px;
+  background: none;
+  grid-template-columns: 76px 1fr 290px;
+}
+.vtm-jbx-col {
+  border-radius: var(--jb-radius-l);
+  background: color-mix(in srgb, var(--jb-bg) 58%, transparent);
+  border: 1px solid color-mix(in srgb, var(--jb-text) 7%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.vtm-jbx-now-playing { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; justify-content: safe center; overflow-y: auto; }
+.vtm-jbx-col-head { font-family: var(--jb-font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: none; color: var(--jb-text-muted); }
+.vtm-jbx-now-playing > .vtm-jbx-col-head { display: none; }
+
+/* ---------- Playlists: a slim rail of covers that opens on hover ---------- */
+
+.vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-playlists {
+  position: relative;
+  z-index: 6;
+  justify-self: start;
+  width: 76px;
+  padding: 12px 10px;
+  transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.22s ease;
+}
+.vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-playlists:is(:hover, :focus-within) {
+  width: 270px;
+  background: color-mix(in srgb, var(--jb-bg) 97%, transparent);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-playlists:not(:hover):not(:focus-within) :is(.vtm-jbx-col-head > span, .vtm-jbx-search, .vtm-jb-playlist-name, .vtm-jb-playlist-actions, .vtm-jb-empty) { display: none; }
+.vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-playlists:not(:hover):not(:focus-within) .vtm-jbx-col-head { justify-content: center; }
+.vtm-jbx-body:not([data-mode="car-radio"]) .vtm-jbx-playlists:not(:hover):not(:focus-within) .vtm-jb-playlist-row { justify-content: center; padding: 4px; border-color: transparent; background: none; }
+.vtm-jb-playlist-row { border-radius: var(--jb-radius-m); white-space: nowrap; }
+.vtm-jb-playlist-cover { border-radius: var(--jb-radius-m); }
+.vtm-jb-playlist-row.is-active .vtm-jb-playlist-cover { box-shadow: 0 0 0 2px var(--jb-accent), var(--jb-glow-accent); }
+
+/* ---------- Now playing: the artwork is the hero ---------- */
+
+.vtm-jbx-art-frame {
+  max-width: min(230px, 34vh);
+  border: none;
+  border-radius: var(--jb-radius-l);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--jb-text) 10%, transparent), var(--jb-glow);
+}
+.vtm-jb-vis { left: 12px; right: 12px; bottom: 10px; height: 18px; opacity: 0.75; mix-blend-mode: screen; }
+.vtm-jbx-track-meta { margin-top: 18px; max-width: 460px; }
+.vtm-jb-title { font-size: 21px; line-height: 1.25; letter-spacing: 0.2px; text-shadow: none; color: var(--jb-text); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vtm-jb-author { font-size: 13px; margin-top: 4px; }
+.vtm-jb-playlist-of, .vtm-jbx-venue-now { text-transform: none; letter-spacing: 0.2px; font-size: 11px; }
+.vtm-jb-playlist-of strong, .vtm-jbx-venue-now strong { font-weight: 600; }
+
+/* Progress: thin line, the knob only when you reach for it. The knob now
+   rides the end of the fill (it used to sit at 0:00 forever). */
+.vtm-jb-progress { max-width: 460px; margin-top: 18px; }
+.vtm-jb-progress-track { height: 4px; background: color-mix(in srgb, var(--jb-text) 14%, transparent); transition: height 0.15s ease; }
+.vtm-jb-progress:hover .vtm-jb-progress-track { height: 6px; }
+.vtm-jb-progress-fill { position: relative; background: var(--jb-accent); box-shadow: var(--jb-glow-accent); }
+.vtm-jb-progress-knob { display: none; }
+.vtm-jb-progress .vtm-jb-progress-fill::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--jb-text);
+  transform: translateY(-50%) scale(0);
+  transition: transform 0.15s ease;
+}
+.vtm-jb-progress:hover .vtm-jb-progress-fill::after { transform: translateY(-50%) scale(1); }
+.vtm-jb-progress-times { font-size: 10.5px; }
+
+/* Transport: quiet icon buttons around one bold play button. */
+.vtm-jb-transport { gap: 6px; margin-top: 12px; }
+.vtm-jb-btn { width: 38px; height: 38px; border: none; background: none; box-shadow: none; color: var(--jb-text-muted); font-size: 15px; transition: color 0.15s ease, background 0.15s ease, transform 0.1s ease; }
+.vtm-jb-btn:hover:not(:disabled) { color: var(--jb-text); background: color-mix(in srgb, var(--jb-text) 8%, transparent); }
+.vtm-jb-btn.is-active { color: var(--jb-accent); box-shadow: none; border: none; }
+.vtm-jb-btn-play { width: 58px; height: 58px; margin: 0 8px; font-size: 20px; color: #0a0607; background: var(--jb-accent); box-shadow: var(--jb-glow-accent), 0 10px 24px rgba(0, 0, 0, 0.4); }
+.vtm-jb-btn-play:hover:not(:disabled) { color: #0a0607; background: var(--jb-accent); transform: scale(1.05); }
+.vtm-jb-loop-btn { width: 38px; padding: 0; border-radius: 50%; }
+.vtm-jb-loop-tag { position: absolute; right: 2px; bottom: 4px; margin: 0; font-size: 8px; }
+.vtm-jb-volume-row { max-width: 200px; margin-top: 10px; opacity: 0.8; transition: opacity 0.15s ease; }
+.vtm-jb-volume-row:hover { opacity: 1; }
+.vtm-jb-volume-row .vtm-jb-icon-btn, .vtm-jb-volume-row .vtm-jbx-icon-btn { background: none; }
+
+/* ---------- Up Next ---------- */
+
+.vtm-jb-track-row { border-radius: var(--jb-radius-m); border-color: transparent; }
+.vtm-jb-track-row.is-current { background: color-mix(in srgb, var(--jb-accent) 12%, transparent); border-color: transparent; box-shadow: inset 3px 0 0 var(--jb-accent); }
+.vtm-jb-track-art { border-radius: var(--jb-radius-s); }
+.vtm-jb-drag-handle, .vtm-jb-track-remove { opacity: 0; transition: opacity 0.15s ease; }
+.vtm-jb-track-row:hover :is(.vtm-jb-drag-handle, .vtm-jb-track-remove) { opacity: 0.7; }
+.vtm-jbx-add { border-top: 1px solid color-mix(in srgb, var(--jb-text) 7%, transparent); padding-top: 10px; }
+.vtm-jbx-add-label { text-transform: none; letter-spacing: 0.3px; }
+.vtm-jb-add-input { border-radius: 999px; padding-left: 14px; background: color-mix(in srgb, var(--jb-text) 6%, transparent); border-color: transparent; }
+.vtm-jb-add-btn { border-radius: 999px; }
+
+/* ---------- Status: one quiet line ---------- */
+
+.vtm-jbx-status { border-top: none; background: none; padding: 2px 18px 10px; gap: 14px; font-size: 10.5px; }
+.vtm-jbx-status-chip { border: none; padding: 0; font-weight: 500; color: var(--jb-text-muted); }
+.vtm-jbx-status-chip i { color: var(--jb-accent); }
+.vtm-jbx-status-listeners { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+/* ---------- Car Radio keeps its faceplate, on glass ---------- */
+
+.vtm-jbx-body[data-mode="car-radio"] { grid-template-columns: 1fr 280px; }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jbx-now-playing {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.55));
+  border: 1px solid color-mix(in srgb, var(--jb-text) 8%, transparent);
+  border-radius: var(--jb-radius-l);
+}
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jbx-art-frame { border-radius: var(--jb-radius-m); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-title { font-size: 15px; display: block; white-space: nowrap; }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-btn-play { width: 48px; height: 48px; margin: 0 4px; }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jbx-queue { border-top: 1px solid color-mix(in srgb, var(--jb-text) 7%, transparent); }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jbx-playlists { border-left: 1px solid color-mix(in srgb, var(--jb-text) 7%, transparent); }
+
+/* ---------- Strip Marquee: real bulbs set in a dark band round the frame ---------- */
+
+.vtm-jbx-root[data-preset="strip-marquee"] { border: none; }
+.vtm-jbx-root[data-preset="strip-marquee"]::after {
+  padding: 9px;
+  background:
+    radial-gradient(circle, #fffbe8 0 1.4px, #ffd46b 2.4px, rgba(255, 170, 40, 0.45) 3.6px, transparent 5px) 0 0 / 18px 18px,
+    linear-gradient(#2a0d1c, #2a0d1c);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 90, 0.35);
+  filter: drop-shadow(0 0 4px rgba(255, 190, 70, 0.75));
+  animation: vtm-jb-marquee-chase 0.9s steps(2) infinite;
+}
+@keyframes vtm-jb-marquee-chase { to { background-position: 18px 0, 0 0; } }
+.vtm-jbx-root[data-preset="strip-marquee"] > .vtm-jbx-header { margin: 9px 9px 0; }
+.vtm-jbx-root[data-preset="strip-marquee"] > .vtm-amb-tab-panel { margin: 0 9px 9px; }
+.vtm-jbx-root[data-preset="strip-marquee"] .vtm-jbx-art-frame { border: none; box-shadow: 0 0 0 2px var(--jb-accent), 0 0 0 6px rgba(255, 63, 164, 0.18), 0 24px 60px rgba(0, 0, 0, 0.55), var(--jb-glow); }
+
+/* ---------- Fremont Neon: the frame itself is a glass tube ---------- */
+
+.vtm-jbx-root[data-preset="fremont-neon"] {
+  border: 2px solid rgba(63, 240, 255, 0.85);
+  box-shadow: 0 0 6px rgba(63, 240, 255, 0.9), 0 0 22px rgba(63, 240, 255, 0.45), inset 0 0 14px rgba(63, 240, 255, 0.25), var(--jb-shadow-panel);
+}
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jbx-art-frame {
+  border: none;
+  box-shadow: 0 0 0 2px #ff7a5c, 0 0 10px 2px rgba(255, 90, 54, 0.8), 0 0 28px rgba(255, 90, 54, 0.45), inset 0 0 10px rgba(255, 90, 54, 0.5);
+}
+.vtm-jbx-root[data-preset="fremont-neon"] .vtm-jb-title { color: #fff2ec; text-shadow: 0 0 3px #fff, 0 0 9px var(--jb-accent), 0 0 20px var(--jb-accent); }
+
+/* ---------- Lounge Act: a brass rail, no hard edges ---------- */
+
+.vtm-jbx-root[data-preset="lounge-act"] { border-color: rgba(212, 168, 90, 0.45); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(212, 168, 90, 0.18), var(--jb-shadow-panel); }
+.vtm-jbx-root[data-preset="lounge-act"] .vtm-jb-title { color: var(--jb-accent); }
+
+/* ---------- Mini player ---------- */
+
+#vtm-ambiance-frame.is-mini { width: 440px !important; height: 92px !important; }
+.vtm-jbx-root[data-mini] { border-radius: 20px; }
+.vtm-jbx-mini {
+  display: grid;
+  grid-template-columns: 68px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 12px 12px 12px 12px;
+}
+.vtm-jbx-mini-drag { cursor: grab; }
+.vtm-jbx-mini-art {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--jb-surface-raised);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), var(--jb-glow);
+  color: var(--jb-accent);
+  font-size: 26px;
+}
+.vtm-jbx-mini-art img { width: 100%; height: 100%; object-fit: cover; }
+.vtm-jbx-mini-art .vtm-jb-vis { left: 6px; right: 6px; bottom: 5px; height: 12px; }
+.vtm-jbx-mini-meta { min-width: 0; }
+.vtm-jbx-mini-title { font-family: var(--jb-font-display); font-weight: 700; font-size: 14px; color: var(--jb-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtm-jbx-mini-sub { margin-top: 2px; font-size: 11.5px; color: var(--jb-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtm-jbx-mini-sub i { color: var(--jb-accent); }
+.vtm-jbx-mini-muffle { color: #ff8f9a; }
+.vtm-jbx-mini-muffle i { color: #ff4d5e; }
+.vtm-jbx-mini-progress { margin-top: 8px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--jb-text) 14%, transparent); overflow: hidden; }
+.vtm-jbx-mini-progress .vtm-jb-progress-fill { height: 100%; }
+.vtm-jbx-mini-controls { display: flex; align-items: center; gap: 2px; }
+.vtm-jbx-mini-controls .vtm-jb-btn { width: 32px; height: 32px; font-size: 13px; }
+.vtm-jbx-mini-controls .vtm-jb-btn-play { width: 42px; height: 42px; margin: 0 2px; font-size: 15px; }
+.vtm-jbx-mini-side { display: flex; flex-direction: column; gap: 2px; }
+.vtm-jbx-mini-side .vtm-jbx-icon-btn { width: 22px; height: 22px; font-size: 10px; }
+.vtm-jbx-root[data-mini] .vtm-jbx-resize-handle { display: none; }
+.vtm-jbx-root[data-mini][data-preset="strip-marquee"] .vtm-jbx-mini { padding: 15px; }
+.vtm-jbx-root[data-mini][data-preset="strip-marquee"]::after { padding: 6px; background-size: 12px 12px, auto; }
+.vtm-jbx-root[data-mini][data-muffled] .vtm-jbx-mini { filter: blur(0.4px) saturate(0.6) brightness(0.85); }
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-track-row { align-self: flex-start; }

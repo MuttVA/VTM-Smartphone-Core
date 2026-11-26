@@ -1,11 +1,42 @@
-<div class="vtm-jbx-root" data-preset="{{jukebox.preset}}" data-mode="{{jukebox.modeClass}}" {{#unless jukebox.fxOn}}data-fx="off"{{/unless}}>
+<div class="vtm-jbx-root" data-preset="{{jukebox.preset}}" data-mode="{{jukebox.modeClass}}" {{#unless jukebox.fxOn}}data-fx="off"{{/unless}} {{#if jukebox.muffled}}data-muffled="{{jukebox.muffleReason}}"{{/if}} {{#if jukebox.mini}}data-mini="true"{{/if}}>
+
+  {{!-- The current song's own artwork, blurred and tinted behind everything: the window takes on each track's colour. --}}
+  <div class="vtm-jbx-backdrop {{#if jukebox.art}}has-art{{/if}}" aria-hidden="true">{{#if jukebox.art}}<img src="{{jukebox.art}}" alt="">{{/if}}</div>
+
+  {{#if jukebox.mini}}
+  <div class="vtm-jbx-mini">
+    <div class="vtm-jbx-mini-art vtm-jbx-mini-drag">
+      {{#if jukebox.art}}<img src="{{jukebox.art}}" alt="">{{else}}<i class="fa-solid fa-compact-disc"></i>{{/if}}
+      <div class="vtm-jb-vis {{#if jukebox.isPlaying}}is-playing{{/if}}"><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
+    <div class="vtm-jbx-mini-meta vtm-jbx-mini-drag">
+      <div class="vtm-jbx-mini-title">{{jukebox.title}}</div>
+      <div class="vtm-jbx-mini-sub">
+        {{#if jukebox.muffled}}<span class="vtm-jbx-mini-muffle"><i class="fa-solid fa-droplet"></i> {{jukebox.muffleLabel}}</span>
+        {{else if jukebox.venueName}}<i class="{{jukebox.venueIcon}}"></i> {{jukebox.venueName}}
+        {{else}}{{jukebox.author}}{{/if}}
+      </div>
+      <div class="vtm-jbx-mini-progress"><div class="vtm-jb-progress-fill"></div></div>
+    </div>
+    <div class="vtm-jbx-mini-controls">
+      <button type="button" class="vtm-jb-btn" data-action="prev" title="Previous" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-backward-step"></i></button>
+      <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="Play / Pause" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid {{jukebox.playIcon}}"></i></button>
+      <button type="button" class="vtm-jb-btn" data-action="next" title="Next" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-forward-step"></i></button>
+    </div>
+    <div class="vtm-jbx-mini-side">
+      <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mute" title="Mute"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mini" title="Open the full Jukebox"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn vtm-jbx-close-btn" data-action="close-app" title="Close"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </div>
+  {{else}}
 
   <header class="vtm-jbx-header" data-drag-handle>
     <div class="vtm-jbx-brand">
       <i class="fa-solid fa-compact-disc vtm-jbx-brand-disc"></i>
       <div class="vtm-jbx-brand-text">
         <span class="vtm-jbx-brand-title">JUKEBOX</span>
-        <span class="vtm-jbx-brand-sub">{{jukebox.chronicleName}} <i class="fa-solid fa-circle vtm-jbx-dot"></i> Connected</span>
+        <span class="vtm-jbx-brand-sub">{{jukebox.chronicleName}} <i class="fa-solid fa-circle vtm-jbx-dot"></i> {{jukebox.tagline}}</span>
       </div>
     </div>
 
@@ -15,6 +46,7 @@
     </nav>
 
     <div class="vtm-jbx-header-actions">
+      <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mini" title="Shrink to the mini player"><i class="fa-solid fa-down-left-and-up-right-to-center"></i></button>
       <button type="button" class="vtm-jbx-icon-btn {{#unless jukebox.fxOn}}is-active{{/unless}}" data-action="toggle-fx" title="Toggle decorative effects (scanlines, glow, motion)"><i class="fa-solid fa-lightbulb"></i></button>
       {{#if isGM}}
       <div class="vtm-jbx-settings-wrap">
@@ -27,6 +59,7 @@
               {{/each}}
             </select>
           </label>
+          <button type="button" class="vtm-jbx-settings-link" data-action="open-venues"><i class="fa-solid fa-location-dot"></i> Venues</button>
           <button type="button" class="vtm-jbx-settings-link" data-action="open-moods"><i class="fa-solid fa-music"></i> Mood Palette</button>
         </div>
       </div>
@@ -135,7 +168,88 @@
     </details>
   </div>
 
+  {{#if isGM}}
+  <div class="vtm-amb-app vtm-amb-tab-panel vtm-venue-panel" data-tab="venues">
+    <div class="vtm-amb-header">
+      <span class="vtm-amb-now-playing">Venues <span class="vtm-amb-hint">one click sets the playlist, the ambient bed under it, and the look</span></span>
+      <div class="vtm-amb-header-actions">
+        <button type="button" class="vtm-jbx-settings-link" data-action="back-to-jukebox"><i class="fa-solid fa-compact-disc"></i> Back to Jukebox</button>
+      </div>
+    </div>
+
+    <div class="vtm-amb-editor-list vtm-venue-list">
+      {{#each venueRows}}
+      <div class="vtm-amb-editor-row vtm-venue-row" data-venue-id="{{this.id}}" style="--venue-color: {{this.color}}">
+        <div class="vtm-amb-editor-grid">
+          <label>Name
+            <input type="text" class="vtm-venue-field" data-field="name" value="{{this.name}}">
+          </label>
+          <label>Icon <span class="vtm-amb-hint">(Font Awesome class)</span>
+            <input type="text" class="vtm-venue-field" data-field="icon" value="{{this.icon}}" placeholder="fa-solid fa-dice">
+          </label>
+          <label>Color
+            <input type="color" class="vtm-venue-field vtm-amb-color-field" data-field="color" value="{{this.color}}">
+          </label>
+          <label>Look
+            <select class="vtm-venue-field" data-field="skin" data-value="{{this.skin}}">
+              <option value="{{../SKIN_KEEP}}">Keep the current look</option>
+              {{#each ../venueSkinOptions}}<option value="{{this.id}}">{{this.name}}</option>{{/each}}
+            </select>
+          </label>
+          <label>Jukebox playlist
+            <select class="vtm-venue-field" data-field="playlistId" data-value="{{this.playlistId}}">
+              <option value="">No music change</option>
+              {{#each ../venuePlaylistOptions}}<option value="{{this.id}}">{{this.name}}</option>{{/each}}
+            </select>
+          </label>
+          <label>Start with
+            <select class="vtm-venue-field" data-field="start" data-value="{{this.start}}">
+              <option value="first">The first song</option>
+              <option value="random">A random song</option>
+            </select>
+          </label>
+          <label>Ambient bed <span class="vtm-amb-hint">(a Mood, under the music)</span>
+            <select class="vtm-venue-field" data-field="moodId" data-value="{{this.moodId}}">
+              <option value="{{../BED_KEEP}}">Leave the ambience alone</option>
+              <option value="{{../BED_SILENCE}}">Fade the ambience out</option>
+              {{#each ../venueMoodOptions}}<option value="{{this.id}}">{{this.name}}</option>{{/each}}
+            </select>
+          </label>
+          <label>Bed level under music <span class="vtm-amb-hint">({{this.bedPercent}}%)</span>
+            <input type="range" class="vtm-venue-field" data-field="bedLevel" min="0" max="1" step="0.05" value="{{this.bedLevel}}">
+          </label>
+        </div>
+        <div class="vtm-venue-row-actions">
+          <button type="button" class="vtm-amb-add-track-btn" data-action="test-venue"><i class="fa-solid fa-play"></i> Go there now</button>
+          <button type="button" class="vtm-amb-delete-btn" data-action="delete-venue"><i class="fa-solid fa-trash"></i> Delete Venue</button>
+        </div>
+      </div>
+      {{else}}
+      <p class="vtm-amb-empty">No venues yet. Start with the Vegas set (Casino Floor, The Lounge, Fremont Dive Bar, Elysium Penthouse, Desert Highway, Haven) and link your own playlists and moods to them, or make one from scratch.</p>
+      {{/each}}
+    </div>
+
+    <div class="vtm-venue-footer">
+      <button type="button" class="vtm-amb-add-preset-btn" data-action="add-venue"><i class="fa-solid fa-plus"></i> New Venue</button>
+      <button type="button" class="vtm-amb-add-preset-btn" data-action="add-starter-venues"><i class="fa-solid fa-dice"></i> Add the Vegas starter set</button>
+    </div>
+  </div>
+  {{/if}}
+
   <div class="vtm-amb-tab-panel" data-tab="jukebox">
+    {{#if isGM}}
+    <div class="vtm-jbx-venues">
+      <span class="vtm-jbx-venues-label"><i class="fa-solid fa-location-dot"></i> Venues</span>
+      <div class="vtm-jbx-venue-chips">
+        {{#each jukebox.venues}}
+        <button type="button" class="vtm-jbx-venue-chip {{#if this.isActive}}is-active{{/if}}" style="--venue-color: {{this.color}}" data-action="trigger-venue" data-venue-id="{{this.id}}" title="Go to {{this.name}}"><i class="{{this.icon}}"></i> {{this.name}}</button>
+        {{else}}
+        <span class="vtm-jbx-venues-empty">None yet</span>
+        {{/each}}
+      </div>
+      <button type="button" class="vtm-jbx-venue-edit" data-action="open-venues" title="Edit venues"><i class="fa-solid fa-pen"></i></button>
+    </div>
+    {{/if}}
     <div class="vtm-jbx-body" data-mode="{{jukebox.modeClass}}">
 
       <section class="vtm-jbx-col vtm-jbx-playlists">
@@ -179,9 +293,12 @@
         </div>
 
         <div class="vtm-jbx-track-meta">
+          <div class="vtm-jbx-station"><span class="vtm-jbx-station-freq">{{jukebox.stationFreq}}</span><span class="vtm-jbx-station-band">FM</span><span class="vtm-jbx-station-call">{{jukebox.stationCall}}</span></div>
           <div class="vtm-jb-title">{{jukebox.title}}</div>
           <div class="vtm-jb-author">{{jukebox.author}}</div>
           <div class="vtm-jb-playlist-of">Playlist: <strong>{{jukebox.activePlaylistName}}</strong></div>
+          {{#if jukebox.venueName}}<div class="vtm-jbx-venue-now"><i class="{{jukebox.venueIcon}}"></i> Playing in <strong>{{jukebox.venueName}}</strong></div>{{/if}}
+          {{#if jukebox.muffled}}<div class="vtm-jbx-muffle-note"><i class="fa-solid fa-droplet"></i> {{jukebox.muffleLabel}}</div>{{/if}}
         </div>
 
         <div class="vtm-jb-progress" data-action="seek-bar" tabindex="0" role="slider" aria-label="Seek">
@@ -238,7 +355,7 @@
         <div class="vtm-jbx-add">
           <div class="vtm-jbx-add-label"><i class="fa-brands fa-youtube"></i> Add from YouTube</div>
           <form class="vtm-jb-add-form" data-action="add-track-form">
-            <input type="text" class="vtm-jb-add-input" placeholder="Paste a YouTube link...">
+            <input type="text" class="vtm-jb-add-input" placeholder="Paste a YouTube song or playlist link...">
             <button type="submit" class="vtm-jb-add-btn"><i class="fa-solid fa-plus"></i> Queue</button>
           </form>
           <p class="vtm-jb-add-message" hidden></p>
@@ -249,14 +366,13 @@
     </div>
 
     <footer class="vtm-jbx-status">
-      <span class="vtm-jbx-status-chip"><i class="fa-solid {{jukebox.modeIcon}}"></i> {{jukebox.modeStatusLabel}}</span>
-      <span>Requests: <strong class="{{#if jukebox.isCarRadioMode}}is-on{{/if}}">{{jukebox.requestsLabel}}</strong></span>
-      <span><i class="fa-solid fa-headphones"></i> {{jukebox.listenerCount}} connected</span>
-      <span>Auto-advance: <strong class="is-on">ON</strong></span>
-      <span class="vtm-jbx-status-sync"><i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> Synced</span>
-      <span class="vtm-jbx-status-preset">{{jukebox.presetName}}</span>
+      <span class="vtm-jbx-status-chip" title="{{#if jukebox.isCarRadioMode}}Everyone can drive the queue{{else}}Only the Storyteller drives the queue{{/if}}"><i class="fa-solid {{jukebox.modeIcon}}"></i> {{jukebox.modeStatusText}}</span>
+      {{#if jukebox.venueName}}<span class="vtm-jbx-status-venue"><i class="{{jukebox.venueIcon}}"></i> {{jukebox.venueName}}</span>{{/if}}
+      <span class="vtm-jbx-status-listeners" title="Connected and in sync"><i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> {{jukebox.listenerCount}} listening</span>
     </footer>
   </div>
+
+  {{/if}}
 
   <div class="vtm-jbx-enable-audio" hidden>
     <i class="fa-solid fa-volume-xmark"></i>

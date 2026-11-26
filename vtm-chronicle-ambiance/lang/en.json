@@ -5,6 +5,12 @@
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Ambiance requires the VtM Chronicle Suite — Core module to be active.",
       "WrongSystem": "VtM Chronicle Suite — Ambiance requires the wod5e game system (this world is running \"{actual}\")."
+    },
+    "settings": {
+      "MuffleName": "Muffle the Jukebox at Hunger 5 or Frenzy",
+      "MuffleHint": "When a player's Kindred reaches Hunger 5 or goes into Frenzy, their own music drops far away: quieter Jukebox, a dull low-passed ambient bed, a slow heartbeat. Only that player hears it; the GM never does.",
+      "HeartbeatName": "Heartbeat under muffled music",
+      "HeartbeatHint": "Play a soft, low heartbeat while your music is muffled by the Beast. Just for you."
     }
   }
 }

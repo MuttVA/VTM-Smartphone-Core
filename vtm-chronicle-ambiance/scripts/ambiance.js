@@ -9,6 +9,8 @@
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './ambiance-app.js'
 import { initJukebox, isJukeboxJournal } from './jukebox-data.js'
+import { getVenues, triggerVenue } from './venue-data.js'
+import { initMuffle, reapplyMuffle, MUFFLE_HOOK } from './muffle.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -126,7 +128,33 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxPlaylists', { scope: 'world', config: false, type: Array, default: [] })
   game.settings.register(MODULE_ID, 'jukeboxNowPlaying', { scope: 'world', config: false, type: Object, default: {} })
   game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
-  game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'neon-nights' })
+  game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'strip-marquee' })
+
+  // Venues (venue-data.js): GM-made "playlist + ambient bed + skin" presets.
+  // bedScale is how loud the current mood plays under a Venue's playlist.
+  game.settings.register(MODULE_ID, 'venues', { scope: 'world', config: false, type: Array, default: [] })
+  game.settings.register(MODULE_ID, 'bedScale', { scope: 'world', config: false, type: Number, default: 1 })
+
+  // The Beast muffles the music (muffle.js). The world switch is the GM's;
+  // the heartbeat is each player's own call.
+  game.settings.register(MODULE_ID, 'muffleOnHunger', {
+    name: `${MODULE_ID}.settings.MuffleName`,
+    hint: `${MODULE_ID}.settings.MuffleHint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => reapplyMuffle()
+  })
+  game.settings.register(MODULE_ID, 'muffleHeartbeat', {
+    name: `${MODULE_ID}.settings.HeartbeatName`,
+    hint: `${MODULE_ID}.settings.HeartbeatHint`,
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => reapplyMuffle()
+  })
 
   // Jukebox volume/mute/decorative-effects are per-client preferences, not shared
   // state — everyone's hidden player is playing the same track, but each person's
@@ -134,6 +162,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxVolume', { scope: 'client', config: false, type: Number, default: 70 })
   game.settings.register(MODULE_ID, 'jukeboxMuted', { scope: 'client', config: false, type: Boolean, default: false })
   game.settings.register(MODULE_ID, 'jukeboxFxOn', { scope: 'client', config: false, type: Boolean, default: true })
+  // Full window or the small floating "now playing" bar — each person's own choice.
+  game.settings.register(MODULE_ID, 'jukeboxMini', { scope: 'client', config: false, type: Boolean, default: false })
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
@@ -150,7 +180,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   // actions in Car Radio mode, both depend on it — unlike the rest of this
   // module (the Mood engine and the toggle button that opens the window),
   // which stays GM-only below, same as Forge.
-  initJukebox().catch(err => console.error(`${MODULE_ID} | Jukebox init failed`, err))
+  initJukebox()
+    .then(() => initMuffle())
+    .catch(err => console.error(`${MODULE_ID} | Jukebox init failed`, err))
 
   // The toggle/window is open to everyone now (a player needs it to use the
   // Jukebox), but re-renders itself GM-only for the Mood tab — see isGM in
@@ -172,7 +204,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     getPresets,
     triggerMood,
     skipTrack,
-    silence
+    silence,
+    getVenues,
+    triggerVenue
   }
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Ambiance' })
@@ -190,8 +224,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 // jukeboxFxOn/jukeboxMuted/jukeboxVolume — the "jukebox" prefix check below
 // deliberately still catches all of those).
 Hooks.on('updateSetting', (setting) => {
-  if (app?.isOpen && setting.key.startsWith(`${MODULE_ID}.jukebox`)) app.render()
+  if (app?.isOpen && (setting.key.startsWith(`${MODULE_ID}.jukebox`) || setting.key === `${MODULE_ID}.venues`)) app.render()
 })
+Hooks.on(MUFFLE_HOOK, () => { if (app?.isOpen) app.render() })
 Hooks.on('updateJournalEntry', (doc) => {
   if (app?.isOpen && isJukeboxJournal(doc)) app.render()
 })

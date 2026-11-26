@@ -53,14 +53,50 @@ import {
   fetchYouTubeMeta,
   isDuplicateTrack,
   playlistCover,
-  requestAction
+  requestAction,
+  parseYouTubePlaylistId,
+  hasPlaylistAlongsideVideo,
+  fetchYouTubePlaylistTitle,
+  mapLimited,
+  applyJukeboxVolume
 } from './jukebox-data.js'
 
-import { getYouTubePlayer } from './youtube-player.js'
+import { getYouTubePlayer, readYouTubePlaylist } from './youtube-player.js'
+
+import {
+  BED_KEEP,
+  BED_SILENCE,
+  SKIN_KEEP,
+  getVenues,
+  addVenue,
+  addStarterVenues,
+  updateVenue,
+  removeVenue,
+  getCurrentVenue,
+  triggerVenue
+} from './venue-data.js'
+
+import { muffleState } from './muffle.js'
 
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/ambiance-app.hbs`
 const MIN_WIDTH = 760
 const MIN_HEIGHT = 560
+
+/** A playlist's made-up radio station for the Car Radio dial: a stable FM frequency (88.1 to 107.9, odd tenths like real US stations) and K-call letters (west of the Mississippi), both derived from the playlist's id so they never change. */
+function stationFor (playlist) {
+  if (!playlist) return { freq: '--.-', call: 'SCAN' }
+  let h = 2166136261
+  for (const ch of String(playlist.id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0 }
+  const freq = (88.1 + (h % 100) * 0.2).toFixed(1)
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const call = 'K' + [0, 1, 2].map(i => letters[(h >>> (i * 5 + 7)) % 26]).join('')
+  return { freq, call }
+}
+
+const MUFFLE_LABELS = {
+  hunger: 'Hunger 5: the music is far away',
+  frenzy: 'Frenzy: you can barely hear it'
+}
 
 function fmtTime (seconds) {
   const s = Math.max(0, Math.floor(seconds || 0))
@@ -118,9 +154,11 @@ export class AmbianceApp {
 
     this.el.addEventListener('pointerdown', (event) => {
       const onHandle = event.target.closest('.vtm-jbx-resize-handle')
-      const onHeader = event.target.closest('.vtm-jbx-header')
+      const onHeader = event.target.closest('.vtm-jbx-header, .vtm-jbx-mini-drag')
       if (!onHandle && !onHeader) return
       if (onHeader && event.target.closest('button, select, input, a')) return
+      // The mini player is a fixed size; only the full window resizes.
+      if (onHandle && this.el.classList.contains('is-mini')) return
 
       mode = onHandle ? 'resize' : 'drag'
       event.preventDefault()
@@ -204,6 +242,15 @@ export class AmbianceApp {
     })
     const active = presets.find(p => p.isActive)
 
+    // Venue editor rows. Select values are set from data-value after render
+    // (see _bindVenues), not with an equality helper in the template.
+    const playlists = getPlaylists()
+    const venueRows = getVenues().map(v => ({
+      ...v,
+      bedLevel: Number.isFinite(Number(v.bedLevel)) ? Number(v.bedLevel) : 0.35,
+      bedPercent: Math.round((Number(v.bedLevel) || 0) * 100)
+    }))
+
     return {
       isGM: game.user.isGM,
       presets,
@@ -212,6 +259,14 @@ export class AmbianceApp {
       canSkip: !!active && active.tracks.length > 1,
       trackPosition: active && active.tracks.length > 1 ? `Track ${(active.activeTrackIndex ?? 0) + 1} of ${active.tracks.length}` : '',
       hasPresets: presets.length > 0,
+      venueRows,
+      hasVenues: venueRows.length > 0,
+      venuePlaylistOptions: playlists.map(p => ({ id: p.id, name: p.name })),
+      venueMoodOptions: presets.map(p => ({ id: p.id, name: p.name })),
+      venueSkinOptions: JUKEBOX_PRESETS,
+      BED_KEEP,
+      BED_SILENCE,
+      SKIN_KEEP,
       jukebox: this._buildJukeboxContext()
     }
   }
@@ -236,6 +291,10 @@ export class AmbianceApp {
       current: activePlaylist?.id === now.playlistId && index === now.trackIndex
     }))
     const currentTrack = tracks.find(t => t.current)
+    const venue = getCurrentVenue()
+    const station = stationFor(playlists.find(p => p.id === now.playlistId) ?? activePlaylist)
+    const muffle = muffleState()
+    const presetMeta = JUKEBOX_PRESETS.find(p => p.id === presetId)
 
     return {
       canOperate: canOp,
@@ -258,10 +317,21 @@ export class AmbianceApp {
       isCarRadioMode: isCarRadio,
       modeIcon: isCarRadio ? 'fa-car' : 'fa-crown',
       modeStatusLabel: isCarRadio ? 'CAR RADIO' : 'GM CONTROL',
+      modeStatusText: isCarRadio ? 'Car Radio: everyone drives' : 'Storyteller at the decks',
+      mini: !!game.settings.get(MODULE_ID, 'jukeboxMini'),
       requestsLabel: isCarRadio ? 'ON' : 'OFF',
       listenerCount: game.users.filter(u => u.active).length,
       preset: presetId,
-      presetName: JUKEBOX_PRESETS.find(p => p.id === presetId)?.name ?? '',
+      presetName: presetMeta?.name ?? '',
+      tagline: presetMeta?.tagline ?? 'Connected',
+      venues: game.user.isGM ? getVenues().map(v => ({ id: v.id, name: v.name, icon: v.icon, color: v.color, isActive: v.id === venue?.id })) : [],
+      venueName: venue?.name ?? '',
+      venueIcon: venue?.icon ?? 'fa-solid fa-location-dot',
+      stationFreq: station.freq,
+      stationCall: station.call,
+      muffled: muffle.on,
+      muffleReason: muffle.reason,
+      muffleLabel: MUFFLE_LABELS[muffle.reason] ?? '',
       presetOptions: JUKEBOX_PRESETS,
       fxOn: game.settings.get(MODULE_ID, 'jukeboxFxOn') ?? true,
       muteIcon: game.settings.get(MODULE_ID, 'jukeboxMuted') ? 'fa-volume-xmark' : 'fa-volume-high',
@@ -288,10 +358,13 @@ export class AmbianceApp {
     this._addInputValue = addInput?.value ?? ''
     this._addInputFocused = document.activeElement === addInput
     this._playlistSearch = root.querySelector('.vtm-jbx-playlist-search')?.value ?? ''
-    this._settingsOpen = !root.querySelector('.vtm-jbx-settings-pop')?.hidden
+    // Only a pop that exists and is showing stays open (the first render has none, and used to open it).
+    const settingsPop = root.querySelector('.vtm-jbx-settings-pop')
+    this._settingsOpen = !!settingsPop && !settingsPop.hidden
 
     const context = await this._prepareContext()
     root.innerHTML = await foundry.applications.handlebars.renderTemplate(TEMPLATE_PATH, context)
+    root.classList.toggle('is-mini', !!context.jukebox.mini)
 
     if (this._editorOpen) {
       const details = root.querySelector('.vtm-amb-editor')
@@ -319,6 +392,7 @@ export class AmbianceApp {
     this._applyTabVisibility(root)
     this._bindWindowChrome(root, context)
     this._bindMoods(root)
+    this._bindVenues(root)
     this._bindJukebox(root)
     this._startProgressTimer(root)
     this._applyFilter(root)
@@ -340,6 +414,14 @@ export class AmbianceApp {
 
   _bindWindowChrome (root, context) {
     root.querySelector('[data-action="close-app"]')?.addEventListener('click', () => this.close())
+
+    root.querySelector('[data-action="toggle-mini"]')?.addEventListener('click', async () => {
+      const mini = !game.settings.get(MODULE_ID, 'jukeboxMini')
+      await game.settings.set(MODULE_ID, 'jukeboxMini', mini)
+      if (mini) this.tab = 'jukebox'
+      await this.render()
+      this._clampToViewport()
+    })
 
     root.querySelectorAll('[data-action="set-mode"]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -369,7 +451,12 @@ export class AmbianceApp {
     })
 
     root.querySelector('[data-action="open-moods"]')?.addEventListener('click', () => this._switchTab('moods'))
-    root.querySelector('[data-action="back-to-jukebox"]')?.addEventListener('click', () => this._switchTab('jukebox'))
+    root.querySelectorAll('[data-action="back-to-jukebox"]').forEach(btn => btn.addEventListener('click', () => this._switchTab('jukebox')))
+    root.querySelectorAll('[data-action="open-venues"]').forEach(btn => btn.addEventListener('click', () => {
+      const pop = root.querySelector('.vtm-jbx-settings-pop')
+      if (pop) pop.hidden = true
+      this._switchTab('venues')
+    }))
 
     const openYoutubeBtn = root.querySelector('[data-action="open-youtube"]')
     if (openYoutubeBtn) {
@@ -472,6 +559,51 @@ export class AmbianceApp {
     })
   }
 
+  // ------------------------------------------------------------- venues
+
+  _bindVenues (root) {
+    root.querySelectorAll('[data-action="trigger-venue"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true
+        try { await triggerVenue(btn.dataset.venueId) } finally { this.render() }
+      })
+    })
+
+    if (!game.user.isGM) return
+
+    root.querySelectorAll('.vtm-venue-row select[data-value]').forEach(sel => { sel.value = sel.dataset.value })
+
+    root.querySelector('[data-action="add-venue"]')?.addEventListener('click', async () => { await addVenue(); this.render() })
+    root.querySelector('[data-action="add-starter-venues"]')?.addEventListener('click', async () => { await addStarterVenues(); this.render() })
+
+    root.querySelectorAll('[data-action="delete-venue"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const row = btn.closest('[data-venue-id]')
+        const venue = getVenues().find(v => v.id === row.dataset.venueId)
+        if (!confirm(`Delete the "${venue?.name ?? 'this'}" venue? Its playlist and mood are kept.`)) return
+        await removeVenue(row.dataset.venueId)
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('.vtm-venue-field').forEach(input => {
+      input.addEventListener('change', async () => {
+        const row = input.closest('[data-venue-id]')
+        const field = input.dataset.field
+        const value = field === 'bedLevel' ? Number(input.value) : input.value
+        await updateVenue(row.dataset.venueId, { [field]: value })
+        this.render()
+      })
+    })
+
+    root.querySelectorAll('[data-action="test-venue"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await triggerVenue(btn.closest('[data-venue-id]').dataset.venueId)
+        this.render()
+      })
+    })
+  }
+
   // ------------------------------------------------------------ jukebox
 
   _bindJukebox (root) {
@@ -521,8 +653,12 @@ export class AmbianceApp {
       const message = form.parentElement.querySelector('.vtm-jb-add-message')
       const showMessage = (text, isError) => { message.textContent = text; message.classList.toggle('is-error', !!isError); message.hidden = !text }
 
+      const listId = parseYouTubePlaylistId(input.value)
+      if (listId) { await this._importPlaylist(listId, form, input, showMessage); return }
+
       const videoId = parseYouTubeId(input.value)
       if (!videoId) { showMessage("That doesn't look like a YouTube link.", true); return }
+      const mixedLink = hasPlaylistAlongsideVideo(input.value)
       // No playlist picked yet? addTrack below finds-or-creates a default
       // "Quick Queue" rather than requiring playlist admin before a first song.
       if (this._jbActivePlaylistId && isDuplicateTrack(this._jbActivePlaylistId, videoId)) { showMessage('Already queued in this playlist.', true); return }
@@ -540,7 +676,12 @@ export class AmbianceApp {
         return
       }
       input.value = ''
-      this.render()
+      this._addInputValue = ''
+      if (mixedLink) {
+        this._flash = 'Queued that one song. To bring in the whole playlist, paste the playlist page link (youtube.com/playlist?list=...).'
+      }
+      await this.render()
+      this._showFlash(root)
     })
 
     root.querySelectorAll('[data-action="jump-track"]').forEach(el => {
@@ -590,7 +731,7 @@ export class AmbianceApp {
       volumeRow?.style.setProperty('--vol-percent', `${volume.value}%`)
       volume.addEventListener('input', () => {
         const v = Number(volume.value)
-        getYouTubePlayer()?.setVolume?.(v)
+        applyJukeboxVolume(v) // keeps any Beast muffle on top of the new level
         game.settings.set(MODULE_ID, 'jukeboxVolume', v)
         volumeRow?.style.setProperty('--vol-percent', `${v}%`)
       })
@@ -638,6 +779,53 @@ export class AmbianceApp {
       const player = getYouTubePlayer()
       try { player?.playVideo?.() } catch { /* still blocked — nothing more we can do from here */ }
     })
+  }
+
+  /** A message that has to survive the re-render a successful add causes. */
+  _showFlash (root) {
+    if (!this._flash) return
+    const message = this.el?.querySelector('.vtm-jb-add-message')
+    if (message) { message.textContent = this._flash; message.classList.remove('is-error'); message.hidden = false }
+    this._flash = null
+  }
+
+  /**
+   * A pasted playlist link: read its song ids with a throwaway hidden
+   * player, look each title up a few at a time, then write them all at
+   * once. A GM gets a new Jukebox playlist named after the YouTube one; a
+   * player in Car Radio adds the songs to the playlist being browsed.
+   */
+  async _importPlaylist (listId, form, input, showMessage) {
+    const button = form.querySelector('.vtm-jb-add-btn')
+    button.disabled = true
+    input.disabled = true
+    try {
+      showMessage('Reading the playlist from YouTube...', false)
+      const [ids, title] = await Promise.all([readYouTubePlaylist(listId), game.user.isGM ? fetchYouTubePlaylistTitle(listId) : null])
+      if (!ids.length) { showMessage("Couldn't read that playlist. It may be private, empty, or a YouTube Mix.", true); return }
+      const items = await mapLimited(ids, 5, async (videoId) => ({ videoId, meta: await fetchYouTubeMeta(videoId) }),
+        (done, total) => showMessage(`Looking up songs: ${done} of ${total}...`, false))
+      const result = await requestAction('addTracks', {
+        playlistId: this._jbActivePlaylistId,
+        items,
+        addedBy: game.user.name,
+        newPlaylistName: game.user.isGM ? (title || 'Imported Playlist') : null
+      })
+      if (result?.ok === false) return
+      if (result.playlistId) this._jbActivePlaylistId = result.playlistId
+      input.value = ''
+      this._addInputValue = ''
+      const skipped = items.length - (result.added ?? 0)
+      this._flash = `Added ${result.added ?? 0} song${result.added === 1 ? '' : 's'}${game.user.isGM ? ` as "${title || 'Imported Playlist'}"` : ''}.${skipped ? ` ${skipped} already there.` : ''}`
+      await this.render()
+      this._showFlash(this.el)
+    } catch (err) {
+      console.error(`${MODULE_ID} | playlist import failed`, err)
+      showMessage('That import failed. See the browser console for details.', true)
+    } finally {
+      button.disabled = false
+      input.disabled = false
+    }
   }
 
   _applyFilter (root) {

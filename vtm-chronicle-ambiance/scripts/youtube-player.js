@@ -90,3 +90,55 @@ export function ensureYouTubePlayer ({ onEnded } = {}) {
 export function getYouTubePlayer () {
   return player
 }
+
+/**
+ * Reads the video ids of a whole YouTube playlist without an API key: a
+ * second, throwaway hidden player cues the playlist, and the IFrame API's
+ * own getPlaylist() hands back its ids (YouTube caps this at about 200).
+ * It never touches the persistent player, so whatever is playing keeps
+ * playing. Resolves to [] if the list is private, empty or unreadable.
+ */
+export async function readYouTubePlaylist (listId, { timeoutMs = 12000 } = {}) {
+  const YT = await loadIframeApi()
+  // The IFrame API swaps the inner div for its iframe, so the hiding class lives on a wrapper.
+  const wrap = document.createElement('div')
+  wrap.className = 'vtm-jukebox-reader'
+  const host = document.createElement('div')
+  host.id = `vtm-jukebox-reader-${Math.random().toString(36).slice(2, 8)}`
+  wrap.appendChild(host)
+  document.body.appendChild(wrap)
+
+  let reader = null
+  const cleanup = () => {
+    try { reader?.destroy?.() } catch { /* already gone */ }
+    wrap.remove()
+  }
+
+  try {
+    return await new Promise((resolve) => {
+      let finished = false
+      const finish = (ids) => { if (finished) return; finished = true; clearInterval(poll); clearTimeout(timer); resolve(ids) }
+      const tryRead = () => {
+        const ids = reader?.getPlaylist?.()
+        if (Array.isArray(ids) && ids.length) finish(ids.filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)))
+      }
+      const poll = setInterval(tryRead, 400)
+      const timer = setTimeout(() => finish([]), timeoutMs)
+      reader = new YT.Player(host.id, {
+        height: '2',
+        width: '2',
+        playerVars: { autoplay: 0, controls: 0, listType: 'playlist', list: listId },
+        events: {
+          onReady: () => {
+            try { reader.mute(); reader.cuePlaylist({ listType: 'playlist', list: listId }) } catch { /* poll still runs */ }
+            tryRead()
+          },
+          onStateChange: tryRead,
+          onError: () => finish([])
+        }
+      })
+    })
+  } finally {
+    cleanup()
+  }
+}
