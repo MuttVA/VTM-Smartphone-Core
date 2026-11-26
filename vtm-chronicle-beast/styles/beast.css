@@ -75,7 +75,9 @@
 .vtm-beast-form .pick:has(input:checked) { border-color: var(--vtm-beast-blood-hot); background: rgba(179, 38, 58, 0.22); }
 .vtm-beast-prompt p { margin: 6px 0; }
 
-/* ---------------- the Hunger vignette ---------------- */
+/* ---------------- the Hunger vignette ----------------
+   Each Hunger level draws one step below its number (Hunger 1 uses step 0, Hunger 5 uses step 4), so the
+   edges stay readable at low Hunger and only get heavy near the top of the track. */
 
 #vtm-beast-vignette {
   --h: 0;
@@ -84,13 +86,13 @@
   box-shadow: inset 0 0 calc(40px + var(--h) * 40px) calc(var(--h) * 14px) rgba(110, 0, 14, calc(0.12 + var(--h) * 0.1));
 }
 #vtm-beast-vignette.on { opacity: 1; }
-#vtm-beast-vignette[data-hunger="1"] { --h: 1; }
-#vtm-beast-vignette[data-hunger="2"] { --h: 2; }
-#vtm-beast-vignette[data-hunger="3"] { --h: 3; }
-#vtm-beast-vignette[data-hunger="4"] { --h: 4; }
-#vtm-beast-vignette[data-hunger="5"] { --h: 5; animation: vtm-beast-heartbeat 1.6s ease-in-out infinite; }
+#vtm-beast-vignette[data-hunger="1"] { --h: 0; }
+#vtm-beast-vignette[data-hunger="2"] { --h: 1; }
+#vtm-beast-vignette[data-hunger="3"] { --h: 2; }
+#vtm-beast-vignette[data-hunger="4"] { --h: 3; }
+#vtm-beast-vignette[data-hunger="5"] { --h: 4; animation: vtm-beast-heartbeat 1.6s ease-in-out infinite; }
 #vtm-beast-vignette.frenzy { --h: 5; box-shadow: inset 0 0 260px 90px rgba(170, 10, 20, 0.7); animation: vtm-beast-heartbeat 0.9s ease-in-out infinite; }
-#vtm-beast-vignette.pulse::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 0, 25, 0.35)); animation: vtm-beast-flash 1.4s ease-out forwards; }
+#vtm-beast-vignette.pulse::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 0, 25, 0.26)); animation: vtm-beast-flash 1.4s ease-out forwards; }
 
 @keyframes vtm-beast-heartbeat { 0%, 100% { opacity: 0.8; } 12% { opacity: 1; } 24% { opacity: 0.85; } 36% { opacity: 1; } }
 @keyframes vtm-beast-flash { from { opacity: 1; } to { opacity: 0; } }
