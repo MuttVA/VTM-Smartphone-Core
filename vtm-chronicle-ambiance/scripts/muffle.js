@@ -144,6 +144,8 @@ function somethingIsPlaying () {
 function startHeartbeat () {
   stopHeartbeat()
   if (!setting('muffleHeartbeat', true)) return
+  // The Beast module plays its own recorded heartbeat loop at Hunger 5 and in Frenzy; never stack a second one on top.
+  try { if (game.modules.get('vtm-chronicle-beast')?.api?.ownsHeartbeat?.()) return } catch { /* older Beast: no such call */ }
   beatTimer = setInterval(() => { if (somethingIsPlaying()) thump() }, BEAT_MS[state.reason] ?? 1000)
 }
 
