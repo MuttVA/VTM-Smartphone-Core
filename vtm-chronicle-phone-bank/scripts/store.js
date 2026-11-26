@@ -326,7 +326,8 @@ const OPS = {
     acct.tx.unshift(newTx(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
     await saveAccount(actor, acct)
     if (kind === 'deposit') await notify(actor, bankName(), W.nDeposit(money(amount)))
-    wire(kind === 'deposit' ? 'bank.deposit' : 'bank.purchase', { title: `${actor.name}: ${kind === 'deposit' ? 'deposit from' : 'charge from'} ${name}, ${money(amount)}`, detail: 'Posted by the Storyteller.', actorId: actor.id })
+    const cash = styleOf(actor) === 'ledger'
+    wire(kind === 'deposit' ? 'bank.deposit' : 'bank.purchase', { title: `${actor.name}: ${kind === 'deposit' ? 'deposit from' : 'charge from'} ${name}, ${money(amount)}`, detail: meta || 'Posted by the Storyteller.', actorId: actor.id, data: { amount, merchant: name, cash, posted: true } })
     return { status: 'ok' }
   },
 
@@ -396,6 +397,15 @@ const OPS = {
 }
 
 const GM_ONLY = new Set(['stStyle', 'stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'payday'])
+
+/** GM: a bank message on the phones of whoever owns this character (Suite links: "unusual activity"). */
+export async function noticeOwner (actorId, body, title = null) {
+  if (!game.user?.isGM) return false
+  const actor = game.actors.get(actorId)
+  if (!actor || styleOf(actor) === 'ledger') return false
+  await notify(actor, title || bankName(), String(body ?? ''))
+  return true
+}
 
 /* ------------------------------------------------------------ the relay */
 

@@ -202,15 +202,18 @@
         "feed": "Nightfeed",
         "beast": "Beast",
         "money": "Money",
-        "heat": "Heat"
+        "heat": "Heat",
+        "music": "Music"
       },
-      "Empty": "Nothing yet tonight. SOS calls, location shares, Nightfeed exposure, frenzies, money moves and Heat changes show up here as they happen.",
+      "Empty": "Nothing yet tonight. SOS calls, location shares, Nightfeed exposure, frenzies, money moves, the Jukebox and Heat changes show up here as they happen.",
       "Hint": "Starts fresh at Dusk. Events come from every Chronicle Suite module through Core's Chronicle Wire.",
       "ShowOnMap": "Show on the map",
       "Clear": "Clear the city feed",
       "ClearTitle": "Clear the city feed?",
       "ClearBody": "Every saved city event is removed for every GM. The modules' own data is not touched.",
-      "NeedsCore": "The City feed needs VtM Chronicle Suite Core 0.4.0 or newer."
+      "NeedsCore": "The City feed needs VtM Chronicle Suite Core 0.4.0 or newer.",
+      "ActionDone": "Posted",
+      "ActionFailed": "That didn’t work. Is Nightfeed on?"
     },
     "recap": {
       "Title": "Night {night}: the recap",

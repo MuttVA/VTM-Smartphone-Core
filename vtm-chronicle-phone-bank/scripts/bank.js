@@ -12,7 +12,7 @@
  */
 
 import { DEFAULT_TABLE } from './money.js'
-import { MODULE_ID, listenSocket, setPhone, bankName, styleOf, getAccount, hasAccount, resourcesDots } from './store.js'
+import { MODULE_ID, listenSocket, request, noticeOwner, setPhone, bankName, styleOf, getAccount, hasAccount, resourcesDots } from './store.js'
 import { money } from './money.js'
 import { words, TIER_NAMES } from './words.js'
 import { renderPlayer } from './player-view.js'
@@ -106,7 +106,14 @@ async function openAccount (actor) {
 }
 
 Hooks.once('ready', () => {
-  game.modules.get(MODULE_ID).api = { summary, openAccount }
+  game.modules.get(MODULE_ID).api = {
+    summary,
+    openAccount,
+    /** GM: pay money into a character's account (Suite links: brand deals). */
+    deposit: ({ actorId, amount, from = '', meta = '' }) => (game.user.isGM ? request('stPost', { actorId, kind: 'deposit', name: from, amount, meta }) : Promise.resolve({ status: 'error' })),
+    /** GM: a bank message on the character's owners' phones. */
+    notice: (actorId, body, title) => noticeOwner(actorId, body, title)
+  }
   injectStylesheet()
   listenSocket()
   if (!game.modules.get('vtm-chronicle-phone')?.active) {

@@ -13,6 +13,7 @@
 import { ChronicleUI, registerUiSettings } from './ui.js'
 import { ChronicleWire, registerWireSettings, primeWire } from './wire.js'
 import { installBridges } from './bridges.js'
+import { SuiteLinks, registerLinkSettings, installLinks } from './links.js'
 
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -26,6 +27,7 @@ const ChronicleSuite = {
 
   /** The Chronicle Wire: one feed of tonight's city events every module posts to and listens to. See scripts/wire.js. */
   wire: ChronicleWire,
+  links: SuiteLinks,
 
   /**
    * Sibling suite modules call this during their own `init` so the suite
@@ -125,6 +127,9 @@ Hooks.once('init', () => {
     default: true
   })
 
+  // 0.5.0: the suite links (spending sprees, watched money, brand deal pay, seen in public, the Jukebox)
+  registerLinkSettings()
+
   game.modules.get(SUITE_ID).api = ChronicleSuite
 })
 
@@ -144,6 +149,7 @@ Hooks.once('ready', () => {
 
   primeWire()
   installBridges()
+  try { installLinks() } catch (err) { console.error(`${SUITE_ID} | the suite links failed to start`, err) }
 
   console.log(`${SUITE_ID} | Ready — API available at game.modules.get('${SUITE_ID}').api`)
   Hooks.callAll(`${SUITE_ID}.ready`, ChronicleSuite)

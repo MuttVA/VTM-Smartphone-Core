@@ -6,7 +6,7 @@
 import {
   MODULE_ID, FORGE_ID, beast, getDesk, updateDesk, addClock, setClock, removeClock, postClock, coterieChoices, clockSlices, readRoster, pin, unpin, readNight, readLog, summarizeLog,
   search, hasLibrary, getView, setView, changeTrack, openRoll, showImage, changeWeather, stepTime, readCast,
-  wire, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, quickNpc, quickNpcBlocker,
+  wire, links, readCity, CITY_FILTER_IDS, openMap, changeMasquerade, buildRecapFacts, forgeCanWrite, forgeCanSave, writeRecap, saveRecap, quickNpc, quickNpcBlocker,
   unreadCounts
 } from './desk-data.js'
 import { bindCards, popOutCard, CARD_DRAG } from './card-window.js'
@@ -403,6 +403,13 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('.nd-city li [data-city=map]', 'click', (e) => {
       const d = e.currentTarget.closest('li').dataset
       openMap({ lat: Number(d.lat), lng: Number(d.lng), label: d.place || '' })
+    })
+    on('.nd-city [data-city-act]', 'click', async (e) => {
+      const b = e.currentTarget
+      b.disabled = true
+      const ok = await links()?.run?.(b.dataset.event, b.dataset.cityAct)
+      if (!ok) { b.disabled = false; ui.notifications.warn(L('city.ActionFailed')) }
+      this.render({ parts: ['side'] })
     })
     on('.nd-city li [data-city=sheet]', 'click', (e) => fromUuidSync(e.currentTarget.closest('li').dataset.uuid)?.sheet?.render(true))
     on('[data-nd=clear-city]', 'click', async () => {
