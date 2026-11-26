@@ -225,67 +225,86 @@ Hooks.on('updateActor', (actor) => {
 })
 
 /**
- * Works around a wod5e bug (system/ui/wod-actor-directory.js): WoDActorDirectory
- * only computes its `groups` list — which of the actors in the sidebar get the
- * folder-icon/expand treatment — once, in its constructor. Any "group" actor
- * created afterward (any group type, not just ours) never enters that list, so
- * it renders as a plain actor row until the page is reloaded and the directory
- * is rebuilt from scratch. Not something patchable from this module's own data
- * — `.groups` lives on wod5e's sidebar class — so this keeps that one array in
- * sync from the outside instead: a plain public property, feature-detected so
- * a future wod5e refactor that removes or renames it just makes this a no-op
- * rather than a crash. Applies to every group actor (wod5e's own filter is
- * `actor.type === 'group'`, with no notion of "ours"), and to every client,
- * since any connected user's own sidebar has the same stale snapshot.
+ * Group actors (coteries, cells, packs, organizations: any wod5e "group") in
+ * the Actors sidebar. wod5e's WoDActorDirectory (system/ui/wod-actor-directory.js)
+ * turns each entry of its `groups` array into a folder-like row with the
+ * members tucked inside, then moves that row to the very top of the list. Two
+ * problems with that, both fixed from out here:
+ *
+ * 1. It fills `groups` once, in its constructor, so a group created later
+ *    shows as a plain actor row until a reload.
+ * 2. It only looks at root-level actors, and it always moves the row to the
+ *    top. A group kept inside a Foundry folder turned into a plain actor row
+ *    with the hooded icon, and its members spilled out beside it.
+ *
+ * So `groups` becomes a live getter over the root-level groups (wod5e keeps
+ * drawing those exactly as before), and groups inside a folder get the same
+ * folder-like treatment here, in place, so they stay inside their folder and
+ * can be dragged between folders like any actor. Feature-detected: if a
+ * future wod5e drops `.groups`, none of this runs.
  */
-function syncActorDirectoryGroups () {
+const rootGroups = () => game.actors.filter(a => a.type === 'group' && !a.folder)
+
+function installLiveGroupList () {
   const directory = ui.actors
-  return Array.isArray(directory?.groups) ? directory : null
+  if (!directory || !('groups' in directory)) return
+  Object.defineProperty(directory, 'groups', { configurable: true, get: rootGroups, set: () => {} })
+  directory.render()
 }
 
-Hooks.on('createActor', (actor) => {
-  if (actor.type !== 'group') return
-  const directory = syncActorDirectoryGroups()
-  if (directory && !directory.groups.some(g => g.id === actor.id)) {
-    directory.groups.push(actor)
-    directory.render()
+Hooks.once('ready', installLiveGroupList)
+
+function escapeHtml (text) {
+  const div = document.createElement('div')
+  div.textContent = text ?? ''
+  return div.innerHTML
+}
+
+function drawNestedGroup (html, group) {
+  const groupElement = html.querySelector(`.directory-item[data-entry-id='${group.id}']`)
+  if (!groupElement || groupElement.classList.contains('group-item')) return
+
+  groupElement.setAttribute('data-uuid', `Actor.${group.id}`)
+  groupElement.classList.remove('entry')
+  groupElement.classList.add('group-item', 'flexcol', 'document')
+  if (group.system?.collapsed && game.user.isGM) groupElement.classList.add('collapsed')
+
+  groupElement.querySelectorAll(':scope > .entry-name, :scope > .thumbnail').forEach(el => el.remove())
+  groupElement.insertAdjacentHTML('beforeend', `
+    <header class="group-header ${escapeHtml(group.system?.groupType)} flexrow">
+      <h3 class="noborder"><i class="fas fa-folder-open fa-fw"></i> ${escapeHtml(group.name)}</h3>
+      <a class="create-button open-sheet" data-uuid="Actor.${group.id}" title="${escapeHtml(game.i18n.localize('WOD5E.OpenSheet'))}"><i class="fas fa-user"></i></a>
+    </header>
+    <ol class="subdirectory"></ol>`)
+
+  groupElement.querySelector(':scope > .group-header')?.addEventListener('click', async (event) => {
+    event.preventDefault()
+    groupElement.classList.toggle('collapsed')
+    if (game.user.isGM) await group.update({ 'system.collapsed': !group.system.collapsed })
+  })
+  groupElement.querySelector(':scope > .group-header .open-sheet')?.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    group.sheet.render(true)
+  })
+
+  const list = groupElement.querySelector(':scope > .subdirectory')
+  for (const uuid of group.system?.members ?? []) {
+    const member = fromUuidSync(uuid)
+    const memberElement = member && html.querySelector(`.directory-item[data-entry-id='${member.id}']`)
+    if (memberElement && !memberElement.contains(groupElement)) list.appendChild(memberElement)
   }
+
+  const ownershipViewer = groupElement.querySelector(':scope > .ownership-viewer')
+  const header = groupElement.querySelector(':scope > .group-header')
+  if (ownershipViewer && header) header.appendChild(ownershipViewer)
+}
+
+Hooks.on('renderActorDirectory', (app, element) => {
+  if (!('groups' in app)) return
+  const html = element instanceof HTMLElement ? element : element?.[0]
+  if (!html) return
+  for (const group of game.actors.filter(a => a.type === 'group' && a.folder)) drawNestedGroup(html, group)
 })
 
-/**
- * wod5e only draws a group actor as a folder (with its members tucked inside)
- * when the group sits at the top level of the Actors sidebar: its
- * WoDActorDirectory reads game.actors.tree.entries, which holds root-level
- * actors only. A group that ends up inside a Foundry folder turns into a plain
- * actor row with the hooded default icon, and its members spill out beside it.
- * So group actors (any group, not just ours) are kept at the root: a folder is
- * stripped on create and on move, and the active GM moves any stray group back
- * to the top on load.
- */
-Hooks.on('preCreateActor', (actor) => {
-  if (actor.type === 'group' && actor.folder) actor.updateSource({ folder: null })
-})
-
-Hooks.on('preUpdateActor', (actor, changes) => {
-  if (actor.type !== 'group' || !changes.folder) return
-  changes.folder = null
-  ui.notifications.info(game.i18n.format(`${MODULE_ID}.warnings.GroupStaysAtTop`, { name: actor.name }))
-})
-
-Hooks.once('ready', async () => {
-  if (!game.users.activeGM?.isSelf) return
-  const stray = game.actors.filter(a => a.type === 'group' && a.folder)
-  if (!stray.length) return
-  await Actor.updateDocuments(stray.map(a => ({ _id: a.id, folder: null })))
-  console.log(`${MODULE_ID} | Moved ${stray.length} group actor(s) back to the top of the Actors sidebar: ${stray.map(a => a.name).join(', ')}`)
-  ui.actors?.render()
-})
-
-Hooks.on('deleteActor', (actor) => {
-  const directory = syncActorDirectoryGroups()
-  if (directory) {
-    const index = directory.groups.findIndex(g => g.id === actor.id)
-    if (index >= 0) directory.groups.splice(index, 1)
-  }
-  refreshOpenDirectory()
-})
+Hooks.on('deleteActor', () => refreshOpenDirectory())

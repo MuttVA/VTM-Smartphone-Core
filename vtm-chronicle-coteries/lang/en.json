@@ -15,8 +15,7 @@
     "warnings": {
       "NameRequired": "Give the coterie a name first.",
       "AlreadyMember": "{name} is already a member of this coterie.",
-      "InjuryNameRequired": "Give the injury a name first.",
-      "GroupStaysAtTop": "{name} stays at the top of the Actors list. wod5e only shows a coterie as a folder there."
+      "InjuryNameRequired": "Give the injury a name first."
     },
     "settings": {
       "AllowMemberRename": {

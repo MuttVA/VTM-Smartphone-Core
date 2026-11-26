@@ -73,12 +73,13 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   with only Known visibility see a small slice of it (Sect, Territory
   name, and a rumor blurb the GM writes for them).
 
-- **Coteries stay at the top of the Actors list.** wod5e only draws a
-  group actor as a folder (members tucked inside) when it sits at the
-  root of the Actors sidebar. Inside a Foundry folder it becomes a plain
-  actor row. So this module keeps every group actor at the root: a
-  folder is ignored on create or move, and the GM's client moves any
-  stray group back to the top when the world loads (0.4.2).
+- **Coteries can live in folders.** wod5e draws a group actor as a
+  folder (members tucked inside) only at the root of the Actors sidebar,
+  and always moves it to the top. This module draws a group that sits
+  inside a Foundry folder the same way, in place, so coteries, cells,
+  packs and organizations can be dragged into and between folders and
+  still look like folders (0.4.3). It also makes a newly created group
+  show as a folder without a reload.
 
 ## Scope notes
 
