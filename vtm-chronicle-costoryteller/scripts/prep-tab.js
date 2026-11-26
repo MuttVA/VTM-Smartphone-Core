@@ -18,12 +18,15 @@ import { blankCard } from './cards.js'
 import { panelHtml, bindPanel } from './card-panel.js'
 import { escapeHtml as esc } from './markdown.js'
 import { MODULE_ID } from './store.js'
+import { getNight } from './live-world.js'
+import { useSeeds } from './loop-world.js'
+import { runOn } from './overview-tab.js'
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 const RIPE_DEFAULT = 6
 
 export function newPrepState () {
-  return { draft: null, request: '', minutes: 240, depth: 'deep', coterieId: '', feeding: true, handouts: true, off: [], ripeOn: null, change: '', busy: '', error: '', note: '', cards: [], abort: null }
+  return { draft: null, seeded: false, request: '', minutes: 240, depth: 'deep', coterieId: '', feeding: true, handouts: true, off: [], ripeOn: null, change: '', busy: '', error: '', note: '', cards: [], abort: null }
 }
 
 function chips (p) {
@@ -80,6 +83,7 @@ function sheetView (app, ps) {
       <button type="button" class="vtm-cost-btn" data-act="prep-docs" ${ps.busy || !docs.length ? 'disabled' : ''} title="${esc(L('Prep.DocsHint'))}"><i class="fa-solid fa-file-circle-plus"></i> ${L('Prep.Docs', { n: docs.length })}</button>
       <button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="prep-send" ${ps.busy || !d.session.beats.length ? 'disabled' : ''}><i class="fa-solid fa-clapperboard"></i> ${L(sent ? 'Prep.Update' : 'Prep.Send')}</button>
       ${sent ? `<button type="button" class="vtm-cost-btn" data-act="prep-open"><i class="fa-solid fa-up-right-from-square"></i> ${L('Prep.Open')}</button>` : ''}
+      ${sent ? (getNight()?.journalId === d.journalId ? `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-tab="live"><i class="fa-solid fa-moon"></i> ${L('Prep.BackToTable')}</button>` : `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="prep-run" ${ps.busy ? 'disabled' : ''} title="${esc(L('Prep.RunHint'))}"><i class="fa-solid fa-moon"></i> ${L('Prep.Run')}</button>`) : ''}
     </div>
     ${panelHtml(app, ps.cards, 'prep', { busy: !!ps.busy })}
     <div class="vtm-cost-row vtm-cost-revise">
@@ -167,6 +171,11 @@ export function bindPrep (app, on) {
       await buildRunSheet(draft, { signal, onStatus: status })
       ps.draft = draft
       ps.cards = []
+      if (ps.seeded) {
+        await saveDraft(draft)
+        await useSeeds(draft.id)
+        ps.seeded = false
+      }
     }, L('Prep.Built'))
   })
   on('[data-draft]', (e, n) => { const d = loadDraft(n.dataset.draft); if (d) { ps.draft = d; ps.cards = d.cards ?? []; ps.error = ''; ps.note = '' } redraw() })
@@ -199,6 +208,15 @@ export function bindPrep (app, on) {
     openInForge(j.id)
   }, L('Prep.SentNote')))
   on('[data-act="prep-open"]', () => openInForge(d.journalId))
+  on('[data-act="prep-run"]', async () => {
+    const n = getNight()
+    if (n && n.journalId !== d.journalId) {
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Loop.SwitchTitle') }, content: `<p>${esc(L('Loop.SwitchConfirm', { title: n.title }))}</p>` })
+      if (!ok) return
+    }
+    try { await runOn(app, d.journalId) } catch (err) { ps.error = err.message }
+    redraw()
+  })
   on('[data-act="prep-docs"]', () => {
     const made = documentCards(d, { has: chronicleHas() })
     const why = L('Prep.DocWhy', { title: d.session.title })

@@ -381,3 +381,41 @@ body:not(.vtmc-ui) #vtm-cost-toggle { border: 1px solid #c0384c; background: rad
 
 .vtm-cost-chat.is-narration { font-family: Georgia, 'Times New Roman', serif; font-style: italic; line-height: 1.6; border-left: 2px solid var(--vtmc-gold, #c9a227); padding-left: 10px; }
 .vtm-cost-chat p { margin: 0 0 6px; }
+
+/* ---------------------------------------------------------------- Overview: the chronicle loop (0.5.0) */
+.vtm-cost-overview { padding: 14px 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.vtm-cost-overview > .vtm-cost-hint { margin: 0; }
+.vtm-cost-loop { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.vtm-cost-loop-arrow { align-self: center; color: var(--cost-faint); font-size: 11px; }
+.vtm-cost-stage { flex: 1 1 150px; width: auto; display: flex; align-items: center; gap: 10px; padding: 9px 12px; text-align: left; border-radius: var(--cost-r-m); border: 1px solid var(--cost-line); background: var(--cost-surface); color: var(--cost-dim); cursor: pointer; transition: background var(--cost-dur), border-color var(--cost-dur); }
+.vtm-cost-stage:hover { background: var(--cost-hover); }
+.vtm-cost-stage > i { font-size: 18px; width: 22px; text-align: center; }
+.vtm-cost-stage span { display: flex; flex-direction: column; min-width: 0; }
+.vtm-cost-stage b { color: var(--cost-text); font-weight: 600; }
+.vtm-cost-stage small { font-size: var(--vtmc-text-xs, 11px); color: var(--cost-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtm-cost-stage.is-now { border-color: rgba(var(--cost-accent-rgb), 0.6); background: rgba(var(--cost-accent-rgb), 0.12); }
+.vtm-cost-stage.is-now > i { color: var(--cost-accent); }
+.vtm-cost-stage.is-done > i { color: var(--vtmc-success, #46a758); }
+.vtm-cost-stage.is-todo > i { color: var(--vtmc-gold, #d4a64a); }
+.vtm-cost-next { position: relative; padding: 14px 16px; border-radius: var(--cost-r-l); border: 1px solid rgba(var(--cost-accent-rgb), 0.45); background: linear-gradient(135deg, rgba(var(--cost-accent-rgb), 0.16), rgba(var(--cost-accent-rgb), 0.03)); }
+.vtm-cost-next h3 { margin: 4px 0 4px; border: none; font-family: var(--vtmc-font-display, 'Cinzel', serif); font-size: 17px; letter-spacing: 0.03em; }
+.vtm-cost-next p { margin: 0 0 10px; color: var(--cost-dim); line-height: 1.5; }
+.vtm-cost-next .vtm-cost-btn { width: auto; }
+.vtm-cost-overview h4 { margin: 4px 0 0; color: var(--cost-dim); font-size: var(--vtmc-text-sm, 12px); text-transform: uppercase; letter-spacing: 0.08em; border: none; }
+.vtm-cost-also { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtm-cost-also li { padding: 6px 10px; border-radius: var(--cost-r-s); background: var(--cost-surface); }
+.vtm-cost-ovgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.vtm-cost-ovcard { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--cost-r-m); border: 1px solid var(--cost-line); background: var(--cost-surface); }
+.vtm-cost-ovcard.is-wide { grid-column: 1 / -1; }
+.vtm-cost-ovcard > header { display: flex; align-items: center; gap: 8px; }
+.vtm-cost-ovcard > header > i { color: var(--cost-accent); }
+.vtm-cost-ovcard > footer { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.vtm-cost-ovcard > footer .vtm-cost-btn { width: auto; }
+.vtm-cost-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtm-cost-history li { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: var(--cost-r-s); }
+.vtm-cost-history li:hover { background: var(--cost-hover); }
+.vtm-cost-history li > span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.vtm-cost-history small { color: var(--cost-faint); font-size: var(--vtmc-text-xs, 11px); }
+.vtm-cost-history .is-running > i { color: var(--cost-accent); }
+.vtm-cost-history .is-wrapped > i { color: var(--vtmc-success, #46a758); }
+.vtm-cost-history .is-dawn-unsaved > i, .vtm-cost-history .is-no-dawn > i { color: var(--vtmc-gold, #d4a64a); }

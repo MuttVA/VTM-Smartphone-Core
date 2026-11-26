@@ -2,7 +2,7 @@
 
 A Storyteller's partner for the chronicle (Las Vegas by Night, or whichever city the Forge's Connection tab names). GM only. Built on the **Forge**: it uses the Forge's AI connection, Chronicle Memory, Cast, Register, threads, Chronicle History, Lore and Rules libraries and attachment reader directly, so nothing is kept twice. It replaces the Forge's old Co-GM tab: with this module on, that tab opens the Co-Storyteller.
 
-Open it with its floating button (the masks, below the Forge's), **Ctrl+Shift+K**, the Forge's Co-Storyteller tab, or `game.modules.get('vtm-chronicle-costoryteller').api.open({ message, tab })`.
+It opens on the **Overview**, which ties the other tabs into one loop (see Step 5). Open it with its floating button (the masks, below the Forge's), **Ctrl+Shift+K**, the Forge's Co-Storyteller tab, or `game.modules.get('vtm-chronicle-costoryteller').api.open({ message, tab })`.
 
 ## Step 1: the workspace and its hands (0.1.0)
 
@@ -133,7 +133,23 @@ Type a note and press Enter. It is kept with the night and added to the Forge se
 - **Seed the next prep** opens Prep with the seeds filled in.
 - **End the night** stops running it. Its record stays on the journal.
 
+## Step 5: the chronicle loop (0.5.0)
+
+The four stages are one cycle: build the city, prep the session, run it tonight, and at Dawn bring the chronicle up to date and seed the next prep. The **Overview** tab, now the first tab and the one the window opens on, runs that cycle.
+
+### The Overview
+- **The stage strip**: City, Prep, Tonight and Dawn, each with where it stands (entries settled and gaps, the draft and whether it was sent, the night running, the last session and whether it was wrapped). Click a stage to go to its tab.
+- **Next step**: one card that names what to do now, with a button that goes straight there. In order: go back to a night that is running; save a Dawn recap that was written but not saved, or write Dawn for a night that was ended without one (it carries that night on with its Dawn reply put back up); apply the cards Dawn proposed that are still waiting; run the session that is sent and ready; finish a prep that was built but not sent (with how many problems and missing documents it has); prep from the seeds Dawn left; start or fill the city board while it is thin; otherwise prep the next session.
+- **Also waiting**: everything else on that list, one click each.
+- **The city** at a glance (the meter and its first gaps), the **sessions** played and planned with their status (running, played and wrapped, played with the recap not saved, ready to run) and a button to open each in the Forge's Session tab, and the **seeds** from the last Dawn with **Prep from these seeds**.
+
+### The hand-offs
+- **Prep → Tonight**: once a run sheet is sent, **Run it tonight** starts the night on it and opens Tonight (or **Back to the table** if it is already running). Starting a night while another one runs asks first; the other's record stays on its journal.
+- **Tonight → Dawn → Prep**: the seeds from a Dawn reply are kept in the world (setting `seeds`), so they are still there after a reload or the next evening. A prep built from them marks them used, and the Overview stops offering them.
+- **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
+- **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
+
 ## Notes
 - Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
-- Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
+- 0.5.0's Overview was also checked by drawing it against a mocked Foundry in Node. Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.

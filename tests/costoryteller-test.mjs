@@ -1,4 +1,4 @@
-// Co-Storyteller 0.4.0: the pure parts (persona, cards, protocol, markdown, the city board, session prep, the live night), in Node.
+// Co-Storyteller 0.5.0: the pure parts (persona, cards, protocol, markdown, the city board, session prep, the live night), in Node.
 //   node tests/costoryteller-test.mjs
 let pass = 0
 let fail = 0
@@ -244,6 +244,59 @@ ok(Lv.recapPart('just text') === 'just text' && Lv.nextSeed('just text') === '',
 ok(Lv.isNamed('Ada Voss rolls', 'Ada Voss') && Lv.isNamed('ada swings', 'Ada Voss') && !Lv.isNamed('Adamant', 'Ada Voss') && !Lv.isNamed('Bo is here', 'Bo Lee'), 'isNamed')
 const liveSrc = (await import('node:fs')).readFileSync(new URL('../vtm-chronicle-costoryteller/scripts/live.js', import.meta.url), 'utf8')
 ok(!/Miami|Ambiance/i.test(liveSrc + dp), 'no Miami or Ambiance in the live night')
+
+// --- 0.5.0: the chronicle loop
+const Lp = await import('../vtm-chronicle-costoryteller/scripts/loop.js')
+const empty = Lp.chronicleLoop({})
+ok(empty.next.act === 'tab' && empty.next.data.tab === 'city', 'a fresh chronicle starts with the city board')
+ok(empty.stages.map(s => s.id).join() === 'city,prep,live,dawn', 'four stages')
+const cityOk = { total: 20, settled: 15, gaps: 1, todos: 2 }
+ok(Lp.chronicleLoop({ board: cityOk }).next.act === 'prep-new', 'a settled city: prep the next session')
+const built = { id: 'd1', title: 'Neon Debts', updated: 500, journalId: '', problems: 2, missing: 1 }
+const l1 = Lp.chronicleLoop({ board: cityOk, drafts: [built] })
+ok(l1.next.act === 'draft' && l1.next.data.id === 'd1' && /2 problems/.test(l1.next.hint), 'an unsent draft: finish prep')
+const sent = { ...built, journalId: 'j1' }
+const sessUnplayed = { id: 'j1', name: 'Neon Debts', at: 600, runSheet: true, wrapped: false, night: null }
+const l2 = Lp.chronicleLoop({ board: cityOk, drafts: [sent], sessions: [sessUnplayed] })
+ok(l2.next.act === 'run' && l2.next.data.journalId === 'j1', 'a sent draft: run it tonight')
+ok(Lp.draftStatus(sent, [sessUnplayed]) === 'sent' && Lp.draftStatus(sent, []) === 'built', 'draft status follows its journal')
+const running = { journalId: 'j1', title: 'Neon Debts', elapsed: 42, beat: 'B2 The Count Room', alerts: 3 }
+const l3 = Lp.chronicleLoop({ board: cityOk, drafts: [sent], sessions: [{ ...sessUnplayed, night: { startedAt: 1, dawnText: false } }], running })
+ok(l3.next.act === 'tab' && l3.next.data.tab === 'live' && /42 min/.test(l3.next.hint), 'a running night comes first')
+ok(!l3.also.some(s => s.act === 'resume'), 'the running night is not also "unwrapped"')
+ok(l3.stages.find(s => s.id === 'live').state === 'now', 'Tonight stage is now')
+const ended = { ...sessUnplayed, night: { startedAt: 1, dawnText: true, dawnSaved: false, convoId: 'c1' } }
+const l4 = Lp.chronicleLoop({ board: cityOk, drafts: [sent], sessions: [ended], dawnCards: { convoId: 'c1', title: 'Neon Debts', n: 4 } })
+ok(l4.next.act === 'resume' && /Save the Dawn recap/.test(l4.next.label), 'Dawn written but not saved: save it first')
+ok(l4.also[0].act === 'convo' && /4 cards/.test(l4.also[0].label), 'then the Dawn cards')
+ok(!l4.also.some(s => s.act === 'run'), 'a played session is not offered to run again')
+const noDawn = { ...sessUnplayed, night: { startedAt: 1, dawnText: false } }
+ok(/Write Dawn/.test(Lp.chronicleLoop({ board: cityOk, sessions: [noDawn] }).next.label), 'ended without Dawn: write it')
+const wrapped = { ...sessUnplayed, wrapped: true, night: { startedAt: 1, dawnText: true, dawnSaved: true } }
+const seeds = { journalId: 'j1', title: 'Neon Debts', text: 'The Sheriff is closing in.', at: 700, usedBy: '' }
+const l5 = Lp.chronicleLoop({ board: cityOk, drafts: [sent], sessions: [wrapped], seeds })
+ok(l5.next.act === 'seeds', 'after a wrapped night: prep from the seeds')
+ok(l5.stages.find(s => s.id === 'dawn').state === 'done', 'Dawn stage done')
+ok(Lp.chronicleLoop({ board: cityOk, drafts: [sent], sessions: [wrapped], seeds: { ...seeds, usedBy: 'd2' } }).next.act === 'prep-new', 'used seeds are not offered again')
+const stale = { id: 'd0', title: 'Old', updated: 100, journalId: '' }
+ok(Lp.chronicleLoop({ board: cityOk, drafts: [sent, stale], sessions: [wrapped], seeds }).next.act === 'seeds', 'a draft older than the last played session is stale')
+const fresh = { id: 'd3', title: 'Next', updated: 900, journalId: '' }
+ok(Lp.chronicleLoop({ board: cityOk, drafts: [fresh, sent], sessions: [wrapped], seeds }).next.act === 'draft', 'a newer draft beats the seeds')
+ok(Lp.chronicleLoop({ board: { total: 5, settled: 2, gaps: 9 } }).next.label.includes('9 gaps'), 'a thin city: fill the gaps')
+const hist = Lp.sessionHistory([wrapped, ended, sessUnplayed], 'j1')
+ok(hist[0].status === 'running' && hist[1].status === 'running', 'history marks the running journal')
+ok(Lp.sessionHistory([ended])[0].status === 'dawn-unsaved' && Lp.sessionHistory([wrapped])[0].status === 'wrapped', 'history statuses')
+
+// --- 0.5.0: the city board feeds what is ripe
+const ripeB = Pr.ripeList({ pcs: [Pr.normalizePc({ name: 'Rosa Vance' })], board: [
+  { id: 'e1', area: 'threats', status: 'agreed', name: 'The Second Inquisition cell', summary: 'Watching the Strip', ties: [] },
+  { id: 'e2', area: 'threats', status: 'idea', name: 'Just an idea', ties: [] },
+  { id: 'e3', area: 'rumors', status: 'agreed', truth: 'true', name: 'Rosa fed on a cop', summary: '', ties: ['Rosa Vance'] },
+  { id: 'e4', area: 'rumors', status: 'agreed', truth: 'false', name: 'Rosa is a Tremere', summary: '', ties: ['Rosa Vance'] }
+] })
+ok(ripeB.some(r => r.id === 'city:e1' && r.kind === 'city'), 'settled threats are ripe')
+ok(!ripeB.some(r => r.id === 'city:e2'), 'ideas are not')
+ok(ripeB.some(r => r.id === 'city:e3') && !ripeB.some(r => r.id === 'city:e4'), 'true rumors about a PC are ripe, false ones are not')
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)
