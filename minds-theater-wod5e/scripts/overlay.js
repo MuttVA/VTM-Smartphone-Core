@@ -1,5 +1,6 @@
-// Battle Mode's own UI: the toggle, the Ally/Enemy/Neutral formation, and the selected-character dock. Figures stay exactly where Mind's Theater already puts them — existing
-// drag, decorations and privacy all keep working unmodified; this only adds a skin, a formation reading of the same figures, and native-roll buttons on top.
+// Battle Mode's own UI: the turn strip across the top (round, fighters in order, Next), the selected-character dock, and the on-stage decorations. Figures stay
+// exactly where Mind's Theater already puts them — existing drag, decorations and privacy all keep working unmodified. While someone has the turn, every other
+// portrait drops toward black-and-white (the noir spotlight, pure CSS — see battle-mode.css).
 
 import {
   MODULE_ID,
@@ -12,26 +13,29 @@ import {
   sideOf,
   setSide,
   SIDES,
-  NEXT_SIDE,
   customAttacksOf,
   currentTurnOf,
   setCurrentTurn,
   targetOf,
-  activePowersOf
+  activePowersOf,
+  roundOf,
+  turnOrderOf,
+  setTurnOrder,
+  nextTurn,
+  endFight
 } from "./adapter.js";
 import { rollItem, openRollDialog } from "./rolls.js";
 import { openPoolEditor, openCustomAttackEditor } from "./pool-editor.js";
 import { nativeActionEntries } from "./native-actions.js";
 import { findRerollableMessage, openRerollPicker } from "./reroll.js";
-import { requestSetTarget, requestSetActivePowers } from "./relay.js";
-import { cancelAllEffects, skipAllEffects, replayLast } from "./effects.js";
-import { presetById } from "./effect-presets.js";
+import { requestSetTarget, requestSetActivePowers, requestGrapple } from "./relay.js";
+import { auraColor, auraLabel } from "./auras.js";
+import { MOVES, grappleOf, grappledBy } from "./strikes.js";
 import { openActorSetup } from "./actor-setup.js";
+import { bloodEl, bloodKey, hungerLook, hungerEl, renderTicker } from "./feel.js";
 // Mind's Theater's decorators only repaint when the stage itself changes, not on an Actor update — not something Battle Mode can fix from its own public API, so this
 // reaches into Mind's Theater's overlay singleton directly (read-only, client-local — no state is written) purely to force that repaint when a relevant Actor's sheet changes.
 import { overlay as theaterOverlay } from "/modules/minds-theater/scripts/overlay-instance.js";
-// The same drag-and-lock helper Mind's Theater uses for its own bubbles — no Battle Mode-specific logic in it, so it's reused as-is rather than rebuilt here.
-import { makeDraggable } from "/modules/minds-theater/scripts/draggable.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -44,6 +48,7 @@ let pickerAway = null; // the picker's current "click outside closes it" listene
 let pickingForId = null; // the figure whose dock target chip is in "click a portrait to choose" mode, or null — see startPicking()/stopPicking()
 let pickingAway = null; // the picking mode's own document click-delegate listener
 let pickingKey = null; // the picking mode's own document Escape listener
+let stageClickDown = null; // {id, x, y, t} of the last pointerdown on a stage portrait, so a plain click (not a drag) can select it — see initOverlay()
 
 const mtApi = () => game.modules.get("minds-theater")?.api ?? null;
 export const isActive = () => !!game.settings.get(MODULE_ID, "active");
@@ -51,6 +56,19 @@ export const isActive = () => !!game.settings.get(MODULE_ID, "active");
 /** Called once at ready. */
 export function initOverlay() {
   mount();
+  // A plain click on a stage portrait opens its dock. Mind's Theater uses pointerdown for dragging and double-click for its own spotlight, so only a short press
+  // that barely moved counts — a drag never selects. Nothing is stopped or prevented, so Theater's own handling is untouched.
+  document.addEventListener("pointerdown", (ev) => {
+    const el = ev.button === 0 && isActive() && !pickingForId ? ev.target.closest("#minds-theater .mt-actor[data-id]") : null;
+    stageClickDown = el ? { id: el.dataset.id, x: ev.clientX, y: ev.clientY, t: Date.now() } : null;
+  }, true);
+  document.addEventListener("pointerup", (ev) => {
+    const down = stageClickDown;
+    stageClickDown = null;
+    if (!down || pickingForId) return;
+    if (Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 5 || Date.now() - down.t > 500) return;
+    if (selectedId !== down.id) select(down.id);
+  }, true);
   mtApi()?.whenReady(() => redraw());
   Hooks.on("mindsTheater.stateChanged", () => redraw());
   // Health, Hunger, Rage, a Rouse check, a Gift's cost, Desperation syncing from a linked Cell — none of that touches the stage, so nothing above ever fires for it on its
@@ -97,112 +115,79 @@ export async function toggleActive() {
   await game.settings.set(MODULE_ID, "active", !isActive());
 }
 
-function topbarHtml(active, figures) {
-  const btn = game.user.isGM
-    ? `<button type="button" class="mt-bm-toggle-btn ${active ? "mt-bm-on" : "mt-bm-off"}" data-action="toggle"><span class="mt-bm-dot"></span> ${active ? "ON" : "OFF"}</button>`
+/** The one bar across the top: brand, round, the fighters in turn order (Coterie and Opposition only), Next/End for the GM, and the ON/OFF switch. Replaces the old
+ * Coterie/Opposition/Bystanders side columns — sides now show as the color under each chip and on each nameplate. */
+function stripHtml(active, figures) {
+  const isGM = game.user.isGM;
+  const toggle = isGM
+    ? `<button type="button" class="mt-bm-toggle-btn ${active ? "mt-bm-on" : "mt-bm-off"}" data-action="toggle" data-tooltip="${active ? "Turn Battle Mode off" : "Turn Battle Mode on"}"><span class="mt-bm-dot"></span> ${active ? "ON" : "OFF"}</button>`
     : `<span class="mt-bm-toggle-btn ${active ? "mt-bm-on" : "mt-bm-off"}"><span class="mt-bm-dot"></span> ${active ? "ON" : "OFF"}</span>`;
-  const turnId = currentTurnOf();
-  const turnFigure = turnId && figures ? figures.find((f) => f.id === turnId) : null;
-  let turnHtml = "";
-  if (turnFigure) {
-    const turnName = esc(turnFigure.name || "Someone");
-    const targetId = targetOf(turnId);
-    const isSelf = !!targetId && targetId === turnId;
-    const targetFigure = !isSelf && targetId && figures ? figures.find((f) => f.id === targetId) : null;
-    // "Rey" alone with no target yet, "Rey → Mack" once one's set, "Rey → Self" for a self-target — no invented "choosing action"/"awaiting opposition" states,
-    // since nothing here actually tracks those yet and a made-up status would just be wrong more often than it's right.
-    const line = isSelf ? `${turnName} <span class="mt-bm-tr-arrow">&rarr;</span> Self` : targetFigure ? `${turnName} <span class="mt-bm-tr-arrow">&rarr;</span> ${esc(targetFigure.name || "Someone")}` : turnName;
-    turnHtml = `<span class="mt-bm-turn-readout"><i class="fa-solid fa-hourglass-half"></i> <span class="mt-bm-tr-body"><span class="mt-bm-tr-line">${line}</span><span class="mt-bm-tr-state">${turnName} is acting.</span></span></span>`;
-  }
-  const fxControls = active && game.user.isGM
-    ? `<button type="button" class="mt-bm-fx-skip" data-action="fx-skip" data-tooltip="Skip effects (clears every client's in-flight effects — no mechanics touched)"><i class="fa-solid fa-forward-fast"></i></button>
-      <button type="button" class="mt-bm-fx-replay" data-action="fx-replay" data-tooltip="Cosmetically replay the last effect"><i class="fa-solid fa-clock-rotate-left"></i></button>`
-    : "";
-  return `<div class="mt-bm-topbar" data-drag="bmTopbar"><span class="mt-bm-brand">Battle Mode</span>${turnHtml}${fxControls}${btn}<button type="button" class="mt-drag-lock" data-tooltip="Lock in place"><i class="fa-solid fa-lock-open"></i></button></div>`;
-}
+  if (!active) return `<div class="mt-bm-strip mt-bm-strip-off"><span class="mt-bm-brand">Battle Mode</span>${toggle}</div>`;
 
-/** Make `panelEl` draggable by its own `h3`/`.mt-bm-brand` title (wherever the lock button lives), wired fresh every redraw since the whole panel is rebuilt each time. */
-function wirePanelDrag(panelEl, key, defaults) {
-  if (!panelEl) return;
-  const handle = panelEl.querySelector("h3, .mt-bm-brand") ?? panelEl;
-  const drag = makeDraggable(panelEl, handle, key, defaults);
-  const lockBtn = panelEl.querySelector(".mt-drag-lock");
-  if (!lockBtn) return;
-  const sync = () => (lockBtn.innerHTML = drag.isLocked() ? '<i class="fa-solid fa-lock"></i>' : '<i class="fa-solid fa-lock-open"></i>');
-  lockBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-  lockBtn.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    drag.setLocked(!drag.isLocked());
-    sync();
-  });
-  sync();
+  const order = turnOrderOf(figures);
+  const turnId = currentTurnOf();
+  const round = roundOf();
+  const turnTarget = turnId ? targetOf(turnId) : null;
+  const chips = order
+    .map((f) => {
+      const cls = [
+        "mt-bm-chip",
+        `mt-bm-side-${sideOf(f.id)}`,
+        f.id === turnId ? "mt-bm-chip-acting" : "",
+        f.id === selectedId ? "mt-bm-chip-sel" : "",
+        turnId && f.id === turnTarget && f.id !== turnId ? "mt-bm-chip-target" : "",
+        pickingForId ? "mt-bm-pickable" : ""
+      ].join(" ");
+      return `<button type="button" class="${cls}" data-id="${esc(f.id)}" ${isGM ? `draggable="true"` : ""} data-tooltip="${esc(f.name || "Someone")}"><img src="${esc(f.src)}" alt=""></button>`;
+    })
+    .join("");
+  const empty = isGM ? `<span class="mt-bm-strip-hint">Click a portrait and choose Coterie or Opposition</span>` : `<span class="mt-bm-strip-hint">No fight yet</span>`;
+  const roundHtml = `<span class="mt-bm-round ${round ? "" : "mt-bm-round-idle"}">${round ? `Round <b>${round}</b>` : "No fight"}</span>`;
+  const gmControls = isGM && order.length
+    ? `<button type="button" class="mt-bm-next" data-action="next-turn" data-tooltip="${turnId ? "Pass the turn" : "Start the fight"}">${turnId ? "Next" : "Begin"} <i class="fa-solid fa-chevron-right"></i></button>
+      ${round ? `<button type="button" class="mt-bm-end" data-action="end-fight" data-tooltip="End the fight"><i class="fa-solid fa-stop"></i></button>` : ""}`
+    : "";
+  return `<div class="mt-bm-strip">
+    <span class="mt-bm-brand">Battle Mode</span>
+    ${roundHtml}
+    <div class="mt-bm-chips">${chips || empty}</div>
+    ${gmControls}
+    ${toggle}
+  </div>`;
 }
 
 function redraw() {
   if (!root) return; // the setting's onChange can in principle fire before initOverlay() has mounted anything
+  queueMicrotask(renderTicker);
   const stage = document.getElementById("minds-theater");
   const active = isActive();
   const state = theaterState();
   const theaterLive = !!state?.active;
+  const turnId = currentTurnOf();
   stage?.classList.toggle("mt-bm-skin", active);
   stage?.classList.toggle("mt-bm-picking", !!pickingForId);
+  stage?.classList.toggle("mt-bm-spotlight", active && theaterLive && !!turnId);
+  root.classList.toggle("mt-bm-noir", active && theaterLive && !!turnId);
   // The toggle itself (at least for the GM) has to be visible whenever the theater is up, whether or not Battle Mode is on yet — otherwise there's no way to ever turn it on.
   const showingAnything = theaterLive && (active || game.user.isGM);
   root.classList.toggle("mt-bm-showing", showingAnything);
-  if (!showingAnything) {
-    root.innerHTML = "";
+  if (!showingAnything || !active) {
+    root.innerHTML = showingAnything ? stripHtml(false) : "";
     closePicker();
     stopPicking();
     stopDockTracking();
-    cancelAllEffects();
-    return;
-  }
-  if (!active) {
-    root.innerHTML = topbarHtml(false);
-    closePicker();
-    stopPicking();
-    stopDockTracking();
-    cancelAllEffects();
     root.querySelector("[data-action='toggle']")?.addEventListener("click", () => toggleActive());
-    wirePanelDrag(root.querySelector("[data-drag]"), "bmTopbar");
     return;
   }
 
   const figures = mtApi()?.stage.figures() ?? [];
   if (selectedId && !figures.some((f) => f.id === selectedId)) selectedId = null;
-  const bySide = { ally: [], enemy: [], neutral: [] };
-  for (const f of figures) bySide[sideOf(f.id)].push(f);
-
-  const turnId = currentTurnOf();
-  const turnTargetId = turnId ? targetOf(turnId) : null;
-
-  const card = (f) => {
-    const isTurn = f.id === turnId;
-    const isTarget = !!turnId && f.id === turnTargetId;
-    // Targeting itself now lives in the dock's own target chip (see dockHtml/startPicking) — the old per-card crosshair button is gone, it was the thing the
-    // roadmap called out as "remote from the interaction." The turn-assignment button stays here; that's a different, unrelated concern.
-    const gmButtons = game.user.isGM
-      ? `<button type="button" class="mt-bm-side" data-action="cycle-side" data-id="${esc(f.id)}" data-tooltip="Click to change side">${esc(SIDES[sideOf(f.id)])}</button>
-        <button type="button" class="mt-bm-turn-btn ${isTurn ? "mt-bm-on" : ""}" data-action="set-turn" data-id="${esc(f.id)}" data-tooltip="${isTurn ? "Clear turn" : "Make it their turn"}"><i class="fa-solid fa-hourglass-half"></i></button>`
-      : "";
-    return `<div class="mt-bm-card ${f.id === selectedId ? "mt-bm-sel" : ""} ${isTurn ? "mt-bm-turn-card" : ""} ${isTarget ? "mt-bm-target-card" : ""} ${pickingForId ? "mt-bm-pickable" : ""}" data-id="${esc(f.id)}">
-      <img src="${esc(f.src)}" alt="">
-      <span class="mt-bm-name">${esc(f.name || "Someone")}</span>
-      ${gmButtons}
-    </div>`;
-  };
-
   const selected = figures.find((f) => f.id === selectedId) ?? null;
-  const colTitle = (label) => `<h3>${label}<button type="button" class="mt-drag-lock" data-tooltip="Lock in place"><i class="fa-solid fa-lock-open"></i></button></h3>`;
   root.innerHTML = `
-    ${topbarHtml(true, figures)}
-    <div class="mt-bm-col mt-bm-left" data-drag="bmAllies">${colTitle("Coterie")}<div class="mt-bm-cards">${bySide.ally.map(card).join("") || `<p class="mt-bm-empty">No one yet.</p>`}</div></div>
-    <div class="mt-bm-col mt-bm-right" data-drag="bmEnemies">${colTitle("Opposition")}<div class="mt-bm-cards">${bySide.enemy.map(card).join("") || `<p class="mt-bm-empty">No one yet.</p>`}</div></div>
-    <div class="mt-bm-neutrals" data-drag="bmNeutrals">${colTitle("Bystanders")}<div class="mt-bm-cards">${bySide.neutral.map(card).join("") || ""}</div></div>
+    ${stripHtml(true, figures)}
     ${selected ? `<div class="mt-bm-dock">${dockHtml(selected, figures)}</div>` : ""}
   `;
   wire(figures);
-  root.querySelectorAll("[data-drag]").forEach((panel) => wirePanelDrag(panel, panel.dataset.drag));
   if (selected) ensureDockTracking(selected);
   else stopDockTracking();
 }
@@ -271,19 +256,44 @@ function targetChipHtml(figure, figures) {
 }
 
 /** Active persistent Discipline/Gift/Edge auras for this figure (see adapter.js's activePowersOf) — a chip per active preset, each with its own × to turn it
- * off. A successful Power roll adds one automatically (effects.js); nothing here ever times out on its own. Empty string (no row at all) when none are active. */
+ * off. A successful Power roll adds one automatically (auras.js); nothing here ever times out on its own. Empty string (no row at all) when none are active. */
 function activePowersRowHtml(figure) {
   const powers = activePowersOf(figure.id);
   if (!powers.length) return "";
   return `<div class="mt-bm-dock-powers">
-    ${powers.map((id) => `<span class="mt-bm-dock-power" style="--pc:${esc(presetById(id)?.color ?? "#789ea7")}">${esc(presetById(id)?.name ?? id)}<button type="button" class="mt-bm-dock-power-off" data-power-off="${esc(id)}" data-id="${esc(figure.id)}" data-tooltip="Turn off">&times;</button></span>`).join("")}
+    ${powers.map((id) => `<span class="mt-bm-dock-power" style="--pc:${esc(auraColor(id))}">${esc(auraLabel(id))}<button type="button" class="mt-bm-dock-power-off" data-power-off="${esc(id)}" data-id="${esc(figure.id)}" data-tooltip="Turn off">&times;</button></span>`).join("")}
   </div>`;
+}
+
+/** GM-only row at the top of the dock: one click puts the figure on a side, and the hourglass hands them the turn directly (out of order). */
+function gmRowHtml(figure) {
+  if (!game.user.isGM) return "";
+  const side = sideOf(figure.id);
+  const isTurn = currentTurnOf() === figure.id;
+  return `<div class="mt-bm-gm-row">
+    <div class="mt-bm-sides">${Object.entries(SIDES)
+      .map(([key, label]) => `<button type="button" class="mt-bm-side-btn mt-bm-side-${key} ${side === key ? "mt-bm-on" : ""}" data-action="set-side" data-side="${key}" data-id="${esc(figure.id)}">${esc(label)}</button>`)
+      .join("")}</div>
+    ${side !== "neutral" ? `<button type="button" class="mt-bm-give-turn ${isTurn ? "mt-bm-on" : ""}" data-action="give-turn" data-id="${esc(figure.id)}" data-tooltip="${isTurn ? "Clear the turn" : "Give them the turn now"}"><i class="fa-solid fa-hourglass-half"></i></button>` : ""}
+  </div>`;
+}
+
+/** "Grappling X — Release" (or "Held by X") when a Grapple has landed. Release is for the holder's owner or the GM; it sends the holder back to where it stood. */
+function grappleRowHtml(figure, figures) {
+  const g = grappleOf(figure.id);
+  const holder = grappledBy(figure.id);
+  if (!g && !holder) return "";
+  const nameOf = (id) => esc(figures.find((f) => f.id === id)?.name || "someone");
+  if (g) {
+    return `<div class="mt-bm-grapple-row"><i class="fa-solid fa-hands"></i> Grappling ${nameOf(g.targetId)}<button type="button" data-action="release" data-id="${esc(figure.id)}">Release</button></div>`;
+  }
+  return `<div class="mt-bm-grapple-row mt-bm-held"><i class="fa-solid fa-hands"></i> Held by ${esc(holder.name || "someone")}${game.user.isGM ? `<button type="button" data-action="release" data-id="${esc(holder.id)}">Break free</button>` : ""}</div>`;
 }
 
 function dockHtml(figure, figures) {
   const actor = actorOf(figure);
   const snap = snapshot(actor);
-  const head = `<div class="mt-bm-dock-head"><img src="${esc(figure.src)}" alt=""><h2>${esc(figure.name || "Someone")}</h2></div>`;
+  const head = `<div class="mt-bm-dock-head"><img src="${esc(figure.src)}" alt=""><h2>${esc(figure.name || "Someone")}</h2><button type="button" class="mt-bm-dock-close" data-action="close-dock" data-tooltip="Close">&times;</button></div>` + gmRowHtml(figure);
   if (!figure.actorUuid && game.user.isGM) {
     // No Actor at all (actorOf() already resolves to null for this, same as a stale/deleted-Actor uuid would) — offer the same wizard the drop hook opens
     // automatically, so it's completable later for a figure someone dismissed or that failed to link the first time. GM-only to match bindActor's own gate.
@@ -324,7 +334,7 @@ function dockHtml(figure, figures) {
     </div>
     ${canReroll ? `<button type="button" class="mt-bm-reroll" data-action="reroll" data-id="${esc(figure.id)}">Reroll Willpower</button>` : ""}
     <button type="button" class="mt-bm-sheet" data-action="sheet" data-id="${esc(figure.id)}"><i class="fa-solid fa-book-open"></i> Open sheet</button>`;
-  return head + targetChipHtml(figure, figures) + activePowersRowHtml(figure) + `<div class="mt-bm-resources">${resources}</div>` + actions;
+  return head + grappleRowHtml(figure, figures) + targetChipHtml(figure, figures) + activePowersRowHtml(figure) + `<div class="mt-bm-resources">${resources}</div>` + actions;
 }
 
 /** Change which figure the dock shows, and tell Mind's Theater to repaint so that figure's now-redundant badges actually hide (selecting alone doesn't touch the stage, so
@@ -360,7 +370,7 @@ function startPicking(sourceFigureId) {
   setTimeout(() => {
     pickingAway = (ev) => {
       if (ev.target.closest(".mt-bm-dock")) return; // the dock's own buttons (Self/Clear/the chip itself, Attack, Roll...) keep working normally
-      const card = ev.target.closest(".mt-bm-card[data-id]");
+      const card = ev.target.closest(".mt-bm-chip[data-id]");
       const portrait = ev.target.closest("#minds-theater .mt-actor[data-id]");
       const clickedId = card?.dataset.id ?? portrait?.dataset.id;
       if (!clickedId) return; // clicked empty space — stay armed; cancelling is an explicit action (Escape or the chip), not any old miss-click
@@ -386,35 +396,33 @@ function stopPicking() {
 }
 
 function wire(figures) {
-  root.querySelectorAll(".mt-bm-card[data-id]").forEach((el) => {
-    el.addEventListener("click", (ev) => {
-      if (ev.target.closest("[data-action='cycle-side']")) return;
-      select(el.dataset.id);
-    });
+  root.querySelectorAll(".mt-bm-chip[data-id]").forEach((el) => {
+    el.addEventListener("click", () => select(el.dataset.id));
   });
+  if (game.user.isGM) wireStripDrag(figures);
   root.querySelector("[data-action='toggle']")?.addEventListener("click", () => toggleActive());
-  root.querySelector("[data-action='fx-skip']")?.addEventListener("click", () => {
-    if (!game.user.isGM) return;
-    skipAllEffects();
-  });
-  root.querySelector("[data-action='fx-replay']")?.addEventListener("click", () => {
-    if (!game.user.isGM) return;
-    replayLast();
-  });
-  root.querySelectorAll("[data-action='cycle-side']").forEach((b) =>
+  root.querySelector("[data-action='next-turn']")?.addEventListener("click", () => nextTurn(mtApi()?.stage.figures() ?? []));
+  root.querySelector("[data-action='end-fight']")?.addEventListener("click", () => endFight());
+  root.querySelector("[data-action='close-dock']")?.addEventListener("click", () => select(selectedId));
+  root.querySelectorAll("[data-action='set-side']").forEach((b) =>
     b.addEventListener("click", (ev) => {
       ev.stopPropagation();
       if (!game.user.isGM) return;
-      setSide(b.dataset.id, NEXT_SIDE[sideOf(b.dataset.id)]);
+      const id = b.dataset.id;
+      const side = b.dataset.side;
+      // Leaving the fight also gives up the turn, so Next never lands on a bystander.
+      if (side === "neutral" && currentTurnOf() === id) setCurrentTurn(null);
+      setSide(id, side);
     })
   );
-  root.querySelectorAll("[data-action='set-turn']").forEach((b) =>
-    b.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      if (!game.user.isGM) return;
-      setCurrentTurn(currentTurnOf() === b.dataset.id ? null : b.dataset.id);
-    })
-  );
+  root.querySelector("[data-action='give-turn']")?.addEventListener("click", async (ev) => {
+    ev.stopPropagation();
+    if (!game.user.isGM) return;
+    const id = ev.currentTarget.dataset.id;
+    if (currentTurnOf() === id) return setCurrentTurn(null);
+    if (!roundOf()) await game.settings.set(MODULE_ID, "round", 1);
+    setCurrentTurn(id);
+  });
   const figureById = (id) => figures.find((f) => f.id === id);
   root.querySelector("[data-action='target-chip']")?.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -444,6 +452,11 @@ function wire(figures) {
       requestSetActivePowers(actorOf(f), figureId, activePowersOf(figureId).filter((x) => x !== id));
     })
   );
+  root.querySelector("[data-action='release']")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const holderId = ev.currentTarget.dataset.id;
+    requestGrapple(actorOf(figureById(holderId)), holderId, null);
+  });
   root.querySelector("[data-action='actor-setup']")?.addEventListener("click", (ev) => {
     if (!game.user.isGM) return;
     openActorSetup(ev.currentTarget.dataset.id);
@@ -452,10 +465,14 @@ function wire(figures) {
     const figureId = ev.currentTarget.dataset.id;
     const actor = actorOf(figureById(figureId));
     const anchor = ev.currentTarget;
-    const unarmed = { id: "__unarmed__", label: "Unarmed", onClick: () => openPoolEditor(anchor, actor, null, figureId) };
+    // Unarmed is four brawl moves; each rolls Strength + Brawl (editable) and plays its own strike once the roll resolves (strikes.js).
+    const line = gameLineOf(actor);
+    const moves = Object.entries(MOVES)
+      .filter(([key]) => key !== "bite" || line === "vampire" || line === "werewolf")
+      .map(([key, m]) => ({ id: `__${key}__`, label: m.label, icon: m.icon, onClick: () => openPoolEditor(anchor, actor, null, figureId, key) }));
     const custom = customAttacksOf(actor).map((a) => ({ id: a.id, label: a.name, onClick: () => openCustomAttackEditor(anchor, actor, a, figureId) }));
     const addCustom = { id: "__new_custom__", label: "+ New Custom Attack", onClick: () => openCustomAttackEditor(anchor, actor, { id: null, name: "", pool: [] }, figureId) };
-    openPicker(anchor, [unarmed, ...itemEntries(actor, weaponsOf(actor), anchor, figureId), ...custom, addCustom], "Open the sheet to add a weapon.");
+    openPicker(anchor, [...moves, ...itemEntries(actor, weaponsOf(actor), anchor, figureId), ...custom, addCustom], "Open the sheet to add a weapon.");
   });
   root.querySelector("[data-action='powers']")?.addEventListener("click", (ev) => {
     const figureId = ev.currentTarget.dataset.id;
@@ -477,6 +494,37 @@ function wire(figures) {
   });
   root.querySelector("[data-action='sheet']")?.addEventListener("click", (ev) => {
     actorOf(figureById(ev.currentTarget.dataset.id))?.sheet?.render(true);
+  });
+}
+
+/** GM: drag a chip in the turn strip onto another to move it there. Saves the whole new order (adapter.js's setTurnOrder). */
+function wireStripDrag(figures) {
+  const chips = [...root.querySelectorAll(".mt-bm-chip[data-id]")];
+  let dragId = null;
+  chips.forEach((chip) => {
+    chip.addEventListener("dragstart", (ev) => {
+      dragId = chip.dataset.id;
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", dragId);
+      chip.classList.add("mt-bm-chip-dragging");
+    });
+    chip.addEventListener("dragend", () => {
+      dragId = null;
+      chips.forEach((c) => c.classList.remove("mt-bm-chip-dragging", "mt-bm-chip-drop"));
+    });
+    chip.addEventListener("dragover", (ev) => {
+      if (!dragId || dragId === chip.dataset.id) return;
+      ev.preventDefault();
+      chip.classList.add("mt-bm-chip-drop");
+    });
+    chip.addEventListener("dragleave", () => chip.classList.remove("mt-bm-chip-drop"));
+    chip.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      if (!dragId || dragId === chip.dataset.id) return;
+      const ids = turnOrderOf(figures).map((f) => f.id).filter((id) => id !== dragId);
+      ids.splice(ids.indexOf(chip.dataset.id), 0, dragId);
+      setTurnOrder(ids);
+    });
   });
 }
 
@@ -503,7 +551,7 @@ function openPicker(anchor, entries, emptyText) {
     ? entries
         .map(
           (e, i) =>
-            `<button type="button" class="mt-bm-pick ${e.active ? "mt-bm-pick-active" : ""}" data-idx="${i}">${e.img ? `<img src="${esc(e.img)}" alt="">` : ""}${esc(e.label)}</button>`
+            `<button type="button" class="mt-bm-pick ${e.active ? "mt-bm-pick-active" : ""}" data-idx="${i}">${e.img ? `<img src="${esc(e.img)}" alt="">` : e.icon ? `<i class="fa-solid ${esc(e.icon)} mt-bm-pick-icon"></i>` : ""}${esc(e.label)}</button>`
         )
         .join("")
     : `<p class="mt-bm-pick-empty">${esc(emptyText)}</p>`;
@@ -563,27 +611,19 @@ export function registerDecorations() {
 
   // Attached directly below each portrait, always (not just the acting/targeted ones) — a readable "who" alongside "what's happening," since the ring/ankh colors
   // alone were the thing flagged as hard to read at a glance. Public, same as the existing turn ring/target ring/ankh this sits alongside.
+  // Name only, tinted by side (Coterie = accent, Opposition = blood red, Bystander = plain). Who is acting and who is targeted read from the spotlight and the
+  // red target ring instead of pills, to keep the portrait clean.
   mtApi()?.decorators.register(`${MODULE_ID}.nameplate`, {
     slot: "below",
     order: 5,
-    key: (f) => {
-      if (!isActive()) return "";
-      const turn = currentTurnOf();
-      return `${f.name}|${f.id === turn}|${turn ? targetOf(turn) === f.id : false}`;
-    },
+    key: (f) => (isActive() ? `${f.name}|${sideOf(f.id)}|${f.id === currentTurnOf()}|${!!grappleOf(f.id)}|${!!grappledBy(f.id)}` : ""),
     render: (f) => {
       if (!isActive()) return null;
-      const turn = currentTurnOf();
-      const isTurn = f.id === turn;
-      const isTarget = !!turn && targetOf(turn) === f.id;
-      const isSelf = isTurn && isTarget;
-      const pills = [];
-      if (isTurn) pills.push(`<span class="mt-bm-np-pill mt-bm-np-acting">Acting</span>`);
-      if (isSelf) pills.push(`<span class="mt-bm-np-pill mt-bm-np-self">Self</span>`);
-      else if (isTarget) pills.push(`<span class="mt-bm-np-pill mt-bm-np-target">Target</span>`);
       const el = document.createElement("div");
-      el.className = "mt-bm-nameplate";
-      el.innerHTML = `<span class="mt-bm-np-name">${esc(f.name || "Someone")}</span>${pills.join("")}`;
+      el.className = `mt-bm-nameplate mt-bm-side-${sideOf(f.id)}${f.id === currentTurnOf() ? " mt-bm-np-acting" : ""}`;
+      // The one pill left on a nameplate: a Grapple is a lasting state everyone at the table needs to see.
+      const hold = grappleOf(f.id) ? "Grappling" : grappledBy(f.id) ? "Grappled" : "";
+      el.innerHTML = `<span class="mt-bm-np-name">${esc(f.name || "Someone")}</span>${hold ? `<span class="mt-bm-np-hold mt-bm-np-${hold.toLowerCase()}">${hold}</span>` : ""}`;
       return el;
     }
   });
@@ -618,28 +658,6 @@ export function registerDecorations() {
     }
   });
 
-  mtApi()?.decorators.register(`${MODULE_ID}.target-icon`, {
-    slot: "above",
-    order: 20,
-    key: (f) => {
-      if (!isActive()) return "";
-      const turn = currentTurnOf();
-      return turn && targetOf(turn) === f.id ? "on" : "";
-    },
-    render: (f) => {
-      if (!isActive()) return null;
-      const turn = currentTurnOf();
-      if (!turn || targetOf(turn) !== f.id) return null;
-      const el = document.createElement("div");
-      el.className = "mt-bm-target-icon";
-      el.innerHTML = `<i class="fa-solid fa-ankh"></i>`;
-      return el;
-    }
-  });
-
-  // Persistent Discipline/Gift/Edge auras (adapter.js's activePowersOf) — public, stacked concentric rings in each active preset's own color, independent of
-  // the one-shot attack-flourish system entirely. Lasts exactly as long as the stored list says to, with no duration/timer of its own — toggled off only via
-  // the dock (see dockHtml's power-off buttons) or a fresh Power roll adding/already covering it.
   mtApi()?.decorators.register(`${MODULE_ID}.active-powers`, {
     slot: "over",
     order: 30,
@@ -651,10 +669,24 @@ export function registerDecorations() {
       const el = document.createElement("div");
       el.className = "mt-bm-power-auras";
       el.innerHTML = powers
-        .map((id, i) => `<div class="mt-bm-power-ring" style="--pc:${esc(presetById(id)?.color ?? "#789ea7")}; --pi:${i}"></div>`)
+        .map((id, i) => `<div class="mt-bm-power-ring" style="--pc:${esc(auraColor(id))}; --pi:${i}"></div>`)
         .join("");
       return el;
     }
+  });
+
+  // Blood builds up on a portrait as its Health fills (everyone sees it), and a vampire at Hunger 4–5 or in frenzy wears it.
+  mtApi()?.decorators.register(`${MODULE_ID}.blood`, {
+    slot: "over",
+    order: 5,
+    key: (f) => (isActive() ? bloodKey(actorOf(f)) : ""),
+    render: (f) => (isActive() ? bloodEl(f.id, actorOf(f)) : null)
+  });
+  mtApi()?.decorators.register(`${MODULE_ID}.hunger-look`, {
+    slot: "over",
+    order: 6,
+    key: (f) => (isActive() ? hungerLook(actorOf(f)) : ""),
+    render: (f) => (isActive() ? hungerEl(hungerLook(actorOf(f))) : null)
   });
 
   mtApi()?.decorators.register(`${MODULE_ID}.hpwp`, {
@@ -664,7 +696,7 @@ export function registerDecorations() {
     render: (f) => {
       if (!isActive() || badgesHidden(f)) return null;
       const snap = snapshot(actorOf(f));
-      if (!snap.visible) return null;
+      if (!snap.visible || !snap.health) return null; // a portrait with no Actor linked has no tracks to draw
       const box = (track) => Array.from({ length: track.max }, (_, i) =>
         `<span class="mt-bm-bbox ${i < track.aggravated ? "agg" : i < track.aggravated + track.superficial ? "sup" : ""}"></span>`
       ).join("");

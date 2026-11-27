@@ -1,13 +1,15 @@
 // Battle Mode's own socket channel — separate from base Mind's Theater's own player-stage.js relay (module.minds-theater), since this is Battle Mode-only data and
-// there's no reason to couple the two modules' socket protocols together. Two unrelated things share it, dispatched by `kind`:
+// there's no reason to couple the two modules' socket protocols together. Both kinds share it, dispatched by `kind`:
 //  - "set-target": a player asking the GM to set/clear who their owned figure is targeting (stage.ext.set is GM-authoritative, so a non-GM client's own setTarget()
 //    call would silently no-op — this is the same shape as player-stage.js's own figure-move/crop/wear relay).
-//  - "play-fx": the GM/attacking player's client telling every OTHER client to play an already-hit-confirmed attack flourish — see effects.js. Unlike "set-target",
-//    every connected client (not just the GM) needs to receive this one, so the listener below is registered unconditionally for everyone.
+//  - "set-powers": the same, for a figure's persistent Discipline auras (auras.js).
+//  - "grapple": the same, for a Grapple that really moves the attacker onto its target, or a Release (strikes.js).
+//  - "strike": the roller's client telling every OTHER client to play a resolved brawl strike (strikes.js). Everyone receives this one, not just the GM.
 // Validation for "set-target" mirrors player-stage.js's own relay exactly: resolve the figure, confirm its actorUuid matches the claimed one. No heavier sender
 // authentication than that — matching this module's established trust model (the same relay already ships unauthenticated beyond that check).
 
 import { MODULE_ID, setTarget, setActivePowers } from "./adapter.js";
+import { setGrapple } from "./strikes.js";
 
 const CHANNEL = `module.${MODULE_ID}`;
 
@@ -28,7 +30,7 @@ export function requestSetTarget(actor, attackerFigureId, targetFigureId) {
   game.socket.emit(CHANNEL, { kind: "set-target", actorUuid: actor.uuid, attackerFigureId, targetFigureId: targetFigureId || null });
 }
 
-/** GM: applies directly. Player: sent to the GM to apply — same shape as requestSetTarget. Used both to auto-add a preset on a successful Power roll and for
+/** GM: applies directly. Player: sent to the GM to apply — same shape as requestSetTarget. Used both to auto-add an aura on a successful Power roll and for
  * the dock's manual toggle-off; `list` is the figure's full new active-powers list, not a delta. */
 export function requestSetActivePowers(actor, figureId, list) {
   if (!actor?.uuid || !figureId) return;
@@ -39,32 +41,35 @@ export function requestSetActivePowers(actor, figureId, list) {
   game.socket.emit(CHANNEL, { kind: "set-powers", actorUuid: actor.uuid, figureId, list });
 }
 
-/** effects.js registers to receive "play-fx"/"cancel-all" broadcasts here instead of listening to the socket itself, so this file stays the one place that
- * owns the channel. */
-const fxHandlers = new Set();
-export function onPlayFx(handler) {
-  fxHandlers.add(handler);
-}
-const cancelHandlers = new Set();
-export function onCancelAll(handler) {
-  cancelHandlers.add(handler);
-}
-
-/** Tells every other connected client to play an already-resolved, already-hit-confirmed flourish (or, with `payload.replay: true`, to cosmetically replay
- * one — see effects.js's replayLast()). The caller plays it locally itself first — this is only for everyone else, since Foundry's socket relay doesn't echo
- * a client's own emit back to itself. */
-export function broadcastPlayFx(payload) {
-  game.socket.emit(CHANNEL, { kind: "play-fx", ...payload });
+/** GM: applies directly. Player: sent to the GM. `targetFigureId` null releases the hold. */
+export function requestGrapple(actor, figureId, targetFigureId) {
+  if (!actor?.uuid || !figureId) return;
+  if (game.user.isGM) {
+    if (ownedFigure(figureId, actor.uuid)) setGrapple(figureId, targetFigureId || null);
+    return;
+  }
+  game.socket.emit(CHANNEL, { kind: "grapple", actorUuid: actor.uuid, figureId, targetFigureId: targetFigureId || null });
 }
 
-/** The GM's Skip-effects control: table-wide, not just the caller's own screen — a GM button that only cleared the GM's own screen wouldn't actually be
- * "Skip" for the table. Purely cosmetic; never touches mechanics. */
-export function broadcastCancelAll() {
-  game.socket.emit(CHANNEL, { kind: "cancel-all" });
+const strikeHandlers = new Set();
+export function onStrike(handler) {
+  strikeHandlers.add(handler);
+}
+/** Tells every other client to play a strike the caller already played locally (Foundry doesn't echo a client's own emit back to it). */
+export function broadcastStrike(payload) {
+  game.socket.emit(CHANNEL, { kind: "strike", ...payload });
 }
 
-/** Call once at ready, on every client (not just the GM) — "play-fx"/"cancel-all" have to reach players too. The "set-target" branch is still GM-only
- * internally. */
+const defendHandlers = new Set();
+export function onDefend(handler) {
+  defendHandlers.add(handler);
+}
+/** Asks the target's defender (one named client) to roll a defense against a resolved attack roll (strikes.js contests). */
+export function broadcastDefend(contest) {
+  game.socket.emit(CHANNEL, { kind: "defend", ...contest });
+}
+
+/** Call once at ready, on every client. Every branch except "strike" is GM-only internally. */
 export function registerRelay() {
   game.socket.on(CHANNEL, (msg) => {
     if (!msg || typeof msg !== "object") return;
@@ -74,10 +79,13 @@ export function registerRelay() {
     } else if (msg.kind === "set-powers") {
       if (!game.user.isGM) return;
       if (ownedFigure(msg.figureId, msg.actorUuid)) setActivePowers(msg.figureId, Array.isArray(msg.list) ? msg.list : []);
-    } else if (msg.kind === "play-fx") {
-      for (const handler of fxHandlers) handler(msg);
-    } else if (msg.kind === "cancel-all") {
-      for (const handler of cancelHandlers) handler();
+    } else if (msg.kind === "grapple") {
+      if (!game.user.isGM) return;
+      if (ownedFigure(msg.figureId, msg.actorUuid)) setGrapple(msg.figureId, msg.targetFigureId || null);
+    } else if (msg.kind === "strike") {
+      for (const handler of strikeHandlers) handler(msg);
+    } else if (msg.kind === "defend") {
+      for (const handler of defendHandlers) handler(msg);
     }
   });
 }

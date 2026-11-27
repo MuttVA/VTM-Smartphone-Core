@@ -52,7 +52,7 @@ companion.
 | Module | What it's for |
 |---|---|
 | [minds-theater](minds-theater/README.md) | The theater-of-the-mind stage itself |
-| [minds-theater-wod5e](minds-theater-wod5e/README.md) | "Battle Mode" — Allies/Enemies/Neutrals assignment, a privacy-aware resource dock, freeform turn marking, portrait-level hit FX, for WoD5e |
+| [minds-theater-wod5e](minds-theater-wod5e/README.md) | "Battle Mode" (0.16.0) — noir turn strip, sides (Coterie/Opposition/Bystander), resource dock with editable pools, Brawl/knife/gun strikes with sounds and result words, Discipline auras, for WoD5e |
 
 ## Not started / lower priority
 

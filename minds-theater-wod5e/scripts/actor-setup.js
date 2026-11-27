@@ -17,9 +17,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 const mtApi = () => game.modules.get("minds-theater")?.api ?? null;
 
-/** The "Create new Actor" type choices, mapped to wod5e's verified real Actor `type` strings (system.json) — not invented. Vampire/Group exist as real types
- * too but aren't offered here, matching the brief's own 5-choice wizard table exactly. */
+/** The "Create new Actor" type choices, mapped to wod5e's verified real Actor `type` strings (system.json) — not invented. Vampire is listed first and is the
+ * default (this is a Vampire chronicle); Group stays out, since a group isn't a portrait on the stage. */
 const QUICK_TYPES = [
+  { value: "vampire", label: "Vampire" },
   { value: "mortal", label: "Mortal" },
   { value: "ghoul", label: "Ghoul" },
   { value: "hunter", label: "Hunter" },
