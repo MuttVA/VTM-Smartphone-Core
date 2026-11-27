@@ -12,7 +12,7 @@
         {{#each city.events}}
         <li class="sev-{{severity}}" data-uuid="{{actorUuid}}" data-lat="{{lat}}" data-lng="{{lng}}" data-place="{{place}}">
           {{#if img}}<img src="{{img}}" alt="" data-city="sheet">{{else}}<i class="fa-fw {{icon}} nd-city-icon"></i>{{/if}}
-          <span class="nd-city-text"><strong>{{title}}</strong>{{#if detail}}<small>{{detail}}</small>{{/if}}</span>
+          <span class="nd-city-text"><strong>{{title}}</strong>{{#if detail}}<small>{{detail}}</small>{{/if}}{{#if actions.length}}<span class="nd-city-actions">{{#each actions}}<button type="button" class="nd-city-act{{#if done}} done{{/if}}" data-city-act="{{id}}" data-event="{{../id}}"{{#if done}} disabled{{/if}}><i class="{{#if done}}fa-solid fa-check{{else}}{{icon}}{{/if}}"></i> {{#if done}}{{localize "vtm-chronicle-nightdesk.city.ActionDone"}}{{else}}{{label}}{{/if}}</button>{{/each}}</span>{{/if}}</span>
           {{#if hasPin}}{{#if ../city.hasMap}}<button type="button" data-city="map" title="{{localize "vtm-chronicle-nightdesk.city.ShowOnMap"}}"><i class="fa-solid fa-map-location-dot"></i></button>{{/if}}{{/if}}
           <time>{{when}}</time>
         </li>

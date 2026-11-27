@@ -97,3 +97,27 @@ Nightfeed breach or exposure post about a character gives their coterie +1
 Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
+
+## 0.5.0 (2026-11-26): Suite links
+
+The apps now react to each other. Each link is a world setting in Core's
+settings ("Suite link: ..."), on by default, and runs on the lead GM's screen
+only (scripts/links.js). Links act only through each module's public api.
+
+| Link | What happens |
+|---|---|
+| Spending sprees raise Heat | One character's traceable card spending in a night passes the limit (default $25,000): Masquerade Heat +1 and a gossip account posts about it. Ledger cash never counts. |
+| A hot city watches money | At Masquerade Heat 4+, a large bank move raises the spender's coterie Heat by one (once a night) and the bank sends an unusual-activity notice. |
+| Brand deals pay | A posted Nightfeed brand deal deposits its fee in the poster's bank account (Bank 0.1.5 `api.deposit`). |
+| Seen in public | A frenzy, Messy Critical or Bestial Failure within an hour of a phone check-in shows on Night Desk's City tab with a "A stranger posts about it" button. |
+| The Jukebox on the wire | `music.venue` and `music.track` events (Night Desk City tab, Music filter; venues in the Dawn recap). |
+| Money in the Dawn recap | Night Desk's recap gets a money line (spent, cash, deposits, Resources rolls, Heat change). |
+
+New wire events: `links.spree`, `links.watched`, `links.dealPaid`, `links.seen`,
+`music.venue`, `music.track`. A wire event may carry
+`data.actions: [{ id, label, icon }]`; Night Desk shows them as buttons and calls
+`api.links.run(eventId, actionId)`. Night state lives in the hidden world
+setting `linksState` and resets at Dusk and Dawn.
+
+Checked in a mocked Foundry harness (tests/suite-links-test.mjs) only.
+**Not checked:** in Foundry.

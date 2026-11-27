@@ -16,6 +16,7 @@ const feed = () => (game.modules.get(FEED_ID)?.active ? game.modules.get(FEED_ID
 export const phone = () => (game.modules.get(PHONE_ID)?.active ? game.modules.get(PHONE_ID).api ?? null : null)
 /** Core 0.4.0's Chronicle Wire, or null on an older Core. */
 export const wire = () => game.modules.get('vtm-chronicle-core')?.api?.wire ?? null
+export const links = () => game.modules.get('vtm-chronicle-core')?.api?.links ?? null
 export const BANK_ID = 'vtm-chronicle-phone-bank'
 /** Phone: Bank 0.1.4's api (summary, openAccount), or null. */
 export const bank = () => (game.modules.get(BANK_ID)?.active ? game.modules.get(BANK_ID).api ?? null : null)
@@ -531,8 +532,9 @@ const CITY_FILTERS = {
   phone: ['phone.'],
   feed: ['feed.'],
   beast: ['beast.'],
-  money: ['bank.'],
-  heat: ['feed.heat', 'coterie.heat', 'feed.breach', 'feed.exposure']
+  money: ['bank.', 'links.spree', 'links.watched', 'links.dealPaid'],
+  heat: ['feed.heat', 'coterie.heat', 'feed.breach', 'feed.exposure', 'links.spree', 'links.watched', 'links.seen'],
+  music: ['music.']
 }
 export const CITY_FILTER_IDS = Object.keys(CITY_FILTERS)
 
@@ -551,7 +553,9 @@ export function readCity ({ filter = 'all' } = {}) {
       hasPin: !!e.location,
       lat: e.location?.lat ?? '',
       lng: e.location?.lng ?? '',
-      place: e.location?.label ?? ''
+      place: e.location?.label ?? '',
+      // Suite links (Core 0.5): one-click buttons a wire event offers, e.g. "A stranger posts about it"
+      actions: (Array.isArray(e.data?.actions) ? e.data.actions : []).map(a => ({ ...a, done: !!links()?.isDone?.(e.id, a.id) }))
     }
   })
   return { hasWire: true, events, hasMap: !!phone()?.openMapAt }
@@ -577,7 +581,7 @@ export function buildRecapFacts () {
   lines.push(`Night ${desk.night}${night.date ? ` (${night.date})` : ''} in ${night.chronicle}.`)
   if (desk.notes?.trim()) lines.push('', "Storyteller's notes:", desk.notes.trim())
   const events = (wire()?.recent({ since, limit: 200 }) ?? []).slice().reverse()
-    .filter(e => !['night.dusk', 'night.dawn', 'phone.sharing'].includes(e.type))
+    .filter(e => !['night.dusk', 'night.dawn', 'phone.sharing', 'music.track'].includes(e.type))
   if (events.length) {
     lines.push('', 'What happened in the city tonight, in order:')
     for (const e of events) {
@@ -585,6 +589,9 @@ export function buildRecapFacts () {
       lines.push(`- ${t} ${esc2(e.title)}${e.detail ? `: ${esc2(e.detail)}` : ''}`)
     }
   }
+  const moneyOn = (() => { try { return game.settings.get('vtm-chronicle-core', 'link.dawnMoney') !== false } catch { return true } })()
+  const money = moneyOn ? moneyFacts(events) : ''
+  if (money) lines.push('', money)
   const beastLog = (beast()?.getLog?.() ?? []).filter(e => (Number(e.at) || 0) >= since && !['night'].includes(e.kind)).slice().reverse()
   if (beastLog.length && !wire()) {
     lines.push('', 'The Beast tonight:')
@@ -599,6 +606,37 @@ export function buildRecapFacts () {
   if (night.masquerade) heat.unshift(`Masquerade ${night.masquerade.level} (${night.masquerade.tier})`)
   if (heat.length) lines.push('', `Heat at dawn: ${heat.join(', ')}.`)
   return lines.join('\n')
+}
+
+const usd = n => `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`
+
+/**
+ * The night's money in one line, from the wire's bank events (Suite links: money in the Dawn recap).
+ * Pure: takes wire events, returns '' when no money moved.
+ */
+export function moneyFacts (events = []) {
+  let card = 0; let cash = 0; let deposits = 0; let made = 0; let failed = 0; let lost = 0
+  let heatFrom = null; let heatTo = null
+  for (const e of events) {
+    const amount = Number(e.data?.amount) || 0
+    if (e.type === 'bank.purchase') { if (e.data?.cash) cash += amount; else card += amount }
+    else if (e.type === 'bank.deposit') deposits += amount
+    else if (e.type === 'bank.resourcesRoll') { if (e.severity === 'good') made++; else failed++ }
+    else if (e.type === 'bank.resourcesLost') lost++
+    else if (e.type === 'feed.heat' && Number.isFinite(Number(e.data?.level))) {
+      if (heatFrom === null) heatFrom = Number(e.data?.was) || 0
+      heatTo = Number(e.data.level)
+    }
+  }
+  const parts = []
+  if (card) parts.push(`${usd(card)} spent on cards`)
+  if (cash) parts.push(`${usd(cash)} in cash`)
+  if (deposits) parts.push(`${usd(deposits)} paid in`)
+  if (made || failed) parts.push(`Resources rolls ${made} made, ${failed} failed`)
+  if (lost) parts.push(`${lost} Resources dot${lost === 1 ? '' : 's'} lost`)
+  if (!parts.length) return ''
+  if (heatFrom !== null && heatTo !== heatFrom) parts.push(`Masquerade Heat ${heatFrom} to ${heatTo}`)
+  return `Money tonight: ${parts.join('; ')}.`
 }
 
 const forgeApi = () => forge()
@@ -703,7 +741,8 @@ export function unreadCounts (seen = {}) {
   let cityAlert = false
   try {
     const evs = wire()?.recent({ since: Math.max(dusk, Number(seen.city) || 0), limit: 200 }) ?? []
-    const fresh = evs.filter(e => (Number(e.at) || 0) > (Number(seen.city) || 0))
+    // songs changing don't count toward the badge; a venue change does
+    const fresh = evs.filter(e => (Number(e.at) || 0) > (Number(seen.city) || 0) && e.type !== 'music.track')
     city = fresh.length
     cityAlert = fresh.some(e => e.severity === 'danger')
   } catch { city = 0 }

@@ -202,14 +202,24 @@ function installCoteries () {
 async function heatLink (actorId, why) {
   if (!actorId || !isLeadGM()) return
   try { if (!game.settings.get(SUITE_ID, 'exposureHeat')) return } catch { return }
+  await raiseCoterieHeat(actorId, why)
+}
+
+/**
+ * Raise the Heat of this character's coterie by one (max 5) and toast the GM. Used by the Heat link here
+ * and by the suite links (links.js). Returns { name, heat } of the coterie, or null when nothing changed.
+ */
+export async function raiseCoterieHeat (actorId, why) {
+  if (!actorId || !isLeadGM()) return null
   const api = game.coteries
   const actor = game.actors.get(actorId)
   const cot = actor && api?.getActorCoterie?.(actor)
-  if (!cot || !api.updateDomain) return
+  if (!cot || !api.updateDomain) return null
   const heat = heatOf(cot.id)
-  if (heat >= HEAT_MAX) return
+  if (heat >= HEAT_MAX) return null
   await api.updateDomain(cot.id, { heat: heat + 1 })
   game.modules.get(SUITE_ID)?.api?.ui?.toast?.(L('HeatLinked', { name: cot.name, heat: heat + 1, why }), { title: actor.name, tone: 'warn', icon: 'fa-solid fa-temperature-arrow-up' })
+  return { name: cot.name, heat: heat + 1 }
 }
 
 export function installBridges () {

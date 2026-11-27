@@ -67,6 +67,57 @@
       "CoterieHeatUp": "{name}'s Heat rose to {heat}",
       "CoterieHeatDown": "{name}'s Heat fell to {heat}",
       "HeatLinked": "{name}'s Heat rose to {heat} after {why}."
+    },
+    "links": {
+      "Spree": "{name}'s spending spree: {total} tonight",
+      "SpreeDetail": "The city noticed. Masquerade Heat is now {level}, and a gossip account posted about it.",
+      "Watched": "{name} moved big money while the city is hot",
+      "WatchedDetail": "{name}'s Heat is now {heat}. The bank sent an unusual-activity notice.",
+      "WatchedNoCoterie": "No coterie to raise. The bank sent an unusual-activity notice.",
+      "WatchedWhy": "a large money move while Masquerade Heat is high",
+      "WatchedNotice": "We noticed unusual activity on your account. For your security, some transactions may be reviewed. If this was you, no action is needed.",
+      "DealPaid": "{brand} paid {name} {amount} for a sponsored post",
+      "DealMeta": "Brand partnership: {product}",
+      "Seen": "{name}: {what} near {place}",
+      "SeenFrenzy": "a frenzy",
+      "SeenMessy": "a Messy Critical",
+      "SeenBestial": "a Bestial Failure",
+      "SeenDetail": "They checked in there within the hour. Someone may have seen it.",
+      "SeenAction": "A stranger posts about it",
+      "SomewherePublic": "somewhere public",
+      "Venue": "Now at {venue}",
+      "Track": "Now playing: {title}",
+      "TrackLine": "{title} · {author}",
+      "settings": {
+        "spree": {
+          "Name": "Suite link: spending sprees raise Heat",
+          "Hint": "When one character's traceable card spending in a night passes the limit below, Masquerade Heat (Nightfeed) goes up by one and a gossip account posts about it. Ledger cash never counts. Resets at Dusk and Dawn on Night Desk."
+        },
+        "spreeLimit": {
+          "Name": "Suite link: spending spree limit ($)",
+          "Hint": "How much traceable spending in one night counts as a spree."
+        },
+        "watched": {
+          "Name": "Suite link: a hot city watches money",
+          "Hint": "At Masquerade Heat 4 or 5, a large bank move (over the Bank's paper-trail amount) raises the spender's coterie Heat by one, once a night, and the bank sends them an unusual-activity notice."
+        },
+        "dealPay": {
+          "Name": "Suite link: brand deals pay",
+          "Hint": "When a character posts a Nightfeed brand deal, its fee is deposited in their bank account."
+        },
+        "seen": {
+          "Name": "Suite link: seen in public",
+          "Hint": "A frenzy, Messy Critical or Bestial Failure within an hour of a phone check-in shows on Night Desk's City tab with a one-click button for a stranger's Nightfeed post about it."
+        },
+        "jukebox": {
+          "Name": "Suite link: the Jukebox on the wire",
+          "Hint": "Venue and track changes show on Night Desk's City tab and in the Dawn recap."
+        },
+        "dawnMoney": {
+          "Name": "Suite link: money in the Dawn recap",
+          "Hint": "Night Desk's Dawn recap adds a money line: spent tonight, deposits, Resources rolls and the Heat change."
+        }
+      }
     }
   }
 }

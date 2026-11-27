@@ -123,6 +123,8 @@ Hooks.once('ready', () => {
   Hooks.on('updateSetting', (s) => { if (/^vtm-chronicle-(phone-calendar|phone-weather|coteries)\./.test(s.key) || s.key === 'vtm-chronicle-phone-feed.heat') refresh(['night']) })
   // 0.3.0: the city. Core's Chronicle Wire redraws the City tab; a phone's SOS or location share redraws the cards.
   Hooks.on('vtm-chronicle-core.wire', () => app?.onFeed('city'))
+  // Suite links: an action button run on another GM's screen shows as done here too
+  Hooks.on('updateSetting', (s) => { if (s.key === 'vtm-chronicle-core.linksState') app?.onFeed('city') })
   Hooks.on('updateUser', (user, changes) => {
     const f = changes?.flags?.['vtm-chronicle-phone']
     if (f && Object.keys(f).some(k => /sos|shareLocation|here/.test(k)) && user.character && rosterUuids().has(user.character.uuid)) refresh(['roster'])
