@@ -10,15 +10,6 @@
 }
 #mt-battle-mode.mt-bm-showing { display: block; }
 
-#mt-battle-mode .mt-bm-topbar {
-  position: absolute; top: 1.2vh; left: 50%; transform: translateX(-50%); pointer-events: auto;
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 14px; border-radius: 999px; background: var(--bm-panel); border: 1px solid var(--bm-steel);
-  font-family: "Modesto Condensed", serif; letter-spacing: 0.08em; font-size: 13px;
-}
-#mt-battle-mode .mt-bm-brand { color: var(--bm-muted); text-transform: uppercase; cursor: grab; user-select: none; }
-#mt-battle-mode [data-drag].mt-drag-live .mt-bm-brand, #mt-battle-mode [data-drag].mt-drag-live h3 { cursor: grabbing; }
-#mt-battle-mode [data-drag].mt-drag-locked .mt-bm-brand, #mt-battle-mode [data-drag].mt-drag-locked h3 { cursor: default; }
 #mt-battle-mode .mt-bm-toggle-btn {
   display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none;
   font: inherit; letter-spacing: inherit; cursor: pointer; padding: 0;
@@ -27,75 +18,10 @@
 #mt-battle-mode .mt-bm-toggle-btn.mt-bm-off { color: var(--bm-muted); }
 #mt-battle-mode .mt-bm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bm-crimson); box-shadow: 0 0 6px var(--bm-crimson); }
 #mt-battle-mode .mt-bm-toggle-btn.mt-bm-off .mt-bm-dot { background: var(--bm-muted); box-shadow: none; }
-#mt-battle-mode .mt-bm-turn-readout { display: inline-flex; align-items: center; gap: 6px; color: var(--bm-rage); font-size: 12px; }
-#mt-battle-mode .mt-bm-tr-body { display: flex; flex-direction: column; line-height: 1.25; }
-#mt-battle-mode .mt-bm-tr-line { color: var(--bm-text); font-size: 13px; letter-spacing: 0.02em; }
-#mt-battle-mode .mt-bm-tr-arrow { color: var(--bm-muted); margin: 0 1px; }
-#mt-battle-mode .mt-bm-tr-state { color: var(--bm-muted); font-size: 10px; text-transform: none; letter-spacing: normal; font-family: "Signika", sans-serif; }
 
-#mt-battle-mode .mt-bm-col { position: absolute; top: 6vh; bottom: 14vh; width: 15vw; min-width: 190px; max-width: 260px; pointer-events: auto; overflow-y: auto; }
-#mt-battle-mode .mt-bm-left { left: 1vw; }
-#mt-battle-mode .mt-bm-right { right: 1vw; }
-#mt-battle-mode .mt-bm-neutrals { position: absolute; bottom: 1.2vh; left: 50%; transform: translateX(-50%); pointer-events: auto; max-width: 60vw; }
-
-#mt-battle-mode h3 {
-  margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  font-family: "Modesto Condensed", serif; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--bm-muted); border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 4px; cursor: grab; user-select: none;
-}
-#mt-battle-mode .mt-bm-neutrals h3 { justify-content: center; position: relative; }
-#mt-battle-mode .mt-bm-neutrals h3 .mt-drag-lock { position: absolute; right: 0; }
-
-/* The small lock toggle every draggable Battle Mode panel gets, matching Mind's Theater's own bubbles */
-#mt-battle-mode .mt-drag-lock {
-  width: 16px; height: 16px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 8px;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
-}
-#mt-battle-mode .mt-drag-lock:hover { filter: brightness(1.3); }
-#mt-battle-mode [data-drag].mt-drag-locked .mt-drag-lock { background: var(--bm-crimson); border-color: var(--bm-crimson); color: #fff; }
-#mt-battle-mode .mt-bm-cards { display: flex; flex-direction: column; gap: 8px; }
-#mt-battle-mode .mt-bm-neutrals .mt-bm-cards { flex-direction: row; }
-#mt-battle-mode .mt-bm-empty { color: var(--bm-muted); font-size: 11px; font-style: italic; }
-
-#mt-battle-mode .mt-bm-card {
-  position: relative; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer;
-  background: var(--bm-panel); border: 1px solid transparent; transition: border-color 0.12s, transform 0.12s;
-}
-#mt-battle-mode .mt-bm-card:hover { border-color: var(--bm-steel); transform: translateY(-1px); }
-#mt-battle-mode .mt-bm-card.mt-bm-sel { border-color: var(--bm-crimson); box-shadow: 0 0 0 1px var(--bm-crimson); }
-#mt-battle-mode .mt-bm-card.mt-bm-turn-card { border-color: var(--bm-rage); box-shadow: 0 0 0 1px var(--bm-rage); }
-#mt-battle-mode .mt-bm-card.mt-bm-sel.mt-bm-turn-card { box-shadow: 0 0 0 1px var(--bm-crimson), 0 0 0 3px var(--bm-rage); }
-/* Dashed, distinct from .mt-bm-sel's solid crimson box-shadow ring, so a figure that's both selected and the current public target still reads as two different things. */
-#mt-battle-mode .mt-bm-card.mt-bm-target-card { border: 1px dashed var(--bm-crimson); }
-/* While the dock's target chip is in "click a portrait" mode (overlay.js's startPicking) — every card becomes a valid pick, flagged with a dashed affordance. */
-#mt-battle-mode .mt-bm-card.mt-bm-pickable { cursor: crosshair; border-color: var(--bm-crimson); }
-#mt-battle-mode .mt-bm-card.mt-bm-pickable:hover { box-shadow: 0 0 0 1px var(--bm-crimson); }
 /* The actual on-stage portraits are valid picks too (startPicking() also listens there) — same crosshair affordance, applied stage-wide via the class redraw() toggles. */
 #minds-theater.mt-bm-picking .mt-actor { cursor: crosshair; }
 #minds-theater.mt-bm-picking .mt-actor:hover { filter: brightness(1.1); }
-#mt-battle-mode .mt-bm-card img { width: 42px; height: 42px; border-radius: 4px; object-fit: cover; flex: none; }
-#mt-battle-mode .mt-bm-neutrals .mt-bm-card { flex-direction: column; width: 72px; }
-#mt-battle-mode .mt-bm-neutrals .mt-bm-card img { width: 56px; height: 56px; }
-#mt-battle-mode .mt-bm-name { flex: 1; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* .mt-bm-name's flex:1/min-width:0 ellipsis trick is built for the row-direction Coterie/Opposition cards — in the neutrals row the card is column-direction,
-   so flex:1 governs height, not width, and a long name's nowrap text just overflows its 72px box into its row-neighbor instead of being clipped. Force it
-   block-level at the card's own width and let it wrap onto up to two lines instead of truncating — a bystander's full name stays readable rather than
-   "Viviane D. Lest…", and two names can never run into each other since each is now contained within its own fixed-width column. */
-#mt-battle-mode .mt-bm-neutrals .mt-bm-name {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; width: 100%;
-  overflow: hidden; white-space: normal; overflow-wrap: break-word; text-overflow: ellipsis;
-  font-size: 11px; line-height: 1.2; text-align: center;
-}
-#mt-battle-mode .mt-bm-side {
-  flex: none; font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
-}
-#mt-battle-mode .mt-bm-turn-btn {
-  flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 9px;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--bm-steel); color: var(--bm-muted); cursor: pointer;
-}
-#mt-battle-mode .mt-bm-turn-btn:hover { border-color: var(--bm-rage); color: var(--bm-rage); }
-#mt-battle-mode .mt-bm-turn-btn.mt-bm-on { background: var(--bm-rage); border-color: var(--bm-rage); color: #1a1409; }
 
 /* The dock's own "who am I targeting" row — Target/Self/Clear, right above the Attack/Powers/Roll/Actions buttons. Supersedes the old per-card crosshair button. */
 #mt-battle-mode .mt-bm-target-chip { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
@@ -208,25 +134,7 @@
   background: transparent; color: #aaa5a2; cursor: pointer;
 }
 #mt-bm-pool-editor .mt-bm-pe-add:hover { border-color: #a12542; color: #e4e0dc; }
-#mt-bm-pool-editor .mt-bm-pe-fx {
-  display: flex; align-items: center; gap: 6px; margin-bottom: 4px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-#mt-bm-pool-editor .mt-bm-pe-fx-label { flex: 1; min-width: 0; font-size: 11px; color: #e4e0dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#mt-bm-pool-editor .mt-bm-pe-fx-match { color: #aaa5a2; font-style: italic; }
-#mt-bm-pool-editor .mt-bm-pe-fx-change, #mt-bm-pool-editor .mt-bm-pe-fx-off {
-  flex: none; padding: 4px 8px; font-size: 10px; border-radius: 4px; border: 1px solid #68656b; background: transparent; color: #aaa5a2; cursor: pointer;
-}
-#mt-bm-pool-editor .mt-bm-pe-fx-change:hover, #mt-bm-pool-editor .mt-bm-pe-fx-off:hover { border-color: #a12542; color: #e4e0dc; }
-#mt-bm-pool-editor .mt-bm-pe-fx-promote {
-  display: block; width: 100%; margin-bottom: 6px; padding: 4px; font-size: 10px; border-radius: 4px; border: 1px dashed #789ea7;
-  background: transparent; color: #789ea7; cursor: pointer;
-}
-#mt-bm-pool-editor .mt-bm-pe-fx-promote:hover { background: color-mix(in srgb, #789ea7 15%, transparent); }
-#mt-bm-pool-editor .mt-bm-pe-fx-tags { display: block; margin-bottom: 8px; }
-#mt-bm-pool-editor .mt-bm-pe-fx-tags span { display: block; font-size: 9.5px; color: #aaa5a2; margin-bottom: 2px; }
-#mt-bm-pool-editor .mt-bm-pe-fx-tags input {
-  width: 100%; font-size: 11px; padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
-}
+
 #mt-bm-pool-editor .mt-bm-pe-buttons { display: flex; gap: 5px; }
 #mt-bm-pool-editor .mt-bm-pe-buttons button { flex: 1; padding: 6px 4px; font-size: 11.5px; font-weight: 600; border-radius: 5px; cursor: pointer; }
 #mt-bm-pool-editor .mt-bm-pe-roll { border: 1px solid #a12542; background: #a12542; color: #fff; }
@@ -287,34 +195,17 @@
   animation: mt-bm-target-pulse 1.6s ease-in-out infinite;
 }
 @keyframes mt-bm-target-pulse { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
-/* Its own dark circular backplate, separate from the resource dots above the portrait, so it doesn't crowd them and reads as a distinct "this is who's targeted"
-   marker rather than another status dot. */
-.mt-bm-target-icon {
-  display: flex; justify-content: center; align-items: center; pointer-events: none; width: 3.2vh; height: 3.2vh; margin-left: auto;
-  border-radius: 50%; background: rgba(9, 9, 13, 0.85); border: 1px solid rgba(161, 37, 66, 0.6);
-  color: #a12542; font-size: 1.7vh;
-  filter: drop-shadow(0 0 0.6vh rgba(161, 37, 66, 0.85));
-  animation: mt-bm-target-bob 1.8s ease-in-out infinite;
-}
-@keyframes mt-bm-target-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.6vh); } }
-
-/* The nameplate (overlay.js's registerDecorations, "below" slot, order:5 — stacks above .mt-bm-hpwp's order:10) — a readable "who" alongside the ring/ankh's
-   color-coded "what's happening." Shown for every on-stage figure while Battle Mode is active, pills added only when applicable. */
+/* The nameplate (overlay.js's registerDecorations, "below" slot, order:5 — stacks above .mt-bm-hpwp's order:10) — name only, its color
+   telling the side (see the turn-strip section below). Shown for every on-stage figure while Battle Mode is active. */
 .mt-bm-nameplate {
   display: inline-flex; align-items: center; gap: 0.5vh; pointer-events: none; margin-top: 0.4vh;
   padding: 0.35vh 0.9vh; border-radius: 999px; background: rgba(9, 9, 13, 0.82); border: 1px solid rgba(255, 255, 255, 0.12);
   font-family: "Modesto Condensed", serif; letter-spacing: 0.03em; white-space: nowrap;
 }
 .mt-bm-np-name { font-size: 1.5vh; color: #e4e0dc; }
-.mt-bm-np-pill {
-  font-size: 1vh; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15vh 0.6vh; border-radius: 999px; font-weight: 600;
-}
-.mt-bm-np-acting { background: #bd965d; color: #1a1409; }
-.mt-bm-np-target { background: #a12542; color: #fff; }
-.mt-bm-np-self { background: #a12542; color: #fff; }
 
-/* Persistent Discipline/Gift/Edge auras (overlay.js's registerDecorations, "over" slot) — public, stacked concentric glowing rings, one per currently-active
-   preset, each in its own color. Lasts exactly as long as adapter.js's activePowersOf says to; nothing here has its own timer. */
+/* Persistent Discipline/Gift/Edge auras (overlay.js's registerDecorations, "over" slot) — public, stacked concentric glowing rings, one per active
+   Discipline, each in its own color (auras.js). Lasts exactly as long as adapter.js's activePowersOf says to; nothing here has its own timer. */
 .mt-bm-power-auras { position: absolute; inset: 0; pointer-events: none; }
 .mt-bm-power-ring {
   position: absolute; inset: calc(-1% - var(--pi, 0) * 1.4%); border-radius: 4px; pointer-events: none;
@@ -322,123 +213,6 @@
   animation: mt-bm-power-pulse 2.6s ease-in-out infinite; animation-delay: calc(var(--pi, 0) * -0.4s);
 }
 @keyframes mt-bm-power-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
-
-/* The attack-animation layer (effects.js) — a dedicated body-level overlay, independent of #mt-battle-mode's own innerHTML churn on every redraw(). JB2A-style
-   effects are black-background/additive-composite video, not real alpha (confirmed by probing an installed sample) — mix-blend-mode:screen on the video element
-   itself is what makes the black drop out; an image keeps normal compositing so it can use real alpha transparency if it has any. */
-#mt-bm-fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 93; }
-.mt-bm-fx-item { position: fixed; pointer-events: none; object-fit: contain; filter: drop-shadow(0 0 1.2vh rgba(0, 0, 0, 0.6)); }
-.mt-bm-fx-video { mix-blend-mode: screen; }
-/* The bundled procedural engine's own canvas (vendor/portrait-fx.js) sits above the legacy media layer so a mixed session (some presets procedural, some
-   still legacy media) never has the canvas clipped underneath a clip. */
-.mt-original-fx-surface { z-index: 94 !important; }
-
-/* Skip effects / Replay — small icon buttons in the topbar, next to the ON/OFF toggle, GM-only. */
-#mt-battle-mode .mt-bm-fx-skip, #mt-battle-mode .mt-bm-fx-replay {
-  background: transparent; border: none; color: var(--bm-muted); cursor: pointer; font-size: 12px; padding: 0;
-}
-#mt-battle-mode .mt-bm-fx-skip:hover, #mt-battle-mode .mt-bm-fx-replay:hover { color: var(--bm-crimson); }
-
-/* A brief "Replay" badge (effects.js's showReplayBadge) so a cosmetic replay never reads as a second real attack. */
-#mt-bm-replay-badge {
-  position: fixed; top: 1.2vh; left: 50%; transform: translateX(-50%) translateY(-6px); z-index: 95; pointer-events: none;
-  padding: 5px 12px; border-radius: 999px; background: rgba(12, 12, 17, 0.92); border: 1px solid #a12542; color: #e4e0dc;
-  font-family: "Modesto Condensed", serif; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-  opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
-}
-#mt-bm-replay-badge.mt-bm-on { opacity: 1; transform: translateX(-50%) translateY(0); }
-#mt-bm-replay-badge i { color: #a12542; margin-right: 5px; }
-
-/* ---------------- the Effect Library picker modal ---------------- */
-
-#mt-bm-fx-library {
-  position: fixed; z-index: 97; width: min(560px, 92vw); max-height: min(78vh, 640px); overflow: hidden; display: flex; flex-direction: column;
-  border-radius: 8px; background: #0c0c11; border: 1px solid #68656b; font-family: "Signika", sans-serif; color: #e4e0dc;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
-}
-#mt-bm-fx-library .mt-bm-fxlib-head {
-  display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-family: "Modesto Condensed", serif;
-  letter-spacing: 0.06em; text-transform: uppercase; font-size: 13px; color: #aaa5a2; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-#mt-bm-fx-library .mt-bm-fxlib-close { background: transparent; border: none; color: #aaa5a2; font-size: 16px; cursor: pointer; line-height: 1; }
-#mt-bm-fx-library .mt-bm-fxlib-close:hover { color: #a12542; }
-#mt-bm-fx-library .mt-bm-fxlib-tools { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-#mt-bm-fx-library .mt-bm-fxlib-search {
-  width: 100%; font-size: 12px; padding: 5px 8px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
-}
-#mt-bm-fx-library .mt-bm-fxlib-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-#mt-bm-fx-library .mt-bm-fxlib-chip {
-  font-size: 10px; letter-spacing: 0.03em; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid #68656b;
-  color: #aaa5a2; cursor: pointer;
-}
-#mt-bm-fx-library .mt-bm-fxlib-chip.mt-bm-on { background: #a12542; border-color: #a12542; color: #fff; }
-#mt-bm-fx-library .mt-bm-fxlib-rules-toggle {
-  align-self: flex-start; font-size: 10px; padding: 3px 8px; border-radius: 999px; background: transparent; border: 1px dashed #68656b;
-  color: #aaa5a2; cursor: pointer;
-}
-#mt-bm-fx-library .mt-bm-fxlib-rules-toggle:hover { border-color: #789ea7; color: #789ea7; }
-#mt-bm-fx-library .mt-bm-fxlib-rules { margin: 0 12px 8px; padding: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid #68656b; }
-#mt-bm-fx-library .mt-bm-fxlib-rules-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: #aaa5a2; margin-bottom: 6px;
-}
-#mt-bm-fx-library .mt-bm-fxlib-rules-head .mt-bm-fxlib-rules-toggle { align-self: auto; }
-#mt-bm-fx-library .mt-bm-fxlib-empty-rules { font-size: 10.5px; color: #aaa5a2; font-style: italic; margin: 0 0 6px; }
-#mt-bm-fx-library .mt-bm-fxlib-rule { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; padding: 3px 0; }
-#mt-bm-fx-library .mt-bm-fxlib-rule em { color: #789ea7; font-style: normal; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-del { flex: none; background: transparent; border: none; color: #aaa5a2; cursor: pointer; font-size: 13px; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-del:hover { color: #a12542; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-add { display: flex; gap: 4px; margin-top: 6px; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-add input, #mt-bm-fx-library .mt-bm-fxlib-rule-add select {
-  font-size: 10.5px; padding: 3px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
-}
-#mt-bm-fx-library .mt-bm-fxlib-rule-match { flex: 1; min-width: 0; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-priority { width: 44px; }
-#mt-bm-fx-library .mt-bm-fxlib-rule-addbtn {
-  flex: none; font-size: 10px; padding: 3px 8px; border-radius: 4px; border: 1px solid #789ea7; background: transparent; color: #789ea7; cursor: pointer;
-}
-#mt-bm-fx-library .mt-bm-fxlib-grid {
-  flex: 1; min-height: 120px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding: 10px 12px;
-}
-#mt-bm-fx-library .mt-bm-fxlib-empty { grid-column: 1 / -1; color: #aaa5a2; font-size: 11px; font-style: italic; }
-#mt-bm-fx-library .mt-bm-fxlib-card {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; cursor: pointer; color: #e4e0dc;
-}
-#mt-bm-fx-library .mt-bm-fxlib-card:hover { border-color: #68656b; }
-#mt-bm-fx-library .mt-bm-fxlib-card.mt-bm-sel { border-color: #a12542; box-shadow: 0 0 0 1px #a12542; }
-#mt-bm-fx-library .mt-bm-fxlib-swatch {
-  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: #0c0c11;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--sw) 70%, white), var(--sw));
-}
-#mt-bm-fx-library .mt-bm-fxlib-name { font-size: 10px; text-align: center; line-height: 1.2; }
-#mt-bm-fx-library .mt-bm-fxlib-star {
-  position: absolute; top: 3px; right: 3px; font-size: 9px; color: rgba(255, 255, 255, 0.3); cursor: pointer; padding: 2px;
-}
-#mt-bm-fx-library .mt-bm-fxlib-star.mt-bm-on { color: #bd965d; }
-#mt-bm-fx-library .mt-bm-fxlib-preview {
-  position: relative; height: 92px; margin: 0 12px; border-radius: 6px; background: #000; border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; flex: none;
-}
-#mt-bm-fx-library .mt-bm-fxlib-dummy {
-  position: absolute; top: 14px; width: 54px; height: 64px; border-radius: 4px; background: linear-gradient(160deg, #3a3340, #17141b);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-}
-#mt-bm-fx-library #mt-bm-fxlib-dummy-a { left: 20px; } #mt-bm-fx-library #mt-bm-fxlib-dummy-b { right: 20px; }
-#mt-bm-fx-library .mt-bm-fxlib-outcome { display: flex; gap: 5px; padding: 6px 12px 0; }
-#mt-bm-fx-library .mt-bm-fxlib-outbtn {
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; background: transparent; border: 1px solid #68656b;
-  color: #aaa5a2; cursor: pointer;
-}
-#mt-bm-fx-library .mt-bm-fxlib-outbtn.mt-bm-on { background: #789ea7; border-color: #789ea7; color: #0c0c11; }
-#mt-bm-fx-library .mt-bm-fxlib-media-note { margin: 0; font-size: 10.5px; color: #aaa5a2; font-style: italic; }
-#mt-bm-fx-library .mt-bm-fxlib-buttons { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 12px; }
-#mt-bm-fx-library .mt-bm-fxlib-buttons button {
-  flex: 1; min-width: 70px; padding: 6px 4px; font-size: 11px; font-weight: 600; border-radius: 5px; cursor: pointer; border: 1px solid #68656b;
-  background: transparent; color: #e4e0dc;
-}
-#mt-bm-fx-library .mt-bm-fxlib-use { border-color: #a12542; background: #a12542; }
-#mt-bm-fx-library .mt-bm-fxlib-use:disabled, #mt-bm-fx-library .mt-bm-fxlib-preview-again:disabled { opacity: .4; cursor: default; }
-#mt-bm-fx-library .mt-bm-fxlib-auto { border-color: #789ea7; color: #789ea7; }
-#mt-bm-fx-library .mt-bm-fxlib-off:hover { border-color: #a12542; color: #a12542; }
 
 /* The dock's "Set up character" control for a figure with no Actor linked yet (overlay.js's dockHtml early-return branch). */
 #mt-battle-mode .mt-bm-dock-setup {
@@ -448,7 +222,7 @@
 }
 #mt-battle-mode .mt-bm-dock-setup:hover { background: color-mix(in srgb, var(--bm-crimson) 15%, transparent); }
 
-/* ---------------- the drop-to-Actor-setup wizard (actor-setup.js) — same dark-panel/flyout chrome as #mt-bm-pool-editor/#mt-bm-fx-library ---------------- */
+/* ---------------- the drop-to-Actor-setup wizard (actor-setup.js) — same dark-panel/flyout chrome as #mt-bm-pool-editor ---------------- */
 
 #mt-bm-actor-setup {
   position: fixed; z-index: 98; width: 300px; max-height: 70vh; overflow-y: auto; padding: 10px;
@@ -492,3 +266,396 @@
 #mt-bm-actor-setup .mt-bm-as-field input, #mt-bm-actor-setup .mt-bm-as-field select {
   width: 100%; font-size: 12px; padding: 5px 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid #68656b; color: #e4e0dc;
 }
+/* The open dropdown list is drawn by the OS on a light background, so the field's pale text made every option look greyed out. Give options a dark fill. */
+#mt-bm-actor-setup .mt-bm-as-field select option { background: #1d1a1c; color: #e4e0dc; }
+
+/* ==========================================================================
+   0.10: turn strip, sides, noir spotlight
+   ========================================================================== */
+
+#mt-battle-mode {
+  --bm-coterie: #d8c9a3;      /* pale gold: the coterie reads as the light in the scene */
+  --bm-opposition: #a3162b;   /* blood red */
+  --bm-bystander: #6f6b70;
+}
+
+/* The one bar across the top. Fixed in place, nothing to drag or lock. */
+#mt-battle-mode .mt-bm-strip {
+  position: absolute; top: 1.2vh; left: 50%; transform: translateX(-50%); pointer-events: auto;
+  display: flex; align-items: center; gap: 12px; max-width: 92vw;
+  padding: 6px 10px 6px 16px; border-radius: 999px; background: var(--bm-panel); border: 1px solid var(--bm-steel);
+  font-family: "Modesto Condensed", serif; letter-spacing: 0.08em; font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+#mt-battle-mode .mt-bm-strip-off { padding: 6px 16px; }
+#mt-battle-mode .mt-bm-brand { color: var(--bm-muted); text-transform: uppercase; user-select: none; white-space: nowrap; }
+#mt-battle-mode .mt-bm-round { color: var(--bm-text); text-transform: uppercase; white-space: nowrap; font-size: 12px; }
+#mt-battle-mode .mt-bm-round b { color: var(--bm-opposition); font-size: 15px; margin-left: 2px; }
+#mt-battle-mode .mt-bm-round-idle { color: var(--bm-muted); }
+#mt-battle-mode .mt-bm-chips { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+#mt-battle-mode .mt-bm-strip-hint { color: var(--bm-muted); font-family: "Signika", sans-serif; letter-spacing: 0; font-size: 11px; font-style: italic; white-space: nowrap; }
+
+/* One fighter in the order: a round portrait, its side as the ring color. Everyone but the acting fighter sits back in grey. */
+#mt-battle-mode .mt-bm-chip {
+  --side: var(--bm-bystander);
+  flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; cursor: pointer; overflow: hidden;
+  background: #000; border: 2px solid var(--side); opacity: 0.8;
+  transition: transform 0.25s ease, opacity 0.25s ease, box-shadow 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+#mt-battle-mode .mt-bm-chip img { width: 100%; height: 100%; object-fit: cover; object-position: top; filter: grayscale(0.85) brightness(0.75); transition: filter 0.4s ease; pointer-events: none; }
+#mt-battle-mode .mt-bm-chip.mt-bm-side-ally { --side: var(--bm-coterie); }
+#mt-battle-mode .mt-bm-chip.mt-bm-side-enemy { --side: var(--bm-opposition); }
+#mt-battle-mode .mt-bm-chip:hover { opacity: 1; }
+#mt-battle-mode .mt-bm-chip:hover img { filter: grayscale(0.3); }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-acting { width: 42px; height: 42px; opacity: 1; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.8), 0 0 14px var(--side); }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-acting img { filter: none; }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-target { box-shadow: 0 0 0 2px var(--bm-opposition); opacity: 1; }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-sel { transform: translateY(2px); outline: 1px dashed var(--bm-muted); outline-offset: 2px; }
+#mt-battle-mode .mt-bm-chip.mt-bm-pickable { cursor: crosshair; }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-dragging { opacity: 0.35; }
+#mt-battle-mode .mt-bm-chip.mt-bm-chip-drop { transform: translateX(4px); box-shadow: -4px 0 0 -1px var(--bm-text); }
+
+#mt-battle-mode .mt-bm-next, #mt-battle-mode .mt-bm-end {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  font: inherit; letter-spacing: inherit; text-transform: uppercase; color: var(--bm-text);
+  padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--bm-steel);
+}
+#mt-battle-mode .mt-bm-next:hover { border-color: var(--bm-opposition); color: #fff; background: rgba(163, 22, 43, 0.25); }
+#mt-battle-mode .mt-bm-end { padding: 6px 9px; color: var(--bm-muted); }
+#mt-battle-mode .mt-bm-end:hover { color: var(--bm-text); border-color: var(--bm-text); }
+#mt-battle-mode .mt-bm-toggle-btn { padding-right: 6px; }
+
+/* Dock: close button and the GM's side/turn row. */
+#mt-battle-mode .mt-bm-dock-close { margin-left: auto; background: transparent; border: none; color: var(--bm-muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 2px; }
+#mt-battle-mode .mt-bm-dock-close:hover { color: var(--bm-text); }
+#mt-battle-mode .mt-bm-gm-row { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
+#mt-battle-mode .mt-bm-sides { flex: 1; display: flex; border: 1px solid var(--bm-steel); border-radius: 5px; overflow: hidden; }
+#mt-battle-mode .mt-bm-side-btn {
+  flex: 1; min-width: 0; padding: 4px 2px; font-size: 10.5px; letter-spacing: 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: transparent; border: none; border-right: 1px solid var(--bm-steel); color: var(--bm-muted);
+}
+#mt-battle-mode .mt-bm-side-btn:last-child { border-right: none; }
+#mt-battle-mode .mt-bm-side-btn:hover { color: var(--bm-text); background: rgba(255, 255, 255, 0.05); }
+#mt-battle-mode .mt-bm-side-btn.mt-bm-on.mt-bm-side-ally { background: var(--bm-coterie); color: #15120c; }
+#mt-battle-mode .mt-bm-side-btn.mt-bm-on.mt-bm-side-enemy { background: var(--bm-opposition); color: #fff; }
+#mt-battle-mode .mt-bm-side-btn.mt-bm-on.mt-bm-side-neutral { background: var(--bm-bystander); color: #fff; }
+#mt-battle-mode .mt-bm-give-turn {
+  flex: none; width: 26px; height: 24px; border-radius: 5px; cursor: pointer; font-size: 11px;
+  background: transparent; border: 1px solid var(--bm-steel); color: var(--bm-muted);
+}
+#mt-battle-mode .mt-bm-give-turn:hover, #mt-battle-mode .mt-bm-give-turn.mt-bm-on { color: #15120c; background: var(--bm-coterie); border-color: var(--bm-coterie); }
+
+/* Nameplates: the side shows as the line under the name. */
+.mt-bm-nameplate { border-bottom: 2px solid #6f6b70; }
+.mt-bm-nameplate.mt-bm-side-ally { border-bottom-color: #d8c9a3; }
+.mt-bm-nameplate.mt-bm-side-enemy { border-bottom-color: #a3162b; }
+.mt-bm-nameplate.mt-bm-np-acting { background: rgba(9, 9, 13, 0.95); border-color: rgba(255, 255, 255, 0.35); }
+.mt-bm-nameplate.mt-bm-np-acting .mt-bm-np-name { color: #fff; }
+
+/* The acting fighter's ring: a thin pale line, not a gold glow. */
+.mt-bm-turn-ring { box-shadow: 0 0 0 1.5px rgba(242, 236, 224, 0.9), 0 0 2.4vh rgba(242, 236, 224, 0.25); }
+
+/* The noir spotlight: while someone has the turn, every other portrait drops toward black-and-white. The target stays half-lit. */
+#minds-theater.mt-bm-skin .mt-actor .mt-actor-media { transition: filter 0.7s ease; }
+#minds-theater.mt-bm-spotlight .mt-actor:not(:has(.mt-bm-turn-ring)) .mt-actor-media { filter: grayscale(0.9) brightness(0.55) contrast(1.05); }
+#minds-theater.mt-bm-spotlight .mt-actor:has(.mt-bm-target-ring):not(:has(.mt-bm-turn-ring)) .mt-actor-media { filter: grayscale(0.5) brightness(0.8); }
+/* A soft vignette closes in on the stage during a fight. It sits under every Battle Mode panel and never takes clicks. */
+#mt-battle-mode.mt-bm-noir::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.6) 100%);
+  animation: mt-bm-fade-in 0.8s ease both;
+}
+@keyframes mt-bm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #minds-theater.mt-bm-skin .mt-actor .mt-actor-media, #mt-battle-mode .mt-bm-chip, #mt-battle-mode .mt-bm-chip img { transition: none; }
+  #mt-battle-mode.mt-bm-noir::before { animation: none; }
+}
+
+/* ==========================================================================
+   0.11: brawl strikes (strikes.js)
+   ========================================================================== */
+
+/* Everything a strike draws lives in one body-level layer above the stage and below Battle Mode's own panels. Nothing in it takes clicks. */
+#mt-bm-strike-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
+
+/* The single impact frame. */
+.mt-bm-impact { position: absolute; inset: 0; opacity: 0; }
+.mt-bm-impact-white { background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.18) 60%, rgba(255, 255, 255, 0.05)); mix-blend-mode: screen; }
+.mt-bm-impact-blood { background: radial-gradient(ellipse at center, rgba(163, 22, 43, 0.55), rgba(90, 6, 18, 0.35) 65%, rgba(0, 0, 0, 0.2)); }
+
+/* Claw: three rakes drawn fast across the target. */
+.mt-bm-claw { position: fixed; }
+.mt-bm-claw svg { width: 100%; height: 100%; overflow: visible; }
+.mt-bm-claw path {
+  fill: none; stroke: #b0122c; stroke-width: 3.2; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px rgba(120, 0, 15, 0.9));
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: mt-bm-rake 0.14s ease-out forwards;
+}
+@keyframes mt-bm-rake { to { stroke-dashoffset: 0; } }
+
+/* Bite: the drops. */
+.mt-bm-drips { position: fixed; }
+.mt-bm-drips i {
+  position: absolute; top: 22%; width: 5px; height: 9px; border-radius: 50% 50% 50% 50% / 35% 35% 65% 65%;
+  background: #8e0c1f; box-shadow: 0 0 4px rgba(142, 12, 31, 0.8); opacity: 0;
+  animation: mt-bm-drip 1.5s cubic-bezier(0.5, 0, 0.9, 0.5) forwards;
+}
+@keyframes mt-bm-drip { 0% { opacity: 0; transform: translateY(0) scaleY(0.6); } 12% { opacity: 1; } 100% { opacity: 0; transform: translateY(26vh) scaleY(1.4); } }
+
+/* The result word: big, spaced, one beat. */
+.mt-bm-callout {
+  position: fixed; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+  font-family: var(--vtmc-font-display, "Modesto Condensed", serif); text-transform: uppercase; letter-spacing: 0.12em;
+  font-size: 4.2vh; color: #f2ece0; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.9), 0 0 18px rgba(0, 0, 0, 0.9);
+}
+.mt-bm-callout-miss { color: #a7a2a6; font-size: 3.4vh; }
+.mt-bm-callout-messy { color: #ff3b52; font-size: 5.4vh; text-shadow: 0 2px 0 #000, 0 0 22px rgba(163, 22, 43, 0.95); }
+.mt-bm-callout-bestial { color: #c21f3a; font-size: 5.4vh; text-shadow: 0 2px 0 #000, 0 0 26px rgba(60, 0, 8, 1); }
+
+/* Attack menu icons, the pool editor's no-target hint, the dock's grapple row and the nameplate's Grappling/Grappled pill. */
+#mt-bm-picker .mt-bm-pick-icon { width: 16px; text-align: center; color: var(--bm-muted, #aaa5a2); }
+#mt-bm-pool-editor .mt-bm-pe-note { margin: 0 0 8px; font-size: 10.5px; color: var(--bm-muted, #aaa5a2); font-style: italic; }
+#mt-battle-mode .mt-bm-grapple-row {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 5px 7px; border-radius: 5px; font-size: 11px;
+  background: rgba(163, 22, 43, 0.18); border: 1px solid rgba(163, 22, 43, 0.6); color: #f2ece0;
+}
+#mt-battle-mode .mt-bm-grapple-row button {
+  margin-left: auto; padding: 2px 8px; font-size: 10.5px; border-radius: 4px; cursor: pointer;
+  background: transparent; border: 1px solid #f2ece0; color: #f2ece0;
+}
+#mt-battle-mode .mt-bm-grapple-row button:hover { background: #f2ece0; color: #15120c; }
+.mt-bm-np-hold { font-size: 1vh; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15vh 0.6vh; border-radius: 999px; font-weight: 600; background: #a3162b; color: #fff; }
+
+/* Grapple struggle: while a hold lasts, both portraits strain against each other on a slow, uneven loop, the holder bearing down and the held one twisting
+   to get free. The two loops have different lengths so they never fall into step. Cut-out portraits move the picture; Shadow Boxes move the whole frame. */
+#minds-theater .mt-actor:not(.mt-boxed):has(.mt-bm-np-grappling) .mt-actor-media,
+#minds-theater .mt-actor.mt-boxed:has(.mt-bm-np-grappling) .mt-sbox { animation: mt-bm-strain 2.3s ease-in-out infinite; transform-origin: 50% 90%; }
+#minds-theater .mt-actor:not(.mt-boxed):has(.mt-bm-np-grappled) .mt-actor-media,
+#minds-theater .mt-actor.mt-boxed:has(.mt-bm-np-grappled) .mt-sbox { animation: mt-bm-squirm 1.7s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes mt-bm-strain {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  18% { rotate: 1.6deg; translate: 0.4vh 0.2vh; }
+  24% { rotate: 0.6deg; translate: 0.1vh 0; }
+  47% { rotate: -1.2deg; translate: -0.5vh 0.1vh; }
+  53% { rotate: -0.4deg; translate: -0.2vh 0; }
+  78% { rotate: 2.1deg; translate: 0.6vh 0.3vh; }
+}
+@keyframes mt-bm-squirm {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  12% { rotate: -2.4deg; translate: -0.6vh -0.2vh; }
+  20% { rotate: -1deg; translate: -0.2vh 0; }
+  38% { rotate: 2.8deg; translate: 0.7vh -0.3vh; }
+  44% { rotate: 1.2deg; translate: 0.3vh 0; }
+  63% { rotate: -1.8deg; translate: -0.4vh -0.1vh; }
+  71% { rotate: 0.4deg; translate: 0 0; }
+  86% { rotate: 2deg; translate: 0.5vh -0.2vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-actor-media, #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-sbox { animation: none; }
+}
+body.vtmc-reduce-motion #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-actor-media,
+body.vtmc-reduce-motion #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-sbox { animation: none; }
+
+/* 0.12: JB2A strike clips, played over the target in the strike layer. */
+#mt-bm-strike-layer .mt-bm-clip { position: fixed; pointer-events: none; object-fit: contain; }
+#mt-bm-strike-layer .mt-bm-clip-crack { opacity: 0.9; }
+
+/* ---------- 0.15: damage controls, the defense panel, the contest chat card ---------- */
+/* Built on Chronicle UI tokens (with fallbacks, so it holds up without Core). One accent; blood red only where it means blood. */
+
+.mt-bm-dmg {
+  --c-accent: var(--vtmc-accent, #a12542); --c-line: var(--vtmc-line-strong, #4a464c); --c-dim: var(--vtmc-text-dim, #aaa5a2); --c-text: var(--vtmc-text, #e4e0dc);
+  margin: 2px 0 8px; padding: 8px; border-radius: 8px; border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08)); background: rgba(0, 0, 0, 0.22);
+}
+.mt-bm-dmg-label, .mt-bm-wd-label {
+  font: 600 9.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: var(--vtmc-tracking-caps, 0.14em); text-transform: uppercase; color: var(--c-dim);
+}
+.mt-bm-dmg-label { margin-bottom: 6px; }
+.mt-bm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; }
+.mt-bm-seg button {
+  margin: 0; padding: 5px 2px; border: 0; border-radius: 0; background: transparent; color: var(--c-dim); cursor: pointer; line-height: 1.1;
+  font: 600 10.5px/1.1 var(--vtmc-font-ui, "Signika", sans-serif); white-space: nowrap; box-shadow: none;
+}
+.mt-bm-seg button + button { border-left: 1px solid var(--c-line); }
+.mt-bm-seg button:hover { color: var(--c-text); background: rgba(255, 255, 255, 0.05); }
+.mt-bm-seg button.is-on { color: #fff; background: color-mix(in srgb, var(--c-accent) 70%, transparent); }
+.mt-bm-seg button.mt-bm-seg-aggravated.is-on { background: linear-gradient(180deg, #8c1022, #5e0a17); }
+.mt-bm-wd { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.mt-bm-wd-label { flex: 1; }
+.mt-bm-wd button {
+  flex: none; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--c-line); background: transparent; color: var(--c-text);
+  cursor: pointer; line-height: 1; font-size: 13px;
+}
+.mt-bm-wd button:hover { border-color: var(--c-accent); color: #fff; }
+.mt-bm-wd output { min-width: 26px; text-align: center; font: 600 15px/1 var(--vtmc-font-display, "Modesto Condensed", serif); color: var(--c-text); }
+.mt-bm-wd-hint { margin-top: 6px; font: 400 9.5px/1.35 var(--vtmc-font-ui, "Signika", sans-serif); color: var(--c-dim); opacity: 0.8; }
+
+/* The defense panel: a centered glass card over a dimmed stage. */
+#mt-bm-defend {
+  position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.7));
+  animation: mt-bm-fade-in 0.18s ease both;
+  --c-accent: var(--vtmc-accent, #a12542); --c-line: var(--vtmc-line-strong, #4a464c); --c-dim: var(--vtmc-text-dim, #aaa5a2); --c-text: var(--vtmc-text, #e4e0dc);
+}
+#mt-bm-defend.is-leaving { opacity: 0; transition: opacity 0.15s ease; }
+.mt-bm-def-card {
+  width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; padding: 18px 18px 14px; border-radius: var(--vtmc-radius-lg, 14px);
+  background: var(--vtmc-glass-sheen, linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%)), var(--vtmc-glass-strong, rgba(14, 12, 17, 0.92));
+  backdrop-filter: blur(var(--vtmc-blur, 18px)) saturate(var(--vtmc-saturate, 1.3)); -webkit-backdrop-filter: blur(var(--vtmc-blur, 18px)) saturate(var(--vtmc-saturate, 1.3));
+  border: 1px solid var(--vtmc-line-accent, rgba(161, 37, 66, 0.55)); box-shadow: var(--vtmc-shadow-2, 0 20px 60px rgba(0, 0, 0, 0.6)), var(--vtmc-inset, inset 0 1px 0 rgba(255, 255, 255, 0.06));
+  color: var(--c-text); font-family: var(--vtmc-font-ui, "Signika", sans-serif);
+  animation: mt-bm-def-in 0.24s var(--vtmc-ease-out, cubic-bezier(0.2, 0.8, 0.3, 1)) both;
+}
+@keyframes mt-bm-def-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+.mt-bm-def-kicker { font: 600 9.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.22em; text-transform: uppercase; color: var(--c-accent); }
+.mt-bm-def-title { margin-top: 6px; font: 600 19px/1.2 var(--vtmc-font-display, "Modesto Condensed", serif); letter-spacing: 0.02em; }
+.mt-bm-def-title i { margin: 0 4px 0 2px; font-size: 14px; color: var(--c-accent); }
+.mt-bm-def-sub { margin-top: 3px; font-size: 12px; color: var(--c-dim); }
+.mt-bm-def-num { font: 600 15px/1 var(--vtmc-font-display, "Modesto Condensed", serif); color: var(--c-text); }
+.mt-bm-def-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 9px 11px; text-align: left; cursor: pointer;
+  border-radius: 10px; border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.1)); background: rgba(255, 255, 255, 0.03); color: var(--c-text); box-shadow: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.mt-bm-def-opt i { width: 18px; text-align: center; color: var(--c-dim); font-size: 14px; }
+.mt-bm-def-opt span { display: flex; flex-direction: column; min-width: 0; }
+.mt-bm-def-opt b { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-def-opt small { font-size: 10px; color: var(--c-dim); }
+.mt-bm-def-opt:hover { border-color: var(--c-line); background: rgba(255, 255, 255, 0.06); }
+.mt-bm-def-opt.is-on { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 16%, transparent); box-shadow: 0 0 0 1px var(--c-accent) inset; }
+.mt-bm-def-opt.is-on i { color: var(--c-accent); }
+[data-opt="dodge"].mt-bm-def-opt { margin-top: 14px; }
+.mt-bm-def-or {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; color: var(--c-dim);
+  font: 600 9.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.18em; text-transform: uppercase;
+}
+.mt-bm-def-or::before, .mt-bm-def-or::after { content: ""; flex: 1; height: 1px; background: var(--vtmc-line, rgba(255, 255, 255, 0.1)); }
+.mt-bm-def-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mt-bm-def-grid .mt-bm-def-opt { padding: 7px 9px; }
+.mt-bm-def-dmg { margin-top: 10px; }
+.mt-bm-def-dmg[hidden] { display: none; }
+.mt-bm-def-rule { margin: 10px 0 0; font-size: 10.5px; line-height: 1.4; color: var(--c-dim); }
+.mt-bm-def-buttons { display: flex; gap: 8px; margin-top: 14px; }
+.mt-bm-def-buttons button {
+  margin: 0; padding: 9px 10px; border-radius: 999px; cursor: pointer; font: 600 12px/1 var(--vtmc-font-ui, "Signika", sans-serif); box-shadow: none;
+}
+.mt-bm-def-take { flex: 0 0 auto; border: 1px solid var(--c-line); background: transparent; color: var(--c-dim); }
+.mt-bm-def-take:hover { color: var(--c-text); border-color: var(--c-dim); }
+.mt-bm-def-roll { flex: 1; border: 1px solid var(--c-accent); background: var(--c-accent); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-def-roll:hover { filter: brightness(1.12); }
+@media (prefers-reduced-motion: reduce) { #mt-bm-defend, .mt-bm-def-card { animation: none; } }
+body.vtmc-reduce-motion #mt-bm-defend, body.vtmc-reduce-motion .mt-bm-def-card { animation: none; }
+
+/* The contest chat card. */
+.mt-bm-card {
+  --c-accent: var(--vtmc-accent, #a12542); --c-dim: var(--vtmc-text-dim, #8f8a87);
+  margin: 2px 0; padding: 10px 11px 9px; border-radius: 10px; color: var(--vtmc-text, #e4e0dc); font-family: var(--vtmc-font-ui, "Signika", sans-serif);
+  background: var(--vtmc-glass-sheen, linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 50%)), var(--vtmc-glass-strong, #15121a);
+  border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.1)); border-left: 3px solid var(--c-dim);
+}
+.mt-bm-card-hit, .mt-bm-card-messy { border-left-color: var(--c-accent); }
+.mt-bm-card-messy { box-shadow: inset 0 0 24px rgba(140, 16, 34, 0.35); }
+.mt-bm-card-counter { border-left-color: var(--vtmc-gold, #bd965d); }
+.mt-bm-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mt-bm-card-kicker { font: 600 9px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.22em; text-transform: uppercase; color: var(--c-dim); }
+.mt-bm-card-verdict { font: 600 17px/1 var(--vtmc-font-display, "Modesto Condensed", serif); letter-spacing: 0.04em; text-transform: uppercase; }
+.mt-bm-card-hit .mt-bm-card-verdict, .mt-bm-card-messy .mt-bm-card-verdict { color: var(--c-accent); }
+.mt-bm-card-counter .mt-bm-card-verdict { color: var(--vtmc-gold, #bd965d); }
+.mt-bm-card-miss .mt-bm-card-verdict { color: var(--c-dim); }
+.mt-bm-card-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; margin-top: 9px; }
+.mt-bm-card-side { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 6px; min-width: 0; }
+.mt-bm-card-side:last-child { text-align: right; grid-template-columns: auto 1fr; }
+.mt-bm-card-side:last-child .mt-bm-card-n { grid-column: 1; grid-row: 1 / 3; }
+.mt-bm-card-name { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-card-move { font-size: 10px; color: var(--c-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-card-side:first-child .mt-bm-card-name, .mt-bm-card-side:first-child .mt-bm-card-move { grid-column: 1; }
+.mt-bm-card-side:last-child .mt-bm-card-name, .mt-bm-card-side:last-child .mt-bm-card-move { grid-column: 2; }
+.mt-bm-card-n { grid-column: 2; grid-row: 1 / 3; align-self: center; font: 600 24px/1 var(--vtmc-font-display, "Modesto Condensed", serif); }
+.mt-bm-card-x { font: italic 400 10px/1 var(--vtmc-font-display, serif); color: var(--c-dim); text-transform: uppercase; letter-spacing: 0.1em; }
+.mt-bm-card-dmg {
+  display: flex; align-items: center; gap: 9px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08));
+}
+.mt-bm-card-dmg-n { font: 600 26px/1 var(--vtmc-font-display, "Modesto Condensed", serif); color: var(--c-accent); min-width: 22px; text-align: center; }
+.mt-bm-card-dmg-aggravated .mt-bm-card-dmg-n { color: #c01a33; text-shadow: 0 0 10px rgba(192, 26, 51, 0.45); }
+.mt-bm-card-dmg-t { display: flex; flex-direction: column; font-weight: 600; font-size: 12px; }
+.mt-bm-card-dmg-t small { font-weight: 400; font-size: 10px; color: var(--c-dim); }
+.mt-bm-card-none { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08)); font-size: 11px; color: var(--c-dim); font-style: italic; }
+
+/* ---------- 0.16: the feel layer ---------- */
+
+/* Blood on the portrait: splats multiply into the art so they read as stains, not stickers. Aggravated darkens them. */
+.mt-bm-blood { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: 4px; mix-blend-mode: multiply; }
+.mt-bm-blood i {
+  position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); background: #8a0c1c;
+  -webkit-mask: var(--splat) center / contain no-repeat; mask: var(--splat) center / contain no-repeat;
+  opacity: 0.85;
+  animation: mt-bm-blood-in 0.6s ease-out both;
+}
+.mt-bm-blood-1 i { opacity: 0.6; }
+.mt-bm-blood-agg i { background: #4e0610; opacity: 0.92; }
+.mt-bm-blood-3::after, .mt-bm-blood-4::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(110, 8, 20, 0.35));
+}
+.mt-bm-blood-4::after { background: linear-gradient(180deg, rgba(110, 8, 20, 0.12), transparent 30%, rgba(110, 8, 20, 0.5)); }
+@keyframes mt-bm-blood-in { from { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(0.6); } }
+
+/* Hunger at the edge: a red rim that breathes. Frenzy goes further. */
+.mt-bm-hunger-look { position: absolute; inset: 0; pointer-events: none; border-radius: 4px; }
+.mt-bm-hl-h4 { box-shadow: inset 0 0 18px rgba(170, 14, 34, 0.45); animation: mt-bm-hunger 3.2s ease-in-out infinite; }
+.mt-bm-hl-h5 { box-shadow: inset 0 0 26px rgba(190, 14, 34, 0.7), 0 0 14px rgba(190, 14, 34, 0.35); animation: mt-bm-hunger 1.9s ease-in-out infinite; }
+.mt-bm-hl-frenzy {
+  box-shadow: inset 0 0 34px rgba(210, 10, 30, 0.85), 0 0 22px rgba(210, 10, 30, 0.5); background: rgba(150, 0, 20, 0.16); mix-blend-mode: normal;
+  animation: mt-bm-hunger 0.9s ease-in-out infinite;
+}
+@keyframes mt-bm-hunger { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+#minds-theater .mt-actor:has(.mt-bm-hl-frenzy) .mt-actor-media { filter: saturate(1.3) contrast(1.15) sepia(0.25) hue-rotate(-12deg); }
+
+/* Messy Critical / Bestial Failure: a letterboxed band across the stage. */
+.mt-bm-titlecard { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 2; }
+.mt-bm-tc-band {
+  width: 100%; padding: 2.4vh 0 2.1vh; text-align: center;
+  background: linear-gradient(90deg, transparent, rgba(8, 4, 6, 0.86) 18%, rgba(8, 4, 6, 0.86) 82%, transparent);
+  border-top: 1px solid rgba(160, 18, 40, 0.6); border-bottom: 1px solid rgba(160, 18, 40, 0.6);
+  animation: mt-bm-tc-in 0.5s var(--vtmc-ease-out, cubic-bezier(0.2, 0.8, 0.3, 1)) both;
+}
+.mt-bm-tc-title {
+  font: 600 clamp(28px, 5.2vh, 58px)/1 var(--vtmc-font-display, "Modesto Condensed", serif); letter-spacing: 0.18em; text-transform: uppercase;
+  color: #c4142f; text-shadow: 0 0 18px rgba(196, 20, 47, 0.55), 0 2px 0 #000;
+}
+.mt-bm-titlecard-bestial .mt-bm-tc-title { color: #b8862e; text-shadow: 0 0 18px rgba(184, 134, 46, 0.5), 0 2px 0 #000; }
+.mt-bm-titlecard-bestial .mt-bm-tc-band { border-color: rgba(184, 134, 46, 0.55); }
+.mt-bm-tc-line { margin-top: 0.9vh; font: 400 clamp(11px, 1.5vh, 15px)/1.3 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.06em; color: rgba(228, 224, 220, 0.85); }
+.mt-bm-tc-line b { color: #fff; font-weight: 600; }
+@keyframes mt-bm-tc-in { from { transform: scaleY(0.2); letter-spacing: 0.4em; opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Fight ticker: four quiet lines under the turn strip. */
+#mt-bm-ticker {
+  position: fixed; top: calc(1.2vh + 58px); left: 50%; transform: translateX(-50%); z-index: 91; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.mt-bm-tk {
+  display: flex; align-items: baseline; gap: 7px; padding: 3px 11px; border-radius: 999px; white-space: nowrap;
+  background: var(--vtmc-glass, rgba(10, 9, 13, 0.72)); border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  font: 400 11px/1.2 var(--vtmc-font-ui, "Signika", sans-serif); color: var(--vtmc-text-dim, #aaa5a2);
+  opacity: calc(1 - var(--i) * 0.22); animation: mt-bm-fade-in 0.3s ease both;
+}
+.mt-bm-tk-who { color: var(--vtmc-text, #e4e0dc); font-weight: 600; }
+.mt-bm-tk-arrow { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; }
+.mt-bm-tk-word { margin-left: 3px; font: 600 12px/1 var(--vtmc-font-display, "Modesto Condensed", serif); letter-spacing: 0.06em; text-transform: uppercase; }
+.mt-bm-tk-hit .mt-bm-tk-word { color: var(--vtmc-accent, #a12542); }
+.mt-bm-tk-messy .mt-bm-tk-word { color: #c4142f; }
+.mt-bm-tk-bestial .mt-bm-tk-word { color: #b8862e; }
+
+/* Apply damage on the card. */
+.mt-bm-card-apply {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 9px 0 0; padding: 7px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--vtmc-accent, #a12542); background: color-mix(in srgb, var(--vtmc-accent, #a12542) 22%, transparent); color: #fff;
+  font: 600 11.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); box-shadow: none;
+}
+.mt-bm-card-apply:hover { background: var(--vtmc-accent, #a12542); }
+.mt-bm-card-apply:disabled { opacity: 0.5; cursor: default; }
+.mt-bm-card-applied { margin-top: 9px; text-align: center; font-size: 10.5px; color: var(--vtmc-text-dim, #8f8a87); letter-spacing: 0.04em; }
+.mt-bm-card-applied i { color: var(--vtmc-accent, #a12542); }
+
+@media (prefers-reduced-motion: reduce) { .mt-bm-hunger-look, .mt-bm-blood i, .mt-bm-tc-band { animation: none; } }
+body.vtmc-reduce-motion .mt-bm-hunger-look, body.vtmc-reduce-motion .mt-bm-blood i, body.vtmc-reduce-motion .mt-bm-tc-band { animation: none; }

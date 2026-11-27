@@ -1,6 +1,8 @@
 // Reading an Actor's native wod5e resources and keeping Battle Mode's own per-figure data (which side they're on) — no Foundry writes except setSide, and no dice here at
 // all. Field paths are verified against the installed wod5e 5.3.16 source, not guessed: see the plan for exact citations.
 
+import { faceTheMiddle } from "/modules/minds-theater/scripts/state.js";
+
 export const MODULE_ID = "minds-theater-wod5e";
 
 const api = () => game.modules.get("minds-theater")?.api ?? null;
@@ -95,33 +97,10 @@ export async function deleteCustomAttack(actor, id) {
   await actor.setFlag(MODULE_ID, CUSTOM_ATTACKS_FLAG, customAttacksOf(actor).filter((a) => a.id !== id));
 }
 
-/* ---------------- per-attack animation, one per attack source: effect shape everywhere is {src, kind: "video"|"image"} | null ---------------- */
-
-const WEAPON_EFFECT_FLAG = "attackEffect";
-const UNARMED_EFFECT_FLAG = "unarmedEffect";
-
-/** A real weapon Item's assigned effect, or null. Stored as a flag (not system data) — never touches the Item's own saved pool/fields. */
-export const weaponEffectOf = (item) => item?.getFlag(MODULE_ID, WEAPON_EFFECT_FLAG) ?? null;
-
-export async function setWeaponEffect(item, effect) {
-  if (!item) return;
-  if (effect) await item.setFlag(MODULE_ID, WEAPON_EFFECT_FLAG, effect);
-  else await item.unsetFlag(MODULE_ID, WEAPON_EFFECT_FLAG);
-}
-
-/** Unarmed has no real Item to hold a flag, so its effect lives on the Actor itself instead — one per character, same as the rest of Unarmed's own defaults. */
-export const unarmedEffectOf = (actor) => actor?.getFlag(MODULE_ID, UNARMED_EFFECT_FLAG) ?? null;
-
-export async function setUnarmedEffect(actor, effect) {
-  if (!actor) return;
-  if (effect) await actor.setFlag(MODULE_ID, UNARMED_EFFECT_FLAG, effect);
-  else await actor.unsetFlag(MODULE_ID, UNARMED_EFFECT_FLAG);
-}
-
 /* ---------------- formation: Ally / Enemy / Neutral ---------------- */
 
-export const SIDES = { ally: "Ally", enemy: "Enemy", neutral: "Neutral" };
-export const NEXT_SIDE = { ally: "enemy", enemy: "neutral", neutral: "ally" };
+/** Internal keys stay ally/enemy/neutral so existing saved sides keep working; the labels are what the table sees. */
+export const SIDES = { ally: "Coterie", enemy: "Opposition", neutral: "Bystander" };
 
 /** Which side a figure is on (kept on the figure itself via Mind's Theater's own ext() mechanism — Battle Mode never touches the stage's own state shape). */
 export function sideOf(figureId) {
@@ -152,7 +131,7 @@ export function setTarget(attackerId, targetId) {
 
 /* ---------------- persistent Discipline/Gift/Edge auras: effects the owner or GM toggles off by hand, not a timed flourish ---------------- */
 
-/** Catalog preset ids (e.g. "core:presence") currently toggled on for this figure, or []. A successful Power roll offers to add one (see effects.js); it never
+/** Aura keys (a Discipline/Gift/Edge key like "presence"; older saves may hold "core:presence", see auras.js's auraKey) currently toggled on for this figure, or []. A successful Power roll offers to add one (see auras.js); it never
  * auto-clears on its own — only an explicit dock toggle removes it. Same per-figure stage.ext slot as side/targetId, same merge-preserving write. */
 export function activePowersOf(figureId) {
   return api()?.stage.ext.get(figureId, MODULE_ID)?.powers ?? [];
@@ -166,7 +145,7 @@ export function setActivePowers(figureId, list) {
 
 const CURRENT_TURN_SETTING = "currentTurnFigureId";
 
-/** A single freeform, world-shared "whose turn is it" marker — no fixed initiative order, just whichever figure the GM last pointed at (or none). */
+/** The world-shared "whose turn is it" marker: the figure id, or null. Next/turn-strip order lives in turnOrderOf() below. */
 export const currentTurnOf = () => game.settings.get(MODULE_ID, CURRENT_TURN_SETTING) || null;
 
 /** GM only, self-enforced here (a plain world setting isn't permission-gated by Foundry the way an embedded-document update is) — matches toggleActive()'s own
@@ -174,4 +153,91 @@ export const currentTurnOf = () => game.settings.get(MODULE_ID, CURRENT_TURN_SET
 export async function setCurrentTurn(figureId) {
   if (!game.user.isGM) return;
   await game.settings.set(MODULE_ID, CURRENT_TURN_SETTING, figureId || "");
+}
+
+/* ---------------- turn order and rounds ---------------- */
+
+const TURN_ORDER_SETTING = "turnOrder";
+const ROUND_SETTING = "round";
+
+/** The round number, 0 when no fight is running. */
+export const roundOf = () => Number(game.settings.get(MODULE_ID, ROUND_SETTING)) || 0;
+
+/** The fighters (Coterie and Opposition, never Bystanders) in turn order: the GM's saved order first, then anyone not in it yet, Coterie before Opposition,
+ * in stage order. Figures no longer on stage simply drop out. */
+export function turnOrderOf(figures) {
+  const fighters = figures.filter((f) => sideOf(f.id) !== "neutral");
+  const saved = game.settings.get(MODULE_ID, TURN_ORDER_SETTING) ?? [];
+  const byId = new Map(fighters.map((f) => [f.id, f]));
+  const ordered = saved.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const rest = fighters.filter((f) => !saved.includes(f.id));
+  rest.sort((a, b) => (sideOf(a.id) === "ally" ? 0 : 1) - (sideOf(b.id) === "ally" ? 0 : 1));
+  return [...ordered, ...rest];
+}
+
+/** GM only. `ids` is the full new order. */
+export async function setTurnOrder(ids) {
+  if (!game.user.isGM) return;
+  await game.settings.set(MODULE_ID, TURN_ORDER_SETTING, [...new Set(ids)]);
+}
+
+/** The Begin line-up, in stage percent (x = portrait center, y = feet; 100 is the bottom edge). Each side stands in its own neat grid: the Coterie centered a
+ * quarter of the way across, the Opposition three quarters across, Bystanders in a narrower grid at the back of the middle. Up to `cols` per row, rows step
+ * back (higher on screen, drawn behind) as a side grows, and a short last row is centered under the rest. */
+const GRIDS = {
+  ally: { x: 25, y: 70, cols: 3, colGap: 12, rowGap: 9, z: 60 },
+  enemy: { x: 75, y: 70, cols: 3, colGap: 12, rowGap: 9, z: 60 },
+  neutral: { x: 50, y: 54, cols: 3, colGap: 7, rowGap: 6, z: 20 }
+};
+
+function gridSpots(ids, g) {
+  const out = [];
+  ids.forEach((id, i) => {
+    const row = Math.floor(i / g.cols);
+    const inRow = Math.min(g.cols, ids.length - row * g.cols);
+    const col = i % g.cols;
+    out.push([id, { x: g.x + (col - (inRow - 1) / 2) * g.colGap, y: g.y - row * g.rowGap, z: g.z - row * 10 + col }]);
+  });
+  return out;
+}
+
+/** GM only. Lines the stage up for a fight in one stage write, each side in its own grid (turn order runs left to right, front row first). Only position and
+ * stacking change; everyone can still be dragged anywhere afterwards. */
+export function arrangeBySide(figures) {
+  if (!game.user.isGM) return;
+  const order = turnOrderOf(figures).map((f) => f.id);
+  const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const ids = (side) => figures.filter((f) => sideOf(f.id) === side).map((f) => f.id).sort((a, b) => rank(a) - rank(b));
+  const spots = new Map(["ally", "enemy", "neutral"].flatMap((side) => gridSpots(ids(side), GRIDS[side])));
+  api()?.update((s) => {
+    for (const f of s.fg) {
+      const spot = spots.get(f.id);
+      if (spot) Object.assign(f, spot);
+    }
+    faceTheMiddle(s); // anyone set to face the middle turns toward the other side
+  });
+}
+
+/** GM only. Passes the turn to the next fighter; wrapping past the last one starts a new round. Starts the fight at round 1 if none is running, and Begin
+ * (no fight running yet) lines everyone up by side first. */
+export async function nextTurn(figures) {
+  if (!game.user.isGM) return;
+  const order = turnOrderOf(figures);
+  if (!order.length) return;
+  if (!roundOf()) arrangeBySide(figures);
+  const current = currentTurnOf();
+  const idx = order.findIndex((f) => f.id === current);
+  let round = roundOf() || 1;
+  let next = order[0];
+  if (idx >= 0 && idx < order.length - 1) next = order[idx + 1];
+  else if (idx === order.length - 1) round += 1;
+  if (round !== roundOf()) await game.settings.set(MODULE_ID, ROUND_SETTING, round);
+  await setCurrentTurn(next.id);
+}
+
+/** GM only. Ends the fight: no one's turn, round back to 0. Sides, targets and the saved order are kept for the next fight. */
+export async function endFight() {
+  if (!game.user.isGM) return;
+  await game.settings.set(MODULE_ID, ROUND_SETTING, 0);
+  await setCurrentTurn(null);
 }

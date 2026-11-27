@@ -1,6 +1,8 @@
 import { MODULE_ID } from "./adapter.js";
 import { initOverlay, registerDecorations, redraw, repaintFigures } from "./overlay.js";
-import { initEffects } from "./effects.js";
+import { initAuras } from "./auras.js";
+import { initStrikes } from "./strikes.js";
+import { initFeel } from "./feel.js";
 import { registerRelay } from "./relay.js";
 import { initActorSetup } from "./actor-setup.js";
 
@@ -20,30 +22,13 @@ Hooks.once("init", () => {
     }
   });
 
-  // The Effect Library: GM-curated variants/overrides (Foundry enforces world-scope settings as GM-write-only automatically — the 22 built-ins themselves
-  // ship in code, from vendor/portrait-fx.js, never from here) and GM-authored Auto-matching rule overrides.
-  game.settings.register(MODULE_ID, "effectVariants", { scope: "world", config: false, type: Array, default: [] });
-  game.settings.register(MODULE_ID, "effectAutoRules", { scope: "world", config: false, type: Array, default: [] });
-  // Per-viewer Favorites/Recent — client-scoped, so anyone can favorite something without GM involvement.
-  game.settings.register(MODULE_ID, "effectFavorites", { scope: "client", config: false, type: Array, default: [] });
-  game.settings.register(MODULE_ID, "effectRecent", { scope: "client", config: false, type: Array, default: [] });
-  // Playback preferences — client-scoped and config:true, so they show directly in Foundry's own module settings menu (same convention Mind's Theater's own
-  // "Hide figure hover icons" setting already uses) rather than needing a bespoke settings UI.
-  game.settings.register(MODULE_ID, "motionLevel", {
-    name: "Battle Mode: effect motion",
-    hint: "How much movement/particle motion Battle Mode's animations use on this client. Reduced also follows if your OS/browser asks for reduced motion.",
-    scope: "client", config: true, type: String, default: "full",
-    choices: { full: "Full", subtle: "Subtle", reduced: "Reduced" }
-  });
-  game.settings.register(MODULE_ID, "fxSound", {
-    name: "Battle Mode: effect sound",
-    hint: "Synthesized attack/activation sound cues (no audio files) on this client. Off by default.",
-    scope: "client", config: true, type: Boolean, default: false
-  });
-  game.settings.register(MODULE_ID, "fxVolume", {
-    name: "Battle Mode: effect volume",
-    hint: "0–100, only matters if effect sound is on.",
-    scope: "client", config: true, type: Number, default: 50, range: { min: 0, max: 100, step: 5 }
+  // Turn order (figure ids) and the round number for the turn strip — world-shared, GM-written, repainted everywhere on change. See adapter.js's turnOrderOf/nextTurn.
+  game.settings.register(MODULE_ID, "turnOrder", { scope: "world", config: false, type: Array, default: [], onChange: () => redraw() });
+  game.settings.register(MODULE_ID, "round", { scope: "world", config: false, type: Number, default: 0, onChange: () => redraw() });
+  game.settings.register(MODULE_ID, "strikeVolume", {
+    name: "Battle Mode: strike volume",
+    hint: "How loud punches, claws, grapples and bites are on this computer. 0 turns them off.",
+    scope: "client", config: true, type: Number, default: 70, range: { min: 0, max: 100, step: 5 }
   });
 });
 
@@ -65,8 +50,10 @@ Hooks.once("ready", () => {
     }
     registerDecorations();
     initOverlay();
-    initEffects();
-    registerRelay(); // every client, not just the GM — "play-fx" broadcasts have to reach players too; the "set-target" branch inside is still GM-only
+    initAuras();
+    initStrikes();
+    initFeel();
+    registerRelay(); // every client; each branch inside is GM-only
     initActorSetup(); // its own figureAdded listener is internally GM-gated, same pattern as the above
   });
 });
