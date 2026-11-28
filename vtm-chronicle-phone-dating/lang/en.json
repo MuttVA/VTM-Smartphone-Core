@@ -1,0 +1,24 @@
+{
+  "vtm-chronicle-phone-dating": {
+    "settings": {
+      "appName": { "name": "App name", "hint": "What the dating app is called on every phone." },
+      "resonanceDisplay": {
+        "name": "How players see Resonance",
+        "hint": "Vibes: only as ordinary personality tags on a profile (more matching tags = stronger Resonance). Plainly: a Resonance chip as well. Hidden: no tags at all.",
+        "vibes": "As vibes (recommended)",
+        "plain": "Plainly",
+        "hidden": "Hidden"
+      },
+      "beastSwipes": { "name": "The Beast swipes at Hunger 5", "hint": "At Hunger 5, one pass in three turns into a like on its own." },
+      "aiReplies": {
+        "name": "Forge replies",
+        "hint": "With the Forge set up: Off, Draft (a wand button in each chat writes a reply for you to edit), or Automatic (profiles set to answer automatically reply on their own).",
+        "off": "Off",
+        "draft": "Draft for me",
+        "auto": "Automatic"
+      },
+      "instant": { "name": "Answer instantly", "hint": "Automatic profiles answer at once instead of after a few seconds' pause." }
+    },
+    "errors": { "PhoneMissing": "Nightcap needs the VtM Chronicle Phone module (vtm-chronicle-phone) to be active." }
+  }
+}

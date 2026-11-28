@@ -1,0 +1,53 @@
+# VtM Chronicle Suite — Phone: Nightcap
+
+A swipe-style dating app for the VtM Chronicle Phone, for finding vessels. In-world it is just a dating
+app in Las Vegas, 2024. Underneath, the Storyteller decides who is on it and what their blood carries.
+
+## Players
+
+- **Discover**: swipe right (like), left (pass) or up (**Last call**, a super like that makes a match
+  more likely). Drag the card or use the buttons. Tap the arrow for the full profile.
+- **Matches**: chat with matches. The calendar button asks someone out (place and time). Once a date
+  is set, **Make your move** rolls a real pool with Hunger dice (four ways to play it) and posts it to chat.
+- **Profile**: your own dating profile (cover name, photo, bio), which the Forge uses when writing replies.
+
+What shows through on the player's phone:
+
+| Game | On the phone |
+| --- | --- |
+| Resonance | The profile's personality tags ("vibes"). Sanguine reads as *Life of the party*, Melancholic as *Old soul*, and so on. More matching tags = stronger Resonance. |
+| Intense / Acute | **Top Pick** / **Rare Find** badge |
+| Hunger 3+ | Profile photos pulse |
+| Hunger 4+ | Red edge, "Feeling thirsty? Nearest first." and the deck sorts by distance |
+| Hunger 5 | One pass in three becomes a like ("Your thumb slipped. Or something did.") |
+
+## Storyteller (the GM's own phone)
+
+- **Inbox**: likes and date invites from profiles set to "I do", every message waiting on a reply, and hunt rolls.
+- **Roster**: write profiles, roll a **Random** one, or (with the Forge set up) have the **Forge** write a batch,
+  with an optional steer and Resonance. Each profile has a public half (photo, bio, prompts, Resonance,
+  intensity, who can see it) and a Storyteller-only half in a hidden journal (who answers, how keen they
+  are, hunt Difficulty, a secret, notes).
+- **Chats**: answer as the profile (the wand drafts a reply with the Forge), match or pass, accept or
+  turn down dates, **Ghost**, and **Feed**: pick how much Hunger it slaked and whether they were drained.
+  Feeding lowers Hunger (never below 1 unless drained), records `flags.vtm-chronicle-phone-dating.lastFed`
+  and whispers the taste and any Discipline bonus to the player. A drained profile vanishes for everyone.
+
+Automatic profiles like back (by their "keen" %), accept dates and send their opener on their own, from the
+lead GM's client. Anything that happens while no GM is online is answered when one logs in.
+
+## Settings
+
+App name (default Nightcap), how players see Resonance (vibes / plainly / hidden), the Beast swiping at
+Hunger 5, Forge replies (off / draft / automatic), answer instantly.
+
+## Chronicle Wire
+
+`dating.match`, `dating.date`, `dating.fed`, `dating.drained` (danger: a missing person with an app trail).
+
+## API
+
+`game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,
+`addProfile(profile, secret)`, `feed(actor, id, {slake, drained})`, `decide(actor, id, yes)`, `reply(actor, id, text)`.
+
+Tests: `node tests/dating-test.mjs`. Untested in a real Foundry so far (checked in a mocked harness).
