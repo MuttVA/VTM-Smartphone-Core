@@ -34,6 +34,9 @@ export function mountActors(root, host, api) {
   host.byFolder ??= true;
   host.closed ??= loadFolds();
   host.only ??= "";
+  // how the tiles are sorted: "group" (wod5e groups: Coteries, organisations; when api.groups is given and there are some), "folder" (the Actors sidebar's folders), "none"
+  host.sortBy ??= api.groups && api.groups().length ? "group" : host.byFolder === false ? "none" : "folder";
+  if (host.sortBy === "group" && !api.groups) host.sortBy = "folder";
 
   const tileHtml = (t) => {
     const live = !!api.onStage?.(t);
@@ -60,17 +63,36 @@ export function mountActors(root, host, api) {
     }).filter((g) => !have.has(g.folder));
     return [...groups, ...extra].sort((a, b) => (a.folder ? 0 : 1) - (b.folder ? 0 : 1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   };
-  /** The grid, or (by folder) one folding section a folder. While searching every folder is open. */
+  /**
+   * The sections for some tiles: by folder, or by group (each wod5e group with its members; someone in two groups is in both; the rest under "Not in a group"). `filtered`: a search
+   * or filter is on, so empty sections are left out. null when not sorting.
+   */
+  const sectionsFor = (tiles, filtered) => {
+    if (api.compact || host.sortBy === "none") return null;
+    if (host.sortBy !== "group") return withEmpty(groupByFolder(tiles), filtered);
+    const out = [];
+    const placed = new Set();
+    for (const g of api.groups()) {
+      const members = new Set(g.members ?? []);
+      const list = tiles.filter((t) => members.has(t.uuid));
+      list.forEach((t) => placed.add(t.uuid));
+      if (list.length || !filtered) out.push({ folder: `g:${g.id}`, id: g.id, name: g.name, parent: g.label ?? "", color: g.color ?? "", tiles: list, group: true });
+    }
+    const loose = tiles.filter((t) => !placed.has(t.uuid));
+    if (loose.length || !filtered) out.push({ folder: "g:", id: "", name: "Not in a group", parent: "", color: "", tiles: loose, group: true });
+    return out;
+  };
+  /** The grid, or one folding section a folder or group. While searching every section is open. */
   const gridHtml = (tiles, emptyText) => {
     if (!tiles.length) return `<div class="ac-grid"><p class="ac-empty">${emptyText}</p></div>`;
     const searching0 = !!String(host.q ?? "").trim() || host.kind !== "all" || host.withArt;
-    const groups = host.byFolder && !api.compact ? withEmpty(groupByFolder(tiles), searching0).filter((g) => !host.only || g.folder === host.only) : null;
+    const groups = sectionsFor(tiles, searching0)?.filter((g) => !host.only || g.folder === host.only) ?? null;
     if (!groups || (groups.length === 1 && !groups[0].folder)) return `<div class="ac-grid">${tiles.map((t) => tileHtml(t)).join("")}</div>`;
     const searching = !!String(host.q ?? "").trim();
     return `<div class="ac-folders">${groups.map((g) => {
       const open = searching || !!host.only || !host.closed.has(g.folder);
       return `<section class="ac-folder ${open ? "" : "shut"}" data-ac-drop="${esc(g.id ?? "")}" style="${g.color ? `--ac-fcolor:${esc(g.color)}` : ""}">
-        <button type="button" class="ac-fhead" data-fold="${esc(g.folder)}" aria-expanded="${open}" title="${open ? "Fold it shut" : "Open it"}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid fa-folder${open ? "-open" : ""}"></i><span class="ac-fname">${esc(g.name || "No folder")}${g.parent ? ` <small class="ac-fparent">${esc(g.parent)}</small>` : ""}</span><span class="ac-count">${g.tiles.length}</span></button>
+        <button type="button" class="ac-fhead" data-fold="${esc(g.folder)}" aria-expanded="${open}" title="${open ? "Fold it shut" : "Open it"}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid ${g.group ? (g.id ? "fa-users" : "fa-user") : `fa-folder${open ? "-open" : ""}`}"></i><span class="ac-fname">${esc(g.name || "No folder")}${g.parent ? ` <small class="ac-fparent">${esc(g.parent)}</small>` : ""}</span><span class="ac-count">${g.tiles.length}</span></button>
         ${open ? (g.tiles.length ? `<div class="ac-grid">${g.tiles.map((t) => tileHtml(t)).join("")}</div>` : `<p class="ac-empty ac-fempty">Nobody here. Drag someone in.</p>`) : ""}
       </section>`;
     }).join("")}</div>`;
@@ -85,7 +107,7 @@ export function mountActors(root, host, api) {
     const onShelf = new Set(actors.map((a) => a.uuid ?? `Actor.${a.id}`));
     const missing = api.compact || !api.addToShelf ? [] : world.filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`));
     // one chip per folder (the coteries and organisations), to show only that one
-    const allGroups = host.byFolder && !api.compact ? withEmpty(groupByFolder(actorTiles(actors, { q: "", kind: "all", withArt: false, limit: 100000 }).tiles), false) : [];
+    const allGroups = sectionsFor(actorTiles(actors, { q: "", kind: "all", withArt: false, limit: 100000 }).tiles, false) ?? [];
     if (host.only && !allGroups.some((g) => g.folder === host.only)) host.only = "";
     const folderChips = allGroups.length > 1 ? `<div class="ac-fchips" role="group" aria-label="Folders">
         <button type="button" class="ac-fchip ${host.only ? "" : "on"}" data-only="">Everyone</button>
@@ -97,8 +119,11 @@ export function mountActors(root, host, api) {
         <input type="search" class="ac-search" data-q placeholder="Search your Actors…" value="${esc(host.q)}" aria-label="Search your Actors" autocomplete="off">
         <span class="ac-chips" role="group" aria-label="Which Actors">${chip("all", "All", counts.all)}${chip("character", "Players'", counts.character)}${chip("npc", "NPCs", counts.npc)}</span>
         <label class="ac-check" title="Actors that only have the mystery man for a picture"><input type="checkbox" data-art ${host.withArt ? "checked" : ""}> Only with a picture</label>
-        ${api.compact ? "" : `<label class="ac-check" title="Group them by their folders in Foundry's Actors sidebar"><input type="checkbox" data-byfolder ${host.byFolder ? "checked" : ""}> By folder</label>
-        ${host.byFolder ? `<span class="ac-folds"><button type="button" class="ac-link" data-folds="open">Open all</button> · <button type="button" class="ac-link" data-folds="shut">Fold all</button></span>` : ""}`}
+        ${api.compact ? "" : `<label class="ac-check" title="How to sort them">Sort by <select data-sortby>
+          ${api.groups ? `<option value="group" ${host.sortBy === "group" ? "selected" : ""}>Coterie / group</option>` : ""}
+          <option value="folder" ${host.sortBy === "folder" ? "selected" : ""}>Folder</option>
+          <option value="none" ${host.sortBy === "none" ? "selected" : ""}>Nothing</option></select></label>
+        ${host.sortBy !== "none" ? `<span class="ac-folds"><button type="button" class="ac-link" data-folds="open">Open all</button> · <button type="button" class="ac-link" data-folds="shut">Fold all</button></span>` : ""}`}
         ${api.extraBar ?? ""}
       </div>
       ${folderChips}
@@ -125,8 +150,8 @@ export function mountActors(root, host, api) {
     });
     root.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { host.kind = b.dataset.kind; host.limit = 120; draw(); }));
     root.querySelector("[data-art]")?.addEventListener("change", (e) => { host.withArt = e.target.checked; draw(); });
-    // Characters tab: drag a tile onto a folder (its heading, its cards, or its chip) to move that Actor into it
-    if (api.moveToFolder) root.querySelectorAll("[data-ac-drop]").forEach((zone) => {
+    // Characters tab: drag a tile onto a folder or group (its heading, its cards, or its chip) to move that Actor into it. Between groups, Ctrl or Alt keeps them in the old one too.
+    if (host.sortBy === "group" ? api.moveToGroup : api.moveToFolder) root.querySelectorAll("[data-ac-drop]").forEach((zone) => {
       zone.addEventListener("dragover", (ev) => { ev.preventDefault(); zone.classList.add("ac-dropover"); });
       zone.addEventListener("dragleave", (ev) => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("ac-dropover"); });
       zone.addEventListener("drop", async (ev) => {
@@ -137,12 +162,13 @@ export function mountActors(root, host, api) {
         if (!uuid) return;
         ev.preventDefault();
         ev.stopPropagation();
-        await api.moveToFolder(uuid, zone.dataset.acDrop || null);
+        if (host.sortBy === "group") await api.moveToGroup(uuid, data.mtFrom ?? "", zone.dataset.acDrop || "", ev.ctrlKey || ev.altKey || ev.metaKey);
+        else await api.moveToFolder(uuid, zone.dataset.acDrop || null);
       });
     });
     root.querySelectorAll("[data-only]").forEach((b) => b.addEventListener("click", () => { host.only = b.dataset.only; host.limit = 120; draw(); }));
     root.querySelector("[data-more]")?.addEventListener("click", () => { host.limit += 120; draw(); });
-    root.querySelector("[data-byfolder]")?.addEventListener("change", (e) => { host.byFolder = e.target.checked; draw(); });
+    root.querySelector("[data-sortby]")?.addEventListener("change", (e) => { host.sortBy = e.target.value; host.only = ""; draw(); });
     root.querySelectorAll("[data-fold]").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.fold;
       if (host.closed.has(k)) host.closed.delete(k);
@@ -152,7 +178,7 @@ export function mountActors(root, host, api) {
     }));
     root.querySelectorAll("[data-folds]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.folds === "open") host.closed.clear();
-      else for (const g of groupByFolder(tiles)) host.closed.add(g.folder);
+      else for (const g of sectionsFor(tiles, false) ?? []) host.closed.add(g.folder);
       saveFolds(host.closed);
       draw();
     }));
@@ -185,8 +211,10 @@ export function mountActors(root, host, api) {
       });
       // the tile can be dragged like an Actor from the sidebar: onto the stage list, into the Groups editor...
       el.addEventListener("dragstart", (ev) => {
-        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: "Actor", uuid: tile.uuid }));
-        ev.dataTransfer.effectAllowed = "copy";
+        // which group it was dragged out of (so dropping it on another group moves it)
+        const from = host.sortBy === "group" ? el.closest("section[data-ac-drop]")?.dataset.acDrop ?? "" : undefined;
+        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: "Actor", uuid: tile.uuid, mtFrom: from }));
+        ev.dataTransfer.effectAllowed = "copyMove";
       });
     });
   };

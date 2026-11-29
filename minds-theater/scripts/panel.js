@@ -21,7 +21,10 @@ import { applyPreset, presetFromStage, normalizePreset } from "./groups.js";
 import { dropEntries } from "./drop.js";
 import { choicesFor, actorOfFigure } from "./suite.js";
 import { wireSelection, dragIds } from "./library-select.js";
-import { normalizeShelf, addToShelf, removeFromShelf, addManyToShelf, shelfActors, shelvesItself } from "./actors.js";
+import { normalizeShelf, addToShelf, removeFromShelf, addManyToShelf, shelfActors, shelvesItself, folderInfoOf } from "./actors.js";
+
+/** An Actor's place among the Actors sidebar's folders, as a sort key. */
+const actorFolderKey = (actor) => folderInfoOf(actor).folderKey;
 import { openPortraitPicker } from "./portrait-pick.js";
 import { wantThumbs, thumbsWaiting, onThumbs } from "./thumbs.js";
 import { setBackstage, isBackstage } from "./backstage.js";
@@ -873,6 +876,35 @@ export class TheaterPanel extends ApplicationV2 {
       portraits: (tile) => game.modules.get(MODULE_ID).api?.openSuite?.(tile.uuid),
       onStage: (tile) => getState().fg.some((f) => f.actorUuid === tile.uuid),
       folders: () => game.folders.filter((f) => f.type === "Actor"),
+      // wod5e groups (the Coteries module's Coteries, Cells, Packs and Organizations), in the Actors sidebar's order
+      groups: () => {
+        const key = (a) => `${actorFolderKey(a)}#${String(Math.round(Number(a.sort) || 0) + 1e9).padStart(12, "0")}~${String(a.name).toLowerCase()}`;
+        return game.actors.filter((a) => a.type === "group").sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((a) => {
+          const t = a.system?.groupType;
+          return { id: a.id, name: a.name, members: a.system?.members ?? [], label: t ? t.charAt(0).toUpperCase() + t.slice(1) : "", color: t === "organization" ? "#8a8a8a" : "#8b1a22" };
+        });
+      },
+      moveToGroup: async (uuid, fromId, toId, copy) => {
+        const actor = fromUuidSync(uuid);
+        if (!actor || fromId === toId) return;
+        const cot = game.modules.get("vtm-chronicle-coteries")?.active ? game.modules.get("vtm-chronicle-coteries").api : null;
+        const add = async (gid) => {
+          const g = game.actors.get(gid);
+          if (!g || (g.system?.members ?? []).includes(uuid)) return;
+          if (cot?.addMember && g.flags?.["vtm-chronicle-coteries"]) return cot.addMember(gid, uuid);
+          await g.update({ "system.members": [...(g.system?.members ?? []), uuid] });
+        };
+        const remove = async (gid) => {
+          const g = game.actors.get(gid);
+          if (!g || !(g.system?.members ?? []).includes(uuid)) return;
+          if (cot?.removeMember && g.flags?.["vtm-chronicle-coteries"]) return cot.removeMember(gid, uuid);
+          await g.update({ "system.members": (g.system?.members ?? []).filter((u) => u !== uuid) });
+        };
+        if (toId) await add(toId);
+        if (fromId && (!copy || !toId)) await remove(fromId);
+        const to = toId ? game.actors.get(toId)?.name : "";
+        ui.notifications.info(`Mind's Theater: ${actor.name} ${to ? `${copy && fromId ? "added to" : "moved to"} ${to}` : `taken out of ${game.actors.get(fromId)?.name ?? "the group"}`}.`);
+      },
       moveToFolder: async (uuid, folderId) => {
         const actor = fromUuidSync(uuid);
         if (!actor || (actor.folder?.id ?? null) === (folderId || null)) return;
@@ -881,7 +913,7 @@ export class TheaterPanel extends ApplicationV2 {
         ui.notifications.info(`Mind's Theater: ${actor.name} moved to ${f ? f.name : "no folder"}.`);
       },
       extraBar: `<button type="button" class="ac-btn" data-action="mtPick" data-pick="fg" data-tooltip="Put an uploaded picture on stage (a prop, a stranger with no Actor)"><i class="fa-solid fa-image"></i> A picture…</button>`,
-      hint: "Click someone to put them on stage, or drag them onto the stage. Drag them onto another folder (or its chip) to move them there. The pencil opens their portraits."
+      hint: "Click someone to put them on stage, or drag them onto the stage. Drag them onto another coterie or folder (or its chip) to move them there; hold Ctrl to add them without taking them out. The pencil opens their portraits."
     });
   }
 

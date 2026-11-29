@@ -724,7 +724,7 @@ const follow = (tab) => () => {
 for (const h of ["createScene", "updateScene", "deleteScene"]) Hooks.on(h, follow("scenes"));
 for (const h of ["createActor", "deleteActor"]) Hooks.on(h, follow("characters"));
 Hooks.on("updateActor", (actor, changes) => {
-  if (["name", "img", "folder", "ownership"].some((k) => k in (changes ?? {}))) follow("characters")();
+  if (["name", "img", "folder", "ownership", "sort"].some((k) => k in (changes ?? {})) || (actor.type === "group" && changes?.system)) follow("characters")();
 });
 for (const h of ["createFolder", "updateFolder", "deleteFolder"]) {
   Hooks.on(h, (folder) => follow(folder?.type === "Actor" ? "characters" : "scenes")());
