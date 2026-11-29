@@ -230,6 +230,10 @@ Hooks.on('updateSetting', (setting) => {
 })
 Hooks.on(MUFFLE_HOOK, () => { if (app?.isOpen) app.render() })
 Hooks.on(LOCAL_AUDIO_HOOK, () => { if (app?.isOpen) app.render() })
+// Someone else's "what I hear" changed: refresh the footer's listener list.
+Hooks.on('updateUser', (user, change) => {
+  if (app?.isOpen && foundry.utils.hasProperty(change, `flags.${MODULE_ID}.listen`)) app.render()
+})
 Hooks.on('updateJournalEntry', (doc) => {
   if (app?.isOpen && isJukeboxJournal(doc)) app.render()
 })

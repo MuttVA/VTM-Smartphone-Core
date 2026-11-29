@@ -111,6 +111,28 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.12.0
+
+- **A deeper Beast muffle.** At Hunger 5 and in Frenzy (Frenzy is stronger) the
+  music drops further, a low "through the wall" rumble comes in under it, and
+  every heartbeat briefly pushes the music down so the pulse bleeds through the
+  song. Works with Beast's own heartbeat too (the music pulses to it). A true
+  low-pass on YouTube audio is impossible in a browser; this is the closest
+  honest fake. The player also gets a one-line notice when it starts, so the
+  drop reads as the Beast and not as the Jukebox cutting out.
+- **Who's listening, for real.** The footer now says "2 of 3 listening"; hover
+  it to see each person: listening, muted, paused for them, or blocked by their
+  browser (they need to click once in Foundry). The dot turns red when someone
+  is blocked. Stored as a flag on each user's own User.
+- **The music keeps going without the GM.** With no GM online, the first
+  connected player's client moves the queue on when a song ends, in GM Control
+  mode too. For that, players are now always owners of the Jukebox journal;
+  GM Control still locks their buttons, but it's a UI lock, not a server one.
+- **Car Radio knob:** the mute icon now sits on the knob as designed (a CSS
+  class name didn't match).
+- **Style button on the mini player** (palette icon): steps through the styles,
+  for your own window as a player, for everyone as the GM.
+
 ## New in 0.11.0
 
 - **Players pick their own look.** The palette button at the top of a

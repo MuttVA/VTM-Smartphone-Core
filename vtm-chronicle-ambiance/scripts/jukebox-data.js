@@ -176,8 +176,13 @@ export function isJukeboxReady () {
  * data is migrated into the new journal once, on creation, so testing
  * done under the old storage isn't lost.
  */
-function ownershipLevelForMode (mode) {
-  return mode === 'carRadio' ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER
+// Players are always OWNER on the journal now, in both modes. In GM Control
+// the buttons stay locked for them (canOperate), but their client can still
+// move the queue on when a song ends and no GM is online, so the music no
+// longer stops after one song when the Storyteller steps away.
+// The lock in GM Control is the UI's, not the server's.
+function ownershipLevelForMode () {
+  return CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
 }
 
 /**
@@ -562,9 +567,8 @@ async function seek (seconds) {
  * Exactly one client decides what plays next when a song ends, or the
  * queue skips twice (every client's player hits "ended" at about the same
  * moment). That's the lead GM (Core's Chronicle Wire picks the same one
- * for world events). With no GM online, in Car Radio mode, the first
- * connected player takes it over, so the radio doesn't stall when the GM
- * steps away. In Jukebox mode players can't write, so nobody does.
+ * for world events). With no GM online, the first connected player takes
+ * it over in either mode, so the music doesn't stop when the GM steps away.
  */
 export function isPlaybackLeader () {
   const gmOnline = game.users.some(u => u.isGM && u.active)
@@ -574,7 +578,7 @@ export function isPlaybackLeader () {
     if (typeof wire?.isLeadGM === 'function') return wire.isLeadGM()
     return game.users.activeGM ? game.users.activeGM.id === game.user.id : true
   }
-  if (getMode() !== 'carRadio') return false
+  // No GM online: the first connected player keeps the queue moving, in either mode.
   const first = game.users.filter(u => u.active && !u.isGM).sort((a, b) => a.id.localeCompare(b.id))[0]
   return first?.id === game.user.id
 }
@@ -711,6 +715,7 @@ export function setLocallyPaused (paused) {
   localPaused = !!paused
   syncPlayerToState()
   Hooks.callAll(LOCAL_AUDIO_HOOK)
+  reportListenStatus()
 }
 
 export function isLocallyMuted () {
@@ -721,6 +726,7 @@ export async function setLocallyMuted (muted) {
   await game.settings.set(MODULE_ID, 'jukeboxMuted', !!muted)
   applyJukeboxVolume()
   Hooks.callAll(LOCAL_AUDIO_HOOK)
+  reportListenStatus()
 }
 
 /**
@@ -785,6 +791,59 @@ export function syncPlayerToState () {
   }
 }
 
+// ------------------------------------------------------- who's listening
+// Each client reports what it actually hears as a flag on its own User
+// (players may write their own User), only when that changes. The window's
+// footer lists everyone, so the GM can see who's muted, paused, or blocked
+// by their browser instead of guessing.
+
+const BLOCKED_AFTER_MS = 8000
+let notPlayingSince = 0
+let reportedStatus = null
+let reportTimer = null
+
+/** What this client hears right now: listening, muted, paused, blocked or idle. */
+export function myListenStatus () {
+  const now = getNowPlaying()
+  if (!now.isPlaying || !currentTrack()) { notPlayingSince = 0; return 'idle' }
+  if (localPaused) { notPlayingSince = 0; return 'paused' }
+  if (isLocallyMuted()) return 'muted'
+  const state = getYouTubePlayer()?.getPlayerState?.()
+  if (state === YT_STATE.PLAYING || state === YT_STATE.BUFFERING) { notPlayingSince = 0; return 'listening' }
+  if (!notPlayingSince) notPlayingSince = Date.now()
+  return Date.now() - notPlayingSince > BLOCKED_AFTER_MS ? 'blocked' : 'listening'
+}
+
+function reportListenStatus () {
+  const status = myListenStatus()
+  if (status === reportedStatus) return
+  reportedStatus = status
+  if (reportTimer) clearTimeout(reportTimer)
+  // A short wait, so a skip (a second of "not playing") doesn't write twice.
+  reportTimer = setTimeout(() => {
+    reportTimer = null
+    if (game.user.getFlag?.(MODULE_ID, 'listen') === reportedStatus) return
+    game.user.setFlag?.(MODULE_ID, 'listen', reportedStatus)?.catch?.(() => { /* can't write own user: footer just shows less */ })
+  }, 1500)
+}
+
+export const LISTEN_LABELS = {
+  listening: { label: 'Listening', icon: 'fa-headphones', tone: 'ok' },
+  muted: { label: 'Muted', icon: 'fa-volume-xmark', tone: 'off' },
+  paused: { label: 'Paused for them', icon: 'fa-pause', tone: 'off' },
+  blocked: { label: 'Blocked by their browser (needs a click)', icon: 'fa-triangle-exclamation', tone: 'warn' },
+  idle: { label: 'Nothing playing', icon: 'fa-circle', tone: 'off' },
+  unknown: { label: 'Older Jukebox (reload)', icon: 'fa-circle-question', tone: 'off' }
+}
+
+/** Everyone connected and what they hear, for the window's footer. */
+export function listeners () {
+  return game.users.filter(u => u.active).map(u => {
+    const status = u.id === game.user.id ? myListenStatus() : (u.getFlag?.(MODULE_ID, 'listen') ?? 'unknown')
+    return { id: u.id, name: u.name, isGM: u.isGM, status, ...(LISTEN_LABELS[status] ?? LISTEN_LABELS.unknown) }
+  })
+}
+
 /** The leader's clock check: the song's time is up (per the shared clock) but its player never said "ended". */
 function checkOverrun () {
   if (!isPlaybackLeader()) return
@@ -817,6 +876,7 @@ export async function initJukebox () {
       if (getNowPlaying().isPlaying) syncPlayerToState()
       applyJukeboxVolume() // YouTube can reset volume/mute by itself; this person's choice is re-applied every tick
       checkOverrun()
+      reportListenStatus()
     } catch (err) { console.warn(`${MODULE_ID} | sync tick failed`, err) }
   }, SYNC_INTERVAL_MS)
   // A tab that was in the background (timers throttled) catches up the moment it's looked at again.

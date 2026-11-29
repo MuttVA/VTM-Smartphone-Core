@@ -66,7 +66,8 @@ import {
   isLocallyPaused,
   setLocallyPaused,
   isLocallyMuted,
-  setLocallyMuted
+  setLocallyMuted,
+  listeners
 } from './jukebox-data.js'
 
 import { getYouTubePlayer, readYouTubePlaylist } from './youtube-player.js'
@@ -293,6 +294,7 @@ export class AmbianceApp {
     const activePlaylist = playlists.find(p => p.id === this._jbActivePlaylistId) ?? null
 
     const nowIndex = currentTrackIndex(now)
+    const listenerRows = listeners()
     const localPaused = isLocallyPaused()
     const tracks = (activePlaylist?.tracks ?? []).map((t, index) => ({
       ...t,
@@ -334,7 +336,10 @@ export class AmbianceApp {
       modeStatusText: isCarRadio ? 'Car Radio: everyone drives' : 'Storyteller at the decks',
       mini: !!game.settings.get(MODULE_ID, 'jukeboxMini'),
       requestsLabel: isCarRadio ? 'ON' : 'OFF',
-      listenerCount: game.users.filter(u => u.active).length,
+      listenerCount: listenerRows.filter(l => l.status === 'listening').length,
+      listenerTotal: listenerRows.length,
+      listenerRows,
+      listenerWarn: listenerRows.some(l => l.tone === 'warn'),
       preset: presetId,
       presetName: presetMeta?.name ?? '',
       tagline: presetMeta?.tagline ?? 'Connected',
@@ -721,6 +726,17 @@ export class AmbianceApp {
       if (canOperate()) requestAction('togglePlayPause', { playlistId: this._jbActivePlaylistId })
       else setLocallyPaused(true)
     }))
+    // Mini player: one button steps through the styles (players: their own window; GM: the table's).
+    root.querySelector('[data-action="cycle-style"]')?.addEventListener('click', async () => {
+      const ids = JUKEBOX_PRESETS.map(p => p.id)
+      if (game.user.isGM) {
+        await setPreset(ids[(ids.indexOf(getPreset()) + 1) % ids.length])
+      } else {
+        const cycle = ['', ...ids]
+        await setMyPreset(cycle[(cycle.indexOf(getMyPreset()) + 1) % cycle.length])
+      }
+      this.render()
+    })
     root.querySelectorAll('[data-action="toggle-local-pause"]').forEach(btn => btn.addEventListener('click', (event) => {
       event.stopPropagation()
       setLocallyPaused(!isLocallyPaused())

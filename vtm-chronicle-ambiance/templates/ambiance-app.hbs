@@ -26,6 +26,7 @@
     <div class="vtm-jbx-mini-side">
       <button type="button" class="vtm-jbx-icon-btn {{#if jukebox.muted}}is-active{{/if}}" data-action="toggle-mute" title="{{#if jukebox.muted}}Unmute (just you){{else}}Mute (just you){{/if}}"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
       <button type="button" class="vtm-jbx-icon-btn {{#if jukebox.localPaused}}is-active{{/if}}" data-action="toggle-local-pause" title="{{#if jukebox.localPaused}}Rejoin the music{{else}}Pause just for me{{/if}}"><i class="fa-solid fa-headphones"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn" data-action="cycle-style" title="{{#if isGM}}Next style (everyone){{else}}Next style (just you){{/if}}: {{jukebox.presetName}}"><i class="fa-solid fa-palette"></i></button>
       <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mini" title="Open the full Jukebox"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
       <button type="button" class="vtm-jbx-icon-btn vtm-jbx-close-btn" data-action="close-app" title="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>
@@ -373,7 +374,14 @@
     <footer class="vtm-jbx-status">
       <span class="vtm-jbx-status-chip" title="{{#if jukebox.isCarRadioMode}}Everyone can drive the queue{{else}}Only the Storyteller drives the queue{{/if}}"><i class="fa-solid {{jukebox.modeIcon}}"></i> {{jukebox.modeStatusText}}</span>
       {{#if jukebox.venueName}}<span class="vtm-jbx-status-venue"><i class="{{jukebox.venueIcon}}"></i> {{jukebox.venueName}}</span>{{/if}}
-      <span class="vtm-jbx-status-listeners" title="Connected and in sync"><i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> {{jukebox.listenerCount}} listening</span>
+      <span class="vtm-jbx-status-listeners {{#if jukebox.listenerWarn}}has-warn{{/if}}" tabindex="0">
+        <i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> {{jukebox.listenerCount}} of {{jukebox.listenerTotal}} listening
+        <span class="vtm-jbx-listeners-pop">
+          {{#each jukebox.listenerRows}}
+          <span class="vtm-jbx-listener tone-{{this.tone}}"><i class="fa-solid {{this.icon}}"></i> <strong>{{this.name}}</strong> {{this.label}}</span>
+          {{/each}}
+        </span>
+      </span>
     </footer>
   </div>
 

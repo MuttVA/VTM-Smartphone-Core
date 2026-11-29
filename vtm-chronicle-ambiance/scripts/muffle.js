@@ -13,8 +13,11 @@
  *
  * Why the Jukebox is quieter rather than filtered: its audio comes from a
  * YouTube iframe, and browsers never let a page reach into another site's
- * audio, so a true low-pass on it is impossible. Volume plus the filtered
- * bed plus the heartbeat is what's left, and it reads as muffled.
+ * audio, so a true low-pass on it is impossible. So the muffle is built
+ * from what CAN be done: the music drops further, a low "through the wall"
+ * rumble sits under it, and every heartbeat briefly pushes the music down
+ * (like a sidechain pump), so the pulse bleeds through the song instead of
+ * sitting politely beside it. Together that reads as muffled.
  *
  * "Being" follows the same rule as vtm-chronicle-beast: a Kindred token
  * the player controls and owns first, then their assigned character. This
@@ -27,16 +30,26 @@ import { setJukeboxVolumeScale, getNowPlaying, isLocallyMuted, isLocallyPaused }
 
 export const MUFFLE_HOOK = `${MODULE_ID}.muffleChanged`
 
-const VOLUME_SCALE = { hunger: 0.35, frenzy: 0.22 }
+const VOLUME_SCALE = { hunger: 0.28, frenzy: 0.16 }
 const BED_CUTOFF_HZ = { hunger: 520, frenzy: 320 }
 const BEAT_MS = { hunger: 1050, frenzy: 640 }
 const RAMP_MS = 1400
+// How far each heartbeat pushes the music down, and for how long.
+const PUMP_DEPTH = { hunger: 0.45, frenzy: 0.3 }
+const PUMP_MS = 260
+// The "through the wall" rumble: low-passed brown noise, relative to the listener's own volume.
+const RUMBLE_HZ = { hunger: 160, frenzy: 120 }
+const RUMBLE_LEVEL = { hunger: 0.05, frenzy: 0.08 }
+const HEARTBEAT_GAIN = { hunger: 0.75, frenzy: 0.95 }
 
 let state = { on: false, reason: '', actorName: '' }
 let currentScale = 1
 let rampTimer = null
 let beatTimer = null
 let audioCtx = null
+let rumble = null
+let pumpTimer = null
+let targetScale = 1
 
 export function muffleState () {
   return state
@@ -72,6 +85,7 @@ function compute () {
 // ------------------------------------------------------------- the effects
 
 function rampVolumeTo (target) {
+  targetScale = target
   if (rampTimer) clearInterval(rampTimer)
   const start = currentScale
   const began = performance.now()
@@ -108,14 +122,71 @@ function applyBedFilter () {
 
 function heartbeatVolume () {
   const base = Number(setting('jukeboxVolume', 70)) / 100
-  return Math.max(0.05, Math.min(0.5, base * 0.45))
+  return Math.max(0.08, Math.min(0.85, base * (HEARTBEAT_GAIN[state.reason] ?? 0.75)))
+}
+
+function context () {
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)()
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+  return audioCtx
+}
+
+/** Each beat ducks the music for a moment, so the heartbeat pushes through it. Skipped mid-ramp. */
+function pump () {
+  if (rampTimer || !state.on) return
+  const depth = PUMP_DEPTH[state.reason] ?? 0.45
+  setJukeboxVolumeScale(targetScale * depth)
+  if (pumpTimer) clearTimeout(pumpTimer)
+  pumpTimer = setTimeout(() => { pumpTimer = null; if (!rampTimer) setJukeboxVolumeScale(currentScale) }, PUMP_MS)
+}
+
+/** Low, muffled room-tone under the music while the Beast is close. Synthesized brown noise; no file. */
+function startRumble () {
+  stopRumble()
+  try {
+    const ctx = context()
+    const seconds = 3
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < data.length; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02
+      data[i] = last * 3.5
+    }
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = RUMBLE_HZ[state.reason] ?? 150
+    const gain = ctx.createGain()
+    const base = Number(setting('jukeboxVolume', 70)) / 100
+    const level = Math.max(0.01, base * (RUMBLE_LEVEL[state.reason] ?? 0.05))
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(level, ctx.currentTime + RAMP_MS / 1000)
+    source.connect(filter).connect(gain).connect(ctx.destination)
+    source.start()
+    rumble = { source, gain }
+  } catch { rumble = null }
+}
+
+function stopRumble () {
+  if (!rumble) return
+  const { source, gain } = rumble
+  rumble = null
+  try {
+    const t = audioCtx.currentTime
+    gain.gain.cancelScheduledValues(t)
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.8)
+    source.stop(t + 0.9)
+  } catch { /* already gone */ }
 }
 
 /** One "lub-dub": two short, low sine thumps. Synthesized, so there's no file to ship. */
 function thump () {
   try {
-    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)()
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+    context()
     const peak = heartbeatVolume()
     const beat = (at, freq, gain) => {
       const osc = audioCtx.createOscillator()
@@ -144,10 +215,18 @@ function somethingIsPlaying () {
 
 function startHeartbeat () {
   stopHeartbeat()
-  if (!setting('muffleHeartbeat', true)) return
+  const heartbeatOn = setting('muffleHeartbeat', true)
   // The Beast module plays its own recorded heartbeat loop at Hunger 5 and in Frenzy; never stack a second one on top.
-  try { if (game.modules.get('vtm-chronicle-beast')?.api?.ownsHeartbeat?.()) return } catch { /* older Beast: no such call */ }
-  beatTimer = setInterval(() => { if (somethingIsPlaying()) thump() }, BEAT_MS[state.reason] ?? 1000)
+  // The music still pulses to the same tempo, so it feels pushed around by that heartbeat too.
+  let beastOwns = false
+  try { beastOwns = !!game.modules.get('vtm-chronicle-beast')?.api?.ownsHeartbeat?.() } catch { /* older Beast: no such call */ }
+  beatTimer = setInterval(() => {
+    // The rumble follows the music: it comes in when something starts and goes when it stops.
+    if (!somethingIsPlaying()) { stopRumble(); return }
+    if (!rumble) startRumble()
+    pump()
+    if (heartbeatOn && !beastOwns) thump()
+  }, BEAT_MS[state.reason] ?? 1000)
 }
 
 function stopHeartbeat () {
@@ -156,17 +235,25 @@ function stopHeartbeat () {
 }
 
 function apply () {
-  rampVolumeTo(state.on ? (VOLUME_SCALE[state.reason] ?? 0.35) : 1)
+  rampVolumeTo(state.on ? (VOLUME_SCALE[state.reason] ?? 0.28) : 1)
   applyBedFilter()
-  if (state.on) startHeartbeat(); else stopHeartbeat()
+  if (state.on) { startHeartbeat(); if (somethingIsPlaying()) startRumble(); else stopRumble() } else { stopHeartbeat(); stopRumble() }
+}
+
+const HEADS_UP = {
+  hunger: 'The Beast is close. The music sounds far away.',
+  frenzy: 'The Beast has you. The music is drowned out.'
 }
 
 /** Re-checks whether this client should be muffled, and changes things only if the answer (or its reason) changed. */
 export function refreshMuffle () {
   const next = compute()
   if (next.on === state.on && next.reason === state.reason) return
+  const wasReason = state.reason
   state = next
   apply()
+  // A heads-up so a sudden drop in the music reads as the Beast, not as the Jukebox cutting out.
+  if (state.on && state.reason !== wasReason && somethingIsPlaying()) ui.notifications?.info(HEADS_UP[state.reason] ?? HEADS_UP.hunger)
   Hooks.callAll(MUFFLE_HOOK, state)
 }
 
@@ -188,6 +275,7 @@ export function initMuffle () {
 export function reapplyMuffle () {
   state = { on: false, reason: '', actorName: '' }
   stopHeartbeat()
+  stopRumble()
   refreshMuffle()
   if (!state.on) { rampVolumeTo(1); applyBedFilter() }
 }

@@ -1817,7 +1817,8 @@
    confined to a 40px circle was too easy to overshoot/undershoot on
    either of these individually. The real <input> keeps its value and
    stays tab-focusable, it's just not where you click or drag it. */
-.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jbx-icon-btn {
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jbx-icon-btn,
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jb-icon-btn {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -2108,7 +2109,31 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 .vtm-jbx-status { border-top: none; background: none; padding: 2px 18px 10px; gap: 14px; font-size: 10.5px; }
 .vtm-jbx-status-chip { border: none; padding: 0; font-weight: 500; color: var(--jb-text-muted); }
 .vtm-jbx-status-chip i { color: var(--jb-accent); }
-.vtm-jbx-status-listeners { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.vtm-jbx-status-listeners { margin-left: auto; display: flex; align-items: center; gap: 6px; position: relative; cursor: default; }
+.vtm-jbx-status-listeners.has-warn .vtm-jbx-sync-dot { color: var(--jb-danger); }
+/* Who hears what: shows on hover/focus of the "listening" count. */
+.vtm-jbx-listeners-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 70;
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 230px;
+  padding: 10px 12px;
+  border-radius: var(--jb-radius-m);
+  border: 1px solid var(--jb-border);
+  background: color-mix(in srgb, var(--jb-bg) 96%, transparent);
+  box-shadow: var(--jb-shadow-panel);
+  white-space: nowrap;
+}
+.vtm-jbx-status-listeners:is(:hover, :focus-within) .vtm-jbx-listeners-pop { display: flex; }
+.vtm-jbx-listener { display: flex; align-items: center; gap: 6px; color: var(--jb-text-muted); }
+.vtm-jbx-listener strong { color: var(--jb-text); font-weight: 600; }
+.vtm-jbx-listener i { width: 14px; text-align: center; }
+.vtm-jbx-listener.tone-ok i { color: var(--jb-success); }
+.vtm-jbx-listener.tone-warn i, .vtm-jbx-listener.tone-warn { color: var(--jb-danger); }
 
 /* ---------- Car Radio keeps its faceplate, on glass ---------- */
 
