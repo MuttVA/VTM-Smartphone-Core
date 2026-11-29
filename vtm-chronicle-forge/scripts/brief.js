@@ -208,3 +208,160 @@ export const requestForNames = (request, brief, charType = '') => requestWithBri
 export const makeTie = (entry, role = 'ally', note = '') => ({ actorId: entry.id ?? '', name: clean(entry.name), what: clean(entry.what), role: TIE_ROLES[role] ? role : 'other', note: clean(note) })
 
 export const fieldLabel = id => FIELD[id]?.label ?? id
+
+// ------------------------------------------------------------- paste-to-fill
+
+/**
+ * Other names a pasted label may go by, per field (the field's own label and id always work too).
+ * Compared with every non-letter removed, so "Clan/Bloodline", "**Clan:**" and "clan or bloodline" all match.
+ */
+const PASTE_ALIASES = {
+  name: ['full name', 'character', 'character name', 'real name'],
+  clan: ['clan', 'bloodline', 'clan bloodline', 'lineage'],
+  generation: ['gen'],
+  sect: ['sect', 'allegiance', 'sect allegiance'],
+  predator: ['predator', 'predator type', 'hunting style', 'feeding'],
+  sire: ['sire', 'domitor', 'regnant', 'maker'],
+  embraced: ['embrace', 'embraced', 'date of embrace', 'turned'],
+  born: ['birth', 'birthplace', 'date of birth', 'dob', 'born'],
+  heritage: ['heritage', 'ethnicity', 'nationality', 'origin', 'origins'],
+  gender: ['gender', 'sex', 'age', 'apparent age', 'pronouns'],
+  look: ['look', 'looks', 'appearance', 'physical description', 'style', 'description'],
+  role: ['role', 'job', 'occupation', 'profession', 'career', 'work'],
+  turf: ['turf', 'domain', 'haunt', 'haunts', 'territory', 'hunting ground', 'hunting grounds'],
+  standing: ['standing', 'title', 'titles', 'status', 'position', 'rank'],
+  cover: ['cover', 'mortal cover', 'mask', 'mortal identity', 'alias'],
+  faction: ['answers to', 'who they answer to', 'boss', 'loyalty', 'loyalties', 'faction', 'patron'],
+  concept: ['concept', 'archetype', 'pitch'],
+  temperament: ['temperament', 'personality', 'demeanor', 'demeanour', 'nature', 'manner', 'voice'],
+  ambition: ['ambition', 'goal', 'long term goal'],
+  desire: ['desire', 'want', 'short term goal'],
+  conviction: ['conviction', 'convictions', 'principle', 'code'],
+  secret: ['secret', 'secrets'],
+  vice: ['vice', 'vices', 'weakness', 'weaknesses'],
+  powers: ['powers', 'disciplines', 'discipline', 'gifts', 'edges', 'abilities'],
+  skills: ['skills', 'best at', 'specialties', 'specialty', 'strengths', 'pools'],
+  signature: ['signature', 'signature move', 'signature trick', 'trick'],
+  merits: ['merits', 'flaws', 'merits and flaws', 'merits flaws', 'backgrounds', 'advantages']
+}
+const NOTES_LABELS = ['notes', 'note', 'background', 'background notes', 'backstory', 'history', 'bio', 'biography', 'lore', 'ideas', 'details', 'other', 'misc']
+const TONE_LABELS = ['tone', 'tones', 'vibe', 'mood']
+const AVOID_LABELS = ['avoid', 'do not', 'dont', 'never']
+const TYPE_LABELS = ['type', 'creature', 'creature type', 'splat', 'kind']
+/** What a pasted Type may say, mapped to the Create tab's type ids (spec-spc.js's SPC_TYPES). */
+const TYPE_WORDS = { vampire: 'vampire', kindred: 'vampire', cainite: 'vampire', 'thin blood': 'thinblood', thinblood: 'thinblood', 'thin blooded': 'thinblood', ghoul: 'ghoul', revenant: 'ghoul', mortal: 'mortal', human: 'mortal', kine: 'mortal', hunter: 'hunter', werewolf: 'werewolf', garou: 'werewolf' }
+
+const key = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+const LABEL_TO_FIELD = (() => {
+  const m = new Map()
+  for (const f of BRIEF_FIELDS) {
+    for (const l of [f.id, f.label, ...(PASTE_ALIASES[f.id] ?? [])]) if (!m.has(key(l))) m.set(key(l), f.id)
+  }
+  return m
+})()
+function labelKind (label) {
+  const k = key(label)
+  if (!k) return null
+  if (LABEL_TO_FIELD.has(k)) return { field: LABEL_TO_FIELD.get(k) }
+  if (NOTES_LABELS.some(l => key(l) === k)) return { notes: true }
+  if (TONE_LABELS.some(l => key(l) === k)) return { tone: true }
+  if (AVOID_LABELS.some(l => key(l) === k)) return { avoid: true }
+  if (TYPE_LABELS.some(l => key(l) === k)) return { type: true }
+  return null
+}
+
+/** One line as { label, value } when it reads "Label: value" (bullets, markdown bold and "Label - value" allowed), else null. */
+function labelled (line) {
+  const s = line.replace(/^\s*(?:[-*•–>]+|\d+[.)])\s*/, '').replace(/\*\*|__/g, '').trim()
+  const m = /^([A-Za-z][A-Za-z0-9 /&'()-]{0,40}?)\s*(?::|=|\s[-–—]\s)\s*(.*)$/.exec(s)
+  if (!m) return null
+  return { label: m[1].trim(), value: m[2].trim() }
+}
+
+/** A trailing "(lean)" / "(preference)" / "(must)" tag on a value. */
+function leanTag (value) {
+  const m = /\s*[([]\s*(lean|preference|preferred|optional|soft|must|hard|required|canon)\s*[)\]]\s*$/i.exec(value)
+  if (!m) return { value, lean: null }
+  return { value: value.slice(0, m.index).trim(), lean: /lean|prefer|optional|soft/i.test(m[1]) }
+}
+
+/**
+ * Read a pasted block of character info ("Clan: Toreador", "Sect - Camarilla", a bullet list,
+ * a filled-out template...) into brief fields. Pure, so it's checked in Node.
+ *
+ * Returns { fields: {id: value}, lean: {id: bool} (only where a value was tagged), tones: [known],
+ * unknownTones: [], avoid: '', notes: '', type: '' (a type id when the paste names one), filled: [ids] }.
+ * Rules: a "Label: value" line whose label is a brief field fills it (a repeated label adds to it).
+ * A notes label ("Background:", "Notes:", "History:") starts the notes. A short unlabelled line
+ * straight after a field line continues that field; any other unlabelled line, and any
+ * "Label: value" line whose label the brief doesn't know, goes to the notes whole, so nothing is lost.
+ */
+export function parseBriefPaste (text) {
+  const out = { fields: {}, lean: {}, tones: [], unknownTones: [], avoid: '', notes: '', type: '', filled: [] }
+  const notes = []
+  let current = null // { field } | { notes: true } | null
+  const add = (id, v) => {
+    if (!v) return
+    out.fields[id] = out.fields[id] ? `${out.fields[id]}; ${v}` : v
+    if (!out.filled.includes(id)) out.filled.push(id)
+  }
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+  for (const raw of lines) {
+    // "Clan: Toreador | Sect: Camarilla" on one line
+    const parts = raw.includes(' | ') ? raw.split(' | ') : [raw]
+    for (const line of parts) {
+      if (!line.trim()) {
+        if (current?.field) current = null // a blank line ends a field's continuation
+        if (notes.length && notes[notes.length - 1] !== '') notes.push('')
+        continue
+      }
+      const l = labelled(line)
+      const kind = l ? labelKind(l.label) : null
+      if (kind?.field) {
+        const { value, lean } = leanTag(l.value)
+        add(kind.field, value)
+        if (lean !== null) out.lean[kind.field] = lean
+        current = { field: kind.field }
+      } else if (kind?.notes) {
+        if (l.value) notes.push(l.value)
+        current = { notes: true }
+      } else if (kind?.tone) {
+        for (const t of l.value.split(/[,;/]|\band\b/).map(x => x.trim().toLowerCase()).filter(Boolean)) {
+          const known = TONES.find(x => x === t)
+          if (known) { if (!out.tones.includes(known)) out.tones.push(known) } else out.unknownTones.push(t)
+        }
+        current = null
+      } else if (kind?.avoid) {
+        out.avoid = out.avoid ? `${out.avoid}; ${l.value}` : l.value
+        current = null
+      } else if (kind?.type) {
+        const t = TYPE_WORDS[l.value.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()]
+        if (t) out.type = t
+        else notes.push(line.trim())
+        current = null
+      } else if (current?.field && !l && line.trim().length <= 160) {
+        add(current.field, line.trim().replace(/^\s*[-*•–]+\s*/, ''))
+      } else {
+        notes.push(line.trim())
+        if (current?.field) current = null
+      }
+    }
+  }
+  if (out.unknownTones.length) notes.push(`Tone: ${out.unknownTones.join(', ')}`)
+  out.notes = notes.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return out
+}
+
+/**
+ * The brief with a paste applied: named fields are replaced, tones and the avoid list are
+ * added to, the notes go after any already there. Returns a new brief.
+ */
+export function applyBriefPaste (brief, parsed) {
+  const b = { ...newBrief(), ...brief, fields: { ...(brief?.fields ?? {}) }, lean: { ...(brief?.lean ?? {}) }, tones: [...(brief?.tones ?? [])], ties: [...(brief?.ties ?? [])] }
+  for (const [id, v] of Object.entries(parsed.fields)) b.fields[id] = v
+  for (const [id, l] of Object.entries(parsed.lean)) b.lean[id] = l
+  for (const t of parsed.tones) if (!b.tones.includes(t)) b.tones.push(t)
+  if (parsed.avoid) b.avoid = [clean(b.avoid), parsed.avoid].filter(Boolean).join('; ')
+  if (parsed.notes) b.notes = [String(b.notes ?? '').trim(), parsed.notes].filter(Boolean).join('\n\n').slice(0, NOTES_MAX)
+  return b
+}

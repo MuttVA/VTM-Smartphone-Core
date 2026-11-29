@@ -66,5 +66,54 @@ ok(B.makeTie({ id: 'x', name: 'A' }, 'nonsense').role === 'other', 'unknown role
 ok(Object.values(B.TIE_ROLES).every(r => r.line('X').includes('X')), 'every role line names the person')
 ok(new Set(B.BRIEF_FIELDS.map(f => f.id)).size === B.BRIEF_FIELDS.length, 'field ids unique')
 
+// 0.42.0: paste-to-fill
+{
+  const p = B.parseBriefPaste([
+    '**Name:** Delphine Okafor',
+    '- Clan: Toreador (lean)',
+    'Generation: 11th | Sect: Camarilla',
+    'Age: looks about 40',
+    'Personality - warm in public',
+    '  cold arithmetic in private',
+    'Job: casino host',
+    'Tone: glamorous, Menacing, bittersweet',
+    'Avoid: no dead spouse',
+    'Type: Kindred',
+    'Hair: silver',
+    '',
+    'Background:',
+    'Was a showgirl at the Sands.',
+    '- Knew the Rat Pack'
+  ].join('\r\n'))
+  ok(p.fields.name === 'Delphine Okafor', 'paste: markdown-bold label')
+  ok(p.fields.clan === 'Toreador' && p.lean.clan === true, 'paste: bullet + (lean) tag')
+  ok(p.fields.generation === '11th' && p.fields.sect === 'Camarilla', 'paste: two fields on one line with |')
+  ok(p.fields.gender === 'looks about 40', 'paste: Age alias')
+  ok(p.fields.temperament === 'warm in public; cold arithmetic in private', 'paste: dash label + continuation line')
+  ok(p.fields.role === 'casino host', 'paste: Job alias')
+  ok(p.tones.join() === 'glamorous,menacing' && p.unknownTones.join() === 'bittersweet', 'paste: tones, known vs unknown')
+  ok(p.avoid === 'no dead spouse', 'paste: avoid')
+  ok(p.type === 'vampire', 'paste: Type Kindred -> vampire')
+  ok(p.notes.includes('Hair: silver') && p.notes.includes('Was a showgirl at the Sands.') && p.notes.includes('- Knew the Rat Pack') && p.notes.includes('Tone: bittersweet'), 'paste: unknown label, notes section and unknown tones kept in notes')
+  ok(!('lean' in p.fields) && p.filled.length === 7, 'paste: filled list')
+
+  const before = B.newBrief()
+  before.fields.clan = 'Brujah'
+  before.fields.look = 'leather'
+  before.tones = ['menacing']
+  before.notes = 'Old note.'
+  before.avoid = 'no Dominate'
+  const after = B.applyBriefPaste(before, p)
+  ok(after.fields.clan === 'Toreador' && after.fields.look === 'leather', 'apply: pasted field replaces, others kept')
+  ok(after.tones.join() === 'menacing,glamorous', 'apply: tones merged without duplicates')
+  ok(after.notes.startsWith('Old note.\n\n') && after.avoid === 'no Dominate; no dead spouse', 'apply: notes and avoid appended')
+  ok(before.fields.clan === 'Brujah', 'apply: does not mutate the old brief')
+  ok(B.briefText(after, 'vampire').includes('- Clan or bloodline: Toreador'), 'apply: result reaches the brief text')
+
+  const prose = B.parseBriefPaste('She arrived in 1955 - nobody knows why.\nClan: Ventrue')
+  ok(prose.notes === 'She arrived in 1955 - nobody knows why.' && prose.fields.clan === 'Ventrue', 'paste: a prose line with a dash is not a label')
+  ok(B.parseBriefPaste('').filled.length === 0 && B.parseBriefPaste('').notes === '', 'paste: empty')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

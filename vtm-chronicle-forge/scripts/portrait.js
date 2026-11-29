@@ -1,0 +1,248 @@
+/**
+ * VtM Chronicle Suite — Forge: the character's portrait (0.42.0)
+ *
+ * Shared by the Create tab (SPCs) and the Profile tab. Which image a new
+ * actor gets, in order:
+ *   1. one the Storyteller picked (the SPC portraits browser, or Foundry's file picker);
+ *   2. otherwise, the first image attached for the AI to read: the source image
+ *      becomes the portrait by default (uploaded into the SPC portraits folder
+ *      at create time, or reused if that exact file is already there);
+ *   3. otherwise Foundry's default silhouette ("Use default" forces this).
+ * When editing an existing actor and none of that applies, its own image is kept.
+ *
+ * The browser lists the SPC portraits folder (Data/tokenizer/npc-images/SPCs)
+ * and its subfolders as a scrolling grid of thumbnails, filtered by file name.
+ *
+ * State it uses on the tab's own state object: portraitPath, portraitOff,
+ * currentImg (an edited actor's image, shown only), attachments, prepared
+ * (whether anything is generated yet) and `portraitGallery` (the browser).
+ */
+
+import { MODULE_ID } from './ai.js'
+import { readAttachment } from './attachments.js'
+
+export const SPC_PORTRAIT_DIR = 'tokenizer/npc-images/SPCs'
+const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
+const IMAGE_RE = /\.(png|jpe?g|webp|gif|avif|svg)$/i
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+const FP = () => foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker
+const fileName = path => { try { return decodeURIComponent(String(path).split('/').pop()) } catch { return String(path).split('/').pop() } }
+
+/** The first image attached for the AI (the "source image"), or null. */
+const sourceImage = state => (state.attachments ?? []).find(a => a.kind === 'image' && (a.dataUrl || a.path)) ?? null
+
+/** What the portrait currently is: { src (to show), from: 'picked' | 'attached' | 'current' | 'default', label }. */
+export function portraitChoice (state) {
+  if (state.portraitOff) return { src: DEFAULT_IMG, from: 'default', label: 'Default silhouette' }
+  if (state.portraitPath) return { src: state.portraitPath, from: 'picked', label: fileName(state.portraitPath) }
+  const att = sourceImage(state)
+  if (att) return { src: att.path || att.dataUrl, from: 'attached', label: `From the attached image (${att.name})` }
+  if (state.currentImg) return { src: state.currentImg, from: 'current', label: 'Keeps the current portrait' }
+  return { src: DEFAULT_IMG, from: 'default', label: 'Default silhouette' }
+}
+
+export const newGallery = () => ({ open: false, dir: SPC_PORTRAIT_DIR, files: null, dirs: [], error: '', filter: '', loading: false })
+
+function galleryHtml (g, state, busy) {
+  if (!g?.open) return ''
+  const dis = busy ? 'disabled' : ''
+  const chosen = state.portraitPath
+  const rel = g.dir.startsWith(SPC_PORTRAIT_DIR) ? g.dir.slice(SPC_PORTRAIT_DIR.length).replace(/^\//, '') : g.dir
+  const crumbs = `<span class="vtm-forge-quiet"><i class="fa-solid fa-folder-open"></i> SPCs${rel ? ` / ${esc(fileName(rel))}` : ''}</span>`
+  const up = g.dir !== SPC_PORTRAIT_DIR ? `<button type="button" data-portrait-dir="${esc(g.dir.split('/').slice(0, -1).join('/'))}" ${dis}><i class="fa-solid fa-arrow-up"></i> Up</button>` : ''
+  const dirs = g.dirs.map(d => `<button type="button" data-portrait-dir="${esc(d)}" ${dis}><i class="fa-solid fa-folder"></i> ${esc(fileName(d))}</button>`).join('')
+  let body
+  if (g.loading) body = '<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> Reading the folder…</p>'
+  else if (g.error) body = `<p class="vtm-forge-error">${esc(g.error)}</p>`
+  else if (!g.files?.length) body = '<p class="vtm-forge-quiet">No images in this folder.</p>'
+  else {
+    body = `<div class="vtm-forge-gallery-grid">${g.files.map(f => {
+      const name = fileName(f)
+      return `<button type="button" class="vtm-forge-gallery-tile ${f === chosen ? 'chosen' : ''}" data-portrait-pick="${esc(f)}" data-name="${esc(name.toLowerCase())}" title="${esc(name)}" ${dis}><img src="${esc(f)}" loading="lazy" alt=""></button>`
+    }).join('')}</div>`
+  }
+  const toAi = state.prepared ? '' : `<label class="vtm-forge-check" title="Attach the picked image too, so the AI builds the character from it"><input type="checkbox" data-portrait-toai ${state.portraitToAi === false ? '' : 'checked'} ${dis}> Also show the picked image to the AI</label>`
+  return `<div class="vtm-forge-gallery">
+    <div class="vtm-forge-row">${crumbs}${up}${dirs}<input type="search" data-portrait-filter placeholder="Filter by file name" value="${esc(g.filter)}">${g.files ? `<span class="vtm-forge-quiet">${g.files.length} image${g.files.length === 1 ? '' : 's'}</span>` : ''}</div>
+    ${body}
+    <div class="vtm-forge-row">${toAi}<button type="button" data-portrait-refresh ${dis}><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+  </div>`
+}
+
+/** The portrait thumbnail, its buttons, and (when open) the browser. `compact`: the smaller row for the request form. */
+export function portraitPanel (state, { busy = false, compact = false } = {}) {
+  const dis = busy ? 'disabled' : ''
+  const c = portraitChoice(state)
+  const g = state.portraitGallery
+  const swapBack = c.from === 'picked' && sourceImage(state) ? `<button type="button" data-act="portrait-use-attached" ${dis}><i class="fa-solid fa-paperclip"></i> Use the attached image</button>` : ''
+  return `<div class="vtm-forge-portrait-picker ${compact ? 'compact' : ''}">
+    <img class="vtm-forge-portrait-thumb" src="${esc(c.src)}" alt="" title="${esc(c.label)}">
+    <div class="vtm-forge-portrait-actions">
+      <span class="vtm-forge-quiet vtm-forge-portrait-label">${compact ? 'Portrait: ' : ''}${esc(c.label)}</span>
+      <button type="button" data-act="portrait-browse" ${dis}><i class="fa-solid fa-images"></i> ${g?.open ? 'Hide SPC portraits' : 'Browse SPC portraits'}</button>
+      <button type="button" data-act="pick-portrait" ${dis}><i class="fa-solid fa-folder-open"></i> Other file…</button>
+      ${swapBack}
+      ${c.from !== 'default' ? `<button type="button" data-act="clear-portrait" ${dis}>Use default</button>` : ''}
+    </div>
+  </div>${galleryHtml(g, state, busy)}`
+}
+
+async function loadGallery (g) {
+  g.loading = true
+  g.error = ''
+  try {
+    const res = await FP().browse('data', g.dir)
+    g.files = (res.files ?? []).filter(f => IMAGE_RE.test(f)).sort((a, b) => fileName(a).localeCompare(fileName(b)))
+    g.dirs = res.dirs ?? []
+  } catch (err) {
+    console.warn(`${MODULE_ID} | portrait browser`, err)
+    g.files = []
+    g.dirs = []
+    g.error = `Couldn't read ${g.dir}: ${err.message}`
+  }
+  g.loading = false
+}
+
+/** An image already in Foundry's data folder, as an image attachment for the AI. */
+async function attachmentFromPath (path) {
+  const blob = await (await fetch(path)).blob()
+  const att = await readAttachment(new File([blob], fileName(path), { type: blob.type || 'image/jpeg' }))
+  att.path = path
+  att.fromGallery = true
+  return att
+}
+
+/** Wire the panel. `on` and `redraw` are the tab's own. */
+export function bindPortrait (state, on, redraw) {
+  const pick = async path => {
+    state.portraitPath = path
+    state.portraitOff = false
+    // Before anything is generated, the picked image is the character's source: the AI sees it too
+    if (!state.prepared && state.portraitToAi !== false) {
+      try {
+        const att = await attachmentFromPath(path)
+        state.attachments = [...(state.attachments ?? []).filter(a => !a.fromGallery), att]
+      } catch (err) { console.warn(`${MODULE_ID} | attaching the picked portrait`, err) }
+    }
+    redraw()
+  }
+  on('[data-act="portrait-browse"]', async () => {
+    const g = (state.portraitGallery ??= newGallery())
+    g.open = !g.open
+    if (g.open && !g.files) {
+      g.loading = true
+      redraw()
+      await loadGallery(g)
+    }
+    redraw()
+  })
+  on('[data-portrait-dir]', async (e, n) => {
+    const g = (state.portraitGallery ??= newGallery())
+    g.dir = n.dataset.portraitDir || SPC_PORTRAIT_DIR
+    g.files = null
+    g.scroll = 0
+    g.loading = true
+    redraw()
+    await loadGallery(g)
+    redraw()
+  })
+  on('[data-portrait-refresh]', async () => {
+    const g = (state.portraitGallery ??= newGallery())
+    g.loading = true
+    redraw()
+    await loadGallery(g)
+    redraw()
+  })
+  // Filtering hides tiles in place, so typing never loses focus to a redraw
+  on('[data-portrait-filter]', (e, n) => {
+    const g = (state.portraitGallery ??= newGallery())
+    g.filter = n.value
+    const q = n.value.trim().toLowerCase()
+    for (const tile of n.closest('.vtm-forge-gallery')?.querySelectorAll('.vtm-forge-gallery-tile') ?? []) tile.hidden = !!q && !tile.dataset.name.includes(q)
+  }, 'input')
+  on('[data-portrait-toai]', (e, n) => { state.portraitToAi = n.checked }, 'change')
+  on('.vtm-forge-gallery-grid', (e, n) => { if (state.portraitGallery) state.portraitGallery.scroll = n.scrollTop }, 'scroll')
+  on('[data-portrait-pick]', (e, n) => pick(n.dataset.portraitPick))
+  on('[data-act="pick-portrait"]', () => {
+    new (FP())({
+      type: 'image',
+      current: state.portraitPath || `${SPC_PORTRAIT_DIR}/`,
+      callback: path => pick(path)
+    }).render(true)
+  })
+  on('[data-act="clear-portrait"]', () => {
+    state.portraitPath = ''
+    state.portraitOff = true
+    redraw()
+  })
+  on('[data-act="portrait-use-attached"]', () => {
+    state.portraitPath = ''
+    state.portraitOff = false
+    redraw()
+  })
+}
+
+/** After a redraw: apply the saved filter and scroll the grid back to where it was. */
+export function restoreGallery (root, state) {
+  const g = state.portraitGallery
+  if (!g?.open) return
+  const q = String(g.filter ?? '').trim().toLowerCase()
+  if (q) for (const tile of root.querySelectorAll('.vtm-forge-gallery-tile')) tile.hidden = !tile.dataset.name.includes(q)
+  const grid = root.querySelector('.vtm-forge-gallery-grid')
+  if (grid && g.scroll) grid.scrollTop = g.scroll
+}
+
+const slug = name => String(name).replace(/\.[^.]+$/, '').normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'portrait'
+
+async function ensureDir (path) {
+  let at = ''
+  for (const part of path.split('/')) {
+    at = at ? `${at}/${part}` : part
+    try { await FP().browse('data', at) } catch { try { await FP().createDirectory('data', at) } catch (err) { if (!/exists/i.test(err.message)) throw err } }
+  }
+}
+
+/** Upload an attached image into the SPC portraits folder, reusing a same-named, same-sized file already there. */
+async function uploadAttachment (att) {
+  const original = att.file ?? null
+  const blob = original ?? await (await fetch(att.dataUrl)).blob()
+  const ext = original ? (/\.[a-z0-9]+$/i.exec(original.name)?.[0] ?? '.jpg').toLowerCase() : '.jpg'
+  await ensureDir(SPC_PORTRAIT_DIR)
+  const existing = (await FP().browse('data', SPC_PORTRAIT_DIR)).files ?? []
+  let name = `${slug(att.name)}${ext}`
+  const same = existing.find(f => fileName(f).toLowerCase() === name.toLowerCase())
+  if (same) {
+    try {
+      const size = Number((await fetch(same, { method: 'HEAD' })).headers.get('content-length'))
+      if (original && size === original.size) return same
+    } catch { /* fall through to a new name */ }
+    name = `${slug(att.name)}-${Date.now().toString(36)}${ext}`
+  }
+  const file = new File([blob], name, { type: blob.type || 'image/jpeg' })
+  const res = await FP().upload('data', SPC_PORTRAIT_DIR, file, {}, { notify: false })
+  const path = res?.path ?? (typeof res === 'string' ? res : '')
+  if (!path) throw new Error(res?.message || 'the upload returned no path')
+  return path
+}
+
+/**
+ * The image path to write on the actor ('' = leave an edited actor's image alone; a new
+ * actor then gets the default). Uploads an attached source image the first time it's needed.
+ */
+export async function resolvePortrait (state) {
+  if (state.portraitOff) return state.currentImg ? DEFAULT_IMG : ''
+  if (state.portraitPath) return state.portraitPath
+  const att = sourceImage(state)
+  if (!att) return ''
+  if (!att.path) {
+    try {
+      att.path = await uploadAttachment(att)
+    } catch (err) {
+      console.error(`${MODULE_ID} | saving the portrait`, err)
+      ui.notifications?.warn(`Couldn't save the attached image as the portrait (${err.message}). The actor gets the default image; pick one with Browse SPC portraits.`)
+      return ''
+    }
+  }
+  return att.path
+}

@@ -7,7 +7,7 @@
  */
 
 import { MODULE_ID } from './ai.js'
-import { BRIEF_GROUPS, BRIEF_LISTS, TONES, TIE_ROLES, NOTES_MAX, fieldApplies, briefCount, makeTie, newBrief } from './brief.js'
+import { BRIEF_GROUPS, BRIEF_FIELDS, BRIEF_LISTS, TONES, TIE_ROLES, NOTES_MAX, fieldApplies, briefCount, makeTie, newBrief, parseBriefPaste, applyBriefPaste, fieldLabel } from './brief.js'
 import { castOfWorld } from './cast-world.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -65,9 +65,16 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
       </div>`
     : '<p class="vtm-forge-quiet">No characters in this world yet to tie to.</p>'
   const lists = Object.entries(BRIEF_LISTS).map(([id, l]) => `<datalist id="vtm-forge-brief-${id}">${l.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`).join('')
+  // 0.42.0: paste everything at once; it is sorted into the boxes below, which stay editable
+  const paste = `<fieldset class="vtm-forge-brief-group vtm-forge-brief-paste"><legend><i class="fa-solid fa-paste"></i> Paste it all at once</legend>
+      <textarea data-brief-paste rows="5" placeholder="Paste a whole write-up, one item per line, e.g.&#10;Name: Delphine Okafor&#10;Clan: Toreador&#10;Sect: Camarilla&#10;Role: casino host at the Flamingo&#10;Personality: warm in public, cold arithmetic in private&#10;Tone: glamorous, menacing&#10;Avoid: no dead spouse&#10;Background: anything after this goes to the notes" ${dis}>${esc(brief.pasteDraft ?? '')}</textarea>
+      <div class="vtm-forge-row"><button type="button" data-act="brief-paste" ${dis}><i class="fa-solid fa-wand-magic"></i> Sort into the brief</button><span class="vtm-forge-quiet">Labels like Clan, Sect, Role, Look, Secret fill their boxes; anything else goes to the background notes. Add (lean) after a value to make it a preference.</span></div>
+      ${brief.pasteNote ? `<p class="vtm-forge-hint">${esc(brief.pasteNote)}</p>` : ''}
+    </fieldset>`
   return `<details class="vtm-forge-brief" data-brief-fold ${brief.open ? 'open' : ''}>
     <summary><i class="fa-solid fa-sliders"></i> Character brief <span class="vtm-forge-quiet">${esc(summaryLine(c))}</span></summary>
     <p class="vtm-forge-hint">Fill in only what you care about; the AI decides the rest. A filled field is a <strong>Must</strong> (a hard rule) until you switch it to <strong>Lean</strong> (a preference).</p>
+    ${paste}
     ${groups}
     <fieldset class="vtm-forge-brief-group"><legend><i class="fa-solid fa-palette"></i> Tone</legend><div class="vtm-forge-brief-tones">${tones}</div></fieldset>
     <fieldset class="vtm-forge-brief-group"><legend><i class="fa-solid fa-people-arrows"></i> Ties to people already in the world</legend>
@@ -88,8 +95,36 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
  * Wire the fold-out. `get` returns the tab's current brief (so a cleared brief is replaced in its state),
  * `set` stores a new one, `val` reads a named form field, `redraw` redraws the tab.
  */
-export function bindBrief ({ get, set }, on, val, redraw) {
+export function bindBrief ({ get, set, getType = () => '', setType = null }, on, val, redraw) {
   on('[data-brief-fold]', (e, n) => { get().open = n.open }, 'toggle')
+  on('[data-brief-paste]', (e, n) => { get().pasteDraft = n.value }, 'input')
+  on('[data-act="brief-paste"]', () => {
+    const b = get()
+    const text = String(b.pasteDraft ?? '').trim()
+    if (!text) {
+      b.pasteNote = 'Paste something first.'
+      return redraw()
+    }
+    const parsed = parseBriefPaste(text)
+    // a Type line switches the form's type, so the type-only boxes (Clan, Tribe...) show
+    const typeSet = parsed.type && setType ? setType(parsed.type) : false
+    const next = applyBriefPaste(b, parsed)
+    const type = getType()
+    const hidden = parsed.filled.filter(id => !fieldApplies(BRIEF_FIELDS.find(f => f.id === id), type)).map(fieldLabel)
+    const noteLines = parsed.notes ? parsed.notes.split('\n').filter(l => l.trim()).length : 0
+    next.pasteNote = [
+      parsed.filled.length ? `Filled ${parsed.filled.length} box${parsed.filled.length === 1 ? '' : 'es'}: ${parsed.filled.map(fieldLabel).join(', ')}.` : 'No labelled boxes found.',
+      typeSet ? `Type set to ${typeSet}.` : '',
+      parsed.tones.length ? `Tone: ${parsed.tones.join(', ')}.` : '',
+      parsed.avoid ? 'Added to Avoid.' : '',
+      noteLines ? `${noteLines} line${noteLines === 1 ? '' : 's'} added to the background notes.` : '',
+      hidden.length ? `${hidden.join(', ')} ${hidden.length === 1 ? "doesn't" : "don't"} apply to the chosen type, so ${hidden.length === 1 ? "it's" : "they're"} kept but not sent; change the Type to use ${hidden.length === 1 ? 'it' : 'them'}.` : ''
+    ].filter(Boolean).join(' ')
+    next.pasteDraft = ''
+    next.open = true
+    set(next)
+    redraw()
+  })
   on('[data-brief]', (e, n) => {
     const b = get()
     b.fields[n.dataset.brief] = n.value

@@ -19,7 +19,8 @@ export const mark = hit => (hit
 
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
 
-export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, editing = false, portraitPath = '' } = {}) {
+/** `portrait`: the portrait panel's HTML (portrait.js), drawn by the caller since it reads the tab's state. */
+export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, editing = false, portrait = '' } = {}) {
   const skillName = id => vocab.label(`skills.${id}`)
   const discName = id => vocab.disciplines.find(d => d.id === id)?.name ?? id
   const edgeName = id => vocab.edges.find(e => e.id === id)?.name ?? id
@@ -60,16 +61,9 @@ export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, edit
   const features = spec.features.length ? `<h4>Merits, flaws and backgrounds</h4><ul class="vtm-forge-items">${spec.features.map(f => `<li>${esc(f.name)} <em>(${f.kind}, ${f.points})</em> ${mark(featureHits.get(f))}</li>`).join('')}</ul>` : ''
   const gear = spec.gear.length ? `<h4>Gear</h4><ul class="vtm-forge-items">${spec.gear.map(g => `<li>${esc(g.name)} <em>(${g.kind}${g.kind === 'weapon' ? `, ${g.weaponType}, value ${g.weaponValue}` : g.kind === 'armor' ? `, armor ${g.armorValue}` : ''})</em> ${mark(gearHits.get(g))}</li>`).join('')}</ul>` : ''
 
-  const portrait = `<div class="vtm-forge-portrait-picker">
-    <img class="vtm-forge-portrait-thumb" src="${esc(portraitPath || 'icons/svg/mystery-man.svg')}" alt="">
-    <div class="vtm-forge-portrait-actions">
-      <button type="button" data-act="pick-portrait" ${busy ? 'disabled' : ''}><i class="fa-solid fa-upload"></i> ${portraitPath ? 'Change Portrait' : 'Upload Portrait'}</button>
-      ${portraitPath ? `<button type="button" data-act="clear-portrait" ${busy ? 'disabled' : ''}>Use Default</button>` : ''}
-    </div>
-  </div>`
-
   return `<section class="vtm-forge-card vtm-forge-preview">
-    <div class="vtm-forge-head">${portrait}<div class="vtm-forge-headtext"><h3>${esc(spec.name)}</h3><small>${esc(spec.title)}${spec.title ? ' · ' : ''}${SPC_TYPES[spec.spcType]} · ${esc(TIER_GUIDE[spec.tier].label)}</small></div></div>
+    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(spec.name)}</h3><small>${esc(spec.title)}${spec.title ? ' · ' : ''}${SPC_TYPES[spec.spcType]} · ${esc(TIER_GUIDE[spec.tier].label)}</small></div></div>
+    ${portrait}
     ${spec.summary ? `<p class="vtm-forge-summary">${esc(spec.summary)}</p>` : ''}
     ${spec.warnings.length ? `<ul class="vtm-forge-warnlist">${spec.warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     <div class="vtm-forge-core"><span><b>Physical</b> ${p.physical}</span><span><b>Social</b> ${p.social}</span><span><b>Mental</b> ${p.mental}</span><span><b>Health</b> ${spec.health}</span><span><b>Willpower</b> ${spec.willpower}</span><span><b>Difficulty</b> ${spec.generalDifficulty.normal} / ${spec.generalDifficulty.strongest}</span></div>
