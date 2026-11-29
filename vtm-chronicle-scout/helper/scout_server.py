@@ -180,6 +180,11 @@ def search_flickr(q, limit):
 
 
 _brave_last = 0.0
+# Stock-photo sites only expose small watermarked previews; skip them
+STOCK = ('istockphoto', 'gettyimages', 'shutterstock', 'dreamstime', 'alamy', '123rf', 'depositphotos',
+         'stock.adobe', 'adobestock', 'pinterest', 'etsy', 'vecteezy', 'freepik', 'agefotostock', 'pond5')
+STOCK_EXCLUDE = ' '.join(f'-site:{d}' for d in ('istockphoto.com', 'gettyimages.com', 'shutterstock.com',
+                                                 'dreamstime.com', 'stock.adobe.com', 'alamy.com', 'pinterest.com'))
 
 
 def search_brave(q, limit):
@@ -194,7 +199,7 @@ def search_brave(q, limit):
     _brave_last = time.time()
     r = HTTP.get('https://api.search.brave.com/res/v1/images/search', timeout=20,
                  headers={'X-Subscription-Token': key, 'Accept': 'application/json'},
-                 params=dict(q=q, count=100, safesearch='off'))   # one request, as many results as allowed
+                 params=dict(q=f'{q} 4k {STOCK_EXCLUDE}', count=100, safesearch='off'))   # one request, as many results as allowed
     r.raise_for_status()
     out = []
     for x in r.json().get('results', []):
@@ -202,6 +207,9 @@ def search_brave(q, limit):
         th = x.get('thumbnail') or {}
         full = props.get('url') or x.get('url')
         if not full:
+            continue
+        where = f"{x.get('source', '')} {full}".lower()
+        if any(k in where for k in STOCK):
             continue
         out.append(dict(
             source='web', title=x.get('title') or x.get('source') or 'Web image',
@@ -270,6 +278,8 @@ def fetch_image(url, max_bytes=80_000_000):
             raise ValueError('Image is larger than 80 MB.')
     img = Image.open(io.BytesIO(buf.getvalue()))
     img = ImageOps.exif_transpose(img)
+    if img.mode in ('P', 'LA') or 'transparency' in img.info:
+        img = img.convert('RGBA')
     return img.convert('RGB')
 
 

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.1.1)
+# VtM Chronicle Suite — Scene Scout (0.1.2)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -53,7 +53,7 @@ Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
 
 Each needs an API key. Sign up:
 
-- **Brave Search (whole web, recommended)**: https://brave.com/search/api/ → sign up for the free plan → API Keys → copy the key. $5 free credit a month = 1,000 requests; each Scout search uses 1, so ~1,000 searches/month free.
+- **Brave Search (whole web, recommended)**: https://brave.com/search/api/ → sign up for the free plan → API Keys → copy the key. $5 free credit a month = 1,000 requests; each Scout search uses 1, so ~1,000 searches/month free. Stock-photo sites (Getty, iStock, Shutterstock…) are skipped: they only show small watermarked previews.
 - Pexels: https://www.pexels.com/api/ → "Your API key"
 - Unsplash: https://unsplash.com/developers → New Application → the **Access Key** (not the Secret)
 - Flickr: https://www.flickr.com/services/apps/create/ → "Apply for a non-commercial key" → the **Key** (not the Secret)
