@@ -1969,9 +1969,10 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 .vtm-jbx-root[data-preset="meridian-clinical"] .vtm-jbx-backdrop img { opacity: 0.22; filter: blur(48px) saturate(1.1); }
 .vtm-jbx-root[data-fx="off"] .vtm-jbx-backdrop img { opacity: 0.18; }
 
-.vtm-jbx-root > .vtm-jbx-header,
 .vtm-jbx-root > .vtm-amb-tab-panel,
 .vtm-jbx-root > .vtm-jbx-mini { position: relative; z-index: 1; }
+/* Above the panels, or its settings popover (Style / Venues / Mood Palette) draws underneath the Up Next column. */
+.vtm-jbx-root > .vtm-jbx-header { position: relative; z-index: 2; }
 
 /* ---------- Header: lighter, no hard rule under it ---------- */
 
@@ -1990,7 +1991,7 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 }
 .vtm-jbx-icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--jb-text) 12%, transparent); border-color: transparent; }
 .vtm-jbx-brand-sub { text-transform: none; letter-spacing: 0.3px; font-size: 10px; }
-.vtm-jbx-settings-pop { backdrop-filter: blur(16px); background: color-mix(in srgb, var(--jb-bg) 88%, transparent); }
+.vtm-jbx-settings-pop { backdrop-filter: blur(16px); background: color-mix(in srgb, var(--jb-bg) 96%, transparent); }
 
 /* ---------- Venues strip: floats, no band ---------- */
 
