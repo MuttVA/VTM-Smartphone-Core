@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.1.2)
+# VtM Chronicle Suite — Scene Scout (0.1.3)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
