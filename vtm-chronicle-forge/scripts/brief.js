@@ -365,3 +365,60 @@ export function applyBriefPaste (brief, parsed) {
   if (parsed.notes) b.notes = [String(b.notes ?? '').trim(), parsed.notes].filter(Boolean).join('\n\n').slice(0, NOTES_MAX)
   return b
 }
+
+// ------------------------------------------------- AI sort of a loose paste (0.43.0)
+
+/**
+ * The chat messages that ask the AI to sort loose prose into the brief. Only the sorting: it must
+ * not invent, and everything it doesn't place goes to the notes, so nothing the Storyteller wrote is lost.
+ * `charType`: the form's type ('' = any), so the AI knows which boxes count.
+ */
+export function briefSortMessages (text, charType = '') {
+  const fields = BRIEF_FIELDS.filter(f => fieldApplies(f, charType)).map(f => `- ${f.id}: ${f.label}${f.placeholder ? ` (e.g. ${f.placeholder})` : ''}`).join('\n')
+  const system = [
+    'You sort a Storyteller\'s notes about ONE character for Vampire: the Masquerade 5th edition into the boxes of a character brief. You do not write the character; you only file what the notes already say.',
+    'Reply with one JSON object and nothing else:',
+    '{"fields": {"<box id>": "<value>"}, "lean": {"<box id>": true}, "tones": ["<tone>"], "avoid": "<text>", "type": "<type id or empty>", "notes": "<text>"}',
+    'Rules:',
+    '- Fill a box only with what the notes state or plainly imply. Never invent or embellish. Leave a box out rather than guess.',
+    '- Keep the Storyteller\'s own wording; shorten only to fit a box (a few words to a sentence or two).',
+    '- "lean": only for boxes the notes mark as optional, a maybe, or a preference ("maybe a Toreador", "ideally"). Everything else is a hard requirement and is left out of "lean".',
+    `- "tones": only words from this list that the notes clearly call for: ${TONES.join(', ')}.`,
+    '- "avoid": only things the notes say to leave out ("no", "not", "avoid", "never").',
+    `- "type": one of ${[...new Set(Object.values(TYPE_WORDS))].join(', ')} when the notes say what the character is, else "".`,
+    '- "notes": everything else, kept: history, scenes, relationships, how they talk, rumors, lore, and any detail that did not fit a box. Keep it in the Storyteller\'s words and order (light tidying only). A detail filed in a box need not be repeated here.',
+    'The boxes:',
+    fields
+  ].join('\n')
+  return [{ role: 'system', content: system }, { role: 'user', content: `The Storyteller's notes:\n\n${String(text ?? '').slice(0, NOTES_MAX)}` }]
+}
+
+/**
+ * The AI's reply turned into the same shape parseBriefPaste returns, keeping only known boxes,
+ * known tones and a known type. When the AI dropped most of the text (its fields and notes together
+ * are far shorter than the paste), the whole paste is added to the notes too, so nothing is lost.
+ */
+export function briefFromAi (raw, text = '') {
+  const out = { fields: {}, lean: {}, tones: [], unknownTones: [], avoid: '', notes: '', type: '', filled: [] }
+  const obj = raw && typeof raw === 'object' ? raw : {}
+  const ids = new Set(BRIEF_FIELDS.map(f => f.id))
+  for (const [id, v] of Object.entries(obj.fields ?? {})) {
+    const value = clean(Array.isArray(v) ? v.join(', ') : v)
+    if (!ids.has(id) || !value) continue
+    out.fields[id] = value
+    out.filled.push(id)
+    if (obj.lean?.[id] === true) out.lean[id] = true
+  }
+  for (const t of Array.isArray(obj.tones) ? obj.tones : []) {
+    const known = TONES.find(x => x === String(t).trim().toLowerCase())
+    if (known && !out.tones.includes(known)) out.tones.push(known)
+  }
+  out.avoid = clean(obj.avoid)
+  const type = String(obj.type ?? '').trim().toLowerCase()
+  out.type = Object.values(TYPE_WORDS).includes(type) ? type : (TYPE_WORDS[type] ?? '')
+  out.notes = String(obj.notes ?? '').replace(/\r\n?/g, '\n').trim()
+  const kept = [...Object.values(out.fields), out.notes, out.avoid].join(' ').length
+  const pasted = String(text ?? '').trim()
+  if (pasted && kept < pasted.length * 0.4) out.notes = [out.notes, `(The full paste, as written:)\n${pasted}`].filter(Boolean).join('\n\n')
+  return out
+}

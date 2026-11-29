@@ -6,8 +6,8 @@
  * never loses anything. The logic and the text sent to the AI are in brief.js.
  */
 
-import { MODULE_ID } from './ai.js'
-import { BRIEF_GROUPS, BRIEF_FIELDS, BRIEF_LISTS, TONES, TIE_ROLES, NOTES_MAX, fieldApplies, briefCount, makeTie, newBrief, parseBriefPaste, applyBriefPaste, fieldLabel } from './brief.js'
+import { MODULE_ID, chat, extractJson, isConfigured } from './ai.js'
+import { BRIEF_GROUPS, BRIEF_FIELDS, BRIEF_LISTS, TONES, TIE_ROLES, NOTES_MAX, fieldApplies, briefCount, makeTie, newBrief, parseBriefPaste, applyBriefPaste, fieldLabel, briefSortMessages, briefFromAi } from './brief.js'
 import { castOfWorld } from './cast-world.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -66,10 +66,11 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
     : '<p class="vtm-forge-quiet">No characters in this world yet to tie to.</p>'
   const lists = Object.entries(BRIEF_LISTS).map(([id, l]) => `<datalist id="vtm-forge-brief-${id}">${l.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`).join('')
   // 0.42.0: paste everything at once; it is sorted into the boxes below, which stay editable
+  const pdis = busy || brief.pasteBusy ? 'disabled' : ''
   const paste = `<fieldset class="vtm-forge-brief-group vtm-forge-brief-paste"><legend><i class="fa-solid fa-paste"></i> Paste it all at once</legend>
       <textarea data-brief-paste rows="5" placeholder="Paste a whole write-up, one item per line, e.g.&#10;Name: Delphine Okafor&#10;Clan: Toreador&#10;Sect: Camarilla&#10;Role: casino host at the Flamingo&#10;Personality: warm in public, cold arithmetic in private&#10;Tone: glamorous, menacing&#10;Avoid: no dead spouse&#10;Background: anything after this goes to the notes" ${dis}>${esc(brief.pasteDraft ?? '')}</textarea>
-      <div class="vtm-forge-row"><button type="button" data-act="brief-paste" ${dis}><i class="fa-solid fa-wand-magic"></i> Sort into the brief</button><span class="vtm-forge-quiet">Labels like Clan, Sect, Role, Look, Secret fill their boxes; anything else goes to the background notes. Add (lean) after a value to make it a preference.</span></div>
-      ${brief.pasteNote ? `<p class="vtm-forge-hint">${esc(brief.pasteNote)}</p>` : ''}
+      <div class="vtm-forge-row"><button type="button" data-act="brief-paste" ${pdis}><i class="fa-solid fa-wand-magic"></i> Sort into the brief</button><button type="button" data-act="brief-paste-ai" ${pdis} title="For loose prose without labels: one short AI call sorts it into the boxes. Anything it doesn't place goes to the background notes."><i class="fa-solid fa-wand-magic-sparkles"></i> Sort with AI</button><span class="vtm-forge-quiet">Labels like Clan, Sect, Role, Look, Secret fill their boxes; anything else goes to the background notes. Add (lean) after a value to make it a preference. Loose prose? Use Sort with AI.</span></div>
+      ${brief.pasteBusy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(brief.pasteBusy)}</p>` : brief.pasteNote ? `<p class="vtm-forge-hint">${esc(brief.pasteNote)}</p>` : ''}
     </fieldset>`
   return `<details class="vtm-forge-brief" data-brief-fold ${brief.open ? 'open' : ''}>
     <summary><i class="fa-solid fa-sliders"></i> Character brief <span class="vtm-forge-quiet">${esc(summaryLine(c))}</span></summary>
@@ -98,14 +99,8 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
 export function bindBrief ({ get, set, getType = () => '', setType = null }, on, val, redraw) {
   on('[data-brief-fold]', (e, n) => { get().open = n.open }, 'toggle')
   on('[data-brief-paste]', (e, n) => { get().pasteDraft = n.value }, 'input')
-  on('[data-act="brief-paste"]', () => {
-    const b = get()
-    const text = String(b.pasteDraft ?? '').trim()
-    if (!text) {
-      b.pasteNote = 'Paste something first.'
-      return redraw()
-    }
-    const parsed = parseBriefPaste(text)
+  /** Put a parsed paste into the brief and say what went where. `how`: a lead-in for the note. */
+  const fill = (b, parsed, how = '') => {
     // a Type line switches the form's type, so the type-only boxes (Clan, Tribe...) show
     const typeSet = parsed.type && setType ? setType(parsed.type) : false
     const next = applyBriefPaste(b, parsed)
@@ -113,6 +108,7 @@ export function bindBrief ({ get, set, getType = () => '', setType = null }, on,
     const hidden = parsed.filled.filter(id => !fieldApplies(BRIEF_FIELDS.find(f => f.id === id), type)).map(fieldLabel)
     const noteLines = parsed.notes ? parsed.notes.split('\n').filter(l => l.trim()).length : 0
     next.pasteNote = [
+      how,
       parsed.filled.length ? `Filled ${parsed.filled.length} box${parsed.filled.length === 1 ? '' : 'es'}: ${parsed.filled.map(fieldLabel).join(', ')}.` : 'No labelled boxes found.',
       typeSet ? `Type set to ${typeSet}.` : '',
       parsed.tones.length ? `Tone: ${parsed.tones.join(', ')}.` : '',
@@ -121,9 +117,49 @@ export function bindBrief ({ get, set, getType = () => '', setType = null }, on,
       hidden.length ? `${hidden.join(', ')} ${hidden.length === 1 ? "doesn't" : "don't"} apply to the chosen type, so ${hidden.length === 1 ? "it's" : "they're"} kept but not sent; change the Type to use ${hidden.length === 1 ? 'it' : 'them'}.` : ''
     ].filter(Boolean).join(' ')
     next.pasteDraft = ''
+    next.pasteBusy = ''
     next.open = true
     set(next)
     redraw()
+  }
+  const draft = () => {
+    const b = get()
+    const text = String(b.pasteDraft ?? '').trim()
+    if (!text) {
+      b.pasteNote = 'Paste something first.'
+      redraw()
+    }
+    return text
+  }
+  on('[data-act="brief-paste"]', () => {
+    const text = draft()
+    if (!text) return
+    const parsed = parseBriefPaste(text)
+    // nothing labelled at all: point at the AI sort rather than dumping it all into the notes silently
+    fill(get(), parsed, parsed.filled.length ? '' : (isConfigured() ? 'No labels found, so it all went to the notes; for loose prose, Sort with AI places it in the boxes.' : ''))
+  })
+  // 0.43.0: loose prose, sorted by one short AI call; what it places is checked like a labelled paste
+  on('[data-act="brief-paste-ai"]', async () => {
+    const text = draft()
+    if (!text) return
+    const b = get()
+    if (!isConfigured()) {
+      b.pasteNote = 'Set up the AI connection first (Connection tab), or use Sort into the brief.'
+      return redraw()
+    }
+    b.pasteBusy = 'Sorting with the AI…'
+    b.pasteNote = ''
+    redraw()
+    try {
+      const reply = await chat(briefSortMessages(text, getType()), { json: true, temperature: 0.2, timeout: 90000 })
+      fill(get(), briefFromAi(extractJson(reply), text), 'Sorted by the AI; check the boxes.')
+    } catch (err) {
+      console.error(`${MODULE_ID} | brief: AI sort`, err)
+      const now = get()
+      now.pasteBusy = ''
+      now.pasteNote = `The AI sort failed (${err.message}). Your paste is still in the box; Sort into the brief works without the AI.`
+      redraw()
+    }
   })
   on('[data-brief]', (e, n) => {
     const b = get()

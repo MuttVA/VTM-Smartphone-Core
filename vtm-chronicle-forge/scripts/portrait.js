@@ -44,6 +44,33 @@ export function portraitChoice (state) {
 
 export const newGallery = () => ({ open: false, dir: SPC_PORTRAIT_DIR, files: null, dirs: [], error: '', filter: '', loading: false })
 
+/** A path compared loosely: decoded, no leading slash or host, lower case. */
+export function portraitKey (path) {
+  let p = String(path ?? '').trim()
+  try { p = decodeURIComponent(p) } catch { /* keep as is */ }
+  return p.replace(/^https?:\/\/[^/]+/i, '').replace(/^\/+/, '').toLowerCase()
+}
+
+/** Every image in use: portrait key -> the names wearing it (actors' portraits and prototype tokens, and tokens placed on scenes). */
+export function usedPortraits () {
+  const used = new Map()
+  const note = (src, name) => {
+    const k = portraitKey(src)
+    if (!k || k === portraitKey(DEFAULT_IMG)) return
+    const list = used.get(k) ?? []
+    if (name && !list.includes(name)) list.push(name)
+    used.set(k, list)
+  }
+  try {
+    for (const a of globalThis.game?.actors ?? []) {
+      note(a.img, a.name)
+      note(a.prototypeToken?.texture?.src, a.name)
+    }
+    for (const s of globalThis.game?.scenes ?? []) for (const t of s.tokens ?? []) note(t.texture?.src, t.name)
+  } catch (err) { console.warn(`${MODULE_ID} | portraits in use`, err) }
+  return used
+}
+
 function galleryHtml (g, state, busy) {
   if (!g?.open) return ''
   const dis = busy ? 'disabled' : ''
@@ -52,19 +79,26 @@ function galleryHtml (g, state, busy) {
   const crumbs = `<span class="vtm-forge-quiet"><i class="fa-solid fa-folder-open"></i> SPCs${rel ? ` / ${esc(fileName(rel))}` : ''}</span>`
   const up = g.dir !== SPC_PORTRAIT_DIR ? `<button type="button" data-portrait-dir="${esc(g.dir.split('/').slice(0, -1).join('/'))}" ${dis}><i class="fa-solid fa-arrow-up"></i> Up</button>` : ''
   const dirs = g.dirs.map(d => `<button type="button" data-portrait-dir="${esc(d)}" ${dis}><i class="fa-solid fa-folder"></i> ${esc(fileName(d))}</button>`).join('')
-  let body
+  let body = ''
   if (g.loading) body = '<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> Reading the folder…</p>'
   else if (g.error) body = `<p class="vtm-forge-error">${esc(g.error)}</p>`
   else if (!g.files?.length) body = '<p class="vtm-forge-quiet">No images in this folder.</p>'
-  else {
+  let usedCount = 0
+  if (!body) {
+    // 0.43.0: a face some actor (or a token on a scene) already wears is dimmed, with who has it
+    const used = usedPortraits()
     body = `<div class="vtm-forge-gallery-grid">${g.files.map(f => {
       const name = fileName(f)
-      return `<button type="button" class="vtm-forge-gallery-tile ${f === chosen ? 'chosen' : ''}" data-portrait-pick="${esc(f)}" data-name="${esc(name.toLowerCase())}" title="${esc(name)}" ${dis}><img src="${esc(f)}" loading="lazy" alt=""></button>`
+      const who = used.get(portraitKey(f))
+      if (who) usedCount++
+      const title = who ? `${name}\nAlready used by ${who.slice(0, 4).join(', ')}${who.length > 4 ? ` and ${who.length - 4} more` : ''}` : name
+      return `<button type="button" class="vtm-forge-gallery-tile ${f === chosen ? 'chosen' : ''} ${who ? 'used' : ''}" data-portrait-pick="${esc(f)}" data-name="${esc(name.toLowerCase())}" title="${esc(title)}" ${dis}><img src="${esc(f)}" loading="lazy" alt="">${who ? '<span class="vtm-forge-gallery-used"><i class="fa-solid fa-user-check"></i></span>' : ''}</button>`
     }).join('')}</div>`
   }
   const toAi = state.prepared ? '' : `<label class="vtm-forge-check" title="Attach the picked image too, so the AI builds the character from it"><input type="checkbox" data-portrait-toai ${state.portraitToAi === false ? '' : 'checked'} ${dis}> Also show the picked image to the AI</label>`
-  return `<div class="vtm-forge-gallery">
-    <div class="vtm-forge-row">${crumbs}${up}${dirs}<input type="search" data-portrait-filter placeholder="Filter by file name" value="${esc(g.filter)}">${g.files ? `<span class="vtm-forge-quiet">${g.files.length} image${g.files.length === 1 ? '' : 's'}</span>` : ''}</div>
+  const hideUsed = usedCount ? `<label class="vtm-forge-check" title="Dimmed faces already belong to an actor or a token"><input type="checkbox" data-portrait-hideused ${g.hideUsed ? 'checked' : ''}> Hide the ${usedCount} already used</label>` : ''
+  return `<div class="vtm-forge-gallery ${g.hideUsed ? 'hide-used' : ''}">
+    <div class="vtm-forge-row">${crumbs}${up}${dirs}<input type="search" data-portrait-filter placeholder="Filter by file name" value="${esc(g.filter)}">${g.files ? `<span class="vtm-forge-quiet">${g.files.length} image${g.files.length === 1 ? '' : 's'}${usedCount ? `, ${usedCount} in use` : ''}</span>` : ''}${hideUsed}</div>
     ${body}
     <div class="vtm-forge-row">${toAi}<button type="button" data-portrait-refresh ${dis}><i class="fa-solid fa-rotate"></i> Refresh</button></div>
   </div>`
@@ -162,6 +196,11 @@ export function bindPortrait (state, on, redraw) {
     for (const tile of n.closest('.vtm-forge-gallery')?.querySelectorAll('.vtm-forge-gallery-tile') ?? []) tile.hidden = !!q && !tile.dataset.name.includes(q)
   }, 'input')
   on('[data-portrait-toai]', (e, n) => { state.portraitToAi = n.checked }, 'change')
+  // hiding the used ones is a class on the browser, so the grid isn't redrawn
+  on('[data-portrait-hideused]', (e, n) => {
+    if (state.portraitGallery) state.portraitGallery.hideUsed = n.checked
+    n.closest('.vtm-forge-gallery')?.classList.toggle('hide-used', n.checked)
+  }, 'change')
   on('.vtm-forge-gallery-grid', (e, n) => { if (state.portraitGallery) state.portraitGallery.scroll = n.scrollTop }, 'scroll')
   on('[data-portrait-pick]', (e, n) => pick(n.dataset.portraitPick))
   on('[data-act="pick-portrait"]', () => {

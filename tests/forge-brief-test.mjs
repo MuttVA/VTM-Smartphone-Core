@@ -115,5 +115,24 @@ ok(new Set(B.BRIEF_FIELDS.map(f => f.id)).size === B.BRIEF_FIELDS.length, 'field
   ok(B.parseBriefPaste('').filled.length === 0 && B.parseBriefPaste('').notes === '', 'paste: empty')
 }
 
+// 0.43.0: the AI sort of a loose paste
+{
+  const msgs = B.briefSortMessages('A tired Brujah bartender, maybe a Camarilla turncoat.', 'mortal')
+  ok(msgs.length === 2 && msgs[1].content.includes('tired Brujah bartender'), 'ai sort: the paste is sent')
+  ok(!msgs[0].content.includes('- clan:') && msgs[0].content.includes('- role:'), 'ai sort: only boxes for the form type are offered')
+  ok(msgs[0].content.includes('sympathetic') && msgs[0].content.includes('Never invent'), 'ai sort: tones and the no-invention rule')
+
+  const text = 'Delphine runs the high-roller floor at the Flamingo. Toreador, maybe Camarilla. Warm in public, cold underneath. She was a showgirl at the Sands in 1962 and knew the Rat Pack. Never make her a victim.'
+  const r = B.briefFromAi({ fields: { role: 'high-roller host at the Flamingo', clan: 'Toreador', sect: 'Camarilla', temperament: 'warm in public, cold underneath', bogus: 'x', look: '' }, lean: { sect: true, role: 'yes' }, tones: ['Glamorous', 'sparkly'], avoid: 'making her a victim', type: 'Kindred', notes: 'Showgirl at the Sands in 1962; knew the Rat Pack.' }, text)
+  ok(r.filled.join() === 'role,clan,sect,temperament', 'ai sort: unknown and empty boxes dropped')
+  ok(r.lean.sect === true && !r.lean.role, 'ai sort: only a true lean counts')
+  ok(r.tones.join() === 'glamorous', 'ai sort: only known tones')
+  ok(r.type === 'vampire' && r.avoid === 'making her a victim', 'ai sort: type word mapped, avoid kept')
+  ok(!r.notes.includes('full paste'), 'ai sort: a full reply does not repeat the paste')
+  const thin = B.briefFromAi({ fields: { clan: 'Toreador' } }, text)
+  ok(thin.notes.includes(text), 'ai sort: a reply that dropped most of the text keeps the whole paste in the notes')
+  ok(B.briefFromAi(null, '').filled.length === 0, 'ai sort: junk reply is empty')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
