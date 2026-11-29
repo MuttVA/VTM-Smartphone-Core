@@ -48,12 +48,19 @@ export const setFrenzy = (actor, on) => actor.update({ 'system.frenzyActive': !!
 export const setCompulsion = (actor, c) => actor.setFlag(MODULE_ID, 'compulsion', c)
 export const clearCompulsion = (actor) => actor.unsetFlag(MODULE_ID, 'compulsion')
 
-/** The Kindred a player is "being" right now: a controlled token's Actor they own first, then their assigned character. */
+/**
+ * The Kindred a player is "being" right now: a controlled token's Actor they own first, then their assigned character, then (for a player with no
+ * assigned character) the one Kindred they own, if there is exactly one. Without that last step a player whose User has no character set hears and
+ * sees nothing unless they happen to have their token selected.
+ */
 export function followedActor (user = game.user) {
   const controlled = canvas?.tokens?.controlled?.map(t => t.actor).find(a => isKindred(a) && a.isOwner)
   if (controlled) return controlled
   const ch = user.character
-  return isKindred(ch) ? ch : null
+  if (isKindred(ch)) return ch
+  if (user.isGM || ch) return null
+  const owned = game.actors.filter(a => isKindred(a) && a.testUserPermission(user, 'OWNER'))
+  return owned.length === 1 ? owned[0] : null
 }
 
 /** Every player-owned Kindred in the world: the default roster for the GM's pickers. */
