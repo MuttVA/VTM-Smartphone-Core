@@ -113,6 +113,12 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
 
 ## New in 0.11.0
 
+- **Players pick their own look.** The palette button at the top of a
+  player's Jukebox window chooses any of the ten styles for their window only.
+  "Same as the table" follows the GM's style (and Venues) again. The GM's gear
+  still sets the table's style for everyone who hasn't picked their own.
+- The gear/palette menu no longer draws underneath the Up Next column (which
+  also made the Style dropdown impossible to click).
 - **Your own pause and mute, which the GM can't undo.** Every listener gets a
   "Pause just for me" button (under the song title, and the headphones icon on
   the mini player). Players who can't drive the Jukebox (GM Control mode) also

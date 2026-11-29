@@ -129,6 +129,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxNowPlaying', { scope: 'world', config: false, type: Object, default: {} })
   game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
   game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'strip-marquee' })
+  // A player's own look for the Jukebox window. '' = follow the table's (the GM's pick, or the current Venue's).
+  game.settings.register(MODULE_ID, 'jukeboxMyPreset', { scope: 'client', config: false, type: String, default: '' })
 
   // Venues (venue-data.js): GM-made "playlist + ambient bed + skin" presets.
   // bedScale is how loud the current mood plays under a Venue's playlist.

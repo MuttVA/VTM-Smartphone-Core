@@ -276,9 +276,29 @@ export function getMode () {
   return game.settings.get(MODULE_ID, 'jukeboxMode') || 'jukebox'
 }
 
+/** The look this window uses: a player's own pick if they made one, otherwise the table's. */
 export function getPreset () {
+  const mine = getMyPreset()
+  return mine || getTablePreset()
+}
+
+/** The table's look: the GM's pick (a Venue sets it too). */
+export function getTablePreset () {
   const stored = game.settings.get(MODULE_ID, 'jukeboxPreset')
   return PRESETS.some(p => p.id === stored) ? stored : PRESETS[0].id
+}
+
+/** This player's own look, or '' when they follow the table's. GMs always use the table's. */
+export function getMyPreset () {
+  if (game.user.isGM) return ''
+  let mine = ''
+  try { mine = game.settings.get(MODULE_ID, 'jukeboxMyPreset') || '' } catch { /* older client */ }
+  return PRESETS.some(p => p.id === mine) ? mine : ''
+}
+
+/** Players' own look: only their window changes. '' goes back to following the table. */
+export async function setMyPreset (preset) {
+  await game.settings.set(MODULE_ID, 'jukeboxMyPreset', PRESETS.some(p => p.id === preset) ? preset : '')
 }
 
 /** Whether the CURRENT client is allowed to drive playback/queue — always the GM, and everyone else only once the GM has switched to Car Radio mode (which is also what actually grants them OWNER on the journal — this is a UI-gating convenience, not the real security boundary; Foundry's own document ownership is). */

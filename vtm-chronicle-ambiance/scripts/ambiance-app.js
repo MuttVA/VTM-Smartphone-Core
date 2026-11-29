@@ -49,6 +49,9 @@ import {
   deletePlaylist,
   setMode,
   setPreset,
+  setMyPreset,
+  getMyPreset,
+  getTablePreset,
   parseYouTubeId,
   fetchYouTubeMeta,
   isDuplicateTrack,
@@ -344,6 +347,7 @@ export class AmbianceApp {
       muffleReason: muffle.reason,
       muffleLabel: MUFFLE_LABELS[muffle.reason] ?? '',
       presetOptions: JUKEBOX_PRESETS,
+      tablePresetName: JUKEBOX_PRESETS.find(p => p.id === getTablePreset())?.name ?? '',
       fxOn: game.settings.get(MODULE_ID, 'jukeboxFxOn') ?? true,
       muteIcon: isLocallyMuted() ? 'fa-volume-xmark' : 'fa-volume-high',
       muted: isLocallyMuted(),
@@ -743,8 +747,13 @@ export class AmbianceApp {
 
     const presetSelect = root.querySelector('.vtm-jb-preset-select')
     if (presetSelect) {
-      presetSelect.value = getPreset()
-      presetSelect.addEventListener('change', async () => { await setPreset(presetSelect.value); this.render() })
+      // The GM sets the table's look; a player only ever changes their own window.
+      presetSelect.value = game.user.isGM ? getPreset() : getMyPreset()
+      presetSelect.addEventListener('change', async () => {
+        if (game.user.isGM) await setPreset(presetSelect.value)
+        else await setMyPreset(presetSelect.value)
+        this.render()
+      })
     }
 
     const volume = root.querySelector('.vtm-jb-volume-slider')
