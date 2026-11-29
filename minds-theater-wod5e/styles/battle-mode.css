@@ -659,3 +659,52 @@ body.vtmc-reduce-motion #mt-bm-defend, body.vtmc-reduce-motion .mt-bm-def-card {
 
 @media (prefers-reduced-motion: reduce) { .mt-bm-hunger-look, .mt-bm-blood i, .mt-bm-tc-band { animation: none; } }
 body.vtmc-reduce-motion .mt-bm-hunger-look, body.vtmc-reduce-motion .mt-bm-blood i, body.vtmc-reduce-motion .mt-bm-tc-band { animation: none; }
+
+/* ---------- 0.17: Neon skin (setting "Battle Mode: look"). Only the strip and the ticker change; everything else stays noir. ---------- */
+#mt-battle-mode.mt-bm-skin-neon { --neon-pink: #ff2a6d; --neon-cyan: #19e3f0; --neon-gold: #ffc65c; }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-strip,
+body.vtmc-ui #mt-battle-mode.mt-bm-skin-neon .mt-bm-strip {
+  background: linear-gradient(180deg, rgba(20, 6, 18, 0.92), rgba(8, 4, 12, 0.94));
+  border: 1px solid rgba(255, 42, 109, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 42, 109, 0.25), 0 0 14px rgba(255, 42, 109, 0.55), inset 0 0 12px rgba(255, 42, 109, 0.25), 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-brand {
+  color: #e9fdff; text-shadow: 0 0 4px var(--neon-cyan), 0 0 10px var(--neon-cyan), 0 0 22px rgba(25, 227, 240, 0.7);
+  letter-spacing: 0.16em; animation: mt-bm-neon-buzz 9s steps(1, end) infinite;
+}
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-round { color: #ffe6ef; }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-round b { color: #fff; text-shadow: 0 0 4px var(--neon-pink), 0 0 12px var(--neon-pink), 0 0 24px rgba(255, 42, 109, 0.7); }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-chip { box-shadow: 0 0 8px color-mix(in srgb, var(--side) 60%, transparent); }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-chip.mt-bm-chip-acting { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.8), 0 0 10px var(--side), 0 0 22px var(--side); }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-next {
+  border-color: var(--neon-cyan); color: #e9fdff; background: rgba(25, 227, 240, 0.08);
+  text-shadow: 0 0 6px var(--neon-cyan); box-shadow: 0 0 8px rgba(25, 227, 240, 0.45), inset 0 0 6px rgba(25, 227, 240, 0.25);
+}
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-next:hover { background: rgba(25, 227, 240, 0.2); border-color: #fff; }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-end:hover { border-color: var(--neon-pink); color: #fff; box-shadow: 0 0 8px rgba(255, 42, 109, 0.5); }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-toggle-btn.mt-bm-on .mt-bm-dot { background: var(--neon-pink); box-shadow: 0 0 6px var(--neon-pink), 0 0 12px var(--neon-pink); }
+
+/* The sign flickering on at Begin. */
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-strip.mt-bm-ignite { animation: mt-bm-neon-ignite 1.5s linear both; }
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-strip.mt-bm-ignite .mt-bm-brand,
+#mt-battle-mode.mt-bm-skin-neon .mt-bm-strip.mt-bm-ignite .mt-bm-round b { animation: mt-bm-neon-ignite 1.5s linear both; }
+@keyframes mt-bm-neon-ignite {
+  0% { opacity: 0.1; filter: brightness(0.3); } 8% { opacity: 1; filter: none; } 12% { opacity: 0.15; filter: brightness(0.3); }
+  20% { opacity: 1; filter: none; } 24% { opacity: 0.3; } 30% { opacity: 1; } 46% { opacity: 1; } 50% { opacity: 0.45; filter: brightness(0.6); }
+  54%, 100% { opacity: 1; filter: none; }
+}
+/* An occasional buzz in the tube, like a real sign. */
+@keyframes mt-bm-neon-buzz { 0%, 91%, 93%, 95%, 100% { opacity: 1; } 92%, 94% { opacity: 0.55; } }
+
+/* Ticker in neon. */
+body.mt-bm-neon-on .mt-bm-tk { background: rgba(14, 5, 14, 0.82); border-color: rgba(255, 42, 109, 0.45); box-shadow: 0 0 8px rgba(255, 42, 109, 0.2); }
+body.mt-bm-neon-on .mt-bm-tk-hit .mt-bm-tk-word { color: #fff; text-shadow: 0 0 4px #ff2a6d, 0 0 10px #ff2a6d; }
+body.mt-bm-neon-on .mt-bm-tk-miss .mt-bm-tk-word { color: #b9f6fa; text-shadow: 0 0 6px rgba(25, 227, 240, 0.7); }
+
+@media (prefers-reduced-motion: reduce) { #mt-battle-mode.mt-bm-skin-neon .mt-bm-brand, #mt-battle-mode.mt-bm-skin-neon .mt-bm-ignite, #mt-battle-mode.mt-bm-skin-neon .mt-bm-ignite * { animation: none !important; } }
+body.vtmc-reduce-motion #mt-battle-mode.mt-bm-skin-neon .mt-bm-brand, body.vtmc-reduce-motion #mt-battle-mode.mt-bm-skin-neon .mt-bm-ignite, body.vtmc-reduce-motion #mt-battle-mode.mt-bm-skin-neon .mt-bm-ignite * { animation: none !important; }
+
+/* Power activation flyout (no-roll Disciplines) and the Rouse note. */
+#mt-bm-pool-editor .mt-bm-pe-rouse i, #mt-bm-pool-editor .mt-bm-pe-activate i { color: #c4142f; margin-right: 3px; }
+#mt-bm-pool-editor .mt-bm-pe-activate i { color: #fff; }
+#mt-bm-pool-editor .mt-bm-pe-activate-note { margin: 4px 0 10px; font-size: 11.5px; line-height: 1.4; }

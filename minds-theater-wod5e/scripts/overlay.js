@@ -147,7 +147,7 @@ function stripHtml(active, figures) {
     ? `<button type="button" class="mt-bm-next" data-action="next-turn" data-tooltip="${turnId ? "Pass the turn" : "Start the fight"}">${turnId ? "Next" : "Begin"} <i class="fa-solid fa-chevron-right"></i></button>
       ${round ? `<button type="button" class="mt-bm-end" data-action="end-fight" data-tooltip="End the fight"><i class="fa-solid fa-stop"></i></button>` : ""}`
     : "";
-  return `<div class="mt-bm-strip">
+  return `<div class="mt-bm-strip${Date.now() < igniteUntil ? " mt-bm-ignite" : ""}">
     <span class="mt-bm-brand">Battle Mode</span>
     ${roundHtml}
     <div class="mt-bm-chips">${chips || empty}</div>
@@ -156,9 +156,22 @@ function stripHtml(active, figures) {
   </div>`;
 }
 
+let lastRound = null;
+let igniteUntil = 0;
+const skinOf = () => {
+  try { return game.settings.get(MODULE_ID, "skin") || "noir"; } catch (err) { return "noir"; }
+};
+
 function redraw() {
   if (!root) return; // the setting's onChange can in principle fire before initOverlay() has mounted anything
   queueMicrotask(renderTicker);
+  // Neon skin: the sign flickers on when a fight begins (round 0 -> 1).
+  const neon = skinOf() === "neon";
+  const roundNow = roundOf();
+  if (neon && lastRound === 0 && roundNow > 0) igniteUntil = Date.now() + 1600;
+  lastRound = roundNow;
+  root.classList.toggle("mt-bm-skin-neon", neon);
+  document.body.classList.toggle("mt-bm-neon-on", neon);
   const stage = document.getElementById("minds-theater");
   const active = isActive();
   const state = theaterState();
