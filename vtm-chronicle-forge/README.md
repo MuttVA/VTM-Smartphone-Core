@@ -913,6 +913,24 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.45.0 (2026-11-29): Focus, no invented scenario facts, and banned motifs
+
+This came from a profile (Billie Scott) that was almost all about the scenario he was caught up in, and full of audits and cataloguing.
+
+- **Focus** (Profile tab options row, and the SPC row on Create): **Their whole life** (the new default), **Balanced** (the older behaviour) or **The current situation**. With Their whole life:
+  - The prose covers who the character is across their life.
+  - Whatever they're caught up in right now (a trial, a captivity, tonight's mission) may close Kindred Nights in a paragraph and drive at most one scheme.
+  - Relationships, whispers, Domain and Mask and Mien stay off it.
+  - Blueprints take `settings.focus`.
+- **No invented scenario facts.** A new standing rule in the SPC and Profile system prompts: never invent who planned, ran, staffed, funded or guarded an event the memory or request already names, where it is, how the character got there, or who reports to whom. Established characters do only what the memory says they do. Anything more is kept vague or proposed in newLore.
+- **Keep out of the writing** (a fold-out under the Character brief on both tabs, saved for the whole world). It's a list of words and images the AI must not build anything on. The default list is audit, ledger, paperwork, document, dossier, file, record, receipt, spreadsheet, catalog, inventory, accounting, bookkeeping, invoice, clipboard. Plural forms are folded, but "accounting" doesn't catch a Nightfeed "account". The list is enforced in three ways:
+  - It is sent as a hard rule with every SPC and profile request.
+  - The Profile tab checks the finished prose after writing, after Tighten to length. Any field that still uses a banned word is rewritten once, alone. Whatever remains shows as a warning in the preview.
+  - The Create tab does the same for the SPC's title, summary, bio and traits.
+- **Paperwork cues removed from Forge's own prompts.** The profile prompt asked for tools that are "systems" (a funeral-home account, a pharmacy login), for how "legal and digital records" hold up, for an "evidence trail", and called the whisper notes a "ledger". Those are rephrased. Both system prompts also now say the stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy.
+- `docs/character-blueprint.md` gains **Writing a blueprint (for ChatGPT or by hand)**.
+- Code: new `style.js` (pure) and `style-ui.js`; `prompts.js`, `prompts-profile.js`, `profile-tab.js` (`rewriteMotifs` beside `autoTighten`), `create-tab.js` (`rewriteSpcMotifs`), `blueprint.js`, `forge.js` (setting `avoidMotifs`), `forge-app.js`. Tests: `tests/forge-style-test.mjs` (24 checks). The prompt snapshots were updated for exactly the seven prompts that changed.
+
 ## 0.44.0 (2026-11-29): character blueprints (JSON import and export)
 
 The Create tab (SPC mode) and the Profile tab have an **Import JSON** / **Export JSON** row under the description. The format is versioned and documented in [`docs/character-blueprint.md`](docs/character-blueprint.md), with a full example in `docs/character-blueprint.example.json`. It is meant for characters prepared elsewhere (ChatGPT, a writing doc) as well as for saving and reusing a draft.

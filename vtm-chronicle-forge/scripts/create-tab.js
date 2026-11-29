@@ -32,6 +32,8 @@ import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
+import { DEFAULT_FOCUS, motifHits, motifRewriteInstruction } from './style.js'
+import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -41,7 +43,7 @@ export function newCreateState () {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
     created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null,
-    blueprint: null, lockConflicts: [], lockAck: false
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
 
@@ -100,7 +102,7 @@ function optionRows (cs, vocab) {
     return `<div class="vtm-forge-row">
       <label class="vtm-forge-inline">Type <select name="spcType" ${busy}>${options(Object.entries(SPC_TYPES), cs.spcType, 'Any')}</select></label>
       <label class="vtm-forge-inline">Threat <select name="tier" ${busy}>${options(Object.entries(TIER_GUIDE).map(([id, g]) => [id, g.label]), cs.tier, 'Any')}</select></label>
-      <label class="vtm-forge-inline" title="How much is written out: a quick sketch for someone needed right now, or a detailed character with ties, a secret and hooks">Depth <select name="depth" ${busy}>${options(Object.entries(DEPTHS), cs.depth)}</select></label>${whereSel}</div>`
+      <label class="vtm-forge-inline" title="How much is written out: a quick sketch for someone needed right now, or a detailed character with ties, a secret and hooks">Depth <select name="depth" ${busy}>${options(Object.entries(DEPTHS), cs.depth)}</select></label>${focusSelect(cs, { busy: !!cs.busy })}${whereSel}</div>`
   }
   const count = `<label class="vtm-forge-inline">Options <input type="number" name="count" min="1" max="6" value="${cs.count}" ${busy}></label>`
   const levelSel = `<label class="vtm-forge-inline">Level <select name="level" ${busy}>${options([1, 2, 3, 4, 5].map(n => [n, `Level ${n}`]), cs.level, 'Any')}</select></label>`
@@ -174,6 +176,7 @@ export function drawCreate (app, info) {
       ${optionRows(cs, vocab)}
       ${cs.mode === 'spc' && cs.joinOrg && !cs.editActorId ? `<p class="vtm-forge-hint vtm-forge-join"><i class="fa-solid fa-landmark"></i> Joins <strong>${esc(cs.joinOrg.name)}</strong> as ${esc(cs.joinOrg.rank)} when created. <button type="button" data-act="join-off" title="Make them without joining">×</button></p>` : ''}
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
+      ${cs.mode === 'spc' ? motifsPanel({ busy: !!cs.busy }) : ''}
       ${cs.mode === 'spc' && !cs.editActorId ? nightfeedPanel(cs.nightfeed ??= newNightfeed(), { busy: !!cs.busy }) : ''}
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait (or pick one below) and leave the description blank to build the SPC from the image alone. The image becomes their portrait unless you choose another.</p>' : ''}
@@ -261,7 +264,7 @@ export function bindCreate (app, root, on, val) {
 
   /** Read the form back into state before anything redraws it away. */
   const keep = () => {
-    for (const f of ['request', 'spcType', 'tier', 'depth', 'kind', 'discipline', 'level', 'coterieId', 'addTo']) {
+    for (const f of ['request', 'spcType', 'tier', 'depth', 'kind', 'discipline', 'level', 'coterieId', 'addTo', 'focus']) {
       const v = val(f)
       if (v !== undefined) cs[f] = v
     }
@@ -288,6 +291,7 @@ export function bindCreate (app, root, on, val) {
   bindNightfeed(() => (cs.nightfeed ??= newNightfeed()), on, redraw)
   bindPortrait(cs, on, redraw)
   restoreGallery(root, cs)
+  bindStyle(on, redraw)
   bindBlueprint(app, 'create', { on, redraw, keep, state: () => cs, stateOf: t => app.st[t], generated: () => cs.prepared?.spec ?? null })
   // the Type decides which brief boxes show
   on('[name="spcType"]', () => redraw(), 'change')
@@ -330,7 +334,7 @@ export function bindCreate (app, root, on, val) {
       // 0.38.0: an SPC gets real names (Name Bridge): it chooses its own from a few, anyone it names takes the rest
       const names = cs.mode === 'spc' ? await takeRealNames({ request: requestForNames(cs.request, cs.brief, cs.spcType), cast: 3, choose: chooseNamePages, charType: cs.spcType, city: chronicleCity() }) : { pool: [], note: '' }
       const user = cs.mode === 'spc'
-        ? buildSpcRequest({ request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool) })
+        ? buildSpcRequest({ request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool), focus: cs.focus, motifs: getMotifs() })
         : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })
       const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
       let reply = ''
@@ -344,12 +348,37 @@ export function bindCreate (app, root, on, val) {
       const spcName = cs.mode === 'spc' ? cs.prepared?.spec?.name ?? '' : ''
       const namesLine = [names.note, names.pool.some(p => p.role === 'main') && spcName && !usedOffered(spcName, names.pool) ? `The AI did not take one of the real names offered for "${spcName}".` : ''].filter(Boolean).join(' ')
       cs.history = [...messages, { role: 'assistant', content: reply }]
+      await rewriteSpcMotifs()
       cs.prompt = request
       cs.place = placeName(cs)
       cs.calibrated = cal.picks.map(p => p.name)
       cs.note = [cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : '', namesLine].filter(Boolean).join(' ')
     })
   }
+  /**
+   * 0.45.0: any SPC text that still uses a banned motif (style.js) is rewritten once, alone; whatever
+   * is left after that is flagged on the preview.
+   */
+  async function rewriteSpcMotifs () {
+    if (cs.mode !== 'spc' || !cs.prepared?.spec) return
+    const motifs = getMotifs()
+    const find = spec => [['title', spec.title], ['summary', spec.summary], ...Object.entries(spec.bio ?? {}).map(([k, v]) => [`bio.${k}`, Array.isArray(v) ? v.join(' ') : v]), ...(spec.traits ?? []).map((t, i) => [`traits[${i}] ("${t.name}")`, `${t.name} ${t.text}`])].map(([label, text]) => ({ label, hits: motifHits(text, motifs) })).filter(h => h.hits.length)
+    const hits = find(cs.prepared.spec)
+    if (!hits.length) return
+    const base = lastJson(cs.history, extractJson)
+    if (base) {
+      cs.busy = 'Rewriting passages that use a banned motif…'
+      await app.draw()
+      try {
+        const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }])
+        const { merged } = applyPatch(base, extractJson(reply))
+        await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
+        cs.history = compactHistory(cs.history, merged)
+      } catch (err) { console.error(`${MODULE_ID} |`, err) }
+    }
+    for (const h of find(cs.prepared.spec)) cs.prepared.spec.warnings.push(`${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)
+  }
+
   on('[data-act="generate"]', generate)
   on('[data-act="regenerate"]', generate)
 

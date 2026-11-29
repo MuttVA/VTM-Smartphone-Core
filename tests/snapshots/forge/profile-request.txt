@@ -35,4 +35,5 @@ LOCKED CHARACTER SHEET (write to it; do not change it)
 REQUEST
 A Ventrue ancilla.
 Importance tier: Major (about 2,000-2,500 words of printed prose).
+FOCUS: the character's whole life. This entry must stay useful long after tonight. Write about who they are across their life: family and upbringing, work, the Embrace or turning point, their sire or maker, how they feed, what they want, the people in their life, what others say about them. Any situation they are caught up in right now (a current event, trial, captivity, mission or scenario named in the request) is only their present circumstance: it may close Kindred Nights in a paragraph and drive at most ONE scheme. Do not make the other schemes, the relationships, the whispers, Domain or Mask and Mien about it, and do not introduce established characters through their part in it.
 Return the JSON object only.

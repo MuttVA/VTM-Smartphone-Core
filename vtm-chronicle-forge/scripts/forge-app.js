@@ -225,7 +225,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 function keepForm (app, val) {
   const state = { create: app.st.create, profile: app.st.profile, session: app.st.session, lore: app.st.lore, encounter: app.st.encounter, charsum: app.st.charsum, cogm: app.st.cogm }[app.st.tab]
   if (!state) return
-  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass', 'message']) {
+  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass', 'message', 'focus']) {
     const v = val(f)
     if (v !== undefined) state[f] = v
   }

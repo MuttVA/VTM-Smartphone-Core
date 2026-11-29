@@ -11,6 +11,7 @@
 import { TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { depthLine } from './polish.js'
+import { SCENARIO_RULE, focusLine, motifLine } from './style.js'
 
 const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}-${hi}`)
 
@@ -75,14 +76,17 @@ Rules:
 - A feature's "grants" is RARE: only set it when the merit/background is EXPLICITLY meant to hand the character a Discipline dot, a named power, or a Unique Power outright, in the shape { "disciplines": [{"discipline":"obfuscate","dots":1}], "powers": [{"discipline":"obfuscate","name":"Cloak of Shadows"}], "uniquePowers": ["name"] }. Leave it out for an ordinary merit/background.
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
 - Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Tie the character to the people already in the chronicle where it fits (a sire, a debt, a rival), and never make a near-copy of one of them. Secrets and hooks must tie into that chronicle's people and places.
-- Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. Keep rules text short and precise; keep flavour vivid.`
+- ${SCENARIO_RULE}
+- Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. The stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy or paperwork. Keep rules text short and precise; keep flavour vivid.`
 }
 
-export function buildSpcRequest ({ request, spcType, tier, depth = '', context, realNames = '' }) {
+export function buildSpcRequest ({ request, spcType, tier, depth = '', context, realNames = '', focus = 'life', motifs = [] }) {
   const lines = [context, '', `REQUEST\n${request.trim()}`]
   lines.push(spcType ? `Character type: ${spcType}.` : 'Choose the character type (mortal, ghoul or vampire) that suits the request.')
   lines.push(tier ? `Threat tier: ${tier}.` : 'Choose a threat tier that suits the request.')
   if (depthLine(depth)) lines.push(depthLine(depth))
+  // 0.45.0: what the writing is about, and what it keeps out (style.js)
+  for (const l of [focusLine(focus), motifLine(motifs)]) if (l) lines.push(l)
   if (realNames) lines.push(realNames) // 0.38.0: real names from the Name Bridge (names.js)
   lines.push('Return the JSON object only.')
   return lines.filter(l => l !== undefined).join('\n')

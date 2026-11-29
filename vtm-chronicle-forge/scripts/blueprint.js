@@ -17,6 +17,7 @@
 
 import { BRIEF_FIELDS, TONES, TIE_ROLES, NOTES_MAX, newBrief, briefFieldId } from './brief.js'
 import { lockCount, lockedText, sheetIsComplete, SHEET_SCHEMA, SPC_SCHEMA } from './blueprint-lock.js'
+import { FOCUS } from './style.js'
 
 const listKeys = schema => Object.entries(schema).filter(([, s]) => s.kind === 'list' || s.kind === 'map').map(([k]) => k)
 const SHEET_KEYS = listKeys(SHEET_SCHEMA)
@@ -102,6 +103,7 @@ export function readBlueprint (json, ctx = {}) {
     setting('ageClass', s.ageClass, Object.fromEntries((o.ageClasses ?? []).map(a => [a, a])), 'Age class')
     setting('powerTier', s.powerTier, o.powerTiers, 'Power tier')
   }
+  setting('focus', s.focus, FOCUS, 'Focus')
   const where = s.coterie ?? s.coterieId ?? s.where
   if (where) {
     const c = (ctx.coteries ?? []).find(x => x.id === where || lower(x.name) === lower(where))
@@ -275,7 +277,7 @@ export function applyBlueprint (state, data, { tab, mode = 'replace', tieChoices
   const changed = []
   const merge = mode === 'merge'
   const s = data.settings
-  const keys = tab === 'create' ? ['spcType', 'tier', 'depth', 'coterieId'] : ['charType', 'detail', 'ageClass', 'powerTier', 'coterieId']
+  const keys = tab === 'create' ? ['spcType', 'tier', 'depth', 'focus', 'coterieId'] : ['charType', 'detail', 'ageClass', 'powerTier', 'focus', 'coterieId']
   for (const k of keys) if (s[k] !== undefined && s[k] !== state[k]) { state[k] = s[k]; changed.push(k) }
   if (data.request) {
     if (merge && String(state.request ?? '').trim() && !String(state.request).includes(data.request)) state.request = `${String(state.request).trim()}\n\n${data.request}`
@@ -374,8 +376,8 @@ export function exportBlueprint (state, tab, { generated = null, lockGenerated =
   }
   const bp = state.blueprint ?? {}
   const settings = tab === 'create'
-    ? { spcType: state.spcType || '', tier: state.tier || '', depth: state.depth || 'standard', coterie: state.coterieId || '' }
-    : { charType: state.charType, importance: state.detail, ageClass: state.ageClass || '', powerTier: state.powerTier, coterie: state.coterieId || '' }
+    ? { spcType: state.spcType || '', tier: state.tier || '', depth: state.depth || 'standard', focus: state.focus || '', coterie: state.coterieId || '' }
+    : { charType: state.charType, importance: state.detail, ageClass: state.ageClass || '', powerTier: state.powerTier, focus: state.focus || '', coterie: state.coterieId || '' }
   for (const k of Object.keys(settings)) if (settings[k] === '') delete settings[k]
   let mechanics = bp.mechanics?.block ? { mode: bp.mechanics.mode, [tab === 'create' ? 'spc' : 'sheet']: bp.mechanics.block, ...(bp.mechanics.closed?.length ? { closed: bp.mechanics.closed } : {}), ...(bp.mechanics.complete === false ? { complete: false } : {}) } : { mode: 'guided' }
   if (generated && lockGenerated) {

@@ -37,6 +37,7 @@ Each value can be given as the option's id or its label (for example `"strong"` 
 
 - Create: `spcType` (mortal, ghoul, vampire, hunter, werewolf; thin-blood becomes vampire), `tier` (the Threat), `depth` (quick, standard, detailed), `coterie` (a coterie id or name, needs the Coteries module).
 - Profile: `charType` (vampire, thinblood, ghoul, mortal, hunter, werewolf), `importance` (prince, major, notable, minor), `ageClass` (fledgling, neonate, ancilla, elder), `powerTier` (weak, average, strong, deadly), `coterie`.
+- Both: `focus`: `life` (their whole life, the default), `balanced`, or `situation` (centred on what they are caught up in right now).
 
 You can also split settings per generator: `"settings": { "create": {...}, "profile": {...} }`.
 
@@ -97,6 +98,18 @@ The other generator's block (for example `spc` in a Profile blueprint) is left o
 - Nothing is ever downloaded.
 
 When you edit an existing actor, its portrait is kept unless `"replacePortrait": true`. To use a picture on your computer, attach it with the paperclip or pick it with Browse SPC portraits. Don't put images in the JSON.
+
+## Writing a blueprint (for ChatGPT or by hand)
+
+The AI writes the most about whatever the blueprint mentions most. These habits keep the entry about the character, and keep invented detail out:
+
+- **Name the current situation once.** Put a trial, captivity or mission in one sentence of `request`, or in one `canon` line. Don't repeat it in `role`, `standing`, `concept`, `desire`, `ambition`, `motivations`, the history or the notes. If six fields say "The Buy-In", the profile will be about The Buy-In.
+- **Give life-level fields life-level answers.** `ambition`, `desire`, `concept` and `role` should say who the character is over years ("a hospital orderly who learned to read people", "to never be owned again"), not what they want this week in this scenario.
+- **Say what is fixed about the scenario, and forbid the rest.** For example: canon "He was taken to the Buy-In site with seven others" plus `avoid` "Do not invent how he was taken, who runs the site, where it is, or who works there." Forge now has a standing rule against inventing scenario facts. Saying it in the blueprint as well makes it stronger.
+- **Keep the scenario out of Avoid.** "Do not predetermine the outcome of The Buy-In" still puts The Buy-In in front of the AI again. Prefer "No fixed outcome for his current situation."
+- **Use `settings.focus`.** Use `"life"` (the default) for a sourcebook entry. Use `"situation"` only when you want the entry centred on the scenario.
+- **Ban motifs on the form, not only in the blueprint.** Words like ledger, audit, catalogue or "XP ledger" anywhere in the blueprint are picked up as imagery. Write "XP spent" instead. Put any words you never want used in **Keep out of the writing** on the Create or Profile tab, where Forge checks for them and has the AI rewrite any passage that slips.
+- **Ask for invention only where you want it.** "Invent his sire" is fine. Pair it with what the sire must *not* be tied to, such as "not involved in the Buy-In".
 
 ## Replace or merge
 

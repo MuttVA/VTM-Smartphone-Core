@@ -35,6 +35,8 @@ import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, sheetIsComplete, SHEET_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
+import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction } from './style.js'
+import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -46,7 +48,7 @@ export function newProfileState () {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
     attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(),
-    blueprint: null, lockConflicts: [], lockAck: false
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
 
@@ -63,7 +65,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'portraitOff', 'currentImg', 'brief', 'nightfeed', 'blueprint', 'lockConflicts', 'lockAck']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'portraitOff', 'currentImg', 'brief', 'nightfeed', 'blueprint', 'lockConflicts', 'lockAck', 'focus']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -188,7 +190,7 @@ function preview (ps) {
   const vocab = ps.vocab
   const busy = ps.busy ? 'disabled' : ''
   const done = key => ps.results.some(r => r.key === key)
-  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : [])]
+  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : []), ...profileMotifHits(profile, getMotifs()).map(h => `${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)]
 
   let book = ''
   if (profile) {
@@ -245,9 +247,11 @@ export function drawProfile (app) {
         <label class="vtm-forge-inline">Type <select name="charType" ${disabled}>${options(Object.entries(CHAR_TYPES), ps.charType)}</select></label>
         ${ageable ? `<label class="vtm-forge-inline">Age class <select name="ageClass" ${disabled}>${options(AGE_CLASSES.map(a => [a, a[0].toUpperCase() + a.slice(1)]), ps.ageClass, 'Any')}</select></label>` : ''}
         <label class="vtm-forge-inline" title="How weak or deadly they are — independent of age class"><i class="fa-solid fa-scale-balanced"></i> Power tier <select name="powerTier" ${disabled}>${options(Object.entries(POWER_TIERS).map(([id, t]) => [id, t.label]), ps.powerTier)}</select></label>
+        ${focusSelect(ps, { busy: !!ps.busy })}
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
       ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
+      ${motifsPanel({ busy: !!ps.busy })}
       ${ps.editActorId ? '' : nightfeedPanel(ps.nightfeed ??= newNightfeed(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       ${ps.prepared ? '' : portraitPanel(ps, { busy: !!ps.busy, compact: true })}
@@ -347,7 +351,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 
 const freshProfileMessages = (ps, sheet, context) => [
   { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '' }), ps.attachments) }
+  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs() }), ps.attachments) }
 ]
 
 /**
@@ -359,6 +363,30 @@ const freshProfileMessages = (ps, sheet, context) => [
  * call, just run automatically so noticing it is never necessary in the first place.
  */
 async function autoTighten (app, ps) {
+  await tightenOnce(app, ps)
+  await rewriteMotifs(app, ps)
+}
+
+/**
+ * 0.45.0: the banned motifs (style.js) are a rule in the request, and are also checked here: any field
+ * that still uses one is rewritten once, alone, the same way Tighten to length works. Whatever is left
+ * after that shows as a warning in the preview.
+ */
+async function rewriteMotifs (app, ps) {
+  const motifs = getMotifs()
+  const hits = profileMotifHits(ps.prepared?.profile, motifs)
+  if (!hits.length) return
+  ps.busy = `Rewriting ${hits.length} passage${hits.length === 1 ? '' : 's'} that use${hits.length === 1 ? 's' : ''} a banned motif…`
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(motifRewriteInstruction(hits, motifs)) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+  }
+}
+
+async function tightenOnce (app, ps) {
   const instruction = tightenInstruction(ps.prepared.profile, ps.detail)
   if (!instruction) return
   ps.busy = 'Tightening the profile to length…'
@@ -379,7 +407,7 @@ export function bindProfile (app, root, on, val) {
   const ps = app.st.profile
 
   const keep = () => {
-    for (const f of ['request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'scope']) {
+    for (const f of ['request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'scope', 'focus']) {
       const v = val(f)
       if (v !== undefined) ps[f] = v
     }
@@ -412,6 +440,7 @@ export function bindProfile (app, root, on, val) {
 
   bindPortrait(ps, on, redraw)
   restoreGallery(root, ps)
+  bindStyle(on, redraw)
   bindBlueprint(app, 'profile', { on, redraw, keep, state: () => ps, stateOf: t => app.st[t], generated: () => ps.prepared?.sheet ?? null })
 
   const generate = () => {
