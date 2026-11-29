@@ -58,7 +58,12 @@ import {
   hasPlaylistAlongsideVideo,
   fetchYouTubePlaylistTitle,
   mapLimited,
-  applyJukeboxVolume
+  applyJukeboxVolume,
+  currentTrackIndex,
+  isLocallyPaused,
+  setLocallyPaused,
+  isLocallyMuted,
+  setLocallyMuted
 } from './jukebox-data.js'
 
 import { getYouTubePlayer, readYouTubePlaylist } from './youtube-player.js'
@@ -284,11 +289,13 @@ export class AmbianceApp {
     }
     const activePlaylist = playlists.find(p => p.id === this._jbActivePlaylistId) ?? null
 
+    const nowIndex = currentTrackIndex(now)
+    const localPaused = isLocallyPaused()
     const tracks = (activePlaylist?.tracks ?? []).map((t, index) => ({
       ...t,
       index,
       position: index + 1,
-      current: activePlaylist?.id === now.playlistId && index === now.trackIndex
+      current: activePlaylist?.id === now.playlistId && index === nowIndex
     }))
     const currentTrack = tracks.find(t => t.current)
     const venue = getCurrentVenue()
@@ -308,10 +315,14 @@ export class AmbianceApp {
       author: currentTrack?.author ?? '',
       art: currentTrack?.thumbnail ?? '',
       currentUrl: currentTrack?.url ?? '',
-      playIcon: now.isPlaying ? 'fa-pause' : 'fa-play',
+      // Someone who can't drive the shared Jukebox still gets a working play/pause: it pauses the music on their own computer only.
+      playIcon: (now.isPlaying && !localPaused) ? 'fa-pause' : 'fa-play',
+      playTitle: localPaused ? 'Rejoin the music' : (canOp ? 'Play / Pause for everyone' : 'Pause / play just for you'),
+      localPaused,
+      hearsMusic: now.isPlaying && !localPaused,
       loopLabel: { off: '', all: 'ALL', one: '1' }[now.loopMode] ?? '',
       shuffle: !!now.shuffle,
-      isPlaying: now.isPlaying,
+      isPlaying: now.isPlaying && !localPaused,
       modeClass: isCarRadio ? 'car-radio' : 'jukebox',
       isJukeboxMode: !isCarRadio,
       isCarRadioMode: isCarRadio,
@@ -334,7 +345,8 @@ export class AmbianceApp {
       muffleLabel: MUFFLE_LABELS[muffle.reason] ?? '',
       presetOptions: JUKEBOX_PRESETS,
       fxOn: game.settings.get(MODULE_ID, 'jukeboxFxOn') ?? true,
-      muteIcon: game.settings.get(MODULE_ID, 'jukeboxMuted') ? 'fa-volume-xmark' : 'fa-volume-high',
+      muteIcon: isLocallyMuted() ? 'fa-volume-xmark' : 'fa-volume-high',
+      muted: isLocallyMuted(),
       chronicleName: game.world.title || 'This Chronicle'
     }
   }
@@ -699,7 +711,16 @@ export class AmbianceApp {
 
     this._bindDragReorder(root)
 
-    root.querySelector('[data-action="toggle-play"]')?.addEventListener('click', () => requestAction('togglePlayPause', { playlistId: this._jbActivePlaylistId }))
+    root.querySelectorAll('[data-action="toggle-play"]').forEach(btn => btn.addEventListener('click', () => {
+      // A personal pause is lifted first, by anyone; only then does the button drive the shared Jukebox (if this person may).
+      if (isLocallyPaused()) { setLocallyPaused(false); return }
+      if (canOperate()) requestAction('togglePlayPause', { playlistId: this._jbActivePlaylistId })
+      else setLocallyPaused(true)
+    }))
+    root.querySelectorAll('[data-action="toggle-local-pause"]').forEach(btn => btn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      setLocallyPaused(!isLocallyPaused())
+    }))
     root.querySelector('[data-action="prev"]')?.addEventListener('click', () => requestAction('prev'))
     root.querySelector('[data-action="next"]')?.addEventListener('click', () => requestAction('next'))
     root.querySelector('[data-action="cycle-loop"]')?.addEventListener('click', () => requestAction('cycleLoop'))
@@ -709,14 +730,16 @@ export class AmbianceApp {
     root.querySelector('[data-action="seek-forward"]')?.addEventListener('click', () => this._seekRelative(10))
     this._bindSeekBar(root)
 
+    // One press can reach this twice in Car Radio (the knob's own click handling plus the button's), which used to mute and
+    // immediately un-mute again; a second call within a moment is ignored.
     const toggleMute = async () => {
-      const muted = !(game.settings.get(MODULE_ID, 'jukeboxMuted') ?? false)
-      await game.settings.set(MODULE_ID, 'jukeboxMuted', muted)
-      const player = getYouTubePlayer()
-      if (muted) player?.mute?.(); else player?.unMute?.()
+      const t = Date.now()
+      if (t - (this._lastMuteToggle ?? 0) < 400) return
+      this._lastMuteToggle = t
+      await setLocallyMuted(!isLocallyMuted())
       this.render()
     }
-    root.querySelector('[data-action="toggle-mute"]')?.addEventListener('click', toggleMute)
+    root.querySelectorAll('[data-action="toggle-mute"]').forEach(btn => btn.addEventListener('click', toggleMute))
 
     const presetSelect = root.querySelector('.vtm-jb-preset-select')
     if (presetSelect) {
@@ -921,7 +944,7 @@ export class AmbianceApp {
       if (totalEl) totalEl.textContent = fmtTime(duration)
 
       if (prompt) {
-        const shouldBePlaying = getNowPlaying().isPlaying
+        const shouldBePlaying = getNowPlaying().isPlaying && !isLocallyPaused()
         const stuck = shouldBePlaying && player?.getPlayerState?.() !== 1 // 1 = YT.PlayerState.PLAYING
         prompt.hidden = !stuck
       }

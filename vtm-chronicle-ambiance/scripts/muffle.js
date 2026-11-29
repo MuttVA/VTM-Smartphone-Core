@@ -23,7 +23,7 @@
  */
 
 import { MODULE_ID } from './mood-data.js'
-import { setJukeboxVolumeScale, getNowPlaying } from './jukebox-data.js'
+import { setJukeboxVolumeScale, getNowPlaying, isLocallyMuted, isLocallyPaused } from './jukebox-data.js'
 
 export const MUFFLE_HOOK = `${MODULE_ID}.muffleChanged`
 
@@ -137,7 +137,8 @@ function thump () {
 }
 
 function somethingIsPlaying () {
-  if (getNowPlaying().isPlaying) return true
+  // A Jukebox this person muted or paused for themselves doesn't count as "playing" for them.
+  if (getNowPlaying().isPlaying && !isLocallyMuted() && !isLocallyPaused()) return true
   try { return !!game.settings.get(MODULE_ID, 'currentMood') } catch { return false }
 }
 

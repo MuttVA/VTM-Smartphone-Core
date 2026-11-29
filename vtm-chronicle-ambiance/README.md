@@ -111,6 +111,37 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.11.0
+
+- **Your own pause and mute, which the GM can't undo.** Every listener gets a
+  "Pause just for me" button (under the song title, and the headphones icon on
+  the mini player). Players who can't drive the Jukebox (GM Control mode) also
+  get a working Play/Pause button again: it pauses the music on their own
+  computer only. Rejoining jumps back to where the table is. A personal pause
+  lasts until you rejoin or reload; mute is remembered. Before, the sync loop
+  restarted a paused player within 4 seconds.
+- **Mute that stays muted.** Mute is now enforced every few seconds (volume 0
+  plus YouTube's mute), so a new song or YouTube resetting itself can't bring
+  the sound back. The old first-click "audio unlock" un-muted anyone who had
+  muted before reloading; it's gone. In Car Radio, one tap on the knob could
+  toggle mute twice (on, then straight back off); that's fixed too.
+- **Fewer cut-outs.** Causes found and fixed:
+  - Slow connections got stuck in a seek loop: drift correction seeked, the
+    seek re-buffered, the player fell behind again and was seeked again. Now
+    corrections have a 15 s cooldown and a client that keeps drifting gets a
+    10 s leash instead of more seeks.
+  - Loop One (and Loop All on a one-song playlist) went silent at the end of
+    the song for everyone: the same song "restarting" looked like no change.
+    Each start now carries its own token, so it really restarts.
+  - Reordering or removing a song above the one playing switched everyone to a
+    different song (now-playing was stored by position). It's now pinned by the
+    song's id.
+  - The first click in Foundry paused whatever was playing for a few seconds
+    (the old audio unlock). Clicks now just re-apply your volume and resync.
+- Still by design: at Hunger 5 or in Frenzy your music drops to about a third
+  (Beast muffle). Your own pause/mute also silences the muffle heartbeat when
+  no Mood is playing.
+
 ## New in 0.10.2
 
 - Renamed from Ambiance to Jukebox everywhere a player or GM sees it (window,

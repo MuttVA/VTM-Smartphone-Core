@@ -8,7 +8,7 @@
 
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './ambiance-app.js'
-import { initJukebox, isJukeboxJournal } from './jukebox-data.js'
+import { initJukebox, isJukeboxJournal, LOCAL_AUDIO_HOOK } from './jukebox-data.js'
 import { getVenues, triggerVenue } from './venue-data.js'
 import { initMuffle, reapplyMuffle, MUFFLE_HOOK } from './muffle.js'
 
@@ -227,6 +227,7 @@ Hooks.on('updateSetting', (setting) => {
   if (app?.isOpen && (setting.key.startsWith(`${MODULE_ID}.jukebox`) || setting.key === `${MODULE_ID}.venues`)) app.render()
 })
 Hooks.on(MUFFLE_HOOK, () => { if (app?.isOpen) app.render() })
+Hooks.on(LOCAL_AUDIO_HOOK, () => { if (app?.isOpen) app.render() })
 Hooks.on('updateJournalEntry', (doc) => {
   if (app?.isOpen && isJukeboxJournal(doc)) app.render()
 })

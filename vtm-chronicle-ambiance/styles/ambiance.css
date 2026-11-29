@@ -992,6 +992,28 @@
 }
 .vtm-jbx-muffle-note i { color: #ff4d5e; }
 
+/* "Pause just for me": this listener's own pause, which the GM's playback never overrides. */
+.vtm-jbx-local-pause {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--jb-border);
+  background: transparent;
+  color: var(--jb-text-muted, var(--jb-text));
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.vtm-jbx-local-pause:hover { opacity: 1; border-color: var(--jb-border-active); }
+.vtm-jbx-local-pause.is-active { opacity: 1; color: var(--jb-accent); border-color: var(--jb-border-active); box-shadow: var(--jb-glow-accent); }
+
 /* ---------- Header (drag handle — see _bindWindowChrome) ---------- */
 
 .vtm-jbx-header {
