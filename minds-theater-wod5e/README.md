@@ -16,6 +16,8 @@ Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths 
 
 0.10 removed the attack-animation system (presets, Effect Library, JB2A clips and their settings) and the three side columns. Old saved effect assignments on weapons are simply ignored.
 
+- **Hunger looks (0.18.0).** A vampire's portrait shows their Hunger in every scene, not only in fights: a faint red edge at Hunger 2, a slow breath at 3, a heartbeat at 4, a racing heartbeat with the picture running red at 5, and the Beast in a frenzy. Module Settings → "Hunger looks on portraits": Always, Only in fights, or Off.
+
 ## What this is **not** (yet)
 
 - Saved pool edits: every pool edit is for that roll only.

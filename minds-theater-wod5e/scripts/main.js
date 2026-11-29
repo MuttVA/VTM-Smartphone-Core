@@ -31,6 +31,12 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: String, default: "noir", choices: { noir: "Noir", neon: "Neon" },
     onChange: () => redraw()
   });
+  game.settings.register(MODULE_ID, "hungerLooks", {
+    name: "Hunger looks on portraits",
+    hint: "A vampire's portrait on the stage shows their Hunger: a faint red edge at 2, a slow breath at 3, a heartbeat at 4, a racing heartbeat at 5, and the Beast in a frenzy. Always (in any scene), only while Battle Mode is on, or never.",
+    scope: "world", config: true, type: String, default: "always", choices: { always: "Always", fights: "Only in fights", off: "Off" },
+    onChange: () => repaintFigures()
+  });
   game.settings.register(MODULE_ID, "strikeVolume", {
     name: "Battle Mode: strike volume",
     hint: "How loud punches, claws, grapples and bites are on this computer. 0 turns them off.",

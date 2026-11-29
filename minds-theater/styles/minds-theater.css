@@ -280,6 +280,11 @@
   transition: opacity var(--mt-fade) ease, transform var(--mt-fade) ease;
 }
 #minds-theater .mt-caption.mt-on { opacity: 1; transform: none; }
+/* 0.25.0: the place, and the Clock's time, date and weather under it */
+#minds-theater .mt-caption { display: flex; flex-direction: column; gap: 0.5vh; }
+#minds-theater .mt-cap-place { line-height: 1.05; }
+#minds-theater .mt-cap-clock { font-family: var(--vtmc-font-ui, system-ui, sans-serif); font-size: 2vh; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.82; }
+#minds-theater .mt-caption:has(.mt-cap-clock) { border-bottom-color: rgba(190, 30, 45, 0.6); }
 
 /* Curtain + title card */
 #minds-theater-curtain {

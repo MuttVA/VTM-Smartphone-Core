@@ -601,8 +601,13 @@ body.vtmc-reduce-motion #mt-bm-defend, body.vtmc-reduce-motion .mt-bm-def-card {
 
 /* Hunger at the edge: a red rim that breathes. Frenzy goes further. */
 .mt-bm-hunger-look { position: absolute; inset: 0; pointer-events: none; border-radius: 4px; }
-.mt-bm-hl-h4 { box-shadow: inset 0 0 18px rgba(170, 14, 34, 0.45); animation: mt-bm-hunger 3.2s ease-in-out infinite; }
-.mt-bm-hl-h5 { box-shadow: inset 0 0 26px rgba(190, 14, 34, 0.7), 0 0 14px rgba(190, 14, 34, 0.35); animation: mt-bm-hunger 1.9s ease-in-out infinite; }
+.mt-bm-hl-h2 { box-shadow: inset 0 0 12px rgba(150, 14, 30, 0.28); }
+.mt-bm-hl-h3 { box-shadow: inset 0 0 16px rgba(160, 14, 32, 0.38); animation: mt-bm-hunger 4.2s ease-in-out infinite; }
+.mt-bm-hl-h4 { box-shadow: inset 0 0 20px rgba(175, 14, 34, 0.5), 0 0 8px rgba(175, 14, 34, 0.2); animation: mt-bm-heartbeat 1.3s ease-in-out infinite; }
+.mt-bm-hl-h5 { box-shadow: inset 0 0 28px rgba(195, 14, 34, 0.72), 0 0 16px rgba(195, 14, 34, 0.38); animation: mt-bm-heartbeat 0.85s ease-in-out infinite; }
+/* a heartbeat: two quick beats, then rest */
+@keyframes mt-bm-heartbeat { 0%, 40%, 100% { opacity: 0.5; } 10% { opacity: 1; } 22% { opacity: 0.65; } 30% { opacity: 0.95; } }
+#minds-theater .mt-actor:has(.mt-bm-hl-h5) .mt-actor-media { filter: saturate(1.15) sepia(0.12) hue-rotate(-8deg); }
 .mt-bm-hl-frenzy {
   box-shadow: inset 0 0 34px rgba(210, 10, 30, 0.85), 0 0 22px rgba(210, 10, 30, 0.5); background: rgba(150, 0, 20, 0.16); mix-blend-mode: normal;
   animation: mt-bm-hunger 0.9s ease-in-out infinite;

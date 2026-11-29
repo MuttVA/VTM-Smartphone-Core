@@ -317,7 +317,8 @@ export class TheaterPanel extends ApplicationV2 {
         <div class="mt-box">
           <h3><i class="fa-solid fa-location-dot"></i> On-screen caption</h3>
           <label class="mt-check"><input type="checkbox" data-bind="caption.show" ${s.caption.show ? "checked" : ""}/> Show a caption in the corner</label>
-          <input type="text" data-bind="caption.text" value="${esc(s.caption.text)}" placeholder="e.g. The Drowned Chapel — Midnight" />
+          <input type="text" data-bind="caption.text" value="${esc(s.caption.text)}" placeholder="${calendarApi() ? "The place (blank: the backdrop's name)" : "e.g. The Drowned Chapel — Midnight"}" />
+          ${calendarApi() ? `<label class="mt-check" data-tooltip="Under the place: the chronicle's time, date and weather from the Clock, kept up to date on every screen"><input type="checkbox" data-bind="caption.clock" ${s.caption.clock !== false ? "checked" : ""}/> <i class="fa-solid fa-clock"></i> Add the time and weather</label>` : ""}
           <h3 class="mt-mt"><i class="fa-solid fa-sun"></i> Time of day</h3>
           ${calendarApi() ? `<label class="mt-check" data-tooltip="The stage turns to Dawn, Midday, Dusk, Night... as the chronicle Calendar's clock moves. Choosing a time yourself turns this off."><input type="checkbox" data-bind="atmosphere.followCalendar" ${s.atmosphere.followCalendar ? "checked" : ""}/> <i class="fa-solid fa-calendar-days"></i> Follow the Calendar${s.atmosphere.followCalendar && calendarPreset() ? ` <span class="mt-muted">(now ${esc(TIME_PRESETS[calendarPreset()]?.label ?? "")})</span>` : ""}</label>` : ""}
           <div class="mt-chips">${Object.entries(TIME_PRESETS)

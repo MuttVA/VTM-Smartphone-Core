@@ -229,9 +229,14 @@ Hooks.once("ready", () => {
   migrateToActs().then(() => refreshLiveBar()).catch((err) => console.warn("minds-theater | couldn't move the saved scenes into Acts", err));
   // the time of day follows the chronicle Calendar's clock when a stage is set to — the calendar has no live "tick" event of its
   // own, so we catch up on its explicit changes (start/pause/advance/set) and poll gently while it runs on its own between them
-  Hooks.on("updateSetting", (setting) => { if (setting?.key === "vtm-chronicle-phone-calendar.chronicleTime") onCalendarChange(); });
+  Hooks.on("updateSetting", (setting) => {
+    if (setting?.key === "vtm-chronicle-phone-calendar.chronicleTime") onCalendarChange();
+    if (setting?.key === "vtm-chronicle-phone-calendar.chronicleTime" || setting?.key === "vtm-chronicle-phone-weather.weatherState") overlay.refreshCaption();
+  });
   setTimeout(() => onCalendarChange(), 500);
   setInterval(() => onCalendarChange(), 60000);
+  // the caption's clock line, on every screen
+  setInterval(() => overlay.refreshCaption(), 30000);
 
   const clone = (x) => foundry.utils.deepClone(x);
   const gm = (what) => {
