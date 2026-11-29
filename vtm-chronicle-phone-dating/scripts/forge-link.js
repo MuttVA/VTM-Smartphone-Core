@@ -1,5 +1,5 @@
 /**
- * Nightcap ↔ Forge: optional AI writing through the GM's Forge connection (GM's browser only).
+ * Bleedr ↔ Forge: optional AI writing through the GM's Forge connection (GM's browser only).
  * Without Forge, the built-in generator and the GM's own words do the job.
  */
 

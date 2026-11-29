@@ -1,4 +1,4 @@
-// Phone: Nightcap 0.1.0: the pure rules, plus the store run against a mocked Foundry as the lead GM.
+// Phone: Bleedr 0.1.1: the pure rules, plus the store run against a mocked Foundry as the lead GM.
 //   node tests/dating-test.mjs
 let pass = 0
 let fail = 0

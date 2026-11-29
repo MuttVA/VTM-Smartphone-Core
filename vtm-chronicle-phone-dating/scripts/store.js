@@ -1,5 +1,5 @@
 /**
- * Nightcap: where everything lives and how it changes.
+ * Bleedr: where everything lives and how it changes.
  *
  *   The roster (world setting `roster`)   the profiles anyone may see; only a GM writes it.
  *   The Storyteller notes (one journal    each profile's hidden half: interest, who answers (auto or
@@ -22,7 +22,7 @@ const NOTES_FLAG = 'notesStore'
 const MAX_MSGS = 120
 
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
-export const appName = () => String(setting('appName') || 'Nightcap').trim() || 'Nightcap'
+export const appName = () => String(setting('appName') || 'Bleedr').trim() || 'Bleedr'
 
 const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? null
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -224,7 +224,7 @@ const handled = new Set()
 const later = (ms, fn) => setTimeout(() => { Promise.resolve(fn()).catch(err => console.error(`${MODULE_ID} |`, err)) }, ms)
 const pause = () => (setting('instant') ? 50 : 1500 + Math.random() * 4500)
 
-/** Called on the lead GM for every change to a character's Nightcap flags (and once at ready). */
+/** Called on the lead GM for every change to a character's Bleedr flags (and once at ready). */
 export async function answer (actor, { aiReply = null } = {}) {
   if (!isLeadGM() || !actor) return
   for (const m of matchesOf(actor)) {

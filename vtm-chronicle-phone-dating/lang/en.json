@@ -19,6 +19,6 @@
       },
       "instant": { "name": "Answer instantly", "hint": "Automatic profiles answer at once instead of after a few seconds' pause." }
     },
-    "errors": { "PhoneMissing": "Nightcap needs the VtM Chronicle Phone module (vtm-chronicle-phone) to be active." }
+    "errors": { "PhoneMissing": "Bleedr needs the VtM Chronicle Phone module (vtm-chronicle-phone) to be active." }
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Nightcap: the Storyteller's side, on the GM's own phone.
+ * Bleedr: the Storyteller's side, on the GM's own phone.
  *   Inbox   everything waiting on you: likes and date invites set to "GM", messages, hunt rolls
  *   Roster  the profiles: write, generate (built-in or Forge), hide, target at one character
  *   Chats   every character's matches; answer as the profile, accept dates, feed, ghost
