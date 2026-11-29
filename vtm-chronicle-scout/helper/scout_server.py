@@ -194,7 +194,7 @@ def search_brave(q, limit):
     _brave_last = time.time()
     r = HTTP.get('https://api.search.brave.com/res/v1/images/search', timeout=20,
                  headers={'X-Subscription-Token': key, 'Accept': 'application/json'},
-                 params=dict(q=q, count=min(100, limit * 3), safesearch='off'))
+                 params=dict(q=q, count=100, safesearch='off'))   # one request, as many results as allowed
     r.raise_for_status()
     out = []
     for x in r.json().get('results', []):
@@ -214,6 +214,7 @@ def search_brave(q, limit):
 
 SOURCES = {'brave': search_brave, 'wikimedia': search_wikimedia, 'openverse': search_openverse,
            'pexels': search_pexels, 'unsplash': search_unsplash, 'flickr': search_flickr}
+PAID_ONE_QUERY = {'brave'}
 KEYED = {'brave': 'braveKey', 'pexels': 'pexelsKey', 'unsplash': 'unsplashKey', 'flickr': 'flickrKey'}
 
 TIME_WORDS = re.compile(r'\b(at\s+)?(\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)|midnight|noon|morning|afternoon|dawn|dusk|tonight|late at night)\b', re.I)
@@ -462,8 +463,10 @@ def do_search(body):
     min_w = int(body.get('minWidth') or 1600)
 
     raw, errors = [], []
-    for q in queries[:3]:
+    for qi, q in enumerate(queries[:3]):
         for s in sources:
+            if s in PAID_ONE_QUERY and qi > 0:
+                continue            # paid per request: one query per Scout search
             try:
                 raw += SOURCES[s](q, limit)
             except Exception as e:
