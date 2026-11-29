@@ -1,7 +1,7 @@
 // The Actors picker: a search box, a filter, and the world's Actors as tiles. One component for the Library (click = put on stage), the Groups editor (click = add to the group) and picking
 // someone from the Stage tab. The rules are actors.js.
 
-import { actorTiles, actorCounts, actorUuidFromDrop, groupByFolder, shelvesItself } from "./actors.js";
+import { actorTiles, actorCounts, actorUuidFromDrop, groupByFolder, shelvesItself, typeLabel } from "./actors.js";
 import { backStyle } from "./suite.js";
 
 // The Actors in their Foundry folders, each folder folding shut (remembered on this computer)
@@ -21,6 +21,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
  *   compact                       a smaller grid (inside the Groups editor)
  *   world()                       every Actor in the world, for the "not on the shelf yet" nudge
  *   addManyToShelf(uuids)         put several Actors on the shelf in one go
+ *   onStage(tile)                 (optional) is this Actor on the stage now? marks the tile
+ *   extraBar                      (optional) more buttons for the bar, as HTML (their data-action is the panel's)
+ *   hint                          (optional) the line under the bar, instead of the usual one
+ * Without addToShelf/removeFromShelf it is simply every Actor `actors()` gives (the Characters tab): no drop-to-add, no cross.
  */
 export function mountActors(root, host, api) {
   host.q ??= "";
@@ -30,14 +34,19 @@ export function mountActors(root, host, api) {
   host.byFolder ??= true;
   host.closed ??= loadFolds();
 
-  const tileHtml = (t) => `<div class="ac-tile" data-uuid="${esc(t.uuid)}" draggable="true" tabindex="0" role="button" title="${esc(api.primary.label)}: ${esc(t.name)}">
-          <span class="ac-pic" style="${esc(backStyle(t.back))}"><img src="${esc(t.src)}" alt="" loading="lazy" draggable="false"></span>
+  const tileHtml = (t) => {
+    const live = !!api.onStage?.(t);
+    const label = typeLabel(t.type) || (t.kind === "npc" ? "NPC" : "");
+    return `<div class="ac-tile ${live ? "ac-live" : ""} ${t.kind === "character" ? "ac-pc" : ""}" data-uuid="${esc(t.uuid)}" draggable="true" tabindex="0" role="button" title="${esc(api.primary.label)}: ${esc(t.name)}">
+          <span class="ac-pic" style="${esc(backStyle(t.back))}">${t.src ? `<img src="${esc(t.src)}" alt="" loading="lazy" decoding="async" draggable="false">` : `<i class="fa-solid fa-user-secret ac-nopic"></i>`}</span>
           <span class="ac-name">${esc(t.name)}</span>
-          ${t.kind === "npc" ? `<span class="ac-tag">NPC</span>` : ""}
+          ${label ? `<span class="ac-tag">${esc(label)}</span>` : ""}
+          ${live ? `<span class="ac-onstage" title="On the stage now"><i class="fa-solid fa-masks-theater"></i></span>` : ""}
           ${t.suite ? `<span class="ac-suite" title="${t.suite} ${t.suite === 1 ? "portrait" : "portraits"} in their suite"><i class="fa-solid fa-image-portrait"></i> ${t.suite}</span>` : ""}
           <button type="button" class="ac-edit" data-portraits title="Portraits (their suite)"><i class="fa-solid fa-pen"></i></button>
-          <button type="button" class="ac-remove" data-remove title="Take off this shelf (the Actor itself is not touched)"><i class="fa-solid fa-xmark"></i></button>
+          ${api.removeFromShelf ? `<button type="button" class="ac-remove" data-remove title="Take off this shelf (the Actor itself is not touched)"><i class="fa-solid fa-xmark"></i></button>` : ""}
         </div>`;
+  };
   /** The grid, or (by folder) one folding section a folder. While searching every folder is open. */
   const gridHtml = (tiles, emptyText) => {
     if (!tiles.length) return `<div class="ac-grid"><p class="ac-empty">${emptyText}</p></div>`;
@@ -60,19 +69,20 @@ export function mountActors(root, host, api) {
     // the world's Actors not on the shelf yet (the ones made before new Actors came by themselves)
     const world = api.world ? [...api.world()] : [];
     const onShelf = new Set(actors.map((a) => a.uuid ?? `Actor.${a.id}`));
-    const missing = api.compact ? [] : world.filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`));
+    const missing = api.compact || !api.addToShelf ? [] : world.filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`));
     const chip = (id, label, n) => `<button type="button" class="ac-chip ${host.kind === id ? "on" : ""}" data-kind="${id}">${label} <span class="ac-count">${n}</span></button>`;
     root.innerHTML = `<div class="ac-wrap ${api.compact ? "compact" : ""}">
       <div class="ac-bar">
         <input type="search" class="ac-search" data-q placeholder="Search your Actors…" value="${esc(host.q)}" aria-label="Search your Actors" autocomplete="off">
-        <span class="ac-chips" role="group" aria-label="Which Actors">${chip("all", "All", counts.all)}${chip("character", "Characters", counts.character)}${chip("npc", "NPCs", counts.npc)}</span>
+        <span class="ac-chips" role="group" aria-label="Which Actors">${chip("all", "All", counts.all)}${chip("character", "Players'", counts.character)}${chip("npc", "NPCs", counts.npc)}</span>
         <label class="ac-check" title="Actors that only have the mystery man for a picture"><input type="checkbox" data-art ${host.withArt ? "checked" : ""}> Only with a picture</label>
         ${api.compact ? "" : `<label class="ac-check" title="Group them by their folders in Foundry's Actors sidebar"><input type="checkbox" data-byfolder ${host.byFolder ? "checked" : ""}> By folder</label>
         ${host.byFolder ? `<span class="ac-folds"><button type="button" class="ac-link" data-folds="open">Open all</button> · <button type="button" class="ac-link" data-folds="shut">Fold all</button></span>` : ""}`}
+        ${api.extraBar ?? ""}
       </div>
       ${missing.length && api.addManyToShelf ? `<p class="ac-note ac-missing"><i class="fa-solid fa-user-plus"></i> <span>${missing.length} ${missing.length === 1 ? "Actor in the world is" : "Actors in the world are"} not on the shelf. New ones come by themselves.</span> <button type="button" class="ac-btn" data-shelve-missing>Add ${missing.length === 1 ? "it" : `all ${missing.length}`}</button></p>` : ""}
-      <p class="ac-note">${total === all ? `${all} ${all === 1 ? "Actor" : "Actors"}` : `${total} of ${all} Actors`}${total > tiles.length ? ` (showing the first ${tiles.length}: search to narrow it down)` : ""}. Click one to <b>${esc(api.primary.label.toLowerCase())}</b>. They come as their default portrait.</p>
-      ${all === 0 ? `<div class="ac-shelf-empty"><i class="fa-solid fa-user-plus"></i><p><b>Nothing here yet.</b></p><p>Drag an Actor from the <b>Actors</b> sidebar into this area to put them here. Only the Actors you put here are offered.</p></div>` : ""}
+      <p class="ac-note">${api.hint ? `${esc(api.hint)} ` : ""}${total === all ? `${all} ${all === 1 ? "Actor" : "Actors"}` : `${total} of ${all} Actors`}${total > tiles.length ? ` (showing the first ${tiles.length}: search to narrow it down)` : ""}. ${api.hint ? "" : `Click one to <b>${esc(api.primary.label.toLowerCase())}</b>. They come as their default portrait.`}</p>
+      ${all === 0 && api.addToShelf ? `<div class="ac-shelf-empty"><i class="fa-solid fa-user-plus"></i><p><b>Nothing here yet.</b></p><p>Drag an Actor from the <b>Actors</b> sidebar into this area to put them here. Only the Actors you put here are offered.</p></div>` : ""}
       ${gridHtml(tiles, all ? "No Actor matches that." : "")}
       ${total > tiles.length ? `<div class="ac-more"><button type="button" class="ac-btn" data-more>Show more</button></div>` : ""}
     </div>`;

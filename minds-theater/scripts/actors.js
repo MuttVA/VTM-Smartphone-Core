@@ -3,8 +3,21 @@
 
 import { suiteOf, defaultPortraitOf } from "./suite.js";
 
-/** The kind of Actor, as the picker's filter sees it. */
-export const kindOfActor = (actor) => (actor?.type === "character" ? "character" : actor?.type === "npc" ? "npc" : "other");
+/**
+ * The kind of Actor, as the picker's filter sees it: a player's character (dnd5e "character", or any Actor a player owns, as in wod5e where every type is a vampire, ghoul,
+ * mortal...), or an NPC (everyone else).
+ */
+export const kindOfActor = (actor) => {
+  if (actor?.type === "character" || actor?.hasPlayerOwner) return "character";
+  return actor ? "npc" : "other";
+};
+
+/** A short label for an Actor's type when it says more than PC/NPC (wod5e: Vampire, Ghoul, Mortal, SPC, Hunter, Werewolf). */
+export const typeLabel = (type) => {
+  const t = String(type ?? "");
+  if (!t || t === "character" || t === "npc" || t === "base") return "";
+  return t === "spc" ? "SPC" : t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 /** What a tile shows for an Actor: { id, uuid, name, kind, type, src, back, hasArt, suite, folder } (`src` is their default portrait: the one chosen in the portrait window, else their own portrait; `back` what is behind it; `suite` is how many portraits are in their suite). */
 export function tileOf(actor) {

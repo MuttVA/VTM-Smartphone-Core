@@ -15,9 +15,7 @@ import { defaultArrivals } from "./state.js";
 import { dropEntries } from "./drop.js";
 import { pickFile } from "./library.js";
 import { DEFAULT_CONFIG } from "./scenes/settings-core.js";
-import { describeAll } from "./scenes/schema.js";
 import { registerApplyAll } from "./scenes/apply-all.js";
-import { migrateSceneDefaults } from "./scenes/migrate.js";
 import { addToShelf, normalizeShelf, shelvesItself } from "./actors.js";
 import { registerBackstage } from "./backstage.js";
 import { refreshLiveBar } from "./live-bar.js";
@@ -72,12 +70,11 @@ function announce(prev, next, info) {
   if (d.active) Hooks.callAll("mindsTheater.activeChanged", d.active.to, next, info);
 }
 
-/** Open the panel (GM). `tab` opens it on a tab ("scenes"); `scenesPage` ("add" or "settings") on a page of the Scenes tab. */
-export function openPanel({ tab, scenesPage } = {}) {
+/** Open the panel (GM). `tab` opens it on a tab ("scenes", "characters"...). The old "library" tab name still opens the Characters tab. */
+export function openPanel({ tab } = {}) {
   if (!game.user.isGM) return ui.notifications.warn("Mind's Theater is run by the GM.");
   PANEL ??= new TheaterPanel();
-  if (tab) PANEL.mtv.tab = tab;
-  if (scenesPage) PANEL.mtv.scenesPage = scenesPage;
+  if (tab) PANEL.mtv.tab = tab === "library" ? "characters" : tab;
   PANEL.render({ force: true });
   return PANEL;
 }
@@ -105,7 +102,7 @@ Hooks.once("init", () => {
       if (PANEL?.rendered && PANEL.mtv.tab === "library") PANEL.render();
     }
   });
-  // the scene tools (Scenes tab): the scene settings, whether to give them to added scenes, and which compendium folder to browse
+  // The scene settings every new scene gets (no page for them any more since 0.24.0: whatever was ticked keeps being given, e.g. gridless)
   game.settings.register(MODULE_ID, "sceneConfig", { scope: "world", config: false, type: Object, default: DEFAULT_CONFIG() });
   game.settings.register(MODULE_ID, "sceneUseSettings", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register(MODULE_ID, "sceneMigrated", { scope: "world", config: false, type: Boolean, default: false });
@@ -172,13 +169,6 @@ Hooks.once("init", () => {
     hint: "MINDSTHEATER.Settings.uploadFolder.hint",
     scope: "world", config: true, type: String, default: "minds-theater"
   });
-  // The Scenes tab's "Generate Background" image-service connection (GM only, this browser only — the key never
-  // goes into world data, same reasoning as vtm-chronicle-forge's own chat connection).
-  game.settings.register(MODULE_ID, "imageBaseUrl", { scope: "client", config: false, type: String, default: "" });
-  game.settings.register(MODULE_ID, "imageApiKey", { scope: "client", config: false, type: String, default: "" });
-  game.settings.register(MODULE_ID, "imageModel", { scope: "client", config: false, type: String, default: "" });
-  game.settings.register(MODULE_ID, "imageSize", { scope: "client", config: false, type: String, default: "1536x1024" });
-  game.settings.register(MODULE_ID, "imageQuality", { scope: "client", config: false, type: String, default: "" });
   game.settings.register(MODULE_ID, "showBubble", {
     name: "MINDSTHEATER.Settings.showBubble.name",
     hint: "MINDSTHEATER.Settings.showBubble.hint",
@@ -213,12 +203,6 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
-  // Bring in what Slate Scenes and Slate Scene Defaults had saved (once)
-  if (game.user.isGM) {
-    migrateSceneDefaults(describeAll())
-      .then((n) => n && ui.notifications.info(`Mind's Theater: brought in ${n} scene setting${n === 1 ? "" : "s"} from Slate Scenes and Slate Scene Defaults (Scenes tab > Scene settings).`))
-      .catch((err) => console.warn("minds-theater | couldn't bring in the old scene settings", err));
-  }
   // Pick up an unfinished private preview after a reload
   const draft = game.user.isGM ? game.settings.get(MODULE_ID, "draft") : null;
   if (draft && typeof draft === "object" && Object.keys(draft).length) startPreview({ fromDraft: draft });
@@ -705,7 +689,7 @@ Hooks.on("renderTokenHUD", (hud, html) => {
   col.appendChild(btn);
 });
 
-// A button in the Scenes directory's header opens the Scenes tab
+// A button in the Scenes directory's header opens the Theater's Scenes tab
 Hooks.on("renderSceneDirectory", (app, html) => {
   if (!game.user.isGM) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
@@ -714,8 +698,8 @@ Hooks.on("renderSceneDirectory", (app, html) => {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "mt-open-scenes";
-  button.innerHTML = '<i class="fa-solid fa-sliders"></i> Scene Settings';
-  button.dataset.tooltip = "Scene settings every new scene gets (Mind's Theater)";
+  button.innerHTML = '<i class="fa-solid fa-masks-theater"></i> Theater Scenes';
+  button.dataset.tooltip = "Browse your scenes as backdrops in Mind's Theater";
   button.addEventListener("click", () => openPanel({ tab: "scenes" }));
   actions.append(button);
 });
@@ -723,8 +707,28 @@ Hooks.on("renderSceneDirectory", (app, html) => {
 // A portrait suite or an Actor's default portrait was changed (in the portrait window): the Actors picker, if it is showing, shows the new default
 Hooks.on("updateActor", (actor, changes) => {
   if (!changes?.flags?.[MODULE_ID] && !changes?.flags?.[`-=${MODULE_ID}`]) return;
-  if (PANEL?.rendered && ["library", "stage", "groups"].includes(PANEL.mtv?.tab)) PANEL.render();
+  if (PANEL?.rendered && ["library", "stage", "groups", "characters"].includes(PANEL.mtv?.tab)) PANEL.render();
 });
+
+// The Scenes and Characters tabs follow the world: a scene or folder made, moved, renamed or deleted anywhere (the sidebar, Scene Scout) shows at once. Batched, so moving
+// twenty scenes redraws once; not while you are typing in the panel.
+let followTimer = null;
+const follow = (tab) => () => {
+  if (!PANEL?.rendered || PANEL.mtv?.tab !== tab) return;
+  clearTimeout(followTimer);
+  followTimer = setTimeout(() => {
+    const typing = PANEL.element?.contains(document.activeElement) && document.activeElement?.matches?.("input[type=search], input[type=text], textarea");
+    if (PANEL?.rendered && PANEL.mtv?.tab === tab && !typing) PANEL.render();
+  }, 120);
+};
+for (const h of ["createScene", "updateScene", "deleteScene"]) Hooks.on(h, follow("scenes"));
+for (const h of ["createActor", "deleteActor"]) Hooks.on(h, follow("characters"));
+Hooks.on("updateActor", (actor, changes) => {
+  if (["name", "img", "folder", "ownership"].some((k) => k in (changes ?? {}))) follow("characters")();
+});
+for (const h of ["createFolder", "updateFolder", "deleteFolder"]) {
+  Hooks.on(h, (folder) => follow(folder?.type === "Actor" ? "characters" : "scenes")());
+}
 
 Hooks.on("mindsTheaterBackstage", () => { if (PANEL?.rendered) PANEL.render(); });
 

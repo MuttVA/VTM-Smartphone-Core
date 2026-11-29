@@ -12,7 +12,8 @@ import {
 } from "./library.js";
 import { overlay } from "./overlay-instance.js";
 import { cssFont } from "./overlay.js";
-import { mountScenes } from "./scenes/page.js";
+import { mountSceneBrowser } from "./scenes-view.js";
+import { scenePicture } from "./scene-picture.js";
 import { mountGroups } from "./groups-view.js";
 import { EXT } from "./extension-registry.js";
 import { mountActors } from "./actors-view.js";
@@ -20,7 +21,7 @@ import { applyPreset, presetFromStage, normalizePreset } from "./groups.js";
 import { dropEntries } from "./drop.js";
 import { choicesFor, actorOfFigure } from "./suite.js";
 import { wireSelection, dragIds } from "./library-select.js";
-import { normalizeShelf, addToShelf, removeFromShelf, addManyToShelf, shelfActors } from "./actors.js";
+import { normalizeShelf, addToShelf, removeFromShelf, addManyToShelf, shelfActors, shelvesItself } from "./actors.js";
 import { openPortraitPicker } from "./portrait-pick.js";
 import { wantThumbs, thumbsWaiting, onThumbs } from "./thumbs.js";
 import { setBackstage, isBackstage } from "./backstage.js";
@@ -151,9 +152,9 @@ export class TheaterPanel extends ApplicationV2 {
     const s = getState();
     const tabs = [
       ["stage", "fa-solid fa-masks-theater", "Stage"],
-      ["library", "fa-solid fa-images", "Library"],
-      ["groups", "fa-solid fa-users-rectangle", "Groups"],
       ["scenes", "fa-solid fa-map", "Scenes"],
+      ["characters", "fa-solid fa-user-group", "Characters"],
+      ["groups", "fa-solid fa-users-rectangle", "Groups"],
       ["atmosphere", "fa-solid fa-cloud-moon", "Atmosphere"],
       ["transition", "fa-solid fa-clapperboard", "Title Card"],
       ["display", "fa-solid fa-sliders", "Display & Presets"]
@@ -164,7 +165,8 @@ export class TheaterPanel extends ApplicationV2 {
       .map(([id, icon, label]) => `<button type="button" class="mt-tabbtn ${v.tab === id ? "active" : ""}" data-action="mtTab" data-target="${id}"><i class="${icon}"></i><span>${label}</span></button>`)
       .join("");
     let body = "";
-    if (v.tab === "library") body = this.#library(s);
+    if (v.tab === "library") body = `<div class="mt-pagehead"><button type="button" data-action="mtCancelPick"><i class="fa-solid fa-arrow-left"></i> Back</button><span class="mt-pagehead-title"><i class="fa-solid fa-images"></i> Pictures</span><span class="mt-muted">Uploaded pictures and videos, for props, backdrops and what goes behind a portrait.</span></div>${this.#library(s)}`;
+    else if (v.tab === "characters") body = this.#characters();
     else if (v.tab === "groups") body = `<div class="mt-groups-tab" data-mt-groups></div>`;
     else if (v.tab === "scenes") body = `<div class="mt-scenes" data-mt-scenes></div>`;
     else if (v.tab === "atmosphere") body = this.#atmosphere(s);
@@ -294,7 +296,8 @@ export class TheaterPanel extends ApplicationV2 {
           <div class="mt-bg-preview">${bg ? media(bg, "", {}) : `<div class="mt-empty">No background yet</div>`}</div>
           ${bg ? `<div class="mt-muted mt-ellipsis">${esc(bg.name || bg.src)}</div>` : ""}
           <div class="mt-row mt-wrap">
-            <button type="button" data-action="mtPick" data-pick="bg"><i class="fa-solid fa-images"></i> Choose from library</button>
+            <button type="button" class="mt-accent" data-action="mtTab" data-target="scenes" data-tooltip="Pick one of your scenes as the backdrop"><i class="fa-solid fa-map"></i> Choose a scene</button>
+            <button type="button" data-action="mtPick" data-pick="bg" data-tooltip="Use an uploaded picture or video instead"><i class="fa-solid fa-images"></i> Picture…</button>
             ${bg ? `<button type="button" data-action="mtClearBg"><i class="fa-solid fa-xmark"></i> Clear</button>` : ""}
             ${(() => { const t = bg ? twinOfSrc(bg.src) : null; return t ? `<button type="button" data-action="mtTwin" data-id="${t.entry.id}" data-tooltip="The same place ${t.night ? "at night" : "by day"}${s.atmosphere.followCalendar ? " (Follow the Calendar does this by itself)" : ""}"><i class="fa-solid ${t.night ? "fa-moon" : "fa-sun"}"></i> ${t.night ? "Night version" : "Day version"}</button>` : ""; })()}
           </div>
@@ -325,8 +328,8 @@ export class TheaterPanel extends ApplicationV2 {
       <div class="mt-box mt-dropzone" data-drop="stage">
         <h3><i class="fa-solid fa-people-group"></i> On stage <span class="mt-muted">(${s.fg.length})</span></h3>
         <div class="mt-row mt-wrap">
-          <button type="button" class="mt-accent" data-action="mtPick" data-pick="fg"><i class="fa-solid fa-user-plus"></i> Bring someone on stage</button>
-          <button type="button" data-action="mtPickActor" data-tooltip="Choose one of your Actors"><i class="fa-solid fa-user"></i> Bring an actor on stage</button>
+          <button type="button" class="mt-accent" data-action="mtTab" data-target="characters" data-tooltip="Pick from your characters"><i class="fa-solid fa-user-plus"></i> Bring someone on</button>
+          <button type="button" data-action="mtPick" data-pick="fg" data-tooltip="Put an uploaded picture on stage (a prop, a stranger with no Actor)"><i class="fa-solid fa-image"></i> A picture…</button>
           <button type="button" data-action="mtCast" data-op="hideAll"><i class="fa-solid fa-eye-slash"></i> Fade all out</button>
           <button type="button" data-action="mtCast" data-op="showAll"><i class="fa-solid fa-eye"></i> Bring all back</button>
           <button type="button" data-action="mtCast" data-op="unfocus"><i class="fa-regular fa-star"></i> Clear spotlight</button>
@@ -833,28 +836,45 @@ export class TheaterPanel extends ApplicationV2 {
     });
   }
 
-  /**
-   * The Scenes tab (browse the scene compendiums, add scenes to Foundry, scene settings) is drawn into its slot each time the panel is drawn; where you were, the ticks and the page
-   * are kept in `this.mtScenes`, and the list of scenes is read once.
-   */
+  /** The Scenes tab: the world's Foundry scenes in their folders (scenes-view.js). Search, filter, folds and selection are kept in `this.mtScenes`. */
   #mountScenes(root) {
     const slot = root.querySelector("[data-mt-scenes]");
     if (!slot) return;
-    const state = (this.mtScenes ??= {});
-    const theater = {
-      useAsBackdrop: async ({ src, name }) => setBackground({ src, name }),
-      addToLibrary: async (pictures) => {
-        const folders = getFolders();
-        const folder = folders.find((f) => f.name === "Scenes" && !f.parent) ?? (await createFolder("Scenes"));
-        await addToLibrary(pictures.map((p) => ({ src: p.src, name: p.name })), { folder: folder.id });
-      }
-    };
     if (!game.user.isGM) {
-      slot.innerHTML = `<p class="mt-muted">Only the GM can configure scene settings.</p>`;
+      slot.innerHTML = `<p class="mt-muted">Only the GM can browse the scenes.</p>`;
       return;
     }
-    mountScenes(slot, state, { theater, page: this.mtv.scenesPage });
-    this.mtv.scenesPage = null;
+    mountSceneBrowser(slot, (this.mtScenes ??= {}), {
+      backdrop: () => getState().bg?.src ?? "",
+      useAsBackdrop: async (scene) => {
+        const src = scenePicture(scene);
+        if (!src) return ui.notifications.warn(`Mind's Theater: “${scene.name}” has no picture.`);
+        const name = scene.navName || scene.name;
+        setBackground({ src, name });
+        ui.notifications.info(`Mind's Theater: the backdrop is now ${name}${isPreview() ? " (previewing privately)" : getLiveState().active ? "" : " (the Theater isn't showing yet)"}.`);
+      },
+      say: (m) => ui.notifications.info(`Mind's Theater: ${m}`)
+    });
+  }
+
+  /* ---------------- Characters ---------------- */
+
+  #characters() {
+    return `<div class="mt-actors-host mt-chars" data-mt-actors="characters"></div>`;
+  }
+
+  /** The Characters tab: every Actor in the world (not only the shelf), by folder; click to put on stage, the pencil for their portraits. */
+  #mountCharacters(slot) {
+    const host = (this.mtChars ??= { byFolder: true });
+    mountActors(slot, host, {
+      actors: () => game.actors.filter((a) => shelvesItself(a) && a.type !== "group"),
+      primary: { label: "Put on stage" },
+      choose: (tile, ev) => this.#chooseActor(tile, ev),
+      portraits: (tile) => game.modules.get(MODULE_ID).api?.openSuite?.(tile.uuid),
+      onStage: (tile) => getState().fg.some((f) => f.actorUuid === tile.uuid),
+      extraBar: `<button type="button" class="ac-btn" data-action="mtPick" data-pick="fg" data-tooltip="Put an uploaded picture on stage (a prop, a stranger with no Actor)"><i class="fa-solid fa-image"></i> A picture…</button>`,
+      hint: "Click someone to put them on stage as their default portrait, or drag them onto the stage. The pencil opens their portraits. New characters show up here by themselves."
+    });
   }
 
   /**
@@ -902,6 +922,8 @@ export class TheaterPanel extends ApplicationV2 {
     }
     const actorSlot = root.querySelector('[data-mt-actors="library"]');
     if (actorSlot) this.#mountActorsLibrary(actorSlot);
+    const charSlot = root.querySelector('[data-mt-actors="characters"]');
+    if (charSlot) this.#mountCharacters(charSlot);
 
     // Bound settings (sliders, checkboxes, text) — update live without re-rendering
     root.querySelectorAll("[data-bind]").forEach((el) => {
@@ -1225,10 +1247,8 @@ export class TheaterPanel extends ApplicationV2 {
 
   /** From the Stage tab: choose one of the Actors (the Library opens on its Actors, and comes back here). */
   static #onPickActor() {
-    this.mtv.filterReturn = this.mtv.filter;
-    this.mtv.filter = "actors";
-    this.mtv.pick = "fg";
-    this.mtv.tab = "library";
+    this.mtv.pick = null;
+    this.mtv.tab = "characters";
     this.render();
   }
 
@@ -1305,8 +1325,9 @@ export class TheaterPanel extends ApplicationV2 {
 
   static #onPick(event, target) {
     this.mtv.pick = target.dataset.pick;
-    // choosing what goes behind a picture comes back to where it was asked from
-    if (this.mtv.pick.startsWith("back:")) this.mtv.pickReturn = this.mtv.tab;
+    // choosing a picture comes back to where it was asked from
+    if (this.mtv.tab !== "library") this.mtv.pickReturn = this.mtv.tab;
+    if (this.mtv.filter === "actors") this.mtv.filter = "all";
     this.mtv.tab = "library";
     this.render();
   }
@@ -1339,6 +1360,8 @@ export class TheaterPanel extends ApplicationV2 {
 
   static #onCancelPick() {
     this.mtv.pick = null;
+    this.mtv.lightbox = null;
+    if (this.mtv.tab === "library") this.mtv.tab = this.mtv.pickReturn || "stage";
     this.render();
   }
 
@@ -1509,7 +1532,7 @@ export class TheaterPanel extends ApplicationV2 {
     if (this.mtv.pick) {
       this.mtv.pick = null;
       this.mtv.lightbox = null;
-      this.mtv.tab = "stage";
+      this.mtv.tab = this.mtv.pickReturn || "stage";
     }
     this.render();
   }
@@ -1551,7 +1574,7 @@ export class TheaterPanel extends ApplicationV2 {
         else addToStage(e);
         ui.notifications.info(`Mind's Theater: ${this.mtv.pick === "bg" ? "background set to" : "brought on stage:"} ${e.name}`);
         this.mtv.pick = null;
-        this.mtv.tab = "stage";
+        this.mtv.tab = this.mtv.pickReturn || "stage";
         this.render();
         return;
       }
