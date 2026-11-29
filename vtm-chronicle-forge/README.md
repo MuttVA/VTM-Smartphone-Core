@@ -913,6 +913,30 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.44.0 (2026-11-29): character blueprints (JSON import and export)
+
+The Create tab (SPC mode) and the Profile tab have an **Import JSON** / **Export JSON** row under the description. The format is versioned and documented in [`docs/character-blueprint.md`](docs/character-blueprint.md), with a full example in `docs/character-blueprint.example.json`. It is meant for characters prepared elsewhere (ChatGPT, a writing doc) as well as for saving and reusing a draft.
+
+- **Import** reads the file locally and checks its format, version and generator, every setting against this world's options, every brief field, ties, Nightfeed, XP and portrait. It shows a preview with:
+  - the name, generator, settings and brief counts (Must/Lean, tones, ties, notes)
+  - the mechanics (guided or exact, how many values locked, whether the AI's sheet step will be skipped)
+  - XP, Nightfeed, the portrait, and every warning
+
+  You then pick **Replace current draft**, **Merge into current draft** or **Cancel**; on an empty form, just Import or Cancel. A blueprint for the other tab offers **Switch to … and import** or **Import here anyway**. A tie whose name matches several actors gets a dropdown. A tie that matches no one stays on the brief, marked "not found in this world". Import never generates, never creates an actor, and never changes a document.
+- **Every Character brief field** is supported, by id, label or alias, with Must/Lean kept through export and re-import. Tones, ties, Avoid and notes come too. Canon, mortal and Kindred history, personality, motivations and relationships become headed blocks in the notes. Anything unknown goes to the notes rather than being dropped.
+- **Creation requirements**: starting XP, creation rules and an XP/advancement log reach the AI as a CREATION REQUIREMENTS block. They are saved on the created actor (flag `blueprint`). An overspent log is flagged.
+- **Guided vs exact mechanics.** Guided mechanics are sent as suggestions. **Exact** mechanics are enforced in code, not just asked for:
+  - `blueprint-lock.js` writes every locked value over the AI's reply before the normal clean-up. This covers Attributes and Skills one by one, Disciplines, Advantages and Flaws by name, and pools and blocks key by key; lists can be `closed`.
+  - It then compares the finished sheet with every locked value and lists whatever still differs: a Skill this world doesn't have, a Clan on a mortal, a Health other than Stamina + 3, a hand edit. The list appears in the preview, and Create waits for "I've read these; create it anyway".
+  - Revisions keep the locks.
+  - On the Profile tab, a **complete** locked sheet (every Attribute and some Skills) skips the AI's sheet step: the sheet is yours, and the AI writes only the profile around it, still in two stages.
+- **Nightfeed**: mode, history and notes fill the existing fold-out; Nightfeed still creates the account when the actor is made.
+- **Portraits**: only a relative Foundry data path to an image is accepted (no web addresses, nothing downloaded), and a missing one is flagged. Editing an actor keeps its portrait unless the blueprint says `replacePortrait`.
+- **Export** saves the form as it is, with no generation needed. After generating, **Export with these mechanics locked** also writes the generated sheet or SPC as exact mechanics.
+- **Drop** on the "Blueprint:" line stops using a loaded blueprint's mechanics and creation rules. "Make another" on the Create tab clears it.
+- Code: `blueprint.js` and `blueprint-lock.js` (pure), `blueprint-ui.js`; hooks in `create-tab.js` (`accept`) and `profile-tab.js` (`fetchSheet`, generate, stat edits); `briefFieldId` in `brief.js`; `people` exported from `brief-ui.js`. Test: `tests/forge-blueprint-test.mjs` (57 checks). No existing prompt changed.
+- **Not tried in Foundry or against a real model yet.** To try: on the Profile tab, Import JSON with `docs/character-blueprint.example.json`, then Generate (the sheet step should be skipped), check that the preview says every locked value held, and Export.
+
 ## 0.43.0 (2026-11-29): AI sort for loose pastes, and portraits already in use
 
 - **Sort with AI.** Beside **Sort into the brief**, for prose with no labels ("A tired Brujah bartender, maybe a Camarilla turncoat, never make him a snitch"). One short AI call (JSON, low temperature) files what the notes say into the boxes for the chosen Type, marks "maybe"/"ideally" items as Lean, picks tones only from the tone list, fills Avoid and the Type, and puts everything else in the background notes in the Storyteller's words. It is told never to invent. Its reply is checked like a labelled paste (unknown boxes, tones and types are dropped), and if it dropped most of the text, the whole paste is added to the notes as written. If the call fails, the paste stays in the box. Sorting a paste with no labels at all now points at Sort with AI. Code: `briefSortMessages`, `briefFromAi` in `brief.js`.

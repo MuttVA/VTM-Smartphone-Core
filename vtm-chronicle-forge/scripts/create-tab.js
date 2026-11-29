@@ -29,6 +29,9 @@ import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
+import { blueprintRequestText, lockedBlock } from './blueprint.js'
+import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
+import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -37,14 +40,15 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null,
+    blueprint: null, lockConflicts: [], lockAck: false
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
 }
 
 /**
@@ -60,7 +64,7 @@ export async function startEditSpc (cs, actor, vocab) {
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
-    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', brief: newBrief(),
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     prepared: { spec, resolved: await resolveSpcItems(spec) },
     history: [
@@ -150,7 +154,7 @@ export function drawCreate (app, info) {
   if (cs.created) result = createdCard(cs)
   else if (cs.prepared && cs.vocab) {
     result = cs.mode === 'spc'
-      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId, portrait: portraitPanel(cs, { busy: !!cs.busy }) })
+      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId, portrait: portraitPanel(cs, { busy: !!cs.busy }) + lockPanel(cs, { busy: !!cs.busy }) })
       : itemsPreview(cs.prepared.items, cs.prepared.hits, cs.vocab, { kept: cs.kept, actors, addTo: cs.addTo, busy: !!cs.busy })
   }
 
@@ -166,6 +170,7 @@ export function drawCreate (app, info) {
       <div class="vtm-forge-modes">${Object.entries(MODES).map(([id, m]) => `<button type="button" class="vtm-forge-mode ${cs.mode === id ? 'active' : ''}" data-mode="${id}" ${cs.busy ? 'disabled' : ''}><i class="fa-solid ${m.icon}"></i> ${m.label}</button>`).join('')}</div>
       <label class="vtm-forge-label">Describe what you need</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER[cs.mode])}" ${cs.busy ? 'disabled' : ''}>${esc(cs.request)}</textarea>
+      ${cs.mode === 'spc' ? blueprintBar(cs, { busy: !!cs.busy, generated: !!cs.prepared }) : ''}
       ${optionRows(cs, vocab)}
       ${cs.mode === 'spc' && cs.joinOrg && !cs.editActorId ? `<p class="vtm-forge-hint vtm-forge-join"><i class="fa-solid fa-landmark"></i> Joins <strong>${esc(cs.joinOrg.name)}</strong> as ${esc(cs.joinOrg.rank)} when created. <button type="button" data-act="join-off" title="Make them without joining">×</button></p>` : ''}
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
@@ -178,6 +183,7 @@ export function drawCreate (app, info) {
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
     </section>
+    ${importCard(app, 'create', cs)}
     ${result}
     <details class="vtm-forge-card vtm-forge-ready" ${configured ? '' : 'open'}>
       <summary>Ready check</summary>
@@ -225,7 +231,12 @@ async function accept (cs, reply, vocab) {
   if (cs.mode === 'spc') {
     // The Storyteller's own Type choice (if any) wins over whatever the AI decided — the dropdown
     // is a hard constraint on the finished character, not just a hint the AI might not follow.
-    cs.prepared = await prepareSpc(raw, vocab, { spcType: cs.spcType })
+    // 0.44.0: a blueprint's exact mechanics are written over the AI's reply, then checked
+    const block = lockedBlock(cs.blueprint)
+    const closed = cs.blueprint?.mechanics?.closed ?? []
+    cs.prepared = await prepareSpc(block ? mergeLocked(raw, block, SPC_SCHEMA, vocab, { closed }) : raw, vocab, { spcType: cs.spcType })
+    cs.lockConflicts = block ? lockConflicts(cs.prepared.spec, block, SPC_SCHEMA, vocab, { closed }) : []
+    cs.lockAck = false
     // 0.31.0: a name the world already has (an actor, an organization, a lore journal, a coterie), or nearly
     const spec = cs.prepared.spec
     try {
@@ -277,6 +288,7 @@ export function bindCreate (app, root, on, val) {
   bindNightfeed(() => (cs.nightfeed ??= newNightfeed()), on, redraw)
   bindPortrait(cs, on, redraw)
   restoreGallery(root, cs)
+  bindBlueprint(app, 'create', { on, redraw, keep, state: () => cs, stateOf: t => app.st[t], generated: () => cs.prepared?.spec ?? null })
   // the Type decides which brief boxes show
   on('[name="spcType"]', () => redraw(), 'change')
 
@@ -297,7 +309,7 @@ export function bindCreate (app, root, on, val) {
     keep()
     const hasImage = cs.attachments.some(a => a.kind === 'image' && a.dataUrl)
     const briefed = cs.mode === 'spc' && hasBrief(cs.brief, cs.spcType)
-    if (!cs.request.trim() && !briefed) {
+    if (!cs.request.trim() && !briefed && !(cs.mode === 'spc' && cs.blueprint)) {
       if (cs.mode === 'spc' && hasImage) {
         cs.request = 'Build this SPC from the attached portrait alone: infer their likely concept, role, age and personality from what the image shows, and invent a fitting name.'
       } else {
@@ -309,7 +321,7 @@ export function bindCreate (app, root, on, val) {
       const vocab = await withLibrary(liveVocab())
       const c = getConnection()
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
-      const request = cs.mode === 'spc' ? requestWithBrief(cs.request, cs.brief, cs.spcType) : cs.request
+      const request = cs.mode === 'spc' ? [requestWithBrief(cs.request, cs.brief, cs.spcType) || (cs.blueprint ? 'Create the SPC the blueprint below describes.' : ''), blueprintRequestText(cs.blueprint, 'create')].filter(Boolean).join('\n\n') : cs.request
       const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}\n${briefAbout(cs.brief, cs.spcType)}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
       const { text: context } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
@@ -370,6 +382,10 @@ export function bindCreate (app, root, on, val) {
   on('[data-act="create"]', () => {
     keep()
     const editing = cs.mode === 'spc' && cs.editActorId
+    if (cs.mode === 'spc' && lockBlocks(cs)) {
+      cs.error = 'Some locked mechanics from the blueprint aren\'t on this draft. Read the list above the actions and tick the box to create it anyway, or Revise it.'
+      return redraw()
+    }
     return run(app, editing ? 'Saving changes…' : cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
       // 0.42.0: the picked portrait, else the attached source image (saved into the SPC portraits folder)
       const img = cs.mode === 'spc' ? await resolvePortrait(cs) : ''
@@ -379,12 +395,14 @@ export function bindCreate (app, root, on, val) {
           const actor = game.actors.get(cs.editActorId)
           if (!actor) throw new Error('That actor no longer exists.')
           await updateSpcActor(actor, cs.prepared.spec, meta)
+          await stampActor(actor, cs)
           cs.created = { kind: 'spc', actor, group: [], edited: true }
           cs.editActorId = ''
         } else {
           // 0.41.0: the Nightfeed account choice rides on the new actor; Nightfeed writes it
           const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty, flags: feedFlags(cs.nightfeed) })
           cs.created = { kind: 'spc', actor, group }
+          for (const a of [actor, ...group]) await stampActor(a, cs)
           // 0.40.0: a new member made from the Register joins its organization, with their rank
           if (cs.joinOrg) {
             const j = cs.joinOrg
@@ -415,6 +433,9 @@ export function bindCreate (app, root, on, val) {
     cs.qty = 1
     cs.attachments = []
     cs.editActorId = ''
+    cs.blueprint = null
+    cs.lockConflicts = []
+    cs.lockAck = false
     cs.portraitPath = ''
     cs.portraitOff = false
     cs.currentImg = ''

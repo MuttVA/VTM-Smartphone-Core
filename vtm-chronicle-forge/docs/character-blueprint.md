@@ -1,0 +1,126 @@
+# Forge character blueprint (schema version 1)
+
+A character blueprint is a JSON file that fills the Forge's **Create** tab (a quick SPC) or **Profile** tab (a full character). You can write one by hand or have ChatGPT or another writing tool produce it. **Import JSON** shows what the file holds and what can't be used. Then it fills the form. Nothing is generated or created until you click Generate and Create yourself. **Export JSON** saves whatever is on the form as a blueprint, even before anything is generated.
+
+A full example is in [`character-blueprint.example.json`](character-blueprint.example.json). Every key is optional except where noted. Keys the Forge doesn't know are ignored. Values it can't use are listed as warnings in the import preview and are never silently replaced with something else.
+
+```json
+{
+  "schemaVersion": 1,
+  "format": "vtm-forge-character-blueprint",
+  "generator": "profile",
+  "metadata": {},
+  "settings": {},
+  "request": "",
+  "brief": {},
+  "character": {},
+  "creation": {},
+  "mechanics": {},
+  "nightfeed": {},
+  "assets": {}
+}
+```
+
+## Top level
+
+| Key | Meaning |
+|---|---|
+| `schemaVersion` | `1`. A newer version is refused; a missing one is read as 1 (with a warning). |
+| `format` | `"vtm-forge-character-blueprint"`. Any other value is refused. |
+| `generator` | `"create"` (quick SPC) or `"profile"` (full character). On the other tab, the preview offers to switch tabs, or to import it there anyway. |
+| `metadata` | `title`, `author`, `description`, `chronicle`, `created`, `modified`. These are for organizing only. They're saved on the actor as a record. |
+| `request` | The free-text description (the "Describe what you need" box). |
+
+## `settings`
+
+Each value can be given as the option's id or its label (for example `"strong"` or `"Strong"`). A value this world doesn't offer is left out, and the form keeps what it had.
+
+- Create: `spcType` (mortal, ghoul, vampire, hunter, werewolf; thin-blood becomes vampire), `tier` (the Threat), `depth` (quick, standard, detailed), `coterie` (a coterie id or name, needs the Coteries module).
+- Profile: `charType` (vampire, thinblood, ghoul, mortal, hunter, werewolf), `importance` (prince, major, notable, minor), `ageClass` (fledgling, neonate, ancilla, elder), `powerTier` (weak, average, strong, deadly), `coterie`.
+
+You can also split settings per generator: `"settings": { "create": {...}, "profile": {...} }`.
+
+## `brief`: the Character brief
+
+- `fields`: every Character brief box, keyed by its id, its label, or a common alias (the same names the paste box understands). A plain string is a **Must**. To make a field a **Lean**, give it as `{ "value": "...", "lean": true }`. Ids: name, clan, generation, sect, predator, sire, embraced, creed, cell, tribe, auspice, born, heritage, gender, look, role, turf, standing, cover, faction, concept, temperament, ambition, desire, conviction, secret, vice, powers, skills, signature, merits.
+- `tones`: tone tags from the Forge's list. Unknown tones go into the notes.
+- `ties`: `[{ "actorId": "...", "name": "...", "role": "sire", "note": "..." }]`. The role is one of the tie roles (sire, childe, domitor, ghoul, family, lover, ally, friend, mentor, protege, patron, servant, owes, owed, rival, enemy, victim, touchstone, coterie, other) or its label. Matching works like this:
+  - The actor id is tried first, then an exact name.
+  - If two or more actors share the name, the preview asks which one you mean.
+  - If no one matches, the tie is kept and marked **not found in this world**. The AI still gets the name.
+- `avoid`: a string or a list.
+- `notes`: a string or a list of lines. These are the background notes, treated as canon.
+
+A field the brief doesn't have is not lost: its `label: value` goes into the notes.
+
+## `character`: prose canon
+
+- `canon`: a list of established facts.
+- `history.mortal` and `history.kindred`.
+- `personality`, `motivations`, `relationships`.
+
+Each becomes a headed block in the background notes ("Established canon (never contradict)", "Mortal history", and so on), so you can see and edit it, and it reaches every step of generation.
+
+## `creation`
+
+- `mode`: `"guided"` or `"exact"`. This is the default for `mechanics.mode`.
+- `startingXP`: a number.
+- `instructions`: a list of creation rules ("Use standard fledgling creation", "Spend 25 additional XP").
+- `xp.spent` (or `xpLog`): `[{ "trait": "Presence", "from": 2, "to": 3, "cost": 15, "note": "" }]`. An XP log that spends more than `startingXP` is flagged.
+
+All of this is sent to the AI as **CREATION REQUIREMENTS**. It's also saved on the created actor as the `blueprint` flag.
+
+## `mechanics`: guided or exact
+
+- `mode: "guided"`: `sheet` (Profile) or `spc` (Create) is sent to the AI as suggested mechanics. The AI may adjust it.
+- `mode: "exact"`: every value given is **locked**. The AI still writes whatever is missing. Its reply is then merged so each locked value wins, before the Forge's own clean-up runs. The finished sheet is then checked against every locked value.
+  - Anything that still differs is listed in the preview. Examples: a Skill this world doesn't have, a Clan on a mortal, or a Health that isn't Stamina + 3.
+  - Create waits until you tick "I've read these; create it anyway".
+  - Nothing is changed silently. Revisions keep the locks. A hand edit of a locked value is yours to make, but it is listed too.
+- `sheet` (Profile) has the same shape the Forge asks the AI for: `name`, `clan`, `sire`, `generation`, `bloodPotency`, `humanity`, `hunger`, `predatorType`, `ambition`, `desire`, `convictions` `[{conviction, touchstone}]`, `attributes` `{strength: 2, …}` (flat or grouped by physical/social/mental), `skills` `{brawl: 2, persuasion: {value: 4, specialties: ["…"]}}`, `disciplines` `[{discipline, dots, powers: ["…" or {name, level}]}]`, `advantages` `[{kind: "merit"|"background", name, points, source}]`, `flaws` `[{name, points, consequence}]`, `equipment`, `hunter` `{creed, drive, desperation, danger}`, `edges`, `werewolf` `{auspice, tribe, rage, renown}`, `gifts`.
+  - Health and Willpower are always derived (Stamina + 3, Composure + Resolve). If you give them, they are checked, not set.
+  - **A complete sheet skips the AI's sheet step.** If every Attribute of this world and at least one Skill are given, the AI writes only the prose around your sheet. Add `"complete": false` to make it fill in more anyway.
+- `spc` (Create) has the SPC's shape: `standardPools` `{physical, social, mental}`, `exceptionalPools` `[{skill, value}]`, `health`, `willpower`, `generalDifficulty`, `disciplines`, `vampire` `{clan, generation, bloodPotency, hunger, humanity, predatorType, sire}`, `features`, `traits`, `gear`, `bio`.
+- `closed`: a list of list names (for example `["disciplines", "skills"]`). These hold only the locked entries, and the AI adds nothing to them.
+
+The other generator's block (for example `spc` in a Profile blueprint) is left out with a warning.
+
+## `nightfeed`
+
+`mode` (`auto`, `yes`, `none`), `history` (`none`, `few`, `some`, `lots`), `notes`. This fills the Nightfeed account fold-out. Nightfeed itself writes the account when the actor is created, as before. No account is made at import.
+
+## `assets`
+
+`portrait`: a path inside Foundry's data folder, for example `tokenizer/npc-images/SPCs/delphine.webp`.
+- Web addresses, absolute paths, `..` and non-image files are refused.
+- A path that isn't found is flagged.
+- Nothing is ever downloaded.
+
+When you edit an existing actor, its portrait is kept unless `"replacePortrait": true`. To use a picture on your computer, attach it with the paperclip or pick it with Browse SPC portraits. Don't put images in the JSON.
+
+## Replace or merge
+
+When the form already holds something, the preview asks how to import:
+
+- **Replace**: the form becomes the blueprint. Attachments and a picked portrait stay.
+- **Merge**: the blueprint's values win wherever it gives one, and everything else on the form stays.
+  - Tones and ties are added without duplicates.
+  - Notes and Avoid are appended, unless they're already there.
+  - Nightfeed changes only the keys the blueprint gives.
+  - Mechanics and creation rules replace the current ones only if the blueprint has them.
+  - Importing the same blueprint twice duplicates nothing.
+
+## Export
+
+**Export JSON** saves:
+
+- the settings
+- the description
+- every brief field with its Must/Lean
+- tones and ties (unresolved ones are marked)
+- avoid and notes
+- Nightfeed
+- the blueprint's creation rules and mechanics
+- the picked portrait path
+
+After generating, **Export with these mechanics locked** also writes the generated sheet (or SPC) as exact mechanics, so importing it rebuilds exactly that character.

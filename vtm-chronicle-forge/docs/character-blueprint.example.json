@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "format": "vtm-forge-character-blueprint",
+  "generator": "profile",
+  "metadata": {
+    "title": "Delphine Okafor",
+    "author": "Storyteller",
+    "description": "The Flamingo's high-roller host, Toreador of the Neon Court.",
+    "chronicle": "Las Vegas by Night",
+    "created": "2026-11-29"
+  },
+  "settings": {
+    "charType": "vampire",
+    "importance": "notable",
+    "ageClass": "ancilla",
+    "powerTier": "strong"
+  },
+  "request": "A Toreador ancilla who runs the high-roller floor at the Flamingo and quietly launders favors for the Prince's court.",
+  "brief": {
+    "fields": {
+      "name": "Delphine Okafor",
+      "clan": "Toreador",
+      "generation": "10th",
+      "sect": { "value": "Camarilla", "lean": false },
+      "predator": "Siren",
+      "sire": "Old Lady Vance",
+      "embraced": "1962, backstage at the Sands",
+      "born": "1931, Lagos",
+      "heritage": { "value": "Nigerian-American, a showbiz family", "lean": true },
+      "gender": "a woman who looks about 30",
+      "look": "gold silk, a gambler's calm, a burn scar on one wrist",
+      "role": "high-roller host at the Flamingo",
+      "turf": "the Flamingo's private salons",
+      "standing": "Keeper of Elysium",
+      "cover": "casino hospitality executive",
+      "faction": "the Prince's court",
+      "concept": "the showgirl who became the house",
+      "temperament": "warm in public, cold arithmetic in private",
+      "ambition": "own a casino outright",
+      "desire": "find who is skimming her tables",
+      "conviction": "never let a guest be hurt under her roof",
+      "secret": "she sold her sire's haven to the Second Inquisition in 1994",
+      "vice": { "value": "high-stakes baccarat", "lean": true },
+      "powers": "Presence 4 with Majesty, some Auspex",
+      "skills": "Persuasion, Insight, Etiquette",
+      "signature": "a smile that ends arguments",
+      "merits": "Herd 3, Resources 4"
+    },
+    "tones": ["glamorous", "menacing"],
+    "ties": [
+      { "name": "Old Lady Vance", "role": "sire", "note": "she still thinks Delphine is loyal" }
+    ],
+    "avoid": "no dead spouse; not a victim",
+    "notes": "She was a showgirl at the Sands and knew the Rat Pack by first name."
+  },
+  "character": {
+    "canon": ["She owes the Prince a major boon.", "She has never fed on a guest of the Flamingo."],
+    "history": { "mortal": "Danced her way from Lagos to Las Vegas by 1955.", "kindred": "Embraced for her poise; spent the 70s learning the court." }
+  },
+  "creation": {
+    "mode": "exact",
+    "startingXP": 0,
+    "instructions": ["Keep the sheet exactly as given."]
+  },
+  "mechanics": {
+    "mode": "exact",
+    "sheet": {
+      "name": "Delphine Okafor",
+      "clan": "Toreador",
+      "sire": "Old Lady Vance",
+      "generation": 10,
+      "bloodPotency": 2,
+      "humanity": 6,
+      "predatorType": "Siren",
+      "ambition": "Own a casino outright",
+      "desire": "Find who is skimming her tables",
+      "convictions": [{ "conviction": "Never let a guest be hurt under her roof", "touchstone": "Ruth Adler, a pit boss she trained" }],
+      "attributes": { "strength": 2, "dexterity": 3, "stamina": 2, "charisma": 4, "manipulation": 4, "composure": 3, "intelligence": 2, "wits": 3, "resolve": 3 },
+      "skills": { "persuasion": { "value": 4, "specialties": ["High rollers"] }, "leadership": 3, "streetwise": 2, "politics": 3, "athletics": 1 },
+      "disciplines": [
+        { "discipline": "presence", "dots": 4, "powers": ["Awe", "Daunt", "Lingering Kiss", "Dread Gaze"] },
+        { "discipline": "auspex", "dots": 2, "powers": ["Heightened Senses", "Premonition"] }
+      ],
+      "advantages": [{ "kind": "background", "name": "Herd", "points": 3, "source": "regulars of the salon" }, { "kind": "background", "name": "Resources", "points": 4, "source": "her Flamingo salary and skims" }],
+      "flaws": [{ "name": "Enemy", "points": 1, "consequence": "a Brujah croupier she had fired" }]
+    },
+    "closed": ["disciplines"]
+  },
+  "nightfeed": { "mode": "yes", "history": "some", "notes": "A glossy account of nightlife photography, about 3,000 followers." },
+  "assets": {}
+}
