@@ -33,7 +33,8 @@ export function tileOf(actor) {
     back: chosen?.look?.box?.back,
     hasArt: !!src,
     suite: suiteOf(actor).length,
-    folder: folderPathOf(actor)
+    folder: folderPathOf(actor),
+    ...folderInfoOf(actor)
   };
 }
 
@@ -46,17 +47,37 @@ export function folderPathOf(actor) {
   return names.join(" / ");
 }
 
-/** The tiles in their folders: [{ folder, tiles }], the folders in name order (a folder before the ones inside it), the Actors in no folder last. Each tile keeps its order. */
+/**
+ * Where an Actor's folder sits in the Actors sidebar: { folderName (its own name), folderParent (the folders above it, "Las Vegas by Night"), folderColor, folderKey (sorts the
+ * folders the way the sidebar shows them: each level by the folder's manual order, then by name) }.
+ */
+export function folderInfoOf(actor) {
+  const chain = [];
+  for (let f = actor?.folder, i = 0; f && i < 12; f = f.folder, i++) chain.unshift(f);
+  if (!chain.length) return { folderId: "", folderName: "", folderParent: "", folderColor: "", folderKey: "" };
+  const leaf = chain[chain.length - 1];
+  const color = leaf.color?.css ?? (typeof leaf.color === "string" ? leaf.color : "");
+  return {
+    folderId: leaf.id ?? "",
+    folderName: String(leaf.name ?? "").trim() || "Folder",
+    folderParent: chain.slice(0, -1).map((f) => String(f.name ?? "").trim() || "Folder").join(" / "),
+    folderColor: color || "",
+    folderKey: chain.map((f) => `${String(Math.round(Number(f.sort) || 0) + 1e9).padStart(12, "0")}~${String(f.name ?? "").toLowerCase()}`).join("/")
+  };
+}
+
+/**
+ * The tiles in their folders: [{ folder, name, parent, color, tiles }], the folders in the Actors sidebar's order (a folder before the ones inside it), the Actors in no folder last.
+ * Each tile keeps its order.
+ */
 export function groupByFolder(tiles) {
   const groups = new Map();
   for (const t of tiles ?? []) {
     const k = t.folder ?? "";
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(t);
+    if (!groups.has(k)) groups.set(k, { folder: k, id: t.folderId ?? "", name: t.folderName || k, parent: t.folderParent ?? "", color: t.folderColor ?? "", key: t.folderKey || k, tiles: [] });
+    groups.get(k).tiles.push(t);
   }
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a ? 0 : 1) - (b ? 0 : 1) || natural(a, b))
-    .map(([folder, list]) => ({ folder, tiles: list }));
+  return [...groups.values()].sort((a, b) => (a.folder ? 0 : 1) - (b.folder ? 0 : 1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : natural(a.folder, b.folder)));
 }
 
 /** Does a newly made Actor go on the shelf by itself? A world Actor, yes, except any Actor marked flags["minds-theater"].noShelf. */

@@ -1,7 +1,7 @@
 // The Actors picker: a search box, a filter, and the world's Actors as tiles. One component for the Library (click = put on stage), the Groups editor (click = add to the group) and picking
 // someone from the Stage tab. The rules are actors.js.
 
-import { actorTiles, actorCounts, actorUuidFromDrop, groupByFolder, shelvesItself, typeLabel } from "./actors.js";
+import { actorTiles, actorCounts, actorUuidFromDrop, groupByFolder, shelvesItself, typeLabel, folderInfoOf, folderPathOf } from "./actors.js";
 import { backStyle } from "./suite.js";
 
 // The Actors in their Foundry folders, each folder folding shut (remembered on this computer)
@@ -33,6 +33,7 @@ export function mountActors(root, host, api) {
   host.limit ??= 120;
   host.byFolder ??= true;
   host.closed ??= loadFolds();
+  host.only ??= "";
 
   const tileHtml = (t) => {
     const live = !!api.onStage?.(t);
@@ -47,17 +48,30 @@ export function mountActors(root, host, api) {
           ${api.removeFromShelf ? `<button type="button" class="ac-remove" data-remove title="Take off this shelf (the Actor itself is not touched)"><i class="fa-solid fa-xmark"></i></button>` : ""}
         </div>`;
   };
+  /** With api.folders (the Characters tab): every Actor folder gets a section, the empty ones too, so there is somewhere to drag people. */
+  const withEmpty = (groups, searching) => {
+    if (!api.folders || searching) return groups;
+    const have = new Set(groups.map((g) => g.folder));
+    const all = api.folders();
+    // a folder that only holds other folders (Las Vegas by Night) is left out while it is empty
+    const extra = all.filter((f) => !all.some((c) => c.folder?.id === f.id)).map((f) => {
+      const info = folderInfoOf({ folder: f });
+      return { folder: folderPathOf({ folder: f }), id: f.id, name: info.folderName, parent: info.folderParent, color: info.folderColor, key: info.folderKey, tiles: [] };
+    }).filter((g) => !have.has(g.folder));
+    return [...groups, ...extra].sort((a, b) => (a.folder ? 0 : 1) - (b.folder ? 0 : 1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  };
   /** The grid, or (by folder) one folding section a folder. While searching every folder is open. */
   const gridHtml = (tiles, emptyText) => {
     if (!tiles.length) return `<div class="ac-grid"><p class="ac-empty">${emptyText}</p></div>`;
-    const groups = host.byFolder && !api.compact ? groupByFolder(tiles) : null;
+    const searching0 = !!String(host.q ?? "").trim() || host.kind !== "all" || host.withArt;
+    const groups = host.byFolder && !api.compact ? withEmpty(groupByFolder(tiles), searching0).filter((g) => !host.only || g.folder === host.only) : null;
     if (!groups || (groups.length === 1 && !groups[0].folder)) return `<div class="ac-grid">${tiles.map((t) => tileHtml(t)).join("")}</div>`;
     const searching = !!String(host.q ?? "").trim();
     return `<div class="ac-folders">${groups.map((g) => {
-      const open = searching || !host.closed.has(g.folder);
-      return `<section class="ac-folder ${open ? "" : "shut"}">
-        <button type="button" class="ac-fhead" data-fold="${esc(g.folder)}" aria-expanded="${open}" title="${open ? "Fold it shut" : "Open it"}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid fa-folder${open ? "-open" : ""}"></i><span class="ac-fname">${esc(g.folder || "No folder")}</span><span class="ac-count">${g.tiles.length}</span></button>
-        ${open ? `<div class="ac-grid">${g.tiles.map((t) => tileHtml(t)).join("")}</div>` : ""}
+      const open = searching || !!host.only || !host.closed.has(g.folder);
+      return `<section class="ac-folder ${open ? "" : "shut"}" data-ac-drop="${esc(g.id ?? "")}" style="${g.color ? `--ac-fcolor:${esc(g.color)}` : ""}">
+        <button type="button" class="ac-fhead" data-fold="${esc(g.folder)}" aria-expanded="${open}" title="${open ? "Fold it shut" : "Open it"}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid fa-folder${open ? "-open" : ""}"></i><span class="ac-fname">${esc(g.name || "No folder")}${g.parent ? ` <small class="ac-fparent">${esc(g.parent)}</small>` : ""}</span><span class="ac-count">${g.tiles.length}</span></button>
+        ${open ? (g.tiles.length ? `<div class="ac-grid">${g.tiles.map((t) => tileHtml(t)).join("")}</div>` : `<p class="ac-empty ac-fempty">Nobody here. Drag someone in.</p>`) : ""}
       </section>`;
     }).join("")}</div>`;
   };
@@ -70,6 +84,13 @@ export function mountActors(root, host, api) {
     const world = api.world ? [...api.world()] : [];
     const onShelf = new Set(actors.map((a) => a.uuid ?? `Actor.${a.id}`));
     const missing = api.compact || !api.addToShelf ? [] : world.filter((a) => shelvesItself(a) && !onShelf.has(a.uuid ?? `Actor.${a.id}`));
+    // one chip per folder (the coteries and organisations), to show only that one
+    const allGroups = host.byFolder && !api.compact ? withEmpty(groupByFolder(actorTiles(actors, { q: "", kind: "all", withArt: false, limit: 100000 }).tiles), false) : [];
+    if (host.only && !allGroups.some((g) => g.folder === host.only)) host.only = "";
+    const folderChips = allGroups.length > 1 ? `<div class="ac-fchips" role="group" aria-label="Folders">
+        <button type="button" class="ac-fchip ${host.only ? "" : "on"}" data-only="">Everyone</button>
+        ${allGroups.map((g) => `<button type="button" class="ac-fchip ${host.only === g.folder ? "on" : ""}" data-only="${esc(g.folder)}" data-ac-drop="${esc(g.id ?? "")}" style="${g.color ? `--ac-fcolor:${esc(g.color)}` : ""}" title="${esc(g.folder || "No folder")}">${esc(g.name || "No folder")} <span>${g.tiles.length}</span></button>`).join("")}
+      </div>` : "";
     const chip = (id, label, n) => `<button type="button" class="ac-chip ${host.kind === id ? "on" : ""}" data-kind="${id}">${label} <span class="ac-count">${n}</span></button>`;
     root.innerHTML = `<div class="ac-wrap ${api.compact ? "compact" : ""}">
       <div class="ac-bar">
@@ -80,6 +101,7 @@ export function mountActors(root, host, api) {
         ${host.byFolder ? `<span class="ac-folds"><button type="button" class="ac-link" data-folds="open">Open all</button> · <button type="button" class="ac-link" data-folds="shut">Fold all</button></span>` : ""}`}
         ${api.extraBar ?? ""}
       </div>
+      ${folderChips}
       ${missing.length && api.addManyToShelf ? `<p class="ac-note ac-missing"><i class="fa-solid fa-user-plus"></i> <span>${missing.length} ${missing.length === 1 ? "Actor in the world is" : "Actors in the world are"} not on the shelf. New ones come by themselves.</span> <button type="button" class="ac-btn" data-shelve-missing>Add ${missing.length === 1 ? "it" : `all ${missing.length}`}</button></p>` : ""}
       <p class="ac-note">${api.hint ? `${esc(api.hint)} ` : ""}${total === all ? `${all} ${all === 1 ? "Actor" : "Actors"}` : `${total} of ${all} Actors`}${total > tiles.length ? ` (showing the first ${tiles.length}: search to narrow it down)` : ""}. ${api.hint ? "" : `Click one to <b>${esc(api.primary.label.toLowerCase())}</b>. They come as their default portrait.`}</p>
       ${all === 0 && api.addToShelf ? `<div class="ac-shelf-empty"><i class="fa-solid fa-user-plus"></i><p><b>Nothing here yet.</b></p><p>Drag an Actor from the <b>Actors</b> sidebar into this area to put them here. Only the Actors you put here are offered.</p></div>` : ""}
@@ -103,6 +125,22 @@ export function mountActors(root, host, api) {
     });
     root.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { host.kind = b.dataset.kind; host.limit = 120; draw(); }));
     root.querySelector("[data-art]")?.addEventListener("change", (e) => { host.withArt = e.target.checked; draw(); });
+    // Characters tab: drag a tile onto a folder (its heading, its cards, or its chip) to move that Actor into it
+    if (api.moveToFolder) root.querySelectorAll("[data-ac-drop]").forEach((zone) => {
+      zone.addEventListener("dragover", (ev) => { ev.preventDefault(); zone.classList.add("ac-dropover"); });
+      zone.addEventListener("dragleave", (ev) => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("ac-dropover"); });
+      zone.addEventListener("drop", async (ev) => {
+        zone.classList.remove("ac-dropover");
+        let data = null;
+        try { data = JSON.parse(ev.dataTransfer.getData("text/plain")); } catch { return; }
+        const uuid = actorUuidFromDrop(data);
+        if (!uuid) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        await api.moveToFolder(uuid, zone.dataset.acDrop || null);
+      });
+    });
+    root.querySelectorAll("[data-only]").forEach((b) => b.addEventListener("click", () => { host.only = b.dataset.only; host.limit = 120; draw(); }));
     root.querySelector("[data-more]")?.addEventListener("click", () => { host.limit += 120; draw(); });
     root.querySelector("[data-byfolder]")?.addEventListener("change", (e) => { host.byFolder = e.target.checked; draw(); });
     root.querySelectorAll("[data-fold]").forEach((b) => b.addEventListener("click", () => {

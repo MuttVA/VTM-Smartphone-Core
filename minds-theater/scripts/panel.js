@@ -872,8 +872,16 @@ export class TheaterPanel extends ApplicationV2 {
       choose: (tile, ev) => this.#chooseActor(tile, ev),
       portraits: (tile) => game.modules.get(MODULE_ID).api?.openSuite?.(tile.uuid),
       onStage: (tile) => getState().fg.some((f) => f.actorUuid === tile.uuid),
+      folders: () => game.folders.filter((f) => f.type === "Actor"),
+      moveToFolder: async (uuid, folderId) => {
+        const actor = fromUuidSync(uuid);
+        if (!actor || (actor.folder?.id ?? null) === (folderId || null)) return;
+        await actor.update({ folder: folderId || null });
+        const f = folderId ? game.folders.get(folderId) : null;
+        ui.notifications.info(`Mind's Theater: ${actor.name} moved to ${f ? f.name : "no folder"}.`);
+      },
       extraBar: `<button type="button" class="ac-btn" data-action="mtPick" data-pick="fg" data-tooltip="Put an uploaded picture on stage (a prop, a stranger with no Actor)"><i class="fa-solid fa-image"></i> A picture…</button>`,
-      hint: "Click someone to put them on stage as their default portrait, or drag them onto the stage. The pencil opens their portraits. New characters show up here by themselves."
+      hint: "Click someone to put them on stage, or drag them onto the stage. Drag them onto another folder (or its chip) to move them there. The pencil opens their portraits."
     });
   }
 
