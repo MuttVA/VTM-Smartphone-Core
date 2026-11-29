@@ -149,6 +149,14 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## Step 6: one board (0.6.0)
+
+The Night Desk is the one live board. Its new **Tonight** tab shows the night running here (the beat, the pace, the alerts with Help and
+dismiss, who is short on the spotlight) and its one-tap help buttons open this window on Tonight and ask. With the Night Desk on, this
+Tonight tab no longer repeats Hunger and Heat (they're on the desk's cards and top bar). Fights from Battle Mode raise alerts here too:
+a fight breaking out, and anyone going down. For macros: `game.modules.get('vtm-chronicle-costoryteller').api.tonight` has `state()`,
+`help(kind, opts)`, `dismiss(id)`, `spotlight(actorId)`, `openWindow()` and `onChange(fn)`.
+
 ## Notes
 - Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.

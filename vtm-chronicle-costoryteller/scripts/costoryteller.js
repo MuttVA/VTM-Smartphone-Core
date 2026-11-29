@@ -11,6 +11,7 @@
 import { MODULE_ID } from './store.js'
 import { CoStorytellerApp } from './app.js'
 import { installWatchers } from './live-world.js'
+import { tonightApi } from './desk-link.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -106,7 +107,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 
   game.modules.get(MODULE_ID).api = {
     /** Open the workspace; `message` pre-fills the box, `tab` is 'overview' | 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
-    open: openCoStoryteller
+    open: openCoStoryteller,
+    /** 0.6: the night as the Night Desk's Tonight tab shows it, and its one-tap help. See desk-link.js. */
+    tonight: tonightApi(openCoStoryteller)
   }
   game.modules.get(CORE_ID)?.api?.registerModule?.(MODULE_ID, { title: 'Co-Storyteller' })
 })

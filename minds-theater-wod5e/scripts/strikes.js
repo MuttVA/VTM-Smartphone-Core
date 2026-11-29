@@ -417,7 +417,19 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
       ${footer}
       ${hurtUuid && hurtAmount ? `<button type="button" class="mt-bm-card-apply" data-mt-apply><i class="fa-solid fa-droplet"></i> Apply ${hurtAmount} ${DAMAGE_TYPES[hurtType].long}</button>` : ""}
     </div>`,
-    flags: hurtUuid && hurtAmount ? { [MODULE_ID]: { damage: { actorUuid: hurtUuid, amount: hurtAmount, type: hurtType === "aggravated" ? "aggravated" : "superficial" } } } : undefined
+    flags: {
+      [MODULE_ID]: {
+        ...(hurtUuid && hurtAmount ? { damage: { actorUuid: hurtUuid, amount: hurtAmount, type: hurtType === "aggravated" ? "aggravated" : "superficial" } } : {}),
+        // 0.19: what happened, for the Chronicle Wire and the Beast's Frenzy button (chronicle.js).
+        contest: {
+          kind, verdict, move: m?.label ?? "Attack",
+          hitter: hit ? contest.attackerName : countered ? (target?.name ?? "Target") : null,
+          hurt: hit ? (target?.name ?? "Target") : countered ? contest.attackerName : null,
+          hurtActorUuid: hurtUuid, hurtActorId: hurtUuid ? (fromUuidSync(hurtUuid)?.id ?? null) : null,
+          damage: hurtAmount, damageType: hurtType === "aggravated" ? "aggravated" : "superficial"
+        }
+      }
+    }
   });
 }
 

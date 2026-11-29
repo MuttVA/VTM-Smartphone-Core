@@ -10,13 +10,46 @@ import {
   unreadCounts
 } from './desk-data.js'
 import { bindCards, popOutCard, CARD_DRAG } from './card-window.js'
+import { readInbox, openInboxItem, hasInboxApps } from './inbox.js'
+import { readDrops, dropDialog, removeDrop, clearSent, checkDrops } from './drops.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api
 
 const FILTER_IDS = ['all', 'pcs', 'npcs', 'kindred', 'trouble']
 const SORT_IDS = ['kindred', 'name', 'hunger', 'hurt']
-const TAB_IDS = ['city', 'clocks', 'notes', 'cast', 'library', 'log']
-const TAB_ICONS = { city: 'fa-city', clocks: 'fa-clock', notes: 'fa-feather', cast: 'fa-people-group', library: 'fa-book', log: 'fa-paw' }
+// 0.6: Tonight (the Co-Storyteller's running night), Inbox (everything in the phone apps waiting on the Storyteller) and Drops (timed texts, calls,
+// posts and charges). The Beast's log keeps its old id 'log' so saved views still open it.
+const TAB_IDS = ['tonight', 'inbox', 'city', 'clocks', 'drops', 'notes', 'cast', 'library', 'log']
+const TAB_ICONS = { tonight: 'fa-masks-theater', inbox: 'fa-inbox', city: 'fa-city', clocks: 'fa-clock', drops: 'fa-paper-plane', notes: 'fa-feather', cast: 'fa-people-group', library: 'fa-book', log: 'fa-paw' }
+const COST_ID = 'vtm-chronicle-costoryteller'
+const tonightApi = () => (game.modules.get(COST_ID)?.active ? game.modules.get(COST_ID)?.api?.tonight ?? null : null)
+const HELP_ICONS = { describe: 'fa-eye', ruling: 'fa-dice-d10', complication: 'fa-bolt', improv: 'fa-user-plus', offscript: 'fa-route', pace: 'fa-stopwatch' }
+const HELP_LABELS = { describe: 'Describe', ruling: 'Ruling', complication: 'Complication', improv: 'Improvise an SPC', offscript: 'Off script', pace: 'Pace check' }
+const timeOf = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+
+/** The night as the Tonight tab shows it, or { running: false } when no night is running in the Co-Storyteller. */
+function readTonight () {
+  const api = tonightApi()
+  if (!api) return { available: false }
+  let s = null
+  try { s = api.state() } catch (err) { console.warn(`${MODULE_ID} | Tonight`, err) }
+  if (!s) return { available: true, running: false }
+  const p = s.pace
+  return {
+    available: true,
+    running: true,
+    title: s.title,
+    beat: s.beat,
+    paceText: `${p.elapsed} of ${p.total || '?'} min${p.drift > 10 ? ` · ${p.drift} behind` : p.drift < -10 ? ` · ${-p.drift} ahead` : ' · on time'}`,
+    paceClass: p.drift > 10 ? 'behind' : p.drift < -10 ? 'ahead' : 'on',
+    paceLine: p.line,
+    alerts: s.alerts.map(a => ({ ...a, when: timeOf(a.at) })),
+    short: s.spotlight.filter(x => x.short),
+    spcs: s.spcs,
+    canHelp: s.canHelp,
+    help: api.kinds().map(k => ({ id: k, icon: HELP_ICONS[k] ?? 'fa-wand-magic-sparkles', label: HELP_LABELS[k] ?? k }))
+  }
+}
 
 /** What a card shows, per track, so a redraw can tell which rows just changed and glow them for a moment. */
 const signature = (c) => ({
@@ -165,10 +198,10 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.element.querySelector('.nd-find')?.classList.toggle('active', !!q)
   }
 
-  /** The unread counts on the City and Tonight tabs, updated in place (a redraw would cost the GM their place in the notes). */
+  /** The counts on the side tabs, updated in place (a redraw would cost the GM their place in the notes). */
   updateBadges () {
-    const counts = unreadCounts(this.seen())
-    for (const id of ['city', 'log']) {
+    const counts = this.badgeCounts()
+    for (const id of ['tonight', 'inbox', 'city', 'log']) {
       const badge = this.element?.querySelector(`[data-tab-badge="${id}"]`)
       if (!badge) continue
       const { n, alert } = counts[id]
@@ -180,6 +213,20 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   seen () { return getView().seen ?? {} }
+
+  /** City and Beast: new since last looked at. Tonight: the night's alerts since last looked at. Inbox: everything still waiting (it empties as the GM answers). */
+  badgeCounts () {
+    const seen = this.seen()
+    const counts = unreadCounts(seen)
+    let tonight = { n: 0, alert: false }
+    try {
+      const alerts = (tonightApi()?.state()?.alerts ?? []).filter(a => (Number(a.at) || 0) > (Number(seen.tonight) || 0))
+      tonight = { n: alerts.length, alert: alerts.some(a => a.severity === 'danger') }
+    } catch { /* no night */ }
+    let inbox = { n: 0, alert: false }
+    try { inbox = { n: hasInboxApps() ? readInbox().length : 0, alert: false } } catch { /* an app changed shape */ }
+    return { ...counts, tonight, inbox }
+  }
 
   /** Something new on the wire or in the Beast's log: redraw the tab that shows it, or just bump its badge. */
   onFeed (tab) {
@@ -198,8 +245,8 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (parts.includes('roster')) this.applyFind()
     if (parts.includes('side')) {
-      // looking at City or Tonight marks it read
-      if (this.tab === 'city' || this.tab === 'log') setView({ seen: { ...this.seen(), [this.tab]: Date.now() } }).then(() => this.updateBadges())
+      // looking at City, Tonight or the Beast's log marks it read
+      if (['city', 'log', 'tonight'].includes(this.tab)) setView({ seen: { ...this.seen(), [this.tab]: Date.now() } }).then(() => this.updateBadges())
       else this.updateBadges()
     }
   }
@@ -225,7 +272,9 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     const tab = this.tab
-    const unread = unreadCounts(view.seen ?? {})
+    const unread = this.badgeCounts()
+    // the inbox rows, kept so a click can find the one it means
+    this._inboxRows = tab === 'inbox' && hasInboxApps() ? readInbox() : []
     const cots = new Map(coterieChoices().map(c => [c.id, c.name]))
     return {
       hasBeast: !!b,
@@ -255,6 +304,12 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isLibrary: tab === 'library',
       isLog: tab === 'log',
       isCity: tab === 'city',
+      isTonight: tab === 'tonight',
+      tonight: tab === 'tonight' ? readTonight() : null,
+      isInbox: tab === 'inbox',
+      inbox: tab === 'inbox' ? { rows: this._inboxRows.map((r, i) => ({ ...r, index: i })), hasApps: hasInboxApps() } : null,
+      isDrops: tab === 'drops',
+      drops: tab === 'drops' ? readDrops() : null,
       city: tab === 'city' ? readCity({ filter: this.cityFilter }) : null,
       cityFilters: CITY_FILTER_IDS.map(id => ({ id, label: L(`city.filter.${id}`), active: this.cityFilter === id })),
       cast: tab === 'cast' ? readCast({ place: this.place }) : null,
@@ -417,6 +472,27 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (ok) await wire()?.clear()
       this.render({ parts: ['side'] })
     })
+
+    /* ---- 0.6: Tonight (the Co-Storyteller's night) ---- */
+    on('[data-tonight=help]', 'click', (e) => tonightApi()?.help(e.currentTarget.dataset.kind))
+    on('[data-tonight=spc]', 'change', (e) => { const v = e.currentTarget.value; if (v) tonightApi()?.help('spc', { spc: v }); e.currentTarget.value = '' })
+    on('[data-tonight=alert-help]', 'click', (e) => tonightApi()?.help('alert', { alertId: e.currentTarget.closest('[data-alert]').dataset.alert }))
+    on('[data-tonight=dismiss]', 'click', (e) => tonightApi()?.dismiss(e.currentTarget.closest('[data-alert]').dataset.alert))
+    on('[data-tonight=spot]', 'click', (e) => tonightApi()?.spotlight(e.currentTarget.dataset.actor))
+    on('[data-tonight=open]', 'click', () => tonightApi()?.openWindow())
+
+    /* ---- 0.6: the Storyteller's inbox ---- */
+    on('[data-inbox]', 'click', async (e) => {
+      const row = this._inboxRows?.[Number(e.currentTarget.dataset.inbox)]
+      const ok = await openInboxItem(row)
+      if (!ok) ui.notifications.warn(L('inbox.CantOpen'))
+    })
+
+    /* ---- 0.6: timed drops ---- */
+    on('[data-drop=new]', 'click', async () => { if (await dropDialog()) this.render({ parts: ['side'] }) })
+    on('[data-drop=now]', 'click', (e) => checkDrops({ force: e.currentTarget.closest('[data-drop-id]').dataset.dropId }))
+    on('[data-drop=remove]', 'click', (e) => removeDrop(e.currentTarget.closest('[data-drop-id]').dataset.dropId))
+    on('[data-drop=clear]', 'click', () => clearSent())
 
     on('[data-nd=add-clock]', 'click', () => this.clockDialog())
     on('.nd-slice', 'click', (e) => {

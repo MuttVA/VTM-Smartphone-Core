@@ -3,6 +3,86 @@
     {{#each tabs}}<button type="button" data-tab="{{id}}" class="{{#if active}}active{{/if}}" role="tab" aria-selected="{{#if active}}true{{else}}false{{/if}}" title="{{label}} ({{key}})"><i class="fa-solid {{icon}}"></i><span class="nd-tab-label">{{label}}</span><em class="nd-tab-badge{{#if alert}} alert{{/if}}" data-tab-badge="{{id}}"{{#unless badge}} hidden{{/unless}}>{{badge}}</em></button>{{/each}}
   </nav>
   <div class="nd-side-body vtmc-scroll">
+    {{#if isTonight}}
+      {{#if tonight.running}}
+      <div class="nd-tonight-head">
+        <strong class="nd-tonight-title">{{tonight.title}}</strong>
+        <span class="nd-pace pace-{{tonight.paceClass}}" title="{{tonight.paceLine}}"><i class="fa-solid fa-stopwatch"></i> {{tonight.paceText}}</span>
+      </div>
+      {{#if tonight.beat}}
+      <div class="nd-tonight-beat">
+        <span class="nd-beat-id">{{tonight.beat.id}}</span> <strong>{{tonight.beat.title}}</strong>{{#if tonight.beat.location}} <small>· {{tonight.beat.location}}</small>{{/if}}
+        {{#if tonight.beat.stakes}}<p>{{tonight.beat.stakes}}</p>{{/if}}
+      </div>
+      {{/if}}
+      {{#if tonight.canHelp}}
+      <div class="nd-tonight-help">
+        {{#each tonight.help}}<button type="button" class="nd-chip" data-tonight="help" data-kind="{{id}}"><i class="fa-solid {{icon}}"></i> {{label}}</button>{{/each}}
+        {{#if tonight.spcs.length}}<select class="vtmc-input nd-tonight-spc" data-tonight="spc"><option value="">{{localize "vtm-chronicle-nightdesk.tonight.SpcReacts"}}</option>{{#each tonight.spcs}}<option value="{{this}}">{{this}}</option>{{/each}}</select>{{/if}}
+      </div>
+      {{/if}}
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.tonight.Alerts"}}</h3>
+      <ul class="nd-city nd-alerts">
+        {{#each tonight.alerts}}
+        <li class="sev-{{severity}}" data-alert="{{id}}">
+          <i class="fa-fw fa-solid fa-triangle-exclamation nd-city-icon"></i>
+          <span class="nd-city-text"><strong>{{title}}</strong>{{#if detail}}<small>{{detail}}</small>{{/if}}</span>
+          {{#if ../tonight.canHelp}}<button type="button" class="nd-city-act" data-tonight="alert-help" title="{{localize "vtm-chronicle-nightdesk.tonight.HelpHint"}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "vtm-chronicle-nightdesk.tonight.Help"}}</button>{{else}}<span></span>{{/if}}
+          <button type="button" data-tonight="dismiss" title="{{localize "vtm-chronicle-nightdesk.tonight.Dismiss"}}"><i class="fa-solid fa-xmark"></i></button>
+          <time>{{when}}</time>
+        </li>
+        {{else}}<li class="nd-empty nd-hint">{{localize "vtm-chronicle-nightdesk.tonight.NoAlerts"}}</li>{{/each}}
+      </ul>
+      {{#if tonight.short.length}}
+      <h3 class="nd-h">{{localize "vtm-chronicle-nightdesk.tonight.Spotlight"}}</h3>
+      <div class="nd-tonight-spot">{{#each tonight.short}}<button type="button" class="nd-chip" data-tonight="spot" data-actor="{{id}}" title="{{localize "vtm-chronicle-nightdesk.tonight.GiveSpot"}}"><i class="fa-solid fa-plus"></i> {{name}} <small>{{quietFor}}′</small></button>{{/each}}</div>
+      {{/if}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.tonight.Hint"}}</p>
+      <button type="button" class="vtmc-btn vtmc-btn--ghost nd-wide" data-tonight="open"><i class="fa-solid fa-masks-theater"></i> {{localize "vtm-chronicle-nightdesk.tonight.Open"}}</button>
+      {{else}}
+      <div class="nd-empty-state"><i class="fa-solid fa-masks-theater"></i><p>{{#if tonight.available}}{{localize "vtm-chronicle-nightdesk.tonight.NotRunning"}}{{else}}{{localize "vtm-chronicle-nightdesk.tonight.NeedsCost"}}{{/if}}</p></div>
+      {{#if tonight.available}}<button type="button" class="vtmc-btn nd-wide" data-tonight="open"><i class="fa-solid fa-moon"></i> {{localize "vtm-chronicle-nightdesk.tonight.Start"}}</button>{{/if}}
+      {{/if}}
+    {{/if}}
+
+    {{#if isInbox}}
+      {{#if inbox.hasApps}}
+      <ul class="nd-city nd-inbox">
+        {{#each inbox.rows}}
+        <li data-inbox="{{index}}" class="nd-inbox-row" title="{{localize "vtm-chronicle-nightdesk.inbox.Open"}}">
+          <img src="{{img}}" alt="">
+          <span class="nd-city-text"><strong>{{who}} <small class="nd-inbox-from">← {{from}}</small></strong><small>{{text}}</small></span>
+          <span class="nd-inbox-src"><i class="fa-solid {{icon}}"></i> {{label}}{{#if countLabel}} · {{countLabel}}{{/if}}</span>
+          <time>{{when}}</time>
+        </li>
+        {{else}}
+        <li class="nd-empty nd-empty-state"><i class="fa-solid fa-inbox"></i><p>{{localize "vtm-chronicle-nightdesk.inbox.Empty"}}</p></li>
+        {{/each}}
+      </ul>
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.inbox.Hint"}}</p>
+      {{else}}
+      <p class="nd-hint">{{localize "vtm-chronicle-nightdesk.inbox.NeedsApps"}}</p>
+      {{/if}}
+    {{/if}}
+
+    {{#if isDrops}}
+      <ul class="nd-city nd-drops">
+        {{#each drops.list}}
+        <li data-drop-id="{{id}}" class="{{#if waiting}}sev-info{{else if failed}}sev-danger{{else}}sev-good is-sent{{/if}}">
+          <i class="fa-fw fa-solid {{icon}} nd-city-icon"></i>
+          <span class="nd-city-text"><strong>{{title}}</strong><small>{{#if waiting}}{{when}}{{else if failed}}{{localize "vtm-chronicle-nightdesk.drops.Failed"}}: {{error}}{{else}}{{localize "vtm-chronicle-nightdesk.drops.Sent"}}{{/if}}{{#if text}} · {{text}}{{/if}}</small>{{#if unavailable}}<small class="nd-warn-text">{{localize "vtm-chronicle-nightdesk.drops.AppOff"}}</small>{{/if}}</span>
+          {{#if waiting}}<button type="button" data-drop="now" title="{{localize "vtm-chronicle-nightdesk.drops.Now"}}"><i class="fa-solid fa-paper-plane"></i></button>{{else}}<span></span>{{/if}}
+          <button type="button" data-drop="remove" title="{{localize "vtm-chronicle-nightdesk.drops.Remove"}}"><i class="fa-solid fa-trash"></i></button>
+        </li>
+        {{else}}
+        <li class="nd-empty nd-empty-state"><i class="fa-solid fa-paper-plane"></i><p>{{localize "vtm-chronicle-nightdesk.drops.Empty"}}</p></li>
+        {{/each}}
+      </ul>
+      <button type="button" class="vtmc-btn nd-wide" data-drop="new"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-nightdesk.drops.New"}}</button>
+      {{#if drops.anySent}}<button type="button" class="vtmc-btn vtmc-btn--ghost nd-wide" data-drop="clear"><i class="fa-solid fa-broom"></i> {{localize "vtm-chronicle-nightdesk.drops.Clear"}}</button>{{/if}}
+      <p class="nd-hint">{{#if drops.hasCalendar}}{{localize "vtm-chronicle-nightdesk.drops.Hint"}}{{else}}{{localize "vtm-chronicle-nightdesk.drops.NoCalendar"}}{{/if}}</p>
+    {{/if}}
+
     {{#if isCity}}
       {{#if city.hasWire}}
       <div class="nd-scope nd-city-filters">

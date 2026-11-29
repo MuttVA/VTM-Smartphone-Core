@@ -68,6 +68,11 @@ Open the Bank on your own phone (or from Chronicle Settings in the GM Panel):
 
 An NPC phone shows that NPC's own bank, so NPCs can pay characters.
 
+## For macros (0.1.6)
+
+Besides `deposit`, the api now has `charge({ actorId, amount, from, meta })` (GM only): a charge from a merchant, like the Storyteller's own
+charge button. The Night Desk's timed drops use both.
+
 ## Under the hood
 
 - Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).

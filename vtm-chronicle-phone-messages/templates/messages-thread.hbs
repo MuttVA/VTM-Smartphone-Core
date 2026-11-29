@@ -117,6 +117,11 @@
   <button type="button" class="vtm-phone-icon-btn" data-action="toggle-emoji" title="Emoji">
     <i class="fa-regular fa-face-smile"></i>
   </button>
+  {{#if canDraft}}
+  <button type="button" class="vtm-phone-icon-btn vtm-messages-draft-btn" data-action="forge-draft" title="Draft a reply with the Forge (you edit it before sending)">
+    <i class="fa-solid fa-wand-magic-sparkles"></i>
+  </button>
+  {{/if}}
   <button type="submit" class="vtm-messages-send-btn" title="Send">
     <i class="fa-solid fa-circle-up"></i>
   </button>

@@ -61,6 +61,27 @@ Untested in a live Foundry world so far.
   works without The Beast too.
 - **Not checked:** in Foundry (mocked harness only).
 
+## 0.6.0 (2026-11-29): one board for the night
+
+Three new side tabs (keys 1 to 9 now), and the Beast's log tab is called **Beast**:
+
+- **Tonight**: the night running in the Co-Storyteller, on the desk. The beat you're in and its stakes, the pace against the run sheet, the
+  calls to make (messy criticals, bestial failures, Hunger 4+, Stains, frenzy, breaches, fights and people going down) with **Help** and
+  dismiss, who is short on the spotlight, and one-tap help (describe, ruling, complication, improvise an SPC, off script, pace check, an SPC
+  reacts). Help is answered in the Co-Storyteller window. Its badge counts new calls. Hunger, Heat and clocks stay on the desk, so the
+  Co-Storyteller's Tonight tab no longer repeats them when the Night Desk is on.
+- **Inbox**: everything in the phone apps waiting on the Storyteller, in one list, newest first. Texts a player character sent an NPC that
+  the NPC hasn't read (Messages; an NPC phone a player is holding doesn't count), Nightfeed DMs to a persona or an NPC, Bleedr likes,
+  date invites, messages and hunt rolls, and bank payments to approve. Click a row to open the phone that answers it: the NPC's own phone
+  on that thread for Messages, your phone on the right app for the rest. The badge is how many are waiting, and it empties as you answer.
+- **Drops**: queue something to happen on the players' phones by itself. A **text** or a **call** from an NPC (a missed call leaves your
+  words as a voicemail), a **Nightfeed post** by an NPC or a persona, or a **bank charge** or **deposit**. It goes out when the chronicle
+  clock reaches its time (Phone: Calendar; moving the clock forward counts) or when a chosen scene is activated. **Send now** fires one
+  early. Drops fire once, from the lead GM's screen, and each one goes on the City feed.
+
+Fights from Mind's Theater's Battle Mode (0.19) now show in the City feed, and the Dawn recap keeps the fight summaries but leaves out
+the blow-by-blow hits.
+
 ## 0.5.0 (2026-11-24): smoother, sleeker, easier
 
 A redesign of the whole window. Everything it did before still works; the

@@ -74,7 +74,10 @@ const WIRE = {
   'feed.exposure': ['breach', 'warn'],
   'feed.heat': ['heat', 'warn'],
   'coterie.heat': ['heat', 'warn'],
-  'phone.sos': ['sos', 'danger']
+  'phone.sos': ['sos', 'danger'],
+  // Battle Mode 0.19: a fight starting and someone going down mid-fight
+  'battle.start': ['fight', 'warn'],
+  'battle.down': ['down', 'danger']
 }
 
 /** The alert for a Chronicle Wire event, or null for one that doesn't matter at the table. */

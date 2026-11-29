@@ -111,6 +111,8 @@ Hooks.once('ready', () => {
     openAccount,
     /** GM: pay money into a character's account (Suite links: brand deals). */
     deposit: ({ actorId, amount, from = '', meta = '' }) => (game.user.isGM ? request('stPost', { actorId, kind: 'deposit', name: from, amount, meta }) : Promise.resolve({ status: 'error' })),
+    /** 0.1.6 (GM): a charge from a merchant on a character's account (Night Desk's timed drops). */
+    charge: ({ actorId, amount, from = '', meta = '' }) => (game.user.isGM ? request('stPost', { actorId, kind: 'charge', name: from, amount, meta }) : Promise.resolve({ status: 'error' })),
     /** GM: a bank message on the character's owners' phones. */
     notice: (actorId, body, title) => noticeOwner(actorId, body, title)
   }
