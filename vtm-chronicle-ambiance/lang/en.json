@@ -1,10 +1,10 @@
 {
   "vtm-chronicle-ambiance": {
-    "WindowTitle": "Ambiance",
-    "ToggleTitle": "Ambiance — Moods and Jukebox",
+    "WindowTitle": "Jukebox",
+    "ToggleTitle": "Jukebox — Music and Moods",
     "errors": {
-      "CoreMissing": "VtM Chronicle Suite — Ambiance requires the VtM Chronicle Suite — Core module to be active.",
-      "WrongSystem": "VtM Chronicle Suite — Ambiance requires the wod5e game system (this world is running \"{actual}\")."
+      "CoreMissing": "VtM Chronicle Suite — Jukebox requires the VtM Chronicle Suite — Core module to be active.",
+      "WrongSystem": "VtM Chronicle Suite — Jukebox requires the wod5e game system (this world is running \"{actual}\")."
     },
     "settings": {
       "MuffleName": "Muffle the Jukebox at Hunger 5 or Frenzy",

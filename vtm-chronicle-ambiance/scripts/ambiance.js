@@ -209,7 +209,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     triggerVenue
   }
 
-  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Ambiance' })
+  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Jukebox' })
   console.log(`${MODULE_ID} | Ready`)
 })
 
