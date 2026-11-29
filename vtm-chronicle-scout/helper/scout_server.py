@@ -1,0 +1,736 @@
+"""
+VtM Chronicle Suite — Scene Scout helper.
+
+A small local server the Foundry panel talks to. Foundry runs in a browser, so it
+can't search other sites, resize big photos, or run the Higgsfield CLI. This does.
+
+    python scout_server.py            (or double-click "Start Scene Scout.bat")
+
+Listens on http://127.0.0.1:30777 only (never on the network).
+
+Endpoints (all JSON):
+  GET  /health                     -> {ok, higgsfield, credits, dataRoot}
+  POST /search   {query, city, sources, limit}            -> {candidates:[...]}
+  POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
+                                                           -> {path, width, height, bytes}
+  POST /generate {mode:'new'|'restyle', prompt, candidate?, model?}
+                                                           -> {candidate}
+  GET  /cache/<file>               -> a generated image (for thumbnails)
+"""
+
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import quote, urlparse, unquote
+
+import requests
+from PIL import Image, ImageFilter, ImageOps
+import numpy as np
+
+Image.MAX_IMAGE_PIXELS = 400_000_000
+
+PORT = int(os.environ.get('SCOUT_PORT', '30777'))
+HERE = Path(__file__).resolve().parent
+# helper/ -> vtm-chronicle-scout/ -> modules/ -> Data/
+DATA_ROOT = Path(os.environ.get('FOUNDRY_DATA', HERE.parent.parent.parent)).resolve()
+CACHE = Path(os.environ.get('LOCALAPPDATA', tempfile.gettempdir())) / 'VtmSceneScout' / 'cache'
+CACHE.mkdir(parents=True, exist_ok=True)
+CONFIG_FILE = Path(os.environ.get('LOCALAPPDATA', tempfile.gettempdir())) / 'VtmSceneScout' / 'config.json'
+
+TARGET_W, TARGET_H = 3840, 2160
+UA = {'User-Agent': 'VtmSceneScout/0.1 (Foundry VTT module vtm-chronicle-scout; single-user, low-volume)'}
+HTTP = requests.Session()
+HTTP.headers.update(UA)
+
+
+def load_config():
+    try:
+        return json.loads(CONFIG_FILE.read_text('utf-8'))
+    except Exception:
+        return {}
+
+
+def higgsfield_bin():
+    return shutil.which('higgsfield') or shutil.which('higgsfield.exe')
+
+
+# ----------------------------------------------------------------------------
+# Search sources
+# ----------------------------------------------------------------------------
+
+def search_wikimedia(q, limit):
+    r = HTTP.get('https://commons.wikimedia.org/w/api.php', timeout=20, params=dict(
+        action='query', format='json', generator='search',
+        gsrsearch=f'{q} filetype:bitmap', gsrnamespace=6, gsrlimit=min(50, limit * 2),
+        prop='imageinfo', iiprop='url|size|extmetadata', iiurlwidth=640))
+    r.raise_for_status()
+    pages = (r.json().get('query') or {}).get('pages') or {}
+    out = []
+    for p in sorted(pages.values(), key=lambda p: p.get('index', 0)):
+        ii = (p.get('imageinfo') or [{}])[0]
+        if not ii.get('url'):
+            continue
+        meta = ii.get('extmetadata') or {}
+        thumb = ii.get('thumburl') or ii['url']
+        full = ii['url']
+        # Wikimedia throttles bots that pull originals; it asks for its standard
+        # thumbnail sizes instead. 3840 px is one, and it's all a 4K scene needs.
+        if ii.get('width', 0) > 3840 and re.search(r'/\d+px-', thumb):
+            full = re.sub(r'/\d+px-', '/3840px-', thumb)
+        out.append(dict(
+            source='wikimedia', title=p['title'].removeprefix('File:').rsplit('.', 1)[0],
+            full=full, thumb=thumb, original=ii['url'],
+            width=ii.get('width', 0), height=ii.get('height', 0),
+            page=ii.get('descriptionurl', ''),
+            license=re.sub('<[^>]+>', '', (meta.get('LicenseShortName') or {}).get('value', '')),
+            credit=re.sub('<[^>]+>', '', (meta.get('Artist') or {}).get('value', ''))[:80]))
+    return out
+
+
+def search_openverse(q, limit):
+    r = HTTP.get('https://api.openverse.org/v1/images/', timeout=20, params=dict(
+        q=q, aspect_ratio='wide', size='large', page_size=min(20, limit * 2)))
+    r.raise_for_status()
+    out = []
+    for x in r.json().get('results', []):
+        out.append(dict(
+            source='openverse', title=x.get('title') or 'Untitled',
+            full=x['url'], thumb=x.get('thumbnail') or x['url'],
+            width=x.get('width') or 0, height=x.get('height') or 0,
+            page=x.get('foreign_landing_url', ''), license=(x.get('license') or '').upper(),
+            credit=(x.get('creator') or '')[:80]))
+    return out
+
+
+def search_pexels(q, limit):
+    key = load_config().get('pexelsKey')
+    if not key:
+        return []
+    r = HTTP.get('https://api.pexels.com/v1/search', timeout=20, headers={'Authorization': key},
+                 params=dict(query=q, orientation='landscape', size='large', per_page=min(40, limit * 2)))
+    r.raise_for_status()
+    out = []
+    for x in r.json().get('photos', []):
+        out.append(dict(
+            source='pexels', title=x.get('alt') or 'Pexels photo',
+            full=x['src']['original'], thumb=x['src'].get('large') or x['src']['medium'],
+            width=x.get('width', 0), height=x.get('height', 0), page=x.get('url', ''),
+            license='Pexels', credit=(x.get('photographer') or '')[:80]))
+    return out
+
+
+def search_unsplash(q, limit):
+    key = load_config().get('unsplashKey')
+    if not key:
+        return []
+    r = HTTP.get('https://api.unsplash.com/search/photos', timeout=20,
+                 headers={'Authorization': f'Client-ID {key}', 'Accept-Version': 'v1'},
+                 params=dict(query=q, orientation='landscape', per_page=min(30, limit * 2)))
+    r.raise_for_status()
+    out = []
+    for x in r.json().get('results', []):
+        u = x.get('urls') or {}
+        out.append(dict(
+            source='unsplash', title=x.get('alt_description') or x.get('description') or 'Unsplash photo',
+            # raw is imgix: ask for 3840 px wide instead of a 30 MB original
+            full=(u['raw'] + ('&' if '?' in u['raw'] else '?') + 'w=3840&q=90&fm=jpg') if u.get('raw') and (x.get('width') or 0) > 3840 else (u.get('raw') or u.get('full')),
+            thumb=u.get('regular') or u.get('small'),
+            width=x.get('width', 0), height=x.get('height', 0),
+            page=(x.get('links') or {}).get('html', ''), license='Unsplash',
+            credit=((x.get('user') or {}).get('name') or '')[:80],
+            download_location=(x.get('links') or {}).get('download_location')))
+    return out
+
+
+def search_flickr(q, limit):
+    key = load_config().get('flickrKey')
+    if not key:
+        return []
+    r = HTTP.get('https://www.flickr.com/services/rest/', timeout=20, params=dict(
+        method='flickr.photos.search', api_key=key, text=q, sort='relevance', media='photos',
+        content_type=1, per_page=min(50, limit * 2), format='json', nojsoncallback=1,
+        extras='url_o,url_k,url_h,url_l,url_z,owner_name,license'))
+    r.raise_for_status()
+    data = r.json()
+    if data.get('stat') != 'ok':
+        raise RuntimeError(data.get('message') or 'Flickr error')
+    out = []
+    for x in (data.get('photos') or {}).get('photo', []):
+        best = next((s for s in ('o', 'k', 'h', 'l') if x.get(f'url_{s}')), None)
+        if not best:
+            continue
+        out.append(dict(
+            source='flickr', title=x.get('title') or 'Flickr photo',
+            full=x[f'url_{best}'], thumb=x.get('url_z') or x.get('url_l') or x[f'url_{best}'],
+            width=int(x.get(f'width_{best}') or 0), height=int(x.get(f'height_{best}') or 0),
+            page=f"https://www.flickr.com/photos/{x.get('owner')}/{x.get('id')}",
+            license=f"Flickr licence {x.get('license')}", credit=(x.get('ownername') or '')[:80]))
+    return out
+
+
+_brave_last = 0.0
+
+
+def search_brave(q, limit):
+    """Whole-web image search through Brave's official Search API (free monthly credit)."""
+    key = load_config().get('braveKey')
+    if not key:
+        return []
+    global _brave_last
+    wait = 1.1 - (time.time() - _brave_last)      # free plan: 1 request per second
+    if wait > 0:
+        time.sleep(wait)
+    _brave_last = time.time()
+    r = HTTP.get('https://api.search.brave.com/res/v1/images/search', timeout=20,
+                 headers={'X-Subscription-Token': key, 'Accept': 'application/json'},
+                 params=dict(q=q, count=min(100, limit * 3), safesearch='off'))
+    r.raise_for_status()
+    out = []
+    for x in r.json().get('results', []):
+        props = x.get('properties') or {}
+        th = x.get('thumbnail') or {}
+        full = props.get('url') or x.get('url')
+        if not full:
+            continue
+        out.append(dict(
+            source='web', title=x.get('title') or x.get('source') or 'Web image',
+            full=full, thumb=th.get('src') or full,
+            # Brave doesn't always know the original size; 0 = unknown (not filtered out)
+            width=int(props.get('width') or 0), height=int(props.get('height') or 0),
+            page=x.get('url', ''), license='', credit=(x.get('source') or '')[:80]))
+    return out
+
+
+SOURCES = {'brave': search_brave, 'wikimedia': search_wikimedia, 'openverse': search_openverse,
+           'pexels': search_pexels, 'unsplash': search_unsplash, 'flickr': search_flickr}
+KEYED = {'brave': 'braveKey', 'pexels': 'pexelsKey', 'unsplash': 'unsplashKey', 'flickr': 'flickrKey'}
+
+TIME_WORDS = re.compile(r'\b(at\s+)?(\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)|midnight|noon|morning|afternoon|dawn|dusk|tonight|late at night)\b', re.I)
+
+
+def build_queries(query, city):
+    """'Fremont Street at 3 AM' -> ['Fremont Street Las Vegas night', 'Fremont Street night']"""
+    base = TIME_WORDS.sub(' ', query)
+    base = re.sub(r'\s+', ' ', base).strip(' ,.-') or query
+    has_city = city and city.lower() in base.lower()
+    nightish = re.search(r'\b(night|neon|dark|evening)\b', base, re.I)
+    qs = []
+    q1 = base if has_city or not city else f'{base} {city}'
+    qs.append(q1 if nightish else f'{q1} night')
+    qs.append(base if nightish else f'{base} night')
+    qs.append(q1)
+    seen, out = set(), []
+    for q in qs:
+        k = q.lower()
+        if k not in seen:
+            seen.add(k)
+            out.append(q)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Image helpers
+# ----------------------------------------------------------------------------
+
+def fetch_image(url, max_bytes=80_000_000):
+    """Download an image (http(s) URL or one of our /cache files) into a PIL Image."""
+    if url.startswith('cache:'):
+        p = (CACHE / Path(url[6:]).name)
+        return Image.open(p).convert('RGB')
+    if not url.startswith(('http://', 'https://')):
+        raise ValueError('Only web images can be fetched.')
+    for attempt in range(4):
+        r = HTTP.get(url, timeout=60, stream=True)
+        if r.status_code not in (429, 503) or attempt == 3:
+            break
+        # Wikimedia and others throttle bursts; wait and try again
+        try:
+            wait = min(15, float(r.headers.get('Retry-After') or 0)) or 3 * (attempt + 1)
+        except ValueError:
+            wait = 3 * (attempt + 1)
+        r.close()
+        time.sleep(wait)
+    r.raise_for_status()
+    buf = io.BytesIO()
+    for chunk in r.iter_content(1 << 16):
+        buf.write(chunk)
+        if buf.tell() > max_bytes:
+            raise ValueError('Image is larger than 80 MB.')
+    img = Image.open(io.BytesIO(buf.getvalue()))
+    img = ImageOps.exif_transpose(img)
+    return img.convert('RGB')
+
+
+def luminance(arr):
+    return (0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]) / 255.0
+
+
+def score_image(img, width, height, size_known=True):
+    """
+    Heuristic VtM-fit score, 0-100. GUESS-WEIGHTED: tuned by eye, not trained.
+    Looks for: dark overall, a night (not blue/white) sky, pools of neon/sodium light,
+    good contrast, enough pixels for 4K, and an aspect that crops to 16:9 without losing much.
+    """
+    small = img.copy()
+    small.thumbnail((320, 320))
+    a = np.asarray(small, dtype=np.float32)
+    L = luminance(a)
+    mean_l = float(L.mean())
+    contrast = float(L.std())
+    mx = a.max(axis=2) / 255.0
+    mn = a.min(axis=2) / 255.0
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    lights = float(((mx > 0.7) & (sat > 0.3)).mean())       # neon, signage, sodium lamps
+    top = a[: max(1, a.shape[0] // 5)]
+    top_l = float(luminance(top).mean())
+    top_blue = float((top[..., 2] > top[..., 0] + 15).mean())
+    day_sky = top_l > 0.55 and top_blue > 0.4
+
+    tags, notes = [], []
+    # Darkness: best between 0.08 and 0.32
+    if mean_l < 0.035:
+        dark = 0.5; notes.append('almost black')
+    elif mean_l < 0.08:
+        dark = 0.9; tags.append('night'); notes.append('very dark')
+    elif mean_l <= 0.32:
+        dark = 1.0; tags.append('night')
+    elif mean_l <= 0.45:
+        dark = 0.6; tags.append('dusk?')
+    else:
+        dark = 0.15; tags.append('daylight')
+    if day_sky:
+        dark *= 0.4; notes.append('blue sky')
+    neon = min(1.0, lights / 0.04) if lights < 0.2 else 0.6
+    if mean_l > 0.38 or day_sky:        # bright signs in daylight aren't a night glow
+        neon *= 0.25
+    elif lights > 0.01:
+        tags.append('neon')
+    con = min(1.0, contrast / 0.22)
+    if size_known:
+        res = min(1.0, (width or img.width) / TARGET_W)
+        if (width or img.width) >= TARGET_W:
+            tags.append('4K+')
+    else:
+        res = 0.6
+        notes.append('size unknown')
+    ar = (width or img.width) / max(1, (height or img.height))
+    keep = min(ar / (16 / 9), (16 / 9) / ar)               # share of image kept after crop
+    if ar < 1.2:
+        notes.append('narrow, heavy crop')
+
+    score = 100 * (0.40 * dark + 0.20 * neon + 0.12 * con + 0.16 * res + 0.12 * keep)
+    return dict(score=round(score), tags=tags, notes=notes,
+                stats=dict(lum=round(mean_l, 3), contrast=round(contrast, 3), lights=round(lights, 4),
+                           aspect=round(ar, 3)))
+
+
+def focus_point(img):
+    """Where the interesting part is: weighted by edges and bright saturated light. Returns (fx, fy) 0..1."""
+    small = img.copy()
+    small.thumbnail((256, 256))
+    a = np.asarray(small, dtype=np.float32) / 255.0
+    edges = np.asarray(small.convert('L').filter(ImageFilter.FIND_EDGES), dtype=np.float32) / 255.0
+    mx, mn = a.max(axis=2), a.min(axis=2)
+    light = (mx > 0.7) * (mx - mn)
+    w = edges + 1.5 * light + 1e-4
+    ys, xs = np.mgrid[0:w.shape[0], 0:w.shape[1]]
+    fx = float((w * xs).sum() / w.sum() / max(1, w.shape[1] - 1))
+    fy = float((w * ys).sum() / w.sum() / max(1, w.shape[0] - 1))
+    # Pull toward centre a little so we don't hug an edge
+    return 0.5 + (fx - 0.5) * 0.7, 0.5 + (fy - 0.5) * 0.5
+
+
+def crop_16_9(img, fx=None, fy=None):
+    W, H = img.size
+    if fx is None or fy is None:
+        afx, afy = focus_point(img)
+        fx = afx if fx is None else fx
+        fy = afy if fy is None else fy
+    if W / H > 16 / 9:
+        cw, ch = round(H * 16 / 9), H
+    else:
+        cw, ch = W, round(W * 9 / 16)
+    x0 = int(round(min(max(fx * W - cw / 2, 0), W - cw)))
+    y0 = int(round(min(max(fy * H - ch / 2, 0), H - ch)))
+    return img.crop((x0, y0, x0 + cw, y0 + ch)), dict(fx=round(fx, 3), fy=round(fy, 3), box=[x0, y0, cw, ch])
+
+
+def quick_upscale(img):
+    out = img.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+    if img.width < TARGET_W * 0.9:
+        out = out.filter(ImageFilter.UnsharpMask(radius=1.6, percent=70, threshold=2))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Higgsfield
+# ----------------------------------------------------------------------------
+
+def hf_run(model, prompt=None, image_path=None, extra=None, timeout='15m'):
+    exe = higgsfield_bin()
+    if not exe:
+        raise RuntimeError('The Higgsfield CLI is not installed on this PC.')
+    cmd = [exe, 'generate', 'create', model]
+    if prompt:
+        cmd += ['--prompt', prompt]
+    if image_path:
+        cmd += ['--image', str(image_path)]
+    for k, v in (extra or {}).items():
+        cmd += [f'--{k}', str(v)]
+    cmd += ['--wait', '--wait-timeout', timeout, '--json']
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=1200)
+    if p.returncode != 0:
+        msg = (p.stderr or p.stdout or '').strip().splitlines()
+        raise RuntimeError('Higgsfield: ' + (msg[-1] if msg else f'exit code {p.returncode}'))
+    jobs = json.loads(p.stdout)
+    job = jobs[0] if isinstance(jobs, list) else jobs
+    if job.get('status') != 'completed' or not job.get('result_url'):
+        raise RuntimeError(f"Higgsfield job ended as {job.get('status')}.")
+    return job
+
+
+def to_cache(img, prefix):
+    name = f'{prefix}-{int(time.time() * 1000)}.png'
+    img.save(CACHE / name)
+    return name
+
+
+def cache_candidate(img, title, source, extra=None):
+    name = to_cache(img, source)
+    th = img.copy()
+    th.thumbnail((960, 960))
+    tname = name.replace('.png', '-thumb.jpg')
+    th.save(CACHE / tname, quality=85)
+    c = dict(source=source, title=title, full=f'cache:{name}', thumb=f'/cache/{tname}',
+             width=img.width, height=img.height, page='', license='generated', credit='Higgsfield')
+    c.update(extra or {})
+    c.update(score_image(img, img.width, img.height))
+    c['auto'] = [round(v, 3) for v in focus_point(img)]
+    c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
+    return c
+
+
+def do_import(body):
+    """An image the GM found themselves: a pasted/dragged link, or a dropped file (data URL)."""
+    url = (body.get('url') or '').strip()
+    data = body.get('dataUrl') or ''
+    if data:
+        import base64
+        raw = base64.b64decode(data.split(',', 1)[1])
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
+        title = Path(body.get('name') or 'dropped image').stem
+        page = ''
+    elif url:
+        if not url.startswith(('http://', 'https://')):
+            raise ValueError('That is not a web link. Right-click the image and pick "Copy image address".')
+        try:
+            img = fetch_image(url)
+        except Exception as e:
+            raise ValueError(f'That site would not hand the image over ({e.__class__.__name__}). '
+                             'Save the image to your PC and drag the file in instead.')
+        title = unquote(Path(urlparse(url).path).stem) or urlparse(url).netloc
+        page = url
+    else:
+        raise ValueError('Paste an image link or drop an image.')
+    return dict(candidate=cache_candidate(img, title[:80], 'web', {
+        'page': page, 'license': '', 'credit': urlparse(page).netloc if page else 'your PC'}))
+
+
+# ----------------------------------------------------------------------------
+# Actions
+# ----------------------------------------------------------------------------
+
+def do_search(body):
+    query = (body.get('query') or '').strip()
+    if not query:
+        raise ValueError('Describe the scene first.')
+    city = (body.get('city') or '').strip()
+    limit = max(4, min(40, int(body.get('limit') or 16)))
+    sources = [s for s in (body.get('sources') or list(SOURCES)) if s in SOURCES]
+    queries = body.get('queries') or build_queries(query, city)
+    min_w = int(body.get('minWidth') or 1600)
+
+    raw, errors = [], []
+    for q in queries[:3]:
+        for s in sources:
+            try:
+                raw += SOURCES[s](q, limit)
+            except Exception as e:
+                errors.append(f'{s}: {e.__class__.__name__}')
+    seen, cands = set(), []
+    for c in raw:
+        key = c['full'].split('?')[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        w, h = c.get('width') or 0, c.get('height') or 0
+        if w and w < min_w:
+            continue
+        if w and h and w / h < 1.15:      # keep wide shots only
+            continue
+        cands.append(c)
+    cands = cands[: limit * 2]
+
+    # Score from thumbnails, a few at a time
+    def work(c):
+        try:
+            try:
+                img = fetch_image(c['thumb'], max_bytes=8_000_000)
+            except Exception:
+                # Openverse's thumbnail service rate-limits; fall back to the original
+                img = fetch_image(c['full'], max_bytes=30_000_000)
+                c['thumb'] = c['full']
+            known = bool(c.get('width') and c.get('height'))
+            c.update(score_image(img, c.get('width'), c.get('height'), size_known=known))
+            if not known and img.width / max(1, img.height) < 1.15:
+                c['drop'] = True                 # turned out to be a tall/square image
+            c['auto'] = [round(v, 3) for v in focus_point(img)]
+        except Exception as e:
+            c.update(score=0, tags=[], notes=[f'thumbnail failed ({e.__class__.__name__})'], stats={})
+        c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
+    threads = []
+    for c in cands:
+        t = threading.Thread(target=work, args=(c,))
+        t.start()
+        threads.append(t)
+        if len(threads) >= 3:
+            threads.pop(0).join()
+    for t in threads:
+        t.join()
+    cands = [c for c in cands if not c.get('drop')]
+    cands.sort(key=lambda c: c.get('score', 0), reverse=True)
+    return dict(queries=queries, candidates=cands[:limit], errors=errors)
+
+
+SAFE_NAME = re.compile(r'[^a-z0-9]+')
+
+
+def resolve_out(out_dir):
+    rel = Path(str(out_dir or '').replace('\\', '/').strip('/'))
+    full = (DATA_ROOT / rel).resolve()
+    if DATA_ROOT not in full.parents and full != DATA_ROOT:
+        raise ValueError('The output folder must be inside the Foundry Data folder.')
+    full.mkdir(parents=True, exist_ok=True)
+    return full
+
+
+def do_prepare(body):
+    c = body.get('candidate') or {}
+    if not c.get('full'):
+        raise ValueError('No image picked.')
+    out = resolve_out(body.get('outDir') or 'assets/scenes')
+    name = SAFE_NAME.sub('-', (body.get('name') or c.get('title') or 'scene').lower()).strip('-')[:60] or 'scene'
+    fmt = (body.get('format') or 'webp').lower()
+    upscale = body.get('upscale') or 'quick'       # quick | higgsfield | none
+    widen = body.get('widen') or 'crop'            # crop | ai
+    log = []
+
+    try:
+        img = fetch_image(c['full'])
+    except Exception as e:
+        raise ValueError(f'The site hosting this image would not hand it over ({e.__class__.__name__}). '
+                         'Try another result, or save it from the page and drop the file into Scout.')
+    log.append(f'source {img.width}x{img.height}')
+    if c.get('source') == 'unsplash' and c.get('download_location'):
+        # Unsplash asks API users to report downloads
+        try:
+            HTTP.get(c['download_location'], timeout=10,
+                     headers={'Authorization': f"Client-ID {load_config().get('unsplashKey')}"})
+        except Exception:
+            pass
+
+    ar = img.width / img.height
+    if widen == 'ai' and ar < 16 / 9 - 0.02:
+        # Outpaint both sides to reach 16:9 instead of cutting top/bottom
+        add = round(img.height * 16 / 9) - img.width
+        tmp = CACHE / f'widen-src-{int(time.time())}.png'
+        src = img
+        if max(src.size) > 4096:
+            src = src.copy(); src.thumbnail((4096, 4096)); add = round(src.height * 16 / 9) - src.width
+        src.save(tmp)
+        job = hf_run('flux_2_pro_outpaint', image_path=tmp,
+                     extra={'expand_left': add // 2, 'expand_right': add - add // 2})
+        img = fetch_image(job['result_url'])
+        log.append(f'widened with AI to {img.width}x{img.height}')
+
+    fx, fy = body.get('focusX'), body.get('focusY')
+    img, crop = crop_16_9(img, None if fx is None else float(fx), None if fy is None else float(fy))
+    log.append(f'cropped 16:9 {img.width}x{img.height}')
+
+    if img.width >= TARGET_W:
+        img = img.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+        log.append('downscaled to 3840x2160')
+    elif upscale == 'higgsfield':
+        tmp = CACHE / f'up-src-{int(time.time())}.png'
+        img.save(tmp)
+        job = hf_run('bytedance_image_upscale', image_path=tmp, extra={'resolution': '4k'})
+        up = fetch_image(job['result_url'])
+        img, _ = crop_16_9(up, 0.5, 0.5)
+        img = img.resize((TARGET_W, TARGET_H), Image.LANCZOS)
+        log.append('upscaled with Higgsfield to 4K')
+    elif upscale == 'quick':
+        img = quick_upscale(img)
+        log.append('upscaled (quick, Lanczos + sharpen)')
+    else:
+        log.append('kept original size')
+
+    path = out / f'{name}.{fmt}'
+    i = 2
+    while path.exists() and not body.get('overwrite'):
+        path = out / f'{name}-{i}.{fmt}'
+        i += 1
+    if fmt == 'webp':
+        img.save(path, 'WEBP', quality=90, method=5)
+    elif fmt in ('jpg', 'jpeg'):
+        img.save(path, 'JPEG', quality=92, optimize=True)
+    else:
+        img.save(path, 'PNG', optimize=True)
+    rel = path.relative_to(DATA_ROOT).as_posix()
+    # Sidecar with where it came from
+    meta = dict(source=c.get('source'), title=c.get('title'), page=c.get('page'), license=c.get('license'),
+                credit=c.get('credit'), original=c.get('full') if not str(c.get('full')).startswith('cache:') else None,
+                crop=crop, log=log, score=c.get('score'), saved=time.strftime('%Y-%m-%d %H:%M'))
+    path.with_suffix('.json').write_text(json.dumps(meta, indent=2), 'utf-8')
+    return dict(path=rel, width=img.width, height=img.height, bytes=path.stat().st_size, log=log)
+
+
+VTM_STYLE = ('Deep night around 3 AM. Vampire: the Masquerade mood: urban gothic noir, wet asphalt reflecting neon '
+             'and sodium streetlights, deep shadows, a few distant anonymous figures at most, no readable faces, '
+             'no text overlays, cinematic wide establishing shot, photorealistic.')
+
+
+def do_generate(body):
+    mode = body.get('mode') or 'new'
+    prompt = (body.get('prompt') or '').strip()
+    city = (body.get('city') or '').strip()
+    if not prompt:
+        raise ValueError('Describe the scene first.')
+    place = prompt if (not city or city.lower() in prompt.lower()) else f'{prompt}, {city}'
+    model = body.get('model') or ('nano_banana_pro' if mode == 'restyle' else 'soul_location')
+    if mode == 'restyle':
+        c = body.get('candidate') or {}
+        img = fetch_image(c['full'])
+        if max(img.size) > 4096:
+            img.thumbnail((4096, 4096))
+        tmp = CACHE / f'restyle-src-{int(time.time())}.png'
+        img.save(tmp)
+        full_prompt = (f'Re-render this photo as {place}. Keep the architecture, signage layout and camera angle. '
+                       f'{VTM_STYLE} {body.get("extra") or ""}').strip()
+        job = hf_run(model, prompt=full_prompt, image_path=tmp,
+                     extra={'aspect_ratio': '16:9', 'resolution': '4k'})
+        title = f'{c.get("title", "photo")} (restyled)'
+    else:
+        full_prompt = f'{place}. {VTM_STYLE} {body.get("extra") or ""}'.strip()
+        extra = {'aspect_ratio': '16:9'}
+        if model in ('nano_banana_pro', 'gpt_image_2'):
+            extra['resolution'] = '4k'
+        job = hf_run(model, prompt=full_prompt, extra=extra)
+        title = f'{prompt} (generated)'
+    img = fetch_image(job['result_url'])
+    return dict(candidate=cache_candidate(img, title, 'higgsfield', {'model': model, 'prompt': full_prompt}))
+
+
+def do_health():
+    info = dict(ok=True, version='0.1.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
+                keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
+                pexels=bool(load_config().get('pexelsKey')), credits=None)
+    if info['higgsfield']:
+        try:
+            p = subprocess.run([higgsfield_bin(), 'account', 'status'], capture_output=True, text=True, timeout=20)
+            m = re.search(r'([\d.]+)\s+credits', p.stdout or '')
+            info['credits'] = float(m.group(1)) if m else None
+            info['higgsfieldSignedIn'] = p.returncode == 0
+        except Exception:
+            info['higgsfieldSignedIn'] = False
+    return info
+
+
+# ----------------------------------------------------------------------------
+# HTTP
+# ----------------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'VtmSceneScout/0.1'
+
+    def _cors(self):
+        origin = self.headers.get('Origin') or '*'
+        self.send_header('Access-Control-Allow-Origin', origin)
+        self.send_header('Vary', 'Origin')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+
+    def _json(self, code, obj):
+        data = json.dumps(obj).encode('utf-8')
+        self.send_response(code)
+        self._cors()
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write('[scout] ' + (fmt % args) + '\n')
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == '/health':
+            return self._json(200, do_health())
+        if path.startswith('/cache/'):
+            f = CACHE / Path(unquote(path[7:])).name
+            if not f.exists():
+                return self._json(404, {'error': 'not found'})
+            data = f.read_bytes()
+            self.send_response(200)
+            self._cors()
+            self.send_header('Content-Type', 'image/jpeg' if f.suffix == '.jpg' else 'image/png')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        self._json(404, {'error': 'unknown endpoint'})
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            body = json.loads(self.rfile.read(n) or b'{}')
+            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import}.get(path)
+            if not fn:
+                return self._json(404, {'error': 'unknown endpoint'})
+            self._json(200, fn(body))
+        except Exception as e:
+            traceback.print_exc()
+            self._json(400, {'error': str(e) or e.__class__.__name__})
+
+
+def main():
+    srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    print(f'Scene Scout helper on http://127.0.0.1:{PORT}')
+    print(f'Foundry Data folder: {DATA_ROOT}')
+    print(f'Higgsfield CLI: {higgsfield_bin() or "not found"}')
+    print('Leave this window open while you use Scene Scout in Foundry. Ctrl+C to stop.')
+    srv.serve_forever()
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == 'search':
+        print(json.dumps(do_search({'query': ' '.join(sys.argv[2:]), 'city': 'Las Vegas'}), indent=1)[:4000])
+    else:
+        main()

@@ -1,0 +1,464 @@
+/**
+ * VtM Chronicle Suite — Scene Scout
+ *
+ * Find a backdrop for a place and time, judge it for a VtM night, crop it to
+ * 16:9, upscale to 4K, and make it a scene. The heavy lifting (web search,
+ * image work, Higgsfield) happens in the local helper (helper/scout_server.py),
+ * because a browser page can't do it.
+ */
+
+const MODULE_ID = 'vtm-chronicle-scout'
+const CORE_ID = 'vtm-chronicle-core'
+const FORGE_ID = 'vtm-chronicle-forge'
+const { ApplicationV2 } = foundry.applications.api
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scenes'
+const ui16 = () => game.modules.get(CORE_ID)?.api?.ui
+const toast = (text, tone = 'accent') => {
+  const u = ui16()
+  if (u?.toast) u.toast(text, { title: 'Scene Scout', tone })
+  else (tone === 'danger' ? ui.notifications.error : ui.notifications.info)(text)
+}
+
+function setting (key) { return game.settings.get(MODULE_ID, key) }
+function helperUrl () { return (setting('helperUrl') || 'http://127.0.0.1:30777').replace(/\/+$/, '') }
+function outDir (city = setting('city')) {
+  const custom = (setting('outDir') || '').trim().replace(/^\/+|\/+$/g, '')
+  return custom || `worlds/${game.world.id}/assets/scenes/${slug(city)}`
+}
+
+async function helper (path, body, { timeout = 30 * 60 * 1000 } = {}) {
+  const ctl = new AbortController()
+  const t = setTimeout(() => ctl.abort(), timeout)
+  try {
+    const res = await fetch(helperUrl() + path, body === undefined
+      ? { signal: ctl.signal }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `Helper answered ${res.status}`)
+    return data
+  } catch (err) {
+    if (err instanceof TypeError) throw new Error('The Scene Scout helper is not running. Start "Start Scene Scout.bat" in the module\'s helper folder.')
+    if (err.name === 'AbortError') throw new Error('The helper took too long.')
+    throw err
+  } finally { clearTimeout(t) }
+}
+
+/** Optional: let the Forge's AI turn a scenario into better photo-search terms. */
+async function smarterQueries (scenario, city) {
+  const forge = game.modules.get(FORGE_ID)
+  if (!forge?.active || !forge.api?.isConfigured?.()) return null
+  const reply = await forge.api.ask(
+    `Scenario for a Vampire: the Masquerade scene backdrop in ${city}: "${scenario}".\n` +
+    'Give 3 short photo-search queries (3 to 6 words each) that would find real wide photographs of this exact place at night on Wikimedia Commons or Flickr. Use real landmark names. Reply as JSON: {"queries":["...","...","..."]}',
+    { json: true, withMemory: false, temperature: 0.3, timeout: 45000 })
+  const qs = Array.isArray(reply?.queries) ? reply.queries.map(String).filter(Boolean).slice(0, 3) : []
+  return qs.length ? qs : null
+}
+
+async function makeScene ({ name, path, folderName }) {
+  let folder = game.folders.find(f => f.type === 'Scene' && f.name === folderName)
+  if (!folder && folderName) folder = await Folder.create({ name: folderName, type: 'Scene', color: '#7a0f1c' })
+  const scene = await Scene.create({
+    name,
+    folder: folder?.id ?? null,
+    background: { src: path },
+    width: 3840,
+    height: 2160,
+    padding: 0,
+    backgroundColor: '#000000',
+    grid: { type: CONST.GRID_TYPES.GRIDLESS },
+    tokenVision: false,
+    fog: { exploration: false },
+    navigation: false,
+    flags: { [MODULE_ID]: { scouted: true } }
+  })
+  return scene
+}
+
+class SceneScout extends ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: 'vtm-chronicle-scout',
+    classes: ['vtmc-window', 'vtm-scout'],
+    window: { title: 'Scene Scout', icon: 'fa-solid fa-binoculars', resizable: true },
+    position: { width: 1040, height: 780 },
+    actions: {
+      search: SceneScout.#onSearch,
+      generate: SceneScout.#onGenerate,
+      save: SceneScout.#onSave,
+      restyle: SceneScout.#onRestyle,
+      refresh: SceneScout.#onRefresh,
+      focus: SceneScout.#onFocus,
+      autofocus: SceneScout.#onAutofocus,
+      addLink: SceneScout.#onAddLink
+    }
+  }
+
+  state = {
+    scenario: '',
+    busy: '',            // global busy text
+    cardBusy: {},        // id -> text
+    candidates: [],
+    queries: [],
+    errors: [],
+    health: null,
+    focus: {},           // id -> {x, y}
+    saved: {}            // id -> scene name
+  }
+
+  opts = Object.fromEntries(['city', 'sources', 'upscale', 'widen', 'genModel', 'createScene', 'smartQueries'].map(k => [k, setting(k)]))
+
+  async _prepareContext () { return {} }
+
+  async _renderHTML () { return this.#html() }
+
+  _replaceHTML (result, content) {
+    content.innerHTML = result
+    content.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => this.#readForm()))
+    const input = content.querySelector('[name="scenario"]')
+    input?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
+    input?.addEventListener('input', () => { this.state.scenario = input.value })
+    const link = content.querySelector('[name="link"]')
+    link?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } })
+    content.querySelectorAll('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
+      if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback
+    }, { once: true }))
+  }
+
+  _onFirstRender () { SceneScout.#onRefresh.call(this) }
+
+  #readForm () {
+    const el = this.element
+    const v = n => el.querySelector(`[name="${n}"]`)
+    this.state.scenario = v('scenario')?.value ?? this.state.scenario
+    const sets = {
+      city: v('city')?.value?.trim() || 'Las Vegas',
+      upscale: v('upscale')?.value || 'quick',
+      widen: v('widen')?.value || 'crop',
+      genModel: v('genModel')?.value || 'soul_location',
+      createScene: !!v('createScene')?.checked,
+      smartQueries: !!v('smartQueries')?.checked,
+      sources: ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr'].filter(s => el.querySelector(`[name="src-${s}"]`)?.checked)
+    }
+    sets.sources = sets.sources.join(',')
+    for (const [k, val] of Object.entries(sets)) {
+      if (this.opts[k] === val) continue
+      this.opts[k] = val
+      if (k !== 'city' || game.user.isGM) game.settings.set(MODULE_ID, k, val).catch(err => console.warn(MODULE_ID, err))
+    }
+  }
+
+  #html () {
+    const s = this.state
+    const h = s.health
+    const forgeOn = !!game.modules.get(FORGE_ID)?.api?.isConfigured?.()
+    const sources = String(this.opts.sources || '').split(',')
+    const status = !h
+      ? '<span class="sc-pill">checking helper…</span>'
+      : h.ok
+        ? `<span class="sc-pill ok">helper online</span>${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
+        : `<span class="sc-pill bad">helper offline</span><span class="sc-hint">Run <code>modules/${MODULE_ID}/helper/Start Scene Scout.bat</code>, then <a data-action="refresh">check again</a>.</span>`
+    const busy = s.busy ? `<div class="sc-busy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(s.busy)}</div>` : ''
+    const opt = (val, cur, label) => `<option value="${val}" ${val === cur ? 'selected' : ''}>${label}</option>`
+
+    const cards = s.candidates.map(c => this.#card(c)).join('')
+    const empty = !s.candidates.length && !s.busy
+      ? '<div class="sc-empty">Describe a place and a time, like <em>Fremont Street at 3 AM</em> or <em>an abandoned motel off Boulder Highway</em>. Scout looks for wide night photos first; if nothing fits, generate one.</div>'
+      : ''
+
+    return `
+    <div class="sc-root">
+      <div class="sc-status">${status}</div>
+      <div class="sc-bar">
+        <input class="vtmc-input sc-scenario" name="scenario" type="text" placeholder="Fremont Street at 3 AM" value="${esc(s.scenario)}" autocomplete="off">
+        <input class="vtmc-input sc-city" name="city" data-opt type="text" value="${esc(this.opts.city)}" title="City added to searches">
+        <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
+        <button class="vtmc-btn" data-action="generate" ${s.busy || !h?.higgsfield ? 'disabled' : ''} title="Make a new image with Higgsfield"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+      </div>
+      <details class="sc-opts">
+        <summary>Options</summary>
+        <div class="sc-grid">
+          <label>Sources
+            <span class="sc-checks">
+              <label><input type="checkbox" data-opt name="src-wikimedia" ${sources.includes('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
+              <label><input type="checkbox" data-opt name="src-openverse" ${sources.includes('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
+              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr']].map(([id, label]) => {
+                const has = !!h?.keys?.[id]
+                return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${sources.includes(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
+              }).join('')}
+            </span>
+          </label>
+          <label>Upscale to 4K
+            <select class="vtmc-input" name="upscale" data-opt>
+              ${opt('quick', this.opts.upscale, 'Quick (on this PC, free)')}
+              ${opt('higgsfield', this.opts.upscale, 'Higgsfield AI upscale (credits)')}
+              ${opt('none', this.opts.upscale, 'Keep original size')}
+            </select>
+          </label>
+          <label>Narrow photos
+            <select class="vtmc-input" name="widen" data-opt>
+              ${opt('crop', this.opts.widen, 'Crop to 16:9')}
+              ${opt('ai', this.opts.widen, 'Widen to 16:9 with AI (credits)')}
+            </select>
+          </label>
+          <label>Generate with
+            <select class="vtmc-input" name="genModel" data-opt>
+              ${opt('soul_location', this.opts.genModel, 'Soul Location (cheap, 2K then upscale)')}
+              ${opt('nano_banana_pro', this.opts.genModel, 'Nano Banana Pro (4K, ~4 credits)')}
+              ${opt('gpt_image_2', this.opts.genModel, 'GPT Image 2 (4K, ~12 credits)')}
+            </select>
+          </label>
+          <label class="sc-inline"><input type="checkbox" name="createScene" data-opt ${this.opts.createScene ? 'checked' : ''}> Make a Foundry scene when saving</label>
+          <label class="sc-inline" title="${forgeOn ? '' : 'Needs the Forge AI connection'}"><input type="checkbox" name="smartQueries" data-opt ${this.opts.smartQueries && forgeOn ? 'checked' : ''} ${forgeOn ? '' : 'disabled'}> Smarter search terms (Forge AI)</label>
+          <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
+        </div>
+      </details>
+      <div class="sc-bar sc-own">
+        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste an image address, or drag an image or file anywhere onto this window" autocomplete="off">
+        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
+      </div>
+      ${busy}
+      ${s.queries.length ? `<div class="sc-queries">Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}</div>` : ''}
+      <div class="sc-cards vtmc-scroll">${cards}${empty}</div>
+    </div>`
+  }
+
+  #card (c) {
+    const s = this.state
+    const thumb = c.thumb?.startsWith('/cache/') ? helperUrl() + c.thumb : c.thumb
+    const fallback = c.thumb?.startsWith('/cache/') ? '' : (c.full ?? '')
+    const ar = (c.width && c.height) ? c.width / c.height : 16 / 9
+    const boxW = ar > 16 / 9 ? (16 / 9) / ar * 100 : 100
+    const boxH = ar > 16 / 9 ? 100 : ar / (16 / 9) * 100
+    const f = s.focus[c.id]
+    const fx = f ? f.x : (c.auto?.[0] ?? 0.5)
+    const fy = f ? f.y : (c.auto?.[1] ?? 0.5)
+    const left = Math.min(Math.max(fx * 100 - boxW / 2, 0), 100 - boxW)
+    const top = Math.min(Math.max(fy * 100 - boxH / 2, 0), 100 - boxH)
+    const tone = c.score >= 75 ? 'good' : c.score >= 50 ? 'mid' : 'low'
+    const busy = s.cardBusy[c.id]
+    const saved = s.saved[c.id]
+    const tags = [...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
+    const hasHF = !!this.state.health?.higgsfield
+    return `
+    <div class="sc-card vtmc-card ${saved ? 'is-active' : ''}" data-id="${esc(c.id)}">
+      <div class="sc-thumb" data-action="focus" data-id="${esc(c.id)}" title="Click to move the 16:9 crop">
+        <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" alt="">
+        ${ar < 16 / 9 - 0.01 || ar > 16 / 9 + 0.01 ? `<div class="sc-crop ${f ? '' : 'auto'}" style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH}%"></div>` : ''}
+        <span class="sc-score ${tone}" title="How well it fits a VtM night (guess-weighted: dark, night sky, neon, contrast, resolution)">${esc(c.score ?? '?')}</span>
+        ${busy ? `<div class="sc-cardbusy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(busy)}</div>` : ''}
+      </div>
+      <div class="sc-meta">
+        <div class="sc-title" title="${esc(c.title)}">${esc(c.title)}</div>
+        <div class="sc-sub">${esc(c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
+        <div class="sc-tags">${tags}</div>
+        <div class="sc-actions">
+          <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(saved || this.state.scenario || c.title)}" title="Scene name">
+          <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
+          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-render this photo as a 3 AM VtM night with Higgsfield (~4 credits)"><i class="fa-solid fa-moon"></i></button>
+          ${f ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="autofocus" data-id="${esc(c.id)}" title="Let Scout pick the crop again"><i class="fa-solid fa-crosshairs"></i></button>` : ''}
+        </div>
+      </div>
+    </div>`
+  }
+
+  #find (id) { return this.state.candidates.find(c => c.id === id) }
+
+  static async #onRefresh () {
+    try { this.state.health = await helper('/health', undefined, { timeout: 30000 }) } catch (err) { this.state.health = { ok: false, error: err.message } }
+    this.render()
+  }
+
+  static async #onSearch () {
+    this.#readForm()
+    const scenario = this.state.scenario.trim()
+    if (!scenario) return toast('Describe the scene first, like "Fremont Street at 3 AM".', 'warn')
+    this.state.busy = 'Searching photo sources and scoring each one…'
+    this.state.candidates = []
+    this.state.focus = {}
+    this.render()
+    try {
+      let queries = null
+      if (this.opts.smartQueries) {
+        this.state.busy = 'Asking the Forge AI for search terms…'; this.render()
+        queries = await smarterQueries(scenario, this.opts.city).catch(err => { console.warn(MODULE_ID, err); return null })
+        this.state.busy = 'Searching photo sources and scoring each one…'; this.render()
+      }
+      const res = await helper('/search', {
+        query: scenario, city: this.opts.city, limit: 24, queries,
+        sources: String(this.opts.sources || '').split(',').filter(Boolean)
+      })
+      this.state.candidates = res.candidates ?? []
+      this.state.queries = res.queries ?? []
+      this.state.errors = res.errors ?? []
+      if (!this.state.candidates.length) toast('No wide photos found. Try other words, or Generate.', 'warn')
+    } catch (err) { toast(err.message, 'danger') }
+    this.state.busy = ''
+    this.render()
+  }
+
+  static async #onGenerate () {
+    this.#readForm()
+    const scenario = this.state.scenario.trim()
+    if (!scenario) return toast('Describe the scene first.', 'warn')
+    this.state.busy = 'Higgsfield is painting it (about a minute)…'
+    this.render()
+    try {
+      const { candidate } = await helper('/generate', { mode: 'new', prompt: scenario, city: this.opts.city, model: this.opts.genModel })
+      this.state.candidates.unshift(candidate)
+      ui16()?.sound?.('success')
+    } catch (err) { toast(err.message, 'danger') }
+    this.state.busy = ''
+    this.render()
+  }
+
+  static async #onRestyle (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (!c) return
+    this.state.cardBusy[c.id] = 'Restyling to night…'
+    this.render()
+    try {
+      const { candidate } = await helper('/generate', { mode: 'restyle', prompt: this.state.scenario || c.title, city: this.opts.city, candidate: c })
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i, 0, candidate)
+    } catch (err) { toast(err.message, 'danger') }
+    delete this.state.cardBusy[c.id]
+    this.render()
+  }
+
+  async #importImage (body, label) {
+    this.state.busy = label
+    this.render()
+    try {
+      const { candidate } = await helper('/import', body, { timeout: 120000 })
+      this.state.candidates = [candidate, ...this.state.candidates.filter(c => c.id !== candidate.id)]
+      ui16()?.sound?.('success')
+    } catch (err) { toast(err.message, 'danger') }
+    this.state.busy = ''
+    this.render()
+  }
+
+  static async #onAddLink () {
+    const el = this.element.querySelector('[name="link"]')
+    const url = (el?.value || '').trim()
+    if (!url) return toast('Paste an image address first (right-click an image → Copy image address).', 'warn')
+    await this.#importImage({ url }, 'Fetching that image…')
+  }
+
+  async #onDrop (ev) {
+    ev.preventDefault()
+    this.element.classList.remove('sc-dragover')
+    const dt = ev.dataTransfer
+    const file = [...(dt?.files ?? [])].find(f => f.type.startsWith('image/'))
+    if (file) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file)
+      })
+      return this.#importImage({ dataUrl, name: file.name }, `Reading ${file.name}…`)
+    }
+    // Dragged from a web page: prefer the <img src> from the HTML, else the link
+    const html = dt?.getData('text/html') || ''
+    const src = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1]
+    const url = (src && /^https?:/i.test(src) ? src : '') || (dt?.getData('text/uri-list') || dt?.getData('text/plain') || '').split('\n').find(l => /^https?:/i.test(l.trim()))?.trim()
+    if (url) return this.#importImage({ url: url.replace(/&amp;/g, '&') }, 'Fetching that image…')
+    toast('Could not read that. Try dragging the image itself, or paste its address.', 'warn')
+  }
+
+  _onRender () {
+    if (this._dropBound) return
+    this._dropBound = true
+    this.element.addEventListener('dragover', ev => { ev.preventDefault(); this.element.classList.add('sc-dragover') })
+    this.element.addEventListener('dragleave', ev => { if (!this.element.contains(ev.relatedTarget)) this.element.classList.remove('sc-dragover') })
+    this.element.addEventListener('drop', ev => this.#onDrop(ev))
+  }
+
+  static #onFocus (event, target) {
+    const img = target.querySelector('img')
+    if (!img) return
+    const r = img.getBoundingClientRect()
+    const x = Math.min(Math.max((event.clientX - r.left) / r.width, 0), 1)
+    const y = Math.min(Math.max((event.clientY - r.top) / r.height, 0), 1)
+    this.state.focus[target.dataset.id] = { x, y }
+    this.render()
+  }
+
+  static #onAutofocus (event, target) {
+    delete this.state.focus[target.dataset.id]
+    this.render()
+  }
+
+  static async #onSave (event, target) {
+    this.#readForm()
+    const c = this.#find(target.dataset.id)
+    if (!c) return
+    const nameEl = this.element.querySelector(`[data-name-for="${CSS.escape(c.id)}"]`)
+    const name = (nameEl?.value || this.state.scenario || c.title).trim()
+    const f = this.state.focus[c.id]
+    const willUpscale = this.opts.upscale === 'higgsfield' ? 'Upscaling with Higgsfield…' : 'Cropping and upscaling…'
+    this.state.cardBusy[c.id] = (this.opts.widen === 'ai' && c.width / c.height < 16 / 9 - 0.02) ? 'Widening with AI…' : willUpscale
+    this.render()
+    try {
+      const res = await helper('/prepare', {
+        candidate: c, outDir: outDir(this.opts.city), name,
+        focusX: f?.x ?? c.auto?.[0] ?? null, focusY: f?.y ?? c.auto?.[1] ?? null,
+        upscale: this.opts.upscale, widen: this.opts.widen, format: 'webp'
+      })
+      let msg = `Saved ${res.path} (${res.width}×${res.height})`
+      if (this.opts.createScene) {
+        const scene = await makeScene({ name, path: res.path, folderName: this.opts.city })
+        msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}`
+      }
+      this.state.saved[c.id] = name
+      toast(msg, 'success')
+      ui16()?.sound?.('success')
+    } catch (err) { toast(err.message, 'danger') }
+    delete this.state.cardBusy[c.id]
+    this.render()
+  }
+}
+
+let app = null
+function openScout () {
+  if (!game.user.isGM) return ui.notifications.warn('Scene Scout is a GM tool.')
+  app ??= new SceneScout()
+  app.render({ force: true })
+  return app
+}
+
+Hooks.once('init', () => {
+  const reg = (key, data) => game.settings.register(MODULE_ID, key, { config: false, ...data })
+  game.settings.register(MODULE_ID, 'helperUrl', {
+    name: 'Helper address', hint: 'Where the Scene Scout helper listens. Change only if you changed its port.',
+    scope: 'client', config: true, type: String, default: 'http://127.0.0.1:30777'
+  })
+  game.settings.register(MODULE_ID, 'outDir', {
+    name: 'Save folder', hint: 'Inside the Foundry Data folder. Blank = worlds/<this world>/assets/scenes/<city>.',
+    scope: 'world', config: true, type: String, default: ''
+  })
+  reg('city', { scope: 'world', type: String, default: 'Las Vegas' })
+  reg('sources', { scope: 'client', type: String, default: 'brave,wikimedia,openverse,pexels,unsplash,flickr' })
+  reg('upscale', { scope: 'client', type: String, default: 'quick' })
+  reg('widen', { scope: 'client', type: String, default: 'crop' })
+  reg('genModel', { scope: 'client', type: String, default: 'soul_location' })
+  reg('createScene', { scope: 'client', type: Boolean, default: true })
+  reg('smartQueries', { scope: 'client', type: Boolean, default: false })
+})
+
+Hooks.once('ready', () => {
+  game.modules.get(MODULE_ID).api = { open: openScout, app: () => app }
+})
+
+// A button at the top of the Scenes sidebar
+Hooks.on('renderSceneDirectory', (dir, html) => {
+  if (!game.user.isGM) return
+  const root = html instanceof HTMLElement ? html : html?.[0]
+  if (!root || root.querySelector('.vtm-scout-open')) return
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'vtm-scout-open'
+  btn.innerHTML = '<i class="fa-solid fa-binoculars"></i> Scene Scout'
+  btn.addEventListener('click', openScout)
+  const actions = root.querySelector('.header-actions') ?? root.querySelector('.directory-header') ?? root
+  actions.append(btn)
+})
