@@ -256,6 +256,9 @@ function gatherInfo () {
   }
 }
 
+/** 0.45.1: always offered in the Model box (ids as Anthropic's API names them), beside whatever Load models found. */
+const SUGGESTED_MODELS = [['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-haiku-5-5', 'Claude Haiku 5.5']]
+
 function connectionTab (st) {
   const c = getConnection()
   return `<section class="vtm-forge-card">
@@ -266,7 +269,8 @@ function connectionTab (st) {
     <input type="password" name="apiKey" value="${esc(c.apiKey)}" placeholder="Paste your key" autocomplete="off">
     <label class="vtm-forge-label">Model</label>
     <div class="vtm-forge-row"><input type="text" name="model" value="${esc(c.model)}" placeholder="model name" list="vtm-forge-models"><button type="button" data-act="load-models"><i class="fa-solid fa-list"></i> Load models</button></div>
-    <datalist id="vtm-forge-models">${st.models.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist>
+    <datalist id="vtm-forge-models">${[...st.models, ...SUGGESTED_MODELS.filter(([id]) => !st.models.includes(id)).map(([id]) => id)].map(m => `<option value="${esc(m)}">${esc(SUGGESTED_MODELS.find(([id]) => id === m)?.[1] ?? '')}</option>`).join('')}</datalist>
+    <p class="vtm-forge-hint">Click the Model box to pick from the list, or type any name. The suggestions are Claude's names on Anthropic's own API (<code>https://api.anthropic.com/v1/</code>): Opus 5.5 is <code>claude-opus-5-5</code>, Sonnet 5.5 is <code>claude-sonnet-5-5</code>. A router names them its own way; <strong>Load models</strong> lists the exact names your service uses.</p>
     <label class="vtm-forge-label">Longest reply (tokens)</label>
     <input type="number" name="maxTokens" min="0" step="500" value="${c.maxTokens || ''}" placeholder="0 = the service's own limit">
     <p class="vtm-forge-hint">Book profiles are long. If a reply is cut off, raise this (for example 8000 to 16000, within what your model allows).</p>

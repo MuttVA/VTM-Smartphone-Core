@@ -913,6 +913,10 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.45.1 (2026-11-29): Claude 5.5 in the Model list
+
+The Connection tab's Model box now always suggests `claude-opus-5-5` (Claude Opus 5.5), `claude-sonnet-5-5` and `claude-haiku-5-5`, Anthropic's own names for them (service address `https://api.anthropic.com/v1/`), beside whatever **Load models** finds. A hint under the box says a router names them its own way and Load models shows the exact names. Any name can still be typed. Code: `forge-app.js`.
+
 ## 0.45.0 (2026-11-29): Focus, no invented scenario facts, and banned motifs
 
 This came from a profile (Billie Scott) that was almost all about the scenario he was caught up in, and full of audits and cataloguing.
