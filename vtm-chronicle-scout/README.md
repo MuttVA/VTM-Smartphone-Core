@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.4.0)
+# VtM Chronicle Suite — Scene Scout (0.5.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,18 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Where Save puts it (0.5.0)
+
+Options → **When I press Save**:
+- **Make it Mind's Theater's backdrop** (default when Mind's Theater is on): the
+  4K picture goes into the Theater's Library and becomes its backdrop. No
+  Foundry scene is made, so nothing appears in the Scenes sidebar.
+- **Add it to Mind's Theater's Library only**.
+- **Make a Foundry scene** (the old behaviour; pick its folder).
+- **Just save the picture**.
+
+The picture is always saved to the save folder with its `.json` note.
 
 ## Backdrop scenes (0.4.0)
 

@@ -21,6 +21,11 @@ const toast = (text, tone = 'accent') => {
   else (tone === 'danger' ? ui.notifications.error : ui.notifications.info)(text)
 }
 
+const THEATER_ID = 'minds-theater'
+const theaterOn = () => !!game.modules.get(THEATER_ID)?.active
+/** Mind's Theater's public api, once it is ready (it has setBackground and addToLibrary). */
+const theaterApi = () => { const api = game.modules.get(THEATER_ID)?.api; return theaterOn() && api?.setBackground && api?.addToLibrary ? api : null }
+
 function setting (key) { return game.settings.get(MODULE_ID, key) }
 function helperUrl () { return (setting('helperUrl') || 'http://127.0.0.1:30777').replace(/\/+$/, '') }
 function outDir (city = setting('city')) {
@@ -136,7 +141,7 @@ class SceneScout extends ApplicationV2 {
     refs: []             // candidates marked "match this look" (max 3)
   }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'createScene', 'smartQueries', 'sceneFolder', 'houseStyle', 'lookup'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'sceneFolder', 'houseStyle', 'lookup'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -146,7 +151,7 @@ class SceneScout extends ApplicationV2 {
     content.innerHTML = result
     content.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => {
       this.#readForm()
-      if (el.name === 'sceneFolder') this.render()
+      if (el.name === 'sceneFolder' || el.name === 'saveTo') this.render()
     }))
     const input = content.querySelector('[name="scenario"]')
     input?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
@@ -175,7 +180,7 @@ class SceneScout extends ApplicationV2 {
       genModel2: v('genModel2')?.value || 'nano_banana_2_1',
       lookup: !!v('lookup')?.checked,
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
-      createScene: !!v('createScene')?.checked,
+      saveTo: v('saveTo')?.value || this.opts.saveTo,
       smartQueries: !!v('smartQueries')?.checked,
       sceneFolder: v('sceneFolder')?.value ?? this.opts.sceneFolder,
       // Remember only what the GM switched OFF, so a source turns on by itself once its key exists
@@ -268,15 +273,22 @@ class SceneScout extends ApplicationV2 {
             <textarea class="vtmc-input" name="houseStyle" data-opt rows="5">${esc(this.opts.houseStyle || h?.defaultStyle || '')}</textarea>
             <a data-action="resetStyle">Reset to the default style</a>
           </label>
-          <label class="sc-inline"><input type="checkbox" name="createScene" data-opt ${this.opts.createScene ? 'checked' : ''}> Make a Foundry scene when saving</label>
-          <label>Put new scenes in
+          <label>When I press Save
+            <select class="vtmc-input" name="saveTo" data-opt>
+              ${theaterOn() ? opt('theater', this.opts.saveTo, "Make it Mind's Theater's backdrop (and add it to its Library)") : ''}
+              ${theaterOn() ? opt('library', this.opts.saveTo, "Add it to Mind's Theater's Library only") : ''}
+              ${opt('scene', this.opts.saveTo, 'Make a Foundry scene (shows in the Scenes sidebar)')}
+              ${opt('file', this.opts.saveTo, 'Just save the picture')}
+            </select>
+          </label>
+          ${this.opts.saveTo === 'scene' ? `<label>Put new scenes in
             <select class="vtmc-input" name="sceneFolder" data-opt>
               <option value="" ${fsel === '' ? 'selected' : ''}>No folder</option>
               ${folders.map(f => `<option value="${f.id}" ${fsel === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
               <option value="__new__" ${fsel === '__new__' ? 'selected' : ''}>New folder…</option>
             </select>
             ${fsel === '__new__' ? `<input class="vtmc-input" name="newFolder" data-opt type="text" placeholder="Folder name" value="${esc(this.newFolderName ?? '')}">` : ''}
-          </label>
+          </label>` : ''}
           <label class="sc-inline" title="${forgeOn ? '' : 'Needs the Forge AI connection'}"><input type="checkbox" name="smartQueries" data-opt ${this.opts.smartQueries && forgeOn ? 'checked' : ''} ${forgeOn ? '' : 'disabled'}> Smarter search terms (Forge AI)</label>
           <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
         </div>
@@ -536,7 +548,15 @@ class SceneScout extends ApplicationV2 {
         upscale: this.opts.upscale, widen: this.opts.widen, format: 'webp'
       })
       let msg = `Saved ${res.path} (${res.width}×${res.height})`
-      if (this.opts.createScene) {
+      const mt = theaterApi()
+      const to = (this.opts.saveTo === 'theater' || this.opts.saveTo === 'library') && !mt ? 'scene' : this.opts.saveTo
+      if (to === 'theater' || to === 'library') {
+        await mt.addToLibrary(res.path)
+        if (to === 'theater') {
+          mt.setBackground(res.path, name)
+          msg = `"${name}" is Mind's Theater's backdrop now, and in its Library`
+        } else msg = `"${name}" added to Mind's Theater's Library`
+      } else if (to === 'scene') {
         const folder = await sceneFolder(this.opts.sceneFolder, this.newFolderName)
         const scene = await makeScene({ name, path: res.path, folder })
         if (folder && this.opts.sceneFolder === '__new__') { this.opts.sceneFolder = folder.id; game.settings.set(MODULE_ID, 'sceneFolder', folder.id) }
@@ -583,7 +603,7 @@ Hooks.once('init', () => {
   reg('genModel2', { scope: 'client', type: String, default: 'nano_banana_2_1' })
   reg('lookup', { scope: 'client', type: Boolean, default: true })
   reg('houseStyle', { scope: 'world', type: String, default: '' })
-  reg('createScene', { scope: 'client', type: Boolean, default: true })
+  reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
 })
 
