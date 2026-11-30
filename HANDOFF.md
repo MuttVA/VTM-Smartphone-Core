@@ -46,9 +46,9 @@ Live = what is installed and running. Master = what `master` had before the
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.25.0 | 0.23.0 | minds-theater-vtm-rework |
+| minds-theater | 0.25.1 | 0.25.1 | master |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.12.0 | 0.10.1 | jukebox-player-controls |
+| vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
@@ -75,6 +75,17 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-11-30, afternoon (branch `claude/project-thread-ot9oz4`).** Jukebox
+0.12.1: a deliberate seek (progress bar, 10s buttons) carries a `seekToken` in
+the now-playing flag and lands at once on every client; before, it went
+through the drift check and was dropped during the 15s correction cooldown.
+`tests/ambiance-jukebox-test.mjs` caught up with 0.12.0 and passes again.
+Mind's Theater 0.25.1: Delete on each Scenes card and in the selection bar
+(confirms, warns about the players' map/backdrop, keeps the picture file).
+The merged `claude/*` branches were deleted from GitHub; their commits are
+all in `master`. All tests pass (battle-mode tests need
+`node --import ./tests/battle-mode/register.mjs`).
 
 **Battle Mode (minds-theater-wod5e) 0.20.0 to 0.21.0.** It failed in a live
 session. Root cause: the module had no `"socket": true`, so all its socket
@@ -115,8 +126,7 @@ on `levels[0].background.src`.
 **Mind's Theater 0.24.0 / 0.25.0.** Scenes tab lists the world's Foundry
 scenes (click = backdrop), Characters tab replaced Library, Library opens as
 a Pictures picker, caption shows the Clock's time/date/weather, Hunger looks
-on portraits. Eki asked why the Scenes tab has no delete; a delete button was
-offered but not built.
+on portraits. Delete for scenes came in 0.25.1.
 
 **Jukebox (vtm-chronicle-ambiance) 0.10.2 to 0.12.0.** Renamed to Jukebox in
 the UI only (id, settings, API and the "Chronicle Ambiance" playlist stay).
@@ -149,7 +159,7 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.
-- Mind's Theater 0.24/0.25, Night Desk 0.6, Jukebox 0.11/0.12, Bleedr, Beast
+- Mind's Theater 0.24/0.25 (and 0.25.1 scene delete), Night Desk 0.6, Jukebox 0.11/0.12 (and the 0.12.1 seek fix), Bleedr, Beast
   0.2.1: built and tested with stand-ins and Node tests only.
 
 ## Conventions
