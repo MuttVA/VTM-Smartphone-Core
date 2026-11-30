@@ -1,4 +1,4 @@
-import { isQuickSpc, isGhoul } from "./adapter.js";
+import { isQuickSpc, isGhoul, isKindred } from "./adapter.js";
 
 // Driving wod5e's own native roll/activation pathways — never a parallel dice engine. Signatures verified by reading the installed wod5e 5.3.16 source directly (see the plan).
 
@@ -115,6 +115,29 @@ function rollWithoutHunger(actor, item) {
       flavor: item.system?.description || "",
       selectors: selectors.join(" "),
       disableAdvancedDice: true
+    },
+    actor
+  });
+}
+
+/**
+ * 0.21.0, mob attacks: one quick roll (no dialog) of a trait pool for `actor`, titled `title` so a pending strike can find it. A Quick SPC rolls its own pools;
+ * only Kindred roll Hunger dice. `modifier` is a flat dice change.
+ */
+export function quickPoolRoll(actor, title, paths, modifier = 0) {
+  const api = globalThis.WOD5E?.api;
+  if (!actor || !api?.RollFromDataset) return null;
+  const use = isQuickSpc(actor) ? spcPool(actor, paths).paths : paths;
+  const selectors = [...new Set(use.flatMap((p) => [p, ...p.split(".")]))];
+  return api.RollFromDataset({
+    dataset: {
+      selectDialog: false,
+      quickRoll: true,
+      label: title,
+      valuePaths: use.map((p) => `${p}.value`).join(" "),
+      flatMod: Number(modifier) || 0,
+      selectors: selectors.join(" "),
+      ...(actor.system?.gamesystem === "vampire" && !isKindred(actor) ? { disableAdvancedDice: true } : {})
     },
     actor
   });

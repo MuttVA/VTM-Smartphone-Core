@@ -8,9 +8,11 @@ globalThis.game = {
   user: { isGM: false, id: "P1" }, userId: "P1", i18n: { localize: (s) => s },
   users: { activeGM: { id: "GM" } },
   socket: { emit: (ch, msg) => sent.push([ch, msg]), on: (ch, h) => (handlers[ch] = h) },
-  modules: { get: () => null }, settings: { get: () => "always" }
+  modules: { get: () => null }, settings: { get: (m, k) => (k === "round" ? 2 : k === "autoDamage" ? true : "always") }
 };
-globalThis.Hooks = { on() {}, once() {} };
+const hookFns = {};
+globalThis.Hooks = { on(n, f) { (hookFns[n] ??= []).push(f); }, once() {}, callAll(n, ...a) { for (const f of hookFns[n] ?? []) f(...a); } };
+globalThis.fromUuidSync = (u) => ({ name: u === "Actor.pc" ? "Velvet" : "Someone" });
 globalThis.ui = { notifications: { info() {}, warn() {} } };
 const rolled = [];
 globalThis.WOD5E = { api: { RollFromDataset: (a) => rolled.push(a) } };
@@ -58,5 +60,30 @@ ok(got.length === 1 && got[0].defenderUser === "GM", "defend received once, MT t
 const strikes = await import(M + "strikes.js");
 ok(strikes.defaultDamage("punch", soldier).type === "unhalved" && strikes.defaultDamage("punch", vamp).type === "halved", "only Kindred halve Superficial damage");
 ok(strikes.readResult({ terms: [{ results: [{ result: 10 }] }, null, { results: [{ result: 10 }] }] }, "ghoul").messy === false, "no Messy Critical for a ghoul");
+// 0.21.0
+ok(feel.woundState({ type: "vampire", system: { health: { max: 5, superficial: 3, aggravated: 2 } } }) === "impaired", "full Health track -> Impaired");
+ok(feel.woundState({ type: "vampire", system: { health: { max: 5, superficial: 0, aggravated: 5 } } }) === "torpor", "all Aggravated Kindred -> Torpor");
+ok(feel.woundState(soldier.system.health ? soldier : { ...soldier, system: { ...soldier.system, health: { max: 4, aggravated: 4 } } }) === "down", "all Aggravated ghoul -> Down");
+ok(feel.woundState({ type: "vampire", system: { health: { max: 5, superficial: 2, aggravated: 0 } } }) === "", "lightly hurt -> no tag");
+
+rolled.length = 0;
+rolls.quickPoolRoll(soldier, "Punch", ["attributes.strength", "skills.brawl"], -1);
+ok(rolled[0].dataset.quickRoll === true && rolled[0].dataset.valuePaths === "exceptionaldicepools.brawl.value" && rolled[0].dataset.disableAdvancedDice === true && rolled[0].dataset.flatMod === -1, "mob roll: quick, SPC pool, no Hunger");
+rolled.length = 0;
+rolls.quickPoolRoll(vamp, "Punch", ["attributes.strength", "skills.brawl"]);
+ok(rolled[0].dataset.disableAdvancedDice === undefined && rolled[0].dataset.valuePaths === "attributes.strength.value skills.brawl.value", "mob roll: Kindred keeps Hunger dice");
+
+game.users.get = (id) => ({ name: id === "P2" ? "Sushi" : "?" });
+globalThis.document = { querySelector: () => null, getElementById: () => null, body: { classList: { contains: () => false } } };
+globalThis.CSS = { escape: (s) => s };
+strikes.initStrikes();
+const defend = (id, extra) => handlers["module.minds-theater"]({ bm: "minds-theater-wod5e", kind: "defend", id, defenderUser: "P2", targetActorUuid: "Actor.pc", attackerName: "Soldier " + id, attack: 3, extraAttackers: extra });
+defend("k1", 0);
+defend("k2", 1);
+const w = strikes.openDefenses();
+ok(w.length === 2 && w[0].defenderName === "Sushi" && w[0].targetName === "Velvet", "waiting list fills from defense requests " + JSON.stringify(w[0]));
+handlers["module.minds-theater"]({ bm: "minds-theater-wod5e", kind: "strike", id: "k1", figureId: "nobody", result: { success: false } });
+ok(strikes.openDefenses().length === 1, "a played strike clears its wait");
+
 console.log(fails ? `${fails} failed` : "all passed");
 process.exitCode = fails ? 1 : 0;

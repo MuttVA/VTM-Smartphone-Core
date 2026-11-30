@@ -81,7 +81,7 @@ function onSetting(setting) {
 function onContestCard(message) {
   if (!isLeadGM()) return;
   const c = message.getFlag(MODULE_ID, "contest");
-  if (!c || !["hit", "messy", "counter"].includes(c.kind) || !c.damage) return;
+  if (!c || c.practice || !["hit", "messy", "counter"].includes(c.kind) || !c.damage) return; // a practice fight stays off the record
   if (fight) {
     fight.hits += 1;
     if (c.kind === "messy") fight.messy += 1;

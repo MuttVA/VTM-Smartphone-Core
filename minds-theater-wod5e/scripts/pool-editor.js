@@ -5,8 +5,8 @@
 // here at all: _rollItem always rolls with quickRoll:false (confirmed by reading its source), so wod5e's own native roll dialog — with its own situational-modifier
 // checkboxes (including Specialties) and "Add Custom Modifier" control — opens right after this editor's own "Roll", for every roll this file produces.
 
-import { UNARMED_POOL, saveCustomAttack, deleteCustomAttack, targetOf, activePowersOf, isKindred, isQuickSpc } from "./adapter.js";
-import { rollItem, spcPool } from "./rolls.js";
+import { UNARMED_POOL, saveCustomAttack, deleteCustomAttack, targetOf, activePowersOf, isKindred, isQuickSpc, sideOf } from "./adapter.js";
+import { rollItem, spcPool, quickPoolRoll } from "./rolls.js";
 import { requestSetActivePowers } from "./relay.js";
 import { registerPendingAura, auraKeyForItem, auraKey } from "./auras.js";
 import { registerPendingStrike, MOVES, strikeForWeapon, damageControlsHtml, wireDamageControls, defaultDamage } from "./strikes.js";
@@ -27,6 +27,62 @@ function spcNote(actor, entries) {
   const pool = spcPool(actor, entries.map((e) => e.path));
   if (!pool.label) return "";
   return `<p class="mt-bm-pe-note mt-bm-pe-spc"><i class="fa-solid fa-user-secret"></i> Quick SPC: rolls its <b>${esc(pool.label)}</b> pool (${pool.dice} ${pool.dice === 1 ? "die" : "dice"}).</p>`;
+}
+
+/* ---------------- mob attacks (0.21.0, GM) ---------------- */
+
+/** The attacker's side-mates on the stage who could pile in on the same target: same side (Coterie or Opposition), linked to an Actor, not the attacker or the
+ * target. GM only, since only the GM runs more than one character. */
+function mobCandidates(figureId) {
+  if (!game.user.isGM) return [];
+  const side = sideOf(figureId);
+  if (side === "neutral") return [];
+  const target = targetOf(figureId);
+  if (!target || target === figureId) return [];
+  const out = [];
+  for (const f of game.modules.get("minds-theater")?.api?.stage.figures() ?? []) {
+    if (f.id === figureId || f.id === target || sideOf(f.id) !== side || !f.actorUuid) continue;
+    let actor = null;
+    try { actor = fromUuidSync(f.actorUuid); } catch (err) { /* gone */ }
+    if (actor) out.push({ figure: f, actor });
+  }
+  return out;
+}
+
+function mobHtml(figureId) {
+  const list = mobCandidates(figureId);
+  if (!list.length) return "";
+  return `<div class="mt-bm-pe-mob">
+    <div class="mt-bm-pe-mob-head"><i class="fa-solid fa-users"></i> Mob: also attack with</div>
+    <div class="mt-bm-pe-mob-list">${list
+      .map(({ figure }) => `<label class="mt-bm-pe-mob-pick"><input type="checkbox" value="${esc(figure.id)}"><img src="${esc(figure.src)}" alt=""><span>${esc(figure.name || "Someone")}</span></label>`)
+      .join("")}</div>
+    <div class="mt-bm-pe-mob-row"><button type="button" class="mt-bm-pe-mob-all">All</button><small>Each rolls the same move on their own pool, no dialog. The defender answers them one by one, a die down for each extra attacker.</small></div>
+  </div>`;
+}
+
+function wireMob(el) {
+  el.querySelector(".mt-bm-pe-mob-all")?.addEventListener("click", () => {
+    const boxes = [...el.querySelectorAll(".mt-bm-pe-mob-pick input")];
+    const on = !boxes.every((b) => b.checked);
+    boxes.forEach((b) => (b.checked = on));
+  });
+  return () => [...el.querySelectorAll(".mt-bm-pe-mob-pick input:checked")].map((b) => b.value);
+}
+
+/** Rolls the same strike for each picked mob member, a beat apart. */
+function rollMob(memberIds, { title, paths, modifier, move, damage, targetId }) {
+  const figures = game.modules.get("minds-theater")?.api?.stage.figures() ?? [];
+  memberIds.forEach((id, i) => {
+    const f = figures.find((x) => x.id === id);
+    let actor = null;
+    try { actor = f?.actorUuid ? fromUuidSync(f.actorUuid) : null; } catch (err) { actor = null; }
+    if (!actor) return;
+    setTimeout(() => {
+      registerPendingStrike({ actor, title, figureId: id, targetId, move, damage });
+      quickPoolRoll(actor, title, paths, modifier);
+    }, 450 * (i + 1));
+  });
 }
 
 const UNARMED_IMG = "icons/skills/melee/unarmed-punch-fist-white.webp";
@@ -222,9 +278,10 @@ export async function openPoolEditor(anchor, actor, item, figureId, move = null)
     entries,
     options,
     `<button type="button" class="mt-bm-pe-roll">Roll</button>`,
-    strikeMove ? damageControlsHtml(defaultDamage(strikeMove, targetActorOf(figureId), item)) : ""
+    (strikeMove ? damageControlsHtml(defaultDamage(strikeMove, targetActorOf(figureId), item)) : "") + (strikeMove ? mobHtml(figureId) : "")
   );
   const readDamage = wireDamageControls(el);
+  const readMob = wireMob(el);
   el.querySelector(".mt-bm-pe-roll")?.addEventListener("click", () => {
     const ephemeral = buildEphemeralItem(actor, baseData, readEntries());
     // Only a real Power (Discipline/Gift/Edge) can leave a persistent aura, and only if the roll succeeds — see auras.js.
@@ -232,6 +289,10 @@ export async function openPoolEditor(anchor, actor, item, figureId, move = null)
     // Potence counts if it's in the pool or its aura is already lit on this figure (the crack under the target on a punch).
     const potence = readEntries().some((e) => /potence/i.test(e.path)) || activePowersOf(figureId).some((id) => auraKey(id) === "potence");
     if (strikeMove) registerPendingStrike({ actor, title: ephemeral.name, figureId, targetId: targetOf(figureId), move: strikeMove, potence, damage: readDamage() });
+    const mob = strikeMove ? readMob() : [];
+    if (mob.length) {
+      rollMob(mob, { title: ephemeral.name, paths: readEntries().map((e) => e.path).filter(Boolean), modifier: Number(ephemeral.system?.modifier) || 0, move: strikeMove, damage: readDamage(), targetId: targetOf(figureId) });
+    }
     rollItem(actor, ephemeral);
     closePoolEditor();
   });

@@ -38,6 +38,11 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: String, default: "always", choices: { always: "Always", fights: "Only in fights", off: "Off" },
     onChange: () => repaintFigures()
   });
+  game.settings.register(MODULE_ID, "autoDamage", {
+    name: "Battle Mode: apply damage automatically",
+    hint: "A contest's damage goes straight onto the hurt character's Health track (done by the GM's screen). Off: someone clicks Apply on the chat card.",
+    scope: "world", config: true, type: Boolean, default: true
+  });
   game.settings.register(MODULE_ID, "strikeVolume", {
     name: "Battle Mode: strike volume",
     hint: "How loud punches, claws, grapples and bites are on this computer. 0 turns them off.",

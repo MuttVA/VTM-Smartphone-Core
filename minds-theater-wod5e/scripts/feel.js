@@ -174,6 +174,38 @@ export function addDamage(health, amount, aggravated) {
   return { superficial: sup, aggravated: agg };
 }
 
+/* ---------------- auto-apply (0.21.0) ---------------- */
+
+/** The "Apply damage automatically" world setting. */
+const autoDamageOn = () => {
+  try { return game.settings.get(MODULE_ID, "autoDamage") !== false; } catch (err) { return true; }
+};
+
+/** Lead GM only: writes a contest card's damage straight onto the Health track, once. Practice fights never do. */
+async function autoApply(message) {
+  if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf) || !autoDamageOn()) return;
+  const data = message.getFlag(MODULE_ID, "damage");
+  if (!data || message.getFlag(MODULE_ID, "applied") || message.getFlag(MODULE_ID, "practice")) return;
+  const actor = await fromUuid(data.actorUuid);
+  if (!actor) return;
+  const next = addDamage(actor.system?.health, Number(data.amount) || 0, data.type === "aggravated");
+  await actor.update({ "system.health.superficial": next.superficial, "system.health.aggravated": next.aggravated });
+  await message.setFlag(MODULE_ID, "applied", "Battle Mode");
+}
+
+/** How hurt someone is, for the nameplate: "" | "impaired" (Health track full) | "torpor" (a Kindred, all Aggravated) | "down" (anyone else, all Aggravated).
+ * V5: a full Health track means Impaired (-2 dice on physical pools); once every box is Aggravated a vampire falls into torpor and anyone else is dying. */
+export function woundState(actor) {
+  const h = actor?.system?.health;
+  const max = Number(h?.max) || 0;
+  if (!max) return "";
+  const agg = Number(h.aggravated) || 0;
+  const sup = Number(h.superficial) || 0;
+  if (agg >= max) return isKindred(actor) ? "torpor" : "down";
+  if (agg + sup >= max) return "impaired";
+  return "";
+}
+
 async function applyFromCard(message, button) {
   const data = message.getFlag(MODULE_ID, "damage");
   if (!data || message.getFlag(MODULE_ID, "applied")) return;
@@ -187,6 +219,9 @@ async function applyFromCard(message, button) {
 }
 
 export function initFeel() {
+  Hooks.on("createChatMessage", (message) => {
+    autoApply(message).catch((err) => console.error("Mind's Theater — Battle Mode | auto damage failed", err));
+  });
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const btn = html.querySelector?.("[data-mt-apply]");
     if (!btn) return;
@@ -196,6 +231,11 @@ export function initFeel() {
     try { actor = data ? fromUuidSync(data.actorUuid) : null; } catch (err) { /* compendium or missing */ }
     if (applied) {
       btn.outerHTML = `<div class="mt-bm-card-applied"><i class="fa-solid fa-droplet"></i> Applied by ${esc(applied)}</div>`;
+      return;
+    }
+    // Auto-apply is on and a GM is here to do it: no button, so nobody applies it a second time by hand.
+    if (autoDamageOn() && game.users.activeGM && !message.getFlag(MODULE_ID, "practice")) {
+      btn.outerHTML = `<div class="mt-bm-card-applied"><i class="fa-solid fa-droplet"></i> Applying&hellip;</div>`;
       return;
     }
     if (!actor?.isOwner) {

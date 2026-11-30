@@ -31,9 +31,9 @@ import { nativeActionEntries } from "./native-actions.js";
 import { findRerollableMessage, openRerollPicker } from "./reroll.js";
 import { requestSetTarget, requestSetActivePowers, requestGrapple } from "./relay.js";
 import { auraColor, auraLabel } from "./auras.js";
-import { MOVES, grappleOf, grappledBy } from "./strikes.js";
+import { MOVES, grappleOf, grappledBy, openDefenses, resolveWaiting, isPractice, setPractice } from "./strikes.js";
 import { openActorSetup } from "./actor-setup.js";
-import { bloodEl, bloodKey, hungerLook, hungerEl, renderTicker } from "./feel.js";
+import { bloodEl, bloodKey, hungerLook, hungerEl, renderTicker, woundState } from "./feel.js";
 // Mind's Theater's decorators only repaint when the stage itself changes, not on an Actor update — not something Battle Mode can fix from its own public API, so this
 // reaches into Mind's Theater's overlay singleton directly (read-only, client-local — no state is written) purely to force that repaint when a relevant Actor's sheet changes.
 import { overlay as theaterOverlay } from "/modules/minds-theater/scripts/overlay-instance.js";
@@ -72,6 +72,7 @@ export function initOverlay() {
   }, true);
   mtApi()?.whenReady(() => redraw());
   Hooks.on("mindsTheater.stateChanged", () => redraw());
+  Hooks.on("mtBattleWaiting", () => redraw()); // a defense opened or closed somewhere (strikes.js)
   // Health, Hunger, Rage, a Rouse check, a Gift's cost, Desperation syncing from a linked Cell — none of that touches the stage, so nothing above ever fires for it on its
   // own. Catch it here instead: a direct edit to an on-stage Actor, or an edit to a Cell actor a linked on-stage Hunter belongs to.
   Hooks.on("updateActor", (actor) => {
@@ -155,13 +156,29 @@ function stripHtml(active, figures) {
     ? `<button type="button" class="mt-bm-next" data-action="next-turn" data-tooltip="${turnId ? "Pass the turn" : "Start the fight"}">${turnId ? "Next" : "Begin"} <i class="fa-solid fa-chevron-right"></i></button>
       ${round ? `<button type="button" class="mt-bm-end" data-action="end-fight" data-tooltip="End the fight"><i class="fa-solid fa-stop"></i></button>` : ""}`
     : "";
-  return `<div class="mt-bm-strip${Date.now() < igniteUntil ? " mt-bm-ignite" : ""}">
+  const practiceBtn = isGM
+    ? `<button type="button" class="mt-bm-practice ${isPractice() ? "mt-bm-on" : ""}" data-action="practice" data-tooltip="${isPractice() ? "End the practice fight" : "Practice fight: you answer every defense yourself, GM-only rolls, nothing reaches the players, no damage applied"}"><i class="fa-solid fa-flask"></i>${isPractice() ? " Practice" : ""}</button>`
+    : "";
+  return `<div class="mt-bm-strip${Date.now() < igniteUntil ? " mt-bm-ignite" : ""}${isPractice() ? " mt-bm-strip-practice" : ""}">
     <span class="mt-bm-brand">Battle Mode</span>
     ${roundHtml}
     <div class="mt-bm-chips">${chips || empty}</div>
     ${gmControls}
+    ${practiceBtn}
     ${toggle}
-  </div>`;
+  </div>${waitingHtml()}`;
+}
+
+/** "Waiting on Sushi to defend Velvet" under the strip while a defense is open, with a GM button to settle it as undefended. */
+function waitingHtml() {
+  const list = openDefenses();
+  document.body.style.setProperty("--mt-bm-waits", String(list.length)); // the fight ticker steps down under these lines
+  if (!list.length) return "";
+  return `<div class="mt-bm-waiting">${list
+    .map((w) => `<div class="mt-bm-wait"><i class="fa-solid fa-hourglass-half"></i> <span>Waiting on <b>${esc(w.defenderName)}</b> to defend <b>${esc(w.targetName)}</b> from ${esc(w.attackerName || "an attack")}</span>${
+      game.user.isGM ? `<button type="button" data-action="resolve-wait" data-id="${esc(w.id)}" data-tooltip="Settle it now: the attack lands as undefended">Resolve</button>` : ""
+    }</div>`)
+    .join("")}</div>`;
 }
 
 let lastRound = null;
@@ -424,6 +441,8 @@ function wire(figures) {
   root.querySelector("[data-action='toggle']")?.addEventListener("click", () => toggleActive());
   root.querySelector("[data-action='next-turn']")?.addEventListener("click", () => nextTurn(mtApi()?.stage.figures() ?? []));
   root.querySelector("[data-action='end-fight']")?.addEventListener("click", () => endFight());
+  root.querySelector("[data-action='practice']")?.addEventListener("click", () => setPractice(!isPractice()));
+  root.querySelectorAll("[data-action='resolve-wait']").forEach((b) => b.addEventListener("click", () => resolveWaiting(b.dataset.id)));
   root.querySelector("[data-action='close-dock']")?.addEventListener("click", () => select(selectedId));
   root.querySelectorAll("[data-action='set-side']").forEach((b) =>
     b.addEventListener("click", (ev) => {
@@ -637,14 +656,18 @@ export function registerDecorations() {
   mtApi()?.decorators.register(`${MODULE_ID}.nameplate`, {
     slot: "below",
     order: 5,
-    key: (f) => (isActive() ? `${f.name}|${sideOf(f.id)}|${f.id === currentTurnOf()}|${!!grappleOf(f.id)}|${!!grappledBy(f.id)}` : ""),
+    key: (f) => (isActive() ? `${f.name}|${sideOf(f.id)}|${f.id === currentTurnOf()}|${!!grappleOf(f.id)}|${!!grappledBy(f.id)}|${woundState(actorOf(f))}` : ""),
     render: (f) => {
       if (!isActive()) return null;
       const el = document.createElement("div");
       el.className = `mt-bm-nameplate mt-bm-side-${sideOf(f.id)}${f.id === currentTurnOf() ? " mt-bm-np-acting" : ""}`;
       // The one pill left on a nameplate: a Grapple is a lasting state everyone at the table needs to see.
       const hold = grappleOf(f.id) ? "Grappling" : grappledBy(f.id) ? "Grappled" : "";
-      el.innerHTML = `<span class="mt-bm-np-name">${esc(f.name || "Someone")}</span>${hold ? `<span class="mt-bm-np-hold mt-bm-np-${hold.toLowerCase()}">${hold}</span>` : ""}`;
+      // 0.21.0: how hurt they are, for everyone (the blood on the portrait already shows it): Impaired (-2 dice), Torpor, Down.
+      const wound = woundState(actorOf(f));
+      const woundLabel = { impaired: "Impaired", torpor: "Torpor", down: "Down" }[wound] ?? "";
+      const woundTip = { impaired: "Health track full: −2 dice on physical pools", torpor: "Every Health box Aggravated: in torpor", down: "Every Health box Aggravated: dying" }[wound] ?? "";
+      el.innerHTML = `<span class="mt-bm-np-name">${esc(f.name || "Someone")}</span>${hold ? `<span class="mt-bm-np-hold mt-bm-np-${hold.toLowerCase()}">${hold}</span>` : ""}${woundLabel ? `<span class="mt-bm-np-wound mt-bm-np-${wound}" data-tooltip="${woundTip}">${woundLabel}</span>` : ""}`;
       return el;
     }
   });
