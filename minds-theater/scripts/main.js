@@ -21,6 +21,9 @@ import { registerBackstage } from "./backstage.js";
 import { refreshLiveBar } from "./live-bar.js";
 import { onCalendarChange, migrateToActs } from "./run-control.js";
 import { trackRecent } from "./lib-view.js";
+import { getSetList, addToSetList, goToItem, stepSetList, saveSetList, removeItem } from "./setlist.js";
+import { getFolders } from "./state.js";
+import { createFolder } from "./library.js";
 
 let PANEL = null;
 
@@ -94,7 +97,21 @@ Hooks.once("init", () => {
     scope: "world", config: false, type: Array, default: [],
     onChange: () => {
       if (PANEL?.rendered && PANEL.mtv.tab === "library") PANEL.render();
+      follow("scenes")(); // the Scenes tab shows the Library's backdrops too
     }
+  });
+  // 0.26.0: Tonight's set list (setlist.js), and previews of scene pictures that have no thumbnail of their own (thumbs.js)
+  game.settings.register(MODULE_ID, "setList", {
+    scope: "world", config: false, type: Object, default: { items: [], at: -1 },
+    onChange: (v) => {
+      refreshLiveBar();
+      follow("scenes")();
+      Hooks.callAll("mindsTheater.setList", v);
+    }
+  });
+  game.settings.register(MODULE_ID, "previews", {
+    scope: "world", config: false, type: Object, default: {},
+    onChange: () => follow("scenes")()
   });
   game.settings.register(MODULE_ID, "folders", {
     scope: "world", config: false, type: Array, default: [],
@@ -382,6 +399,26 @@ Hooks.once("ready", () => {
     setBackground: (src, name) => setBackground({ src, name }),
     addToStage: (src, name) => addToStage({ src, name }),
     addToLibrary: (srcs) => addToLibrary((Array.isArray(srcs) ? srcs : [srcs]).map((src) => ({ src }))),
+    /**
+     * Add pictures with their names and tags: addPictures([{ src, name, tags }], { folderName }). With folderName they are filed in that Library folder (made if needed).
+     * Returns how many were added (ones already in the Library are skipped).
+     */
+    addPictures: async (entries, { folderName = null } = {}) => {
+      let folder = null;
+      if (folderName && game.user.isGM) folder = getFolders().find((f) => !f.parent && f.name === folderName)?.id ?? (await createFolder(folderName, null))?.id ?? null;
+      return addToLibrary((Array.isArray(entries) ? entries : [entries]).filter((e) => e?.src).map((e) => ({ src: e.src, name: e.name, tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })), { folder });
+    },
+    /** Tonight's set list: get(), add(item | items) with { src, name, kind: "backdrop" | "scene", sceneId? }, go(index), next(), prev(), remove(id), clear(), open(). */
+    setList: {
+      get: () => getSetList(),
+      add: (items) => addToSetList(items),
+      go: (index) => goToItem(index),
+      next: () => stepSetList(1),
+      prev: () => stepSetList(-1),
+      remove: async (id) => saveSetList(removeItem(getSetList(), id)),
+      clear: async () => saveSetList({ items: [], at: -1 }),
+      open: () => openPanel({ tab: "scenes" })
+    },
     library: getLibrary
   });
   API.ready = true;

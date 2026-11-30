@@ -61,6 +61,11 @@ Untested in a live Foundry world so far.
   works without The Beast too.
 - **Not checked:** in Foundry (mocked harness only).
 
+## 0.6.1 (2026-11-30): Tonight's set list
+
+The top of the **Tonight** tab shows Mind's Theater's set list (the backdrops planned for tonight, 0.26.0), with Back, Next and the list;
+click one to make it the Theater's backdrop. Shown only when the list has something on it.
+
 ## 0.6.0 (2026-11-29): one board for the night
 
 Three new side tabs (keys 1 to 9 now), and the Beast's log tab is called **Beast**:

@@ -4,6 +4,17 @@
   </nav>
   <div class="nd-side-body vtmc-scroll">
     {{#if isTonight}}
+      {{#if setList.items.length}}
+      <div class="nd-setlist">
+        <div class="nd-setlist-head">
+          <strong><i class="fa-solid fa-list-ol"></i> {{localize "vtm-chronicle-nightdesk.tonight.SetList"}}</strong>
+          <button type="button" class="nd-chip" data-setlist="prev" {{#unless setList.hasPrev}}disabled{{/unless}} title="{{localize "vtm-chronicle-nightdesk.tonight.SetPrev"}}"><i class="fa-solid fa-backward-step"></i></button>
+          <button type="button" class="nd-chip nd-setlist-next" data-setlist="next" {{#unless setList.nextName}}disabled{{/unless}}><i class="fa-solid fa-forward-step"></i> {{#if setList.nextName}}{{setList.nextName}}{{else}}{{localize "vtm-chronicle-nightdesk.tonight.SetEnd"}}{{/if}}</button>
+          <button type="button" class="nd-chip" data-setlist="open" title="{{localize "vtm-chronicle-nightdesk.tonight.SetOpen"}}"><i class="fa-solid fa-masks-theater"></i></button>
+        </div>
+        <ol class="nd-setlist-items">{{#each setList.items}}<li class="{{#if on}}on{{/if}}{{#if next}} next{{/if}}"><button type="button" data-setlist="go" data-i="{{i}}" title="{{localize "vtm-chronicle-nightdesk.tonight.SetGo"}}">{{name}}</button></li>{{/each}}</ol>
+      </div>
+      {{/if}}
       {{#if tonight.running}}
       <div class="nd-tonight-head">
         <strong class="nd-tonight-title">{{tonight.title}}</strong>

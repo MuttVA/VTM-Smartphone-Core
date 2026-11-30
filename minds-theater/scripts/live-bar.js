@@ -11,6 +11,7 @@ import { makeDraggable } from "./draggable.js";
 import { getNow, setNow, stepAct, calendarApi, followNow } from "./run-control.js";
 import { stepInAct } from "./acts.js";
 import { actSelectHtml, openSceneList, newAct } from "./scene-strip.js";
+import { getSetList, stepIndex, stepSetList } from "./setlist.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ID = "mt-livebar";
@@ -96,8 +97,18 @@ function draw(bar) {
         ${b0("next", "fa-solid fa-forward-step", nextId ? `Next: ${nameOf(nextId)}` : "That is the last", { off: !nextId })}
       </span>`
     : `<button type="button" class="mt-lb-btn" data-lb="new-act" data-tooltip="Group saved scenes into Acts"><i class="fa-solid fa-folder-plus"></i> New Act</button>`;
+  // 0.26.0: Tonight's set list (when it has anything on it): Previous / Next, the next one already loaded on every screen
+  const sl = getSetList();
+  const slNow = sl.items[sl.at], slPrev = sl.items[stepIndex(sl, -1)], slNext = sl.items[stepIndex(sl, 1)];
+  const tonightHtml = sl.items.length
+    ? `<span class="mt-lb-run mt-lb-tonight">
+        ${b0("tl-prev", "fa-solid fa-backward-step", slPrev ? `Tonight: back to ${slPrev.name}` : "Tonight: this is the first", { off: !slPrev })}
+        <button type="button" class="mt-lb-btn mt-lb-now" data-lb="tl-open" data-tooltip="Tonight's set list (opens the Scenes tab)"><i class="fa-solid fa-list-ol"></i> <span class="mt-lb-ellipsis">${slNow ? `${sl.at + 1}/${sl.items.length} ${esc(slNow.name)}` : `Tonight (${sl.items.length})`}</span></button>
+        ${b0("tl-next", "fa-solid fa-forward-step", slNext ? `Tonight, next: ${slNext.name}` : "Tonight: that was the last", { off: !slNext })}
+      </span>`
+    : "";
   if (down) {
-    body.innerHTML = `${state}${actHtml}<span class="mt-lb-sep"></span>
+    body.innerHTML = `${state}${actHtml}${tonightHtml}<span class="mt-lb-sep"></span>
       <button type="button" class="mt-lb-btn mt-lb-go" data-lb="enter" data-tooltip="Put the stage up for everyone (with its title card)"><i class="fa-solid fa-masks-theater"></i> Enter</button>
       ${b0("panel", "fa-solid fa-sliders", "Open the panel")}
       <button type="button" class="mt-lb-btn mt-lb-lock" data-lb="lock" data-tooltip="${drag?.isLocked() ? "Unlock (let it be dragged)" : "Lock in place"}"><i class="fa-solid ${drag?.isLocked() ? "fa-lock" : "fa-lock-open"}"></i></button>`;
@@ -142,6 +153,7 @@ function draw(bar) {
     <span class="mt-lb-sep"></span>
     ${time}
     ${actHtml}
+    ${tonightHtml}
     <span class="mt-lb-sep"></span>
     ${preview ? "" : b("replay", "fa-solid fa-clapperboard", "Play the title card again for everyone")}
     ${b("panel", "fa-solid fa-sliders", "Open the panel")}
@@ -185,6 +197,12 @@ async function onClick(ev) {
     await stepAct(op === "next" ? 1 : -1, { preview: !!ev.shiftKey });
     return refreshLiveBar();
   }
+  if (op === "tl-next" || op === "tl-prev") {
+    btn.disabled = true;
+    await stepSetList(op === "tl-next" ? 1 : -1);
+    return refreshLiveBar();
+  }
+  if (op === "tl-open") return api.openScenes?.();
   if (op === "scenes") return openSceneList(btn, { up: btn.getBoundingClientRect().top > window.innerHeight / 2 });
   if (op === "new-act") {
     await newAct();

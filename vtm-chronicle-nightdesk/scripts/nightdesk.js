@@ -155,6 +155,8 @@ Hooks.once('ready', () => {
   hookTonight()
   Hooks.once(`${CORE_ID}.ready`, () => setTimeout(hookTonight, 0))
   setTimeout(hookTonight, 3000)
+  // 0.6.1: Mind's Theater's set list shows at the top of Tonight
+  Hooks.on('mindsTheater.setList', () => app?.onFeed('tonight'))
   // 0.6: timed drops fire from the lead GM's client
   installDrops()
   setInterval(() => refresh(['night']), 60000)

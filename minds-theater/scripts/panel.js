@@ -12,7 +12,7 @@ import {
 } from "./library.js";
 import { overlay } from "./overlay-instance.js";
 import { cssFont } from "./overlay.js";
-import { mountSceneBrowser } from "./scenes-view.js";
+import { mountSceneBrowser, closeSceneBrowserOverlays } from "./scenes-view.js";
 import { scenePicture } from "./scene-picture.js";
 import { mountGroups } from "./groups-view.js";
 import { EXT } from "./extension-registry.js";
@@ -470,7 +470,7 @@ export class TheaterPanel extends ApplicationV2 {
     const q = v.search.trim().toLowerCase();
     const kindOk = (e) => v.filter === "all" || e.kind === v.filter;
     const all = getLibrary();
-    if (q) return all.filter((e) => kindOk(e) && (e.name.toLowerCase().includes(q) || e.src.toLowerCase().includes(q)));
+    if (q) return all.filter((e) => kindOk(e) && (e.name.toLowerCase().includes(q) || e.src.toLowerCase().includes(q) || (e.tags ?? []).some((t) => String(t).toLowerCase().includes(q))));
     const cur = this.#currentFolder(folders);
     return all.filter((e) => kindOk(e) && (known.has(e.folder) ? e.folder : null) === cur);
   }
@@ -857,6 +857,10 @@ export class TheaterPanel extends ApplicationV2 {
         setBackground({ src, name });
         ui.notifications.info(`Mind's Theater: the backdrop is now ${name}${isPreview() ? " (previewing privately)" : getLiveState().active ? "" : " (the Theater isn't showing yet)"}.`);
       },
+      useSrc: (src, name) => {
+        setBackground({ src, name });
+        ui.notifications.info(`Mind's Theater: the backdrop is now ${name}${isPreview() ? " (previewing privately)" : getLiveState().active ? "" : " (the Theater isn't showing yet)"}.`);
+      },
       say: (m) => ui.notifications.info(`Mind's Theater: ${m}`)
     });
   }
@@ -943,6 +947,11 @@ export class TheaterPanel extends ApplicationV2 {
       if (left) left.textContent = String(thumbsWaiting());
       if (kind === "progress" && !thumbsWaiting()) this.element?.querySelector(".mt-thumbs-note")?.remove();
     });
+  }
+
+  _onClose(options) {
+    closeSceneBrowserOverlays();
+    super._onClose?.(options);
   }
 
   _onRender(context, options) {
@@ -1254,6 +1263,7 @@ export class TheaterPanel extends ApplicationV2 {
   /* -------------------------------------------- */
 
   static #onTab(event, target) {
+    closeSceneBrowserOverlays();
     this.mtv.tab = target.dataset.target;
     this.mtv.lightbox = null;
     if (this.mtv.tab !== "library") this.mtv.pick = null;

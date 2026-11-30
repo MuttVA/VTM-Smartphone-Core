@@ -1,0 +1,26 @@
+"""The real Scene Scout helper with stand-in photo sources and downloads (no network), for the browser smoke test."""
+import os, sys, tempfile, time, json, shutil
+from pathlib import Path
+os.environ['LOCALAPPDATA'] = tempfile.mkdtemp()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'vtm-chronicle-scout' / 'helper'))
+import scout_server as S
+from PIL import Image
+
+def src(name, delay):
+    def fn(q, limit):
+        time.sleep(delay)
+        return [dict(source=name, title=f'{q} {name} {i}', full=f'https://x/{name}/{q}/{i}.jpg', thumb=f'https://x/{name}/{q}/{i}_t.jpg', width=3000, height=1600 + i * 40, page='') for i in range(4)]
+    return fn
+S.SOURCES = {'wikimedia': src('wikimedia', 0.3), 'openverse': src('openverse', 0.6), 'brave': src('brave', 0.2)}
+def fetch(url, **k):
+    time.sleep(0.05 + (hash(url) % 7) * 0.03)
+    return Image.new('RGB', (480, 256), (hash(url) % 60, 10, 40))
+S.fetch_image = fetch
+S.higgsfield_bin = lambda: None
+def prepare(body):
+    time.sleep(0.4)
+    return dict(path=f"{body['outDir']}/{body['name'].lower().replace(' ', '-')}.webp", width=3840, height=2160, bytes=1)
+S.do_prepare = prepare
+srv = S.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), S.Handler)
+print('ready', flush=True)
+srv.serve_forever()

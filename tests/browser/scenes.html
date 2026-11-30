@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../minds-theater/styles/minds-theater.css">
+<style>body{margin:0;background:#000;color:#eee;font-family:sans-serif} .minds-theater-panel{width:900px;height:760px;overflow:auto;padding:12px;box-sizing:border-box}</style>
+<script src="stubs.js"></script>
+</head><body><div class="minds-theater-panel"><div class="mt-scenes" id="slot"></div></div>
+<script type="module">
+const M = "minds-theater";
+const reg = (k, d, onChange) => game.settings.register(M, k, { default: d, onChange });
+let remount = () => {};
+reg("setList", { items: [], at: -1 }, (v) => { remount(); Hooks.callAll("mindsTheater.setList", v); });
+reg("previews", {}, () => remount());
+reg("folders", [{ id: "L1", name: "Scene Scout", parent: null }]);
+reg("library", [
+  { id: "E1", src: "pics/d.svg", name: "The Strip at 3 AM", kind: "image", aspect: 1.78, folder: "L1", tags: ["Scout", "Las Vegas"], thumb: "pics/d.svg" },
+  { id: "E2", src: "pics/e.svg", name: "Neon alley", kind: "image", aspect: 1.6, tags: [] },
+  { id: "E3", src: "pics/face.png", name: "A face", kind: "image", aspect: 0.7, tags: [] }
+], () => remount());
+reg("uploadFolder", "minds-theater");
+const { mountSceneBrowser } = await import("../../minds-theater/scripts/scenes-view.js");
+window.BG = "";
+game.modules.set(M, { active: true, api: { setBackground: (src, name) => { window.BG = src; LOG.push(["bg", src, name]); } } });
+game.modules.set("vtm-chronicle-scout", { active: true, api: { search: (q) => LOG.push(["scoutSearch", q]), open: () => LOG.push(["scoutOpen"]) } });
+const host = {};
+remount = () => mountSceneBrowser(document.getElementById("slot"), host, {
+  backdrop: () => window.BG,
+  useAsBackdrop: async (s) => { window.BG = s.levels[0].background.src; LOG.push(["bg", window.BG, s.name]); },
+  useSrc: (src, name) => { window.BG = src; LOG.push(["bg", src, name]); },
+  say: (m) => LOG.push(["say", m])
+});
+remount();
+window.REMOUNT = remount;
+window.READY = true;
+</script></body></html>

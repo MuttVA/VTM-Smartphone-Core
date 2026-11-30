@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../vtm-chronicle-scout/styles/scout.css">
+<style>body{margin:0;background:#111;color:#eee;font-family:sans-serif}</style>
+<script src="stubs.js"></script>
+</head><body>
+<script type="module">
+const HELPER = new URLSearchParams(location.search).get("helper");
+game.modules.set("vtm-chronicle-scout", { active: true });
+game.modules.set("minds-theater", { active: true, api: {
+  setBackground: (src, name) => LOG.push(["bg", src, name]),
+  addToLibrary: (src) => LOG.push(["addToLibrary", src]),
+  addPictures: async (entries, o) => { LOG.push(["addPictures", entries, o]); return entries.length; },
+  setList: { add: async (it) => LOG.push(["setListAdd", it]) }
+} });
+await import("../../vtm-chronicle-scout/scripts/scout.js");
+Hooks.call("init");
+SETTINGS.set("vtm-chronicle-scout.helperUrl", HELPER);
+Hooks.call("ready");
+window.READY = true;
+</script></body></html>

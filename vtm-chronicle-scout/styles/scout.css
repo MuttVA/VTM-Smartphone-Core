@@ -68,3 +68,26 @@
 .vtm-scout .sc-refs a, .vtm-scout .sc-style a { color: rgb(var(--sc-accent-rgb)); cursor: pointer; font-size: 12px; }
 .vtm-scout .sc-grid .sc-style { grid-column: 1 / -1; }
 .vtm-scout .sc-actions .is-on { background: rgba(var(--sc-accent-rgb), .35); border-color: rgba(var(--sc-accent-rgb), .9); }
+/* 0.6.0: live results, recent searches, ticks and the save queue */
+.vtm-scout [hidden] { display: none !important; }
+.vtm-scout .sc-busy { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vtm-scout .sc-meter { flex: 0 0 160px; height: 4px; border-radius: 2px; background: var(--sc-line); overflow: hidden; }
+.vtm-scout .sc-meter span { display: block; height: 100%; background: rgb(var(--sc-accent-rgb)); transition: width .25s ease; }
+.vtm-scout .sc-stop, .vtm-scout .sc-hint-link { color: rgb(var(--sc-accent-rgb)); cursor: pointer; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.vtm-scout .sc-recent { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 11px; margin-top: -4px; }
+.vtm-scout .sc-rchip { cursor: pointer; font-size: 11px; padding: 2px 9px; background: transparent; border: 1px solid var(--sc-line); color: var(--sc-dim); border-radius: 999px; width: auto; height: auto; line-height: 1.4; }
+.vtm-scout .sc-rchip:hover { color: var(--sc-text); border-color: rgba(var(--sc-accent-rgb), .7); }
+.vtm-scout .sc-batch { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(var(--sc-accent-rgb), .45); background: rgba(var(--sc-accent-rgb), .08); font-size: 12px; }
+.vtm-scout .sc-batch button { height: 30px; width: auto; }
+.vtm-scout .sc-batch .sc-inline { display: flex; align-items: center; gap: 6px; }
+.vtm-scout .sc-qline { display: flex; align-items: center; gap: 6px; color: rgb(var(--sc-accent-rgb)); }
+.vtm-scout .sc-tick { position: absolute; top: 8px; left: 8px; line-height: 1; padding: 5px; border-radius: 7px; background: rgba(0, 0, 0, .7); border: 1px solid var(--sc-line); cursor: pointer; opacity: .55; transition: opacity .15s; }
+.vtm-scout .sc-tick input { margin: 0; cursor: pointer; }
+.vtm-scout .sc-card:hover .sc-tick, .vtm-scout .sc-card.is-ticked .sc-tick { opacity: 1; }
+.vtm-scout .sc-card.is-ticked { border-color: rgba(var(--sc-accent-rgb), .9); }
+.vtm-scout .sc-card { animation: sc-in .22s ease-out; }
+@keyframes sc-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vtm-scout .sc-card { animation: none; } .vtm-scout .sc-meter span { transition: none; } }
+/* 0.6.0: cards keep their full height (the grid squeezed them to a strip when there were many), and the window's padding stays inside it */
+.vtm-scout .sc-root { box-sizing: border-box; min-height: 0; }
+.vtm-scout .sc-cards { grid-auto-rows: max-content; min-height: 0; }

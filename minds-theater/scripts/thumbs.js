@@ -20,9 +20,12 @@ const isVideo = (e) => e?.kind === "video" || /\.(webm|mp4|m4v|ogv)(\?|$)/i.test
 export const needsThumb = (e) => !!e?.src && !isVideo(e) && !e.thumb;
 
 /** Make one picture's preview: { thumb, aspect }, or null. */
-async function makeThumb(entry) {
+const makeThumb = (entry) => makePreview(entry.src, entry.id);
+
+/** Make a small preview of any picture, saved as "<upload folder>/_thumbs/<stem>.webp": { thumb, aspect }, or null. */
+export async function makePreview(src, stem) {
   // the file itself, decoded and shrunk by the browser off the page's thread (a big picture decoded on the page held Foundry still for a moment each time)
-  const file0 = await (await fetch(entry.src)).blob();
+  const file0 = await (await fetch(src)).blob();
   let bmp = await createImageBitmap(file0, { resizeWidth: THUMB_MAX.w, resizeQuality: "medium" }); // the height follows the picture's shape
   const aspect = bmp.width / bmp.height;
   if (!(aspect > 0)) return null;
@@ -40,9 +43,9 @@ async function makeThumb(entry) {
   const source = uploadSource();
   const dir = `${String(game.settings.get(MODULE_ID, "uploadFolder") || "minds-theater").replace(/^\/+|\/+$/g, "")}/_thumbs`;
   await ensureFolder(source, dir);
-  const file = new File([blob], `${entry.id}.webp`, { type: "image/webp" });
+  const file = new File([blob], `${stem}.webp`, { type: "image/webp" });
   const res = await FP().upload(source, dir, file, {}, { notify: false });
-  const path = res?.path ?? (typeof res === "string" ? res : `${dir}/${entry.id}.webp`);
+  const path = res?.path ?? (typeof res === "string" ? res : `${dir}/${stem}.webp`);
   return { thumb: path, aspect: Math.round(aspect * 1000) / 1000 };
 }
 
@@ -109,3 +112,67 @@ async function flush() {
 
 /** The picture a card shows: the preview if there is one; else null (the card shows a placeholder and asks for one). Videos and pictures with no preview yet are null. */
 export const thumbOf = (e) => e?.thumb || null;
+
+/* ---------------------------------------------------------------- previews of other pictures (the Scenes tab's scenes that have no thumbnail of their own) */
+
+// Kept in the world setting "previews": { "<picture path>": "<preview path>" }. One at a time, on the GM's screen, only for the cards in view.
+const pQueue = [];
+const pTried = new Set();
+let pRunning = false;
+const pMade = {};
+let pTimer = null;
+
+/** The preview made for this picture, or "". */
+export function previewOf(src) {
+  try {
+    return game.settings.get(MODULE_ID, "previews")?.[src] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Ask for previews of these pictures (paths). */
+export function wantPreviews(srcs) {
+  if (!game.user?.isGM || !game.user.can?.("FILES_UPLOAD")) return;
+  for (const src of srcs ?? []) {
+    if (!src || isVideo({ src }) || pTried.has(src) || previewOf(src)) continue;
+    if (!pQueue.includes(src)) pQueue.unshift(src);
+  }
+  pPump();
+}
+
+const stemOf = (src) => {
+  let h = 0;
+  for (const ch of String(src)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return `scene-${(h >>> 0).toString(36)}`;
+};
+
+async function pPump() {
+  if (pRunning) return;
+  pRunning = true;
+  try {
+    while (pQueue.length) {
+      const src = pQueue.shift();
+      pTried.add(src);
+      try {
+        const r = await makePreview(src, stemOf(src));
+        if (r?.thumb) pMade[src] = r.thumb;
+      } catch (err) {
+        console.warn(`${MODULE_ID} | couldn't make a preview of ${src}`, err);
+      }
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  } finally {
+    pRunning = false;
+    clearTimeout(pTimer);
+    pTimer = setTimeout(pFlush, 200);
+  }
+}
+
+async function pFlush() {
+  const keys = Object.keys(pMade);
+  if (!keys.length) return;
+  const next = { ...(game.settings.get(MODULE_ID, "previews") ?? {}) };
+  for (const k of keys) (next[k] = pMade[k]), delete pMade[k];
+  await game.settings.set(MODULE_ID, "previews", next);
+}

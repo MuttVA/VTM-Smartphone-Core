@@ -1,0 +1,77 @@
+/**
+ * Scene Scout's rules, with no Foundry in them (tests/scout-rules-test.mjs): the order results are
+ * shown in, reading the helper's streamed answer, the recent-search list, and the save queue's words.
+ */
+
+/** On-topic first, then how on-topic, then the VtM night score. Negative: a comes first. */
+export function rankCompare (a, b) {
+  const ra = Number(a?.relevance ?? 0)
+  const rb = Number(b?.relevance ?? 0)
+  const oa = ra >= 0.5 ? 1 : 0
+  const ob = rb >= 0.5 ? 1 : 0
+  if (oa !== ob) return ob - oa
+  if (ra !== rb) return rb - ra
+  return Number(b?.score ?? 0) - Number(a?.score ?? 0)
+}
+
+/**
+ * Put a newly scored picture where it belongs in an already ranked list (in place), so a card that
+ * arrives late lands among its equals instead of at the bottom. A picture already in the list (same
+ * id) is replaced. Returns the index it went to.
+ */
+export function insertRanked (list, c) {
+  const old = list.findIndex(x => x.id === c.id)
+  if (old >= 0) list.splice(old, 1)
+  let i = list.findIndex(x => rankCompare(c, x) < 0)
+  if (i < 0) i = list.length
+  list.splice(i, 0, c)
+  return i
+}
+
+/**
+ * Split a growing text into whole lines of JSON. Returns { events, rest }: the events from the whole
+ * lines, and the unfinished last line to keep for the next chunk.
+ */
+export function readLines (buffer) {
+  const parts = String(buffer ?? '').split('\n')
+  const rest = parts.pop() ?? ''
+  const events = []
+  for (const line of parts) {
+    const t = line.trim()
+    if (!t) continue
+    try { events.push(JSON.parse(t)) } catch { /* a broken line is skipped */ }
+  }
+  return { events, rest }
+}
+
+/** The recent-search list with this search at the front (no repeats, ignoring case), at most `max`. */
+export function pushRecent (list, query, max = 8) {
+  const q = String(query ?? '').trim()
+  if (!q) return [...(list ?? [])].slice(0, max)
+  const rest = (list ?? []).filter(x => String(x).trim().toLowerCase() !== q.toLowerCase())
+  return [q, ...rest].slice(0, max)
+}
+
+/**
+ * Where a queued save goes. A batch never takes over the stage: "make it the backdrop" becomes
+ * "add it to the Library" so five saves in a row don't flick the backdrop five times. Without Mind's
+ * Theater, the Library choices fall back to a Foundry scene.
+ */
+export function saveTarget (saveTo, { batch = false, theater = true } = {}) {
+  let to = saveTo || 'theater'
+  if ((to === 'theater' || to === 'library') && !theater) to = 'scene'
+  if (batch && to === 'theater') to = 'library'
+  return to
+}
+
+/** The line the batch bar shows while the queue runs: "Saving 2 of 5…", or '' when idle. */
+export function queueLine ({ done = 0, total = 0, running = false } = {}) {
+  if (!running || !total) return ''
+  return `Saving ${Math.min(done + 1, total)} of ${total}…`
+}
+
+/** Tags a saved picture gets in the Library: Scout, and the city. */
+export function libraryTags (city) {
+  const c = String(city ?? '').trim()
+  return c ? ['Scout', c] : ['Scout']
+}

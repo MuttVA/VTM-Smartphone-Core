@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.5.0)
+# VtM Chronicle Suite — Scene Scout (0.6.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,17 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Faster and smoother (0.6.0)
+
+- **Results appear as they are scored**, best first, with a progress bar and a **stop** link, instead of after the whole search. The helper asks every photo source at the same time (they used to go one after another).
+- **Recent searches** sit under the search bar as chips. A search made earlier today (same words, city and sources) comes back instantly from the helper's memory; **Search again** asks the sources afresh.
+- **The window keeps its place**: saving, restyling or ticking redraws only the card that changed, so the list no longer jumps to the top and pictures don't reload. Open Options stay open. Many results no longer squeeze the cards into thin strips.
+- **Save several at once**: tick the box on each picture (or **tick all**), then **Save all**. They save one after another in the background while you keep searching. A batch goes to the Library and never flips the backdrop. Tick **and add them to Tonight's set list** to plan the night as you go. The list button on a card saves one straight to the Library and onto Tonight.
+- **Names stick**: pictures go into Mind's Theater's Library under the name you typed, in a Library folder called *Scene Scout*, tagged *Scout* and the city, so they show in the Theater's Scenes tab with the Scout badge.
+- Mind's Theater's Scenes tab has a Scout search bar and **Find more like this**; `game.modules.get('vtm-chronicle-scout').api.search('Fremont Street at 3 AM')` does the same from a macro.
+- The helper keeps the Higgsfield credit count for a minute, so the window opens at once; it asks again after a generation.
+- Needs the 0.6.0 helper for live results (restart *Start Scene Scout.bat*); an older helper still works, all at once.
 
 ## Where Save puts it (0.5.0)
 

@@ -7,6 +7,8 @@
  * because a browser page can't do it.
  */
 
+import { insertRanked, readLines, pushRecent, saveTarget, queueLine, libraryTags } from './scout-rules.js'
+
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -48,6 +50,49 @@ async function helper (path, body, { timeout = 30 * 60 * 1000 } = {}) {
     if (err.name === 'AbortError') throw new Error('The helper took too long.')
     throw err
   } finally { clearTimeout(t) }
+}
+
+/**
+ * A helper call whose answer comes in pieces: one JSON event per line, handed to onEvent as each
+ * arrives. A helper from before 0.6 answers in one piece; that is handed over as the same events.
+ */
+async function helperStream (path, body, onEvent, signal) {
+  let res
+  try {
+    res = await fetch(helperUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
+  } catch (err) {
+    if (err instanceof TypeError) throw new Error('The Scene Scout helper is not running. Start "Start Scene Scout.bat" in the module\'s helper folder.')
+    throw err
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || `Helper answered ${res.status}`)
+  }
+  if (!String(res.headers.get('Content-Type') || '').includes('ndjson') || !res.body?.getReader) {
+    const data = await res.json()
+    onEvent({ type: 'start', queries: data.queries, total: data.candidates?.length ?? 0, errors: data.errors, cached: data.cached })
+    for (const c of data.candidates ?? []) onEvent({ type: 'card', candidate: c })
+    onEvent({ type: 'done', errors: data.errors, cached: data.cached })
+    return
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  const hand = events => {
+    for (const ev of events) {
+      if (ev.type === 'error') throw new Error(ev.error || 'The search failed in the helper.')
+      onEvent(ev)
+    }
+  }
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    const { events, rest } = readLines(buf)
+    buf = rest
+    hand(events)
+  }
+  hand(readLines(buf + '\n').events)
 }
 
 /** Optional: let the Forge's AI turn a scenario into better photo-search terms. */
@@ -112,8 +157,15 @@ class SceneScout extends ApplicationV2 {
     position: { width: 1040, height: 780 },
     actions: {
       search: SceneScout.#onSearch,
+      fresh: SceneScout.#onFresh,
+      recent: SceneScout.#onRecent,
+      stop: SceneScout.#onStop,
       generate: SceneScout.#onGenerate,
       save: SceneScout.#onSave,
+      saveTonight: SceneScout.#onSaveTonight,
+      saveTicked: SceneScout.#onSaveTicked,
+      clearTicked: SceneScout.#onClearTicked,
+      tickAll: SceneScout.#onTickAll,
       restyle: SceneScout.#onRestyle,
       matchLook: SceneScout.#onMatchLook,
       clearRefs: SceneScout.#onClearRefs,
@@ -130,6 +182,8 @@ class SceneScout extends ApplicationV2 {
   state = {
     scenario: '',
     busy: '',            // global busy text
+    progress: null,      // {done, total} while a search is being scored
+    cached: false,       // the results came from a search made earlier today
     cardBusy: {},        // id -> text
     candidates: [],
     queries: [],
@@ -137,9 +191,18 @@ class SceneScout extends ApplicationV2 {
     health: null,
     focus: {},           // id -> {x, y}
     saved: {},           // id -> scene name
+    names: {},           // id -> the name typed in its card (kept while the cards redraw)
+    ticked: {},          // id -> true: picked for "Save all"
     genText: '',         // the long description used by Generate / Restyle
-    refs: []             // candidates marked "match this look" (max 3)
+    refs: [],            // candidates marked "match this look" (max 3)
+    openGen: false,      // the <details> boxes stay as the GM left them
+    openOpts: false,
+    batchTonight: false  // "Save all" also adds them to Tonight's set list
   }
+
+  /** The save queue: one picture at a time through the helper, so you can keep searching while it works. */
+  jobs = []
+  queueRun = { done: 0, total: 0, running: false }
 
   opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'sceneFolder', 'houseStyle', 'lookup'].map(k => [k, setting(k)]))
 
@@ -147,24 +210,94 @@ class SceneScout extends ApplicationV2 {
 
   async _renderHTML () { return this.#html() }
 
+  /**
+   * Draw only what changed. The window is a set of blocks (status, search bar, options, cards…) and
+   * each card is its own piece: a block or card whose HTML is the same as before is left alone, so the
+   * list keeps its scroll, pictures don't reload, and a box you are typing in keeps its text and focus.
+   */
   _replaceHTML (result, content) {
-    content.innerHTML = result
-    content.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => {
+    const tpl = document.createElement('template')
+    tpl.innerHTML = result
+    const fresh = tpl.content.querySelector('.sc-root')
+    const old = content.querySelector(':scope > .sc-root')
+    if (!old || !fresh) {
+      content.replaceChildren(tpl.content)
+      const root = content.querySelector('.sc-root')
+      root?.querySelectorAll('[data-block], .sc-card').forEach(el => { el.__scHtml = el.outerHTML })
+      if (root) this.#wire(root)
+      return
+    }
+    const active = document.activeElement
+    const focusSel = old.contains(active) ? focusSelector(active) : null
+    const caret = focusSel && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null
+    for (const block of [...fresh.children]) {
+      const key = block.dataset.block
+      const was = key ? old.querySelector(`:scope > [data-block="${key}"]`) : null
+      if (!was) continue
+      if (key === 'cards') { this.#patchCards(was, block); continue }
+      const html = block.outerHTML
+      if (was.__scHtml === html) continue
+      block.__scHtml = html
+      was.replaceWith(block)
+      this.#wire(block)
+    }
+    if (focusSel && !document.contains(active)) {
+      const again = content.querySelector(focusSel)
+      if (again) {
+        again.focus({ preventScroll: true })
+        if (caret) try { again.setSelectionRange(caret[0], caret[1]) } catch { /* not a text box */ }
+      }
+    }
+  }
+
+  /** The cards: keep each card element whose HTML is unchanged; put new or changed ones in their place, in order. */
+  #patchCards (box, fresh) {
+    const keep = new Map([...box.querySelectorAll(':scope > .sc-card')].map(el => [el.dataset.id, el]))
+    const next = []
+    for (const el of [...fresh.children]) {
+      const id = el.dataset.id
+      const html = el.outerHTML
+      const was = id ? keep.get(id) : null
+      if (was && was.__scHtml === html) { next.push(was); continue }
+      el.__scHtml = html
+      this.#wire(el)
+      next.push(el)
+    }
+    const now = [...box.children]
+    if (now.length !== next.length || now.some((el, i) => el !== next[i])) box.replaceChildren(...next)
+  }
+
+  /** Listeners for the inputs inside a freshly drawn piece (buttons use data-action, which Foundry handles). */
+  #wire (root) {
+    const all = sel => [...(root.matches?.(sel) ? [root] : []), ...root.querySelectorAll(sel)]
+    all('[data-opt]').forEach(el => el.addEventListener('change', () => {
       this.#readForm()
       if (el.name === 'sceneFolder' || el.name === 'saveTo') this.render()
     }))
-    const input = content.querySelector('[name="scenario"]')
-    input?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
-    input?.addEventListener('input', () => { this.state.scenario = input.value })
-    const gen = content.querySelector('[name="genText"]')
-    gen?.addEventListener('input', () => { this.state.genText = gen.value })
-    const style = content.querySelector('[name="houseStyle"]')
-    style?.addEventListener('input', () => { this.opts.houseStyle = style.value })
-    const link = content.querySelector('[name="link"]')
-    link?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } })
-    content.querySelectorAll('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
+    all('[name="scenario"]').forEach(input => {
+      input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
+      input.addEventListener('input', () => { this.state.scenario = input.value })
+    })
+    all('[name="genText"]').forEach(gen => gen.addEventListener('input', () => { this.state.genText = gen.value }))
+    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value }))
+    all('[name="link"]').forEach(link => link.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } }))
+    all('[data-name-for]').forEach(el => el.addEventListener('input', () => { this.state.names[el.dataset.nameFor] = el.value }))
+    all('[data-tick]').forEach(el => el.addEventListener('change', () => {
+      if (el.checked) this.state.ticked[el.dataset.tick] = true
+      else delete this.state.ticked[el.dataset.tick]
+      this.render()
+    }))
+    all('[name="batchTonight"]').forEach(el => el.addEventListener('change', () => { this.state.batchTonight = el.checked }))
+    all('details[data-open]').forEach(d => d.addEventListener('toggle', () => { this.state[d.dataset.open] = d.open }))
+    all('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
       if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback
     }, { once: true }))
+  }
+
+  /** Draw again soon: many small changes (cards arriving from a search) become one redraw. */
+  #soon () {
+    if (this._soonTimer) return
+    this._soonTimer = setTimeout(() => { this._soonTimer = null; if (this.rendered) this.render() }, 120)
   }
 
   _onFirstRender () { SceneScout.#onRefresh.call(this) }
@@ -203,29 +336,51 @@ class SceneScout extends ApplicationV2 {
     const on = id => !off.includes(id)
     const folders = game.folders.filter(f => f.type === 'Scene').sort((a, b) => a.name.localeCompare(b.name))
     const fsel = this.opts.sceneFolder
+    const searching = !!s.progress
     const status = !h
       ? '<span class="sc-pill">checking helper…</span>'
       : h.ok
         ? `<span class="sc-pill ok">helper online</span>${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
         : `<span class="sc-pill bad">helper offline</span><span class="sc-hint">Run <code>modules/${MODULE_ID}/helper/Start Scene Scout.bat</code>, then <a data-action="refresh">check again</a>.</span>`
-    const busy = s.busy ? `<div class="sc-busy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(s.busy)}</div>` : ''
+    const pct = s.progress?.total ? Math.round(100 * s.progress.done / s.progress.total) : 0
+    const busyText = s.progress
+      ? (s.progress.total ? `Scoring pictures as they come in: ${s.progress.done} of ${s.progress.total}` : s.busy || 'Asking the photo sources…')
+      : s.busy
+    const busy = busyText
+      ? `<div class="sc-busy" data-block="busy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(busyText)}${searching ? ` <a class="sc-stop" data-action="stop">stop</a>` : ''}${s.progress?.total ? `<span class="sc-meter"><span style="width:${pct}%"></span></span>` : ''}</div>`
+      : '<div class="sc-busy" data-block="busy" hidden></div>'
     const opt = (val, cur, label) => `<option value="${val}" ${val === cur ? 'selected' : ''}>${label}</option>`
+    const recent = (setting('recent') ?? []).filter(q => q && q.toLowerCase() !== s.scenario.trim().toLowerCase()).slice(0, 8)
+    const ticked = Object.keys(s.ticked).filter(id => this.#find(id))
+    const mtList = !!theaterApi()?.setList
 
     const cards = s.candidates.map(c => this.#card(c)).join('')
-    const empty = !s.candidates.length && !s.busy
+    const empty = !s.candidates.length && !busyText
       ? '<div class="sc-empty">Describe a place and a time, like <em>Fremont Street at 3 AM</em> or <em>an abandoned motel off Boulder Highway</em>. Scout looks for wide night photos first; if nothing fits, generate one.</div>'
       : ''
+    const qline = this.queueRun.running ? queueLine(this.queueRun) : ''
+    const batch = ticked.length || qline
+      ? `<div class="sc-batch" data-block="batch">
+          ${qline ? `<span class="sc-qline"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(qline)} <span class="sc-hint">Keep searching; this runs on its own.</span></span>` : ''}
+          ${ticked.length ? `<span class="sc-batch-n"><i class="fa-solid fa-square-check"></i> <b>${ticked.length} ticked</b></span>
+          <button class="vtmc-btn vtmc-btn--primary" data-action="saveTicked"><i class="fa-solid fa-floppy-disk"></i> Save all ${ticked.length}</button>
+          ${mtList ? `<label class="sc-inline"><input type="checkbox" name="batchTonight" ${s.batchTonight ? 'checked' : ''}> and add them to Tonight's set list</label>` : ''}
+          <a class="sc-hint-link" data-action="clearTicked">clear</a>
+          ${this.opts.saveTo === 'theater' ? '<span class="sc-hint">(they go to the Library; the backdrop stays as it is)</span>' : ''}` : ''}
+        </div>`
+      : '<div class="sc-batch" data-block="batch" hidden></div>'
 
     return `
     <div class="sc-root">
-      <div class="sc-status">${status}</div>
-      <div class="sc-bar">
+      <div class="sc-status" data-block="status">${status}</div>
+      <div class="sc-bar" data-block="bar">
         <input class="vtmc-input sc-scenario" name="scenario" type="text" placeholder="Fremont Street at 3 AM" value="${esc(s.scenario)}" autocomplete="off">
         <input class="vtmc-input sc-city" name="city" data-opt type="text" value="${esc(this.opts.city)}" title="City added to searches">
-        <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
+        <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${searching || s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
         <button class="vtmc-btn" data-action="generate" ${s.busy || !h?.higgsfield ? 'disabled' : ''} title="Make a new image with Higgsfield"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
       </div>
-      <details class="sc-gen" ${s.genText || s.refs.length ? 'open' : ''}>
+      <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
+      <details class="sc-gen" data-block="gen" data-open="openGen" ${s.openGen || s.genText || s.refs.length ? 'open' : ''}>
         <summary>Describe the scene to generate <span class="sc-hint">(optional, as long as you like; Generate and the moon button use it instead of the search words)</span></summary>
         <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea>
         <div class="sc-genrow">
@@ -233,7 +388,7 @@ class SceneScout extends ApplicationV2 {
           ${s.refs.length ? `<span class="sc-refs">Matching the look of: ${s.refs.map(r => `<img src="${esc(r.thumb?.startsWith('/cache/') ? helperUrl() + r.thumb : r.thumb)}" title="${esc(r.title)}">`).join('')} <a data-action="clearRefs">clear</a></span>` : '<span class="sc-hint">Tip: press the palette button on any picture you like to make new generations match its look.</span>'}
         </div>
       </details>
-      <details class="sc-opts">
+      <details class="sc-opts" data-block="opts" data-open="openOpts" ${s.openOpts ? 'open' : ''}>
         <summary>Options</summary>
         <div class="sc-grid">
           <label>Sources
@@ -293,13 +448,14 @@ class SceneScout extends ApplicationV2 {
           <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
         </div>
       </details>
-      <div class="sc-bar sc-own">
+      <div class="sc-bar sc-own" data-block="own">
         <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste an image address, or drag an image or file anywhere onto this window" autocomplete="off">
         <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
       </div>
       ${busy}
-      ${s.queries.length ? `<div class="sc-queries">Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}</div>` : ''}
-      <div class="sc-cards vtmc-scroll">${cards}${empty}</div>
+      <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
+      ${batch}
+      <div class="sc-cards vtmc-scroll" data-block="cards">${cards}${empty}</div>
     </div>`
   }
 
@@ -320,21 +476,25 @@ class SceneScout extends ApplicationV2 {
     const saved = s.saved[c.id]
     const tags = [...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
     const hasHF = !!this.state.health?.higgsfield
+    const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
+    const mtList = !!theaterApi()?.setList
     return `
-    <div class="sc-card vtmc-card ${saved ? 'is-active' : ''}" data-id="${esc(c.id)}">
+    <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''}" data-id="${esc(c.id)}">
       <div class="sc-thumb" data-action="focus" data-id="${esc(c.id)}" title="Click to move the 16:9 crop">
-        <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" alt="">
+        <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" decoding="async" alt="">
         ${ar < 16 / 9 - 0.01 || ar > 16 / 9 + 0.01 ? `<div class="sc-crop ${f ? '' : 'auto'}" style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH}%"></div>` : ''}
+        <label class="sc-tick" title="Tick to save several at once"><input type="checkbox" data-tick="${esc(c.id)}" ${s.ticked[c.id] ? 'checked' : ''}></label>
         <span class="sc-score ${tone}" title="How well it fits a VtM night (guess-weighted: dark, night sky, neon, contrast, resolution)">${esc(c.score ?? '?')}</span>
-        ${busy ? `<div class="sc-cardbusy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(busy)}</div>` : ''}
+        ${busy ? `<div class="sc-cardbusy"><i class="fa-solid ${busy === 'Queued' ? 'fa-hourglass-half' : 'fa-spinner fa-spin'}"></i> ${esc(busy)}</div>` : ''}
       </div>
       <div class="sc-meta">
         <div class="sc-title" title="${esc(c.prompt || c.title)}">${esc(c.title)}</div>
         <div class="sc-sub">${esc(c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
         <div class="sc-tags">${tags}</div>
         <div class="sc-actions">
-          <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(saved || this.state.scenario || c.title)}" title="Scene name">
+          <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(name)}" title="Scene name">
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
+          ${mtList ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="saveTonight" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Save it to the Library and add it to Tonight's set list (the backdrop stays as it is)"><i class="fa-solid fa-list-ol"></i></button>` : ''}
           <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with Higgsfield using your description and house style (~3-4 credits)"><i class="fa-solid fa-moon"></i></button>
           <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
           ${c.scene ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="editPrompt" data-id="${esc(c.id)}" title="Put this picture's description back in the box to refine it"><i class="fa-solid fa-pen"></i></button>` : ''}
@@ -347,35 +507,79 @@ class SceneScout extends ApplicationV2 {
   #find (id) { return this.state.candidates.find(c => c.id === id) }
 
   static async #onRefresh () {
-    try { this.state.health = await helper('/health', undefined, { timeout: 30000 }) } catch (err) { this.state.health = { ok: false, error: err.message } }
+    try { this.state.health = await helper(this.state.health ? '/health?fresh=1' : '/health', undefined, { timeout: 30000 }) } catch (err) { this.state.health = { ok: false, error: err.message } }
     this.render()
   }
 
-  static async #onSearch () {
-    this.#readForm()
+  static async #onSearch () { return this.search() }
+  static async #onFresh () { return this.search({ fresh: true }) }
+  static async #onRecent (event, target) {
+    this.state.scenario = target.dataset.q || ''
+    const box = this.element.querySelector('[name="scenario"]')
+    if (box) box.value = this.state.scenario
+    return this.search()
+  }
+
+  static #onStop () {
+    this.searchCtl?.abort()
+  }
+
+  /**
+   * Search, showing each picture as soon as it is scored (best first, the list re-sorting as they
+   * come). `query` replaces the words in the box; `fresh` skips the helper's memory of today's searches.
+   */
+  async search ({ query, fresh = false } = {}) {
+    if (this.element) this.#readForm()
+    if (query != null) this.state.scenario = String(query)
     const scenario = this.state.scenario.trim()
     if (!scenario) return toast('Describe the scene first, like "Fremont Street at 3 AM".', 'warn')
-    this.state.busy = 'Searching photo sources and scoring each one…'
+    this.searchCtl?.abort()
+    const ctl = this.searchCtl = new AbortController()
+    game.settings.set(MODULE_ID, 'recent', pushRecent(setting('recent'), scenario)).catch(() => {})
     this.state.candidates = []
     this.state.focus = {}
+    this.state.names = {}
+    this.state.queries = []
+    this.state.errors = []
+    this.state.cached = false
+    this.state.progress = { done: 0, total: 0 }
+    this.state.busy = 'Asking the photo sources…'
     this.render()
     try {
       let queries = null
       if (this.opts.smartQueries) {
         this.state.busy = 'Asking the Forge AI for search terms…'; this.render()
         queries = await smarterQueries(scenario, this.opts.city).catch(err => { console.warn(MODULE_ID, err); return null })
-        this.state.busy = 'Searching photo sources and scoring each one…'; this.render()
+        this.state.busy = 'Asking the photo sources…'; this.render()
       }
-      const res = await helper('/search', {
-        query: scenario, city: this.opts.city, limit: 30, queries,
+      if (ctl.signal.aborted) return
+      await helperStream('/search', {
+        query: scenario, city: this.opts.city, limit: 30, queries, stream: true, fresh,
         sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
-      })
-      this.state.candidates = res.candidates ?? []
-      this.state.queries = res.queries ?? []
-      this.state.errors = res.errors ?? []
-      if (!this.state.candidates.length) toast('No wide photos found. Try other words, or Generate.', 'warn')
-    } catch (err) { toast(err.message, 'danger') }
+      }, ev => {
+        if (this.searchCtl !== ctl) return
+        if (ev.type === 'start') {
+          this.state.queries = ev.queries ?? []
+          this.state.errors = ev.errors ?? []
+          this.state.cached = !!ev.cached
+          this.state.progress = { done: 0, total: ev.total ?? 0 }
+          if (!ev.total) this.state.progress = null
+        } else if (ev.type === 'card' && ev.candidate) {
+          insertRanked(this.state.candidates, ev.candidate)
+          if (this.state.progress) this.state.progress.done++
+        } else if (ev.type === 'done') {
+          this.state.errors = ev.errors ?? this.state.errors
+        }
+        this.#soon()
+      }, ctl.signal)
+      if (this.searchCtl === ctl && !this.state.candidates.length) toast('No wide photos found. Try other words, or Generate.', 'warn')
+    } catch (err) {
+      if (err.name !== 'AbortError') toast(err.message, 'danger')
+    }
+    if (this.searchCtl !== ctl) return
+    this.searchCtl = null
     this.state.busy = ''
+    this.state.progress = null
     this.render()
   }
 
@@ -400,9 +604,15 @@ class SceneScout extends ApplicationV2 {
       const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
+      this.#creditsLater()
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
     this.render()
+  }
+
+  /** Credits changed: ask the helper again (it keeps the count for a minute otherwise). */
+  #creditsLater () {
+    helper('/health?fresh=1', undefined, { timeout: 30000 }).then(h => { this.state.health = h; this.render() }).catch(() => {})
   }
 
   static async #onRestyle (event, target) {
@@ -417,7 +627,8 @@ class SceneScout extends ApplicationV2 {
       body.refs = body.refs.filter(r => r.full !== c.full)
       const { candidate } = await helper('/generate', body)
       const i = this.state.candidates.indexOf(c)
-      this.state.candidates.splice(i, 0, candidate)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      this.#creditsLater()
     } catch (err) { toast(err.message, 'danger') }
     delete this.state.cardBusy[c.id]
     this.render()
@@ -441,6 +652,7 @@ class SceneScout extends ApplicationV2 {
     const c = this.#find(target.dataset.id)
     if (!c?.scene) return
     this.state.genText = c.scene
+    this.state.openGen = true
     this.render()
     this.element.querySelector('[name="genText"]')?.focus()
   }
@@ -487,6 +699,7 @@ class SceneScout extends ApplicationV2 {
     const url = (el?.value || '').trim()
     if (!url) return toast('Paste an image address first (right-click an image → Copy image address).', 'warn')
     await this.#importImage({ url }, 'Fetching that image…')
+    if (el) el.value = ''
   }
 
   async #onDrop (ev) {
@@ -516,7 +729,13 @@ class SceneScout extends ApplicationV2 {
     this.element.addEventListener('drop', ev => this.#onDrop(ev))
   }
 
+  _onClose (options) {
+    this.searchCtl?.abort()
+    super._onClose?.(options)
+  }
+
   static #onFocus (event, target) {
+    if (event.target.closest('.sc-tick')) return
     const img = target.querySelector('img')
     if (!img) return
     const r = img.getBoundingClientRect()
@@ -531,27 +750,56 @@ class SceneScout extends ApplicationV2 {
     this.render()
   }
 
-  static async #onSave (event, target) {
-    this.#readForm()
-    const c = this.#find(target.dataset.id)
-    if (!c) return
-    const nameEl = this.element.querySelector(`[data-name-for="${CSS.escape(c.id)}"]`)
-    const name = (nameEl?.value || this.state.scenario || c.title).trim()
+  /* ---------------- saving: a queue, one picture at a time ---------------- */
+
+  /** Put a picture in the save queue. `front` puts it next in line (a single Save); a batch goes to the back. */
+  #enqueue (c, { batch = false, tonight = false, front = false } = {}) {
+    if (!c || this.jobs.some(j => j.c.id === c.id)) return false
+    const nameEl = this.element?.querySelector(`[data-name-for="${CSS.escape(c.id)}"]`)
+    const name = (nameEl?.value || this.state.names[c.id] || this.state.scenario || c.title).trim()
     const f = this.state.focus[c.id]
+    const job = { c, name, focus: f ? { ...f } : null, batch, tonight }
+    if (!this.queueRun.running && !this.jobs.length) this.queueRun = { done: 0, total: 0, running: false }
+    if (front) this.jobs.unshift(job)
+    else this.jobs.push(job)
+    this.state.cardBusy[c.id] = 'Queued'
+    this.queueRun.total++
+    return true
+  }
+
+  async #pump () {
+    if (this.queueRun.running) return
+    this.queueRun.running = true
+    this.render()
+    try {
+      while (this.jobs.length) {
+        const job = this.jobs.shift()
+        await this.#saveOne(job)
+        this.queueRun.done++
+        this.render()
+      }
+    } finally {
+      this.queueRun = { done: 0, total: 0, running: false }
+      this.render()
+    }
+  }
+
+  async #saveOne ({ c, name, focus, batch, tonight }) {
     const willUpscale = this.opts.upscale === 'higgsfield' ? 'Upscaling with Higgsfield…' : 'Cropping and upscaling…'
     this.state.cardBusy[c.id] = (this.opts.widen === 'ai' && c.width / c.height < 16 / 9 - 0.02) ? 'Widening with AI…' : willUpscale
     this.render()
     try {
       const res = await helper('/prepare', {
         candidate: c, outDir: outDir(this.opts.city), name,
-        focusX: f?.x ?? c.auto?.[0] ?? null, focusY: f?.y ?? c.auto?.[1] ?? null,
+        focusX: focus?.x ?? c.auto?.[0] ?? null, focusY: focus?.y ?? c.auto?.[1] ?? null,
         upscale: this.opts.upscale, widen: this.opts.widen, format: 'webp'
       })
       let msg = `Saved ${res.path} (${res.width}×${res.height})`
       const mt = theaterApi()
-      const to = (this.opts.saveTo === 'theater' || this.opts.saveTo === 'library') && !mt ? 'scene' : this.opts.saveTo
+      const to = saveTarget(this.opts.saveTo, { batch: batch || tonight, theater: !!mt })
+      let listItem = { kind: 'backdrop', src: res.path, name }
       if (to === 'theater' || to === 'library') {
-        await mt.addToLibrary(res.path)
+        await addPicture(mt, { src: res.path, name, tags: libraryTags(this.opts.city) })
         if (to === 'theater') {
           mt.setBackground(res.path, name)
           msg = `"${name}" is Mind's Theater's backdrop now, and in its Library`
@@ -561,21 +809,77 @@ class SceneScout extends ApplicationV2 {
         const scene = await makeScene({ name, path: res.path, folder })
         if (folder && this.opts.sceneFolder === '__new__') { this.opts.sceneFolder = folder.id; game.settings.set(MODULE_ID, 'sceneFolder', folder.id) }
         msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}`
+        listItem = { kind: 'scene', sceneId: scene.id, src: res.path, name: scene.name }
+      }
+      if ((tonight || (batch && this.state.batchTonight)) && mt?.setList) {
+        await mt.setList.add(listItem)
+        msg += ", and on Tonight's set list"
       }
       this.state.saved[c.id] = name
-      toast(msg, 'success')
+      if (!batch) toast(msg, 'success')
       ui16()?.sound?.('success')
-    } catch (err) { toast(err.message, 'danger') }
+      if (this.opts.upscale === 'higgsfield' || this.opts.widen === 'ai') this.#creditsLater()
+    } catch (err) { toast(`${name}: ${err.message}`, 'danger') }
     delete this.state.cardBusy[c.id]
+    delete this.state.ticked[c.id]
+  }
+
+  static async #onSave (event, target) {
+    this.#readForm()
+    if (this.#enqueue(this.#find(target.dataset.id), { front: true })) this.#pump()
+    else this.render()
+  }
+
+  static async #onSaveTonight (event, target) {
+    this.#readForm()
+    if (this.#enqueue(this.#find(target.dataset.id), { front: true, tonight: true })) this.#pump()
+    else this.render()
+  }
+
+  static async #onSaveTicked () {
+    this.#readForm()
+    const list = Object.keys(this.state.ticked).map(id => this.#find(id)).filter(Boolean)
+    let n = 0
+    for (const c of list) if (this.#enqueue(c, { batch: true })) n++
+    this.state.ticked = {}
+    if (n) toast(`Saving ${n} picture${n === 1 ? '' : 's'} one after another. Keep searching if you like.`)
+    this.#pump()
+  }
+
+  static #onClearTicked () { this.state.ticked = {}; this.render() }
+
+  static #onTickAll () {
+    for (const c of this.state.candidates) if (!this.state.saved[c.id]) this.state.ticked[c.id] = true
     this.render()
   }
 }
 
+/** A selector that finds the same input again after its block was redrawn. */
+function focusSelector (el) {
+  if (!el?.matches?.('input, textarea, select')) return null
+  if (el.dataset.nameFor) return `[data-name-for="${CSS.escape(el.dataset.nameFor)}"]`
+  const n = el.getAttribute('name')
+  return n ? `[name="${CSS.escape(n)}"]` : null
+}
+
+/** Add a saved picture to Mind's Theater's Library with its name and tags (older Theaters take only the path). */
+async function addPicture (mt, entry) {
+  if (mt.addPictures) return mt.addPictures([entry], { folderName: 'Scene Scout' })
+  return mt.addToLibrary(entry.src)
+}
+
 let app = null
-function openScout () {
+/**
+ * Open Scout. With `query`, those words go in the box; with `run`, the search starts at once (the
+ * Scenes tab's search bar and "more like this" use this).
+ */
+function openScout ({ query, run = false } = {}) {
   if (!game.user.isGM) return ui.notifications.warn('Scene Scout is a GM tool.')
   app ??= new SceneScout()
-  app.render({ force: true })
+  if (query != null) app.state.scenario = String(query)
+  const shown = app.render({ force: true })
+  if (run && query) Promise.resolve(shown).then(() => app.search({ query }))
+  else app.bringToFront?.()
   return app
 }
 
@@ -605,6 +909,7 @@ Hooks.once('init', () => {
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
+  reg('recent', { scope: 'client', type: Array, default: [] })
 })
 
 /**
@@ -682,7 +987,13 @@ Hooks.on('canvasReady', () => { if (isBackdrop(canvas.scene)) canvas.pan({}) })
 window.addEventListener('resize', () => { if (globalThis.canvas?.ready && isBackdrop(canvas.scene)) canvas.pan({}) })
 
 Hooks.once('ready', () => {
-  game.modules.get(MODULE_ID).api = { open: openScout, app: () => app, repairScenes }
+  game.modules.get(MODULE_ID).api = {
+    open: openScout,
+    /** Open Scout and search for these words at once. */
+    search: (query) => openScout({ query, run: true }),
+    app: () => app,
+    repairScenes
+  }
   if (game.user.isGM) setTimeout(() => repairScenes().catch(err => console.warn(MODULE_ID, err)), 3000)
 })
 

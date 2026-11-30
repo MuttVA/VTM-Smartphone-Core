@@ -6,6 +6,7 @@ import { MODULE_ID, commitLive, getLiveState } from "./state.js";
 import { buildMutation, checkAddSelf, normalizeAccess, capsFor } from "./player-access.js";
 import { actorOfFigure, choicesFor } from "./suite.js";
 import { actorEntry, makeFigure } from "./cast.js";
+import { preloadPicture } from "./setlist.js";
 
 export const CHANNEL = `module.${MODULE_ID}`;
 
@@ -47,6 +48,11 @@ export function registerSocket() {
 }
 
 function handle(msg, senderId) {
+  // Tonight's set list: the GM's screen asks every screen to load the next backdrop ahead (setlist.js)
+  if (msg?.type === "preload") {
+    if (game.users.get(senderId)?.isGM && typeof msg.src === "string") preloadPicture(msg.src);
+    return;
+  }
   if (!game.user.isGM || msg?.type !== "op") return;
   if (game.users.activeGM?.id !== game.user.id) return; // another GM is first in line
   const user = game.users.get(senderId);

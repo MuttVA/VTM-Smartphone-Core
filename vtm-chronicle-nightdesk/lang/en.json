@@ -251,6 +251,11 @@
       "Blocked": "The browser blocked the new window. Allow pop-ups for Foundry and try again."
     },
     "tonight": {
+      "SetList": "Tonight's set list",
+      "SetPrev": "Back one",
+      "SetEnd": "End of the list",
+      "SetOpen": "Open it in Mind's Theater's Scenes tab",
+      "SetGo": "Make it the Theater's backdrop",
       "Alerts": "Calls to make",
       "NoAlerts": "Nothing to call yet. Messy criticals, bestial failures, Hunger 4+, Stains, frenzy, breaches and fights land here.",
       "Help": "Help",

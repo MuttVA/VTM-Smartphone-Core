@@ -46,7 +46,7 @@ Live = what is installed and running. Master = what `master` had before the
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.25.1 | 0.25.1 | master |
+| minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
@@ -57,7 +57,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
-| vtm-chronicle-nightdesk | 0.6.0 | 0.5.1 | suite-upgrades |
+| vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
@@ -69,12 +69,34 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.5.0 | (none) | scene-scout |
+| vtm-chronicle-scout (Scene Scout) | 0.6.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
+`claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
+plan items 1-5, A, C, D, F). Mind's Theater 0.26.0: the Scenes tab shows Library
+backdrops beside Foundry scenes (`scenes-rules.js`; a Library picture counts
+when `roleOf` says background or it is tagged Scout), a Scout search bar and
+"Find more like this", Tonight's set list (`setlist.js`, world setting
+`setList`; next item preloaded on every client via socket message `preload`;
+also in the live bar and `api.setList`, hook `mindsTheater.setList`),
+right-click menu, hover preview, keyboard, debounced search, previews for
+scenes with no thumbnail (`thumbs.js wantPreviews`, world setting `previews`),
+`api.addPictures`. Scene Scout 0.6.0: helper asks sources in parallel and
+streams NDJSON (`/search` with `stream: true`), searches cached a day in
+`%LOCALAPPDATA%\VtmSceneScout\cache\searches`, Higgsfield status cached 60s;
+panel redraws only changed blocks/cards (`_replaceHTML` diff), recent searches,
+tick + Save all queue, saves named and tagged into Library folder "Scene
+Scout", card grid squeeze fixed (`grid-auto-rows: max-content`). Night Desk
+0.6.1: set list on the Tonight tab. Tests: `tests/scout-rules-test.mjs`,
+`tests/scout-helper-search-test.py`, `tests/minds-theater-scenes-tab-test.mjs`,
+`tests/browser/scenes-scout-smoke.mjs` (Playwright + stand-ins, not Foundry).
+The helper must be restarted to get 0.6.0 (an old helper still works, no
+streaming).
 
 **2026-11-30, afternoon (branch `claude/project-thread-ot9oz4`).** Jukebox
 0.12.1: a deliberate seek (progress bar, 10s buttons) carries a `seekToken` in
@@ -157,6 +179,9 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Forge presets with a real model.** Load the starter preset, pick a model
   (e.g. `claude-opus-5-5`), generate an SPC and check that banned phrases,
   thinking budget and reasoning effort are actually applied.
+- **Scenes tab 0.26 / Scout 0.6 / Tonight's set list.** Backdrops beside scenes,
+  set list Next with preloading on players' screens, Scout live results and
+  Save all. Only checked in a browser with Foundry stand-ins.
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.

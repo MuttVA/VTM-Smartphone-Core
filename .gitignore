@@ -7,3 +7,6 @@ Thumbs.db
 # Working scratch notes / manual safety backups — superseded by git history once a module is tracked
 minds-theater-wod5e-backup-procedural-20261027/
 battle-mode-summary-for-chatgpt.md
+
+# Python caches (Scene Scout helper and its tests)
+__pycache__/

@@ -637,3 +637,17 @@ body.vtmc-reduce-motion .vtm-nightdesk *, body.vtmc-reduce-motion .vtm-nightdesk
 .nd-drop-form textarea { width: 100%; resize: vertical; }
 .nd-drop-form fieldset { border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
 .nd-drop-form fieldset label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---------------- 0.6.1: Mind's Theater's set list on Tonight ---------------- */
+.vtm-nightdesk .nd-setlist { margin-bottom: 10px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--nd-line); background: rgba(255, 255, 255, 0.025); }
+.vtm-nightdesk .nd-setlist-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.vtm-nightdesk .nd-setlist-head strong { flex: 1 1 auto; font-family: var(--vtmc-font-display, "Cinzel", serif); font-size: 13px; }
+.vtm-nightdesk .nd-setlist-head strong i { color: var(--nd-accent); margin-right: 4px; }
+.vtm-nightdesk .nd-setlist-next { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtm-nightdesk .nd-setlist-head [disabled] { opacity: 0.45; }
+.vtm-nightdesk .nd-setlist-items { margin: 6px 0 0; padding-left: 22px; font-size: 12px; display: flex; flex-direction: column; gap: 1px; }
+.vtm-nightdesk .nd-setlist-items li::marker { color: var(--nd-dim); }
+.vtm-nightdesk .nd-setlist-items button { all: unset; cursor: pointer; display: block; width: 100%; padding: 2px 6px; border-radius: 5px; color: var(--nd-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtm-nightdesk .nd-setlist-items button:hover, .vtm-nightdesk .nd-setlist-items button:focus-visible { background: var(--nd-panel-2); color: var(--nd-text); }
+.vtm-nightdesk .nd-setlist-items li.on button { color: var(--nd-text); font-weight: 600; background: color-mix(in srgb, var(--nd-accent) 18%, transparent); }
+.vtm-nightdesk .nd-setlist-items li.next button::after { content: " · next"; color: var(--nd-accent); font-weight: 400; }

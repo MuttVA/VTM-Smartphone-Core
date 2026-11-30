@@ -10,7 +10,8 @@ Listens on http://127.0.0.1:30777 only (never on the network).
 
 Endpoints (all JSON):
   GET  /health                     -> {ok, higgsfield, credits, dataRoot}
-  POST /search   {query, city, sources, limit}            -> {candidates:[...]}
+  POST /search   {query, city, sources, limit, stream?, fresh?}
+                 -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
   POST /generate {mode:'new'|'restyle', prompt, candidate?, model?}
@@ -27,9 +28,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import queue
 import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlparse, unquote
@@ -493,7 +496,54 @@ def do_import(body):
 # Actions
 # ----------------------------------------------------------------------------
 
-def do_search(body):
+SEARCH_CACHE = CACHE / 'searches'
+SEARCH_CACHE.mkdir(parents=True, exist_ok=True)
+SEARCH_TTL = 24 * 3600
+
+
+def search_key(query, city, sources, queries, limit, min_w):
+    raw = json.dumps([query.lower(), (city or '').lower(), sorted(sources), queries, limit, min_w])
+    return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
+
+
+def rank_key(c):
+    """On-topic first, then how on-topic, then the VtM night score."""
+    return (c.get('relevance', 0) >= 0.5, c.get('relevance', 0), c.get('score', 0))
+
+
+def ask_sources(queries, sources, limit):
+    """Every query on every source at the same time (they used to run one after another, each allowed
+    20 seconds, so a slow source held up the rest). Results keep the order query by query, source by source."""
+    jobs = [(qi, q, s) for qi, q in enumerate(queries[:3]) for s in sources
+            if not (s in PAID_ONE_QUERY and qi > 0)]     # paid per request: one query per Scout search
+    results, errors = {}, []
+    if not jobs:
+        return [], errors
+    with ThreadPoolExecutor(max_workers=min(12, len(jobs))) as pool:
+        futures = {pool.submit(SOURCES[s], q, limit): (qi, s) for qi, q, s in jobs}
+        for fut in as_completed(futures):
+            qi, s = futures[fut]
+            try:
+                results[(qi, s)] = fut.result() or []
+            except Exception as e:
+                msg = f'{s}: {e.__class__.__name__}'
+                if msg not in errors:
+                    errors.append(msg)
+    raw = []
+    for qi, _q, s in jobs:
+        raw += results.get((qi, s), [])
+    return raw, errors
+
+
+def search_events(body):
+    """
+    A search, as events the panel can show as they come:
+      {type:'start', queries, total, errors, cached}   the sources answered; `total` pictures are being scored
+      {type:'card', candidate}                         one picture, scored (in the order they finish)
+      {type:'done', errors, cached}                    all scored
+    A finished search is kept for a day (same words, city and sources), so asking again is instant;
+    body.fresh skips that.
+    """
     query = (body.get('query') or '').strip()
     if not query:
         raise ValueError('Describe the scene first.')
@@ -503,21 +553,26 @@ def do_search(body):
     queries = body.get('queries') or build_queries(query, city)
     min_w = int(body.get('minWidth') or 1600)
 
-    raw, errors = [], []
-    for qi, q in enumerate(queries[:3]):
-        for s in sources:
-            if s in PAID_ONE_QUERY and qi > 0:
-                continue            # paid per request: one query per Scout search
-            try:
-                raw += SOURCES[s](q, limit)
-            except Exception as e:
-                errors.append(f'{s}: {e.__class__.__name__}')
+    key = search_key(query, city, sources, queries, limit, min_w)
+    cached_file = SEARCH_CACHE / f'{key}.json'
+    if not body.get('fresh') and cached_file.exists() and time.time() - cached_file.stat().st_mtime < SEARCH_TTL:
+        try:
+            old = json.loads(cached_file.read_text('utf-8'))
+            yield dict(type='start', queries=old['queries'], total=len(old['candidates']), errors=old.get('errors', []), cached=True)
+            for c in old['candidates']:
+                yield dict(type='card', candidate=c)
+            yield dict(type='done', errors=old.get('errors', []), cached=True)
+            return
+        except Exception:
+            pass                                    # a damaged cache file: search again
+
+    raw, errors = ask_sources(queries, sources, limit)
     seen, cands = set(), []
     for c in raw:
-        key = c['full'].split('?')[0]
-        if key in seen:
+        k = c['full'].split('?')[0]
+        if k in seen:
             continue
-        seen.add(key)
+        seen.add(k)
         w, h = c.get('width') or 0, c.get('height') or 0
         if w and w < (min(min_w, 1280) if c.get('source') == 'web' else min_w):
             continue
@@ -526,62 +581,92 @@ def do_search(body):
         cands.append(c)
     # Score more than we show, so relevance has something to choose from (on-topic ones first)
     words = subject_words(query, city)
-    on = [c for c in cands if relevance(c, words) >= 0.5]
-    off = [c for c in cands if c not in on]
+    for c in cands:
+        c['relevance'] = round(relevance(c, words), 2)
+    on = [c for c in cands if c['relevance'] >= 0.5]
+    off = [c for c in cands if c['relevance'] < 0.5]
     cands = (on + off)[: min(60, limit * 2)]
+    yield dict(type='start', queries=queries, total=len(cands), errors=errors, cached=False)
 
     # Score from thumbnails. Wikimedia throttles bursts, so at most 2 at a time there; others 6.
     deadline = time.time() + 45
     wiki_gate = threading.Semaphore(2)
     all_gate = threading.Semaphore(6)
+    finished = queue.Queue()
 
     def work(c):
-        c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
-        if time.time() > deadline:
-            c.update(score=0, tags=[], notes=['not scored (search ran long)'], stats={})
-            return
-        gate = wiki_gate if 'wikimedia.org' in c['thumb'] else None
         try:
-            with all_gate:
-                if gate:
-                    gate.acquire()
-                try:
-                    if time.time() > deadline:
-                        raise TimeoutError('search ran long')
-                    try:
-                        img = fetch_image(c['thumb'], max_bytes=8_000_000, tries=2)
-                    except Exception:
-                        # Openverse's thumbnail service rate-limits; fall back to the original if it's small
-                        img = fetch_image(c['full'], max_bytes=12_000_000, tries=1)
-                        c['thumb'] = c['full']
-                finally:
-                    if gate:
-                        gate.release()
-            known = bool(c.get('width') and c.get('height'))
-            c.update(score_image(img, c.get('width'), c.get('height'), size_known=known))
-            if not known and img.width / max(1, img.height) < 1.15:
-                c['drop'] = True                 # turned out to be a tall/square image
-            c['auto'] = [round(v, 3) for v in focus_point(img)]
-        except Exception as e:
-            c.update(score=0, tags=[], notes=[f'thumbnail failed ({e.__class__.__name__})'], stats={})
+            score_one(c, deadline, wiki_gate, all_gate)
+        finally:
+            finished.put(c)
 
-    threads = [threading.Thread(target=work, args=(c,)) for c in cands]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    cands = [c for c in cands if not c.get('drop')]
-    # On-topic first, then the VtM night score. A pretty neon street that isn't a police station
-    # should not outrank an actual police station.
-    words = subject_words(query, city)
     for c in cands:
-        c['relevance'] = round(relevance(c, words), 2)
+        threading.Thread(target=work, args=(c,), daemon=True).start()
+    done = []
+    for _ in cands:
+        c = finished.get()
+        if c.get('drop'):
+            continue
         if c['relevance'] >= 0.5:
             c.setdefault('tags', []).insert(0, 'on topic')
         else:
             c.setdefault('notes', []).append('may be off topic')
-    cands.sort(key=lambda c: (c['relevance'] >= 0.5, c['relevance'], c.get('score', 0)), reverse=True)
-    return dict(queries=queries, candidates=cands[:limit], errors=errors)
+        done.append(c)
+        yield dict(type='card', candidate=c)
+    done.sort(key=rank_key, reverse=True)
+    try:
+        cached_file.write_text(json.dumps(dict(queries=queries, candidates=done, errors=errors)), 'utf-8')
+    except Exception:
+        pass
+    yield dict(type='done', errors=errors, cached=False)
+
+
+def score_one(c, deadline, wiki_gate, all_gate):
+    c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
+    if time.time() > deadline:
+        c.update(score=0, tags=[], notes=['not scored (search ran long)'], stats={})
+        return
+    gate = wiki_gate if 'wikimedia.org' in c['thumb'] else None
+    try:
+        with all_gate:
+            if gate:
+                gate.acquire()
+            try:
+                if time.time() > deadline:
+                    raise TimeoutError('search ran long')
+                try:
+                    img = fetch_image(c['thumb'], max_bytes=8_000_000, tries=2)
+                except Exception:
+                    # Openverse's thumbnail service rate-limits; fall back to the original if it's small
+                    img = fetch_image(c['full'], max_bytes=12_000_000, tries=1)
+                    c['thumb'] = c['full']
+            finally:
+                if gate:
+                    gate.release()
+        known = bool(c.get('width') and c.get('height'))
+        c.update(score_image(img, c.get('width'), c.get('height'), size_known=known))
+        if not known and img.width / max(1, img.height) < 1.15:
+            c['drop'] = True                 # turned out to be a tall/square image
+        c['auto'] = [round(v, 3) for v in focus_point(img)]
+    except Exception as e:
+        c.update(score=0, tags=[], notes=[f'thumbnail failed ({e.__class__.__name__})'], stats={})
+
+
+def do_search(body):
+    """The whole search at once (for callers that don't read the stream)."""
+    out = dict(queries=[], candidates=[], errors=[])
+    limit = max(4, min(40, int(body.get('limit') or 16)))
+    for ev in search_events(body):
+        if ev['type'] == 'start':
+            out['queries'] = ev['queries']
+        elif ev['type'] == 'card':
+            out['candidates'].append(ev['candidate'])
+        elif ev['type'] == 'done':
+            out['errors'] = ev['errors']
+            out['cached'] = ev['cached']
+    out['candidates'].sort(key=rank_key, reverse=True)
+    out['candidates'] = out['candidates'][:limit]
+    return out
 
 
 SAFE_NAME = re.compile(r'[^a-z0-9]+')
@@ -752,18 +837,26 @@ def do_generate(body):
         'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}))
 
 
-def do_health():
-    info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version='0.3.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
+HEALTH_CACHE = {'at': 0, 'hf': None}
+
+
+def do_health(fresh=False):
+    info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version='0.6.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
                 keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:
+        # Asking the Higgsfield CLI takes a few seconds, so its answer is kept for a minute (opening Scout is instant)
+        if not fresh and HEALTH_CACHE['hf'] and time.time() - HEALTH_CACHE['at'] < 60:
+            info.update(HEALTH_CACHE['hf'])
+            return info
         try:
             p = subprocess.run([higgsfield_bin(), 'account', 'status'], capture_output=True, text=True, timeout=20)
             m = re.search(r'([\d.]+)\s+credits', p.stdout or '')
-            info['credits'] = float(m.group(1)) if m else None
-            info['higgsfieldSignedIn'] = p.returncode == 0
+            hf = dict(credits=float(m.group(1)) if m else None, higgsfieldSignedIn=p.returncode == 0)
         except Exception:
-            info['higgsfieldSignedIn'] = False
+            hf = dict(credits=None, higgsfieldSignedIn=False)
+        HEALTH_CACHE.update(at=time.time(), hf=hf)
+        info.update(hf)
     return info
 
 
@@ -791,6 +884,27 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _stream(self, events):
+        """Newline-separated JSON, one event per line, sent as each happens; the connection closes at the end."""
+        self.send_response(200)
+        self._cors()
+        self.send_header('Content-Type', 'application/x-ndjson')
+        self.send_header('Cache-Control', 'no-cache')
+        self.end_headers()
+        self.close_connection = True
+        try:
+            for ev in events:
+                self.wfile.write((json.dumps(ev) + '\n').encode('utf-8'))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return                      # the panel stopped listening (a new search, or it closed)
+        except Exception as e:
+            traceback.print_exc()
+            try:
+                self.wfile.write((json.dumps(dict(type='error', error=str(e) or e.__class__.__name__)) + '\n').encode('utf-8'))
+            except Exception:
+                pass
+
     def log_message(self, fmt, *args):
         sys.stderr.write('[scout] ' + (fmt % args) + '\n')
 
@@ -802,7 +916,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == '/health':
-            return self._json(200, do_health())
+            return self._json(200, do_health(fresh='fresh' in (urlparse(self.path).query or '')))
         if path.startswith('/cache/'):
             f = CACHE / Path(unquote(path[7:])).name
             if not f.exists():
@@ -822,6 +936,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get('Content-Length') or 0)
             body = json.loads(self.rfile.read(n) or b'{}')
+            if path == '/search' and body.get('stream'):
+                return self._stream(search_events(body))
             fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})

@@ -27,6 +27,23 @@ const HELP_ICONS = { describe: 'fa-eye', ruling: 'fa-dice-d10', complication: 'f
 const HELP_LABELS = { describe: 'Describe', ruling: 'Ruling', complication: 'Complication', improv: 'Improvise an SPC', offscript: 'Off script', pace: 'Pace check' }
 const timeOf = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
 
+const setListApi = () => (game.modules.get('minds-theater')?.active ? game.modules.get('minds-theater')?.api?.setList ?? null : null)
+
+/** 0.6.1: Mind's Theater's set list (the backdrops planned for tonight), for the top of the Tonight tab. */
+function readSetList () {
+  const api = setListApi()
+  if (!api) return null
+  let l = null
+  try { l = api.get() } catch (err) { console.warn(`${MODULE_ID} | set list`, err) }
+  if (!l?.items?.length) return null
+  const nextAt = l.at < 0 ? 0 : l.at + 1
+  return {
+    items: l.items.map((it, i) => ({ i, name: it.name, on: i === l.at, next: i === nextAt })),
+    hasPrev: l.at > 0,
+    nextName: l.items[nextAt]?.name ?? ''
+  }
+}
+
 /** The night as the Tonight tab shows it, or { running: false } when no night is running in the Co-Storyteller. */
 function readTonight () {
   const api = tonightApi()
@@ -306,6 +323,7 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       isCity: tab === 'city',
       isTonight: tab === 'tonight',
       tonight: tab === 'tonight' ? readTonight() : null,
+      setList: tab === 'tonight' ? readSetList() : null,
       isInbox: tab === 'inbox',
       inbox: tab === 'inbox' ? { rows: this._inboxRows.map((r, i) => ({ ...r, index: i })), hasApps: hasInboxApps() } : null,
       isDrops: tab === 'drops',
@@ -480,6 +498,15 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
     on('[data-tonight=dismiss]', 'click', (e) => tonightApi()?.dismiss(e.currentTarget.closest('[data-alert]').dataset.alert))
     on('[data-tonight=spot]', 'click', (e) => tonightApi()?.spotlight(e.currentTarget.dataset.actor))
     on('[data-tonight=open]', 'click', () => tonightApi()?.openWindow())
+    on('[data-setlist]', 'click', (e) => {
+      const api = setListApi()
+      const what = e.currentTarget.dataset.setlist
+      if (!api) return
+      if (what === 'next') return api.next()
+      if (what === 'prev') return api.prev()
+      if (what === 'open') return api.open()
+      if (what === 'go') return api.go(Number(e.currentTarget.dataset.i))
+    })
 
     /* ---- 0.6: the Storyteller's inbox ---- */
     on('[data-inbox]', 'click', async (e) => {
