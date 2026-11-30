@@ -59,3 +59,12 @@
 .vtm-scout-row .vtm-scout-open { flex: 1 1 auto; }
 .vtm-scout .sc-own .sc-link { flex: 1 1 auto; }
 .vtm-scout.sc-dragover .window-content { outline: 2px dashed rgba(var(--sc-accent-rgb), .9); outline-offset: -6px; background: rgba(var(--sc-accent-rgb), .06); }
+.vtm-scout .sc-gen summary { cursor: pointer; color: var(--sc-dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.vtm-scout .sc-gen summary .sc-hint { text-transform: none; letter-spacing: 0; }
+.vtm-scout .sc-gentext, .vtm-scout .sc-style textarea { width: 100%; min-height: 90px; resize: vertical; font-size: 13px; line-height: 1.45; margin-top: 6px; font-family: var(--vtmc-font-ui, Inter, sans-serif); }
+.vtm-scout .sc-genrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.vtm-scout .sc-refs { display: flex; gap: 6px; align-items: center; color: var(--sc-dim); }
+.vtm-scout .sc-refs img { height: 34px; width: auto; border-radius: 4px; border: 1px solid rgba(var(--sc-accent-rgb), .7); }
+.vtm-scout .sc-refs a, .vtm-scout .sc-style a { color: rgb(var(--sc-accent-rgb)); cursor: pointer; font-size: 12px; }
+.vtm-scout .sc-grid .sc-style { grid-column: 1 / -1; }
+.vtm-scout .sc-actions .is-on { background: rgba(var(--sc-accent-rgb), .35); border-color: rgba(var(--sc-accent-rgb), .9); }

@@ -73,7 +73,7 @@ def search_wikimedia(q, limit):
     r = HTTP.get('https://commons.wikimedia.org/w/api.php', timeout=20, params=dict(
         action='query', format='json', generator='search',
         gsrsearch=f'{q} filetype:bitmap', gsrnamespace=6, gsrlimit=min(50, limit * 2),
-        prop='imageinfo', iiprop='url|size|extmetadata', iiurlwidth=640))
+        prop='imageinfo', iiprop='url|size|extmetadata', iiurlwidth=500))
     r.raise_for_status()
     pages = (r.json().get('query') or {}).get('pages') or {}
     out = []
@@ -228,17 +228,24 @@ KEYED = {'brave': 'braveKey', 'pexels': 'pexelsKey', 'unsplash': 'unsplashKey', 
 TIME_WORDS = re.compile(r'\b(at\s+)?(\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)|midnight|noon|morning|afternoon|dawn|dusk|tonight|late at night)\b', re.I)
 
 
-def build_queries(query, city):
-    """'Fremont Street at 3 AM' -> ['Fremont Street Las Vegas night', 'Fremont Street night']"""
+def subject_of(query):
+    """'Fremont Street at 3 AM' -> 'Fremont Street'"""
     base = TIME_WORDS.sub(' ', query)
-    base = re.sub(r'\s+', ' ', base).strip(' ,.-') or query
+    return re.sub(r'\s+', ' ', base).strip(' ,.-') or query
+
+
+def build_queries(query, city):
+    """
+    'police station' -> ['police station Las Vegas', 'police station', 'police station night']
+    The subject leads; "night" is only one variant, because adding it to every query buried the
+    subject (a search for a police station came back as generic neon streets).
+    """
+    base = subject_of(query)
     has_city = city and city.lower() in base.lower()
     nightish = re.search(r'\b(night|neon|dark|evening)\b', base, re.I)
-    qs = []
-    q1 = base if has_city or not city else f'{base} {city}'
-    qs.append(q1 if nightish else f'{q1} night')
-    qs.append(base if nightish else f'{base} night')
-    qs.append(q1)
+    qs = [base if has_city or not city else f'{base} {city}', base]
+    if not nightish:
+        qs.append(f'{base} night')
     seen, out = set(), []
     for q in qs:
         k = q.lower()
@@ -248,20 +255,44 @@ def build_queries(query, city):
     return out
 
 
+STOPWORDS = set('a an the at in on of and or to for with by near from inside outside interior exterior '
+                'around into over under its his her their our my your this that some'.split())
+
+
+def subject_words(query, city):
+    city_words = set(re.findall(r'[a-z0-9]+', (city or '').lower()))
+    words = re.findall(r'[a-z0-9]+', subject_of(query).lower())
+    return [w for w in words if w not in STOPWORDS and w not in city_words and len(w) > 1]
+
+
+def relevance(c, words):
+    """Share of the subject's words that appear in the image's title, page or file name (0..1)."""
+    if not words:
+        return 1.0
+    hay = ' '.join(str(c.get(k) or '') for k in ('title', 'page', 'full', 'credit')).lower()
+    hay = re.sub(r'[^a-z0-9]+', ' ', hay)
+    hit = 0
+    for w in words:
+        stem = w[:-1] if len(w) > 4 and w.endswith('s') else w
+        if re.search(rf'\b{re.escape(stem)}', hay):
+            hit += 1
+    return hit / len(words)
+
+
 # ----------------------------------------------------------------------------
 # Image helpers
 # ----------------------------------------------------------------------------
 
-def fetch_image(url, max_bytes=80_000_000):
+def fetch_image(url, max_bytes=80_000_000, tries=4):
     """Download an image (http(s) URL or one of our /cache files) into a PIL Image."""
     if url.startswith('cache:'):
         p = (CACHE / Path(url[6:]).name)
         return Image.open(p).convert('RGB')
     if not url.startswith(('http://', 'https://')):
         raise ValueError('Only web images can be fetched.')
-    for attempt in range(4):
-        r = HTTP.get(url, timeout=60, stream=True)
-        if r.status_code not in (429, 503) or attempt == 3:
+    for attempt in range(tries):
+        r = HTTP.get(url, timeout=60 if tries > 1 else 20, stream=True)
+        if r.status_code not in (429, 503) or attempt == tries - 1:
             break
         # Wikimedia and others throttle bursts; wait and try again
         try:
@@ -395,8 +426,8 @@ def hf_run(model, prompt=None, image_path=None, extra=None, timeout='15m'):
     cmd = [exe, 'generate', 'create', model]
     if prompt:
         cmd += ['--prompt', prompt]
-    if image_path:
-        cmd += ['--image', str(image_path)]
+    for img in ([image_path] if isinstance(image_path, (str, Path)) else (image_path or [])):
+        cmd += ['--image', str(img)]
     for k, v in (extra or {}).items():
         cmd += [f'--{k}', str(v)]
     cmd += ['--wait', '--wait-timeout', timeout, '--json']
@@ -488,22 +519,44 @@ def do_search(body):
             continue
         seen.add(key)
         w, h = c.get('width') or 0, c.get('height') or 0
-        if w and w < min_w:
+        if w and w < (min(min_w, 1280) if c.get('source') == 'web' else min_w):
             continue
         if w and h and w / h < 1.15:      # keep wide shots only
             continue
         cands.append(c)
-    cands = cands[: limit * 2]
+    # Score more than we show, so relevance has something to choose from (on-topic ones first)
+    words = subject_words(query, city)
+    on = [c for c in cands if relevance(c, words) >= 0.5]
+    off = [c for c in cands if c not in on]
+    cands = (on + off)[: min(60, limit * 2)]
 
-    # Score from thumbnails, a few at a time
+    # Score from thumbnails. Wikimedia throttles bursts, so at most 2 at a time there; others 6.
+    deadline = time.time() + 45
+    wiki_gate = threading.Semaphore(2)
+    all_gate = threading.Semaphore(6)
+
     def work(c):
+        c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
+        if time.time() > deadline:
+            c.update(score=0, tags=[], notes=['not scored (search ran long)'], stats={})
+            return
+        gate = wiki_gate if 'wikimedia.org' in c['thumb'] else None
         try:
-            try:
-                img = fetch_image(c['thumb'], max_bytes=8_000_000)
-            except Exception:
-                # Openverse's thumbnail service rate-limits; fall back to the original
-                img = fetch_image(c['full'], max_bytes=30_000_000)
-                c['thumb'] = c['full']
+            with all_gate:
+                if gate:
+                    gate.acquire()
+                try:
+                    if time.time() > deadline:
+                        raise TimeoutError('search ran long')
+                    try:
+                        img = fetch_image(c['thumb'], max_bytes=8_000_000, tries=2)
+                    except Exception:
+                        # Openverse's thumbnail service rate-limits; fall back to the original if it's small
+                        img = fetch_image(c['full'], max_bytes=12_000_000, tries=1)
+                        c['thumb'] = c['full']
+                finally:
+                    if gate:
+                        gate.release()
             known = bool(c.get('width') and c.get('height'))
             c.update(score_image(img, c.get('width'), c.get('height'), size_known=known))
             if not known and img.width / max(1, img.height) < 1.15:
@@ -511,18 +564,23 @@ def do_search(body):
             c['auto'] = [round(v, 3) for v in focus_point(img)]
         except Exception as e:
             c.update(score=0, tags=[], notes=[f'thumbnail failed ({e.__class__.__name__})'], stats={})
-        c['id'] = hashlib.sha1(c['full'].encode()).hexdigest()[:12]
-    threads = []
-    for c in cands:
-        t = threading.Thread(target=work, args=(c,))
+
+    threads = [threading.Thread(target=work, args=(c,)) for c in cands]
+    for t in threads:
         t.start()
-        threads.append(t)
-        if len(threads) >= 3:
-            threads.pop(0).join()
     for t in threads:
         t.join()
     cands = [c for c in cands if not c.get('drop')]
-    cands.sort(key=lambda c: c.get('score', 0), reverse=True)
+    # On-topic first, then the VtM night score. A pretty neon street that isn't a police station
+    # should not outrank an actual police station.
+    words = subject_words(query, city)
+    for c in cands:
+        c['relevance'] = round(relevance(c, words), 2)
+        if c['relevance'] >= 0.5:
+            c.setdefault('tags', []).insert(0, 'on topic')
+        else:
+            c.setdefault('notes', []).append('may be off topic')
+    cands.sort(key=lambda c: (c['relevance'] >= 0.5, c['relevance'], c.get('score', 0)), reverse=True)
     return dict(queries=queries, candidates=cands[:limit], errors=errors)
 
 
@@ -618,19 +676,59 @@ def do_prepare(body):
     return dict(path=rel, width=img.width, height=img.height, bytes=path.stat().st_size, log=log)
 
 
-VTM_STYLE = ('Deep night around 3 AM. Vampire: the Masquerade mood: urban gothic noir, wet asphalt reflecting neon '
-             'and sodium streetlights, deep shadows, a few distant anonymous figures at most, no readable faces, '
-             'no text overlays, cinematic wide establishing shot, photorealistic.')
+DEFAULT_STYLE = (
+    'Documentary 4K 16:9 location-scout photograph for a grounded Vampire: the Masquerade crime-thriller '
+    'chronicle. Late at night unless the scene says otherwise. Eye-level camera, 32mm full-frame lens, natural '
+    'off-center framing, physically plausible architecture and real-world materials and wear. Very dark and '
+    'low-key but with readable shadow detail; light only from real sources in the scene (street lamps, signage, '
+    'fluorescent tubes, screens, headlights). Realistic sensor grain and slightly imperfect exposure, natural '
+    'colors. No people, no silhouettes, no readable faces, no text overlays or watermarks, no painted or CGI '
+    'look, no fantasy embellishment, no theatrical fog.')
+
+MODEL_EXTRA = {
+    'nano_banana_2_1': {'aspect_ratio': '16:9', 'resolution': '4k', 'thinking_level': 'high'},
+    'nano_banana_pro': {'aspect_ratio': '16:9', 'resolution': '4k'},
+    'gpt_image_2': {'aspect_ratio': '16:9', 'resolution': '4k', 'quality': 'high'},
+    'seedream_v5_pro': {'aspect_ratio': '16:9'},
+    'soul_location': {'aspect_ratio': '16:9'},
+}
+TAKES_IMAGES = {'nano_banana_2_1', 'nano_banana_pro', 'gpt_image_2', 'seedream_v5_pro'}
+
+
+def ref_files(refs, prefix):
+    """Candidates the GM marked 'match this look' -> local image files for --image."""
+    out = []
+    for i, r in enumerate((refs or [])[:3]):
+        try:
+            img = fetch_image(r['full'] if isinstance(r, dict) else str(r))
+            if max(img.size) > 2048:
+                img.thumbnail((2048, 2048))
+            f = CACHE / f'{prefix}-ref{i}-{int(time.time())}.jpg'
+            img.save(f, quality=90)
+            out.append(f)
+        except Exception as e:
+            print('[scout] style reference skipped:', e)
+    return out
 
 
 def do_generate(body):
     mode = body.get('mode') or 'new'
-    prompt = (body.get('prompt') or '').strip()
+    scene = (body.get('prompt') or '').strip()
     city = (body.get('city') or '').strip()
-    if not prompt:
+    if not scene:
         raise ValueError('Describe the scene first.')
-    place = prompt if (not city or city.lower() in prompt.lower()) else f'{prompt}, {city}'
-    model = body.get('model') or ('nano_banana_pro' if mode == 'restyle' else 'soul_location')
+    style = (body.get('style') if body.get('style') is not None else DEFAULT_STYLE).strip()
+    # A short scene gets the city added; a long, hand-written one is left exactly as written
+    if city and city.lower() not in scene.lower() and len(scene) < 200:
+        scene = f'{scene.rstrip(". ")}, {city}'
+    model = body.get('model') or 'nano_banana_2_1'
+    extra = dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
+    if model == 'nano_banana_2_1' and body.get('lookup', True):
+        extra['enable_image_search'] = 'true'      # look up real photos of the place first
+    refs = ref_files(body.get('refs'), 'gen') if model in TAKES_IMAGES else []
+    match = (' Match the lighting, color grade and photographic style of the reference image'
+             + ('s' if len(refs) > 1 else '') + ' that follow the first.') if refs else ''
+
     if mode == 'restyle':
         c = body.get('candidate') or {}
         img = fetch_image(c['full'])
@@ -638,24 +736,24 @@ def do_generate(body):
             img.thumbnail((4096, 4096))
         tmp = CACHE / f'restyle-src-{int(time.time())}.png'
         img.save(tmp)
-        full_prompt = (f'Re-render this photo as {place}. Keep the architecture, signage layout and camera angle. '
-                       f'{VTM_STYLE} {body.get("extra") or ""}').strip()
-        job = hf_run(model, prompt=full_prompt, image_path=tmp,
-                     extra={'aspect_ratio': '16:9', 'resolution': '4k'})
+        full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
+                       f'signage and camera angle.{match} {style}').strip()
+        if model not in TAKES_IMAGES:
+            model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
+        job = hf_run(model, prompt=full_prompt, image_path=[tmp] + refs, extra=extra)
         title = f'{c.get("title", "photo")} (restyled)'
     else:
-        full_prompt = f'{place}. {VTM_STYLE} {body.get("extra") or ""}'.strip()
-        extra = {'aspect_ratio': '16:9'}
-        if model in ('nano_banana_pro', 'gpt_image_2'):
-            extra['resolution'] = '4k'
-        job = hf_run(model, prompt=full_prompt, extra=extra)
-        title = f'{prompt} (generated)'
+        lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
+        full_prompt = f'{scene}. {style}{match} {lead}'.strip()
+        job = hf_run(model, prompt=full_prompt, image_path=refs, extra=extra)
+        title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
     img = fetch_image(job['result_url'])
-    return dict(candidate=cache_candidate(img, title, 'higgsfield', {'model': model, 'prompt': full_prompt}))
+    return dict(candidate=cache_candidate(img, title, 'higgsfield', {
+        'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}))
 
 
 def do_health():
-    info = dict(ok=True, version='0.2.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
+    info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version='0.3.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
                 keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:

@@ -109,6 +109,11 @@ class SceneScout extends ApplicationV2 {
       generate: SceneScout.#onGenerate,
       save: SceneScout.#onSave,
       restyle: SceneScout.#onRestyle,
+      matchLook: SceneScout.#onMatchLook,
+      clearRefs: SceneScout.#onClearRefs,
+      editPrompt: SceneScout.#onEditPrompt,
+      expand: SceneScout.#onExpand,
+      resetStyle: SceneScout.#onResetStyle,
       refresh: SceneScout.#onRefresh,
       focus: SceneScout.#onFocus,
       autofocus: SceneScout.#onAutofocus,
@@ -125,10 +130,12 @@ class SceneScout extends ApplicationV2 {
     errors: [],
     health: null,
     focus: {},           // id -> {x, y}
-    saved: {}            // id -> scene name
+    saved: {},           // id -> scene name
+    genText: '',         // the long description used by Generate / Restyle
+    refs: []             // candidates marked "match this look" (max 3)
   }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel', 'createScene', 'smartQueries', 'sceneFolder'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'createScene', 'smartQueries', 'sceneFolder', 'houseStyle', 'lookup'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -143,6 +150,10 @@ class SceneScout extends ApplicationV2 {
     const input = content.querySelector('[name="scenario"]')
     input?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
     input?.addEventListener('input', () => { this.state.scenario = input.value })
+    const gen = content.querySelector('[name="genText"]')
+    gen?.addEventListener('input', () => { this.state.genText = gen.value })
+    const style = content.querySelector('[name="houseStyle"]')
+    style?.addEventListener('input', () => { this.opts.houseStyle = style.value })
     const link = content.querySelector('[name="link"]')
     link?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } })
     content.querySelectorAll('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
@@ -160,7 +171,9 @@ class SceneScout extends ApplicationV2 {
       city: v('city')?.value?.trim() || 'Las Vegas',
       upscale: v('upscale')?.value || 'quick',
       widen: v('widen')?.value || 'crop',
-      genModel: v('genModel')?.value || 'soul_location',
+      genModel2: v('genModel2')?.value || 'nano_banana_2_1',
+      lookup: !!v('lookup')?.checked,
+      houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       createScene: !!v('createScene')?.checked,
       smartQueries: !!v('smartQueries')?.checked,
       sceneFolder: v('sceneFolder')?.value ?? this.opts.sceneFolder,
@@ -206,6 +219,14 @@ class SceneScout extends ApplicationV2 {
         <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
         <button class="vtmc-btn" data-action="generate" ${s.busy || !h?.higgsfield ? 'disabled' : ''} title="Make a new image with Higgsfield"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
       </div>
+      <details class="sc-gen" ${s.genText || s.refs.length ? 'open' : ''}>
+        <summary>Describe the scene to generate <span class="sc-hint">(optional, as long as you like; Generate and the moon button use it instead of the search words)</span></summary>
+        <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea>
+        <div class="sc-genrow">
+          ${forgeOn ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="expand" ${s.busy ? 'disabled' : ''} title="The Forge AI turns your search words (or this text) into a detailed location description you can edit"><i class="fa-solid fa-feather"></i> Write it out with Forge AI</button>` : ''}
+          ${s.refs.length ? `<span class="sc-refs">Matching the look of: ${s.refs.map(r => `<img src="${esc(r.thumb?.startsWith('/cache/') ? helperUrl() + r.thumb : r.thumb)}" title="${esc(r.title)}">`).join('')} <a data-action="clearRefs">clear</a></span>` : '<span class="sc-hint">Tip: press the palette button on any picture you like to make new generations match its look.</span>'}
+        </div>
+      </details>
       <details class="sc-opts">
         <summary>Options</summary>
         <div class="sc-grid">
@@ -233,11 +254,18 @@ class SceneScout extends ApplicationV2 {
             </select>
           </label>
           <label>Generate with
-            <select class="vtmc-input" name="genModel" data-opt>
-              ${opt('soul_location', this.opts.genModel, 'Soul Location (cheap, 2K then upscale)')}
-              ${opt('nano_banana_pro', this.opts.genModel, 'Nano Banana Pro (4K, ~4 credits)')}
-              ${opt('gpt_image_2', this.opts.genModel, 'GPT Image 2 (4K, ~12 credits)')}
+            <select class="vtmc-input" name="genModel2" data-opt>
+              ${opt('nano_banana_2_1', this.opts.genModel2, 'Nano Banana 2.1, thinking (4K, ~3 credits) — best for real places')}
+              ${opt('nano_banana_pro', this.opts.genModel2, 'Nano Banana Pro (4K, ~4 credits)')}
+              ${opt('gpt_image_2', this.opts.genModel2, 'GPT Image 2 (4K, ~12 credits)')}
+              ${opt('seedream_v5_pro', this.opts.genModel2, 'Seedream 5.0 Pro')}
+              ${opt('soul_location', this.opts.genModel2, 'Soul Location (cheap, 2K, generic)')}
             </select>
+          </label>
+          <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
+          <label class="sc-style">House style (added to every generation, so scenes stay consistent)
+            <textarea class="vtmc-input" name="houseStyle" data-opt rows="5">${esc(this.opts.houseStyle || h?.defaultStyle || '')}</textarea>
+            <a data-action="resetStyle">Reset to the default style</a>
           </label>
           <label class="sc-inline"><input type="checkbox" name="createScene" data-opt ${this.opts.createScene ? 'checked' : ''}> Make a Foundry scene when saving</label>
           <label>Put new scenes in
@@ -288,13 +316,15 @@ class SceneScout extends ApplicationV2 {
         ${busy ? `<div class="sc-cardbusy"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(busy)}</div>` : ''}
       </div>
       <div class="sc-meta">
-        <div class="sc-title" title="${esc(c.title)}">${esc(c.title)}</div>
+        <div class="sc-title" title="${esc(c.prompt || c.title)}">${esc(c.title)}</div>
         <div class="sc-sub">${esc(c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
         <div class="sc-tags">${tags}</div>
         <div class="sc-actions">
           <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(saved || this.state.scenario || c.title)}" title="Scene name">
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
-          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-render this photo as a 3 AM VtM night with Higgsfield (~4 credits)"><i class="fa-solid fa-moon"></i></button>
+          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with Higgsfield using your description and house style (~3-4 credits)"><i class="fa-solid fa-moon"></i></button>
+          <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
+          ${c.scene ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="editPrompt" data-id="${esc(c.id)}" title="Put this picture's description back in the box to refine it"><i class="fa-solid fa-pen"></i></button>` : ''}
           ${f ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="autofocus" data-id="${esc(c.id)}" title="Let Scout pick the crop again"><i class="fa-solid fa-crosshairs"></i></button>` : ''}
         </div>
       </div>
@@ -324,7 +354,7 @@ class SceneScout extends ApplicationV2 {
         this.state.busy = 'Searching photo sources and scoring each one…'; this.render()
       }
       const res = await helper('/search', {
-        query: scenario, city: this.opts.city, limit: 24, queries,
+        query: scenario, city: this.opts.city, limit: 30, queries,
         sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
       })
       this.state.candidates = res.candidates ?? []
@@ -336,14 +366,25 @@ class SceneScout extends ApplicationV2 {
     this.render()
   }
 
+  #genBody () {
+    return {
+      city: this.opts.city,
+      model: this.opts.genModel2,
+      style: this.opts.houseStyle || this.state.health?.defaultStyle || null,
+      lookup: !!this.opts.lookup,
+      refs: this.state.refs.map(r => ({ full: r.full })),
+      title: this.state.scenario.trim()
+    }
+  }
+
   static async #onGenerate () {
     this.#readForm()
-    const scenario = this.state.scenario.trim()
-    if (!scenario) return toast('Describe the scene first.', 'warn')
-    this.state.busy = 'Higgsfield is painting it (about a minute)…'
+    const text = (this.state.genText || this.state.scenario).trim()
+    if (!text) return toast('Describe the scene first.', 'warn')
+    this.state.busy = 'Higgsfield is making it (about a minute)…'
     this.render()
     try {
-      const { candidate } = await helper('/generate', { mode: 'new', prompt: scenario, city: this.opts.city, model: this.opts.genModel })
+      const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
     } catch (err) { toast(err.message, 'danger') }
@@ -352,16 +393,67 @@ class SceneScout extends ApplicationV2 {
   }
 
   static async #onRestyle (event, target) {
+    this.#readForm()
     const c = this.#find(target.dataset.id)
     if (!c) return
-    this.state.cardBusy[c.id] = 'Restyling to night…'
+    this.state.cardBusy[c.id] = 'Re-photographing…'
     this.render()
     try {
-      const { candidate } = await helper('/generate', { mode: 'restyle', prompt: this.state.scenario || c.title, city: this.opts.city, candidate: c })
+      const prompt = (this.state.genText || this.state.scenario || c.title).trim()
+      const body = { ...this.#genBody(), mode: 'restyle', prompt, candidate: c }
+      body.refs = body.refs.filter(r => r.full !== c.full)
+      const { candidate } = await helper('/generate', body)
       const i = this.state.candidates.indexOf(c)
       this.state.candidates.splice(i, 0, candidate)
     } catch (err) { toast(err.message, 'danger') }
     delete this.state.cardBusy[c.id]
+    this.render()
+  }
+
+  static #onMatchLook (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (!c) return
+    const i = this.state.refs.findIndex(r => r.id === c.id)
+    if (i >= 0) this.state.refs.splice(i, 1)
+    else {
+      if (this.state.refs.length >= 3) this.state.refs.shift()
+      this.state.refs.push(c)
+    }
+    this.render()
+  }
+
+  static #onClearRefs () { this.state.refs = []; this.render() }
+
+  static #onEditPrompt (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (!c?.scene) return
+    this.state.genText = c.scene
+    this.render()
+    this.element.querySelector('[name="genText"]')?.focus()
+  }
+
+  static #onResetStyle () {
+    this.opts.houseStyle = ''
+    game.settings.set(MODULE_ID, 'houseStyle', '')
+    this.render()
+  }
+
+  static async #onExpand () {
+    this.#readForm()
+    const seed = (this.state.genText || this.state.scenario).trim()
+    if (!seed) return toast('Type a few words about the place first.', 'warn')
+    const forge = game.modules.get(FORGE_ID)?.api
+    if (!forge?.isConfigured?.()) return toast('Set up the Forge AI connection first.', 'warn')
+    this.state.busy = 'The Forge AI is writing the scene out…'
+    this.render()
+    try {
+      const text = await forge.ask(
+        `Write a location description for an image generator, for this scene in a Vampire: the Masquerade chronicle set in ${this.opts.city}: "${seed}".\n` +
+        'One paragraph, 80 to 150 words. Describe only what a camera would see: the specific real kind of place, the architecture and materials, what is in the room or street, wear and grime, the light sources and where they fall, the time of night and weather, and the camera position. Ground it in the real city. No people. No story, no feelings, no mention of vampires. Reply with the paragraph only.',
+        { withMemory: true, temperature: 0.7, timeout: 60000 })
+      this.state.genText = String(text || '').trim()
+    } catch (err) { toast(err.message, 'danger') }
+    this.state.busy = ''
     this.render()
   }
 
@@ -481,7 +573,9 @@ Hooks.once('init', () => {
   reg('sceneFolder', { scope: 'client', type: String, default: '' })
   reg('upscale', { scope: 'client', type: String, default: 'quick' })
   reg('widen', { scope: 'client', type: String, default: 'crop' })
-  reg('genModel', { scope: 'client', type: String, default: 'soul_location' })
+  reg('genModel2', { scope: 'client', type: String, default: 'nano_banana_2_1' })
+  reg('lookup', { scope: 'client', type: Boolean, default: true })
+  reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('createScene', { scope: 'client', type: Boolean, default: true })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
 })

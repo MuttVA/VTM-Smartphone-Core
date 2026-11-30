@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.2.0)
+# VtM Chronicle Suite — Scene Scout (0.3.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -45,10 +45,22 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
     (`bytedance_image_upscale`, credits), or keep size. Photos already ≥3840 wide
     are just scaled down.
   - Narrow photos: crop, or *widen to 16:9 with AI* (`flux_2_pro_outpaint`, credits).
-- **Restyle** (moon button): `nano_banana_pro` at 4K 16:9 re-renders the photo
-  as deep night with wet streets and neon, keeping the architecture. ~4 credits, ~1.5 min.
-- **Generate**: Soul Location (cheap, 2K, generic-looking), Nano Banana Pro 4K
-  (~4 credits, better at real landmarks) or GPT Image 2 4K (~12 credits).
+- **Search ranking**: results whose title or page match the subject you typed
+  ("police station") come first, marked *on topic*; the VtM night score orders
+  them within that. The subject leads every query; "night" is one variant only.
+- **Generate** (0.3.0): open *Describe the scene to generate* and write as much
+  as you like (layout, materials, light sources, time, weather, camera). *Write
+  it out with Forge AI* turns a few words into a detailed description you can
+  edit. A **House style** (Options, saved for the world) is added to every
+  generation so scenes look like one chronicle; the default is a dark,
+  documentary location-scout photo with no people. The palette button on any
+  picture makes new generations match its look (up to 3), and the pen button
+  on a generated picture puts its description back in the box to refine.
+  Models: **Nano Banana 2.1 with thinking** (default, ~3 credits, 4K; can look
+  up real photos of the place first), Nano Banana Pro, GPT Image 2, Seedream 5.0
+  Pro, Soul Location (cheap, generic).
+- **Restyle** (moon button) re-photographs that place with your description,
+  house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
 
