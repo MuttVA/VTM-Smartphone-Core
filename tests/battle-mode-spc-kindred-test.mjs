@@ -55,5 +55,8 @@ handlers["module.minds-theater"]({ ...sent[0][1] });
 handlers["module.minds-theater"]({ ...sent[0][1] });
 handlers["module.minds-theater"]({ type: "op", req: {} });
 ok(got.length === 1 && got[0].defenderUser === "GM", "defend received once, MT traffic ignored");
+const strikes = await import(M + "strikes.js");
+ok(strikes.defaultDamage("punch", soldier).type === "unhalved" && strikes.defaultDamage("punch", vamp).type === "halved", "only Kindred halve Superficial damage");
+ok(strikes.readResult({ terms: [{ results: [{ result: 10 }] }, null, { results: [{ result: 10 }] }] }, "ghoul").messy === false, "no Messy Critical for a ghoul");
 console.log(fails ? `${fails} failed` : "all passed");
 process.exitCode = fails ? 1 : 0;

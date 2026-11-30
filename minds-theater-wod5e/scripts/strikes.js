@@ -192,10 +192,29 @@ const figureActor = (id) => {
   try { return f?.actorUuid ? fromUuidSync(f.actorUuid) : null; } catch (err) { return null; }
 };
 
-/** The one client that answers for this Actor: the first connected player who owns it, otherwise the active GM. */
+/** Who answers for this Actor: the first connected player who owns it, otherwise the Storytellers ("GM": every connected GM sees the prompt and the first to
+ * answer takes it, so it lands on whichever GM is running the fight, not just the first one Foundry lists). */
+const GM_DEFENDS = "GM";
 function defenderUserId(actor) {
   const owners = game.users.filter((u) => u.active && !u.isGM && actor.testUserPermission(u, "OWNER")).sort((a, b) => a.id.localeCompare(b.id));
-  return owners[0]?.id ?? game.users.activeGM?.id ?? null;
+  return owners[0]?.id ?? (game.users.activeGM ? GM_DEFENDS : null);
+}
+const isMyDefense = (c) => c.defenderUser === game.userId || (c.defenderUser === GM_DEFENDS && game.user.isGM);
+
+/** A defender can face several attacks at once (two soldiers on one PC): their prompts queue up instead of the newer one wiping the older. */
+let defenseQueue = Promise.resolve();
+function queueDefense(contest) {
+  liveContests.set(contest.id, contest);
+  defenseQueue = defenseQueue.then(() => (liveContests.has(contest.id) ? askDefense(contest) : null)).catch((err) => console.error("Mind's Theater — Battle Mode | defense failed", err));
+  return defenseQueue;
+}
+
+/** Another GM took this defense: drop our copy of the prompt. */
+function onClaimed(id) {
+  if (!liveContests.has(id)) return;
+  liveContests.delete(id);
+  const el = document.querySelector(`#mt-bm-defend[data-contest="${CSS.escape(id)}"]`);
+  if (el) el.dispatchEvent(new CustomEvent("mt-bm-claimed"));
 }
 
 function requestDefense(payload, targetActor) {
@@ -204,7 +223,8 @@ function requestDefense(payload, targetActor) {
   if (contest.messageId) openAttacks.set(contest.messageId, contest);
   setTimeout(() => openAttacks.delete(contest.messageId), 300000);
   if (!contest.defenderUser) return resolveContest(contest, 0, "No defense");
-  if (contest.defenderUser === game.userId) return askDefense(contest);
+  // A GM attacking a GM-run character answers it right here (an SPC on an SPC).
+  if (contest.defenderUser === game.userId || (contest.defenderUser === GM_DEFENDS && game.user.isGM)) return queueDefense(contest);
   ui.notifications.info(`${targetActor.name} is rolling to defend.`);
   broadcastDefend(contest);
 }
@@ -284,6 +304,7 @@ export function wireDamageControls(root) {
 /* ---------------- the defense panel ---------------- */
 
 /** Dodge, or Counter with one of the defender's own attacks (any move, or a weapon off their sheet). Resolves to {option, damage} or null (take the hit). */
+const CLAIMED = Symbol("claimed");
 function defensePanel(contest, actor, options) {
   document.getElementById("mt-bm-defend")?.remove();
   const m = MOVES[contest.move];
@@ -335,6 +356,7 @@ function defensePanel(contest, actor, options) {
       resolve(v);
     };
     wrap.querySelector(".mt-bm-def-take").addEventListener("click", () => done(null));
+    wrap.addEventListener("mt-bm-claimed", () => done(CLAIMED), { once: true });
     rollBtn.addEventListener("click", () => done({ option: options.find((x) => x.action === picked), damage: wrapReader() }));
   });
 }
@@ -360,8 +382,16 @@ async function askDefense(contest) {
   } catch (err) {
     console.error("Mind's Theater — Battle Mode | defense panel failed", err);
   }
+  if (picked === CLAIMED || !liveContests.has(contest.id)) return; // another GM answered it
+  if (contest.defenderUser === GM_DEFENDS) broadcastDefend({ phase: "claimed", id: contest.id, defenderUser: GM_DEFENDS, by: game.userId });
   const o = picked?.option;
   if (!o) return resolveContest(contest, 0, "No defense");
+  // If the defense roll never happens (its wod5e dialog closed), the attack still lands after a while instead of hanging forever.
+  setTimeout(() => {
+    if (!liveContests.has(contest.id)) return;
+    pendingDefense = pendingDefense.filter((p) => p.contest.id !== contest.id);
+    resolveContest(contest, 0, "No defense roll");
+  }, 180000);
   pendingDefense.push({ actorId: actor.id, title: o.title, contest, counterMove: o.counterMove ?? null, counterDamage: picked.damage, expiresAt: Date.now() + 180000 });
   let data;
   if (o.weapon) {
@@ -449,9 +479,10 @@ export function initStrikes() {
     } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });
   onDefend((contest) => {
-    if (contest.defenderUser !== game.userId) return;
+    if (!isMyDefense(contest)) return;
+    if (contest.phase === "claimed") return contest.by !== game.userId && onClaimed(contest.id);
     if (contest.phase === "update") return applyAttackUpdate(contest);
-    askDefense(contest).catch((err) => console.error("Mind's Theater — Battle Mode | defense failed", err));
+    queueDefense(contest);
   });
   // A Willpower reroll edits the attack's chat message in place. While its defense is still open, send the new count to the defender.
   Hooks.on("updateChatMessage", (message) => {
@@ -463,6 +494,7 @@ export function initStrikes() {
     c.attack = update.attack;
     c.result = update.result;
     if (c.defenderUser === game.userId) applyAttackUpdate(update);
+    else if (c.defenderUser === GM_DEFENDS && game.user.isGM) { applyAttackUpdate(update); broadcastDefend(update); }
     else broadcastDefend(update);
   });
 }
