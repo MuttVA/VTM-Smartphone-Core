@@ -32,6 +32,11 @@ import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } fro
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
+import { blueprintRequestText, lockedBlock } from './blueprint.js'
+import { mergeLocked, lockConflicts, sheetIsComplete, SHEET_SCHEMA } from './blueprint-lock.js'
+import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
+import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction } from './style.js'
+import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -42,7 +47,8 @@ export function newProfileState () {
   return {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed()
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(),
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
 
@@ -59,7 +65,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'portraitOff', 'currentImg', 'brief', 'nightfeed']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'portraitOff', 'currentImg', 'brief', 'nightfeed', 'blueprint', 'lockConflicts', 'lockAck', 'focus']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -73,7 +79,7 @@ const existingNames = () => game.actors.map(a => a.name)
 export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
   park(ps)
   reset(ps)
-  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: false, brief: newBrief() })
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: false, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
 }
 
 /**
@@ -91,7 +97,7 @@ export async function startEditProfile (ps, actor, vocab) {
   const profileJson = JSON.stringify(profile)
   const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', scope: 'auto', brief: newBrief(),
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', scope: 'auto', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -184,7 +190,7 @@ function preview (ps) {
   const vocab = ps.vocab
   const busy = ps.busy ? 'disabled' : ''
   const done = key => ps.results.some(r => r.key === key)
-  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : [])]
+  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : []), ...profileMotifHits(profile, getMotifs()).map(h => `${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)]
 
   let book = ''
   if (profile) {
@@ -199,6 +205,7 @@ function preview (ps) {
   return `<section class="vtm-forge-card vtm-forge-preview">
     <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(sheet.name)}${sheet.alias ? ` <small>“${esc(sheet.alias)}”</small>` : ''}</h3><small>${esc(summarizeSheet(sheet))}${sheet.concept ? ` · ${esc(sheet.concept)}` : ''}</small></div></div>
     ${portraitPanel(ps, { busy: !!ps.busy })}
+    ${lockPanel(ps, { busy: !!ps.busy })}
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     ${itemTicks(ps.prepared, vocab)}
     ${book}
@@ -234,14 +241,17 @@ export function drawProfile (app) {
       <p class="vtm-forge-hint">A full character for the book: a complete sheet (Attributes, Skills, Disciplines, Advantages, Touchstones) and an 11-section profile written against it, in two steps. It takes a minute or two. For a quick stat block, use an SPC on the Create tab.</p>
       <label class="vtm-forge-label">Describe the character</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER)}" ${disabled}>${esc(ps.request)}</textarea>
+      ${blueprintBar(ps, { busy: !!ps.busy, generated: !!ps.prepared })}
       <div class="vtm-forge-row">
         <label class="vtm-forge-inline" title="How much room the character gets, the way a city sourcebook gives its ruler the longest entry">Importance <select name="detail" ${disabled}>${options(Object.entries(DETAIL), profileTier(ps.detail))}</select></label>
         <label class="vtm-forge-inline">Type <select name="charType" ${disabled}>${options(Object.entries(CHAR_TYPES), ps.charType)}</select></label>
         ${ageable ? `<label class="vtm-forge-inline">Age class <select name="ageClass" ${disabled}>${options(AGE_CLASSES.map(a => [a, a[0].toUpperCase() + a.slice(1)]), ps.ageClass, 'Any')}</select></label>` : ''}
         <label class="vtm-forge-inline" title="How weak or deadly they are — independent of age class"><i class="fa-solid fa-scale-balanced"></i> Power tier <select name="powerTier" ${disabled}>${options(Object.entries(POWER_TIERS).map(([id, t]) => [id, t.label]), ps.powerTier)}</select></label>
+        ${focusSelect(ps, { busy: !!ps.busy })}
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
       ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
+      ${motifsPanel({ busy: !!ps.busy })}
       ${ps.editActorId ? '' : nightfeedPanel(ps.nightfeed ??= newNightfeed(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       ${ps.prepared ? '' : portraitPanel(ps, { busy: !!ps.busy, compact: true })}
@@ -250,6 +260,7 @@ export function drawProfile (app) {
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
       ${ps.note ? `<p class="vtm-forge-note"><i class="fa-solid fa-circle-info"></i> ${esc(ps.note)}</p>` : ''}
     </section>
+    ${importCard(app, 'profile', ps)}
     ${ps.parked.length ? `<section class="vtm-forge-card"><h4><i class="fa-solid fa-layer-group"></i> Set-aside drafts</h4><ul class="vtm-forge-items">${ps.parked.map((p, i) => `<li>${esc(p.prepared.sheet.name)} <button type="button" data-act="resume" data-i="${i}" ${disabled}><i class="fa-solid fa-rotate-left"></i> Resume</button> <button type="button" data-act="drop-parked" data-i="${i}" ${disabled} title="Throw this draft away"><i class="fa-solid fa-xmark"></i></button></li>`).join('')}</ul></section>` : ''}
     ${ps.prepared ? preview(ps) : ''}`
 }
@@ -272,7 +283,22 @@ async function run (app, label, work) {
 }
 
 /** What was typed plus the Character brief: the request every step sends. */
-const fullRequest = ps => requestWithBrief(ps.request, ps.brief, ps.charType)
+const fullRequest = ps => [requestWithBrief(ps.request, ps.brief, ps.charType) || (ps.blueprint ? 'Create the character the blueprint below describes.' : ''), blueprintRequestText(ps.blueprint, 'profile')].filter(Boolean).join('\n\n')
+
+/** 0.44.0: a blueprint's exact mechanics, written over a sheet (the AI's reply, or a hand edit's base). */
+const lockSheetRaw = (ps, raw) => {
+  const block = lockedBlock(ps.blueprint)
+  return block ? mergeLocked(raw, block, SHEET_SCHEMA, ps.vocab, { closed: ps.blueprint.mechanics.closed ?? [] }) : raw
+}
+
+/** The normalized sheet, with every locked value that still differs listed in ps.lockConflicts (never silently changed). */
+const lockedSheet = ps => {
+  const sheet = normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType, powerTier: ps.powerTier })
+  const block = lockedBlock(ps.blueprint)
+  ps.lockConflicts = block ? lockConflicts(sheet, block, SHEET_SCHEMA, ps.vocab, { closed: ps.blueprint.mechanics.closed ?? [] }) : []
+  ps.lockAck = false
+  return sheet
+}
 
 const placeName = ps => coteriesList().find(c => c.id === ps.coterieId)?.name ?? ''
 const PROFILE_TIMEOUT = 300000
@@ -308,9 +334,9 @@ async function fetchSheet (app, ps, messages, { patch = false } = {}) {
   const reply = await ask(app, ps, messages, patch ? 120000 : 180000)
   const obj = extractJson(reply)
   const changed = !patch || !patchIsEmpty(obj)
-  ps.sheetRaw = patch ? mergePatch(ps.sheetRaw, obj) : obj
+  ps.sheetRaw = lockSheetRaw(ps, patch ? mergePatch(ps.sheetRaw, obj) : obj)
   ps.sheetHistory = [...messages, { role: 'assistant', content: reply }]
-  return { sheet: normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType, powerTier: ps.powerTier }), changed, fields: patch ? patchedFields(obj) : [] }
+  return { sheet: lockedSheet(ps), changed, fields: patch ? patchedFields(obj) : [] }
 }
 
 /** Step 2: ask for the prose against the locked sheet (or, with `patch`, only the changed fields). Returns { profile, changed, fields }. */
@@ -325,7 +351,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 
 const freshProfileMessages = (ps, sheet, context) => [
   { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '' }), ps.attachments) }
+  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs() }), ps.attachments) }
 ]
 
 /**
@@ -337,6 +363,30 @@ const freshProfileMessages = (ps, sheet, context) => [
  * call, just run automatically so noticing it is never necessary in the first place.
  */
 async function autoTighten (app, ps) {
+  await tightenOnce(app, ps)
+  await rewriteMotifs(app, ps)
+}
+
+/**
+ * 0.45.0: the banned motifs (style.js) are a rule in the request, and are also checked here: any field
+ * that still uses one is rewritten once, alone, the same way Tighten to length works. Whatever is left
+ * after that shows as a warning in the preview.
+ */
+async function rewriteMotifs (app, ps) {
+  const motifs = getMotifs()
+  const hits = profileMotifHits(ps.prepared?.profile, motifs)
+  if (!hits.length) return
+  ps.busy = `Rewriting ${hits.length} passage${hits.length === 1 ? '' : 's'} that use${hits.length === 1 ? 's' : ''} a banned motif…`
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(motifRewriteInstruction(hits, motifs)) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+  }
+}
+
+async function tightenOnce (app, ps) {
   const instruction = tightenInstruction(ps.prepared.profile, ps.detail)
   if (!instruction) return
   ps.busy = 'Tightening the profile to length…'
@@ -357,7 +407,7 @@ export function bindProfile (app, root, on, val) {
   const ps = app.st.profile
 
   const keep = () => {
-    for (const f of ['request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'scope']) {
+    for (const f of ['request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'scope', 'focus']) {
       const v = val(f)
       if (v !== undefined) ps[f] = v
     }
@@ -390,10 +440,12 @@ export function bindProfile (app, root, on, val) {
 
   bindPortrait(ps, on, redraw)
   restoreGallery(root, ps)
+  bindStyle(on, redraw)
+  bindBlueprint(app, 'profile', { on, redraw, keep, state: () => ps, stateOf: t => app.st[t], generated: () => ps.prepared?.sheet ?? null })
 
   const generate = () => {
     keep()
-    if (!ps.request.trim() && !hasBrief(ps.brief, ps.charType)) {
+    if (!ps.request.trim() && !hasBrief(ps.brief, ps.charType) && !ps.blueprint) {
       ps.error = 'Describe the character, or fill in the Character brief, first.'
       return redraw()
     }
@@ -411,9 +463,20 @@ export function bindProfile (app, root, on, val) {
       try {
         ps.busy = 'Step 1 of 2: designing the character sheet…'
         await app.draw()
-        const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
-        const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
-        const { sheet } = await fetchSheet(app, ps, messages)
+        const block = lockedBlock(ps.blueprint)
+        let sheet
+        if (block && ps.blueprint.mechanics.complete !== false && sheetIsComplete(block, ps.vocab)) {
+          // 0.44.0: the blueprint's sheet is complete, so it IS the sheet; the AI writes only the prose around it
+          ps.sheetRaw = lockSheetRaw(ps, {})
+          sheet = lockedSheet(ps)
+          const sheetJson = JSON.stringify(ps.sheetRaw)
+          ps.sheetHistory = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: `Here is the character sheet, fixed by the Storyteller's blueprint:\n${sheetJson}` }, { role: 'assistant', content: sheetJson }]
+          ps.note = 'The blueprint\'s sheet is complete, so it was used exactly as given; the AI wrote only the profile.'
+        } else {
+          const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
+          const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
+          ;({ sheet } = await fetchSheet(app, ps, messages))
+        }
         ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
         ps.prompt = fullRequest(ps)
         ps.place = placeName(ps)
@@ -518,6 +581,10 @@ export function bindProfile (app, root, on, val) {
 
   on('[data-act="create-actor"]', () => {
     const editing = !!ps.editActorId
+    if (lockBlocks(ps)) {
+      ps.error = 'Some locked mechanics from the blueprint aren\'t on this sheet. Read the list under the portrait and tick the box to create it anyway, or fix them.'
+      return redraw()
+    }
     return run(app, editing ? 'Saving changes…' : 'Creating the actor…', async () => {
       const { sheet, profile, resolved } = ps.prepared
       if (!profile) throw new Error('Write the profile first, so the actor gets its notes.')
@@ -525,10 +592,12 @@ export function bindProfile (app, root, on, val) {
         const actor = game.actors.get(ps.editActorId)
         if (!actor) throw new Error('That actor no longer exists.')
         await updateProfileActor(actor, sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved })
+        await stampActor(actor, ps)
         ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
         ps.editActorId = ''
       } else {
         const actor = await createProfileActor(sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved, flags: feedFlags(ps.nightfeed) })
+        await stampActor(actor, ps)
         ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
       }
     })
@@ -574,7 +643,7 @@ export function bindProfile (app, root, on, val) {
       ps.statEdit = ''
       if (from === to) return
       ps.sheetRaw = mergePatch(ps.sheetRaw, patch)
-      const sheet = normalizeSheet(ps.sheetRaw, ps.vocab, { charType: ps.charType, powerTier: ps.powerTier })
+      const sheet = lockedSheet(ps) // a hand edit is the Storyteller's call; a locked value it changes is listed, not undone
       ps.prepared.sheet = sheet
       ps.prepared.resolved = await resolveSheetItems(sheet)
       // Later AI revisions build on the edited sheet, not the one they last wrote
@@ -601,7 +670,7 @@ export function bindProfile (app, root, on, val) {
     const request = castRequestText(m, ps.prepared.sheet, ps.prepared.profile)
     park(ps)
     reset(ps)
-    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'major' : 'minor', ageClass: '', attachments: [], editActorId: '', autostart: true, brief: newBrief() })
+    Object.assign(ps, { request, charType: type, detail: m.importance === 'major' ? 'major' : 'minor', ageClass: '', attachments: [], editActorId: '', autostart: true, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
     app.draw({ resetScroll: true })
   })
   on('[data-act="cast-spc"]', (e, n) => {

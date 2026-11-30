@@ -22,6 +22,7 @@ import { newSessionState, drawSession, bindSession } from './session-tab.js'
 import { newCharSumState, drawCharSum, bindCharSum } from './charsum-tab.js'
 import { newCoGmState, drawCoGm, bindCoGm } from './cogm-tab.js'
 import { newRegisterState, drawRegister, bindRegister } from './register-tab.js'
+import { presetsCard, bindPresets } from './presets-ui.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -168,6 +169,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (game.user.isGM && val('realNamesMix') !== undefined) await s.set(MODULE_ID, 'realNamesMix', parseMix(val('realNamesMix')).length ? String(val('realNamesMix')).trim() : DEFAULT_MIX)
       if (game.user.isGM && root.querySelector('[name="realNamesOn"]')) await s.set(MODULE_ID, 'realNamesOn', !!root.querySelector('[name="realNamesOn"]').checked)
     }
+    // 0.46.0: instruction presets (presets-ui.js)
+    bindPresets(this, { on, val, saveConnection })
     on('[data-act="test-names"]', async () => {
       await saveConnection()
       st.namesResult = 'Asking Fantasy Name Generators through the Name Bridge… (the first visit to a page can take a few seconds)'
@@ -225,7 +228,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 function keepForm (app, val) {
   const state = { create: app.st.create, profile: app.st.profile, session: app.st.session, lore: app.st.lore, encounter: app.st.encounter, charsum: app.st.charsum, cogm: app.st.cogm }[app.st.tab]
   if (!state) return
-  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass', 'message']) {
+  for (const f of ['request', 'spcType', 'tier', 'kind', 'discipline', 'level', 'subtype', 'coterieId', 'detail', 'charType', 'ageClass', 'message', 'focus']) {
     const v = val(f)
     if (v !== undefined) state[f] = v
   }
@@ -256,6 +259,9 @@ function gatherInfo () {
   }
 }
 
+/** 0.45.1: always offered in the Model box (ids as Anthropic's API names them), beside whatever Load models found. */
+const SUGGESTED_MODELS = [['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-haiku-5-5', 'Claude Haiku 5.5']]
+
 function connectionTab (st) {
   const c = getConnection()
   return `<section class="vtm-forge-card">
@@ -266,7 +272,8 @@ function connectionTab (st) {
     <input type="password" name="apiKey" value="${esc(c.apiKey)}" placeholder="Paste your key" autocomplete="off">
     <label class="vtm-forge-label">Model</label>
     <div class="vtm-forge-row"><input type="text" name="model" value="${esc(c.model)}" placeholder="model name" list="vtm-forge-models"><button type="button" data-act="load-models"><i class="fa-solid fa-list"></i> Load models</button></div>
-    <datalist id="vtm-forge-models">${st.models.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist>
+    <datalist id="vtm-forge-models">${[...st.models, ...SUGGESTED_MODELS.filter(([id]) => !st.models.includes(id)).map(([id]) => id)].map(m => `<option value="${esc(m)}">${esc(SUGGESTED_MODELS.find(([id]) => id === m)?.[1] ?? '')}</option>`).join('')}</datalist>
+    <p class="vtm-forge-hint">Click the Model box to pick from the list, or type any name. The suggestions are Claude's names on Anthropic's own API (<code>https://api.anthropic.com/v1/</code>): Opus 5.5 is <code>claude-opus-5-5</code>, Sonnet 5.5 is <code>claude-sonnet-5-5</code>. A router names them its own way; <strong>Load models</strong> lists the exact names your service uses.</p>
     <label class="vtm-forge-label">Longest reply (tokens)</label>
     <input type="number" name="maxTokens" min="0" step="500" value="${c.maxTokens || ''}" placeholder="0 = the service's own limit">
     <p class="vtm-forge-hint">Book profiles are long. If a reply is cut off, raise this (for example 8000 to 16000, within what your model allows).</p>
@@ -283,6 +290,7 @@ function connectionTab (st) {
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>
     ${st.testResult ? `<p class="${st.testOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.testResult)}</p>` : ''}
   </section>
+  ${presetsCard(st)}
   ${realNamesCard(st)}`
 }
 

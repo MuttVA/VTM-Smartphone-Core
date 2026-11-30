@@ -14,7 +14,7 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const options = (list, selected) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')
 
 /** The people a tie can point at: everyone of the world's cast, or failing that every named actor. */
-function people () {
+export function people () {
   try {
     const cast = castOfWorld({ all: true })
     if (cast.length) return cast.map(e => ({ id: e.id, name: e.name, what: e.what }))
@@ -54,7 +54,7 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
       <div class="vtm-forge-brief-grid">${fields.map(f => field(f, brief, dis)).join('')}</div></fieldset>`
   }).join('')
   const tones = TONES.map(t => `<button type="button" class="vtm-forge-brief-tone ${brief.tones.includes(t) ? 'on' : ''}" data-brief-tone="${esc(t)}" ${dis}>${esc(t)}</button>`).join('')
-  const ties = brief.ties.map((t, i) => `<li class="vtm-forge-chip"><i class="fa-solid fa-link"></i> <strong>${esc(TIE_ROLES[t.role]?.label ?? 'Tie')}:</strong> ${esc(t.name)}${t.what ? ` <span class="vtm-forge-quiet">${esc(t.what)}</span>` : ''}${t.note ? ` <em>${esc(t.note)}</em>` : ''} <button type="button" data-brief-untie="${i}" ${dis} title="Remove this tie"><i class="fa-solid fa-xmark"></i></button></li>`).join('')
+  const ties = brief.ties.map((t, i) => `<li class="vtm-forge-chip"><i class="fa-solid fa-link"></i> <strong>${esc(TIE_ROLES[t.role]?.label ?? 'Tie')}:</strong> ${esc(t.name)}${t.what ? ` <span class="vtm-forge-quiet">${esc(t.what)}</span>` : ''}${t.note ? ` <em>${esc(t.note)}</em>` : ''}${t.unresolved ? ' <span class="vtm-forge-new" title="From a blueprint: no actor in this world matched, so the AI gets the name only. Remove it and add the right person with Add tie to bind it.">not found in this world</span>' : ''} <button type="button" data-brief-untie="${i}" ${dis} title="Remove this tie"><i class="fa-solid fa-xmark"></i></button></li>`).join('')
   const folks = people()
   const tieRow = folks.length
     ? `<div class="vtm-forge-row">

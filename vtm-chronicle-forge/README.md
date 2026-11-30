@@ -913,6 +913,83 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.47.0 (2026-11-30): banned phrases and thinking per preset
+
+Each instruction preset (Connection tab) gains:
+
+- **Banned words and phrases**, one per line. They're sent as a NEVER USE rule after the Forge's instructions. They're also added to the **Keep out of the writing** check, so Create and Profile rewrite any passage that still uses one, and flag what's left. The Keep out of the writing fold-out lists them as coming from the preset.
+- **Reasoning effort** and **Thinking budget**. They override the Connection tab's settings while the preset is in use. Blank keeps the Connection's. How to think shapes what the model reasons about; these set how much. A SillyTavern preset's `reasoning_effort` is imported too.
+
+Code: `presets.js` (`banned`, `reasoningEffort`, `thinkingBudget`, `presetReasoning`, `bannedRule`), `presets-ui.js`, `ai.js`, `style-ui.js`. Test: `tests/forge-presets-test.mjs` (26 checks). No prompt changed.
+
+## 0.46.0 (2026-11-29): instruction presets (SillyTavern-style)
+
+The Connection tab has an **Instruction presets** card. A preset holds your own standing instructions for the model, the way a SillyTavern chat-completion preset does. Each preset is made of:
+
+- **Main prompt**: placed first, before the Forge's own instructions (who the model is, how it writes).
+- **How to think**: reasoning rules it works through before answering, sent as a "HOW TO THINK" block. With a thinking model this steers the reasoning itself.
+- **After the Forge's instructions**: house rules placed after them.
+- **Post-history instructions**: added to the end of the newest message, where models weigh them most.
+- **Sampling**: Temperature, Top P, Top K and the two penalties. A blank one leaves the Forge's own value for each task. If the service refuses Top K or the penalties, the request is sent again without them.
+
+The preset in use wraps **every** request the Forge sends: Create, Profile, lore, sessions, the Co-GM and the small helper calls. The Forge's own instructions stay in the middle, with a line saying the reply must still be in the format the Forge asks for, because every tool needs its answer as JSON.
+
+- **Use** picks the preset (or None). **New**, **Duplicate**, **Delete** (asks first), **Save preset** and **Export** (`.forge-preset.json`) work on the preset in use.
+- **Import** reads a Forge preset or a **SillyTavern chat-completion preset**. For a SillyTavern preset:
+  - It takes the Main Prompt and the other enabled system prompts: those before Chat History go in front, those after it go after.
+  - It takes the Post-History Instructions and the sampling numbers.
+  - It skips markers (character card, chat history, world info, persona) and disabled prompts.
+  - It warns about `{{char}}`-style placeholders, and that a roleplay preset asking for replies in prose will fight the Forge.
+- Presets are saved in this browser only, like the rest of the connection (settings `presets`, `activePreset`).
+- A starter preset is in `docs/presets/sourcebook-writer.forge-preset.json`: a grounded sourcebook writer that lists every Must, invents only where asked, and keeps away from bureaucratic framing.
+- Code: `presets.js` (pure), `presets-ui.js`; `ai.js` (`chat()` applies the preset in use); `forge-app.js`, `forge.js`. Test: `tests/forge-presets-test.mjs` (18 checks). No prompt changed.
+
+## 0.45.1 (2026-11-29): Claude 5.5 in the Model list
+
+The Connection tab's Model box now always suggests `claude-opus-5-5` (Claude Opus 5.5), `claude-sonnet-5-5` and `claude-haiku-5-5`, Anthropic's own names for them (service address `https://api.anthropic.com/v1/`), beside whatever **Load models** finds. A hint under the box says a router names them its own way and Load models shows the exact names. Any name can still be typed. Code: `forge-app.js`.
+
+## 0.45.0 (2026-11-29): Focus, no invented scenario facts, and banned motifs
+
+This came from a profile (Billie Scott) that was almost all about the scenario he was caught up in, and full of audits and cataloguing.
+
+- **Focus** (Profile tab options row, and the SPC row on Create): **Their whole life** (the new default), **Balanced** (the older behaviour) or **The current situation**. With Their whole life:
+  - The prose covers who the character is across their life.
+  - Whatever they're caught up in right now (a trial, a captivity, tonight's mission) may close Kindred Nights in a paragraph and drive at most one scheme.
+  - Relationships, whispers, Domain and Mask and Mien stay off it.
+  - Blueprints take `settings.focus`.
+- **No invented scenario facts.** A new standing rule in the SPC and Profile system prompts: never invent who planned, ran, staffed, funded or guarded an event the memory or request already names, where it is, how the character got there, or who reports to whom. Established characters do only what the memory says they do. Anything more is kept vague or proposed in newLore.
+- **Keep out of the writing** (a fold-out under the Character brief on both tabs, saved for the whole world). It's a list of words and images the AI must not build anything on. The default list is audit, ledger, paperwork, document, dossier, file, record, receipt, spreadsheet, catalog, inventory, accounting, bookkeeping, invoice, clipboard. Plural forms are folded, but "accounting" doesn't catch a Nightfeed "account". The list is enforced in three ways:
+  - It is sent as a hard rule with every SPC and profile request.
+  - The Profile tab checks the finished prose after writing, after Tighten to length. Any field that still uses a banned word is rewritten once, alone. Whatever remains shows as a warning in the preview.
+  - The Create tab does the same for the SPC's title, summary, bio and traits.
+- **Paperwork cues removed from Forge's own prompts.** The profile prompt asked for tools that are "systems" (a funeral-home account, a pharmacy login), for how "legal and digital records" hold up, for an "evidence trail", and called the whisper notes a "ledger". Those are rephrased. Both system prompts also now say the stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy.
+- `docs/character-blueprint.md` gains **Writing a blueprint (for ChatGPT or by hand)**.
+- Code: new `style.js` (pure) and `style-ui.js`; `prompts.js`, `prompts-profile.js`, `profile-tab.js` (`rewriteMotifs` beside `autoTighten`), `create-tab.js` (`rewriteSpcMotifs`), `blueprint.js`, `forge.js` (setting `avoidMotifs`), `forge-app.js`. Tests: `tests/forge-style-test.mjs` (24 checks). The prompt snapshots were updated for exactly the seven prompts that changed.
+
+## 0.44.0 (2026-11-29): character blueprints (JSON import and export)
+
+The Create tab (SPC mode) and the Profile tab have an **Import JSON** / **Export JSON** row under the description. The format is versioned and documented in [`docs/character-blueprint.md`](docs/character-blueprint.md), with a full example in `docs/character-blueprint.example.json`. It is meant for characters prepared elsewhere (ChatGPT, a writing doc) as well as for saving and reusing a draft.
+
+- **Import** reads the file locally and checks its format, version and generator, every setting against this world's options, every brief field, ties, Nightfeed, XP and portrait. It shows a preview with:
+  - the name, generator, settings and brief counts (Must/Lean, tones, ties, notes)
+  - the mechanics (guided or exact, how many values locked, whether the AI's sheet step will be skipped)
+  - XP, Nightfeed, the portrait, and every warning
+
+  You then pick **Replace current draft**, **Merge into current draft** or **Cancel**; on an empty form, just Import or Cancel. A blueprint for the other tab offers **Switch to … and import** or **Import here anyway**. A tie whose name matches several actors gets a dropdown. A tie that matches no one stays on the brief, marked "not found in this world". Import never generates, never creates an actor, and never changes a document.
+- **Every Character brief field** is supported, by id, label or alias, with Must/Lean kept through export and re-import. Tones, ties, Avoid and notes come too. Canon, mortal and Kindred history, personality, motivations and relationships become headed blocks in the notes. Anything unknown goes to the notes rather than being dropped.
+- **Creation requirements**: starting XP, creation rules and an XP/advancement log reach the AI as a CREATION REQUIREMENTS block. They are saved on the created actor (flag `blueprint`). An overspent log is flagged.
+- **Guided vs exact mechanics.** Guided mechanics are sent as suggestions. **Exact** mechanics are enforced in code, not just asked for:
+  - `blueprint-lock.js` writes every locked value over the AI's reply before the normal clean-up. This covers Attributes and Skills one by one, Disciplines, Advantages and Flaws by name, and pools and blocks key by key; lists can be `closed`.
+  - It then compares the finished sheet with every locked value and lists whatever still differs: a Skill this world doesn't have, a Clan on a mortal, a Health other than Stamina + 3, a hand edit. The list appears in the preview, and Create waits for "I've read these; create it anyway".
+  - Revisions keep the locks.
+  - On the Profile tab, a **complete** locked sheet (every Attribute and some Skills) skips the AI's sheet step: the sheet is yours, and the AI writes only the profile around it, still in two stages.
+- **Nightfeed**: mode, history and notes fill the existing fold-out; Nightfeed still creates the account when the actor is made.
+- **Portraits**: only a relative Foundry data path to an image is accepted (no web addresses, nothing downloaded), and a missing one is flagged. Editing an actor keeps its portrait unless the blueprint says `replacePortrait`.
+- **Export** saves the form as it is, with no generation needed. After generating, **Export with these mechanics locked** also writes the generated sheet or SPC as exact mechanics.
+- **Drop** on the "Blueprint:" line stops using a loaded blueprint's mechanics and creation rules. "Make another" on the Create tab clears it.
+- Code: `blueprint.js` and `blueprint-lock.js` (pure), `blueprint-ui.js`; hooks in `create-tab.js` (`accept`) and `profile-tab.js` (`fetchSheet`, generate, stat edits); `briefFieldId` in `brief.js`; `people` exported from `brief-ui.js`. Test: `tests/forge-blueprint-test.mjs` (57 checks). No existing prompt changed.
+- **Not tried in Foundry or against a real model yet.** To try: on the Profile tab, Import JSON with `docs/character-blueprint.example.json`, then Generate (the sheet step should be skipped), check that the preview says every locked value held, and Export.
+
 ## 0.43.0 (2026-11-29): AI sort for loose pastes, and portraits already in use
 
 - **Sort with AI.** Beside **Sort into the brief**, for prose with no labels ("A tired Brujah bartender, maybe a Camarilla turncoat, never make him a snitch"). One short AI call (JSON, low temperature) files what the notes say into the boxes for the chosen Type, marks "maybe"/"ideally" items as Lean, picks tones only from the tone list, fills Avoid and the Type, and puts everything else in the background notes in the Storyteller's words. It is told never to invent. Its reply is checked like a labelled paste (unknown boxes, tones and types are dropped), and if it dropped most of the text, the whole paste is added to the notes as written. If the call fails, the paste stays in the box. Sorting a paste with no labels at all now points at Sort with AI. Code: `briefSortMessages`, `briefFromAi` in `brief.js`.

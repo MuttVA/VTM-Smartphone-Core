@@ -259,6 +259,9 @@ const LABEL_TO_FIELD = (() => {
   }
   return m
 })()
+/** The brief field id a label names (its id, its own label, or a paste alias), or ''. */
+export const briefFieldId = label => LABEL_TO_FIELD.get(key(label)) ?? ''
+
 function labelKind (label) {
   const k = key(label)
   if (!k) return null
