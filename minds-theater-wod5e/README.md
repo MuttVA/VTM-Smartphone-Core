@@ -4,6 +4,22 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## New in 0.21: smoother fights
+
+- **Waiting on…** While someone is choosing a defense, a line under the turn strip says who everyone is waiting on ("Waiting on Sushi to defend Velvet from Soldier 3"). The GM's **Resolve** button settles it at once: the attack lands as undefended and the defender's prompt closes.
+- **Damage applies itself.** A contest's damage goes straight onto the hurt character's Health track (the lead GM's screen writes it; the card says "Applied by Battle Mode"). Turn it off with the world setting *Battle Mode: apply damage automatically* to go back to the Apply button.
+- **Wounds on the nameplate.** A full Health track shows **Impaired** (−2 dice on physical pools); every box Aggravated shows **Torpor** on a Kindred and **Down** on anyone else.
+- **Several attackers.** V5's rule: each attacker after the first on the same target in a round costs the defender a die. The defense prompt says so and the roll takes it off.
+- **Mob attacks.** When the GM rolls a strike for a fighter with a target, the pool editor lists their side-mates on the stage ("Mob: also attack with", or **All**). Each picked one rolls the same move on its own pool, no dialog, a beat apart; the defender answers them one by one, a die down each time.
+- **Practice fight.** The flask button on the GM's turn strip: the GM answers every defense on their own screen (players' characters too), rolls go out as GM rolls, contest cards are whispered to GMs, nothing is sent to players' screens, no damage is applied and nothing goes on the Chronicle Wire. Click it again to stop (the roll mode goes back).
+
+## Fixed in 0.20: defense prompts, Quick SPCs, Hunger
+
+- **Defenders get their prompt again.** Battle Mode's manifest never switched on its network channel, so Foundry silently dropped every message it sent: the Incoming / Dodge / Counter panel never reached the defender (a player's PC hit by an SPC, or an SPC hit by a player), a player's Target never reached the GM, and strikes only animated on the roller's screen. Messages now travel on Mind's Theater's channel, which is already on, so players only need to reload (F5). The manifest now asks for its own channel too.
+- **Defenses can't get lost.** When nobody plays the target, every connected GM gets the prompt and the first to answer takes it (with two Storytellers it used to go only to whichever GM Foundry listed first). Two attacks on one defender queue up instead of the second wiping the first, and if the defense roll never happens (its dialog closed), the attack lands as undefended after 3 minutes instead of hanging.
+- **Quick SPCs roll their own pools.** A Quick SPC has no Attributes or Skills, so Strength + Brawl, Dodge and every weapon rolled nothing. Battle Mode now rolls what the SPC sheet would: its exceptional pool for the skill (Brawl 6), else its Physical, Social or Mental pool. The pool editor says which. The dock's Roll button opens the SPC's sheet, where each pool rolls with one click.
+- **Only Kindred show Hunger.** wod5e files ghouls under the vampire game line, so ghouls and ghoul Quick SPCs showed Hunger dots and Hunger looks, rolled Hunger dice, could get Messy Criticals, halved Superficial damage and were offered Rouse/Frenzy. Now only real vampires (Vampire actors and vampire Quick SPCs) do. Ghouls keep their Disciplines.
+
 ## New in 0.19: fights go on the record
 
 With **VtM Chronicle Suite — Core** active, every fight now posts to the Chronicle Wire, so the Night Desk's City tab, the Co-Storyteller and the Dawn recap hear about it. Posted once, by the lead GM's client:

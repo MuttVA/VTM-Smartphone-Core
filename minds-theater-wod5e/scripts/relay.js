@@ -11,7 +11,17 @@
 import { MODULE_ID, setTarget, setActivePowers } from "./adapter.js";
 import { setGrapple } from "./strikes.js";
 
-const CHANNEL = `module.${MODULE_ID}`;
+// 0.20.0: Battle Mode's manifest never had "socket": true, so Foundry silently dropped every message on its own channel: defense prompts never reached the
+// defender, players' targets never reached the GM, and strikes only played on the roller's screen. Messages now ride on Mind's Theater's channel, which is
+// enabled (its own handler ignores anything that isn't {type: "op"}), tagged with `bm` so neither module mistakes the other's. Our own channel is still listened
+// to, and the manifest now asks for it, in case Mind's Theater's channel is ever unavailable.
+const OWN_CHANNEL = `module.${MODULE_ID}`;
+const CHANNEL = "module.minds-theater";
+const TAG = "bm";
+
+function emit(msg) {
+  game.socket.emit(CHANNEL, { [TAG]: MODULE_ID, ...msg });
+}
 
 const mtApi = () => game.modules.get("minds-theater")?.api ?? null;
 
@@ -27,7 +37,7 @@ export function requestSetTarget(actor, attackerFigureId, targetFigureId) {
     if (ownedFigure(attackerFigureId, actor.uuid)) setTarget(attackerFigureId, targetFigureId || null);
     return;
   }
-  game.socket.emit(CHANNEL, { kind: "set-target", actorUuid: actor.uuid, attackerFigureId, targetFigureId: targetFigureId || null });
+  emit({ kind: "set-target", actorUuid: actor.uuid, attackerFigureId, targetFigureId: targetFigureId || null });
 }
 
 /** GM: applies directly. Player: sent to the GM to apply — same shape as requestSetTarget. Used both to auto-add an aura on a successful Power roll and for
@@ -38,7 +48,7 @@ export function requestSetActivePowers(actor, figureId, list) {
     if (ownedFigure(figureId, actor.uuid)) setActivePowers(figureId, list);
     return;
   }
-  game.socket.emit(CHANNEL, { kind: "set-powers", actorUuid: actor.uuid, figureId, list });
+  emit({ kind: "set-powers", actorUuid: actor.uuid, figureId, list });
 }
 
 /** GM: applies directly. Player: sent to the GM. `targetFigureId` null releases the hold. */
@@ -48,7 +58,7 @@ export function requestGrapple(actor, figureId, targetFigureId) {
     if (ownedFigure(figureId, actor.uuid)) setGrapple(figureId, targetFigureId || null);
     return;
   }
-  game.socket.emit(CHANNEL, { kind: "grapple", actorUuid: actor.uuid, figureId, targetFigureId: targetFigureId || null });
+  emit({ kind: "grapple", actorUuid: actor.uuid, figureId, targetFigureId: targetFigureId || null });
 }
 
 const strikeHandlers = new Set();
@@ -57,7 +67,7 @@ export function onStrike(handler) {
 }
 /** Tells every other client to play a strike the caller already played locally (Foundry doesn't echo a client's own emit back to it). */
 export function broadcastStrike(payload) {
-  game.socket.emit(CHANNEL, { kind: "strike", ...payload });
+  emit({ ...payload, kind: "strike" });
 }
 
 const defendHandlers = new Set();
@@ -66,13 +76,25 @@ export function onDefend(handler) {
 }
 /** Asks the target's defender (one named client) to roll a defense against a resolved attack roll (strikes.js contests). */
 export function broadcastDefend(contest) {
-  game.socket.emit(CHANNEL, { kind: "defend", ...contest });
+  emit({ ...contest, kind: "defend" });
 }
 
 /** Call once at ready, on every client. Every branch except "strike" is GM-only internally. */
 export function registerRelay() {
-  game.socket.on(CHANNEL, (msg) => {
+  const seen = new Set(); // the same message can't arrive on both channels today, but never act on one twice
+  const handle = (msg, own) => {
     if (!msg || typeof msg !== "object") return;
+    if (!own && msg[TAG] !== MODULE_ID) return; // Mind's Theater's own traffic
+    if (msg.kind === "set-target" || msg.kind === "set-powers" || msg.kind === "grapple") {
+      // Only the first connected GM applies a player's request, so two GMs don't both write it.
+      if (!game.user.isGM || (game.users.activeGM && game.users.activeGM.id !== game.user.id)) return;
+    }
+    const key = msg.id && msg.kind ? `${msg.kind}:${msg.phase ?? ""}:${msg.id}:${msg.attack ?? ""}` : null;
+    if (key) {
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (seen.size > 500) seen.clear();
+    }
     if (msg.kind === "set-target") {
       if (!game.user.isGM) return;
       if (ownedFigure(msg.attackerFigureId, msg.actorUuid)) setTarget(msg.attackerFigureId, msg.targetFigureId || null);
@@ -87,5 +109,11 @@ export function registerRelay() {
     } else if (msg.kind === "defend") {
       for (const handler of defendHandlers) handler(msg);
     }
+  };
+  game.socket.on(CHANNEL, (msg) => {
+    try { handle(msg, false); } catch (err) { console.error("Mind's Theater — Battle Mode | relay failed", err); }
+  });
+  game.socket.on(OWN_CHANNEL, (msg) => {
+    try { handle(msg, true); } catch (err) { console.error("Mind's Theater — Battle Mode | relay failed", err); }
   });
 }

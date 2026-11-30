@@ -6,7 +6,10 @@
 // Flow: pool-editor.js registers a pending strike right before rolling. The roller's own client matches the resulting ChatMessage (actor + roll title, the same way
 // auras.js does), reads hit/miss, Messy Critical and Bestial Failure straight off the stored dice, plays it, and broadcasts it so every other client plays it too.
 
-import { MODULE_ID } from "./adapter.js";
+import { MODULE_ID, isKindred, roundOf } from "./adapter.js";
+
+/** The game line readResult() should judge a roll by: Messy Criticals and Bestial Failures are for Kindred only, never ghouls. */
+const lineForResult = (actor, roll = null) => (actor ? (isKindred(actor) ? "kindred" : actor.system?.gamesystem === "vampire" ? "ghoul" : actor.system?.gamesystem) : roll?.options?.system);
 import { broadcastStrike, onStrike, requestGrapple, broadcastDefend, onDefend } from "./relay.js";
 import { rollItem } from "./rolls.js";
 import { titleCard, tick } from "./feel.js";
@@ -107,7 +110,7 @@ export function readResult(roll, gameLine) {
   const hunger = values(roll.terms?.[2]);
   const tens = [...basic, ...hunger].filter((v) => v === 10).length;
   const crit = success && tens >= 2;
-  const vampire = gameLine === "vampire";
+  const vampire = gameLine === "vampire" || gameLine === "kindred";
   return {
     success,
     crit,
@@ -129,13 +132,13 @@ function handleChatMessage(message) {
   const dIdx = pendingDefense.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (dIdx >= 0) {
     const [d] = pendingDefense.splice(dIdx, 1);
-    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, actor.system?.gamesystem ?? roll.options?.system), d.counterDamage);
+    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, lineForResult(actor)), d.counterDamage);
     return;
   }
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (idx < 0) return;
   const [entry] = pending.splice(idx, 1);
-  const result = readResult(roll, actor.system?.gamesystem ?? roll.options?.system);
+  const result = readResult(roll, lineForResult(actor));
   const potence = entry.potence || /potence/i.test(`${roll.options?.title ?? ""} ${message.flavor ?? ""}`);
   const payload = {
     id: foundry.utils.randomID(), figureId: entry.figureId, targetId: entry.targetId, move: entry.move, potence, result,
@@ -150,9 +153,94 @@ function handleChatMessage(message) {
 /** Plays a resolved strike here and everywhere, and (on the attacker's own client) makes a landed Grapple stick. */
 function finishStrike(payload) {
   if (payload.messageId) openAttacks.delete(payload.messageId);
+  dropWaiting(payload.id);
   playStrike(payload);
-  broadcastStrike(payload);
+  if (!payload.practice) broadcastStrike(payload);
   maybeGrapple(payload);
+}
+
+/* ---------------- practice fights (GM, this screen only) ---------------- */
+
+// 0.21.0: with Practice on, the GM answers every defense on their own screen (players' characters included), nothing is sent to anyone else's screen, contest
+// cards are whispered to the GMs, rolls go out as GM rolls, and no damage is applied automatically. A way to check a fight works before the players arrive.
+let practice = false;
+let savedRollMode = null;
+export const isPractice = () => practice && game.user.isGM;
+export async function setPractice(on) {
+  if (!game.user.isGM) return;
+  practice = !!on;
+  try {
+    if (practice) {
+      savedRollMode = game.settings.get("core", "rollMode");
+      await game.settings.set("core", "rollMode", "gmroll");
+    } else if (savedRollMode) {
+      await game.settings.set("core", "rollMode", savedRollMode);
+      savedRollMode = null;
+    }
+  } catch (err) { /* the roll mode is a nicety */ }
+  ui.notifications.info(practice ? "Practice fight: you answer every defense yourself. Rolls are GM-only and nothing reaches the players." : "Practice fight off.");
+  Hooks.callAll("mtBattleWaiting");
+}
+
+/* ---------------- who is still waiting to defend (every screen) ---------------- */
+
+// Every client hears every defense request, so each keeps its own list of the open ones for the turn strip, and the GM can settle a stuck one from there.
+const waiting = new Map(); // contest id -> contest
+function addWaiting(contest) {
+  if (!contest?.id || waiting.has(contest.id)) return;
+  waiting.set(contest.id, { ...contest, since: Date.now() });
+  Hooks.callAll("mtBattleWaiting");
+}
+function dropWaiting(id) {
+  if (id && waiting.delete(id)) Hooks.callAll("mtBattleWaiting");
+}
+
+/** [{id, attackerName, targetName, defenderName}] for the turn strip. */
+export function openDefenses() {
+  for (const [id, c] of waiting) if (Date.now() - c.since > 600000) waiting.delete(id); // a screen that left mid-contest
+  return [...waiting.values()].map((c) => {
+    let targetName = "Someone";
+    try { targetName = fromUuidSync(c.targetActorUuid)?.name ?? targetName; } catch (err) { /* gone */ }
+    const defenderName = c.defenderUser === GM_DEFENDS ? "the Storyteller" : game.users.get(c.defenderUser)?.name ?? "a player";
+    return { id: c.id, attackerName: c.attackerName, targetName, defenderName };
+  });
+}
+
+/** GM: settle a defense nobody is answering. The attack lands as undefended, and the defender's prompt (if any) goes away. */
+export function resolveWaiting(id) {
+  if (!game.user.isGM) return;
+  const c = waiting.get(id);
+  if (!c) return;
+  if (!c.practice) broadcastDefend({ phase: "claimed", id, defenderUser: c.defenderUser, by: game.userId });
+  liveContests.delete(id);
+  pendingDefense = pendingDefense.filter((p) => p.contest.id !== id);
+  document.querySelector(`#mt-bm-defend[data-contest="${CSS.escape(id)}"]`)?.dispatchEvent(new CustomEvent("mt-bm-claimed"));
+  const { since, ...contest } = c;
+  resolveContest(contest, 0, "No defense (Storyteller)");
+}
+
+/* ---------------- several attackers on one defender (V5: -1 die for each after the first, per turn) ---------------- */
+
+const attackedThisRound = new Map(); // `${round}|${targetActorUuid}` -> attacks so far
+function countAttack(contest) {
+  if (contest.extraAttackers !== undefined) return;
+  const round = roundOf();
+  if (!round) {
+    contest.extraAttackers = 0;
+    return;
+  }
+  for (const k of [...attackedThisRound.keys()]) if (!k.startsWith(`${round}|`)) attackedThisRound.delete(k);
+  const key = `${round}|${contest.targetActorUuid}`;
+  const n = (attackedThisRound.get(key) ?? 0) + 1;
+  attackedThisRound.set(key, n);
+  contest.extraAttackers = n - 1;
+}
+/** Keeps a received contest's count in step with the attacker's, so this screen counts the next attack right too. */
+function noteAttack(contest) {
+  const round = roundOf();
+  if (!round || contest.extraAttackers === undefined) return;
+  const key = `${round}|${contest.targetActorUuid}`;
+  attackedThisRound.set(key, Math.max(attackedThisRound.get(key) ?? 0, contest.extraAttackers + 1));
 }
 
 function maybeGrapple(p) {
@@ -189,19 +277,43 @@ const figureActor = (id) => {
   try { return f?.actorUuid ? fromUuidSync(f.actorUuid) : null; } catch (err) { return null; }
 };
 
-/** The one client that answers for this Actor: the first connected player who owns it, otherwise the active GM. */
+/** Who answers for this Actor: the first connected player who owns it, otherwise the Storytellers ("GM": every connected GM sees the prompt and the first to
+ * answer takes it, so it lands on whichever GM is running the fight, not just the first one Foundry lists). */
+const GM_DEFENDS = "GM";
 function defenderUserId(actor) {
+  if (isPractice()) return game.userId;
   const owners = game.users.filter((u) => u.active && !u.isGM && actor.testUserPermission(u, "OWNER")).sort((a, b) => a.id.localeCompare(b.id));
-  return owners[0]?.id ?? game.users.activeGM?.id ?? null;
+  return owners[0]?.id ?? (game.users.activeGM ? GM_DEFENDS : null);
+}
+const isMyDefense = (c) => c.defenderUser === game.userId || (c.defenderUser === GM_DEFENDS && game.user.isGM);
+
+/** A defender can face several attacks at once (two soldiers on one PC): their prompts queue up instead of the newer one wiping the older. */
+let defenseQueue = Promise.resolve();
+function queueDefense(contest) {
+  liveContests.set(contest.id, contest);
+  defenseQueue = defenseQueue.then(() => (liveContests.has(contest.id) ? askDefense(contest) : null)).catch((err) => console.error("Mind's Theater — Battle Mode | defense failed", err));
+  return defenseQueue;
+}
+
+/** Another GM took this defense: drop our copy of the prompt. */
+function onClaimed(id) {
+  pendingDefense = pendingDefense.filter((p) => p.contest.id !== id);
+  if (!liveContests.has(id)) return;
+  liveContests.delete(id);
+  const el = document.querySelector(`#mt-bm-defend[data-contest="${CSS.escape(id)}"]`);
+  if (el) el.dispatchEvent(new CustomEvent("mt-bm-claimed"));
 }
 
 function requestDefense(payload, targetActor) {
-  const contest = { ...payload, targetActorUuid: targetActor.uuid, defenderUser: defenderUserId(targetActor) };
+  const contest = { ...payload, targetActorUuid: targetActor.uuid, defenderUser: defenderUserId(targetActor), practice: isPractice() };
+  countAttack(contest); // counted where the attack starts and sent along, so every screen agrees on the penalty
+  addWaiting(contest);
   // Until the defense resolves, a Willpower reroll on this attack still counts (see initStrikes' updateChatMessage hook).
   if (contest.messageId) openAttacks.set(contest.messageId, contest);
   setTimeout(() => openAttacks.delete(contest.messageId), 300000);
   if (!contest.defenderUser) return resolveContest(contest, 0, "No defense");
-  if (contest.defenderUser === game.userId) return askDefense(contest);
+  // A GM attacking a GM-run character answers it right here (an SPC on an SPC).
+  if (contest.defenderUser === game.userId || (contest.defenderUser === GM_DEFENDS && game.user.isGM)) return queueDefense(contest);
   ui.notifications.info(`${targetActor.name} is rolling to defend.`);
   broadcastDefend(contest);
 }
@@ -226,8 +338,8 @@ function normDamage(d) {
 
 /** The default damage for a move or weapon against a target Actor: fangs are Aggravated; vampires halve the rest; a weapon brings its own rating. */
 export function defaultDamage(move, targetActor, weaponItem = null) {
-  const line = targetActor?.system?.gamesystem;
-  const type = move === "bite" ? "aggravated" : line === "vampire" ? "halved" : line ? "unhalved" : "halved";
+  // Only Kindred halve Superficial damage; ghouls (gamesystem "vampire" in wod5e) take it in full like mortals.
+  const type = move === "bite" ? "aggravated" : !targetActor ? "halved" : isKindred(targetActor) ? "halved" : "unhalved";
   // wod5e keeps a weapon's damage rating in system.weaponvalue (the "Value" box on the weapon sheet).
   const fromItem = weaponItem ? Number(weaponItem.system?.weaponvalue ?? NaN) : NaN;
   const weapon = Number.isFinite(fromItem) ? fromItem : move === "slash" || move === "shoot" ? 2 : 0;
@@ -281,6 +393,7 @@ export function wireDamageControls(root) {
 /* ---------------- the defense panel ---------------- */
 
 /** Dodge, or Counter with one of the defender's own attacks (any move, or a weapon off their sheet). Resolves to {option, damage} or null (take the hit). */
+const CLAIMED = Symbol("claimed");
 function defensePanel(contest, actor, options) {
   document.getElementById("mt-bm-defend")?.remove();
   const m = MOVES[contest.move];
@@ -293,6 +406,7 @@ function defensePanel(contest, actor, options) {
     <div class="mt-bm-def-kicker">Incoming</div>
     <div class="mt-bm-def-title"><strong>${esc(contest.attackerName)}</strong> <i class="fa-solid ${m?.icon ?? "fa-hand-fist"}"></i> ${esc(m?.label ?? "Attack")}</div>
     <div class="mt-bm-def-sub">on <strong>${esc(actor.name)}</strong> · <span class="mt-bm-def-num">${contest.attack}</span> <span class="mt-bm-def-word">${contest.attack === 1 ? "success" : "successes"}</span> to beat</div>
+    ${contest.extraAttackers > 0 ? `<div class="mt-bm-def-penalty"><i class="fa-solid fa-users"></i> &minus;${contest.extraAttackers} ${contest.extraAttackers === 1 ? "die" : "dice"}: attacker number ${contest.extraAttackers + 1} on them this turn</div>` : ""}
     <button type="button" class="mt-bm-def-opt is-on" data-opt="dodge">
       <i class="fa-solid fa-person-running"></i><span><b>Dodge</b><small>Dexterity + Athletics</small></span>
     </button>
@@ -332,6 +446,7 @@ function defensePanel(contest, actor, options) {
       resolve(v);
     };
     wrap.querySelector(".mt-bm-def-take").addEventListener("click", () => done(null));
+    wrap.addEventListener("mt-bm-claimed", () => done(CLAIMED), { once: true });
     rollBtn.addEventListener("click", () => done({ option: options.find((x) => x.action === picked), damage: wrapReader() }));
   });
 }
@@ -342,9 +457,10 @@ async function askDefense(contest) {
   const m = MOVES[contest.move];
   if (!actor || !m) return resolveContest(contest, 0, "No defense");
   const line = actor.system?.gamesystem;
+  const kindred = isKindred(actor);
   const options = [{ action: "dodge", title: "Dodge", pool: ["attributes.dexterity", "skills.athletics"] }];
   for (const [key, mv] of Object.entries(MOVES)) {
-    if (key === "bite" && line !== "vampire" && line !== "werewolf") continue;
+    if (key === "bite" && !kindred && line !== "werewolf") continue;
     options.push({ action: `c-${key}`, title: `Counter: ${mv.label}`, short: mv.label, pool: (mv.pool ?? [{ path: "attributes.strength" }, { path: "skills.brawl" }]).map((e) => e.path), counterMove: key });
   }
   for (const w of actor.items?.filter?.((i) => i.type === "weapon") ?? []) {
@@ -356,8 +472,16 @@ async function askDefense(contest) {
   } catch (err) {
     console.error("Mind's Theater — Battle Mode | defense panel failed", err);
   }
+  if (picked === CLAIMED || !liveContests.has(contest.id)) return; // another GM answered it
+  if (contest.defenderUser === GM_DEFENDS) broadcastDefend({ phase: "claimed", id: contest.id, defenderUser: GM_DEFENDS, by: game.userId });
   const o = picked?.option;
   if (!o) return resolveContest(contest, 0, "No defense");
+  // If the defense roll never happens (its wod5e dialog closed), the attack still lands after a while instead of hanging forever.
+  setTimeout(() => {
+    if (!liveContests.has(contest.id)) return;
+    pendingDefense = pendingDefense.filter((p) => p.contest.id !== contest.id);
+    resolveContest(contest, 0, "No defense roll");
+  }, 180000);
   pendingDefense.push({ actorId: actor.id, title: o.title, contest, counterMove: o.counterMove ?? null, counterDamage: picked.damage, expiresAt: Date.now() + 180000 });
   let data;
   if (o.weapon) {
@@ -366,6 +490,12 @@ async function askDefense(contest) {
     data.name = o.title;
   } else {
     data = { name: o.title, type: "weapon", img: "icons/svg/shield.svg", system: { dicepool: Object.fromEntries(o.pool.map((path, i) => [`d${i}`, { path }])), description: "", modifier: 0 } };
+  }
+  // V5: defending against several attackers in one turn costs a die for each one after the first.
+  const penalty = Math.max(0, Number(contest.extraAttackers) || 0);
+  if (penalty) {
+    data.system = data.system ?? {};
+    data.system.modifier = (Number(data.system.modifier) || 0) - penalty;
   }
   rollItem(actor, new Item.implementation(data, { parent: actor }));
 }
@@ -388,7 +518,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   if (countered) {
     const dr = defenseResult ?? {};
     setTimeout(() => finishStrike({
-      id: foundry.utils.randomID(), figureId: contest.targetId, targetId: contest.figureId, move: counterMove, potence: false,
+      id: foundry.utils.randomID(), figureId: contest.targetId, targetId: contest.figureId, move: counterMove, potence: false, practice: !!contest.practice,
       result: { success: true, crit: !!dr.crit, messy: !!dr.messy, bestial: false, margin: -margin, damage: counterHurt, damageType: cd.type }, byUser: game.userId
     }), MOVES[contest.move]?.ranged ? 1000 : 1300);
   }
@@ -407,6 +537,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
       : `<div class="mt-bm-card-none">${defense === contest.attack ? "Dead even. No harm done." : "No harm done."}</div>`;
   ChatMessage.create({
     speaker: target ? ChatMessage.getSpeaker({ actor: target }) : undefined,
+    ...(contest.practice ? { whisper: game.users.filter((u) => u.isGM).map((u) => u.id) } : {}),
     content: `<div class="mt-bm-card mt-bm-card-${kind}">
       <div class="mt-bm-card-head"><span class="mt-bm-card-kicker">Contest</span><span class="mt-bm-card-verdict">${verdict}</span></div>
       <div class="mt-bm-card-vs">
@@ -421,8 +552,9 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
       [MODULE_ID]: {
         ...(hurtUuid && hurtAmount ? { damage: { actorUuid: hurtUuid, amount: hurtAmount, type: hurtType === "aggravated" ? "aggravated" : "superficial" } } : {}),
         // 0.19: what happened, for the Chronicle Wire and the Beast's Frenzy button (chronicle.js).
+        ...(contest.practice ? { practice: true } : {}),
         contest: {
-          kind, verdict, move: m?.label ?? "Attack",
+          kind, verdict, move: m?.label ?? "Attack", practice: !!contest.practice,
           hitter: hit ? contest.attackerName : countered ? (target?.name ?? "Target") : null,
           hurt: hit ? (target?.name ?? "Target") : countered ? contest.attackerName : null,
           hurtActorUuid: hurtUuid, hurtActorId: hurtUuid ? (fromUuidSync(hurtUuid)?.id ?? null) : null,
@@ -440,14 +572,20 @@ export function initStrikes() {
   onStrike((payload) => {
     try {
       if (payload.messageId) openAttacks.delete(payload.messageId);
+      dropWaiting(payload.id);
       playStrike(payload);
       maybeGrapple(payload);
     } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });
   onDefend((contest) => {
-    if (contest.defenderUser !== game.userId) return;
+    if (!contest.phase) {
+      noteAttack(contest);
+      addWaiting(contest);
+    }
+    if (!isMyDefense(contest)) return;
+    if (contest.phase === "claimed") return contest.by !== game.userId && onClaimed(contest.id);
     if (contest.phase === "update") return applyAttackUpdate(contest);
-    askDefense(contest).catch((err) => console.error("Mind's Theater — Battle Mode | defense failed", err));
+    queueDefense(contest);
   });
   // A Willpower reroll edits the attack's chat message in place. While its defense is still open, send the new count to the defender.
   Hooks.on("updateChatMessage", (message) => {
@@ -455,10 +593,11 @@ export function initStrikes() {
     const roll = message.rolls?.[0];
     if (!c || !roll) return;
     const actor = ChatMessage.getSpeakerActor(message.speaker);
-    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, actor?.system?.gamesystem ?? roll.options?.system) };
+    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, lineForResult(actor, roll)) };
     c.attack = update.attack;
     c.result = update.result;
     if (c.defenderUser === game.userId) applyAttackUpdate(update);
+    else if (c.defenderUser === GM_DEFENDS && game.user.isGM) { applyAttackUpdate(update); broadcastDefend(update); }
     else broadcastDefend(update);
   });
 }

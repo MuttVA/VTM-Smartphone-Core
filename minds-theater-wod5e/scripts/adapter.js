@@ -21,6 +21,16 @@ export function gameLineOf(actor) {
   return map[actor.type] ?? "mortal";
 }
 
+/** A real vampire: wod5e files ghouls (and ghoul or vampire Quick SPCs) under the "vampire" game line, so `gamesystem === "vampire"` alone also catches every
+ * ghoul. Only Kindred have Hunger, frenzy, Rouse checks, Messy Criticals and halved Superficial damage. */
+export const isKindred = (actor) => !!actor && (actor.type === "vampire" || (actor.type === "spc" && actor.system?.spcType === "vampire"));
+
+/** A ghoul: a full Ghoul actor or a Quick SPC whose type is ghoul. Ghouls use Disciplines but have no Hunger. */
+export const isGhoul = (actor) => !!actor && (actor.type === "ghoul" || (actor.type === "spc" && actor.system?.spcType === "ghoul"));
+
+/** A Quick SPC (wod5e's "spc" actor type): no Attributes or Skills, only Physical/Social/Mental pools and a few exceptional pools. */
+export const isQuickSpc = (actor) => actor?.type === "spc";
+
 /** Only the Actor's owner (or the GM) sees their resource numbers; everyone else gets name/art only — never their game line, Hunger, powers, Frenzy or alternate forms. */
 export const canSeeDetail = (actor) => game.user.isGM || !!actor?.isOwner;
 
@@ -38,15 +48,18 @@ function cellOf(actor) {
 export function snapshot(actor) {
   const gameLine = gameLineOf(actor);
   const visible = canSeeDetail(actor);
-  const out = { gameLine, visible };
+  const out = { gameLine, visible, kindred: isKindred(actor), ghoul: isGhoul(actor), spc: isQuickSpc(actor) };
   if (!actor || !visible) return out;
   const s = actor.system ?? {};
   // .value on these is derived (max - (aggravated + superficial/2)) every prepare pass; the boxes are drawn from max/aggravated/superficial directly, never .value.
   out.health = { max: s.health?.max ?? 0, aggravated: s.health?.aggravated ?? 0, superficial: s.health?.superficial ?? 0 };
   out.willpower = { max: s.willpower?.max ?? 0, aggravated: s.willpower?.aggravated ?? 0, superficial: s.willpower?.superficial ?? 0 };
   if (gameLine === "vampire") {
-    out.hunger = { value: s.hunger?.value ?? 0, max: s.hunger?.max ?? 5 };
-    out.frenzy = !!s.frenzyActive;
+    // Ghouls share the vampire game line (Disciplines) but have no Hunger and don't frenzy.
+    if (out.kindred) {
+      out.hunger = { value: s.hunger?.value ?? 0, max: s.hunger?.max ?? 5 };
+      out.frenzy = !!s.frenzyActive;
+    }
   } else if (gameLine === "werewolf") {
     out.rage = { value: s.rage?.value ?? 0, max: s.rage?.max ?? 5 };
     out.form = s.activeForm || "homid";

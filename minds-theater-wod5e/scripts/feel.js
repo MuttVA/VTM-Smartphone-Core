@@ -2,7 +2,7 @@
 // Critical or Bestial Failure, a short fight ticker under the turn strip, and the Apply damage button on the contest chat card. Presentation only, except Apply,
 // which writes the target's Health track (GM, or the target's owner).
 
-import { MODULE_ID } from "./adapter.js";
+import { MODULE_ID, isKindred } from "./adapter.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const route = (p) => (foundry.utils?.getRoute ? foundry.utils.getRoute(p) : `/${p}`);
@@ -69,8 +69,8 @@ export function bloodEl(figureId, actor) {
 export function hungerLook(actor) {
   const s = actor?.system;
   if (!s) return "";
-  if (s.frenzyActive) return "frenzy";
-  if (s.gamesystem !== "vampire" && actor?.type !== "vampire") return "";
+  if (s.frenzyActive && (isKindred(actor) || s.gamesystem === "werewolf")) return "frenzy";
+  if (!isKindred(actor)) return ""; // ghouls (and ghoul Quick SPCs) share the vampire game line but have no Hunger
   const v = Number(s.hunger?.value) || 0;
   return v >= 5 ? "h5" : v >= 4 ? "h4" : v >= 3 ? "h3" : v >= 2 ? "h2" : "";
 }
@@ -174,6 +174,38 @@ export function addDamage(health, amount, aggravated) {
   return { superficial: sup, aggravated: agg };
 }
 
+/* ---------------- auto-apply (0.21.0) ---------------- */
+
+/** The "Apply damage automatically" world setting. */
+const autoDamageOn = () => {
+  try { return game.settings.get(MODULE_ID, "autoDamage") !== false; } catch (err) { return true; }
+};
+
+/** Lead GM only: writes a contest card's damage straight onto the Health track, once. Practice fights never do. */
+async function autoApply(message) {
+  if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf) || !autoDamageOn()) return;
+  const data = message.getFlag(MODULE_ID, "damage");
+  if (!data || message.getFlag(MODULE_ID, "applied") || message.getFlag(MODULE_ID, "practice")) return;
+  const actor = await fromUuid(data.actorUuid);
+  if (!actor) return;
+  const next = addDamage(actor.system?.health, Number(data.amount) || 0, data.type === "aggravated");
+  await actor.update({ "system.health.superficial": next.superficial, "system.health.aggravated": next.aggravated });
+  await message.setFlag(MODULE_ID, "applied", "Battle Mode");
+}
+
+/** How hurt someone is, for the nameplate: "" | "impaired" (Health track full) | "torpor" (a Kindred, all Aggravated) | "down" (anyone else, all Aggravated).
+ * V5: a full Health track means Impaired (-2 dice on physical pools); once every box is Aggravated a vampire falls into torpor and anyone else is dying. */
+export function woundState(actor) {
+  const h = actor?.system?.health;
+  const max = Number(h?.max) || 0;
+  if (!max) return "";
+  const agg = Number(h.aggravated) || 0;
+  const sup = Number(h.superficial) || 0;
+  if (agg >= max) return isKindred(actor) ? "torpor" : "down";
+  if (agg + sup >= max) return "impaired";
+  return "";
+}
+
 async function applyFromCard(message, button) {
   const data = message.getFlag(MODULE_ID, "damage");
   if (!data || message.getFlag(MODULE_ID, "applied")) return;
@@ -187,6 +219,9 @@ async function applyFromCard(message, button) {
 }
 
 export function initFeel() {
+  Hooks.on("createChatMessage", (message) => {
+    autoApply(message).catch((err) => console.error("Mind's Theater — Battle Mode | auto damage failed", err));
+  });
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const btn = html.querySelector?.("[data-mt-apply]");
     if (!btn) return;
@@ -196,6 +231,11 @@ export function initFeel() {
     try { actor = data ? fromUuidSync(data.actorUuid) : null; } catch (err) { /* compendium or missing */ }
     if (applied) {
       btn.outerHTML = `<div class="mt-bm-card-applied"><i class="fa-solid fa-droplet"></i> Applied by ${esc(applied)}</div>`;
+      return;
+    }
+    // Auto-apply is on and a GM is here to do it: no button, so nobody applies it a second time by hand.
+    if (autoDamageOn() && game.users.activeGM && !message.getFlag(MODULE_ID, "practice")) {
+      btn.outerHTML = `<div class="mt-bm-card-applied"><i class="fa-solid fa-droplet"></i> Applying&hellip;</div>`;
       return;
     }
     if (!actor?.isOwner) {
