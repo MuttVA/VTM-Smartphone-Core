@@ -1,5 +1,5 @@
 /**
- * Nightcap: what a player sees. An ordinary swipe-dating app. The game underneath only shows through:
+ * Bleedr: what a player sees. An ordinary swipe-dating app. The game underneath only shows through:
  *   Resonance  -> the vibe tags on a profile, and the "Top Pick" / "Rare Find" badges
  *   Hunger     -> the app itself: a pulse on the photos at 3, a red edge and nearest-first at 4,
  *                 at 5 the Beast sometimes swipes for you

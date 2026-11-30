@@ -1,5 +1,5 @@
 /**
- * Nightcap: the pure rules. No Foundry in here, so the tests can import it directly.
+ * Bleedr: the pure rules. No Foundry in here, so the tests can import it directly.
  *
  *   Resonance  -> what a vessel's blood carries. On the player's phone it only ever shows as the
  *                 "vibe" tags on a profile (the in-world app has no idea what it's really sorting).

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Phone: Nightcap
+# VtM Chronicle Suite — Phone: Bleedr
 
 A swipe-style dating app for the VtM Chronicle Phone, for finding vessels. In-world it is just a dating
 app in Las Vegas, 2024. Underneath, the Storyteller decides who is on it and what their blood carries.
@@ -38,7 +38,7 @@ lead GM's client. Anything that happens while no GM is online is answered when o
 
 ## Settings
 
-App name (default Nightcap), how players see Resonance (vibes / plainly / hidden), the Beast swiping at
+App name (default Bleedr), how players see Resonance (vibes / plainly / hidden), the Beast swiping at
 Hunger 5, Forge replies (off / draft / automatic), answer instantly.
 
 ## Chronicle Wire

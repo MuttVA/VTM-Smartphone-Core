@@ -1,5 +1,5 @@
 /**
- * VtM Chronicle Suite — Phone: Nightcap (a swipe-dating app for finding vessels)
+ * VtM Chronicle Suite — Phone: Bleedr (a swipe-dating app for finding vessels)
  *
  *   data.js        pure rules: Resonance as vibes, the deck, the hunt dice, the profile generator
  *   store.js       roster (world setting), Storyteller notes (hidden journal), each character's flags,
@@ -10,7 +10,7 @@
  */
 
 import {
-  MODULE_ID, appName, answer, ensureNotesJournal, isLeadGM, matchesOf, profileById, roster, saveProfile, feed, decide, reply
+  MODULE_ID, appName, answer, ensureNotesJournal, notesJournal, isLeadGM, matchesOf, profileById, roster, saveProfile, feed, decide, reply
 } from './store.js'
 import { renderPlayer, unreadCount } from './player-view.js'
 import { renderStoryteller, inboxItems } from './st-view.js'
@@ -41,7 +41,7 @@ function injectStylesheet () {
 
 Hooks.once('init', () => {
   const reg = (key, data) => game.settings.register(MODULE_ID, key, { name: `${MODULE_ID}.settings.${key}.name`, hint: `${MODULE_ID}.settings.${key}.hint`, ...data })
-  reg('appName', { scope: 'world', config: true, type: String, default: 'Nightcap', onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() } })
+  reg('appName', { scope: 'world', config: true, type: String, default: 'Bleedr', onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() } })
   reg('resonanceDisplay', {
     scope: 'world', config: true, type: String, default: 'vibes',
     choices: { vibes: `${MODULE_ID}.settings.resonanceDisplay.vibes`, plain: `${MODULE_ID}.settings.resonanceDisplay.plain`, hidden: `${MODULE_ID}.settings.resonanceDisplay.hidden` },
@@ -73,12 +73,25 @@ Hooks.once('ready', async () => {
     reply
   }
   if (game.user.isGM) {
+    if (isLeadGM()) await renameFromNightcap()
     await ensureNotesJournal()
     // Anything that came in while no GM was here.
     if (isLeadGM()) for (const a of game.actors.contents) if (a.getFlag(MODULE_ID, 'matches')) answer(a, { aiReply })
   }
   if (!game.modules.get('vtm-chronicle-phone')?.active) ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
 })
+
+/**
+ * The app used to be called Nightcap. A world that saved that old default keeps showing it, so move
+ * it (and the notes journal's title) over to Bleedr once. A name the GM chose themselves is left alone.
+ */
+async function renameFromNightcap () {
+  try {
+    if (String(game.settings.get(MODULE_ID, 'appName')).trim() === 'Nightcap') await game.settings.set(MODULE_ID, 'appName', 'Bleedr')
+    const j = notesJournal()
+    if (j?.name?.startsWith('Nightcap:')) await j.update({ name: j.name.replace(/^Nightcap:/, `${appName()}:`) })
+  } catch (err) { console.warn(`${MODULE_ID} | rename from Nightcap failed`, err) }
+}
 
 /** When a GM opens the app from a notification it carries {actorId, candId}. */
 function storytellerState (params) {
