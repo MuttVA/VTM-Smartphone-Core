@@ -28,6 +28,7 @@ import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } fro
 import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
+import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -36,14 +37,14 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null
   }
 }
 
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null })
 }
 
 /**
@@ -59,7 +60,7 @@ export async function startEditSpc (cs, actor, vocab) {
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
-    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', brief: newBrief(),
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', brief: newBrief(),
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     prepared: { spec, resolved: await resolveSpcItems(spec) },
     history: [
@@ -149,7 +150,7 @@ export function drawCreate (app, info) {
   if (cs.created) result = createdCard(cs)
   else if (cs.prepared && cs.vocab) {
     result = cs.mode === 'spc'
-      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId, portraitPath: cs.portraitPath })
+      ? spcPreview(cs.prepared.spec, cs.prepared.resolved, cs.vocab, { busy: !!cs.busy, qty: cs.qty, editing: !!cs.editActorId, portrait: portraitPanel(cs, { busy: !!cs.busy }) })
       : itemsPreview(cs.prepared.items, cs.prepared.hits, cs.vocab, { kept: cs.kept, actors, addTo: cs.addTo, busy: !!cs.busy })
   }
 
@@ -170,7 +171,8 @@ export function drawCreate (app, info) {
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
       ${cs.mode === 'spc' && !cs.editActorId ? nightfeedPanel(cs.nightfeed ??= newNightfeed(), { busy: !!cs.busy }) : ''}
       ${attachRow(cs, !!cs.busy)}
-      ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait and leave the description blank to build the SPC from the image alone.</p>' : ''}
+      ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait (or pick one below) and leave the description blank to build the SPC from the image alone. The image becomes their portrait unless you choose another.</p>' : ''}
+      ${cs.mode === 'spc' && !cs.prepared ? portraitPanel(cs, { busy: !!cs.busy, compact: true }) : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
       ${cs.note && !cs.busy ? `<p class="vtm-forge-hint">${esc(cs.note)}</p>` : ''}
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
@@ -258,8 +260,25 @@ export function bindCreate (app, root, on, val) {
   }
 
   bindAttach(cs, on, redraw)
-  bindBrief({ get: () => cs.brief, set: b => { cs.brief = b } }, on, val, redraw)
+  bindBrief({
+    get: () => cs.brief,
+    set: b => { cs.brief = b },
+    getType: () => cs.spcType,
+    // a pasted Type line sets the form's Type (the form is read back on redraw, so set the dropdown too)
+    setType: t => {
+      const id = t === 'thinblood' ? 'vampire' : t
+      if (!SPC_TYPES[id]) return false
+      cs.spcType = id
+      const sel = root.querySelector('[name="spcType"]')
+      if (sel) sel.value = id
+      return SPC_TYPES[id]
+    }
+  }, on, val, redraw)
   bindNightfeed(() => (cs.nightfeed ??= newNightfeed()), on, redraw)
+  bindPortrait(cs, on, redraw)
+  restoreGallery(root, cs)
+  // the Type decides which brief boxes show
+  on('[name="spcType"]', () => redraw(), 'change')
 
   on('[data-mode]', (e, n) => {
     keep()
@@ -271,20 +290,6 @@ export function bindCreate (app, root, on, val) {
   })
   on('[data-act="toggle-context"]', () => {
     cs.showContext = !cs.showContext
-    redraw()
-  })
-  on('[data-act="pick-portrait"]', () => {
-    new FilePicker({
-      type: 'image',
-      current: cs.portraitPath,
-      callback: path => {
-        cs.portraitPath = path
-        redraw()
-      }
-    }).render(true)
-  })
-  on('[data-act="clear-portrait"]', () => {
-    cs.portraitPath = ''
     redraw()
   })
 
@@ -366,7 +371,9 @@ export function bindCreate (app, root, on, val) {
     keep()
     const editing = cs.mode === 'spc' && cs.editActorId
     return run(app, editing ? 'Saving changes…' : cs.mode === 'spc' ? (cs.qty > 1 ? `Creating ${cs.qty} actors…` : 'Creating the actor…') : 'Creating…', async () => {
-      const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place, img: cs.portraitPath }
+      // 0.42.0: the picked portrait, else the attached source image (saved into the SPC portraits folder)
+      const img = cs.mode === 'spc' ? await resolvePortrait(cs) : ''
+      const meta = { vocab: cs.vocab, prompt: cs.prompt, model: getConnection().model, place: cs.place, img }
       if (cs.mode === 'spc') {
         if (editing) {
           const actor = game.actors.get(cs.editActorId)
@@ -408,6 +415,9 @@ export function bindCreate (app, root, on, val) {
     cs.qty = 1
     cs.attachments = []
     cs.editActorId = ''
+    cs.portraitPath = ''
+    cs.portraitOff = false
+    cs.currentImg = ''
     app.draw()
   })
 

@@ -86,7 +86,9 @@ export async function readAttachment (file) {
       return clipText({ name: file.name, kind, text })
     }
     if (kind === 'text') return clipText({ name: file.name, kind, text: await file.text() })
-    return { name: file.name, kind, dataUrl: await imageDataUrl(file) }
+    // 0.42.0: the original file rides along (not enumerable, so it never ends up in saved state) so an
+    // attached image can become the character's portrait at full size (portrait.js)
+    return Object.defineProperty({ name: file.name, kind, dataUrl: await imageDataUrl(file) }, 'file', { value: file, enumerable: false })
   } catch (err) {
     return { name: file.name, kind, error: `Couldn't read "${file.name}": ${err.message}` }
   }

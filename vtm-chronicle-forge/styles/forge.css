@@ -1539,3 +1539,86 @@ body.vtmc-ui .vtm-forge-brief-tone.on { border-color: var(--vtmc-line-accent); c
 .vtm-forge-nightfeed .vtm-forge-brief-tones { margin: 6px 0 8px; }
 .vtm-forge-nightfeed textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .vtm-forge-nightfeed > .vtm-forge-inline { margin-top: 8px; }
+
+/* 0.42.0: the portrait panel (portrait.js): thumbnail + buttons in a row, and the SPC portraits browser */
+.vtm-forge-card > .vtm-forge-portrait-picker,
+.vtm-forge-portrait-picker.compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+.vtm-forge-card > .vtm-forge-portrait-picker .vtm-forge-portrait-thumb { width: 96px; height: 96px; }
+.vtm-forge-card > .vtm-forge-portrait-picker .vtm-forge-portrait-actions,
+.vtm-forge-portrait-picker.compact .vtm-forge-portrait-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.vtm-forge-portrait-picker .vtm-forge-portrait-actions button { font-size: 11px; }
+.vtm-forge-portrait-label {
+  flex: 1 0 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 420px;
+}
+.vtm-forge-gallery {
+  border: 1px solid var(--vtm-forge-border);
+  border-radius: 4px;
+  padding: 6px;
+  margin: 4px 0 8px;
+  background: var(--vtm-forge-black-soft);
+}
+.vtm-forge-gallery .vtm-forge-row { align-items: center; flex-wrap: wrap; gap: 6px; }
+.vtm-forge-gallery .vtm-forge-row > button { flex: 0 0 auto; width: auto; font-size: 11px; padding: 2px 8px; }
+.vtm-forge-gallery input[type="search"] { flex: 1 1 160px; min-width: 0; }
+.vtm-forge-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 6px 0;
+  padding-right: 4px;
+}
+.vtm-forge-gallery-tile {
+  padding: 0;
+  margin: 0;
+  aspect-ratio: 1;
+  width: 100%;
+  height: auto;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: var(--vtm-forge-black);
+  cursor: pointer;
+  overflow: hidden;
+  line-height: 0;
+}
+.vtm-forge-gallery-tile[hidden] { display: none; }
+.vtm-forge-gallery-tile img { width: 100%; height: 100%; object-fit: cover; border: 0; }
+.vtm-forge-gallery-tile:hover { border-color: var(--vtm-forge-border); }
+.vtm-forge-gallery-tile.chosen { border-color: var(--vtm-forge-gold); box-shadow: 0 0 8px var(--vtm-forge-gold-soft); }
+
+/* 0.42.0: the brief's paste-it-all box */
+.vtm-forge-brief-paste textarea { width: 100%; box-sizing: border-box; min-height: 90px; resize: vertical; font-family: inherit; }
+.vtm-forge-brief-paste .vtm-forge-row { align-items: center; flex-wrap: wrap; }
+.vtm-forge-brief-paste .vtm-forge-row > .vtm-forge-quiet { flex: 1 1 240px; }
+
+/* 0.43.0: portraits already in use are dimmed, and can be hidden */
+.vtm-forge-gallery-tile { position: relative; }
+.vtm-forge-gallery-tile.used img { opacity: 0.35; filter: grayscale(0.7); }
+.vtm-forge-gallery-tile.used:hover img, .vtm-forge-gallery-tile.used.chosen img { opacity: 0.85; filter: none; }
+.vtm-forge-gallery-used {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--vtm-forge-gold);
+}
+.vtm-forge-gallery.hide-used .vtm-forge-gallery-tile.used:not(.chosen) { display: none; }

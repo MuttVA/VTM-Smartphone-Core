@@ -31,6 +31,7 @@ import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
+import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -41,7 +42,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed()
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed()
   }
 }
 
@@ -58,7 +59,7 @@ const reset = ps => {
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
-const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'brief', 'nightfeed']
+const SNAPSHOT = ['prepared', 'sheetHistory', 'profileHistory', 'sheetRaw', 'profileRaw', 'prompt', 'place', 'results', 'request', 'detail', 'charType', 'ageClass', 'powerTier', 'coterieId', 'attachments', 'editActorId', 'portraitPath', 'portraitOff', 'currentImg', 'brief', 'nightfeed']
 const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
@@ -72,7 +73,7 @@ const existingNames = () => game.actors.map(a => a.name)
 export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
   park(ps)
   reset(ps)
-  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', autostart: false, brief: newBrief() })
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: false, brief: newBrief() })
 }
 
 /**
@@ -90,7 +91,7 @@ export async function startEditProfile (ps, actor, vocab) {
   const profileJson = JSON.stringify(profile)
   const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', scope: 'auto', brief: newBrief(),
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', scope: 'auto', brief: newBrief(),
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -195,16 +196,9 @@ function preview (ps) {
     book = `<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> The character sheet is ready, but its profile hasn't been written yet. <button type="button" data-act="write-profile" ${busy}><i class="fa-solid fa-feather-pointed"></i> Write the profile</button></p><div class="vtm-forge-book">${statBlock(ps)}</div>`
   }
 
-  const portrait = `<div class="vtm-forge-portrait-picker">
-    <img class="vtm-forge-portrait-thumb" src="${esc(ps.portraitPath || 'icons/svg/mystery-man.svg')}" alt="">
-    <div class="vtm-forge-portrait-actions">
-      <button type="button" data-act="pick-portrait" ${busy}><i class="fa-solid fa-upload"></i> ${ps.portraitPath ? 'Change Portrait' : 'Upload Portrait'}</button>
-      ${ps.portraitPath ? `<button type="button" data-act="clear-portrait" ${busy}>Use Default</button>` : ''}
-    </div>
-  </div>`
-
   return `<section class="vtm-forge-card vtm-forge-preview">
-    <div class="vtm-forge-head">${portrait}<div class="vtm-forge-headtext"><h3>${esc(sheet.name)}${sheet.alias ? ` <small>“${esc(sheet.alias)}”</small>` : ''}</h3><small>${esc(summarizeSheet(sheet))}${sheet.concept ? ` · ${esc(sheet.concept)}` : ''}</small></div></div>
+    <div class="vtm-forge-head"><div class="vtm-forge-headtext"><h3>${esc(sheet.name)}${sheet.alias ? ` <small>“${esc(sheet.alias)}”</small>` : ''}</h3><small>${esc(summarizeSheet(sheet))}${sheet.concept ? ` · ${esc(sheet.concept)}` : ''}</small></div></div>
+    ${portraitPanel(ps, { busy: !!ps.busy })}
     ${warnings.length ? `<ul class="vtm-forge-warnlist">${warnings.map(w => `<li><i class="fa-solid fa-triangle-exclamation"></i> ${esc(w)}</li>`).join('')}</ul>` : ''}
     ${itemTicks(ps.prepared, vocab)}
     ${book}
@@ -250,6 +244,7 @@ export function drawProfile (app) {
       ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
       ${ps.editActorId ? '' : nightfeedPanel(ps.nightfeed ??= newNightfeed(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
+      ${ps.prepared ? '' : portraitPanel(ps, { busy: !!ps.busy, compact: true })}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
@@ -375,26 +370,26 @@ export function bindProfile (app, root, on, val) {
   const meta = () => ({ vocab: ps.vocab, prompt: ps.prompt, model: getConnection().model, place: ps.place, img: ps.portraitPath, tier: profileTier(ps.detail) })
 
   bindAttach(ps, on, redraw)
-  bindBrief({ get: () => ps.brief, set: b => { ps.brief = b } }, on, val, redraw)
+  bindBrief({
+    get: () => ps.brief,
+    set: b => { ps.brief = b },
+    getType: () => ps.charType,
+    // a pasted Type line sets the form's Type (the form is read back on redraw, so set the dropdown too)
+    setType: t => {
+      if (!CHAR_TYPES[t]) return false
+      ps.charType = t
+      const sel = root.querySelector('[name="charType"]')
+      if (sel) sel.value = t
+      return CHAR_TYPES[t]
+    }
+  }, on, val, redraw)
   bindNightfeed(() => (ps.nightfeed ??= newNightfeed()), on, redraw)
 
   // The type decides which other fields exist, so a change redraws
   on('[name="charType"]', () => redraw(), 'change')
 
-  on('[data-act="pick-portrait"]', () => {
-    new FilePicker({
-      type: 'image',
-      current: ps.portraitPath,
-      callback: path => {
-        ps.portraitPath = path
-        redraw()
-      }
-    }).render(true)
-  })
-  on('[data-act="clear-portrait"]', () => {
-    ps.portraitPath = ''
-    redraw()
-  })
+  bindPortrait(ps, on, redraw)
+  restoreGallery(root, ps)
 
   const generate = () => {
     keep()
@@ -529,18 +524,18 @@ export function bindProfile (app, root, on, val) {
       if (editing) {
         const actor = game.actors.get(ps.editActorId)
         if (!actor) throw new Error('That actor no longer exists.')
-        await updateProfileActor(actor, sheet, profile, { ...meta(), resolved })
+        await updateProfileActor(actor, sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved })
         ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
         ps.editActorId = ''
       } else {
-        const actor = await createProfileActor(sheet, profile, { ...meta(), resolved, flags: feedFlags(ps.nightfeed) })
+        const actor = await createProfileActor(sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved, flags: feedFlags(ps.nightfeed) })
         ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
       }
     })
   })
   on('[data-act="create-journal"]', () => run(app, 'Creating the journal…', async () => {
     const { sheet, profile } = ps.prepared
-    const journal = await createProfileJournal(sheet, profile, ps.vocab, { ...meta(), actorId: ps.results.find(r => r.key === 'actor')?.id })
+    const journal = await createProfileJournal(sheet, profile, ps.vocab, { ...meta(), img: await resolvePortrait(ps), actorId: ps.results.find(r => r.key === 'actor')?.id })
     ps.results.push({ key: 'journal', text: `Journal "${journal.name}" created in the Forge Lore folder (GM only; the Storyteller Utility page stays hidden even if you share the journal).`, action: 'open-journal', id: journal.id })
   }))
 
