@@ -79,6 +79,7 @@ const fakePlayer = {
   setVolume (v) { this.volume = v },
   mute () {}
 }
+globalThis.ui = { notifications: { info () {}, warn () {} } }
 globalThis.window = { YT: { Player: function (_id, opts) { setTimeout(() => opts.events.onReady(), 0); return fakePlayer } } }
 globalThis.document.getElementById = () => null
 globalThis.document.createElement = () => ({})
@@ -143,11 +144,22 @@ await jb.requestAction('seek', { seconds: 120 })
 jb.syncPlayerToState()
 assert.equal(Math.round(fakePlayer.time), 120)
 
-// An ended song isn't restarted while waiting for the leader.
+// 0.12.1: a deliberate seek lands even right after a drift correction (the
+// cooldown used to swallow it), and only once: the next pass leaves it be.
+calls.length = 0
+jb.syncPlayerToState()
+assert.equal(calls.some(c => c[0] === 'seek'), false, 'a seek is applied once')
+
+// An ended song near its end isn't restarted while waiting for the leader.
 fakePlayer.state = 0
+fakePlayer.duration = 125
 calls.length = 0
 jb.syncPlayerToState()
 assert.equal(calls.length, 0)
+// ...but one the shared clock says is well inside the song starts again.
+fakePlayer.duration = 200
+jb.syncPlayerToState()
+assert.deepEqual(calls.map(c => c[0]), ['seek', 'play'], 'restarted song rejoins the shared spot')
 fakePlayer.state = 1
 
 // ------------------------------------------------------- who auto-advances
@@ -155,7 +167,8 @@ assert.equal(jb.isPlaybackLeader(), true, 'lead GM')
 game.user = p1
 assert.equal(jb.isPlaybackLeader(), false, 'a player, GM online')
 gm.active = false; game.users.activeGM = null
-assert.equal(jb.isPlaybackLeader(), false, 'Jukebox mode, no GM: nobody (players cannot write)')
+// 0.12.0: players own the Jukebox journal, so the first one keeps the queue moving in either mode.
+assert.equal(jb.isPlaybackLeader(), true, 'Jukebox mode, no GM: first connected player')
 settings.set('vtm-chronicle-ambiance.jukeboxMode', 'carRadio')
 assert.equal(jb.isPlaybackLeader(), true, 'Car Radio, no GM: first connected player')
 game.user = p2
@@ -208,7 +221,7 @@ kindred.system.frenzyActive = true
 mf.refreshMuffle()
 assert.equal(mf.muffleState().reason, 'frenzy')
 await new Promise(res => setTimeout(res, 1600))
-assert.equal(fakePlayer.volume, Math.round(80 * 0.22), 'Jukebox ducked to the frenzy level')
+assert.equal(fakePlayer.volume, Math.round(80 * 0.16), 'Jukebox ducked to the frenzy level (0.12.0 deeper muffle)')
 kindred.system.frenzyActive = false; kindred.system.hunger.value = 3
 mf.refreshMuffle()
 await new Promise(res => setTimeout(res, 1600))

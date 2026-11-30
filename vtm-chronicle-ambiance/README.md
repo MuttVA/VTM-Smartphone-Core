@@ -111,6 +111,14 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.12.1
+
+- **Seeking works again.** Dragging the progress bar or pressing the 10s
+  buttons now moves everyone's music right away. Before, a seek was treated
+  like drift and could be ignored for up to 15 seconds after a sync fix, and a
+  10s rewind never landed for a player on a slow connection. Not yet tried in
+  Foundry.
+
 ## New in 0.12.0
 
 - **A deeper Beast muffle.** At Hunger 5 and in Frenzy (Frenzy is stronger) the

@@ -264,7 +264,7 @@ async function savePlaylists (playlists) {
 // (Loop One, or Loop All on a one-song playlist) is told apart from
 // "keep playing" and actually restarts it.
 function emptyNowPlaying () {
-  return { playlistId: '', trackIndex: -1, trackId: '', playToken: '', isPlaying: false, positionMs: 0, startedAt: 0, loopMode: 'off', shuffle: false, venueId: '' }
+  return { playlistId: '', trackIndex: -1, trackId: '', playToken: '', seekToken: '', isPlaying: false, positionMs: 0, startedAt: 0, loopMode: 'off', shuffle: false, venueId: '' }
 }
 
 export function getNowPlaying () {
@@ -560,7 +560,10 @@ async function seek (seconds) {
   const now = getNowPlaying()
   if (now.trackIndex < 0) return
   const positionMs = Math.max(0, seconds) * 1000
-  await saveNowPlaying(now.isPlaying ? { positionMs, startedAt: nowMs() } : { positionMs })
+  // seekToken tells every client this jump was on purpose, so it skips the
+  // drift-correction cooldown and loose tolerance (see syncPlayerToState).
+  const seekToken = foundry.utils.randomID()
+  await saveNowPlaying(now.isPlaying ? { positionMs, startedAt: nowMs(), seekToken } : { positionMs, seekToken })
 }
 
 /**
@@ -754,6 +757,7 @@ export function syncPlayerToState () {
   if (player.vtmVideoId !== track.videoId || freshStart) {
     player.vtmVideoId = track.videoId
     player.vtmPlayToken = now.playToken || null
+    player.vtmSeekToken = now.seekToken || null
     loadedAt = Date.now()
     corrections = []
     if (wantPlaying) player.loadVideoById({ videoId: track.videoId, startSeconds: target })
@@ -766,6 +770,18 @@ export function syncPlayerToState () {
   const duration = player.getDuration?.() ?? 0
   const current = player.getCurrentTime?.() ?? 0
   const settled = Date.now() - loadedAt > SETTLE_MS
+
+  // A deliberate seek (progress bar, +/-10s) always lands, at once. Before
+  // 0.12.1 it went through the drift check, so it was ignored for 15s after
+  // any correction, and a 10s rewind never landed on a loose-leash client.
+  const seekToken = now.seekToken || null
+  if (seekToken && player.vtmSeekToken !== seekToken) {
+    player.vtmSeekToken = seekToken
+    player.seekTo(target, true)
+    if (wantPlaying && state !== YT_STATE.PLAYING && state !== YT_STATE.BUFFERING) player.playVideo()
+    if (!wantPlaying && (state === YT_STATE.PLAYING || state === YT_STATE.BUFFERING)) player.pauseVideo()
+    return
+  }
 
   if (wantPlaying) {
     if (state === YT_STATE.ENDED) {
