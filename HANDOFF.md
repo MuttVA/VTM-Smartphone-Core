@@ -9,16 +9,15 @@ without the earlier conversations.
   was checked file by file (line endings ignored) against **all open branches
   merged together**: every `vtm-chronicle-*`, `minds-theater` and
   `minds-theater-wod5e` folder matches. Nothing live is unpushed.
-- `master` is behind the live install. The newer work sits on ten open
-  `claude/*` branches with **no PRs opened yet**. They merge cleanly in the
-  order below (checked by merging them all locally).
+- **Update 2026-11-30, later:** Eki asked for everything to go straight into
+  `master`, so all the branches below were merged into `master` in that order
+  (no PRs). `master` now equals the live install.
 - Most of the newest features have **not been tried in a real Foundry game**
   yet (see "Untested").
 
-## Merge order
+## Merge order (done: all merged into master on 2026-11-30)
 
-Some branches are stacked on others. Merge in this order; each PR targets
-`master`. A stacked PR shows its parent's commits until the parent is merged.
+Kept for history. Some branches were stacked on others.
 
 | # | Branch | What it is | Stacked on |
 |---|---|---|---|
@@ -42,7 +41,8 @@ All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
 
 ## Module versions
 
-Live = what is installed and running. Master = what `master` has today.
+Live = what is installed and running. Master = what `master` had before the
+2026-11-30 merge; `master` now has the live versions.
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
