@@ -8,7 +8,7 @@
 // Beast's own Frenzy prompt to that character's player (Terror for Aggravated, Fury otherwise). Nothing fires on its own: the GM decides.
 // Everything here does nothing when Core (the wire) or the Beast isn't active.
 
-import { MODULE_ID, roundOf } from "./adapter.js";
+import { MODULE_ID, roundOf, isKindred } from "./adapter.js";
 
 const CORE_ID = "vtm-chronicle-core";
 const BEAST_ID = "vtm-chronicle-beast";
@@ -20,7 +20,7 @@ const isLeadGM = () => !!game.user.isGM && (game.users.activeGM?.isSelf ?? true)
 const mtApi = () => game.modules.get("minds-theater")?.api ?? null;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export const isKindred = (actor) => !!actor && (actor.type === "vampire" || (actor.type === "spc" && actor.system?.spcType === "vampire"));
+export { isKindred }; // lives in adapter.js since 0.20.0
 
 /** The figures on the stage, as actors (unlinked portraits are skipped). */
 function stageActors() {

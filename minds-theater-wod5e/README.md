@@ -4,6 +4,12 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## Fixed in 0.20: defense prompts, Quick SPCs, Hunger
+
+- **Defenders get their prompt again.** Battle Mode's manifest never switched on its network channel, so Foundry silently dropped every message it sent: the Incoming / Dodge / Counter panel never reached the defender (a player's PC hit by an SPC, or an SPC hit by a player), a player's Target never reached the GM, and strikes only animated on the roller's screen. Messages now travel on Mind's Theater's channel, which is already on, so players only need to reload (F5). The manifest now asks for its own channel too.
+- **Quick SPCs roll their own pools.** A Quick SPC has no Attributes or Skills, so Strength + Brawl, Dodge and every weapon rolled nothing. Battle Mode now rolls what the SPC sheet would: its exceptional pool for the skill (Brawl 6), else its Physical, Social or Mental pool. The pool editor says which. The dock's Roll button opens the SPC's sheet, where each pool rolls with one click.
+- **Only Kindred show Hunger.** wod5e files ghouls under the vampire game line, so ghouls and ghoul Quick SPCs showed Hunger dots and Hunger looks, rolled Hunger dice, could get Messy Criticals, halved Superficial damage and were offered Rouse/Frenzy. Now only real vampires (Vampire actors and vampire Quick SPCs) do. Ghouls keep their Disciplines.
+
 ## New in 0.19: fights go on the record
 
 With **VtM Chronicle Suite — Core** active, every fight now posts to the Chronicle Wire, so the Night Desk's City tab, the Co-Storyteller and the Dawn recap hear about it. Posted once, by the lead GM's client:

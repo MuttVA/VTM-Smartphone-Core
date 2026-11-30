@@ -5,6 +5,7 @@
 import {
   MODULE_ID,
   gameLineOf,
+  isKindred,
   canSeeDetail,
   snapshot,
   weaponsOf,
@@ -334,7 +335,7 @@ function dockHtml(figure, figures) {
   };
   let resources = `<div class="mt-bm-row"><span>Health</span>${boxes(snap.health.max, snap.health.aggravated, snap.health.superficial)}</div>
     <div class="mt-bm-row"><span>Willpower</span>${boxes(snap.willpower.max, snap.willpower.aggravated, snap.willpower.superficial)}</div>`;
-  if (snap.gameLine === "vampire") {
+  if (snap.hunger) {
     resources = `<div class="mt-bm-row"><span>Hunger</span>${dots(snap.hunger.value, snap.hunger.max, "mt-bm-hunger")}</div>` + resources;
     if (snap.frenzy) resources += `<p class="mt-bm-frenzy">In Frenzy</p>`;
   } else if (snap.gameLine === "werewolf") {
@@ -344,7 +345,7 @@ function dockHtml(figure, figures) {
     resources += `<div class="mt-bm-row"><span>Desperation</span><b>${snap.desperation}</b></div><div class="mt-bm-row"><span>Despair</span><b>${snap.despair ? "Yes" : "No"}</b></div>`;
     if (snap.danger) resources += `<div class="mt-bm-row"><span>Cell Danger</span><b>${snap.danger.value} / ${snap.danger.max}</b></div>`;
   }
-  const hasNativeActions = snap.gameLine === "vampire" || snap.gameLine === "werewolf";
+  const hasNativeActions = snap.kindred || snap.gameLine === "werewolf";
   const canReroll = !!findRerollableMessage(actor);
   const actions = `<div class="mt-bm-actions ${hasNativeActions ? "mt-bm-actions-4" : ""}">
       <button type="button" class="mt-bm-attack" data-action="attack" data-id="${esc(figure.id)}">Attack</button>
@@ -488,7 +489,7 @@ function wire(figures) {
     // Unarmed is four brawl moves; each rolls Strength + Brawl (editable) and plays its own strike once the roll resolves (strikes.js).
     const line = gameLineOf(actor);
     const moves = Object.entries(MOVES)
-      .filter(([key]) => key !== "bite" || line === "vampire" || line === "werewolf")
+      .filter(([key]) => key !== "bite" || isKindred(actor) || line === "werewolf")
       .map(([key, m]) => ({ id: `__${key}__`, label: m.label, icon: m.icon, onClick: () => openPoolEditor(anchor, actor, null, figureId, key) }));
     const custom = customAttacksOf(actor).map((a) => ({ id: a.id, label: a.name, onClick: () => openCustomAttackEditor(anchor, actor, a, figureId) }));
     const addCustom = { id: "__new_custom__", label: "+ New Custom Attack", onClick: () => openCustomAttackEditor(anchor, actor, { id: null, name: "", pool: [] }, figureId) };
@@ -621,7 +622,7 @@ export function registerDecorations() {
       el.className = "mt-bm-badge";
       if (snap.frenzy) el.classList.add("mt-bm-badge-frenzy");
       let dots = "";
-      if (snap.gameLine === "vampire") for (let i = 0; i < snap.hunger.max; i++) dots += `<span class="mt-bm-bdot mt-bm-hunger ${i < snap.hunger.value ? "on" : ""}"></span>`;
+      if (snap.hunger) for (let i = 0; i < snap.hunger.max; i++) dots += `<span class="mt-bm-bdot mt-bm-hunger ${i < snap.hunger.value ? "on" : ""}"></span>`;
       else if (snap.gameLine === "werewolf") for (let i = 0; i < snap.rage.max; i++) dots += `<span class="mt-bm-bdot mt-bm-rage ${i < snap.rage.value ? "on" : ""}"></span>`;
       if (!dots) return null;
       el.innerHTML = dots;

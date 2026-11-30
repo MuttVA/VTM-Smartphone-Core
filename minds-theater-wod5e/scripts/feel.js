@@ -2,7 +2,7 @@
 // Critical or Bestial Failure, a short fight ticker under the turn strip, and the Apply damage button on the contest chat card. Presentation only, except Apply,
 // which writes the target's Health track (GM, or the target's owner).
 
-import { MODULE_ID } from "./adapter.js";
+import { MODULE_ID, isKindred } from "./adapter.js";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const route = (p) => (foundry.utils?.getRoute ? foundry.utils.getRoute(p) : `/${p}`);
@@ -69,8 +69,8 @@ export function bloodEl(figureId, actor) {
 export function hungerLook(actor) {
   const s = actor?.system;
   if (!s) return "";
-  if (s.frenzyActive) return "frenzy";
-  if (s.gamesystem !== "vampire" && actor?.type !== "vampire") return "";
+  if (s.frenzyActive && (isKindred(actor) || s.gamesystem === "werewolf")) return "frenzy";
+  if (!isKindred(actor)) return ""; // ghouls (and ghoul Quick SPCs) share the vampire game line but have no Hunger
   const v = Number(s.hunger?.value) || 0;
   return v >= 5 ? "h5" : v >= 4 ? "h4" : v >= 3 ? "h3" : v >= 2 ? "h2" : "";
 }

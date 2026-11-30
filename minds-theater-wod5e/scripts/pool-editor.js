@@ -5,8 +5,8 @@
 // here at all: _rollItem always rolls with quickRoll:false (confirmed by reading its source), so wod5e's own native roll dialog — with its own situational-modifier
 // checkboxes (including Specialties) and "Add Custom Modifier" control — opens right after this editor's own "Roll", for every roll this file produces.
 
-import { UNARMED_POOL, saveCustomAttack, deleteCustomAttack, targetOf, activePowersOf } from "./adapter.js";
-import { rollItem } from "./rolls.js";
+import { UNARMED_POOL, saveCustomAttack, deleteCustomAttack, targetOf, activePowersOf, isKindred, isQuickSpc } from "./adapter.js";
+import { rollItem, spcPool } from "./rolls.js";
 import { requestSetActivePowers } from "./relay.js";
 import { registerPendingAura, auraKeyForItem, auraKey } from "./auras.js";
 import { registerPendingStrike, MOVES, strikeForWeapon, damageControlsHtml, wireDamageControls, defaultDamage } from "./strikes.js";
@@ -19,6 +19,14 @@ function targetActorOf(figureId) {
   if (!t || t === figureId) return null;
   const f = game.modules.get("minds-theater")?.api?.stage.figures().find((x) => x.id === t);
   try { return f?.actorUuid ? fromUuidSync(f.actorUuid) : null; } catch (err) { return null; }
+}
+
+/** For a Quick SPC: a line saying which of its own pools the roll really uses (it has no Attributes or Skills to add up). */
+function spcNote(actor, entries) {
+  if (!isQuickSpc(actor)) return "";
+  const pool = spcPool(actor, entries.map((e) => e.path));
+  if (!pool.label) return "";
+  return `<p class="mt-bm-pe-note mt-bm-pe-spc"><i class="fa-solid fa-user-secret"></i> Quick SPC: rolls its <b>${esc(pool.label)}</b> pool (${pool.dice} ${pool.dice === 1 ? "die" : "dice"}).</p>`;
 }
 
 const UNARMED_IMG = "icons/skills/melee/unarmed-punch-fist-white.webp";
@@ -161,7 +169,7 @@ function kindOfItem(item) {
  * `move` (punch/claw/grapple/bite, Unarmed only) names the brawl strike strikes.js plays once the roll resolves — and the roll itself, so chat reads "Claw". */
 /** How many Rouse checks a vampire Power costs (0 for anything else). */
 function rouseCost(actor, item) {
-  if (actor?.system?.gamesystem !== "vampire" || item?.type !== "power") return 0;
+  if (!isKindred(actor) || item?.type !== "power") return 0; // ghouls don't Rouse
   return Math.max(0, Number(item.system?.cost) || 0);
 }
 
@@ -210,7 +218,7 @@ export async function openPoolEditor(anchor, actor, item, figureId, move = null)
 
   const el = mountEditorShell(
     anchor,
-    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}${rouseCost(actor, item) ? `<p class="mt-bm-pe-note mt-bm-pe-rouse"><i class="fa-solid fa-droplet"></i> Rouses ${rouseCost(actor, item)}&times; when rolled.</p>` : ""}`,
+    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}${spcNote(actor, entries)}${rouseCost(actor, item) ? `<p class="mt-bm-pe-note mt-bm-pe-rouse"><i class="fa-solid fa-droplet"></i> Rouses ${rouseCost(actor, item)}&times; when rolled.</p>` : ""}`,
     entries,
     options,
     `<button type="button" class="mt-bm-pe-roll">Roll</button>`,
@@ -246,7 +254,7 @@ export async function openCustomAttackEditor(anchor, actor, attack, figureId) {
   `;
   const el = mountEditorShell(
     anchor,
-    `<input type="text" class="mt-bm-pe-name" placeholder="Attack name" value="${esc(attack.name ?? "")}">`,
+    `<input type="text" class="mt-bm-pe-name" placeholder="Attack name" value="${esc(attack.name ?? "")}">${spcNote(actor, entries)}`,
     entries,
     options,
     buttons,

@@ -81,7 +81,7 @@ const WEREWOLF_FORMS = [
  * gate as the rest of the dock) and for any game line without a Frenzy/Rouse/Form concept (hunter, mortal). */
 export function nativeActionEntries(actor, snap) {
   if (!actor || !snap?.visible) return [];
-  if (snap.gameLine === "vampire") {
+  if (snap.kindred) {
     const entries = [
       { id: "rouse", label: "Rouse the Blood", onClick: () => rouseCheck(actor) },
       { id: "resist-frenzy", label: "Resist Frenzy", onClick: () => resistFrenzy(actor) }

@@ -6,7 +6,10 @@
 // Flow: pool-editor.js registers a pending strike right before rolling. The roller's own client matches the resulting ChatMessage (actor + roll title, the same way
 // auras.js does), reads hit/miss, Messy Critical and Bestial Failure straight off the stored dice, plays it, and broadcasts it so every other client plays it too.
 
-import { MODULE_ID } from "./adapter.js";
+import { MODULE_ID, isKindred } from "./adapter.js";
+
+/** The game line readResult() should judge a roll by: Messy Criticals and Bestial Failures are for Kindred only, never ghouls. */
+const lineForResult = (actor, roll = null) => (actor ? (isKindred(actor) ? "kindred" : actor.system?.gamesystem === "vampire" ? "ghoul" : actor.system?.gamesystem) : roll?.options?.system);
 import { broadcastStrike, onStrike, requestGrapple, broadcastDefend, onDefend } from "./relay.js";
 import { rollItem } from "./rolls.js";
 import { titleCard, tick } from "./feel.js";
@@ -107,7 +110,7 @@ export function readResult(roll, gameLine) {
   const hunger = values(roll.terms?.[2]);
   const tens = [...basic, ...hunger].filter((v) => v === 10).length;
   const crit = success && tens >= 2;
-  const vampire = gameLine === "vampire";
+  const vampire = gameLine === "vampire" || gameLine === "kindred";
   return {
     success,
     crit,
@@ -129,13 +132,13 @@ function handleChatMessage(message) {
   const dIdx = pendingDefense.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (dIdx >= 0) {
     const [d] = pendingDefense.splice(dIdx, 1);
-    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, actor.system?.gamesystem ?? roll.options?.system), d.counterDamage);
+    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, lineForResult(actor)), d.counterDamage);
     return;
   }
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (idx < 0) return;
   const [entry] = pending.splice(idx, 1);
-  const result = readResult(roll, actor.system?.gamesystem ?? roll.options?.system);
+  const result = readResult(roll, lineForResult(actor));
   const potence = entry.potence || /potence/i.test(`${roll.options?.title ?? ""} ${message.flavor ?? ""}`);
   const payload = {
     id: foundry.utils.randomID(), figureId: entry.figureId, targetId: entry.targetId, move: entry.move, potence, result,
@@ -226,8 +229,8 @@ function normDamage(d) {
 
 /** The default damage for a move or weapon against a target Actor: fangs are Aggravated; vampires halve the rest; a weapon brings its own rating. */
 export function defaultDamage(move, targetActor, weaponItem = null) {
-  const line = targetActor?.system?.gamesystem;
-  const type = move === "bite" ? "aggravated" : line === "vampire" ? "halved" : line ? "unhalved" : "halved";
+  // Only Kindred halve Superficial damage; ghouls (gamesystem "vampire" in wod5e) take it in full like mortals.
+  const type = move === "bite" ? "aggravated" : !targetActor ? "halved" : isKindred(targetActor) ? "halved" : "unhalved";
   // wod5e keeps a weapon's damage rating in system.weaponvalue (the "Value" box on the weapon sheet).
   const fromItem = weaponItem ? Number(weaponItem.system?.weaponvalue ?? NaN) : NaN;
   const weapon = Number.isFinite(fromItem) ? fromItem : move === "slash" || move === "shoot" ? 2 : 0;
@@ -342,9 +345,10 @@ async function askDefense(contest) {
   const m = MOVES[contest.move];
   if (!actor || !m) return resolveContest(contest, 0, "No defense");
   const line = actor.system?.gamesystem;
+  const kindred = isKindred(actor);
   const options = [{ action: "dodge", title: "Dodge", pool: ["attributes.dexterity", "skills.athletics"] }];
   for (const [key, mv] of Object.entries(MOVES)) {
-    if (key === "bite" && line !== "vampire" && line !== "werewolf") continue;
+    if (key === "bite" && !kindred && line !== "werewolf") continue;
     options.push({ action: `c-${key}`, title: `Counter: ${mv.label}`, short: mv.label, pool: (mv.pool ?? [{ path: "attributes.strength" }, { path: "skills.brawl" }]).map((e) => e.path), counterMove: key });
   }
   for (const w of actor.items?.filter?.((i) => i.type === "weapon") ?? []) {
@@ -455,7 +459,7 @@ export function initStrikes() {
     const roll = message.rolls?.[0];
     if (!c || !roll) return;
     const actor = ChatMessage.getSpeakerActor(message.speaker);
-    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, actor?.system?.gamesystem ?? roll.options?.system) };
+    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, lineForResult(actor, roll)) };
     c.attack = update.attack;
     c.result = update.result;
     if (c.defenderUser === game.userId) applyAttackUpdate(update);

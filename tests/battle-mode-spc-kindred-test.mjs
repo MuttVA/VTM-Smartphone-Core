@@ -1,0 +1,59 @@
+// Battle Mode 0.20.0: Quick SPC pools, Kindred-only Hunger, and the relay channel. Run: node --import ./tests/battle-mode/register.mjs tests/battle-mode-spc-kindred-test.mjs
+import { pathToFileURL, fileURLToPath } from "node:url";
+import path from "node:path";
+const M = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "minds-theater-wod5e", "scripts")).href + "/";
+const sent = []; const handlers = {};
+globalThis.foundry = { utils: { getProperty: (o, p) => p.split(".").reduce((a, k) => a?.[k], o), deepClone: (x) => structuredClone(x), randomID: () => Math.random().toString(36).slice(2) } };
+globalThis.game = {
+  user: { isGM: false, id: "P1" }, userId: "P1", i18n: { localize: (s) => s },
+  users: { activeGM: { id: "GM" } },
+  socket: { emit: (ch, msg) => sent.push([ch, msg]), on: (ch, h) => (handlers[ch] = h) },
+  modules: { get: () => null }, settings: { get: () => "always" }
+};
+globalThis.Hooks = { on() {}, once() {} };
+globalThis.ui = { notifications: { info() {}, warn() {} } };
+const rolled = [];
+globalThis.WOD5E = { api: { RollFromDataset: (a) => rolled.push(a) } };
+class FakeItem { constructor(d, o) { Object.assign(this, structuredClone(d)); this.parent = o?.parent; } toObject() { const { parent, ...r } = this; return structuredClone(r); } }
+globalThis.Item = { implementation: FakeItem };
+const a = await import(M + "adapter.js");
+const rolls = await import(M + "rolls.js");
+const feel = await import(M + "feel.js");
+const relay = await import(M + "relay.js");
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } else console.log("ok  ", m); };
+
+const soldier = { type: "spc", system: { spcType: "ghoul", gamesystem: "vampire", hunger: { value: 1 }, standarddicepools: { physical: { value: 4 }, social: { value: 3 }, mental: { value: 3 } }, exceptionaldicepools: { brawl: { value: 6, active: true, displayName: "Brawl" }, athletics: { value: 5, active: true }, melee: { value: 0 } } }, isOwner: true, name: "Soldier" };
+const ruby = { type: "spc", system: { spcType: "mortal", gamesystem: "mortal", hunger: { value: 1 }, standarddicepools: { physical: { value: 3 } }, exceptionaldicepools: {} }, isOwner: true };
+const vamp = { type: "vampire", system: { gamesystem: "vampire", hunger: { value: 3, max: 5 } }, isOwner: true };
+const ghoul = { type: "ghoul", system: { gamesystem: "vampire", hunger: { value: 1 } }, isOwner: true };
+const spcVamp = { type: "spc", system: { spcType: "vampire", gamesystem: "vampire", hunger: { value: 4 } }, isOwner: true };
+
+ok(!a.isKindred(soldier) && a.isGhoul(soldier), "ghoul SPC is not Kindred");
+ok(a.isKindred(vamp) && a.isKindred(spcVamp) && !a.isKindred(ghoul) && !a.isKindred(ruby), "isKindred");
+ok(!a.snapshot(soldier).hunger && !a.snapshot(ghoul).hunger && !a.snapshot(ruby).hunger, "no Hunger in snapshot for non-Kindred");
+ok(a.snapshot(vamp).hunger?.value === 3, "vampire snapshot has Hunger");
+ok(feel.hungerLook(soldier) === "" && feel.hungerLook({ ...ghoul, system: { ...ghoul.system, hunger: { value: 5 } } }) === "", "no Hunger look for ghouls");
+ok(feel.hungerLook(spcVamp) === "h4", "vampire SPC Hunger look");
+
+let p = rolls.spcPool(soldier, ["attributes.strength", "skills.brawl"]);
+ok(p.paths.join() === "exceptionaldicepools.brawl" && p.dice === 6, "SPC Strength+Brawl -> Brawl 6 " + JSON.stringify(p));
+p = rolls.spcPool(soldier, ["attributes.dexterity", "skills.melee"]);
+ok(p.paths.join() === "standarddicepools.physical" && p.dice === 4, "SPC Dex+Melee (no exceptional) -> Physical 4");
+p = rolls.spcPool(soldier, ["attributes.dexterity", "skills.athletics"]);
+ok(p.dice === 5, "SPC Dodge -> Athletics 5");
+p = rolls.spcPool(ruby, ["attributes.strength", "skills.brawl", "disciplines.potence"]);
+ok(p.paths.join() === "standarddicepools.physical,disciplines.potence" && p.dice === 3, "mortal SPC + discipline path kept " + JSON.stringify(p));
+
+await rolls.rollItem(soldier, new FakeItem({ name: "Punch", type: "weapon", system: { dicepool: { a: { path: "attributes.strength" }, b: { path: "skills.brawl" } }, modifier: 0 } }, { parent: soldier }));
+ok(rolled.length === 1 && rolled[0].dataset.valuePaths === "exceptionaldicepools.brawl.value" && rolled[0].dataset.disableAdvancedDice === true && rolled[0].dataset.label === "Punch", "ghoul SPC rolls Brawl pool without Hunger " + JSON.stringify(rolled[0]?.dataset));
+
+relay.broadcastDefend({ id: "c1", defenderUser: "GM", attack: 3 });
+ok(sent[0][0] === "module.minds-theater" && sent[0][1].bm === "minds-theater-wod5e" && sent[0][1].kind === "defend", "defend goes out on Mind's Theater's channel");
+relay.registerRelay();
+const got = []; relay.onDefend((m) => got.push(m));
+handlers["module.minds-theater"]({ ...sent[0][1] });
+handlers["module.minds-theater"]({ ...sent[0][1] });
+handlers["module.minds-theater"]({ type: "op", req: {} });
+ok(got.length === 1 && got[0].defenderUser === "GM", "defend received once, MT traffic ignored");
+console.log(fails ? `${fails} failed` : "all passed");
+process.exitCode = fails ? 1 : 0;
