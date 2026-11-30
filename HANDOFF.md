@@ -1,0 +1,193 @@
+# Handoff: VtM Chronicle Suite (read this first)
+
+State as of **2026-11-30**. Written so a fresh Claude (or person) can pick up
+without the earlier conversations.
+
+## The short version
+
+- The live Foundry install (`C:\Users\genny\AppData\Local\FoundryVTT\Data\modules`)
+  was checked file by file (line endings ignored) against **all open branches
+  merged together**: every `vtm-chronicle-*`, `minds-theater` and
+  `minds-theater-wod5e` folder matches. Nothing live is unpushed.
+- `master` is behind the live install. The newer work sits on ten open
+  `claude/*` branches with **no PRs opened yet**. They merge cleanly in the
+  order below (checked by merging them all locally).
+- Most of the newest features have **not been tried in a real Foundry game**
+  yet (see "Untested").
+
+## Merge order
+
+Some branches are stacked on others. Merge in this order; each PR targets
+`master`. A stacked PR shows its parent's commits until the parent is merged.
+
+| # | Branch | What it is | Stacked on |
+|---|---|---|---|
+| 1 | `claude/rename-ambiance-jukebox` | Ambiance renamed to "Jukebox" (user-facing only), Jukebox 0.10.2, Core 0.5.1 | master |
+| 2 | `claude/jukebox-player-controls` | Jukebox 0.11.0 + 0.12.0: per-player pause/mute, cut-out fixes, own style per player, deeper Beast muffle, listener list, queue runs without a GM | 1 |
+| 3 | `claude/minds-theater-vtm-rework` | Mind's Theater 0.24.0/0.25.0 (Scenes tab, Characters tab, Pictures picker, Clock caption, Hunger looks on portraits) + Battle Mode 0.17.0/0.18.0 | master |
+| 4 | `claude/suite-upgrades` | Night Desk 0.6.0 (Tonight/Inbox/Drops), Co-Storyteller 0.6.0, Battle Mode 0.19.0 (Wire/Beast hooks), Messages 0.13.0, Calls 0.7.0, Bank 0.1.6 | 1 + 3 |
+| 5 | `claude/battle-mode-fixes` | Battle Mode 0.20.0 → 0.21.0: socket fix, SPC pools, ghoul vs Kindred, GM defense, auto damage, multi-attacker rule, mob attacks, practice fight; Messages gets `"socket": true` | 4 |
+| 6 | `claude/forge-spc-paste-portraits` | Forge 0.42.0/0.43.0: brief paste box, SPC portrait browser, "Sort with AI", dim used portraits | master |
+| 7 | `claude/forge-json-blueprints` | Forge 0.44.0 → 0.47.0: character blueprint JSON import/export, Focus setting, "Keep out of the writing" list, model suggestions, SillyTavern-style instruction presets | 6 |
+| 8 | `claude/rename-nightcap-bleedr` | Dating app Nightcap renamed to Bleedr (0.1.1, user-facing only) | master |
+| 9 | `claude/beast-hunger-sounds-no-character` | Beast 0.2.1: a player with no assigned character follows their only Kindred | master |
+| 10 | `claude/scene-scout` | New module Scene Scout 0.1.0 → 0.5.0 + `tools/foundry-companion/` | master |
+| 11 | `claude/handoff-2026-11-30` | This file and `CLAUDE.md` | master |
+
+Not in the list: `reference/remastered-disciplines` (PDFs + Markdown text of a
+fan supplement, kept as a reference branch; nothing in the modules uses it, so
+there is no need to merge it).
+
+All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
+
+## Module versions
+
+Live = what is installed and running. Master = what `master` has today.
+
+| Module | Live | Master | Branch with the live version |
+|---|---|---|---|
+| minds-theater | 0.25.0 | 0.23.0 | minds-theater-vtm-rework |
+| minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
+| vtm-chronicle-ambiance (Jukebox) | 0.12.0 | 0.10.1 | jukebox-player-controls |
+| vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
+| vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
+| vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
+| vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
+| vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
+| vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
+| vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
+| vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
+| vtm-chronicle-nightdesk | 0.6.0 | 0.5.1 | suite-upgrades |
+| vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
+| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
+| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
+| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
+| vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
+| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
+| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
+| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
+| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-scout (Scene Scout) | 0.5.0 | (none) | scene-scout |
+
+`vtm-chronicle-library` is installed but is **not** in this repo on purpose
+(see Conventions).
+
+## What changed recently (2026-11-29 / 30)
+
+**Battle Mode (minds-theater-wod5e) 0.20.0 to 0.21.0.** It failed in a live
+session. Root cause: the module had no `"socket": true`, so all its socket
+traffic was dropped; it now emits on `module.minds-theater` (tagged `bm`),
+which needs no world relaunch. Quick SPCs have no attributes or skills, so
+pools map to `exceptionaldicepools.<skill>` or
+`standarddicepools.<physical|social|mental>` (`rolls.js spcPool`). The wod5e
+"vampire" game system includes ghouls: use the adapter's `isKindred` /
+`isGhoul` for Hunger, Rouse, frenzy, messy and halved damage. Defense for
+GM-run targets goes to all GMs (first to answer claims it); unanswered
+defense auto-resolves after 3 minutes. 0.21.0 adds a "waiting on defense"
+line with GM Resolve, auto-apply damage (world setting `autoDamage`) with
+Impaired/Torpor/Down tags, the V5 multi-attacker penalty, GM mob attacks, and
+a GM practice fight. Tests: `tests/battle-mode-spc-kindred-test.mjs`.
+Messages got `"socket": true` (its typing indicator never worked before; this
+one does need a world relaunch).
+
+**Forge 0.42.0 to 0.47.0.** Brief paste box and SPC portrait browser
+(`scripts/portrait.js`, reads `Data/tokenizer/npc-images/SPCs`), AI sort for
+loose prose, dimming portraits already in use; character blueprints
+(`blueprint*.js`, spec `vtm-chronicle-forge/docs/character-blueprint.md`);
+Focus setting, no invented scenarios, world setting `avoidMotifs` ("Keep out
+of the writing", Eki dislikes audit/ledger/paperwork imagery); Connection tab
+instruction presets in the SillyTavern style (client settings `presets` /
+`activePreset`, applied in `ai.js chat()`, starter preset
+`docs/presets/sourcebook-writer.forge-preset.json`).
+
+**Scene Scout 0.1.0 to 0.5.0 (new).** GM panel plus a local Python helper
+(`helper/scout_server.py` on 127.0.0.1:30777, started by
+`helper/Start Scene Scout.bat` or the Foundry Companion). Searches Wikimedia
+Commons, Openverse, Brave image search (and Pexels/Unsplash/Flickr if keys
+exist), ranks by relevance, crops 16:9, upscales to 4K, can restyle or
+generate with the Higgsfield CLI (default model `nano_banana_2_1`, editable
+world House style). Save goes to the Mind's Theater backdrop and Library by
+default; making a Foundry scene is opt-in. Foundry v14 scenes need the image
+on `levels[0].background.src`.
+
+**Mind's Theater 0.24.0 / 0.25.0.** Scenes tab lists the world's Foundry
+scenes (click = backdrop), Characters tab replaced Library, Library opens as
+a Pictures picker, caption shows the Clock's time/date/weather, Hunger looks
+on portraits. Eki asked why the Scenes tab has no delete; a delete button was
+offered but not built.
+
+**Jukebox (vtm-chronicle-ambiance) 0.10.2 to 0.12.0.** Renamed to Jukebox in
+the UI only (id, settings, API and the "Chronicle Ambiance" playlist stay).
+Per-player pause and mute, playback cut-out fixes, per-player style, deeper
+Beast muffle, real listener list, players own the Jukebox journal so the queue
+advances without a GM. It is Eki's own module; `yt-jukebox` in the same
+folder is a third-party module.
+
+**Night Desk 0.6.0, Co-Storyteller 0.6.0, Messages 0.13.0, Calls 0.7.0,
+Bank 0.1.6.** Night Desk tabs Tonight / Inbox / Drops (timed drops in world
+setting `vtm-chronicle-nightdesk.drops`, fired by the lead GM); the APIs other
+modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
+`api.charge`). Test: `tests/nightdesk-inbox-drops-test.mjs`.
+
+**Beast 0.2.1.** A player with no assigned character (Vae, who owns actor
+"Vampire") now follows their only Kindred, so Hunger sounds and vignette fire.
+
+**Bleedr 0.1.1.** The dating app is now called Bleedr. Ids, settings keys and
+`nc-` CSS classes are unchanged.
+
+## Untested (do these before trusting the features)
+
+- **Battle Mode in a real fight.** Restart the world (for Messages' socket
+  flag), then run one GM + one player fight: defense prompts, player targets,
+  SPC and ghoul pools, auto damage, mob attacks. The 0.21.0 UI was never
+  looked at in Foundry.
+- **Forge presets with a real model.** Load the starter preset, pick a model
+  (e.g. `claude-opus-5-5`), generate an SPC and check that banned phrases,
+  thinking budget and reasoning effort are actually applied.
+- **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
+  picture lands as the Theater backdrop and in its Library (not as a Foundry
+  scene). The panel itself has not been opened in a real game either.
+- Mind's Theater 0.24/0.25, Night Desk 0.6, Jukebox 0.11/0.12, Bleedr, Beast
+  0.2.1: built and tested with stand-ins and Node tests only.
+
+## Conventions
+
+- **Always push finished work to GitHub** on a `claude/<topic>` branch, without
+  asking, and give Eki the link. `gh` is not installed on Eki's PC, so give a
+  compare link (`https://github.com/MuttVA/VTM-Smartphone-Core/compare/master...<branch>`);
+  Eki opens the PR from it. If auto mode blocks a push, ask Eki to approve it.
+- **Never commit `vtm-chronicle-library`** (private sourcebook imports,
+  personal use only).
+- **Never commit API keys.** Scene Scout keys live in
+  `%LOCALAPPDATA%\VtmSceneScout\config.json`, outside the repo.
+- Repo files are **LF**. Python text-mode writes on Windows turn them CRLF;
+  strip CR before committing. `tests/forge-prompt-snapshot-test.mjs` fails on a
+  CRLF checkout even on clean master (line endings, not a real bug).
+- No global git identity on Eki's PC; Claude commits use
+  `Claude <noreply@anthropic.com>`, set per clone.
+- Deploying: copy changed module folders into the live install yourself (keep
+  a backup of the old version). `sync-to-foundry.bat` mirrors with
+  `robocopy /MIR`, so it deletes local-only files and skips `minds-theater*`;
+  use it with care.
+- Enabling a module or changing a `module.json` socket flag reloads or needs a
+  relaunch of the world, so check whether players are connected first.
+- Bump the module version and add a README changelog line with every change;
+  mark untried features "Not yet tried in Foundry".
+- Mind's Theater: the UI lives in `minds-theater`; `minds-theater-wod5e` is
+  only Battle Mode on top of it.
+
+## Environment notes
+
+- Foundry v14, world `vampire-the-masquerade`, system `wod5e`. Chronicle is
+  set in Las Vegas. Players: Sushi, Gumi, Bri, Terra, Vae; GMs Mutt and Yami.
+- Foundry Companion (`tools/foundry-companion/`, installed to
+  `%LOCALAPPDATA%\FoundryCompanion`) starts Name Bridge (port 30778) and the
+  Scene Scout helper (port 30777) when Foundry launches.
+- Higgsfield CLI is installed and signed in on the PC (used by Scene Scout).
+- World databases can be read safely by copying
+  `worlds/vampire-the-masquerade/data/<collection>` somewhere else (minus
+  `LOCK`) and opening it with Foundry's bundled `classic-level`.
+- The old clone at `C:\Users\genny\OneDrive\Documents\VtM Modules` is far
+  behind; work from a fresh clone.
