@@ -7,7 +7,7 @@
  * goes into the world data.
  */
 
-import { applyPreset, presetSampling, readPresetList } from './presets.js'
+import { applyPreset, presetSampling, presetReasoning, readPresetList } from './presets.js'
 
 export const MODULE_ID = 'vtm-chronicle-forge'
 
@@ -169,10 +169,15 @@ export function withCacheMarks (messages) {
 let plainOnly = false
 
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
-  const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
+  const conn = getConnection()
+  const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   // 0.46.0: the Storyteller's instruction preset wraps every request, and may set the sampling
   const preset = activePreset()
+  // 0.47.0: and its own thinking settings, over the Connection tab's
+  const pr = presetReasoning(preset)
+  const reasoningEffort = pr.effort ?? conn.reasoningEffort
+  const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature

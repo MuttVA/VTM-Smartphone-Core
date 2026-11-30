@@ -913,6 +913,15 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.47.0 (2026-11-30): banned phrases and thinking per preset
+
+Each instruction preset (Connection tab) gains:
+
+- **Banned words and phrases**, one per line. They're sent as a NEVER USE rule after the Forge's instructions. They're also added to the **Keep out of the writing** check, so Create and Profile rewrite any passage that still uses one, and flag what's left. The Keep out of the writing fold-out lists them as coming from the preset.
+- **Reasoning effort** and **Thinking budget**. They override the Connection tab's settings while the preset is in use. Blank keeps the Connection's. How to think shapes what the model reasons about; these set how much. A SillyTavern preset's `reasoning_effort` is imported too.
+
+Code: `presets.js` (`banned`, `reasoningEffort`, `thinkingBudget`, `presetReasoning`, `bannedRule`), `presets-ui.js`, `ai.js`, `style-ui.js`. Test: `tests/forge-presets-test.mjs` (26 checks). No prompt changed.
+
 ## 0.46.0 (2026-11-29): instruction presets (SillyTavern-style)
 
 The Connection tab has an **Instruction presets** card. A preset holds your own standing instructions for the model, the way a SillyTavern chat-completion preset does. Each preset is made of:

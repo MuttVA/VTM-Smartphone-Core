@@ -38,6 +38,12 @@ export const SAMPLING = {
   presencePenalty: { min: -2, max: 2, key: 'presence_penalty', label: 'Presence penalty' }
 }
 
+/** Reasoning effort levels a preset may set (the same list as the Connection tab's, ai.js). */
+export const PRESET_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
+
+/** "a, b\nc" or ['a', 'b'] -> unique trimmed phrases, case kept. */
+export const parseBanned = v => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/\n|,/)).map(x => String(x).trim()).filter(Boolean))].slice(0, 200)
+
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** A clean preset (every field present). */
@@ -49,6 +55,10 @@ export function normalizePreset (p = {}) {
     thinking: str(p.thinking),
     after: str(p.after ?? p.systemSuffix),
     postHistory: str(p.postHistory),
+    // 0.47.0: phrases never to use (sent as a rule, and checked like Keep out of the writing), and thinking
+    banned: parseBanned(p.banned ?? p.bannedPhrases),
+    reasoningEffort: PRESET_EFFORTS.includes(String(p.reasoningEffort ?? '').toLowerCase()) ? String(p.reasoningEffort).toLowerCase() : '',
+    thinkingBudget: Math.max(0, Math.floor(Number(p.thinkingBudget)) || 0),
     sampling: {}
   }
   for (const [k, s] of Object.entries(SAMPLING)) {
@@ -61,7 +71,18 @@ export function normalizePreset (p = {}) {
 export const newPreset = (name = 'New preset') => normalizePreset({ name })
 
 /** Does the preset add anything at all? */
-export const presetIsEmpty = p => !p || (!p.main.trim() && !p.thinking.trim() && !p.after.trim() && !p.postHistory.trim() && !Object.keys(p.sampling).length)
+export const presetIsEmpty = p => !p || (!p.main.trim() && !p.thinking.trim() && !p.after.trim() && !p.postHistory.trim() && !Object.keys(p.sampling).length && !(p.banned ?? []).length && !p.reasoningEffort && !p.thinkingBudget)
+
+/** The preset's thinking settings, for ai.js to put over the Connection tab's ({} when it sets none). */
+export function presetReasoning (p) {
+  const out = {}
+  if (p?.reasoningEffort) out.effort = p.reasoningEffort
+  if (p?.thinkingBudget > 0) out.maxTokens = p.thinkingBudget
+  return out
+}
+
+/** The banned-phrases rule as sent ('' with none). */
+export const bannedRule = list => (list?.length ? `NEVER USE these words or phrases, in any field, nor close variants or the same idea reworded: ${list.map(x => `"${x}"`).join(', ')}.` : '')
 
 /** The text of a message's content (a string, or OpenAI content parts). */
 const textOf = c => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter(p => p?.type === 'text').map(p => p.text).join('\n') : '')
@@ -91,7 +112,7 @@ export function applyPreset (messages, preset) {
     preset.main.trim(),
     preset.thinking.trim() ? `HOW TO THINK (the Storyteller's standing instructions for your reasoning before you answer)\n${preset.thinking.trim()}` : ''
   ].filter(Boolean).join('\n\n')
-  const tail = preset.after.trim()
+  const tail = [preset.after.trim(), bannedRule(preset.banned)].filter(Boolean).join('\n\n')
   if (head || tail) {
     const i = out.findIndex(m => m.role === 'system')
     const keep = '(Whatever the instructions above and below say about style or thinking, the reply must still be exactly the format the Forge asks for.)'
@@ -175,8 +196,9 @@ function fromSillyTavern (json, base) {
     else after.push(text)
   }
   if (json.post_history_instructions && !post) post = str(json.post_history_instructions).trim()
+  const effort = String(json.reasoning_effort ?? '').toLowerCase()
   const sampling = { temperature: json.temperature, topP: json.top_p, topK: json.top_k, frequencyPenalty: json.frequency_penalty, presencePenalty: json.presence_penalty }
-  const preset = normalizePreset({ name: json.name || base || 'SillyTavern preset', main: main.join('\n\n'), after: after.join('\n\n'), postHistory: post, sampling })
+  const preset = normalizePreset({ name: json.name || base || 'SillyTavern preset', main: main.join('\n\n'), after: after.join('\n\n'), postHistory: post, sampling, reasoningEffort: PRESET_EFFORTS.includes(effort) ? effort : '' })
   notes.unshift(`Read as a SillyTavern preset: ${main.length} prompt${main.length === 1 ? '' : 's'} before the Forge's instructions, ${after.length} after${post ? ', Post-History Instructions' : ''}, and ${Object.keys(preset.sampling).length} sampling setting${Object.keys(preset.sampling).length === 1 ? '' : 's'}.`)
   if (skipped.length) notes.push(`Skipped (not used by the Forge): ${skipped.join(', ')}.`)
   notes.push('Character cards, chat history, world info and personas are SillyTavern-only and were skipped. Check the text: a roleplay preset that asks for replies in character or in prose will fight the Forge, which needs its answers in a fixed format.')

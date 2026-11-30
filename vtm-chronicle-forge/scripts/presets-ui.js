@@ -6,7 +6,7 @@
  */
 
 import { MODULE_ID } from './ai.js'
-import { SAMPLING, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty } from './presets.js'
+import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty } from './presets.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -32,6 +32,13 @@ export function presetsCard (st) {
       ${field('presetThinking', 'How to think <span class="vtm-forge-quiet">(sent as reasoning rules before it answers)</span>', p.thinking, 'Steps to work through before writing, e.g. "1. Re-read the brief and list every Must. 2. Decide what the character wants tonight and over decades. 3. Check each fact against the chronicle memory before using it. 4. Cut anything generic."', 6)}
       ${field('presetAfter', 'After the Forge\'s instructions <span class="vtm-forge-quiet">(extra rules placed after them)</span>', p.after, 'House rules that should outrank style habits, e.g. banned clichés, tone, what to never invent.', 4)}
       ${field('presetPost', 'Post-history instructions <span class="vtm-forge-quiet">(added to the end of the newest message, where models weigh them most)</span>', p.postHistory, 'A short last reminder, e.g. "Stay grounded. No purple prose. Follow every Must exactly."', 3)}
+      ${field('presetBanned', 'Banned words and phrases <span class="vtm-forge-quiet">(one per line; sent as a rule, then checked: Create and Profile rewrite any passage that still uses one)</span>', p.banned.join('\n'), 'e.g.\na tapestry of\nshivers down her spine\nledger\nnot just X, but Y', 4)}
+      <label class="vtm-forge-label">Thinking <span class="vtm-forge-quiet">(for a thinking model; blank = the Connection settings above)</span></label>
+      <div class="vtm-forge-row">
+        <label class="vtm-forge-inline">Reasoning effort <select name="presetEffort"><option value="">Connection's setting</option>${PRESET_EFFORTS.map(e => `<option value="${e}" ${p.reasoningEffort === e ? 'selected' : ''}>${e[0].toUpperCase()}${e.slice(1)}</option>`).join('')}</select></label>
+        <label class="vtm-forge-inline">Thinking budget (tokens) <input type="number" name="presetBudget" min="0" step="500" value="${p.thinkingBudget || ''}" placeholder="Connection's"></label>
+      </div>
+      <p class="vtm-forge-hint">How to think shapes <em>what</em> the model reasons about; these set <em>how much</em> it reasons. "Longest reply" on the Connection tab must stay higher than the budget.</p>
       <label class="vtm-forge-label">Sampling <span class="vtm-forge-quiet">(blank = the Forge's own setting for each task)</span></label>
       <div class="vtm-forge-row vtm-forge-preset-sampling">${Object.entries(SAMPLING).map(([k, s]) => `<label class="vtm-forge-inline">${s.label} <input type="number" name="preset_${k}" min="${s.min}" max="${s.max}" step="${k === 'topK' ? 1 : 0.05}" value="${p.sampling[k] ?? ''}"></label>`).join('')}</div>
       <p class="vtm-forge-hint">A temperature here replaces the Forge's own, which it varies by task (low for sorting and checking, higher for prose). Top K and the penalties aren't accepted by every service; if one is refused, the request is sent again without them.</p>
@@ -57,7 +64,7 @@ export function bindPresets (app, { on, val, saveConnection }) {
   const readForm = () => {
     const sampling = {}
     for (const k of Object.keys(SAMPLING)) sampling[k] = val(`preset_${k}`)
-    return { name: val('presetName'), main: val('presetMain'), thinking: val('presetThinking'), after: val('presetAfter'), postHistory: val('presetPost'), sampling }
+    return { name: val('presetName'), main: val('presetMain'), thinking: val('presetThinking'), after: val('presetAfter'), postHistory: val('presetPost'), banned: val('presetBanned'), reasoningEffort: val('presetEffort'), thinkingBudget: val('presetBudget'), sampling }
   }
   // keep the open preset's edits when switching or making another
   const keepEdits = async () => {

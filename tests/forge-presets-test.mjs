@@ -58,5 +58,20 @@ ok(threw, 'unknown file refused')
 const ex = P.importPreset(JSON.parse(fs.readFileSync(new URL('../vtm-chronicle-forge/docs/presets/sourcebook-writer.forge-preset.json', import.meta.url), 'utf8')))
 ok(!P.presetIsEmpty(ex.preset) && ex.preset.thinking.length > 100, 'example preset reads')
 
+// 0.47.0: banned phrases and thinking per preset
+{
+  const q = P.normalizePreset({ name: 'B', banned: 'a tapestry of\nledger, ledger\n  ', reasoningEffort: 'HIGH', thinkingBudget: '4000.7' })
+  ok(q.banned.join('|') === 'a tapestry of|ledger', 'banned phrases parsed, unique')
+  ok(q.reasoningEffort === 'high' && q.thinkingBudget === 4000, 'thinking settings normalized')
+  ok(!P.presetIsEmpty(q), 'banned/thinking alone make a preset non-empty')
+  ok(JSON.stringify(P.presetReasoning(q)) === JSON.stringify({ effort: 'high', maxTokens: 4000 }) && JSON.stringify(P.presetReasoning(P.newPreset())) === '{}', 'reasoning override')
+  ok(P.normalizePreset({ reasoningEffort: 'ultra' }).reasoningEffort === '', 'unknown effort dropped')
+  const sysB = P.applyPreset([{ role: 'system', content: 'FORGE' }, { role: 'user', content: 'u' }], q)[0].content
+  ok(sysB.indexOf('FORGE') < sysB.indexOf('NEVER USE') && sysB.includes('"a tapestry of"'), 'banned rule placed after the Forge instructions')
+  const rt = P.importPreset(JSON.parse(JSON.stringify(P.exportPreset(q)))).preset
+  ok(rt.banned.length === 2 && rt.thinkingBudget === 4000, 'round trip keeps banned and thinking')
+  ok(P.importPreset({ ...st, reasoning_effort: 'medium' }).preset.reasoningEffort === 'medium', 'SillyTavern reasoning_effort read')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
