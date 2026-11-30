@@ -96,6 +96,13 @@ Opening a player's phone via the GM Panel's **Player Phones** always
 behaves exactly as it does for that player — it speaks as their own
 character, not as an NPC.
 
+## Forge drafts (0.13.0)
+
+When the GM is texting as an NPC (an NPC phone, or the "speaking as" picker) and the Forge is set up, the compose bar has a wand. It
+asks the Forge for the NPC's next text, in their voice, from the last few messages, the NPC's own notes and the Chronicle Memory, and puts
+it in the box. Nothing is sent until you press send, so edit away. For macros and the Night Desk's timed drops:
+`game.modules.get('vtm-chronicle-phone-messages').api.send(fromActorId, toActorId, text)` (GM only).
+
 ## Sending images and videos
 
 Players can tap the image button to pick or upload a photo *or a video* —

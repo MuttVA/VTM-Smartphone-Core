@@ -581,7 +581,7 @@ export function buildRecapFacts () {
   lines.push(`Night ${desk.night}${night.date ? ` (${night.date})` : ''} in ${night.chronicle}.`)
   if (desk.notes?.trim()) lines.push('', "Storyteller's notes:", desk.notes.trim())
   const events = (wire()?.recent({ since, limit: 200 }) ?? []).slice().reverse()
-    .filter(e => !['night.dusk', 'night.dawn', 'phone.sharing', 'music.track'].includes(e.type))
+    .filter(e => !['night.dusk', 'night.dawn', 'phone.sharing', 'music.track', 'battle.hit'].includes(e.type))
   if (events.length) {
     lines.push('', 'What happened in the city tonight, in order:')
     for (const e of events) {

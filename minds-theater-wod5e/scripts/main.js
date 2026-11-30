@@ -5,6 +5,7 @@ import { initStrikes } from "./strikes.js";
 import { initFeel } from "./feel.js";
 import { registerRelay } from "./relay.js";
 import { initActorSetup } from "./actor-setup.js";
+import { initChronicle } from "./chronicle.js";
 
 Hooks.once("init", () => {
   // Toggling this doesn't touch the stage itself, so mindsTheater.stateChanged never fires for it — redraw() has to be wired here explicitly, or the button would update
@@ -66,6 +67,7 @@ Hooks.once("ready", () => {
     initStrikes();
     initFeel();
     registerRelay(); // every client; each branch inside is GM-only
+    initChronicle(); // Chronicle Wire posts (lead GM) and the Beast's Frenzy button on contest cards (GM)
     initActorSetup(); // its own figureAdded listener is internally GM-gated, same pattern as the above
   });
 });

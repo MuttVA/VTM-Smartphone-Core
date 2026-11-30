@@ -5,6 +5,7 @@
 import { MODULE_ID, BEAST_ID, rosterUuids, clearIndexCache } from './desk-data.js'
 import { NightDeskApp } from './desk-app.js'
 import { CARD_TEMPLATE, popOutCard, detachCard, refreshCards, poppedUuids } from './card-window.js'
+import { installDrops } from './drops.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const SIZE = 44
@@ -86,6 +87,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'togglePosition', { scope: 'client', config: false, type: Object, default: null })
   game.settings.register(MODULE_ID, 'view', { scope: 'client', config: false, type: Object, default: {} })
   game.settings.register(MODULE_ID, 'windowPosition', { scope: 'client', config: false, type: Object, default: null })
+  // 0.6: timed drops (see drops.js); redraws the Drops tab when one is added, fired or removed
+  game.settings.register(MODULE_ID, 'drops', { scope: 'world', config: false, type: Array, default: [], onChange: () => { if (app?.rendered && app.tab === 'drops') refresh(['side']) } })
 
   game.keybindings.register(MODULE_ID, 'open', {
     name: `${MODULE_ID}.keybinding.Name`,
@@ -135,6 +138,25 @@ Hooks.once('ready', () => {
   Hooks.on('updateActor', (actor) => { if (actor.flags?.['vtm-chronicle-forge']) castRefresh() })
   Hooks.on('updateActor', (actor) => { if (actor.type === 'group') refresh(['night']) })
   Hooks.on('createCompendium', clearIndexCache)
+
+  // 0.6: the Storyteller's inbox follows the phone apps' stores (Messages and Nightfeed journals, Bleedr and Bank flags on Actors)
+  const inboxFeed = () => app?.onFeed('inbox')
+  Hooks.on('updateJournalEntry', (j) => { if (j.flags?.['vtm-chronicle-phone-messages'] || j.flags?.['vtm-chronicle-phone-feed']) inboxFeed() })
+  Hooks.on('updateActor', (a, change) => { const f = change?.flags ?? {}; if (f['vtm-chronicle-phone-dating'] || f['vtm-chronicle-phone-bank']) inboxFeed() })
+  // 0.6: Tonight follows the Co-Storyteller's running night
+  // (its api appears in Core's ready hook, which may run after this one, so try now and again once things settle)
+  let tonightHooked = false
+  const hookTonight = () => {
+    const t = game.modules.get('vtm-chronicle-costoryteller')?.api?.tonight
+    if (tonightHooked || !t?.onChange) return
+    tonightHooked = true
+    t.onChange(() => app?.onFeed('tonight'))
+  }
+  hookTonight()
+  Hooks.once(`${CORE_ID}.ready`, () => setTimeout(hookTonight, 0))
+  setTimeout(hookTonight, 3000)
+  // 0.6: timed drops fire from the lead GM's client
+  installDrops()
   setInterval(() => refresh(['night']), 60000)
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Night Desk' })

@@ -4,6 +4,17 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## New in 0.19: fights go on the record
+
+With **VtM Chronicle Suite — Core** active, every fight now posts to the Chronicle Wire, so the Night Desk's City tab, the Co-Storyteller and the Dawn recap hear about it. Posted once, by the lead GM's client:
+
+- **A fight breaks out** when the round goes from 0 to 1, naming who is on the stage.
+- **A hits B** for every contest that draws blood (a Messy Critical or Aggravated hit is a warning).
+- **B is down / falls into Torpor** when someone on the stage fills their Health track mid-fight (Torpor: a Kindred with every box Aggravated).
+- **The fight is over** when the GM ends it, with rounds, hits, Messy Criticals and who went down.
+
+With **The Beast** active, a contest card that hurts a Kindred gets a GM-only **Test for Frenzy** button: Terror for Aggravated damage, Fury for any hit at Hunger 4 or more. It sends the Beast's own Frenzy prompt to that character's player. Nothing rolls on its own. Messy Criticals and Bestial Failures were already caught by the Beast from any wod5e roll, fights included.
+
 ## What this is (0.11)
 
 - **Turn strip.** One bar across the top: the round number, the fighters (Coterie and Opposition) as small round portraits in turn order, **Next**/**Begin** and an end-fight button for the GM, and the ON/OFF switch. The GM drags a portrait onto another to reorder. **Begin** first lines the stage up: each side stands in its own neat grid (up to 3 per row, rows stepping back): the Coterie centered a quarter of the way across, the Opposition three quarters across, Bystanders in a narrower grid at the back of the middle (only positions change; drag anyone anywhere after). Next passes the turn; wrapping past the last fighter starts a new round. Bystanders never get a turn.

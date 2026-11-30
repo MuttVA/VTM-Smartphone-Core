@@ -1450,6 +1450,30 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   if (game.user.isGM) ensureStoreJournal()
 
+  game.modules.get(MODULE_ID).api = {
+    /**
+     * 0.7 (GM): ring a character's phone from another Actor (an NPC), as if dialled from the caller's phone. If nobody picks up and
+     * `voicemail` is given, it is left as a voicemail. Night Desk's timed drops use this. Resolves to the call, or null.
+     */
+    ring: async (fromActorId, toActorId, { voicemail = '' } = {}) => {
+      if (!game.user.isGM || !fromActorId || !toActorId) return null
+      const call = await startCall(fromActorId, toActorId)
+      const vm = String(voicemail ?? '').trim()
+      if (vm) {
+        if (!call) await leaveVoicemail(fromActorId, toActorId, { text: vm })
+        else {
+          setTimeout(async () => {
+            const now = getAllCalls()[call.id]
+            if (now?.status === 'missed') await leaveVoicemail(fromActorId, toActorId, { text: vm })
+          }, RING_TIMEOUT_MS + 2000)
+        }
+      }
+      return call
+    },
+    /** 0.7 (GM): a voicemail without ringing first. */
+    voicemail: (fromActorId, toActorId, text) => (game.user.isGM ? leaveVoicemail(fromActorId, toActorId, { text }) : Promise.resolve(null))
+  }
+
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Calls' })
   console.log(`${MODULE_ID} | Registered with the phone`)
 })

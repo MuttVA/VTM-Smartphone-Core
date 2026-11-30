@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-bank",
   "title": "VtM Chronicle Suite — Phone: Bank",
   "description": "Adds a banking app (\"Mojave Mutual\" by default) to the VtM Chronicle Phone whose money follows the Resources background. Players see an ordinary bank: balance, activity, pay, send money, and a \"verify this payment\" step that is really a Finance + Resources roll. The Storyteller's phone shows dots, strain, an inbox of payments to prompt, allow or decline, one-click Resources loss after a failed roll, charges and deposits from any merchant, account restrictions and payday. Posts bank events to the Chronicle Wire. Requires vtm-chronicle-phone.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -80,6 +80,11 @@ floating portrait bubble with a red alert dot near the top of the screen.
 Click the bubble to pop the phone back open, still on the same screen; it
 disappears the moment you open that NPC's phone through any means.
 
+## For macros (0.7.0)
+
+GM only: `api.ring(fromActorId, toActorId, { voicemail })` rings a character from another Actor, and leaves `voicemail` as a voicemail if
+nobody answers; `api.voicemail(fromActorId, toActorId, text)` leaves one without ringing. The Night Desk's timed drops use these.
+
 ## Scope notes
 
 - No real audio — this simulates the phone UI (ringing, accept/decline, a

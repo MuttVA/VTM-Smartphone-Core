@@ -604,3 +604,36 @@ body.nd-detached-body #nd-detached { padding: 10px; color: var(--nd-text); font-
 
 body.vtmc-reduce-motion .vtm-nightdesk *, body.vtmc-reduce-motion .vtm-nightdesk *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .vtm-nightdesk *, .vtm-nightdesk *::after { animation: none !important; transition: none !important; } }
+
+/* ---------------- 0.6: Tonight, Inbox, Drops ---------------- */
+.vtm-nightdesk .nd-tonight-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.vtm-nightdesk .nd-tonight-title { font-family: var(--vtmc-font-display, "Cinzel", serif); font-size: 14px; flex: 1 1 auto; }
+.vtm-nightdesk .nd-pace { font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--nd-line); color: var(--nd-dim); }
+.vtm-nightdesk .nd-pace.pace-behind { border-color: var(--nd-blood); color: var(--nd-text); }
+.vtm-nightdesk .nd-pace.pace-ahead { border-color: var(--nd-good); }
+.vtm-nightdesk .nd-tonight-beat { padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.035); border-left: 2px solid var(--nd-accent); font-size: 12px; margin-bottom: 8px; }
+.vtm-nightdesk .nd-tonight-beat p { margin: 4px 0 0; color: var(--nd-dim); }
+.vtm-nightdesk .nd-beat-id { font-size: 10px; color: var(--nd-faint); letter-spacing: 0.05em; }
+.vtm-nightdesk .nd-tonight-help, .vtm-nightdesk .nd-tonight-spot { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.vtm-nightdesk .nd-chip {
+  width: auto; height: auto; min-height: 0; margin: 0; padding: 3px 10px; border-radius: 999px; font-size: 11px; line-height: 1.5; cursor: pointer;
+  border: 1px solid var(--nd-accent-line); background: rgba(255, 255, 255, 0.04); color: var(--nd-text);
+}
+.vtm-nightdesk .nd-chip:hover { background: rgba(var(--nd-accent-rgb), 0.16); }
+.vtm-nightdesk .nd-chip i { margin-right: 3px; color: var(--nd-accent); }
+.vtm-nightdesk .nd-chip small { color: var(--nd-faint); }
+.vtm-nightdesk .nd-tonight-spc { flex: 1 1 140px; height: 26px; font-size: 11px; }
+.vtm-nightdesk .nd-alerts li:not(.nd-empty), .vtm-nightdesk .nd-drops li:not(.nd-empty) { grid-template-columns: 22px 1fr auto auto auto; }
+.vtm-nightdesk .nd-alerts li .nd-city-act { width: auto; height: auto; padding: 3px 9px; border-radius: 999px; }
+.vtm-nightdesk .nd-alerts time, .vtm-nightdesk .nd-inbox time { font-size: 10px; color: var(--nd-faint); }
+.vtm-nightdesk .nd-inbox li.nd-inbox-row { grid-template-columns: 30px 1fr auto auto; cursor: pointer; }
+.vtm-nightdesk .nd-inbox li.nd-inbox-row:hover { background: var(--nd-panel-hover); }
+.vtm-nightdesk .nd-inbox li img { width: 30px; height: 30px; }
+.vtm-nightdesk .nd-inbox-from { font-weight: 400; color: var(--nd-faint); }
+.vtm-nightdesk .nd-inbox-src { font-size: 10px; color: var(--nd-dim); white-space: nowrap; }
+.vtm-nightdesk .nd-drops li.is-sent { opacity: 0.6; }
+.vtm-nightdesk .nd-warn-text { color: var(--nd-warn) !important; }
+.nd-drop-form [hidden] { display: none !important; }
+.nd-drop-form textarea { width: 100%; resize: vertical; }
+.nd-drop-form fieldset { border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
+.nd-drop-form fieldset label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

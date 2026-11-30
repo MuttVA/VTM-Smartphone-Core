@@ -102,6 +102,90 @@ const typingByThread = new Map()
 /** threadKey -> { isTyping, stopTimeout } for OUR OWN outgoing typing broadcast, so a burst of keystrokes emits "started typing" once, not on every character. */
 const localTypingState = new Map()
 
+// ------------------------------------------------------------ Forge drafts
+
+/**
+ * 0.13: the Forge writes the NPC's next text, in their voice, from the
+ * thread so far and the Chronicle Memory. It only fills the compose box:
+ * the GM reads it, edits it and sends it. GM's own browser only.
+ */
+const FORGE_ID = 'vtm-chronicle-forge'
+
+function forgeApi () {
+  const mod = game.modules.get(FORGE_ID)
+  return mod?.active && typeof mod.api?.ask === 'function' ? mod.api : null
+}
+
+function forgeReady () {
+  if (!game.user.isGM) return false
+  try { return !!forgeApi() && forgeApi().isConfigured?.() !== false } catch { return false }
+}
+
+function chronicleCity () {
+  try { return String(game.settings.get(FORGE_ID, 'city') ?? '').trim() || 'Las Vegas' } catch { return 'Las Vegas' }
+}
+
+/** The prompt for the NPC's next text. Pure, so it can be tested. */
+export function draftPrompt ({ npc, other, lines, city }) {
+  const chat = lines.length ? lines.map(l => `${l.who}: ${l.text}`).join('\n') : '(nothing yet)'
+  return `You are ${npc.name}, texting ${other.name} on your phone in ${city}.${npc.notes ? `
+Who you are (Storyteller's notes): ${npc.notes}` : ''}
+The thread so far (oldest first):
+${chat}
+
+Write ${npc.name}'s next text: in their own voice, the way they would actually type it, one to three short lines. Stay in the fiction; never mention dice, rules or the Storyteller.
+Return {"text": "..."}`
+}
+
+async function draftNpcText (myActorId, otherActorId) {
+  const api = forgeApi()
+  const npcActor = game.actors.get(myActorId)
+  if (!api || !npcActor) return ''
+  const conv = getConversation(myActorId, otherActorId)
+  const name = id => game.actors.get(id)?.name ?? '?'
+  const lines = conv.messages.filter(m => m.kind !== 'system').slice(-16).map(m => ({
+    who: name(m.senderActorId),
+    text: m.kind === 'image' ? '[sent a photo]' : m.kind === 'video' ? '[sent a video]' : m.text
+  }))
+  const notes = String(npcActor.system?.notes ?? npcActor.system?.privatenotes ?? npcActor.system?.biography ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800)
+  const prompt = draftPrompt({ npc: { name: npcActor.name, notes }, other: { name: name(otherActorId) }, lines, city: chronicleCity() })
+  const reply = await api.ask(prompt, {
+    system: `You voice characters in a Vampire: The Masquerade 5th edition chronicle set in ${chronicleCity()}. You write text messages exactly as that person would send them. Answer in JSON only.`,
+    json: true,
+    temperature: 0.9,
+    withMemory: true,
+    timeout: 60000
+  })
+  return String(reply?.text ?? '').trim()
+}
+
+function wireForgeDraft (contentEl, myActorId, otherActorId) {
+  const btn = contentEl.querySelector('[data-action="forge-draft"]')
+  if (!btn) return
+  btn.addEventListener('click', async (event) => {
+    event.preventDefault()
+    const input = contentEl.querySelector('.vtm-messages-compose-input')
+    if (!input || btn.disabled) return
+    btn.disabled = true
+    btn.classList.add('is-busy')
+    try {
+      const text = await draftNpcText(myActorId, otherActorId)
+      if (text) {
+        input.value = text
+        autoResizeTextarea(input)
+        input.focus()
+      } else {
+        ui.notifications.warn('The Forge did not write anything. Try again, or write it yourself.')
+      }
+    } catch (err) {
+      console.error(`${MODULE_ID} | Forge draft failed`, err)
+      ui.notifications.error(`The Forge could not draft a reply: ${err?.message ?? err}`)
+    }
+    btn.disabled = false
+    btn.classList.remove('is-busy')
+  })
+}
+
 // ------------------------------------------------------------------ store
 
 function findStoreJournal () {
@@ -1177,11 +1261,14 @@ async function renderThread (contentEl, context, otherActorId) {
       gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
       emoji: EMOJI,
       quickReactions: QUICK_REACTIONS,
-      canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active
+      canCall: !!game.modules.get('vtm-chronicle-phone-calls')?.active,
+      // 0.13: the GM answering as an NPC can have the Forge draft the reply
+      canDraft: isGM && forgeReady() && !isPlayerCharacterActor(myActorId)
     }
   )
   contentEl.innerHTML = html
   wireThreadListeners(contentEl, context, otherActorId)
+  wireForgeDraft(contentEl, myActorId, otherActorId)
 
   const textInput = contentEl.querySelector('.vtm-messages-compose-input')
   if (textInput) {
@@ -2102,7 +2189,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   // Read-only lookup for vtm-chronicle-phone-calls, so it can start a
   // group call for a group it otherwise knows nothing about (groups are
   // this module's own data, not shared world state).
-  game.modules.get(MODULE_ID).api = { getGroup }
+  game.modules.get(MODULE_ID).api = {
+    getGroup,
+    /**
+     * 0.13 (GM): send a text from one Actor to another, as if typed on the sender's phone (Night Desk's timed drops use this).
+     * Resolves to the message, or null.
+     */
+    send: (fromActorId, toActorId, text) => (game.user.isGM && fromActorId && toActorId && String(text ?? '').trim()
+      ? sendMessage(fromActorId, toActorId, { text: String(text) }, { force: true })
+      : Promise.resolve(null))
+  }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Messages' })
   console.log(`${MODULE_ID} | Registered with the phone`)

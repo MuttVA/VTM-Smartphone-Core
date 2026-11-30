@@ -7,12 +7,15 @@
       "Hint": "Opens the Storyteller's night dashboard."
     },
     "tabs": {
+      "tonight": "Tonight",
+      "inbox": "Inbox",
       "city": "City",
       "clocks": "Clocks",
+      "drops": "Drops",
       "notes": "Notes",
       "cast": "Who's here",
       "library": "Library",
-      "log": "Tonight"
+      "log": "Beast"
     },
     "night": {
       "Night": "Night",
@@ -246,6 +249,40 @@
       "Detach": "Move to its own browser window (second screen)",
       "Gone": "This character no longer exists.",
       "Blocked": "The browser blocked the new window. Allow pop-ups for Foundry and try again."
+    },
+    "tonight": {
+      "Alerts": "Calls to make",
+      "NoAlerts": "Nothing to call yet. Messy criticals, bestial failures, Hunger 4+, Stains, frenzy, breaches and fights land here.",
+      "Help": "Help",
+      "HelpHint": "Ask the Co-Storyteller what to do with this (answered in its window)",
+      "Dismiss": "Dismiss",
+      "Spotlight": "Short on the spotlight",
+      "GiveSpot": "They just had the floor",
+      "SpcReacts": "An SPC reacts…",
+      "Hint": "The night from the Co-Storyteller's run sheet. Help answers in the Co-Storyteller window; Hunger, Heat and clocks stay here on the desk.",
+      "Open": "Open the Co-Storyteller",
+      "NotRunning": "No night is running. Start one from a prepared session in the Co-Storyteller's Tonight tab.",
+      "NeedsCost": "Install the Co-Storyteller to run the night from a run sheet here.",
+      "Start": "Start a night"
+    },
+    "inbox": {
+      "Empty": "Nothing waiting on you.",
+      "Hint": "Texts to NPCs, Nightfeed DMs to personas and NPCs, Bleedr likes, dates and hunts, and bank payments to approve. Click one to open the phone that answers it.",
+      "NeedsApps": "The inbox reads the phone apps (Messages, Nightfeed, Bleedr, Bank). None of them is active.",
+      "Open": "Open the phone that answers this",
+      "CantOpen": "Could not open that phone screen. Is the Phone module active?"
+    },
+    "drops": {
+      "New": "New timed drop",
+      "Empty": "Nothing queued. A drop is a text, call, Nightfeed post or bank charge that goes out by itself at a chronicle time or when a scene opens.",
+      "Hint": "Drops go out from the lead GM's screen when the chronicle clock reaches their time (moving the clock forward counts) or when their scene is activated. Each one is posted to the City feed.",
+      "NoCalendar": "Without Phone: Calendar, drops can only wait for a scene to open.",
+      "Now": "Send it now",
+      "Remove": "Remove",
+      "Clear": "Clear sent and failed",
+      "Sent": "Sent",
+      "Failed": "Failed",
+      "AppOff": "Its phone app is off: it will fail."
     }
   }
 }

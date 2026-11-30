@@ -662,6 +662,14 @@ body.vtmc-reduce-motion #mt-bm-defend, body.vtmc-reduce-motion .mt-bm-def-card {
 .mt-bm-card-applied { margin-top: 9px; text-align: center; font-size: 10.5px; color: var(--vtmc-text-dim, #8f8a87); letter-spacing: 0.04em; }
 .mt-bm-card-applied i { color: var(--vtmc-accent, #a12542); }
 
+/* 0.19: GM-only "Test for Frenzy" on a contest card (chronicle.js), when the Beast is active. */
+.mt-bm-card-frenzy {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 6px 0 0; padding: 6px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed #d9531e; background: rgba(217, 83, 30, 0.14); color: #f3c3a8; font: 600 11px/1 var(--vtmc-font-ui, "Signika", sans-serif); box-shadow: none;
+}
+.mt-bm-card-frenzy:hover { background: rgba(217, 83, 30, 0.4); color: #fff; }
+.mt-bm-card-frenzy:disabled { opacity: 0.5; cursor: default; }
+
 @media (prefers-reduced-motion: reduce) { .mt-bm-hunger-look, .mt-bm-blood i, .mt-bm-tc-band { animation: none; } }
 body.vtmc-reduce-motion .mt-bm-hunger-look, body.vtmc-reduce-motion .mt-bm-blood i, body.vtmc-reduce-motion .mt-bm-tc-band { animation: none; }
 

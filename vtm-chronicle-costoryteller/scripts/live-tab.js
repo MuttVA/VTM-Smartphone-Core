@@ -82,9 +82,9 @@ function side (app, n, session, sheet) {
     ${n.alerts.length ? `<ul class="vtm-cost-alerts">${n.alerts.slice().reverse().slice(0, 14).map(a => `<li class="is-${a.severity}"><i class="fa-solid ${sevIcon[a.severity] ?? 'fa-circle-info'}"></i><div><b>${esc(a.title)}</b><span class="vtm-cost-quiet">${fmtTime(a.at)}${a.detail ? ` · ${esc(a.detail)}` : ''}</span></div><span class="vtm-cost-alert-acts"><button type="button" class="vtm-cost-link" data-livealert="${esc(a.id)}" ${ls.busy ? 'disabled' : ''}>${L('Live.HelpMe')}</button><button type="button" class="vtm-cost-link" data-livedismiss="${esc(a.id)}" title="${L('Dismiss')}"><i class="fa-solid fa-xmark"></i></button></span></li>`).join('')}</ul>` : `<p class="vtm-cost-quiet">${L('Live.NoAlerts')}</p>`}
     <h4>${L('Live.Spotlight')}</h4>
     ${spot.map(s => `<div class="vtm-cost-spot ${s.short ? 'is-short' : ''}"><span>${esc(s.name)}</span><span class="vtm-cost-quiet">${esc(L('Live.SpotLine', { n: Math.round(s.n), m: s.quietFor }))}</span><button type="button" class="vtm-cost-link" data-livespot="${s.id}" title="${L('Live.GiveSpot')}"><i class="fa-solid fa-plus"></i></button></div>`).join('') || `<p class="vtm-cost-quiet">${L('Prep.NoPcs')}</p>`}
-    <h4>${L('Live.Table')}</h4>
+    ${deskAvailable() ? `<h4>${L('Live.Table')}</h4><p class="vtm-cost-quiet">${L('Live.OnDesk')} <button type="button" class="vtm-cost-link" data-act="live-desk">${L('Live.OpenDesk')}</button></p>` : `<h4>${L('Live.Table')}</h4>
     ${pcs.map(p => `<div class="vtm-cost-hungerrow"><span>${esc(p.name)}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-livehunger="${p.id}:-1">−</button><span class="vtm-cost-chip-s ${p.hunger >= 4 ? 'is-hot' : p.hunger >= 3 ? 'is-warm' : ''}"><i class="fa-solid fa-droplet"></i> ${p.hunger}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-livehunger="${p.id}:1">+</button></div>`).join('')}
-    ${heat ? `<div class="vtm-cost-hungerrow"><span>${L('Live.Heat')}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-liveheat="-1">−</button><span class="vtm-cost-chip-s ${heatNow() >= 4 ? 'is-hot' : heatNow() >= 2 ? 'is-warm' : ''}"><i class="fa-solid fa-fire"></i> ${heatNow()}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-liveheat="1">+</button></div>` : ''}
+    ${heat ? `<div class="vtm-cost-hungerrow"><span>${L('Live.Heat')}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-liveheat="-1">−</button><span class="vtm-cost-chip-s ${heatNow() >= 4 ? 'is-hot' : heatNow() >= 2 ? 'is-warm' : ''}"><i class="fa-solid fa-fire"></i> ${heatNow()}</span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-liveheat="1">+</button></div>` : ''}`}
     ${clocks.length ? `<h4>${L('Live.Clocks')}</h4>${clocks.map((c, i) => `<div class="vtm-cost-hungerrow"><span>${esc(c.name)}</span>${deskAvailable() ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-liveclock="${i}" title="${L('Live.ClockHint')}"><i class="fa-solid fa-clock"></i> ${L('Live.Tick')}</button>` : `<span class="vtm-cost-quiet">${c.progress}/${c.segments}</span>`}</div>`).join('')}${deskAvailable() ? `<button type="button" class="vtm-cost-link" data-act="live-desk">${L('Live.OpenDesk')}</button>` : ''}` : ''}
     ${sheet?.reserves?.length ? `<h4>${L('Live.Reserves')}</h4>${sheet.reserves.map((r, i) => `<label class="vtm-cost-ripe ${n.used.includes(r.complication) ? 'is-off' : ''}"><input type="checkbox" data-livereserve="${i}" ${n.used.includes(r.complication) ? 'checked' : ''}><span>${esc(r.complication)}${r.use ? ` <span class="vtm-cost-quiet">${esc(r.use)}</span>` : ''}</span></label>`).join('')}` : ''}
     <h4>${L('Live.Notes')}</h4>
@@ -199,6 +199,36 @@ async function ask (app, prompt, { label, kind = 'help', depth = 'quick', speake
   ls.busy = ''
   ls.abort = null
   app.draw()
+}
+
+/**
+ * One-tap help from outside the window (the Night Desk's Tonight tab, 0.6): the same prompts as the buttons here, answered in this
+ * window's help panel. `kind`: one of HELP_KINDS or 'alert' (with `alertId`) or 'spc' (with `spc`, an SPC name from the run sheet).
+ */
+export function runHelp (app, kind, { alertId = '', spc = '', what = '' } = {}) {
+  const n = getNight()
+  if (!n) return false
+  const session = nightSession()
+  const sheet = nightSheet()
+  const beats = session?.beats ?? []
+  const p = paceNow(n, sheet ?? {}, beats)
+  const ctx = { beat: p.beat, what: String(what || app.tonight.what || '').trim(), pace: paceLine(p, sheet?.minutes) }
+  if (kind === 'alert') {
+    const a = n.alerts.find(x => x.id === alertId)
+    if (!a) return false
+    ask(app, helpPrompt('alert', { ...ctx, alert: a }), { label: a.title })
+    return true
+  }
+  if (kind === 'spc') {
+    if (!spc) return false
+    app.tonight.spc = spc
+    const dossier = (session?.npcNotes ?? []).find(s => s.name === spc) ?? spc
+    ask(app, helpPrompt('spc', { ...ctx, spc: dossier }), { label: L('Live.React', { name: spc }), speaker: spc })
+    return true
+  }
+  if (!HELP.some(([k]) => k === kind)) return false
+  ask(app, helpPrompt(kind, ctx), { label: L(`Live.Help.${kind}`) })
+  return true
 }
 
 export function bindLive (app, on) {
