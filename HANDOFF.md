@@ -83,8 +83,9 @@ through the drift check and was dropped during the 15s correction cooldown.
 `tests/ambiance-jukebox-test.mjs` caught up with 0.12.0 and passes again.
 Mind's Theater 0.25.1: Delete on each Scenes card and in the selection bar
 (confirms, warns about the players' map/backdrop, keeps the picture file).
-The merged `claude/*` branches were deleted from GitHub; their commits are
-all in `master`. All tests pass (battle-mode tests need
+The 38 merged branches still need deleting by hand on GitHub (the cloud
+can't delete branches); their tips are listed in project files
+`backups/deleted-branches-20261130.txt` and every commit is in `master`. All tests pass (battle-mode tests need
 `node --import ./tests/battle-mode/register.mjs`).
 
 **Battle Mode (minds-theater-wod5e) 0.20.0 to 0.21.0.** It failed in a live
