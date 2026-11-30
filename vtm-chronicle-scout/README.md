@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.1.3)
+# VtM Chronicle Suite — Scene Scout (0.2.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -15,7 +15,7 @@ as its standard 3840 px thumbnail, since it throttles programs that pull origina
 1. Enable **VtM Chronicle Suite — Scene Scout** in the world (GM only tool).
 2. Double-click `helper/Start Scene Scout.bat` and leave the window open while
    you scout. It only listens on `127.0.0.1:30777` (this PC).
-3. Scenes sidebar → **Scene Scout** button. Or `game.modules.get('vtm-chronicle-scout').api.open()`.
+3. Scenes sidebar → **Find a backdrop (Scene Scout)**, in its own row under Foundry's Create Scene / Create Folder buttons (those work exactly as before). Or `game.modules.get('vtm-chronicle-scout').api.open()`.
 
 Needs Python 3 with `requests`, `pillow`, `numpy` (already installed on the GM PC).
 Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`).
@@ -37,7 +37,10 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   Click the thumbnail to move it; the crosshair button resets to automatic.
 - **Save**: crop → 4K → `worlds/<world>/assets/scenes/<city>/<name>.webp` (+ a
   `.json` note with the source page, licence and crop) → a gridless 3840×2160
-  scene in a Scene folder named after the city.
+  scene in the folder you pick under Options (*No folder*, any existing Scene
+  folder, or *New folder…*). On Foundry 14 the picture goes on the scene's first
+  Level. Scenes from 0.1.x that came out black are repaired automatically when
+  the GM loads the world.
   - Upscale: *Quick* (Lanczos + sharpen on this PC, free), *Higgsfield AI*
     (`bytedance_image_upscale`, credits), or keep size. Photos already ≥3840 wide
     are just scaled down.
@@ -69,7 +72,7 @@ Put them in `%LOCALAPPDATA%\VtmSceneScout\config.json` (any you don't have can b
 }
 ```
 
-Restart the helper. The sources turn on in the panel's Options.
+Restart the helper. A source with a key is on automatically; untick it under Options to leave it out.
 
 ## Settings
 

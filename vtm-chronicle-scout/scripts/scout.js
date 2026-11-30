@@ -57,23 +57,44 @@ async function smarterQueries (scenario, city) {
   return qs.length ? qs : null
 }
 
-async function makeScene ({ name, path, folderName }) {
-  let folder = game.folders.find(f => f.type === 'Scene' && f.name === folderName)
-  if (!folder && folderName) folder = await Folder.create({ name: folderName, type: 'Scene', color: '#7a0f1c' })
+const KEYED = ['brave', 'pexels', 'unsplash', 'flickr']
+const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
+
+/** Resolve the folder choice from the panel: '' = no folder, '__new__' = make one called newName, else a folder id. */
+async function sceneFolder (choice, newName) {
+  if (choice === '__new__') {
+    const name = String(newName || '').trim()
+    if (!name) return null
+    const existing = game.folders.find(f => f.type === 'Scene' && f.name === name)
+    return existing ?? Folder.create({ name, type: 'Scene', color: '#7a0f1c' })
+  }
+  return choice ? (game.folders.get(choice) ?? null) : null
+}
+
+async function makeScene ({ name, path, folder }) {
+  // Foundry 14 keeps a scene's picture on its first Level, so set it there directly
+  const levelId = Scene.metadata?.defaultLevelId ?? 'defaultLevel0000'
   const scene = await Scene.create({
     name,
     folder: folder?.id ?? null,
-    background: { src: path },
+    levels: [{ _id: levelId, name: 'Ground', background: { src: path } }],
+    initialLevel: levelId,
     width: 3840,
     height: 2160,
     padding: 0,
-    backgroundColor: '#000000',
     grid: { type: CONST.GRID_TYPES.GRIDLESS },
     tokenVision: false,
     fog: { exploration: false },
     navigation: false,
-    flags: { [MODULE_ID]: { scouted: true } }
+    flags: { [MODULE_ID]: { scouted: true, src: path } }
   })
+  // Fallback for a core that ignores the level form
+  if (scene && !scene.initialLevel?.background?.src) await scene.update({ background: { src: path } }).catch(() => {})
+  // Sidebar thumbnail
+  try {
+    const t = await scene.createThumbnail()
+    if (t?.thumb) await scene.update({ thumb: t.thumb })
+  } catch (err) { console.warn(MODULE_ID, 'thumbnail', err) }
   return scene
 }
 
@@ -107,7 +128,7 @@ class SceneScout extends ApplicationV2 {
     saved: {}            // id -> scene name
   }
 
-  opts = Object.fromEntries(['city', 'sources', 'upscale', 'widen', 'genModel', 'createScene', 'smartQueries'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel', 'createScene', 'smartQueries', 'sceneFolder'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -115,7 +136,10 @@ class SceneScout extends ApplicationV2 {
 
   _replaceHTML (result, content) {
     content.innerHTML = result
-    content.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => this.#readForm()))
+    content.querySelectorAll('[data-opt]').forEach(el => el.addEventListener('change', () => {
+      this.#readForm()
+      if (el.name === 'sceneFolder') this.render()
+    }))
     const input = content.querySelector('[name="scenario"]')
     input?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
     input?.addEventListener('input', () => { this.state.scenario = input.value })
@@ -139,9 +163,12 @@ class SceneScout extends ApplicationV2 {
       genModel: v('genModel')?.value || 'soul_location',
       createScene: !!v('createScene')?.checked,
       smartQueries: !!v('smartQueries')?.checked,
-      sources: ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr'].filter(s => el.querySelector(`[name="src-${s}"]`)?.checked)
+      sceneFolder: v('sceneFolder')?.value ?? this.opts.sceneFolder,
+      // Remember only what the GM switched OFF, so a source turns on by itself once its key exists
+      sourcesOff: ALL_SOURCES.filter(s => { const box = el.querySelector(`[name="src-${s}"]`); return box && !box.disabled && !box.checked })
     }
-    sets.sources = sets.sources.join(',')
+    sets.sourcesOff = sets.sourcesOff.join(',')
+    this.newFolderName = v('newFolder')?.value ?? this.newFolderName
     for (const [k, val] of Object.entries(sets)) {
       if (this.opts[k] === val) continue
       this.opts[k] = val
@@ -153,7 +180,10 @@ class SceneScout extends ApplicationV2 {
     const s = this.state
     const h = s.health
     const forgeOn = !!game.modules.get(FORGE_ID)?.api?.isConfigured?.()
-    const sources = String(this.opts.sources || '').split(',')
+    const off = String(this.opts.sourcesOff || '').split(',')
+    const on = id => !off.includes(id)
+    const folders = game.folders.filter(f => f.type === 'Scene').sort((a, b) => a.name.localeCompare(b.name))
+    const fsel = this.opts.sceneFolder
     const status = !h
       ? '<span class="sc-pill">checking helper…</span>'
       : h.ok
@@ -181,11 +211,11 @@ class SceneScout extends ApplicationV2 {
         <div class="sc-grid">
           <label>Sources
             <span class="sc-checks">
-              <label><input type="checkbox" data-opt name="src-wikimedia" ${sources.includes('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
-              <label><input type="checkbox" data-opt name="src-openverse" ${sources.includes('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
+              <label><input type="checkbox" data-opt name="src-wikimedia" ${on('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
+              <label><input type="checkbox" data-opt name="src-openverse" ${on('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
               ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr']].map(([id, label]) => {
                 const has = !!h?.keys?.[id]
-                return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${sources.includes(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
+                return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${on(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
               }).join('')}
             </span>
           </label>
@@ -210,6 +240,14 @@ class SceneScout extends ApplicationV2 {
             </select>
           </label>
           <label class="sc-inline"><input type="checkbox" name="createScene" data-opt ${this.opts.createScene ? 'checked' : ''}> Make a Foundry scene when saving</label>
+          <label>Put new scenes in
+            <select class="vtmc-input" name="sceneFolder" data-opt>
+              <option value="" ${fsel === '' ? 'selected' : ''}>No folder</option>
+              ${folders.map(f => `<option value="${f.id}" ${fsel === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
+              <option value="__new__" ${fsel === '__new__' ? 'selected' : ''}>New folder…</option>
+            </select>
+            ${fsel === '__new__' ? `<input class="vtmc-input" name="newFolder" data-opt type="text" placeholder="Folder name" value="${esc(this.newFolderName ?? '')}">` : ''}
+          </label>
           <label class="sc-inline" title="${forgeOn ? '' : 'Needs the Forge AI connection'}"><input type="checkbox" name="smartQueries" data-opt ${this.opts.smartQueries && forgeOn ? 'checked' : ''} ${forgeOn ? '' : 'disabled'}> Smarter search terms (Forge AI)</label>
           <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
         </div>
@@ -287,7 +325,7 @@ class SceneScout extends ApplicationV2 {
       }
       const res = await helper('/search', {
         query: scenario, city: this.opts.city, limit: 24, queries,
-        sources: String(this.opts.sources || '').split(',').filter(Boolean)
+        sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
       })
       this.state.candidates = res.candidates ?? []
       this.state.queries = res.queries ?? []
@@ -406,7 +444,9 @@ class SceneScout extends ApplicationV2 {
       })
       let msg = `Saved ${res.path} (${res.width}×${res.height})`
       if (this.opts.createScene) {
-        const scene = await makeScene({ name, path: res.path, folderName: this.opts.city })
+        const folder = await sceneFolder(this.opts.sceneFolder, this.newFolderName)
+        const scene = await makeScene({ name, path: res.path, folder })
+        if (folder && this.opts.sceneFolder === '__new__') { this.opts.sceneFolder = folder.id; game.settings.set(MODULE_ID, 'sceneFolder', folder.id) }
         msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}`
       }
       this.state.saved[c.id] = name
@@ -437,7 +477,8 @@ Hooks.once('init', () => {
     scope: 'world', config: true, type: String, default: ''
   })
   reg('city', { scope: 'world', type: String, default: 'Las Vegas' })
-  reg('sources', { scope: 'client', type: String, default: 'brave,wikimedia,openverse,pexels,unsplash,flickr' })
+  reg('sourcesOff', { scope: 'client', type: String, default: '' })
+  reg('sceneFolder', { scope: 'client', type: String, default: '' })
   reg('upscale', { scope: 'client', type: String, default: 'quick' })
   reg('widen', { scope: 'client', type: String, default: 'crop' })
   reg('genModel', { scope: 'client', type: String, default: 'soul_location' })
@@ -445,20 +486,66 @@ Hooks.once('init', () => {
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
 })
 
+/**
+ * Scenes made by Scout 0.1.0-0.1.3 lost their picture on Foundry 14 (the background went to a field
+ * v14 no longer reads). Give each one back the picture Scout saved for it.
+ */
+async function repairScenes () {
+  if (!game.user.isGM) return []
+  const broken = game.scenes.filter(sc => sc.getFlag(MODULE_ID, 'scouted') && !sc.initialLevel?.background?.src)
+  if (!broken.length) return []
+  const dir = outDir()
+  let files = []
+  try {
+    const FP = foundry.applications.apps.FilePicker.implementation
+    files = (await FP.browse('data', dir)).files ?? []
+  } catch (err) { console.warn(MODULE_ID, 'repair: cannot list', dir, err) }
+  const fixed = []
+  for (const sc of broken) {
+    let src = sc.getFlag(MODULE_ID, 'src')
+    if (!src) {
+      const base = `${dir}/${slug(sc.name)}`
+      const matches = files.filter(f => {
+        const stem = decodeURIComponent(f).replace(/\.[a-z0-9]+$/i, '')
+        if (!/\.(webp|jpe?g|png)$/i.test(f)) return false
+        return stem === base || (stem.startsWith(base + '-') && /^\d+$/.test(stem.slice(base.length + 1)))
+      })
+      src = matches.sort().pop()
+    }
+    if (!src) continue
+    const levelId = sc.initialLevel?.id ?? Scene.metadata?.defaultLevelId ?? 'defaultLevel0000'
+    try {
+      if (sc.levels?.get?.(levelId)) await sc.updateEmbeddedDocuments('Level', [{ _id: levelId, 'background.src': src }])
+      else await sc.update({ levels: [{ _id: levelId, name: 'Ground', background: { src } }], initialLevel: levelId })
+      await sc.setFlag(MODULE_ID, 'src', src)
+      try { const t = await sc.createThumbnail(); if (t?.thumb) await sc.update({ thumb: t.thumb }) } catch (e) {}
+      fixed.push(sc.name)
+    } catch (err) { console.warn(MODULE_ID, 'repair failed for', sc.name, err) }
+  }
+  if (fixed.length) toast(`Gave ${fixed.length} Scout scene${fixed.length > 1 ? 's' : ''} back their picture: ${fixed.join(', ')}`, 'success')
+  return fixed
+}
+
 Hooks.once('ready', () => {
-  game.modules.get(MODULE_ID).api = { open: openScout, app: () => app }
+  game.modules.get(MODULE_ID).api = { open: openScout, app: () => app, repairScenes }
+  if (game.user.isGM) setTimeout(() => repairScenes().catch(err => console.warn(MODULE_ID, err)), 3000)
 })
 
-// A button at the top of the Scenes sidebar
+// Scene Scout's button sits in its own row under the Scenes tab header. Foundry's own Create Scene /
+// Create Folder buttons are left exactly as they are.
 Hooks.on('renderSceneDirectory', (dir, html) => {
   if (!game.user.isGM) return
   const root = html instanceof HTMLElement ? html : html?.[0]
-  if (!root || root.querySelector('.vtm-scout-open')) return
+  if (!root || root.querySelector('.vtm-scout-row')) return
+  const header = root.querySelector('.directory-header')
+  if (!header) return
+  const row = document.createElement('div')
+  row.className = 'vtm-scout-row'
   const btn = document.createElement('button')
   btn.type = 'button'
   btn.className = 'vtm-scout-open'
-  btn.innerHTML = '<i class="fa-solid fa-binoculars"></i> Scene Scout'
-  btn.addEventListener('click', openScout)
-  const actions = root.querySelector('.header-actions') ?? root.querySelector('.directory-header') ?? root
-  actions.append(btn)
+  btn.innerHTML = '<i class="fa-solid fa-binoculars"></i> Find a backdrop (Scene Scout)'
+  btn.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); openScout() })
+  row.append(btn)
+  header.after(row)
 })

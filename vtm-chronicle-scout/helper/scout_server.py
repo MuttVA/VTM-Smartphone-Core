@@ -655,7 +655,7 @@ def do_generate(body):
 
 
 def do_health():
-    info = dict(ok=True, version='0.1.3', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
+    info = dict(ok=True, version='0.2.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
                 keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:

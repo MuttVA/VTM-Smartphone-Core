@@ -55,6 +55,7 @@
 .vtm-scout .sc-actions { display: flex; gap: 6px; align-items: center; }
 .vtm-scout .sc-actions .sc-name { flex: 1 1 auto; min-width: 0; height: 30px; }
 .vtm-scout .sc-actions button { flex: 0 0 auto; height: 30px; white-space: nowrap; }
-.vtm-scout-open { margin: 4px 0 0; flex: 1 1 100%; }
+.vtm-scout-row { display: flex; padding: 0 8px 6px; }
+.vtm-scout-row .vtm-scout-open { flex: 1 1 auto; }
 .vtm-scout .sc-own .sc-link { flex: 1 1 auto; }
 .vtm-scout.sc-dragover .window-content { outline: 2px dashed rgba(var(--sc-accent-rgb), .9); outline-offset: -6px; background: rgba(var(--sc-accent-rgb), .06); }
