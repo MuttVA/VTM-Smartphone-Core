@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.3.0)
+# VtM Chronicle Suite — Scene Scout (0.4.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,14 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Backdrop scenes (0.4.0)
+
+Scout's scenes are backdrops, not maps: the picture always fills the screen
+with black edges (Foundry's default edge colour is light grey) and the view
+can't be dragged or zoomed, for everyone. Scenes made before 0.4.0 are switched
+over when the GM loads the world. Module setting **Lock Scout scenes as
+backdrops** turns this off if you want to move around one like a map.
 
 ## Optional: whole-web search and more sources
 

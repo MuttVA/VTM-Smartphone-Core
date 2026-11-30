@@ -77,7 +77,7 @@ async function makeScene ({ name, path, folder }) {
   const scene = await Scene.create({
     name,
     folder: folder?.id ?? null,
-    levels: [{ _id: levelId, name: 'Ground', background: { src: path } }],
+    levels: [{ _id: levelId, name: 'Ground', background: { src: path, color: '#000000' } }],
     initialLevel: levelId,
     width: 3840,
     height: 2160,
@@ -86,7 +86,8 @@ async function makeScene ({ name, path, folder }) {
     tokenVision: false,
     fog: { exploration: false },
     navigation: false,
-    flags: { [MODULE_ID]: { scouted: true, src: path } }
+    backgroundColor: '#000000',
+    flags: { [MODULE_ID]: { scouted: true, src: path, backdrop: true } }
   })
   // Fallback for a core that ignores the level form
   if (scene && !scene.initialLevel?.background?.src) await scene.update({ background: { src: path } }).catch(() => {})
@@ -564,6 +565,12 @@ Hooks.once('init', () => {
     name: 'Helper address', hint: 'Where the Scene Scout helper listens. Change only if you changed its port.',
     scope: 'client', config: true, type: String, default: 'http://127.0.0.1:30777'
   })
+  game.settings.register(MODULE_ID, 'lockBackdrops', {
+    name: 'Lock Scout scenes as backdrops',
+    hint: 'Scenes made by Scene Scout fill the screen with black edges and can\'t be dragged or zoomed, like a Mind\'s Theater backdrop. Untick to move around them like a normal map.',
+    scope: 'world', config: true, type: Boolean, default: true,
+    onChange: () => { if (globalThis.canvas?.ready) canvas.pan({}) }
+  })
   game.settings.register(MODULE_ID, 'outDir', {
     name: 'Save folder', hint: 'Inside the Foundry Data folder. Blank = worlds/<this world>/assets/scenes/<city>.',
     scope: 'world', config: true, type: String, default: ''
@@ -586,6 +593,14 @@ Hooks.once('init', () => {
  */
 async function repairScenes () {
   if (!game.user.isGM) return []
+  // 0.4.0: every Scout scene is a backdrop: black edges (Foundry's default is light grey), no padding, view locked
+  for (const sc of game.scenes.filter(x => x.getFlag(MODULE_ID, 'scouted') && x.getFlag(MODULE_ID, 'backdrop') === undefined)) {
+    try {
+      const lvl = sc.initialLevel
+      if (lvl) await sc.updateEmbeddedDocuments('Level', [{ _id: lvl.id, 'background.color': '#000000' }])
+      await sc.update({ padding: 0, [`flags.${MODULE_ID}.backdrop`]: true })
+    } catch (err) { console.warn(MODULE_ID, 'backdrop setup failed for', sc.name, err) }
+  }
   const broken = game.scenes.filter(sc => sc.getFlag(MODULE_ID, 'scouted') && !sc.initialLevel?.background?.src)
   if (!broken.length) return []
   const dir = outDir()
@@ -619,6 +634,32 @@ async function repairScenes () {
   if (fixed.length) toast(`Gave ${fixed.length} Scout scene${fixed.length > 1 ? 's' : ''} back their picture: ${fixed.join(', ')}`, 'success')
   return fixed
 }
+
+/**
+ * A Scout scene is a backdrop, not a map: the picture always fills the screen (no grey edges) and the
+ * view can't be dragged or zoomed. Every pan, zoom and resize in Foundry goes through
+ * Canvas#_constrainView, so that is where the view is pinned. Untick "Lock Scout scenes as backdrops"
+ * in the module settings to move around them like a normal map.
+ */
+const isBackdrop = scene => !!scene?.getFlag?.(MODULE_ID, 'backdrop') && game.settings.get(MODULE_ID, 'lockBackdrops')
+function coverView () {
+  const r = canvas.dimensions?.sceneRect
+  if (!r) return null
+  const scale = Math.max(window.innerWidth / r.width, window.innerHeight / r.height)
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2, scale }
+}
+Hooks.once('canvasInit', () => {
+  const proto = foundry.canvas?.Canvas?.prototype ?? Object.getPrototypeOf(canvas)
+  if (!proto?._constrainView || proto._scoutWrapped) return
+  const original = proto._constrainView
+  proto._constrainView = function (view) {
+    if (isBackdrop(this.scene)) { const v = coverView(); if (v) return v }
+    return original.call(this, view)
+  }
+  proto._scoutWrapped = true
+})
+Hooks.on('canvasReady', () => { if (isBackdrop(canvas.scene)) canvas.pan({}) })
+window.addEventListener('resize', () => { if (globalThis.canvas?.ready && isBackdrop(canvas.scene)) canvas.pan({}) })
 
 Hooks.once('ready', () => {
   game.modules.get(MODULE_ID).api = { open: openScout, app: () => app, repairScenes }
