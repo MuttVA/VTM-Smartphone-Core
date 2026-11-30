@@ -1,0 +1,113 @@
+# VtM Chronicle Suite — Scene Scout (0.5.0)
+
+Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
+sources for **wide** shots, scores each for a VtM night, lets you nudge the
+16:9 crop, upscales to 4K (3840×2160) and makes it a Foundry scene.
+Higgsfield can **restyle** a daytime photo into a 3 AM night (keeps the real
+buildings) or **generate** a place no photo covers.
+
+Status: helper tested on 2026-11-29 (search, scoring, crop/upscale, Higgsfield
+generate + restyle, link/file import). Wikimedia images over 3840 px are fetched
+as its standard 3840 px thumbnail, since it throttles programs that pull originals. The Foundry panel has **not yet been tried in Foundry**.
+
+## Setup
+
+1. Enable **VtM Chronicle Suite — Scene Scout** in the world (GM only tool).
+2. Double-click `helper/Start Scene Scout.bat` and leave the window open while
+   you scout. It only listens on `127.0.0.1:30777` (this PC).
+3. Scenes sidebar → **Find a backdrop (Scene Scout)**, in its own row under Foundry's Create Scene / Create Folder buttons (those work exactly as before). Or `game.modules.get('vtm-chronicle-scout').api.open()`.
+
+Needs Python 3 with `requests`, `pillow`, `numpy` (already installed on the GM PC).
+Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`).
+
+## How it works
+
+- **Find photos**: the whole web through Brave Search (needs a free key),
+  Wikimedia Commons, Openverse, plus Pexels, Unsplash and Flickr if you have keys. Keeps only shots ≥1600 px wide and wider than ~1.15:1.
+  With "Smarter search terms" on, the Forge AI writes the search queries.
+- **Your own finds**: drag any image from a web page onto the Scout window, drop a file from your PC, or paste an image address
+  (right-click → Copy image address) and press Add. It then gets scored,
+  cropped, upscaled and restyled like any search result. Some sites refuse to
+  hand images to programs; save those and drop the file instead.
+- **Score** (0–100, guess-weighted heuristic, not trained): darkness, no blue
+  daytime sky, neon/sodium light pools, contrast, resolution, and how much
+  survives the 16:9 crop. It can't tell a close-up of a sign from a wide street
+  view, so use your eyes too.
+- **Crop**: dashed box = Scout's automatic pick (follows edges and lights).
+  Click the thumbnail to move it; the crosshair button resets to automatic.
+- **Save**: crop → 4K → `worlds/<world>/assets/scenes/<city>/<name>.webp` (+ a
+  `.json` note with the source page, licence and crop) → a gridless 3840×2160
+  scene in the folder you pick under Options (*No folder*, any existing Scene
+  folder, or *New folder…*). On Foundry 14 the picture goes on the scene's first
+  Level. Scenes from 0.1.x that came out black are repaired automatically when
+  the GM loads the world.
+  - Upscale: *Quick* (Lanczos + sharpen on this PC, free), *Higgsfield AI*
+    (`bytedance_image_upscale`, credits), or keep size. Photos already ≥3840 wide
+    are just scaled down.
+  - Narrow photos: crop, or *widen to 16:9 with AI* (`flux_2_pro_outpaint`, credits).
+- **Search ranking**: results whose title or page match the subject you typed
+  ("police station") come first, marked *on topic*; the VtM night score orders
+  them within that. The subject leads every query; "night" is one variant only.
+- **Generate** (0.3.0): open *Describe the scene to generate* and write as much
+  as you like (layout, materials, light sources, time, weather, camera). *Write
+  it out with Forge AI* turns a few words into a detailed description you can
+  edit. A **House style** (Options, saved for the world) is added to every
+  generation so scenes look like one chronicle; the default is a dark,
+  documentary location-scout photo with no people. The palette button on any
+  picture makes new generations match its look (up to 3), and the pen button
+  on a generated picture puts its description back in the box to refine.
+  Models: **Nano Banana 2.1 with thinking** (default, ~3 credits, 4K; can look
+  up real photos of the place first), Nano Banana Pro, GPT Image 2, Seedream 5.0
+  Pro, Soul Location (cheap, generic).
+- **Restyle** (moon button) re-photographs that place with your description,
+  house style and look references.
+
+Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Where Save puts it (0.5.0)
+
+Options → **When I press Save**:
+- **Make it Mind's Theater's backdrop** (default when Mind's Theater is on): the
+  4K picture goes into the Theater's Library and becomes its backdrop. No
+  Foundry scene is made, so nothing appears in the Scenes sidebar.
+- **Add it to Mind's Theater's Library only**.
+- **Make a Foundry scene** (the old behaviour; pick its folder).
+- **Just save the picture**.
+
+The picture is always saved to the save folder with its `.json` note.
+
+## Backdrop scenes (0.4.0)
+
+Scout's scenes are backdrops, not maps: the picture always fills the screen
+with black edges (Foundry's default edge colour is light grey) and the view
+can't be dragged or zoomed, for everyone. Scenes made before 0.4.0 are switched
+over when the GM loads the world. Module setting **Lock Scout scenes as
+backdrops** turns this off if you want to move around one like a map.
+
+## Optional: whole-web search and more sources
+
+Each needs an API key. Sign up:
+
+- **Brave Search (whole web, recommended)**: https://brave.com/search/api/ → sign up for the free plan → API Keys → copy the key. $5 free credit a month = 1,000 requests; each Scout search uses 1, so ~1,000 searches/month free. Stock-photo sites (Getty, iStock, Shutterstock…) are skipped: they only show small watermarked previews.
+- Pexels: https://www.pexels.com/api/ → "Your API key"
+- Unsplash: https://unsplash.com/developers → New Application → the **Access Key** (not the Secret)
+- Flickr: https://www.flickr.com/services/apps/create/ → "Apply for a non-commercial key" → the **Key** (not the Secret)
+
+Put them in `%LOCALAPPDATA%\VtmSceneScout\config.json` (any you don't have can be left out):
+
+```json
+{
+  "braveKey": "...",
+  "pexelsKey": "...",
+  "unsplashKey": "...",
+  "flickrKey": "..."
+}
+```
+
+Restart the helper. A source with a key is on automatically; untick it under Options to leave it out.
+
+## Settings
+
+- *Helper address* (per browser): default `http://127.0.0.1:30777`.
+- *Save folder* (world): blank = `worlds/<world>/assets/scenes/<city>`.
+- City, sources, upscale mode etc. are remembered from the panel.
