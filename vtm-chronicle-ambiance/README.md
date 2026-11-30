@@ -1,4 +1,7 @@
-# VtM Chronicle Suite — Ambiance
+# VtM Chronicle Suite — Jukebox
+
+(Called "Ambiance" before 0.10.2. Only the name changed: the module id is still
+`vtm-chronicle-ambiance`, so settings, playlists, Venues and macros carry over.)
 
 Two music tools in one window: a GM-triggered **mood engine** for ambient
 scene audio, and a **Jukebox** — a standalone prop window (no Foundry
@@ -107,6 +110,12 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   this kept opening pinned off-screen and wasn't fixable from the outside).
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
+
+## New in 0.10.2
+
+- Renamed from Ambiance to Jukebox everywhere a player or GM sees it (window,
+  button tooltip, module list, Core's suite list). Ids, settings, the API and the
+  "Chronicle Ambiance" playlist that Moods play through are unchanged.
 
 ## New in 0.10.0
 
