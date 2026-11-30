@@ -3,8 +3,11 @@
  * shown in, reading the helper's streamed answer, the recent-search list, and the save queue's words.
  */
 
-/** On-topic first, then how on-topic, then the VtM night score. Negative: a comes first. */
+/** Nothing from the Avoid list first, then on-topic, then how on-topic, then the VtM night score. Negative: a comes first. */
 export function rankCompare (a, b) {
+  const va = a?.avoided ? 1 : 0
+  const vb = b?.avoided ? 1 : 0
+  if (va !== vb) return va - vb // a picture that seems to show something on the Avoid list sinks to the bottom
   const ra = Number(a?.relevance ?? 0)
   const rb = Number(b?.relevance ?? 0)
   const oa = ra >= 0.5 ? 1 : 0
@@ -74,4 +77,14 @@ export function queueLine ({ done = 0, total = 0, running = false } = {}) {
 export function libraryTags (city) {
   const c = String(city ?? '').trim()
   return c ? ['Scout', c] : ['Scout']
+}
+
+/** The Avoid box as a list of phrases (commas, semicolons or new lines between them). */
+export function avoidList (text) {
+  const out = []
+  for (const part of String(text ?? '').split(/[,;\n]+/)) {
+    const p = part.replace(/\s+/g, ' ').trim().replace(/^[.\-\s]+|[.\-\s]+$/g, '')
+    if (p && !out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p)
+  }
+  return out.slice(0, 30)
 }

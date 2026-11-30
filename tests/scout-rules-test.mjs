@@ -34,3 +34,13 @@ assert.equal(queueLine({ done: 1, total: 5, running: true }), "Saving 2 of 5…"
 assert.equal(queueLine({ running: false, total: 3 }), "");
 assert.deepEqual(libraryTags("Las Vegas"), ["Scout", "Las Vegas"]);
 console.log("scout rules: ok");
+
+// 0.7.0: the Avoid list
+import { avoidList } from "../vtm-chronicle-scout/scripts/scout-rules.js";
+assert.deepEqual(avoidList("people, daytime\nSnow; people ,  palm trees. "), ["people", "daytime", "Snow", "palm trees"]);
+assert.deepEqual(avoidList(""), []);
+const av = [];
+insertRanked(av, { id: "x", relevance: 1, score: 99, avoided: "people" });
+insertRanked(av, { id: "y", relevance: 0.1, score: 10 });
+assert.deepEqual(av.map((c) => c.id), ["y", "x"], "a picture showing something on the Avoid list sinks below everything");
+console.log("scout avoid: ok");

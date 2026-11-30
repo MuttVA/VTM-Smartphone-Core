@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.6.1)
+# VtM Chronicle Suite — Scene Scout (0.7.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,15 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## The prompt: want, always, never (0.7.0)
+
+The **Prompt** section (it was "Describe the scene to generate") has three boxes side by side:
+- **What you want**: this picture, as long as you like (empty: the search words are used). *Write it out with Forge AI* fills it.
+- **Always include**: the House style (moved here from Options), saved for the world, added to every Generate and Restyle.
+- **Never include**: saved for the world; commas or one per line. Every Generate and Restyle is told "Do not include: …", the Forge AI's write-up leaves them out, and web photos whose title, page or file name mention one sink to the bottom of the results, dimmed, with a "shows …?" note.
+
+Fixed: edits to the House style were never saved for the world (typing updated the window but the save only ran when the value looked changed). Both boxes now save as you type.
 
 ## Starting the helper (0.6.1)
 

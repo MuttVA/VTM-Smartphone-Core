@@ -69,7 +69,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.6.1 | 0.5.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -100,7 +100,12 @@ streaming). Scout 0.6.1: restarting crashed with WinError 10013 because the
 old helper (started minimized by Foundry Companion) held the port; the helper
 now detects a running copy, replaces an older one (`/shutdown`, else taskkill
 if the port's process is scout_server.py) and falls back to ports
-30787/30797/30807, which the panel probes. Test: `tests/scout-helper-startup-test.py`.
+30787/30797/30807, which the panel probes. Test: `tests/scout-helper-startup-test.py`. Scout 0.7.0 (Poorly asked for
+"always include / don't include / what we want" entries): the Prompt section
+has What you want, Always include (House style, moved from Options) and Never
+include (world setting `avoid`; helper adds "Do not include: …" to
+generations and sinks web results matching it, `avoided_in`). House style
+edits were never saved before; fixed.
 
 **2026-11-30, afternoon (branch `claude/project-thread-ot9oz4`).** Jukebox
 0.12.1: a deliberate seek (progress bar, 10s buttons) carries a `seekToken` in

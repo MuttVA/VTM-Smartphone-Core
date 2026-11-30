@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, readLines, pushRecent, saveTarget, queueLine, libraryTags } from './scout-rules.js'
+import { insertRanked, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -226,7 +226,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'sceneFolder', 'houseStyle', 'lookup'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'sceneFolder', 'houseStyle', 'avoid', 'lookup'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -301,7 +301,9 @@ class SceneScout extends ApplicationV2 {
       input.addEventListener('input', () => { this.state.scenario = input.value })
     })
     all('[name="genText"]').forEach(gen => gen.addEventListener('input', () => { this.state.genText = gen.value }))
-    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value }))
+    // House style and Never include are world settings: kept as you type (the change event alone missed them, since typing had already updated them here)
+    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value; this.#keepSoon('houseStyle') }))
+    all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid') }))
     all('[name="link"]').forEach(link => link.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } }))
     all('[data-name-for]').forEach(el => el.addEventListener('input', () => { this.state.names[el.dataset.nameFor] = el.value }))
     all('[data-tick]').forEach(el => el.addEventListener('change', () => {
@@ -314,6 +316,14 @@ class SceneScout extends ApplicationV2 {
     all('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
       if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback
     }, { once: true }))
+  }
+
+  #keepSoon (key) {
+    this._keepTimers ??= {}
+    clearTimeout(this._keepTimers[key])
+    this._keepTimers[key] = setTimeout(() => {
+      if (game.user.isGM) game.settings.set(MODULE_ID, key, this.opts[key] ?? '').catch(err => console.warn(MODULE_ID, err))
+    }, 500)
   }
 
   /** Draw again soon: many small changes (cards arriving from a search) become one redraw. */
@@ -335,6 +345,7 @@ class SceneScout extends ApplicationV2 {
       genModel2: v('genModel2')?.value || 'nano_banana_2_1',
       lookup: !!v('lookup')?.checked,
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
+      avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
       smartQueries: !!v('smartQueries')?.checked,
       sceneFolder: v('sceneFolder')?.value ?? this.opts.sceneFolder,
@@ -403,8 +414,19 @@ class SceneScout extends ApplicationV2 {
       </div>
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
       <details class="sc-gen" data-block="gen" data-open="openGen" ${s.openGen || s.genText || s.refs.length ? 'open' : ''}>
-        <summary>Describe the scene to generate <span class="sc-hint">(optional, as long as you like; Generate and the moon button use it instead of the search words)</span></summary>
-        <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea>
+        <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate and the moon button use these; the search words if the first box is empty)</span></summary>
+        <div class="sc-prompt3">
+        <label class="sc-pbox sc-want"><span><i class="fa-solid fa-camera"></i> What you want <em>this picture: as long as you like</em></span>
+        <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea></label>
+        <label class="sc-pbox"><span><i class="fa-solid fa-circle-check"></i> Always include <em>house style, saved for the world, added to every generation</em></span>
+          <textarea class="vtmc-input" name="houseStyle" data-opt rows="5">${esc(this.opts.houseStyle || h?.defaultStyle || '')}</textarea>
+          <a class="sc-hint-link" data-action="resetStyle">Reset to the default style</a>
+        </label>
+        <label class="sc-pbox sc-avoid"><span><i class="fa-solid fa-ban"></i> Never include <em>saved for the world; commas or one per line. Web photos that mention these sink to the bottom.</em></span>
+          <textarea class="vtmc-input" name="avoid" data-opt rows="5" placeholder="e.g. people, daytime, tourists, snow, palm trees, Christmas lights, cars in motion, text overlays">${esc(this.opts.avoid || '')}</textarea>
+          ${avoidList(this.opts.avoid).length ? `<span class="sc-hint">${avoidList(this.opts.avoid).length} kept out</span>` : ''}
+        </label>
+        </div>
         <div class="sc-genrow">
           ${forgeOn ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="expand" ${s.busy ? 'disabled' : ''} title="The Forge AI turns your search words (or this text) into a detailed location description you can edit"><i class="fa-solid fa-feather"></i> Write it out with Forge AI</button>` : ''}
           ${s.refs.length ? `<span class="sc-refs">Matching the look of: ${s.refs.map(r => `<img src="${esc(r.thumb?.startsWith('/cache/') ? helperUrl() + r.thumb : r.thumb)}" title="${esc(r.title)}">`).join('')} <a data-action="clearRefs">clear</a></span>` : '<span class="sc-hint">Tip: press the palette button on any picture you like to make new generations match its look.</span>'}
@@ -446,10 +468,6 @@ class SceneScout extends ApplicationV2 {
             </select>
           </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
-          <label class="sc-style">House style (added to every generation, so scenes stay consistent)
-            <textarea class="vtmc-input" name="houseStyle" data-opt rows="5">${esc(this.opts.houseStyle || h?.defaultStyle || '')}</textarea>
-            <a data-action="resetStyle">Reset to the default style</a>
-          </label>
           <label>When I press Save
             <select class="vtmc-input" name="saveTo" data-opt>
               ${theaterOn() ? opt('theater', this.opts.saveTo, "Make it Mind's Theater's backdrop (and add it to its Library)") : ''}
@@ -501,7 +519,7 @@ class SceneScout extends ApplicationV2 {
     const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
     const mtList = !!theaterApi()?.setList
     return `
-    <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''}" data-id="${esc(c.id)}">
+ <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''} ${c.avoided ? 'is-avoided' : ''}" data-id="${esc(c.id)}">
       <div class="sc-thumb" data-action="focus" data-id="${esc(c.id)}" title="Click to move the 16:9 crop">
         <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" decoding="async" alt="">
         ${ar < 16 / 9 - 0.01 || ar > 16 / 9 + 0.01 ? `<div class="sc-crop ${f ? '' : 'auto'}" style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH}%"></div>` : ''}
@@ -576,7 +594,7 @@ class SceneScout extends ApplicationV2 {
       }
       if (ctl.signal.aborted) return
       await helperStream('/search', {
-        query: scenario, city: this.opts.city, limit: 30, queries, stream: true, fresh,
+        query: scenario, city: this.opts.city, limit: 30, queries, stream: true, fresh, avoid: this.opts.avoid || '',
         sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
       }, ev => {
         if (this.searchCtl !== ctl) return
@@ -610,6 +628,7 @@ class SceneScout extends ApplicationV2 {
       city: this.opts.city,
       model: this.opts.genModel2,
       style: this.opts.houseStyle || this.state.health?.defaultStyle || null,
+      avoid: this.opts.avoid || '',
       lookup: !!this.opts.lookup,
       refs: this.state.refs.map(r => ({ full: r.full })),
       title: this.state.scenario.trim()
@@ -696,7 +715,9 @@ class SceneScout extends ApplicationV2 {
     try {
       const text = await forge.ask(
         `Write a location description for an image generator, for this scene in a Vampire: the Masquerade chronicle set in ${this.opts.city}: "${seed}".\n` +
-        'One paragraph, 80 to 150 words. Describe only what a camera would see: the specific real kind of place, the architecture and materials, what is in the room or street, wear and grime, the light sources and where they fall, the time of night and weather, and the camera position. Ground it in the real city. No people. No story, no feelings, no mention of vampires. Reply with the paragraph only.',
+        'One paragraph, 80 to 150 words. Describe only what a camera would see: the specific real kind of place, the architecture and materials, what is in the room or street, wear and grime, the light sources and where they fall, the time of night and weather, and the camera position. Ground it in the real city. No people. No story, no feelings, no mention of vampires.' +
+        (avoidList(this.opts.avoid).length ? ` Leave out entirely: ${avoidList(this.opts.avoid).join(', ')}.` : '') +
+        ' Reply with the paragraph only.',
         { withMemory: true, temperature: 0.7, timeout: 60000 })
       this.state.genText = String(text || '').trim()
     } catch (err) { toast(err.message, 'danger') }
@@ -929,6 +950,7 @@ Hooks.once('init', () => {
   reg('genModel2', { scope: 'client', type: String, default: 'nano_banana_2_1' })
   reg('lookup', { scope: 'client', type: Boolean, default: true })
   reg('houseStyle', { scope: 'world', type: String, default: '' })
+  reg('avoid', { scope: 'world', type: String, default: '' })
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
   reg('recent', { scope: 'client', type: Array, default: [] })

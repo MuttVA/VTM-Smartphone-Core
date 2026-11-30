@@ -151,6 +151,14 @@ try {
   assert.equal(CL.filter((x) => x[0] === "bg").length, before, "a batch never flips the backdrop");
   assert.equal(CL.filter((x) => x[0] === "addPictures").length, 4);
 
+  // 0.7.0: the three prompt boxes; Never include is saved for the world and sent with searches
+  await c.click(".sc-gen summary");
+  assert.equal(await c.locator(".sc-pbox").count(), 3);
+  await c.fill('[name="avoid"]', "people, snow");
+  await c.waitForTimeout(700);
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.avoid")), "people, snow");
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-prompt.png` });
+
   // the same search again is instant (from the helper's memory)
   await c.click('.sc-rchip, [data-action="search"]');
   const t0 = Date.now();

@@ -70,3 +70,15 @@ with urllib.request.urlopen(req, timeout=10) as r:
 assert lines[0]['type'] == 'start' and lines[-1]['type'] == 'done' and any(l['type'] == 'card' for l in lines)
 srv.shutdown()
 print('scout helper stream over http: ok')
+
+# 0.7.0: the Avoid list sinks matching photos and is told to the image models
+assert S.avoid_list('people, daytime\nSnow; people') == ['people', 'daytime', 'Snow']
+assert S.avoided_in({'title': 'Tourists and people on Fremont'}, ['people']) == 'people'
+assert S.avoided_in({'title': 'Empty street'}, ['people']) == ''
+S.SOURCES = {'wikimedia': lambda q, limit: [dict(source='wikimedia', title=f'police station {i} {"with people" if i % 2 else ""}', full=f'https://y/{i}.jpg', thumb=f'https://y/{i}_t.jpg', width=3000, height=1600, page='') for i in range(6)]}
+out = S.do_search({'query': 'police station', 'city': 'Las Vegas', 'sources': ['wikimedia'], 'limit': 10, 'avoid': 'people'})
+flags = [bool(c.get('avoided')) for c in out['candidates']]
+assert flags == sorted(flags), 'avoided ones last'
+assert any(flags) and 'shows people?' in out['candidates'][-1]['notes']
+assert S.avoid_sentence(['people', 'snow']) == ' Do not include: people, snow.'
+print('scout helper avoid: ok')

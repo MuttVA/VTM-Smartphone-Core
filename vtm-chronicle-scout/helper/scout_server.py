@@ -10,11 +10,11 @@ Listens on http://127.0.0.1:30777 only (never on the network).
 
 Endpoints (all JSON):
   GET  /health                     -> {ok, higgsfield, credits, dataRoot}
-  POST /search   {query, city, sources, limit, stream?, fresh?}
+  POST /search   {query, city, sources, limit, stream?, fresh?, avoid?}
                  -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
-  POST /generate {mode:'new'|'restyle', prompt, candidate?, model?}
+  POST /generate {mode:'new'|'restyle', prompt, candidate?, model?, style?, avoid?}
                                                            -> {candidate}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
@@ -507,8 +507,35 @@ def search_key(query, city, sources, queries, limit, min_w):
 
 
 def rank_key(c):
-    """On-topic first, then how on-topic, then the VtM night score."""
-    return (c.get('relevance', 0) >= 0.5, c.get('relevance', 0), c.get('score', 0))
+    """Not showing anything on the Avoid list first, then on-topic, then how on-topic, then the VtM night score."""
+    return (not c.get('avoided'), c.get('relevance', 0) >= 0.5, c.get('relevance', 0), c.get('score', 0))
+
+
+def avoid_list(text):
+    """The GM's Avoid box ('people, daytime\\ncars') as a list of phrases."""
+    out = []
+    for part in re.split(r'[,;\n]+', str(text or '')):
+        p = re.sub(r'\s+', ' ', part).strip(' .-').strip()
+        if p and p.lower() not in [x.lower() for x in out]:
+            out.append(p)
+    return out[:30]
+
+
+def avoided_in(c, avoid):
+    """The first Avoid phrase found in a picture's title, page or file name, or ''."""
+    hay = ' ' + re.sub(r'[^a-z0-9]+', ' ', ' '.join(str(c.get(k) or '') for k in ('title', 'page', 'full', 'credit')).lower()) + ' '
+    for a in avoid:
+        words = re.sub(r'[^a-z0-9]+', ' ', a.lower()).strip()
+        if not words:
+            continue
+        stem = words[:-1] if len(words) > 4 and words.endswith('s') else words
+        if re.search(rf' {re.escape(stem)}', hay):
+            return a
+    return ''
+
+
+def avoid_sentence(avoid):
+    return f' Do not include: {", ".join(avoid)}.' if avoid else ''
 
 
 def ask_sources(queries, sources, limit):
@@ -553,7 +580,8 @@ def search_events(body):
     queries = body.get('queries') or build_queries(query, city)
     min_w = int(body.get('minWidth') or 1600)
 
-    key = search_key(query, city, sources, queries, limit, min_w)
+    avoid = avoid_list(body.get('avoid'))
+    key = search_key(query, city, sources, queries + ['avoid:' + '|'.join(avoid)], limit, min_w)
     cached_file = SEARCH_CACHE / f'{key}.json'
     if not body.get('fresh') and cached_file.exists() and time.time() - cached_file.stat().st_mtime < SEARCH_TTL:
         try:
@@ -611,6 +639,10 @@ def search_events(body):
             c.setdefault('tags', []).insert(0, 'on topic')
         else:
             c.setdefault('notes', []).append('may be off topic')
+        hit = avoided_in(c, avoid)
+        if hit:
+            c['avoided'] = hit
+            c.setdefault('notes', []).insert(0, f'shows {hit}?')
         done.append(c)
         yield dict(type='card', candidate=c)
     done.sort(key=rank_key, reverse=True)
@@ -803,6 +835,7 @@ def do_generate(body):
     if not scene:
         raise ValueError('Describe the scene first.')
     style = (body.get('style') if body.get('style') is not None else DEFAULT_STYLE).strip()
+    style += avoid_sentence(avoid_list(body.get('avoid')))
     # A short scene gets the city added; a long, hand-written one is left exactly as written
     if city and city.lower() not in scene.lower() and len(scene) < 200:
         scene = f'{scene.rstrip(". ")}, {city}'
@@ -956,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.6.1'
+VERSION = '0.7.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 
