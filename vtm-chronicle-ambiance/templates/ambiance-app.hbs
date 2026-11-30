@@ -20,11 +20,13 @@
     </div>
     <div class="vtm-jbx-mini-controls">
       <button type="button" class="vtm-jb-btn" data-action="prev" title="Previous" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-backward-step"></i></button>
-      <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="Play / Pause" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid {{jukebox.playIcon}}"></i></button>
+      <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="{{jukebox.playTitle}}"><i class="fa-solid {{jukebox.playIcon}}"></i></button>
       <button type="button" class="vtm-jb-btn" data-action="next" title="Next" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-forward-step"></i></button>
     </div>
     <div class="vtm-jbx-mini-side">
-      <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mute" title="Mute"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn {{#if jukebox.muted}}is-active{{/if}}" data-action="toggle-mute" title="{{#if jukebox.muted}}Unmute (just you){{else}}Mute (just you){{/if}}"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn {{#if jukebox.localPaused}}is-active{{/if}}" data-action="toggle-local-pause" title="{{#if jukebox.localPaused}}Rejoin the music{{else}}Pause just for me{{/if}}"><i class="fa-solid fa-headphones"></i></button>
+      <button type="button" class="vtm-jbx-icon-btn" data-action="cycle-style" title="{{#if isGM}}Next style (everyone){{else}}Next style (just you){{/if}}: {{jukebox.presetName}}"><i class="fa-solid fa-palette"></i></button>
       <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mini" title="Open the full Jukebox"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
       <button type="button" class="vtm-jbx-icon-btn vtm-jbx-close-btn" data-action="close-app" title="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>
@@ -48,22 +50,23 @@
     <div class="vtm-jbx-header-actions">
       <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-mini" title="Shrink to the mini player"><i class="fa-solid fa-down-left-and-up-right-to-center"></i></button>
       <button type="button" class="vtm-jbx-icon-btn {{#unless jukebox.fxOn}}is-active{{/unless}}" data-action="toggle-fx" title="Toggle decorative effects (scanlines, glow, motion)"><i class="fa-solid fa-lightbulb"></i></button>
-      {{#if isGM}}
       <div class="vtm-jbx-settings-wrap">
-        <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-settings" title="Settings"><i class="fa-solid fa-gear"></i></button>
+        <button type="button" class="vtm-jbx-icon-btn" data-action="toggle-settings" title="{{#if isGM}}Settings{{else}}Change the look (just your window){{/if}}"><i class="fa-solid {{#if isGM}}fa-gear{{else}}fa-palette{{/if}}"></i></button>
         <div class="vtm-jbx-settings-pop" hidden>
-          <label>Style
+          <label>{{#if isGM}}Style (everyone){{else}}Style (just you){{/if}}
             <select class="vtm-jb-preset-select">
+              {{#unless isGM}}<option value="">Same as the table ({{jukebox.tablePresetName}})</option>{{/unless}}
               {{#each jukebox.presetOptions}}
               <option value="{{this.id}}">{{this.name}}</option>
               {{/each}}
             </select>
           </label>
+          {{#if isGM}}
           <button type="button" class="vtm-jbx-settings-link" data-action="open-venues"><i class="fa-solid fa-location-dot"></i> Venues</button>
           <button type="button" class="vtm-jbx-settings-link" data-action="open-moods"><i class="fa-solid fa-music"></i> Mood Palette</button>
+          {{/if}}
         </div>
       </div>
-      {{/if}}
       <button type="button" class="vtm-jbx-icon-btn" data-action="open-youtube" title="Open the current track on YouTube" {{#unless jukebox.title}}disabled{{/unless}}><i class="fa-solid fa-up-right-from-square"></i></button>
       <button type="button" class="vtm-jbx-icon-btn vtm-jbx-close-btn" data-action="close-app" title="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>
@@ -299,6 +302,9 @@
           <div class="vtm-jb-playlist-of">Playlist: <strong>{{jukebox.activePlaylistName}}</strong></div>
           {{#if jukebox.venueName}}<div class="vtm-jbx-venue-now"><i class="{{jukebox.venueIcon}}"></i> Playing in <strong>{{jukebox.venueName}}</strong></div>{{/if}}
           {{#if jukebox.muffled}}<div class="vtm-jbx-muffle-note"><i class="fa-solid fa-droplet"></i> {{jukebox.muffleLabel}}</div>{{/if}}
+          <button type="button" class="vtm-jbx-local-pause {{#if jukebox.localPaused}}is-active{{/if}}" data-action="toggle-local-pause" title="Only your own computer: nobody else's music changes">
+            <i class="fa-solid fa-headphones"></i> {{#if jukebox.localPaused}}Paused just for you · Rejoin{{else}}Pause just for me{{/if}}
+          </button>
         </div>
 
         <div class="vtm-jb-progress" data-action="seek-bar" tabindex="0" role="slider" aria-label="Seek">
@@ -313,7 +319,7 @@
           <button type="button" class="vtm-jb-btn {{#if jukebox.shuffle}}is-active{{/if}}" data-action="toggle-shuffle" title="Shuffle" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-shuffle"></i></button>
           <button type="button" class="vtm-jb-btn" data-action="prev" title="Previous track" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-backward-step"></i></button>
           <button type="button" class="vtm-jb-btn" data-action="seek-back" title="Back 10s" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-rotate-left"></i></button>
-          <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="Play / Pause" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid {{jukebox.playIcon}}"></i></button>
+          <button type="button" class="vtm-jb-btn vtm-jb-btn-play" data-action="toggle-play" title="{{jukebox.playTitle}}"><i class="fa-solid {{jukebox.playIcon}}"></i></button>
           <button type="button" class="vtm-jb-btn" data-action="seek-forward" title="Forward 10s" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-rotate-right"></i></button>
           <button type="button" class="vtm-jb-btn" data-action="next" title="Next track" {{#unless jukebox.canOperate}}disabled{{/unless}}><i class="fa-solid fa-forward-step"></i></button>
           <button type="button" class="vtm-jb-btn vtm-jb-loop-btn {{#if jukebox.loopLabel}}is-active{{/if}}" data-action="cycle-loop" title="Loop: off / all / one" {{#unless jukebox.canOperate}}disabled{{/unless}}>
@@ -322,7 +328,7 @@
         </div>
 
         <div class="vtm-jb-volume-row">
-          <button type="button" class="vtm-jb-icon-btn" data-action="toggle-mute" title="Mute"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
+          <button type="button" class="vtm-jb-icon-btn" data-action="toggle-mute" title="{{#if jukebox.muted}}Unmute (just you){{else}}Mute (just you){{/if}}"><i class="fa-solid {{jukebox.muteIcon}}"></i></button>
           <input type="range" class="vtm-jb-volume-slider" min="0" max="100" step="1" title="Volume (your own speakers — not synced)">
         </div>
       </section>
@@ -368,7 +374,14 @@
     <footer class="vtm-jbx-status">
       <span class="vtm-jbx-status-chip" title="{{#if jukebox.isCarRadioMode}}Everyone can drive the queue{{else}}Only the Storyteller drives the queue{{/if}}"><i class="fa-solid {{jukebox.modeIcon}}"></i> {{jukebox.modeStatusText}}</span>
       {{#if jukebox.venueName}}<span class="vtm-jbx-status-venue"><i class="{{jukebox.venueIcon}}"></i> {{jukebox.venueName}}</span>{{/if}}
-      <span class="vtm-jbx-status-listeners" title="Connected and in sync"><i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> {{jukebox.listenerCount}} listening</span>
+      <span class="vtm-jbx-status-listeners {{#if jukebox.listenerWarn}}has-warn{{/if}}" tabindex="0">
+        <i class="fa-solid fa-circle vtm-jbx-sync-dot"></i> {{jukebox.listenerCount}} of {{jukebox.listenerTotal}} listening
+        <span class="vtm-jbx-listeners-pop">
+          {{#each jukebox.listenerRows}}
+          <span class="vtm-jbx-listener tone-{{this.tone}}"><i class="fa-solid {{this.icon}}"></i> <strong>{{this.name}}</strong> {{this.label}}</span>
+          {{/each}}
+        </span>
+      </span>
     </footer>
   </div>
 

@@ -992,6 +992,28 @@
 }
 .vtm-jbx-muffle-note i { color: #ff4d5e; }
 
+/* "Pause just for me": this listener's own pause, which the GM's playback never overrides. */
+.vtm-jbx-local-pause {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--jb-border);
+  background: transparent;
+  color: var(--jb-text-muted, var(--jb-text));
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  line-height: 1.4;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.vtm-jbx-local-pause:hover { opacity: 1; border-color: var(--jb-border-active); }
+.vtm-jbx-local-pause.is-active { opacity: 1; color: var(--jb-accent); border-color: var(--jb-border-active); box-shadow: var(--jb-glow-accent); }
+
 /* ---------- Header (drag handle — see _bindWindowChrome) ---------- */
 
 .vtm-jbx-header {
@@ -1795,7 +1817,8 @@
    confined to a 40px circle was too easy to overshoot/undershoot on
    either of these individually. The real <input> keeps its value and
    stays tab-focusable, it's just not where you click or drag it. */
-.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jbx-icon-btn {
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jbx-icon-btn,
+.vtm-jbx-body[data-mode="car-radio"] .vtm-jb-volume-row .vtm-jb-icon-btn {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -1947,9 +1970,10 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 .vtm-jbx-root[data-preset="meridian-clinical"] .vtm-jbx-backdrop img { opacity: 0.22; filter: blur(48px) saturate(1.1); }
 .vtm-jbx-root[data-fx="off"] .vtm-jbx-backdrop img { opacity: 0.18; }
 
-.vtm-jbx-root > .vtm-jbx-header,
 .vtm-jbx-root > .vtm-amb-tab-panel,
 .vtm-jbx-root > .vtm-jbx-mini { position: relative; z-index: 1; }
+/* Above the panels, or its settings popover (Style / Venues / Mood Palette) draws underneath the Up Next column. */
+.vtm-jbx-root > .vtm-jbx-header { position: relative; z-index: 2; }
 
 /* ---------- Header: lighter, no hard rule under it ---------- */
 
@@ -1968,7 +1992,7 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 }
 .vtm-jbx-icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--jb-text) 12%, transparent); border-color: transparent; }
 .vtm-jbx-brand-sub { text-transform: none; letter-spacing: 0.3px; font-size: 10px; }
-.vtm-jbx-settings-pop { backdrop-filter: blur(16px); background: color-mix(in srgb, var(--jb-bg) 88%, transparent); }
+.vtm-jbx-settings-pop { backdrop-filter: blur(16px); background: color-mix(in srgb, var(--jb-bg) 96%, transparent); }
 
 /* ---------- Venues strip: floats, no band ---------- */
 
@@ -2085,7 +2109,31 @@ body.vtmc-ui .vtm-amb-app :is(h1, h2, h3) {
 .vtm-jbx-status { border-top: none; background: none; padding: 2px 18px 10px; gap: 14px; font-size: 10.5px; }
 .vtm-jbx-status-chip { border: none; padding: 0; font-weight: 500; color: var(--jb-text-muted); }
 .vtm-jbx-status-chip i { color: var(--jb-accent); }
-.vtm-jbx-status-listeners { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.vtm-jbx-status-listeners { margin-left: auto; display: flex; align-items: center; gap: 6px; position: relative; cursor: default; }
+.vtm-jbx-status-listeners.has-warn .vtm-jbx-sync-dot { color: var(--jb-danger); }
+/* Who hears what: shows on hover/focus of the "listening" count. */
+.vtm-jbx-listeners-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 70;
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 230px;
+  padding: 10px 12px;
+  border-radius: var(--jb-radius-m);
+  border: 1px solid var(--jb-border);
+  background: color-mix(in srgb, var(--jb-bg) 96%, transparent);
+  box-shadow: var(--jb-shadow-panel);
+  white-space: nowrap;
+}
+.vtm-jbx-status-listeners:is(:hover, :focus-within) .vtm-jbx-listeners-pop { display: flex; }
+.vtm-jbx-listener { display: flex; align-items: center; gap: 6px; color: var(--jb-text-muted); }
+.vtm-jbx-listener strong { color: var(--jb-text); font-weight: 600; }
+.vtm-jbx-listener i { width: 14px; text-align: center; }
+.vtm-jbx-listener.tone-ok i { color: var(--jb-success); }
+.vtm-jbx-listener.tone-warn i, .vtm-jbx-listener.tone-warn { color: var(--jb-danger); }
 
 /* ---------- Car Radio keeps its faceplate, on glass ---------- */
 

@@ -8,7 +8,7 @@
 
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './ambiance-app.js'
-import { initJukebox, isJukeboxJournal } from './jukebox-data.js'
+import { initJukebox, isJukeboxJournal, LOCAL_AUDIO_HOOK } from './jukebox-data.js'
 import { getVenues, triggerVenue } from './venue-data.js'
 import { initMuffle, reapplyMuffle, MUFFLE_HOOK } from './muffle.js'
 
@@ -129,6 +129,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'jukeboxNowPlaying', { scope: 'world', config: false, type: Object, default: {} })
   game.settings.register(MODULE_ID, 'jukeboxMode', { scope: 'world', config: false, type: String, default: 'jukebox' })
   game.settings.register(MODULE_ID, 'jukeboxPreset', { scope: 'world', config: false, type: String, default: 'strip-marquee' })
+  // A player's own look for the Jukebox window. '' = follow the table's (the GM's pick, or the current Venue's).
+  game.settings.register(MODULE_ID, 'jukeboxMyPreset', { scope: 'client', config: false, type: String, default: '' })
 
   // Venues (venue-data.js): GM-made "playlist + ambient bed + skin" presets.
   // bedScale is how loud the current mood plays under a Venue's playlist.
@@ -227,6 +229,11 @@ Hooks.on('updateSetting', (setting) => {
   if (app?.isOpen && (setting.key.startsWith(`${MODULE_ID}.jukebox`) || setting.key === `${MODULE_ID}.venues`)) app.render()
 })
 Hooks.on(MUFFLE_HOOK, () => { if (app?.isOpen) app.render() })
+Hooks.on(LOCAL_AUDIO_HOOK, () => { if (app?.isOpen) app.render() })
+// Someone else's "what I hear" changed: refresh the footer's listener list.
+Hooks.on('updateUser', (user, change) => {
+  if (app?.isOpen && foundry.utils.hasProperty(change, `flags.${MODULE_ID}.listen`)) app.render()
+})
 Hooks.on('updateJournalEntry', (doc) => {
   if (app?.isOpen && isJukeboxJournal(doc)) app.render()
 })

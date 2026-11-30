@@ -10,12 +10,15 @@
  * display:none iframe.
  *
  * Autoplay policies block a client's very first programmatic play() until
- * that browser tab has seen a real user gesture. `primeOnFirstGesture`
- * plays-then-immediately-pauses (muted) on this client's first pointer
- * press anywhere in the window, which is the standard, well-documented way
- * to unlock a media element for the rest of the session — it's not a
- * guarantee for every browser, but it covers the common case without
- * requiring a dedicated "click to enable audio" step first.
+ * that browser tab has seen a real user gesture. Every pointer press in the
+ * window (throttled) calls `onGesture`, which re-applies this person's own
+ * volume/mute and puts the song where it should be, inside the gesture, so
+ * the browser lets it play.
+ *
+ * An earlier version "primed" the player on the first click instead:
+ * mute, play, pause, un-mute. That paused music that was already playing
+ * (a few seconds of silence on everyone's first click) and un-muted anyone
+ * who had muted the Jukebox before reloading.
  */
 
 const HOST_ID = 'vtm-jukebox-player'
@@ -47,22 +50,19 @@ function injectHost () {
   document.body.appendChild(host)
 }
 
-function primeOnFirstGesture () {
-  const unlock = () => {
-    try {
-      player.mute()
-      player.playVideo()
-      player.pauseVideo()
-      player.unMute()
-    } catch (err) {
-      console.warn(`${HOST_ID} | Autoplay priming failed (harmless — may just need one manual play)`, err)
-    }
-  }
-  document.addEventListener('pointerdown', unlock, { once: true })
+function listenForGestures (onGesture) {
+  if (!onGesture) return
+  let last = 0
+  document.addEventListener('pointerdown', () => {
+    const t = Date.now()
+    if (t - last < 1000) return
+    last = t
+    try { onGesture() } catch (err) { console.warn(`${HOST_ID} | gesture handler failed`, err) }
+  }, { capture: true, passive: true })
 }
 
 /** Creates the player once; later calls just return the existing instance. */
-export function ensureYouTubePlayer ({ onEnded } = {}) {
+export function ensureYouTubePlayer ({ onEnded, onGesture } = {}) {
   if (playerReadyPromise) return playerReadyPromise
   playerReadyPromise = (async () => {
     injectHost()
@@ -74,7 +74,7 @@ export function ensureYouTubePlayer ({ onEnded } = {}) {
         playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, modestbranding: 1, playsinline: 1 },
         events: {
           onReady: () => {
-            primeOnFirstGesture()
+            listenForGestures(onGesture)
             resolve(player)
           },
           onStateChange: (event) => {
