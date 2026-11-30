@@ -32,8 +32,12 @@ const BLADE_WORDS = /knife|blade|sword|machete|dagger|razor|stake|axe|katana|swi
 /** Which strike a weapon (or a custom attack's name) plays: guns shoot, everything else is a knife slash. `fallback` is for custom attacks, which stay punches
  * unless their name says otherwise. */
 export function strikeForWeapon(item, fallback = "slash") {
-  const text = `${item?.name ?? ""} ${item?.system?.weaponType ?? ""}`;
+  const text = `${item?.name ?? ""}`;
   if (GUN_WORDS.test(text)) return "shoot";
+  // wod5e's own weapon type (ranged / melee / supernatural), when the sheet says so.
+  const type = item?.system?.weaponType;
+  if (type === "ranged") return "shoot";
+  if (type === "supernatural") return "claw";
   if (fallback !== "slash" && BLADE_WORDS.test(text)) return "slash";
   return fallback;
 }
@@ -86,8 +90,17 @@ const values = (term) => (term?.results ?? []).filter((r) => !r.discarded && r.a
 
 /** Hit/miss the way wod5e shows it, plus the two Vampire results that matter most. wod5e stores basic dice in terms[0] and Hunger (advanced) dice in terms[2]
  * (see reroll.js). Messy Critical: a success with at least one pair of 10s where a Hunger die shows a 10. Bestial Failure: a failure with a Hunger die showing 1. */
+/** V5 successes counted straight off the dice still in play: every 6+ is one, and each pair of 10s adds two more. Read from the dice rather than roll.total so a
+ * Willpower reroll (which edits the message's dice in place) is counted correctly. */
+export function countSuccesses(roll) {
+  const all = [...values(roll?.terms?.[0]), ...values(roll?.terms?.[2])];
+  if (!all.length) return roll?.total ?? 0;
+  const tens = all.filter((v) => v === 10).length;
+  return all.filter((v) => v >= 6).length + Math.floor(tens / 2) * 2;
+}
+
 export function readResult(roll, gameLine) {
-  const total = roll.total ?? 0;
+  const total = countSuccesses(roll);
   const difficulty = roll.options?.difficulty ?? 0;
   const success = total > 0 && (difficulty === 0 || total >= difficulty);
   const basic = values(roll.terms?.[0]);
@@ -116,7 +129,7 @@ function handleChatMessage(message) {
   const dIdx = pendingDefense.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (dIdx >= 0) {
     const [d] = pendingDefense.splice(dIdx, 1);
-    resolveContest(d.contest, roll.total ?? 0, d.title, d.counterMove, readResult(roll, actor.system?.gamesystem ?? roll.options?.system), d.counterDamage);
+    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, actor.system?.gamesystem ?? roll.options?.system), d.counterDamage);
     return;
   }
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
@@ -126,7 +139,7 @@ function handleChatMessage(message) {
   const potence = entry.potence || /potence/i.test(`${roll.options?.title ?? ""} ${message.flavor ?? ""}`);
   const payload = {
     id: foundry.utils.randomID(), figureId: entry.figureId, targetId: entry.targetId, move: entry.move, potence, result,
-    byUser: game.userId, attackerName: actor.name, attack: roll.total ?? 0, damage: entry.damage
+    byUser: game.userId, attackerName: actor.name, attack: countSuccesses(roll), damage: entry.damage, messageId: message.id
   };
   // A real target defends first (a V5 contest): the strike only plays once both rolls are in.
   const targetActor = entry.targetId && entry.targetId !== entry.figureId ? figureActor(entry.targetId) : null;
@@ -136,6 +149,7 @@ function handleChatMessage(message) {
 
 /** Plays a resolved strike here and everywhere, and (on the attacker's own client) makes a landed Grapple stick. */
 function finishStrike(payload) {
+  if (payload.messageId) openAttacks.delete(payload.messageId);
   playStrike(payload);
   broadcastStrike(payload);
   maybeGrapple(payload);
@@ -151,6 +165,24 @@ function maybeGrapple(p) {
 /* ---------------- contests: the target rolls to defend ---------------- */
 
 let pendingDefense = [];
+/** Attacker's side: attacks waiting on a defense, by chat message id. Defender's side: contests in front of this client, by contest id. */
+const openAttacks = new Map();
+const liveContests = new Map();
+
+/** The attacker rerolled (Willpower) before the defense was in: the defender's client updates the number to beat. */
+function applyAttackUpdate(u) {
+  const c = liveContests.get(u.id);
+  if (!c) return;
+  c.attack = u.attack;
+  c.result = u.result;
+  const num = document.querySelector(`#mt-bm-defend[data-contest="${CSS.escape(u.id)}"] .mt-bm-def-num`);
+  if (num) {
+    num.textContent = String(u.attack);
+    const word = num.parentElement?.querySelector(".mt-bm-def-word");
+    if (word) word.textContent = u.attack === 1 ? "success" : "successes";
+    num.animate([{ color: "#fff", transform: "scale(1.5)" }, { transform: "none" }], { duration: 500, easing: "ease-out" });
+  }
+}
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const figureActor = (id) => {
   const f = mtApi()?.stage.figures().find((x) => x.id === id);
@@ -165,6 +197,9 @@ function defenderUserId(actor) {
 
 function requestDefense(payload, targetActor) {
   const contest = { ...payload, targetActorUuid: targetActor.uuid, defenderUser: defenderUserId(targetActor) };
+  // Until the defense resolves, a Willpower reroll on this attack still counts (see initStrikes' updateChatMessage hook).
+  if (contest.messageId) openAttacks.set(contest.messageId, contest);
+  setTimeout(() => openAttacks.delete(contest.messageId), 300000);
   if (!contest.defenderUser) return resolveContest(contest, 0, "No defense");
   if (contest.defenderUser === game.userId) return askDefense(contest);
   ui.notifications.info(`${targetActor.name} is rolling to defend.`);
@@ -193,7 +228,8 @@ function normDamage(d) {
 export function defaultDamage(move, targetActor, weaponItem = null) {
   const line = targetActor?.system?.gamesystem;
   const type = move === "bite" ? "aggravated" : line === "vampire" ? "halved" : line ? "unhalved" : "halved";
-  const fromItem = Number(weaponItem?.system?.damage?.value ?? weaponItem?.system?.damage ?? NaN);
+  // wod5e keeps a weapon's damage rating in system.weaponvalue (the "Value" box on the weapon sheet).
+  const fromItem = weaponItem ? Number(weaponItem.system?.weaponvalue ?? NaN) : NaN;
   const weapon = Number.isFinite(fromItem) ? fromItem : move === "slash" || move === "shoot" ? 2 : 0;
   return normDamage({ type, weapon });
 }
@@ -251,11 +287,12 @@ function defensePanel(contest, actor, options) {
   const attackerActor = figureActor(contest.figureId);
   const wrap = document.createElement("div");
   wrap.id = "mt-bm-defend";
+  wrap.dataset.contest = contest.id;
   const counters = options.filter((o) => o.counterMove);
   wrap.innerHTML = `<div class="mt-bm-def-card" role="dialog" aria-label="Defend">
     <div class="mt-bm-def-kicker">Incoming</div>
     <div class="mt-bm-def-title"><strong>${esc(contest.attackerName)}</strong> <i class="fa-solid ${m?.icon ?? "fa-hand-fist"}"></i> ${esc(m?.label ?? "Attack")}</div>
-    <div class="mt-bm-def-sub">on <strong>${esc(actor.name)}</strong> · <span class="mt-bm-def-num">${contest.attack}</span> ${contest.attack === 1 ? "success" : "successes"} to beat</div>
+    <div class="mt-bm-def-sub">on <strong>${esc(actor.name)}</strong> · <span class="mt-bm-def-num">${contest.attack}</span> <span class="mt-bm-def-word">${contest.attack === 1 ? "success" : "successes"}</span> to beat</div>
     <button type="button" class="mt-bm-def-opt is-on" data-opt="dodge">
       <i class="fa-solid fa-person-running"></i><span><b>Dodge</b><small>Dexterity + Athletics</small></span>
     </button>
@@ -300,6 +337,7 @@ function defensePanel(contest, actor, options) {
 }
 
 async function askDefense(contest) {
+  liveContests.set(contest.id, contest);
   const actor = fromUuidSync(contest.targetActorUuid);
   const m = MOVES[contest.move];
   if (!actor || !m) return resolveContest(contest, 0, "No defense");
@@ -334,6 +372,7 @@ async function askDefense(contest) {
 
 /** Attack successes against defense successes: the attacker needs more (a tie holds). Damage = margin + weapon, halved if marked so. */
 function resolveContest(contest, defense, label, counterMove = null, defenseResult = null, counterDamage = null) {
+  liveContests.delete(contest.id);
   const margin = (contest.attack ?? 0) - defense;
   const hit = margin > 0;
   const r = contest.result ?? {};
@@ -388,13 +427,27 @@ export function initStrikes() {
   });
   onStrike((payload) => {
     try {
+      if (payload.messageId) openAttacks.delete(payload.messageId);
       playStrike(payload);
       maybeGrapple(payload);
     } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });
   onDefend((contest) => {
     if (contest.defenderUser !== game.userId) return;
+    if (contest.phase === "update") return applyAttackUpdate(contest);
     askDefense(contest).catch((err) => console.error("Mind's Theater — Battle Mode | defense failed", err));
+  });
+  // A Willpower reroll edits the attack's chat message in place. While its defense is still open, send the new count to the defender.
+  Hooks.on("updateChatMessage", (message) => {
+    const c = openAttacks.get(message.id);
+    const roll = message.rolls?.[0];
+    if (!c || !roll) return;
+    const actor = ChatMessage.getSpeakerActor(message.speaker);
+    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, actor?.system?.gamesystem ?? roll.options?.system) };
+    c.attack = update.attack;
+    c.result = update.result;
+    if (c.defenderUser === game.userId) applyAttackUpdate(update);
+    else broadcastDefend(update);
   });
 }
 

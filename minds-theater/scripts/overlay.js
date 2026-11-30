@@ -2,7 +2,8 @@ import { MODULE_ID, commit, isPreview, boxOf, backOf, BOX_FRAMES, getState, ENTR
 import { addManyToStage, entriesFromDropData, isStageDropData, figureOp } from "./cast.js";
 import { handleDrop, addToLibrary } from "./library.js";
 import { imageUrlFromDrop, entryFromWebImage } from "./web-drop.js";
-import { vtmCalendarApi, dateLine } from "./calendar-link.js";
+import { vtmCalendarApi, dateLine, clockLine } from "./calendar-link.js";
+const capEsc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 import { choicesFor, actorOfFigure } from "./suite.js";
 import { showPreview, hidePreview } from "./preview.js";
 import { portraitGridHtml, wirePortraitGrid } from "./portrait-pick.js";
@@ -744,10 +745,19 @@ export class TheaterOverlay {
     r.querySelectorAll(".mt-letterbox").forEach((el) => (el.style.height = `${lb}vh`));
   }
 
+  /** The caption again, with the clock's time (called when the Calendar or the weather changes, and every half minute). */
+  refreshCaption() {
+    if (this.root && this.lastState) this.#applyCaption(this.lastState);
+  }
+
   #applyCaption(state) {
     const cap = this.root.querySelector(".mt-caption");
-    const show = !!state.caption?.show && !!state.caption?.text;
-    cap.textContent = state.caption?.text ?? "";
+    // 0.25.0: under the place, the chronicle's time, date and weather from the Clock (caption.clock, on unless turned off). With no text of its own, the place is the backdrop's name.
+    const live = state.caption?.clock !== false ? clockLine() : "";
+    const place = state.caption?.text || (live ? state.bg?.name ?? "" : "");
+    const show = !!state.caption?.show && !!(place || live);
+    const html = `${place ? `<span class="mt-cap-place">${capEsc(place)}</span>` : ""}${live ? `<span class="mt-cap-clock">${capEsc(live)}</span>` : ""}`;
+    if (cap.innerHTML !== html) cap.innerHTML = html;
     cap.style.fontFamily = cssFont(state.transition?.font);
     cap.style.color = state.transition?.color ?? "#f3e7c9";
     cap.classList.toggle("mt-on", show);

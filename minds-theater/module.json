@@ -2,8 +2,8 @@
   "id": "minds-theater",
   "title": "Mind's Theater",
   "socket": true,
-  "description": "A full-screen theater-of-the-mind stage for Foundry VTT. Put characters, actors and tokens on stage over a background picture or webm video, as cut-outs or framed Shadow Boxes. Spotlight someone and the camera moves in; give each person an entrance style; group people so they move together; right-click anyone for quick actions. Set the time of day, lighting and mist, open each scene with a cinematic title card, and save New Arrivals looks and whole scenes as presets.",
-  "version": "0.23.0",
+  "description": "A full-screen theater-of-the-mind stage for Foundry VTT. Pick a backdrop from your scenes (sorted into folders, Scene Scout's finds included), bring characters on from a Characters tab, as cut-outs or framed Shadow Boxes. Spotlight someone and the camera moves in; give each person an entrance style; group people so they move together; right-click anyone for quick actions. Set the time of day, lighting and mist, open each scene with a cinematic title card, and save New Arrivals looks and whole scenes as presets.",
+  "version": "0.25.0",
   "authors": [
     {
       "name": "Mind's Theater"

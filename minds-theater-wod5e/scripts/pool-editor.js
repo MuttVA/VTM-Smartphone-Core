@@ -7,6 +7,7 @@
 
 import { UNARMED_POOL, saveCustomAttack, deleteCustomAttack, targetOf, activePowersOf } from "./adapter.js";
 import { rollItem } from "./rolls.js";
+import { requestSetActivePowers } from "./relay.js";
 import { registerPendingAura, auraKeyForItem, auraKey } from "./auras.js";
 import { registerPendingStrike, MOVES, strikeForWeapon, damageControlsHtml, wireDamageControls, defaultDamage } from "./strikes.js";
 
@@ -158,7 +159,47 @@ function kindOfItem(item) {
 
 /** `item` is a real owned Item, or `null`/`undefined` for Unarmed. `figureId` is the rolling figure (a Power's aura lands on it; a strike starts from it).
  * `move` (punch/claw/grapple/bite, Unarmed only) names the brawl strike strikes.js plays once the roll resolves — and the roll itself, so chat reads "Claw". */
+/** How many Rouse checks a vampire Power costs (0 for anything else). */
+function rouseCost(actor, item) {
+  if (actor?.system?.gamesystem !== "vampire" || item?.type !== "power") return 0;
+  return Math.max(0, Number(item.system?.cost) || 0);
+}
+
+/** A Power with no dice pool (Fortitude's Resilience, Celerity's Cat's Grace, Potence's Lethal Body...) isn't rolled: it's switched on. This asks once, makes the
+ * Rouse check through wod5e's own rouse.js (the same call _rollItem makes after a Power roll), and lights the Power's aura on the figure. */
+async function openActivate(anchor, actor, item, figureId) {
+  closePoolEditor();
+  const cost = rouseCost(actor, item);
+  editor = document.createElement("div");
+  editor.id = "mt-bm-pool-editor";
+  editor.innerHTML = `
+    <div class="mt-bm-pe-head">${esc(item.name)}</div>
+    <p class="mt-bm-pe-note mt-bm-pe-activate-note">No roll needed. ${cost ? `Activating it costs <b>${cost} Rouse ${cost === 1 ? "check" : "checks"}</b>.` : "Activating it is free."}</p>
+    <div class="mt-bm-pe-buttons"><button type="button" class="mt-bm-pe-roll mt-bm-pe-activate"><i class="fa-solid fa-droplet"></i> ${cost ? "Rouse and activate" : "Activate"}</button></div>`;
+  document.body.appendChild(editor);
+  const r = anchor.getBoundingClientRect();
+  editor.style.left = `${Math.max(6, Math.min(r.left, window.innerWidth - 280))}px`;
+  editor.style.top = `${Math.max(6, Math.min(r.bottom + 6, window.innerHeight - editor.offsetHeight - 10))}px`;
+  editor.querySelector(".mt-bm-pe-activate")?.addEventListener("click", async () => {
+    closePoolEditor();
+    if (cost) {
+      try {
+        const mod = await import("/systems/wod5e/system/actor/vtm/scripts/rouse.js");
+        await mod._onRouseCheck(actor, item);
+      } catch (err) {
+        console.error("Mind's Theater — Battle Mode | Rouse check failed", err);
+        ui.notifications.warn("Battle Mode couldn't reach wod5e's Rouse check. Roll it from the sheet.");
+      }
+    }
+    const key = auraKeyForItem(item);
+    const current = activePowersOf(figureId);
+    if (key && !current.some((id) => auraKey(id) === key)) requestSetActivePowers(actor, figureId, [...current, key]);
+  });
+  setTimeout(() => armAway(anchor));
+}
+
 export async function openPoolEditor(anchor, actor, item, figureId, move = null) {
+  if (item && kindOfItem(item) === "power" && !Object.keys(item.system?.dicepool ?? {}).length) return openActivate(anchor, actor, item, figureId);
   const moveLabel = !item && MOVES[move] ? MOVES[move].label : null;
   const baseData = item?.toObject?.() ?? { name: moveLabel ?? "Unarmed", type: "weapon", img: UNARMED_IMG, system: { dicepool: {}, description: "", modifier: 0 } };
   const entries = !item && MOVES[move]?.pool ? MOVES[move].pool.map((e, i) => ({ id: `m${i}`, path: e.path })) : poolEntries(item);
@@ -169,7 +210,7 @@ export async function openPoolEditor(anchor, actor, item, figureId, move = null)
 
   const el = mountEditorShell(
     anchor,
-    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}`,
+    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}${rouseCost(actor, item) ? `<p class="mt-bm-pe-note mt-bm-pe-rouse"><i class="fa-solid fa-droplet"></i> Rouses ${rouseCost(actor, item)}&times; when rolled.</p>` : ""}`,
     entries,
     options,
     `<button type="button" class="mt-bm-pe-roll">Roll</button>`,

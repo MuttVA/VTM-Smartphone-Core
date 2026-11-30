@@ -74,7 +74,7 @@ export function initOverlay() {
   // Health, Hunger, Rage, a Rouse check, a Gift's cost, Desperation syncing from a linked Cell — none of that touches the stage, so nothing above ever fires for it on its
   // own. Catch it here instead: a direct edit to an on-stage Actor, or an edit to a Cell actor a linked on-stage Hunter belongs to.
   Hooks.on("updateActor", (actor) => {
-    if (!isActive()) return;
+    if (!isActive() && !hungerShows()) return;
     const figures = mtApi()?.stage.figures() ?? [];
     const direct = figures.some((f) => f.actorUuid === actor.uuid);
     const viaCell = actor.type === "group" && figures.some((f) => actorOf(f)?.system?.group === actor.id);
@@ -104,6 +104,13 @@ function theaterState() {
  * turn marker specifically: that's a plain world setting, not stage data, so nothing else would ever trigger this for it (same reasoning as "active" needing its own
  * explicit redraw() — see main.js). stage.ext writes (side, target) don't need this call themselves — they're stage data, so Mind's Theater's own normal
  * stage-change repaint already covers them, the same way side-cycling already worked before this existed. */
+/** Do Hunger looks show now? The "Hunger looks" setting: always, only while Battle Mode is on, or never. */
+function hungerShows() {
+  let mode = "always";
+  try { mode = game.settings.get(MODULE_ID, "hungerLooks"); } catch { /* not registered yet */ }
+  return mode === "always" || (mode === "fights" && isActive());
+}
+
 export function repaintFigures() {
   const state = theaterState();
   if (state) theaterOverlay.apply(state);
@@ -147,7 +154,7 @@ function stripHtml(active, figures) {
     ? `<button type="button" class="mt-bm-next" data-action="next-turn" data-tooltip="${turnId ? "Pass the turn" : "Start the fight"}">${turnId ? "Next" : "Begin"} <i class="fa-solid fa-chevron-right"></i></button>
       ${round ? `<button type="button" class="mt-bm-end" data-action="end-fight" data-tooltip="End the fight"><i class="fa-solid fa-stop"></i></button>` : ""}`
     : "";
-  return `<div class="mt-bm-strip">
+  return `<div class="mt-bm-strip${Date.now() < igniteUntil ? " mt-bm-ignite" : ""}">
     <span class="mt-bm-brand">Battle Mode</span>
     ${roundHtml}
     <div class="mt-bm-chips">${chips || empty}</div>
@@ -156,9 +163,22 @@ function stripHtml(active, figures) {
   </div>`;
 }
 
+let lastRound = null;
+let igniteUntil = 0;
+const skinOf = () => {
+  try { return game.settings.get(MODULE_ID, "skin") || "noir"; } catch (err) { return "noir"; }
+};
+
 function redraw() {
   if (!root) return; // the setting's onChange can in principle fire before initOverlay() has mounted anything
   queueMicrotask(renderTicker);
+  // Neon skin: the sign flickers on when a fight begins (round 0 -> 1).
+  const neon = skinOf() === "neon";
+  const roundNow = roundOf();
+  if (neon && lastRound === 0 && roundNow > 0) igniteUntil = Date.now() + 1600;
+  lastRound = roundNow;
+  root.classList.toggle("mt-bm-skin-neon", neon);
+  document.body.classList.toggle("mt-bm-neon-on", neon);
   const stage = document.getElementById("minds-theater");
   const active = isActive();
   const state = theaterState();
@@ -685,8 +705,8 @@ export function registerDecorations() {
   mtApi()?.decorators.register(`${MODULE_ID}.hunger-look`, {
     slot: "over",
     order: 6,
-    key: (f) => (isActive() ? hungerLook(actorOf(f)) : ""),
-    render: (f) => (isActive() ? hungerEl(hungerLook(actorOf(f))) : null)
+    key: (f) => (hungerShows() ? hungerLook(actorOf(f)) : ""),
+    render: (f) => (hungerShows() ? hungerEl(hungerLook(actorOf(f))) : null)
   });
 
   mtApi()?.decorators.register(`${MODULE_ID}.hpwp`, {

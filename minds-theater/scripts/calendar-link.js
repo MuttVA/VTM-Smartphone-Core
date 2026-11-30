@@ -20,6 +20,31 @@ export function presetForDate(date) {
   return "midnight"; // 23:00-05:00
 }
 
+/** The VtM Chronicle Suite's Phone Weather api, when that module is on. */
+export function vtmWeatherApi() {
+  const m = game.modules.get("vtm-chronicle-phone-weather");
+  return m?.active ? m.api ?? null : null;
+}
+
+/**
+ * The caption's live line (0.25.0): the chronicle's time, date and weather, "3:12 AM · Sat Nov 29 · Rain, 61°". Read on each screen from the Calendar and Weather modules (both
+ * keep world-wide state), so every player sees the same. "" without the Calendar.
+ */
+export function clockLine(cal = vtmCalendarApi(), weather = vtmWeatherApi()) {
+  try {
+    const d = cal?.getCurrentDate?.();
+    if (!d) return "";
+    const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const date = cal.formatDateShort ? cal.formatDateShort(d) : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    const parts = [time, date];
+    const w = weather?.getWeatherDisplay?.();
+    if (w?.condition) parts.push(`${w.condition}${w.temp != null ? `, ${w.temp}°` : ""}`);
+    return parts.join(" · ");
+  } catch {
+    return "";
+  }
+}
+
 /** The line of date under the title card ("" when the Calendar is not there). */
 export function dateLine(cal) {
   try {

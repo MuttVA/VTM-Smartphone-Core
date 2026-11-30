@@ -140,3 +140,50 @@ body.vtmc-ui .mt-scene-list,
 body.vtmc-ui .mt-livebar {
   font-family: var(--vtmc-font-ui);
 }
+
+/* ---------- 0.24.0: tabs, Scenes and Characters in the Chronicle's blood-and-glass look ---------- */
+
+body.vtmc-ui .minds-theater-panel .mt-head { border-bottom: 1px solid var(--vtmc-line); }
+body.vtmc-ui .minds-theater-panel .mt-tabbtn {
+  border-radius: var(--vtmc-radius-s);
+  font-family: var(--vtmc-font-display);
+  text-transform: uppercase; letter-spacing: var(--vtmc-tracking-caps); font-size: 13px;
+}
+body.vtmc-ui .minds-theater-panel .mt-tabbtn:hover { color: var(--vtmc-text-bright); background: var(--vtmc-surface-hover); border-color: transparent; }
+body.vtmc-ui .minds-theater-panel .mt-tabbtn.active {
+  color: var(--vtmc-text-bright);
+  background: linear-gradient(180deg, rgba(var(--vtmc-accent-rgb), 0.32), rgba(var(--vtmc-accent-rgb), 0.1));
+  border-color: rgba(var(--vtmc-accent-rgb), 0.65);
+  box-shadow: 0 0 14px rgba(var(--vtmc-accent-rgb), 0.28), var(--vtmc-inset);
+}
+body.vtmc-ui .minds-theater-panel .mt-tabbtn.active i { color: var(--vtmc-accent); }
+
+body.vtmc-ui .minds-theater-panel .sv-bar { background: color-mix(in srgb, var(--vtmc-ink) 92%, transparent); backdrop-filter: blur(6px); }
+body.vtmc-ui .minds-theater-panel .sv-fold,
+body.vtmc-ui .minds-theater-panel .ac-fhead,
+body.vtmc-ui .minds-theater-panel .mt-pagehead-title {
+  font-family: var(--vtmc-font-display); letter-spacing: 0.05em;
+}
+body.vtmc-ui .minds-theater-panel .sv-fold { border-bottom-color: var(--vtmc-line); }
+body.vtmc-ui .minds-theater-panel .sv-ficon { color: var(--sv-fcolor, var(--vtmc-accent)); }
+body.vtmc-ui .minds-theater-panel :is(.sv-card, .ac-tile) {
+  border-color: var(--vtmc-line); border-radius: var(--vtmc-radius-m);
+  background: var(--vtmc-glass-sheen), var(--vtmc-surface);
+}
+body.vtmc-ui .minds-theater-panel :is(.sv-card, .ac-tile):is(:hover, :focus-visible) {
+  border-color: rgba(var(--vtmc-accent-rgb), 0.7);
+  box-shadow: var(--vtmc-shadow-2), 0 0 16px rgba(var(--vtmc-accent-rgb), 0.22);
+}
+body.vtmc-ui .minds-theater-panel .sv-card.on { border-color: var(--vtmc-accent); box-shadow: 0 0 0 1px var(--vtmc-accent), 0 0 22px rgba(var(--vtmc-accent-rgb), 0.4); }
+body.vtmc-ui .minds-theater-panel .sv-card.sel { border-color: var(--vtmc-gold); box-shadow: 0 0 0 2px var(--vtmc-gold); }
+body.vtmc-ui .minds-theater-panel .sv-pic { background: var(--vtmc-void); }
+body.vtmc-ui .minds-theater-panel .sv-pic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.55)), radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.45));
+}
+body.vtmc-ui .minds-theater-panel .sv-b-back { background: var(--vtmc-accent); color: var(--vtmc-text-on-accent, #fff); }
+body.vtmc-ui .minds-theater-panel :is(.sv-chip, .ac-chip).on { border-color: rgba(var(--vtmc-accent-rgb), 0.7); background: rgba(var(--vtmc-accent-rgb), 0.16); color: var(--vtmc-text-bright); }
+body.vtmc-ui .minds-theater-panel .sv-btn.sv-accent { border-color: rgba(var(--vtmc-accent-rgb), 0.7); background: rgba(var(--vtmc-accent-rgb), 0.18); }
+body.vtmc-ui .minds-theater-panel .sv-selbar { border-color: rgba(var(--vtmc-gold-rgb), 0.6); background: rgba(var(--vtmc-gold-rgb), 0.08); }
+body.vtmc-ui .minds-theater-panel .ac-tile.ac-pc { border-color: rgba(var(--vtmc-gold-rgb), 0.45); }
+body.vtmc-ui .minds-theater-panel .ac-onstage { background: var(--vtmc-accent); box-shadow: 0 0 10px rgba(var(--vtmc-accent-rgb), 0.6); }

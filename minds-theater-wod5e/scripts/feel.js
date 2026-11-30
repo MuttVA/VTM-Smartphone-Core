@@ -62,13 +62,17 @@ export function bloodEl(figureId, actor) {
 /* ---------------- Hunger at the edge ---------------- */
 
 /** Only what everyone at the table could see: a vampire at Hunger 4–5, or in frenzy, wears it. Lower Hunger stays hidden on the sheet. */
+/**
+ * How Hunger shows on a vampire's portrait (0.18.0: every step from 2 up, not only 4-5): "h2" a faint red edge, "h3" a slow breath, "h4" a heartbeat, "h5" a racing heartbeat
+ * and the picture running red, "frenzy" the Beast out. Hunger 0-1 shows nothing. Whether it shows at all is the "Hunger looks" setting (hungerShows in main.js).
+ */
 export function hungerLook(actor) {
   const s = actor?.system;
   if (!s) return "";
   if (s.frenzyActive) return "frenzy";
   if (s.gamesystem !== "vampire" && actor?.type !== "vampire") return "";
   const v = Number(s.hunger?.value) || 0;
-  return v >= 5 ? "h5" : v >= 4 ? "h4" : "";
+  return v >= 5 ? "h5" : v >= 4 ? "h4" : v >= 3 ? "h3" : v >= 2 ? "h2" : "";
 }
 
 export function hungerEl(look) {

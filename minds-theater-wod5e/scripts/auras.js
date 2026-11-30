@@ -24,7 +24,18 @@ const AURA_COLORS = {
   alchemy: "#4fa39b",
   thinbloodalchemy: "#4fa39b",
   rituals: "#9e1b1b",
-  ceremonies: "#3b5568"
+  ceremonies: "#3b5568",
+  // The chronicle's own Disciplines (vtm-chronicle-library's customDisciplines and the Remastered imports).
+  chimerstry: "#f0c3ff",
+  dementation: "#e0d43a",
+  obtenebration: "#2f4a7a",
+  valeren: "#f2efe6",
+  vicissitude: "#d4917f",
+  quietus: "#2fb36b",
+  serpentis: "#a07a2c",
+  koldunic: "#ff7a1a",
+  koldunicsorcery: "#ff7a1a",
+  necromancy: "#b9e6dc"
 };
 const DEFAULT_COLOR = "#789ea7";
 
