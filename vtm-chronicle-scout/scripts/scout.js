@@ -29,7 +29,29 @@ const theaterOn = () => !!game.modules.get(THEATER_ID)?.active
 const theaterApi = () => { const api = game.modules.get(THEATER_ID)?.api; return theaterOn() && api?.setBackground && api?.addToLibrary ? api : null }
 
 function setting (key) { return game.settings.get(MODULE_ID, key) }
-function helperUrl () { return (setting('helperUrl') || 'http://127.0.0.1:30777').replace(/\/+$/, '') }
+const DEFAULT_HELPER = 'http://127.0.0.1:30777'
+/** The helper's fallback ports, when Windows won't give it 30777 (it reserves blocks of ports for Hyper-V/WSL). Same list as scout_server.py. */
+const FALLBACK_PORTS = [30787, 30797, 30807]
+let foundHelper = ''
+function helperUrl () { return foundHelper || (setting('helperUrl') || DEFAULT_HELPER).replace(/\/+$/, '') }
+
+/** With the default address, look for the helper on its fallback ports too. Returns the health answer from wherever it is. */
+async function findHelper (path) {
+  try { return await helper(path, undefined, { timeout: 30000 }) } catch (err) {
+    const custom = (setting('helperUrl') || DEFAULT_HELPER).replace(/\/+$/, '') !== DEFAULT_HELPER
+    if (custom) throw err
+    for (const port of FALLBACK_PORTS) {
+      const url = `http://127.0.0.1:${port}`
+      try {
+        const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(1500) })
+        const h = await r.json()
+        if (h?.ok && 'dataRoot' in h) { foundHelper = url; return h }
+      } catch { /* not there */ }
+    }
+    foundHelper = ''
+    throw err
+  }
+}
 function outDir (city = setting('city')) {
   const custom = (setting('outDir') || '').trim().replace(/^\/+|\/+$/g, '')
   return custom || `worlds/${game.world.id}/assets/scenes/${slug(city)}`
@@ -507,7 +529,7 @@ class SceneScout extends ApplicationV2 {
   #find (id) { return this.state.candidates.find(c => c.id === id) }
 
   static async #onRefresh () {
-    try { this.state.health = await helper(this.state.health ? '/health?fresh=1' : '/health', undefined, { timeout: 30000 }) } catch (err) { this.state.health = { ok: false, error: err.message } }
+    try { this.state.health = await findHelper(this.state.health ? '/health?fresh=1' : '/health') } catch (err) { this.state.health = { ok: false, error: err.message } }
     this.render()
   }
 

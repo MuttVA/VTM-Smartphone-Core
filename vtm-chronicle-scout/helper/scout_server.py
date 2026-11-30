@@ -841,7 +841,7 @@ HEALTH_CACHE = {'at': 0, 'hf': None}
 
 
 def do_health(fresh=False):
-    info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version='0.6.0', dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
+    info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version=VERSION, dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
                 keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:
@@ -936,6 +936,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get('Content-Length') or 0)
             body = json.loads(self.rfile.read(n) or b'{}')
+            if path == '/shutdown':
+                # Only a program on this PC can send this header without the browser asking first (our CORS
+                # answer doesn't allow it), so a web page can't stop the helper.
+                if self.headers.get('X-Scout-Shutdown') != '1':
+                    return self._json(403, {'error': 'not allowed'})
+                self._json(200, {'ok': True})
+                print('Asked to stop by a newer helper. Bye.')
+                threading.Thread(target=lambda: SERVER.get('srv') and SERVER['srv'].shutdown(), daemon=True).start()
+                return
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
             fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import}.get(path)
@@ -947,13 +956,130 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
+VERSION = '0.6.1'
+FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
+
+
+LOCAL = requests.Session()
+LOCAL.trust_env = False                  # talking to ourselves on this PC: never through a proxy
+
+
+def ask_running(port, timeout=1.5):
+    """What answers on this port: the helper's /health as a dict, or None if nothing (or something else) does."""
+    try:
+        r = LOCAL.get(f'http://127.0.0.1:{port}/health', timeout=timeout)
+        data = r.json()
+        return data if isinstance(data, dict) and data.get('ok') and 'dataRoot' in data else None
+    except Exception:
+        return None
+
+
+def windows_pid_on(port):
+    """Windows: the process listening on 127.0.0.1:port, from netstat, or None."""
+    try:
+        out = subprocess.run(['netstat', '-ano', '-p', 'TCP'], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[1].endswith(f':{port}') and parts[3].upper() == 'LISTENING':
+            return int(parts[4])
+    return None
+
+
+def windows_command_line(pid):
+    try:
+        out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                              f'(Get-CimInstance Win32_Process -Filter "ProcessId={int(pid)}").CommandLine'],
+                             capture_output=True, text=True, timeout=15).stdout
+        return out.strip()
+    except Exception:
+        return ''
+
+
+def stop_old_helper(port):
+    """
+    An older Scene Scout helper holds the port (often the one Foundry Companion started minimized when
+    Foundry opened, still running the old code). Ask it to stop; helpers before 0.6.1 can't be asked,
+    so on Windows the process listening on the port is ended, but only if it is a scout_server.py.
+    Returns True when the port is free again.
+    """
+    try:
+        LOCAL.post(f'http://127.0.0.1:{port}/shutdown', headers={'X-Scout-Shutdown': '1'}, timeout=3)
+    except Exception:
+        pass
+    for _ in range(10):
+        if not ask_running(port, timeout=0.5):
+            return True
+        time.sleep(0.3)
+    if os.name == 'nt':
+        pid = windows_pid_on(port)
+        if pid and pid != os.getpid() and 'scout_server.py' in windows_command_line(pid):
+            print(f'Stopping the old Scene Scout helper (process {pid})…')
+            subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
+            for _ in range(20):
+                time.sleep(0.25)
+                if not ask_running(port, timeout=0.5):
+                    return True
+    return False
+
+
+def bind(port):
+    try:
+        return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    except OSError as e:
+        return e
+
+
 def main():
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    print(f'Scene Scout helper on http://127.0.0.1:{PORT}')
+    # 1. Is a Scene Scout helper already running on our port?
+    running = ask_running(PORT)
+    if running:
+        if running.get('version') == VERSION:
+            print(f'Scene Scout helper {VERSION} is already running on http://127.0.0.1:{PORT} (perhaps minimized, or started by Foundry Companion).')
+            print('Nothing to do: this window can be closed.')
+            return
+        print(f'An older Scene Scout helper ({running.get("version", "?")}) is running on port {PORT}. Replacing it with {VERSION}…')
+        if not stop_old_helper(PORT):
+            print('Could not stop it. Close the other "Scene Scout helper" window (check the taskbar for a minimized one), then start this again.')
+            return
+
+    # 2. Take the port; if Windows refuses it, say why and try a few others the Scout panel also looks at
+    srv = bind(PORT)
+    port = PORT
+    if isinstance(srv, OSError):
+        err = srv
+        print(f'Windows would not let the helper use port {PORT} ({err.__class__.__name__}: {err}).')
+        if os.name == 'nt':
+            pid = windows_pid_on(PORT)
+            if pid:
+                cmd = windows_command_line(pid)
+                print(f'Port {PORT} is held by process {pid}: {cmd or "(unknown program)"}')
+            else:
+                print('No program is using it, so Windows has probably reserved it (Hyper-V, WSL or Docker reserve blocks of ports).')
+                print('To see the reserved ranges:  netsh interface ipv4 show excludedportrange protocol=tcp')
+        for alt in FALLBACK_PORTS:
+            srv = bind(alt)
+            if not isinstance(srv, OSError):
+                port = alt
+                print(f'Using port {alt} instead. The Scout panel finds it by itself.')
+                break
+        else:
+            print('No free port found. Set SCOUT_PORT to a free port, start again, and put that address under Scene Scout\'s "Helper address" setting.')
+            return
+
+    print(f'Scene Scout helper {VERSION} on http://127.0.0.1:{port}')
     print(f'Foundry Data folder: {DATA_ROOT}')
     print(f'Higgsfield CLI: {higgsfield_bin() or "not found"}')
     print('Leave this window open while you use Scene Scout in Foundry. Ctrl+C to stop.')
-    srv.serve_forever()
+    SERVER['srv'] = srv
+    try:
+        srv.serve_forever()
+    finally:
+        srv.server_close()             # let a newer helper have the port at once
+
+
+SERVER = {}
 
 
 if __name__ == '__main__':

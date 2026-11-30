@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.6.0)
+# VtM Chronicle Suite — Scene Scout (0.6.1)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,11 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Starting the helper (0.6.1)
+
+- Starting the helper when one is already running no longer crashes (Windows said *WinError 10013*). The same version says it is already running and the window can be closed. An older one (often the copy Foundry Companion started minimized when Foundry opened) is stopped and replaced: newer helpers are asked to stop, older ones are ended only if the program on the port is `scout_server.py`.
+- If Windows has reserved port 30777 (Hyper-V, WSL and Docker reserve blocks of ports), the helper says so, shows how to list the reserved ranges, and moves to 30787, 30797 or 30807. The Scout panel looks there by itself when the Helper address setting is the default.
 
 ## Faster and smoother (0.6.0)
 
