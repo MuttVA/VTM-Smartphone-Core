@@ -1,5 +1,5 @@
 // The Scenes tab: the world's real Foundry scenes, in their Foundry folders (the same folders as the Scenes sidebar), as picture cards.
-// Click a card: it becomes the Theater's backdrop. Its buttons: move everyone's map there, look at it on your own map, move it to a folder, rename, configure.
+// Click a card: it becomes the Theater's backdrop. Its buttons: move everyone's map there, look at it on your own map, move it to a folder, rename, configure, delete.
 // Drag cards (or a Ctrl/Shift-click selection) onto a folder to sort them; Scene Scout's finds arrive in its own folder ("Las Vegas") marked Scout, ready to be sorted.
 // GM only. The rules (grouping, search, order) are at the top with no Foundry in them; mountSceneBrowser draws and wires.
 
@@ -78,6 +78,19 @@ export function sectionsOf(cards, folders, { searching = false } = {}) {
   return out;
 }
 
+/**
+ * What the delete confirmation says for these cards: the question, and a warning if one of them is the players' map or the Theater's backdrop.
+ * Deleting removes the Foundry scene only; its picture file stays where it is.
+ */
+export function deletePrompt(cards) {
+  const n = cards.length;
+  const what = n === 1 ? `the scene <b>${esc(cards[0].name)}</b>` : `<b>${n} scenes</b>`;
+  const warn = [];
+  if (cards.some((c) => c.active)) warn.push(n === 1 ? "The players' map is on it right now." : "The players' map is on one of them right now.");
+  if (cards.some((c) => c.backdrop)) warn.push("The Theater keeps showing its picture as the backdrop until you pick another.");
+  return { title: n === 1 ? "Delete scene" : `Delete ${n} scenes`, html: `<p>Delete ${what}? This can't be undone. The picture file itself is kept.</p>${warn.map((w) => `<p><b>${w}</b></p>`).join("")}` };
+}
+
 /* ---------------- the view ---------------- */
 
 /**
@@ -132,6 +145,18 @@ export function mountSceneBrowser(root, host, api) {
     await moveScenes(ids, target);
   };
 
+  const askDelete = async (ids) => {
+    const backdrop = api.backdrop();
+    const cards = ids.map((i) => game.scenes.get(i)).filter(Boolean).map((sc) => cardOf(sc, { backdrop }));
+    if (!cards.length) return;
+    const { title, html } = deletePrompt(cards);
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title }, content: html, rejectClose: false }).catch(() => false);
+    if (!ok) return;
+    await Scene.deleteDocuments(cards.map((c) => c.id));
+    for (const c of cards) host.sel.delete(c.id);
+    api.say(cards.length === 1 ? `deleted ${cards[0].name}.` : `deleted ${cards.length} scenes.`);
+  };
+
   const cardHtml = (c) => {
     const pic = c.video && !c.thumb
       ? `<video src="${esc(c.pic)}#t=1" muted preload="metadata" playsinline></video>`
@@ -152,6 +177,7 @@ export function mountSceneBrowser(root, host, api) {
           <button type="button" data-do="move" data-tooltip="Move to a folder"><i class="fa-solid fa-folder-tree"></i></button>
           <button type="button" data-do="rename" data-tooltip="Rename"><i class="fa-solid fa-pen"></i></button>
           <button type="button" data-do="config" data-tooltip="Scene configuration"><i class="fa-solid fa-gear"></i></button>
+          <button type="button" data-do="delete" class="sv-danger" data-tooltip="Delete scene"><i class="fa-solid fa-trash"></i></button>
         </span></figcaption>
     </figure>`;
   };
@@ -190,7 +216,7 @@ export function mountSceneBrowser(root, host, api) {
         <label class="sv-size" title="Card size"><i class="fa-solid fa-image"></i><input type="range" data-size min="140" max="360" step="10" value="${host.size}"></label>
       </div>
       <div class="sv-selbar" ${host.sel.size ? "" : "hidden"}><i class="fa-solid fa-hand-pointer"></i> <b>${host.sel.size} selected</b> <span class="sv-muted">Drag them onto a folder, or</span>
-        <button type="button" class="sv-btn" data-selmove><i class="fa-solid fa-folder-tree"></i> Move to…</button><button type="button" class="sv-btn" data-selclear>Clear</button></div>
+        <button type="button" class="sv-btn" data-selmove><i class="fa-solid fa-folder-tree"></i> Move to…</button><button type="button" class="sv-btn sv-danger" data-seldelete><i class="fa-solid fa-trash"></i> Delete</button><button type="button" class="sv-btn" data-selclear>Clear</button></div>
       ${all.length ? "" : `<div class="sv-blank"><i class="fa-solid fa-map"></i><p>No scenes in this world yet.</p>${scout?.active ? `<p>Find some with <b>Scene Scout</b>.</p>` : ""}</div>`}
       ${all.length && !shown.length ? `<p class="sv-empty">No scene matches that.</p>` : ""}
       <div class="sv-folders">${all.length ? sections.map(sectionHtml).join("") : ""}</div>
@@ -257,6 +283,7 @@ export function mountSceneBrowser(root, host, api) {
     }));
     root.querySelector("[data-selclear]")?.addEventListener("click", () => { host.sel.clear(); draw(); });
     root.querySelector("[data-selmove]")?.addEventListener("click", () => askMove([...host.sel]));
+    root.querySelector("[data-seldelete]")?.addEventListener("click", () => askDelete([...host.sel]));
 
     const order = [...root.querySelectorAll(".sv-card")].map((el) => el.dataset.scene);
     root.querySelectorAll(".sv-card").forEach((el) => {
@@ -274,6 +301,7 @@ export function mountSceneBrowser(root, host, api) {
           else if (what === "move") await askMove(selected(id));
           else if (what === "rename") { const name = await ask("Rename scene", "Name", s.name); if (name && name !== s.name) await s.update({ name }); }
           else if (what === "config") s.sheet.render(true);
+          else if (what === "delete") await askDelete(selected(id));
           return;
         }
         if (ev.ctrlKey || ev.metaKey || ev.shiftKey) {

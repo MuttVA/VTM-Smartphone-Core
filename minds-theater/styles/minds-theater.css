@@ -1100,6 +1100,8 @@ body.mt-hide-players #players {
 .minds-theater-panel .sv-tools { position: absolute; top: 6px; right: 6px; z-index: 2; display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(8, 4, 7, 0.78); opacity: 0; transition: opacity 0.12s; }
 .minds-theater-panel .sv-tools button { color: #f3e9ec; background: transparent; border-color: transparent; }
 .minds-theater-panel .sv-tools button:hover { background: color-mix(in srgb, var(--mt-rose) 40%, transparent); }
+.minds-theater-panel .sv-tools button.sv-danger:hover { background: var(--mt-blood-2); }
+.minds-theater-panel .sv-btn.sv-danger:hover { border-color: var(--mt-blood-2); background: color-mix(in srgb, var(--mt-blood-2) 25%, transparent); }
 .minds-theater-panel .sv-card:hover .sv-tools, .minds-theater-panel .sv-card:focus-within .sv-tools { opacity: 1; }
 @media (hover: none) { .minds-theater-panel .sv-tools, .minds-theater-panel .sv-ftools { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .minds-theater-panel .sv-card, .minds-theater-panel .sv-pic img { transition: none; } .minds-theater-panel .sv-card:hover .sv-pic img { transform: none; } }
