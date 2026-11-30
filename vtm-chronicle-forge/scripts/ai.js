@@ -7,7 +7,18 @@
  * goes into the world data.
  */
 
+import { applyPreset, presetSampling, readPresetList } from './presets.js'
+
 export const MODULE_ID = 'vtm-chronicle-forge'
+
+/** 0.46.0: the instruction preset in use in this browser (presets.js), or null for none. */
+export function activePreset () {
+  try {
+    const id = game.settings.get(MODULE_ID, 'activePreset')
+    if (!id) return null
+    return readPresetList(game.settings.get(MODULE_ID, 'presets')).find(p => p.id === id) ?? null
+  } catch { return null }
+}
 
 export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
 
@@ -160,6 +171,13 @@ let plainOnly = false
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
   const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
+  // 0.46.0: the Storyteller's instruction preset wraps every request, and may set the sampling
+  const preset = activePreset()
+  if (preset) messages = applyPreset(messages, preset)
+  const sampling = presetSampling(preset)
+  if (sampling.temperature != null) temperature = sampling.temperature
+  delete sampling.temperature
+  let useSampling = Object.keys(sampling).length > 0
   if (reasoningMaxTokens > 0 && maxTokens > 0 && maxTokens <= reasoningMaxTokens) {
     throw new Error(`"Longest reply" (${maxTokens.toLocaleString()} tokens) must be higher than the thinking budget (${reasoningMaxTokens.toLocaleString()} tokens) — raise "Longest reply" in the Connection tab so there's room left for the actual answer.`)
   }
@@ -187,7 +205,7 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   let extras = !plainOnly
   const send = async withJson => {
     const sendMessages = extras && wantsCacheMarks(model) ? withCacheMarks(messages) : messages
-    const body = { model, messages: sendMessages, temperature, ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true, ...(extras ? { stream_options: { include_usage: true } } : {}) } : {}) }
+    const body = { model, messages: sendMessages, temperature, ...(useSampling ? sampling : {}), ...(withJson ? { response_format: { type: 'json_object' } } : {}), ...(maxTokens > 0 ? { [tokenKey]: maxTokens } : {}), ...(reasoning ? { reasoning } : {}), ...(stream ? { stream: true, ...(extras ? { stream_options: { include_usage: true } } : {}) } : {}) }
     return fetch(endpoint(baseUrl, '/chat/completions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
@@ -207,6 +225,13 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
       await readError()
       if (res.ok) plainOnly = true
       else extras = true
+    }
+    if (!res.ok && useSampling && [400, 422].includes(res.status)) {
+      // The service refused one of the preset's sampling settings (Top K, penalties...): ask without them
+      useSampling = false
+      res = await send(json)
+      await readError()
+      if (res.ok) console.warn(`${MODULE_ID} | The AI service refused the preset's sampling settings; sent without them.`)
     }
     if (!res.ok && maxTokens > 0 && res.status === 400 && tokenKey === 'max_tokens' && /max_completion_tokens/.test(errText)) {
       tokenKey = 'max_completion_tokens'

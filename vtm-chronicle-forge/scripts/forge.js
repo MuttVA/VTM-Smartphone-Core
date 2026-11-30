@@ -18,6 +18,7 @@ import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
 import { registerNameSettings } from './names.js'
 import { registerStyleSettings } from './style-ui.js'
+import { registerPresetSettings } from './presets-ui.js'
 import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from './cast-world.js'
 import { STANCES } from './world-cast.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
@@ -151,6 +152,9 @@ Hooks.once('init', () => {
 
   // 0.45.0: words and images kept out of every character's writing (style.js)
   registerStyleSettings()
+
+  // 0.46.0: instruction presets, saved in this browser like the rest of the connection (presets.js)
+  registerPresetSettings()
 
   // 0 = the service's own default; some services need a limit set for long book profiles
   game.settings.register(MODULE_ID, 'maxTokens', { scope: 'client', config: false, type: Number, default: 0 })

@@ -913,6 +913,28 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.46.0 (2026-11-29): instruction presets (SillyTavern-style)
+
+The Connection tab has an **Instruction presets** card. A preset holds your own standing instructions for the model, the way a SillyTavern chat-completion preset does. Each preset is made of:
+
+- **Main prompt**: placed first, before the Forge's own instructions (who the model is, how it writes).
+- **How to think**: reasoning rules it works through before answering, sent as a "HOW TO THINK" block. With a thinking model this steers the reasoning itself.
+- **After the Forge's instructions**: house rules placed after them.
+- **Post-history instructions**: added to the end of the newest message, where models weigh them most.
+- **Sampling**: Temperature, Top P, Top K and the two penalties. A blank one leaves the Forge's own value for each task. If the service refuses Top K or the penalties, the request is sent again without them.
+
+The preset in use wraps **every** request the Forge sends: Create, Profile, lore, sessions, the Co-GM and the small helper calls. The Forge's own instructions stay in the middle, with a line saying the reply must still be in the format the Forge asks for, because every tool needs its answer as JSON.
+
+- **Use** picks the preset (or None). **New**, **Duplicate**, **Delete** (asks first), **Save preset** and **Export** (`.forge-preset.json`) work on the preset in use.
+- **Import** reads a Forge preset or a **SillyTavern chat-completion preset**. For a SillyTavern preset:
+  - It takes the Main Prompt and the other enabled system prompts: those before Chat History go in front, those after it go after.
+  - It takes the Post-History Instructions and the sampling numbers.
+  - It skips markers (character card, chat history, world info, persona) and disabled prompts.
+  - It warns about `{{char}}`-style placeholders, and that a roleplay preset asking for replies in prose will fight the Forge.
+- Presets are saved in this browser only, like the rest of the connection (settings `presets`, `activePreset`).
+- A starter preset is in `docs/presets/sourcebook-writer.forge-preset.json`: a grounded sourcebook writer that lists every Must, invents only where asked, and keeps away from bureaucratic framing.
+- Code: `presets.js` (pure), `presets-ui.js`; `ai.js` (`chat()` applies the preset in use); `forge-app.js`, `forge.js`. Test: `tests/forge-presets-test.mjs` (18 checks). No prompt changed.
+
 ## 0.45.1 (2026-11-29): Claude 5.5 in the Model list
 
 The Connection tab's Model box now always suggests `claude-opus-5-5` (Claude Opus 5.5), `claude-sonnet-5-5` and `claude-haiku-5-5`, Anthropic's own names for them (service address `https://api.anthropic.com/v1/`), beside whatever **Load models** finds. A hint under the box says a router names them its own way and Load models shows the exact names. Any name can still be typed. Code: `forge-app.js`.

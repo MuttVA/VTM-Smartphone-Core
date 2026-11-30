@@ -22,6 +22,7 @@ import { newSessionState, drawSession, bindSession } from './session-tab.js'
 import { newCharSumState, drawCharSum, bindCharSum } from './charsum-tab.js'
 import { newCoGmState, drawCoGm, bindCoGm } from './cogm-tab.js'
 import { newRegisterState, drawRegister, bindRegister } from './register-tab.js'
+import { presetsCard, bindPresets } from './presets-ui.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -168,6 +169,8 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       if (game.user.isGM && val('realNamesMix') !== undefined) await s.set(MODULE_ID, 'realNamesMix', parseMix(val('realNamesMix')).length ? String(val('realNamesMix')).trim() : DEFAULT_MIX)
       if (game.user.isGM && root.querySelector('[name="realNamesOn"]')) await s.set(MODULE_ID, 'realNamesOn', !!root.querySelector('[name="realNamesOn"]').checked)
     }
+    // 0.46.0: instruction presets (presets-ui.js)
+    bindPresets(this, { on, val, saveConnection })
     on('[data-act="test-names"]', async () => {
       await saveConnection()
       st.namesResult = 'Asking Fantasy Name Generators through the Name Bridge… (the first visit to a page can take a few seconds)'
@@ -287,6 +290,7 @@ function connectionTab (st) {
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>
     ${st.testResult ? `<p class="${st.testOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.testResult)}</p>` : ''}
   </section>
+  ${presetsCard(st)}
   ${realNamesCard(st)}`
 }
 
