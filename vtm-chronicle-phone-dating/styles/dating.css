@@ -251,3 +251,23 @@ body.vtmc-reduce-motion .nc-card .nc-photo, body.vtmc-reduce-motion .nc-h5::befo
 .nc-die.hunger.crit { background: #ff3d63; }
 .nc-die.skull { background: #1a0006; color: #ff6b7f; }
 .nc-chat-res { border-left: 3px solid var(--res, #b0134a); padding-left: 6px; }
+
+/* ---------- Bleedr 0.2: what they're here for ---------- */
+.nc-intent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin: 2px 0 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  background: linear-gradient(90deg, rgba(255, 61, 99, 0.55), rgba(176, 19, 74, 0.55));
+  border: 1px solid rgba(255, 120, 150, 0.55);
+  box-shadow: 0 0 14px rgba(255, 61, 99, 0.45);
+  backdrop-filter: blur(6px);
+}
+.nc-intent i { color: #ffd0da; }

@@ -40,6 +40,24 @@
     </div>
   </div>
   {{/if}}
+  <div class="nf-afterdark">
+    <div class="nf-afterdark-head"><i class="fa-solid fa-champagne-glasses"></i> {{localize "vtm-chronicle-phone-feed.AfterDark.Title"}}</div>
+    <p class="nf-note">{{localize "vtm-chronicle-phone-feed.AfterDark.Hint"}}</p>
+    <div class="nf-row">
+      <button type="button" class="nf-pill" data-action="city-thirst"><i class="fa-solid fa-pepper-hot"></i> {{localize "vtm-chronicle-phone-feed.AfterDark.Thirst"}}</button>
+      <button type="button" class="nf-pill" data-action="city-gossip"><i class="fa-solid fa-comment-dots"></i> {{localize "vtm-chronicle-phone-feed.AfterDark.Gossip"}}</button>
+    </div>
+    <div class="nf-row">
+      <select class="nf-input nf-select" data-field="city-blind-target" title="{{localize "vtm-chronicle-phone-feed.AfterDark.BlindWho"}}">
+        <option value="">{{localize "vtm-chronicle-phone-feed.AfterDark.BlindAnyone"}}</option>
+        {{#each city.blindTargets}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>{{/each}}
+      </select>
+    </div>
+    <div class="nf-row">
+      <input type="text" class="nf-input" data-field="city-blind-hint" maxlength="80" value="{{city.blindHint}}" placeholder="{{localize "vtm-chronicle-phone-feed.AfterDark.BlindHint"}}">
+      <button type="button" class="nf-pill is-primary" data-action="city-blind"><i class="fa-solid fa-user-secret"></i> {{localize "vtm-chronicle-phone-feed.AfterDark.Blind"}}</button>
+    </div>
+  </div>
   {{#if city.installed}}
   <button type="button" class="nf-link-btn" data-action="open-prompts" data-job="city"><i class="fa-solid fa-pen-nib"></i> {{localize "vtm-chronicle-phone-feed.Prompts.Edit"}}</button>
   <button type="button" class="nf-link-btn" data-action="city-memory" {{#if city.busy}}disabled{{/if}}><i class="fa-solid fa-brain"></i> {{localize "vtm-chronicle-phone-feed.City.Memory"}}</button>

@@ -3686,3 +3686,36 @@ body.vtmc-reduce-motion .nf .nf-reel.nf-ghost .nf-ghost-glow,
 body.vtmc-reduce-motion .nf .nf-compose.is-typing,
 body.vtmc-reduce-motion .nf .nf-sk-av::after,
 body.vtmc-reduce-motion .nf .nf-sk-lines i::after { animation: none; }
+
+/* ---------- Nightfeed 0.11: After Dark ---------- */
+
+.nf-chip--afterdark { background: linear-gradient(90deg, rgba(255, 45, 111, 0.22), rgba(176, 44, 200, 0.22)); color: #ff9cc0; box-shadow: 0 0 10px rgba(255, 45, 111, 0.25); }
+.nf-chip--blind { background: rgba(210, 171, 69, 0.16); color: var(--nf-gold, #d2ab45); }
+/* Red-light photos: warmer, deeper blur, a slow pulse of neon. */
+.nf .nf-post.is-spicy .nf-ghost { filter: saturate(1.25) hue-rotate(-12deg); }
+.nf .nf-post.is-spicy .nf-ghost::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(80% 60% at 50% 100%, rgba(255, 30, 90, 0.35), transparent 70%);
+  animation: nf-redlight 4.5s ease-in-out infinite alternate;
+}
+@keyframes nf-redlight { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nf .nf-post.is-spicy .nf-ghost::before { animation: none; } }
+body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: none; }
+.nf-afterdark {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 45, 111, 0.35);
+  background: linear-gradient(160deg, rgba(255, 45, 111, 0.10), rgba(91, 31, 168, 0.12));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nf-afterdark-head { font-size: 12.5px; font-weight: 700; color: #ff7aa2; text-shadow: 0 0 8px rgba(255, 45, 111, 0.55); }
+.nf-afterdark .nf-note { margin: 0; }
+.nf-afterdark .nf-row { gap: 6px; flex-wrap: wrap; }
+.nf-afterdark .nf-row > .nf-input { flex: 1 1 140px; min-width: 0; }

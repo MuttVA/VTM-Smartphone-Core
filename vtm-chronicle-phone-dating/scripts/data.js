@@ -155,23 +155,78 @@ const PROMPTS = [
   ['The way to my heart', ['Late-night pho', 'Remembering what I said', 'A really good playlist', 'Honesty, even when it hurts']]
 ]
 
+/* ------------------------------------------------- Bleedr 0.2: the spice */
+
+/** How steamy the app reads: sweet (as 0.1), flirty (a little heat), steamy (suggestive, never explicit). */
+export const SPICES = ['sweet', 'flirty', 'steamy']
+export const normSpice = (s) => (SPICES.includes(s) ? s : 'steamy')
+
+/** What a profile says it's here for, shown as a chip. */
+export const INTENTS = {
+  sweet: ['Something real', 'Seeing where it goes', 'New friends', 'Not sure yet'],
+  flirty: ['Drinks, then we\'ll see', 'Something tonight', 'Something casual', 'Seeing where it goes'],
+  steamy: ['Just tonight', 'No names, no strings', 'Something unforgettable', 'Room key ready', 'Drinks, then your place']
+}
+const HOT_OPENER = {
+  sanguine: ['you look like the best bad decision on the Strip', 'I\'m two drinks in and you\'re still the hottest thing on my phone', 'skip dinner. dessert first?'],
+  choleric: ['I like a challenge. are you one?', 'tell me what you want. be specific.', 'I don\'t chase. but for you I might walk fast'],
+  melancholic: ['can\'t sleep. you look like you can\'t either', 'I\'m better in person. and in the dark', 'come keep me company. the city\'s too loud tonight'],
+  phlegmatic: ['no pressure. but my couch is very comfortable', 'slow is my favorite speed 😌', 'I\'m all yours tonight if you want'],
+  animal: ['I bite. affectionately', 'let\'s drive till the lights run out and see what happens', 'you look like you\'d keep up with me'],
+  none: ['hey you', 'so. what are we doing tonight?', 'hi. you\'re cute']
+}
+const HOT_BIO = {
+  sanguine: ['I flirt for sport and win most nights. Buy me a drink and find out why.', 'Sequins, champagne, terrible decisions. Swipe right if you can keep up.', 'Looking for someone who makes 3 AM feel like the start of the night.'],
+  choleric: ['I know what I want. Right now it might be you.', 'Gym body, short temper, very soft lips. Choose your adventure.', 'Not here to be polite. Here to be unforgettable.'],
+  melancholic: ['Lonely in a city full of lights. Come make it feel smaller.', 'Velvet voice, sad eyes, warm sheets. Ask nicely.', 'I write poems about strangers. Want to be the next one?'],
+  phlegmatic: ['Slow kisses, low lights, no rush.', 'Calm on the outside. Find out about the inside.', 'Good wine, better company, best when nobody\'s in a hurry.'],
+  animal: ['Wild at heart, wilder after midnight.', 'Leave the lights off. I\'ll find you.', 'Desert drives, open windows, your hand on my knee.'],
+  none: ['New in town and very curious.', 'Ask me what I\'m wearing. Actually, don\'t. Come see.', 'Here for a good time. Convince me it\'s a long one.']
+}
+const HOT_PROMPTS = [
+  ['My most irrational fear', ['Being boring in bed', 'Running out of champagne', 'Sunrise before I\'m done with you']],
+  ['A perfect night in Vegas', ['Room service, city view, nowhere to be', 'A slow dance in an empty lounge at 4 AM', 'Your hands, my zipper, the elevator to the 40th floor']],
+  ['I\'ll know it\'s a match if', ['You make me forget my phone', 'You lean in first', 'You bite your lip when I talk']],
+  ['The way to my heart', ['Whisper something filthy in a fancy restaurant', 'Kiss me like you mean it', 'Don\'t ask permission, ask how']],
+  ['Don\'t message me if', ['You go home before 2 AM', 'You\'re afraid of a little danger', 'You can\'t handle eye contact']]
+]
+
+/** A date answer in the app's spice. */
+export const DATE_LINES = {
+  yes: {
+    sweet: ['yes!! see you there', 'ok it\'s a date', 'deal. don\'t be late'],
+    flirty: ['ok it\'s a date 😏', 'I\'ll be there. what are you wearing so I know it\'s you', 'deal. dress to impress'],
+    steamy: ['wear something I\'ll want to take off you 😏', 'it\'s a date. I\'ll be the one you can\'t stop looking at', 'yes. and I\'m not planning on going home early', 'see you there. bring an appetite']
+  },
+  no: {
+    sweet: ['can\'t tonight, rain check?', 'hmm maybe another night', 'not sure I\'m ready to meet yet tbh'],
+    flirty: ['can\'t tonight, rain check? 😘', 'tempting. ask me again tomorrow', 'not tonight, but keep trying'],
+    steamy: ['not tonight... but don\'t stop asking 😈', 'I\'m busy. make it worth my while next time', 'tease me a little longer first']
+  }
+}
+
 /** A random profile with no AI. `rnd` is a 0-1 function so tests can fix it. */
-export function generateProfile ({ rnd = Math.random, resonance = null, intensity = null } = {}) {
+export function generateProfile ({ rnd = Math.random, resonance = null, intensity = null, spice = 'sweet' } = {}) {
   const pick = (arr) => arr[Math.floor(rnd() * arr.length) % arr.length]
   const res = resonance ? normResonance(resonance) : pick(['sanguine', 'sanguine', 'choleric', 'choleric', 'melancholic', 'melancholic', 'phlegmatic', 'phlegmatic', 'animal', 'none'])
   const r = rnd()
   const inten = intensity ? normIntensity(intensity) : (res === 'none' ? 'none' : r < 0.6 ? 'fleeting' : r < 0.92 ? 'intense' : 'acute')
-  const p1 = pick(PROMPTS)
-  let p2 = pick(PROMPTS)
-  if (p2 === p1) p2 = PROMPTS[(PROMPTS.indexOf(p1) + 1) % PROMPTS.length]
+  const sp = normSpice(spice)
+  // Steamy: every profile runs hot. Flirty: about half of them do.
+  const hot = sp === 'steamy' || (sp === 'flirty' && rnd() < 0.5)
+  const prompts = hot ? HOT_PROMPTS : PROMPTS
+  const p1 = pick(prompts)
+  let p2 = pick(prompts)
+  if (p2 === p1) p2 = prompts[(prompts.indexOf(p1) + 1) % prompts.length]
   return {
     name: pick(FIRST),
     age: 21 + Math.floor(rnd() * 24),
     job: pick(JOBS),
     area: pick(AREAS),
-    bio: pick(BIO[res]),
+    bio: pick((hot ? HOT_BIO : BIO)[res]),
     prompts: [{ q: p1[0], a: pick(p1[1]) }, { q: p2[0], a: pick(p2[1]) }],
-    opener: pick(OPENER[res]),
+    opener: pick((hot ? HOT_OPENER : OPENER)[res]),
+    intent: pick(INTENTS[hot ? sp : 'sweet']),
     resonance: res,
     intensity: inten,
     distance: 1 + Math.floor(rnd() * 14),
@@ -194,6 +249,7 @@ export function normalizeProfile (p = {}) {
     photo: str(p.photo, 500),
     prompts: (Array.isArray(p.prompts) ? p.prompts : []).map(x => ({ q: str(x?.q, 60), a: str(x?.a, 160) })).filter(x => x.q && x.a).slice(0, 3),
     opener: str(p.opener, 200),
+    intent: str(p.intent, 40),
     resonance: normResonance(p.resonance),
     intensity: normIntensity(p.intensity),
     distance: clamp(p.distance || 0, 0, 99),

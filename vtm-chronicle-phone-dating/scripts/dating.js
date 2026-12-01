@@ -47,6 +47,12 @@ Hooks.once('init', () => {
     choices: { vibes: `${MODULE_ID}.settings.resonanceDisplay.vibes`, plain: `${MODULE_ID}.settings.resonanceDisplay.plain`, hidden: `${MODULE_ID}.settings.resonanceDisplay.hidden` },
     onChange: () => redrawAll()
   })
+  // Bleedr 0.2: how steamy profiles, openers and date answers read.
+  reg('spice', {
+    scope: 'world', config: true, type: String, default: 'steamy',
+    choices: { sweet: `${MODULE_ID}.settings.spice.sweet`, flirty: `${MODULE_ID}.settings.spice.flirty`, steamy: `${MODULE_ID}.settings.spice.steamy` },
+    onChange: () => redrawAll()
+  })
   reg('beastSwipes', { scope: 'world', config: true, type: Boolean, default: true })
   reg('aiReplies', {
     scope: 'world', config: true, type: String, default: 'draft',

@@ -13,7 +13,7 @@
  */
 
 import {
-  wallpaperBackground, wallpaperTone, getBattery, getSignal, signalHTML, batteryHTML
+  wallpaperBackground, wallpaperTone, getBattery, getSignal, signalHTML, batteryHTML, resolveSkin
 } from './device.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
@@ -363,7 +363,11 @@ export class SystemLayer {
     const custom = phone.getCustomization(view.customizationIdentity)
     if (frame.dataset.finish !== custom.finish) frame.dataset.finish = custom.finish || 'graphite'
     if (frame.dataset.iconStyle !== custom.iconStyle) frame.dataset.iconStyle = custom.iconStyle || 'default'
-    const paper = view.mode === 'lock' ? (custom.lockWallpaper || custom.wallpaper) : custom.wallpaper
+    // Phone 0.31: the Neon Strip skin, and its own wallpaper when none was picked.
+    const skin = resolveSkin(custom.skin)
+    if (frame.dataset.skin !== skin) frame.dataset.skin = skin
+    const fallback = skin === 'strip' ? 'builtin:strip' : ''
+    const paper = (view.mode === 'lock' ? (custom.lockWallpaper || custom.wallpaper) : custom.wallpaper) || fallback
     const key = paper || ''
     if (key !== this._wallKey) {
       this._wallKey = key
