@@ -70,7 +70,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.9.2 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.9.3 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).

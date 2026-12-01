@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.9.2)
+# VtM Chronicle Suite — Scene Scout (0.9.3)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,8 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+**0.9.3:** the name box on a result card has its own row. In a narrow window, a generated card's extra buttons squeezed it to a sliver you couldn't type in.
 
 ## Your Forge's AI service, such as UnoRouter (0.9.1)
 

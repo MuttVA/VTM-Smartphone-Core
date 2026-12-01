@@ -52,8 +52,8 @@
 .vtm-scout .sc-tags { display: flex; flex-wrap: wrap; gap: 4px; min-height: 18px; }
 .vtm-scout .sc-tags .vtmc-chip { font-size: 10px; padding: 1px 7px; }
 .vtm-scout .sc-note { opacity: .75; font-style: italic; }
-.vtm-scout .sc-actions { display: flex; gap: 6px; align-items: center; }
-.vtm-scout .sc-actions .sc-name { flex: 1 1 auto; min-width: 0; height: 30px; }
+.vtm-scout .sc-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vtm-scout .sc-actions .sc-name { flex: 1 1 100%; min-width: 0; height: 30px; } /* 0.9.3: its own row, so the buttons never squeeze it to a sliver */
 .vtm-scout .sc-actions button { flex: 0 0 auto; height: 30px; white-space: nowrap; }
 .vtm-scout-row { display: flex; padding: 0 8px 6px; }
 .vtm-scout-row .vtm-scout-open { flex: 1 1 auto; }

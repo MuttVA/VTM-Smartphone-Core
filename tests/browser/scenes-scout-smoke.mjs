@@ -249,6 +249,13 @@ try {
   const n1 = await c.locator(".sc-card").count();
   await c.click('[data-action="generate"]');
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n1, { timeout: 10000 });
+  // 0.9.3: a generated card's name box is wide enough to type in, and typing lands in it
+  await c.evaluate(() => { document.querySelector(".sc-card").style.width = "300px"; }); // as narrow as a card gets in a small window
+  const nameBox = c.locator(".sc-card").first().locator(".sc-name");
+  assert.ok((await nameBox.boundingBox()).width > 150, "the name box has its own row");
+  await nameBox.fill("");
+  await nameBox.type("McDonald's lobby");
+  assert.equal(await nameBox.inputValue(), "McDonald's lobby");
 
   // the same search again is instant (from the helper's memory)
   await c.click('.sc-rchip, [data-action="search"]');
