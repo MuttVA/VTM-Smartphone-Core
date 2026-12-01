@@ -35,6 +35,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 |---|---|
 | [vtm-chronicle-clock](vtm-chronicle-clock/README.md) | A small floating pill, independent of the Phone, always showing the chronicle's time/date/weather — jump time, set weather, set the date; bridges to FXMaster for on-map weather |
 | [vtm-chronicle-ambiance](vtm-chronicle-ambiance/README.md) | GM-triggered mood engine (crossfading ambient audio + scene darkness via real Playlists) plus a standalone Jukebox prop window with six visual presets |
+| [vtm-chronicle-soundboard](vtm-chronicle-soundboard/README.md) | GM soundboard: category tabs of sound-effect pads (one-shots, loops, random takes) played to everyone, the GM only or chosen players, drop files to add, Alt+1-9, Stop all, the Jukebox ducks under stings, and auto cues that fire pads from the Chronicle Wire (Messy Critical, Frenzy, SOS, dusk, dawn). Ships a CC0 Vegas-night starter kit |
 | [vtm-chronicle-coteries](vtm-chronicle-coteries/README.md) | Live chronicle-facing group dossier for Coteries/Cells/Packs/Organizations — not a party sheet |
 | [vtm-chronicle-combat-fx](vtm-chronicle-combat-fx/README.md) | Auto-plays a Sequencer/JB2A effect attacker→target on a successful weapon/Discipline/Gift/Edge roll, via a GM-editable rule table |
 | [vtm-chronicle-forge](vtm-chronicle-forge/README.md) | GM-only AI content generator — describe an SPC/power/merit/item in plain words (or just attach a portrait), it writes it using an editable Chronicle Memory |
