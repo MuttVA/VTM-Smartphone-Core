@@ -612,9 +612,12 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
                 'image_config': {'aspect_ratio': '16:9', 'image_size': size},
                 # Google's own OpenAI-style endpoint and Gemini proxies read these
                 'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+        # Google's OpenAI-compatible form (what Gemini gateways often pass on): extra_body.google
+        chat['extra_body'] = {'google': {'image_config': {'aspect_ratio': '16:9', 'image_size': size}}}
         if hard['on']:
             chat['reasoning'] = {'effort': 'high'}
             chat['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
+            chat['extra_body']['google']['thinking_config'] = {'thinking_level': 'high'}
         return requests.post(f'{base}/chat/completions', headers=head, json=chat, timeout=600)
 
     def via_openai_images():
@@ -633,11 +636,19 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
         return requests.post(f'{root}/v1beta/models/{model.split("/")[-1]}:generateContent', headers=h, json=g, timeout=600)
 
     missing = lambda r: r.status_code in (404, 405) or (r.status_code == 400 and 'not' in (r.text or '').lower() and ('support' in (r.text or '').lower() or 'found' in (r.text or '').lower()))
-    order = [via_images, via_chat] if is_openrouter(base) else [via_chat, via_gemini] + ([] if refs else [via_openai_images])
+    if is_openrouter(base):
+        order = [via_images, via_chat]
+    elif 'gemini' in model.lower() or 'banana' in model.lower():
+        # Gemini's own API first: it is the one route where the picture size (2K / 4K) is sure to arrive. A proxy turning
+        # chat into Gemini tends to drop it (UnoRouter sent 1K back through chat).
+        order = [via_gemini, via_chat] + ([] if refs else [via_openai_images])
+    else:
+        order = [via_chat, via_gemini] + ([] if refs else [via_openai_images])
     said = ''
     last = None
     for ask in order:
         r = ask()
+        print(f'[scout] {name} {model} via {ask.__name__}: HTTP {r.status_code}')
         if not r.ok and r.status_code == 400 and hard['on'] and not missing(r):
             hard['on'] = False                  # the service refused the thinking setting: ask again without it
             r = ask()
@@ -1224,7 +1235,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.9.2'
+VERSION = '0.9.4'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

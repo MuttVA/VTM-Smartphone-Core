@@ -139,7 +139,7 @@ assert S.do_ai_models({'orBase': PROXY, 'orKey': 'sk-or-good'})['models'] == ['g
 pic = S.chat_pictures({'content': 'Here you go ![img](data:image/png;base64,' + png(64, 36) + ')'})
 assert len(pic) == 1 and S.or_image_from(pic[0]).size == (64, 36)
 assert S.chat_pictures({'content': 'no picture, sorry'}) == []
-# a proxy whose chat answers in words only: Gemini's own API at <root>/v1beta is tried next
+# 0.9.4: a Gemini model is asked through Gemini's own API at <root>/v1beta first (the size arrives there)
 NOCHAT = {'on': True}
 orig_post = Fake.do_POST
 def post(self):
@@ -163,6 +163,9 @@ NOCHAT['on'] = False
 REFUSE = {'n': 0}
 orig2 = Fake.do_POST
 def post2(self):
+    if self.path.startswith('/proxy/v1beta/'):   # this proxy has no Gemini API: chat it is
+        self.rfile.read(int(self.headers['Content-Length']))
+        return self.answer(404, {'error': {'message': 'Not Found'}})
     if '/proxy/' in self.path and self.path.endswith('/chat/completions'):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         SEEN.append((self.path, None, body))
@@ -174,6 +177,7 @@ def post2(self):
 Fake.do_POST = post2
 out = S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good', 'orBase': PROXY})
 assert REFUSE['n'] == 1 and 'reasoning' not in SEEN[-1][2] and out['candidate']['width'] == 200
+assert SEEN[-1][2]['extra_body'] == {'google': {'image_config': {'aspect_ratio': '16:9', 'image_size': '2K'}}}, 'the size also goes the way Google\'s OpenAI form reads it'
 S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-3-pro-image', 'orKey': 'sk-or-good', 'orBase': PROXY})
 assert 'reasoning' not in SEEN[-1][2], 'Pro thinks by itself: nothing extra sent'
 Fake.do_POST = orig2

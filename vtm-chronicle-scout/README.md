@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.9.3)
+# VtM Chronicle Suite — Scene Scout (0.9.4)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,8 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+**0.9.4:** UnoRouter sent pictures back at 1K through chat, although Scout asked for 2K. A Gemini model is now asked through Gemini's own API (`/v1beta`) first, where the size is honoured. Chat also sends the size the way Google's OpenAI form reads it. The helper window logs which route each picture took.
 
 **0.9.3:** the name box on a result card has its own row. In a narrow window, a generated card's extra buttons squeezed it to a sliver you couldn't type in.
 
