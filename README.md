@@ -21,7 +21,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
 | [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Las Vegas climate by default), lock screen widget, ambient sound via Playlists |
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
-| [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Private rich-text Notes app per player |
+| [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Notes app: checklists, pinned notes, folders, search, and Storyteller handouts sent to players' phones |
 | [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
 | [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer, voicemail |
 | [vtm-chronicle-phone-map](vtm-chronicle-phone-map/README.md) | Shared live map — pins and labeled routes/territories, synced instantly, free OSM tiles |

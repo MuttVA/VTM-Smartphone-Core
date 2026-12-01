@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-11-30**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-01**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -67,7 +67,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
-| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
+| vtm-chronicle-phone-notes | 0.7.0 | 0.6.0 | claude/project-thread-mhq1lm |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
@@ -75,6 +75,17 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-mhq1lm`).** Phone: Notes 0.7.0,
+rebuilt: checklists, autosave, pinned notes, folders, search, undo, own
+stylesheet `styles/notes.css` (scoped `.vn`, injected by the script). GM
+handouts: from a note's paper-plane, an NPC phone (signed as the NPC) or the
+Journal sidebar's "Send to phones (Notes)"; written to each player's User flag
+`handouts`, phone notification, unread badge, Sent chip with read receipts and
+Unsend; wire event `notes.handout`; `api.sendHandout/sendJournal/unsendHandout`.
+Notes is now `adminAccess` (GM panel). The old `templates/notes-app.hbs` is
+gone (a stale copy in the live folder is harmless). Tests:
+`tests/notes-rules-test.mjs`, `tests/browser/notes-smoke.mjs` (stand-ins).
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
@@ -180,6 +191,9 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 `nc-` CSS classes are unchanged.
 
 ## Untested (do these before trusting the features)
+
+- **Notes 0.7.0**: write a checklist, send a handout to a player, and a
+  Journal entry from the sidebar (the v14 context-menu hook name is assumed).
 
 - **Battle Mode in a real fight.** Restart the world (for Messages' socket
   flag), then run one GM + one player fight: defense prompts, player targets,
