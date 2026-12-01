@@ -1,0 +1,90 @@
+{
+  "vtm-chronicle-heat": {
+    "Tier": {
+      "Clean": "Clean",
+      "Talk": "Talk",
+      "Noticed": "Noticed",
+      "Hounded": "Hounded",
+      "Hunted": "Hunted",
+      "Burned": "Burned"
+    },
+    "Who": {
+      "Clean": "Nobody is looking for you tonight.",
+      "Talk": "Someone saw something. Mortals are talking.",
+      "Noticed": "Metro is asking questions where you were seen.",
+      "Hounded": "The Sheriff's people want a word with you.",
+      "Hunted": "Hunters have your scent. Stay off the Strip.",
+      "Burned": "Everyone is looking: Kindred, cops and hunters."
+    },
+    "Why": {
+      "links.seen": "Seen losing it in public",
+      "links.spree": "Flashing money",
+      "feed.exposure": "A post about you",
+      "feed.breach": "A Masquerade breach",
+      "job.failed": "A job went loud",
+      "dawn": "Dawn: the night forgets a little",
+      "layLow": "Laid low"
+    },
+    "Hud": {
+      "Title": "Your Heat. Click to open, drag to move.",
+      "BoardTitle": "Heat on the coterie. Click a name to open, drag to move.",
+      "Board": "Heat",
+      "Aria": "Heat {level} of 5: {tier}",
+      "Rising": "Heat rising",
+      "LayingLow": "Laying low · next fang fades in {wait}"
+    },
+    "Island": {
+      "On": "{tier}",
+      "Low": "Laying low"
+    },
+    "Notify": {
+      "Title": "Heat: {tier}"
+    },
+    "App": {
+      "Label": "Heat",
+      "Title": "Heat",
+      "BoardTitle": "Heat",
+      "BoardSub": "Who the night is looking for",
+      "NoCharacter": "This phone has no character, so it has no Heat.",
+      "NoActors": "No player characters yet.",
+      "Log": "Tonight",
+      "NoLog": "Nothing yet. Keep it that way.",
+      "Rose": "Heat rose",
+      "Fell": "Heat fell",
+      "LayLow": "Lay low",
+      "LayLowText": "Get off the street. One fang fades every {minutes} minutes while you stay out of sight. Getting seen again ends it.",
+      "LayLowOff": "Laying low is turned off in this chronicle.",
+      "LayingLow": "Laying low",
+      "LayingLowText": "Out of sight since {since}. The next fang fades in {wait}.",
+      "Surface": "Back on the street",
+      "LowShort": "laying low",
+      "Back": "Back",
+      "Raise": "Raise",
+      "Lower": "Lower",
+      "Clear": "Clear",
+      "WhyPlaceholder": "Why? (shown to the player)",
+      "StorytellerWhy": "The Storyteller"
+    },
+    "Wire": {
+      "Up": "{name}'s Heat rises to {level}: {tier}",
+      "Down": "{name}'s Heat falls to {level}: {tier}",
+      "LayLow": "{name} is laying low",
+      "Surface": "{name} is back on the street"
+    },
+    "Errors": {
+      "NoGM": "Heat needs a Storyteller logged in to change."
+    },
+    "Settings": {
+      "layLowMinutes": { "Name": "Laying low: minutes per fang", "Hint": "While a character lays low, one fang of Heat fades every this many real minutes. 0 turns laying low off." },
+      "dawnCools": { "Name": "Dawn cools Heat by", "Hint": "When Night Desk ends the night, everyone's Heat drops by this many fangs. 0 keeps it." },
+      "fromSeen": { "Name": "Heat from being seen", "Hint": "A frenzy or messy feed right after checking in somewhere public (Suite links) raises Heat by 2." },
+      "fromSpree": { "Name": "Heat from spending sprees", "Hint": "A spending spree (Suite links) raises Heat by 1." },
+      "fromExposure": { "Name": "Heat from Nightfeed", "Hint": "An exposure post or a breach about a character raises their Heat by 1." },
+      "fromJobs": { "Name": "Heat from jobs gone wrong", "Hint": "A failed or blown job raises the crew's Heat by the job's amount." },
+      "cityLink": { "Name": "Hunted heats the city", "Hint": "When a character reaches 4 fangs, the city's Masquerade Heat (Nightfeed) rises by 1, at most once a night per character." },
+      "hud": { "Name": "Show my Heat on screen", "Hint": "Glowing fangs at the top of the screen while your character has Heat." },
+      "gmHud": { "Name": "Storyteller: show the Heat board", "Hint": "A small on-screen list of every character with Heat." },
+      "sounds": { "Name": "Heat sounds", "Hint": "A sting when your Heat rises." }
+    }
+  }
+}

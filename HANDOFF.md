@@ -70,11 +70,27 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-heat (new) | 0.1.0 | none | claude/project-thread-8irmf3 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-8irmf3`, off master).** New module
+Heat 0.1.0 (`vtm-chronicle-heat`), the "vampire GTA" wanted meter Poorly asked
+for: per-character 0-5 fangs (tiers Clean/Talk/Noticed/Hounded/Hunted/Burned),
+separate from Nightfeed's city Masquerade Heat and coterie Heat. Lead GM owns
+world setting `state`; players relay `layLow` over `module.vtm-chronicle-heat`.
+Rises from wire events `links.seen` +2, `links.spree` +1, `feed.exposure` /
+`feed.breach` +1, `job.failed` (`data.actorIds`, `data.heat`, from the
+jobs/Hustle module), and by hand. Falls by laying low (1 fang per
+`layLowMinutes`, default 20 real minutes; new Heat ends it) and at
+`night.dawn` (`dawnCools`, default 1). Reaching 4 raises Nightfeed city Heat
+once a night (`cityLink`). Player HUD fangs (draggable, strobe + "Heat rising"
+slab), GM board HUD, phone app (badge, island, notification). Poorly said no
+"fixer" rules (settle it in the story) and no map patrols for now. Tests:
+`tests/heat-rules-test.mjs`, `tests/browser/heat-smoke.mjs`.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
