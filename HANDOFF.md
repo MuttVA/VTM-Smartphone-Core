@@ -62,7 +62,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
-| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
+| vtm-chronicle-phone-contacts | 0.14.0 | 0.13.3 | claude/project-thread-5m9nya |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
@@ -75,6 +75,21 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-5m9nya`, from master).** Contacts
+0.14.0 (Poorly's "do all of the neglected modules" round; this thread did
+Contacts only). Search, A-Z sections, My card, Favourites strip (stored in
+Contacts' own `favorites` flag and mirrored into Calls' `favorites`, read as
+the union), Recent tab built read-only from the Calls and Messages store
+journals (`scripts/rules.js buildRecents`, one row per person; strangers who
+reached out first stay "Unknown" like Calls), Groups tab from wod5e `group`
+actors (seen when the viewer has Limited on the group or their character is a
+member), contact card with Message / Call / Edit / star and confirm before
+Delete. New `styles/contacts.css` (injected by JS too, since Foundry reads
+`styles` only at server start); the old contact CSS in phone.css is unused now
+but left in place. Tests: `tests/contacts-test.mjs`,
+`tests/browser/contacts-smoke.mjs` (needs the `handlebars` npm package;
+`@fortawesome/fontawesome-free` optional for icons). Not tried in Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
@@ -194,6 +209,7 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.
+- **Contacts 0.14.0**: Recent, Groups, Favourites shared with Calls, the new card. Stand-ins only.
 - Mind's Theater 0.24/0.25 (and 0.25.1 scene delete), Night Desk 0.6, Jukebox 0.11/0.12 (and the 0.12.1 seek fix), Bleedr, Beast
   0.2.1: built and tested with stand-ins and Node tests only.
 

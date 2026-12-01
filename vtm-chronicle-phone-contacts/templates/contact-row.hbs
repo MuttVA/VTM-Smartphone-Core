@@ -1,0 +1,19 @@
+<div class="vcx-row{{#if dim}} is-dim{{/if}}" data-hay="{{hay}}"{{#if id}} data-action="open-contact" data-contact-id="{{id}}" role="button" tabindex="0"{{/if}}>
+  <span class="vcx-avatar">
+    <img src="{{img}}" alt="">
+    {{#if favorite}}<i class="vcx-avatar-star fa-solid fa-star" title="Favourite"></i>{{/if}}
+  </span>
+  <span class="vcx-row-body">
+    <span class="vcx-row-name">{{name}}</span>
+    {{#if subtitle}}<span class="vcx-row-sub">{{subtitle}}</span>{{/if}}
+  </span>
+  {{#if unread}}<span class="vcx-unread" title="{{unread}} unread">{{unread}}</span>{{/if}}
+  {{#if id}}
+  <span class="vcx-row-quick">
+    {{#if canMessage}}<button type="button" class="vcx-icon-btn" data-action="message" data-actor-id="{{actorId}}" title="Message"><i class="fa-solid fa-comment"></i></button>{{/if}}
+    {{#if canCall}}<button type="button" class="vcx-icon-btn" data-action="call" data-actor-id="{{actorId}}" title="Call"><i class="fa-solid fa-phone"></i></button>{{/if}}
+  </span>
+  {{else}}
+  <button type="button" class="vcx-pill-btn" data-action="prefill-add" data-actor-id="{{actorId}}" data-name="{{suggestName}}" data-number="{{number}}" title="Add to Contacts"><i class="fa-solid fa-user-plus"></i> Add</button>
+  {{/if}}
+</div>

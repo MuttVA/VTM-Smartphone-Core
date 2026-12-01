@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Contacts stand-in</title>
+<link rel="stylesheet" href="/__fa/css/all.min.css">
+<link rel="stylesheet" href="/vtm-chronicle-phone/styles/phone.css">
+<style>
+  body { margin: 0; background: #2a2a2e; font-family: Inter, system-ui, sans-serif; }
+  #vtm-phone-frame { position: relative !important; display: flex; flex-direction: column; width: 340px; height: 700px; margin: 20px; border-radius: 36px; overflow: hidden; background: #0f0b0c; color: #f1e8e8; box-shadow: 0 0 0 8px #111, 0 20px 60px #000; }
+</style>
+<script src="/__handlebars.js"></script>
+<script>
+// Foundry stand-ins for tests/browser/contacts-smoke.mjs. Only what Contacts touches.
+window.LOG = []
+const hooks = {}
+window.Hooks = {
+  on: (n, f) => ((hooks[n] ??= []).push(f)),
+  once: (n, f) => ((hooks[n] ??= []).push(f)),
+  callAll: (n, ...a) => (hooks[n] ?? []).forEach(f => f(...a))
+}
+const tplCache = {}
+async function tpl (path) {
+  if (!tplCache[path]) tplCache[path] = Handlebars.compile(await (await fetch('/' + path.replace(/^modules\//, ''))).text())
+  return tplCache[path]
+}
+window.foundry = {
+  utils: { randomID: () => Math.random().toString(36).slice(2, 12) },
+  applications: {
+    handlebars: {
+      renderTemplate: async (path, data) => (await tpl(path))(data),
+      loadTemplates: async (map) => {
+        for (const [name, path] of Object.entries(map)) Handlebars.registerPartial(name, await (await fetch('/' + path.replace(/^modules\//, ''))).text())
+      }
+    }
+  }
+}
+function flagged (base) {
+  base.flags = base.flags ?? {}
+  base.getFlag = function (scope, key) { return foundry_get(this.flags[scope], key) }
+  base.setFlag = async function (scope, key, v) { (this.flags[scope] ??= {})[key] = structuredClone(v); LOG.push(['setFlag', this.id, scope, key]) }
+  base.unsetFlag = async function (scope, key) { delete this.flags[scope]?.[key] }
+  return base
+}
+function foundry_get (obj, key) { return key.split('.').reduce((o, k) => o?.[k], obj) }
+const svg = (letter, hue) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},55%,42%)"/><stop offset="1" stop-color="hsl(${hue + 40},60%,18%)"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><text x="60" y="78" font-family="Georgia" font-size="52" fill="rgba(255,255,255,.85)" text-anchor="middle">${letter}</text></svg>`)
+const PLAYER = flagged({ id: 'U1', name: 'Gumi', isGM: false })
+const actor = (id, name, hue, extra = {}) => flagged({ id, name, type: 'vampire', img: svg(name[0], hue), uuid: `Actor.${id}`, perm: true, testUserPermission (u) { return this.perm }, ...extra })
+const ACTORS = [
+  actor('me', 'Vivienne Sol', 340),
+  actor('a1', 'Dominic Reyes', 10),
+  actor('a2', 'Marisol Vega', 200),
+  actor('a3', 'Lucky Lou Castellano', 40),
+  actor('a4', 'Tobias Crane', 120),
+  actor('a5', 'Sister Agnes', 280),
+  actor('a6', 'Jax', 160),
+  actor('hid', 'Prince Ashford', 0, { perm: false }),
+  flagged({ id: 'g1', name: 'The Neon Saints', type: 'group', img: svg('N', 320), system: { groupType: 'coterie', members: ['Actor.me', 'Actor.a1', 'Actor.a2', 'Actor.a6'] }, testUserPermission () { return false } }),
+  flagged({ id: 'g2', name: 'Desert Rose Anarchs', type: 'group', img: svg('D', 30), system: { groupType: 'faction', members: ['Actor.a3', 'Actor.a4'] }, testUserPermission () { return true } }),
+  flagged({ id: 'g3', name: 'Primogen Council', type: 'group', img: svg('P', 0), system: { groupType: 'faction', members: ['Actor.hid'] }, testUserPermission () { return false } })
+]
+ACTORS[0].flags['vtm-chronicle-phone-contacts'] = { selfNickname: 'Viv' }
+ACTORS[2].flags['vtm-chronicle-phone-contacts'] = { selfNickname: 'Mari' }
+PLAYER.character = ACTORS[0]
+PLAYER.flags['vtm-chronicle-phone-contacts'] = {
+  contacts: [
+    { id: 'c1', name: 'Dom', actorId: 'a1', img: '', titles: ['Sire', 'Mentor', null], myBond: 2, boonsOwed: [{ id: 'b', level: 'Minor', text: 'Got me out of the Bellagio mess' }] },
+    { id: 'c3', name: 'Lucky Lou', actorId: 'a3', img: '', titles: ['Informant'], notes: 'Runs the card room off Fremont' },
+    { id: 'c4', name: 'Crane', actorId: 'a4', img: '', titles: ['Business Contact'] },
+    { id: 'c5', name: 'Sister Agnes', actorId: 'a5', img: '', titles: ['Confidant'] },
+    { id: 'c6', name: 'Jax', actorId: 'a6', img: '', titles: [] }
+  ],
+  favorites: ['a1']
+}
+PLAYER.flags['vtm-chronicle-phone-calls'] = { favorites: ['a6'] }
+const now = Date.now()
+const CALLS = flagged({ id: 'J1', flags: { 'vtm-chronicle-phone-calls': { isCallStore: true, calls: {
+  k1: { callerActorId: 'a4', calleeActorId: 'me', status: 'missed', startedAt: now - 7 * 60e3, endedAt: now - 7 * 60e3 + 30e3 },
+  k2: { callerActorId: 'me', calleeActorId: 'a1', status: 'ended', startedAt: now - 26 * 3600e3, connectedAt: now - 26 * 3600e3, endedAt: now - 26 * 3600e3 + 90e3 },
+  k3: { callerActorId: 'hid', calleeActorId: 'me', status: 'ended', startedAt: now - 3 * 3600e3, endedAt: now - 3 * 3600e3 + 60e3 }
+} } } })
+const MSGS = flagged({ id: 'J2', flags: { 'vtm-chronicle-phone-messages': { isMessageStore: true, conversations: {
+  x1: { participants: ['a3', 'me'], readUpTo: { me: 0 }, messages: [
+    { senderActorId: 'a3', text: 'Got something on the Tremere. Usual spot, 2am.', timestamp: now - 2 * 60e3 },
+    { senderActorId: 'a3', text: 'Come alone.', timestamp: now - 60e3 }
+  ] },
+  x2: { participants: ['a2', 'me'], readUpTo: { me: now }, messages: [
+    { senderActorId: 'me', text: 'Are you at Elysium tonight?', timestamp: now - 5 * 3600e3 }
+  ] }
+} } } })
+const coll = (arr) => Object.assign(arr, { get: (id) => arr.find(a => a.id === id), contents: arr })
+window.game = {
+  user: PLAYER,
+  users: coll([PLAYER]),
+  actors: coll(ACTORS),
+  journal: coll([CALLS, MSGS]),
+  modules: { get: (id) => (window.MODS[id] ??= { active: true }) },
+  i18n: { localize: (k) => k.split('.').pop(), format: (k, d) => `${k.split('.').pop()} ${JSON.stringify(d)}` }
+}
+window.MODS = {}
+window.ui = { notifications: { info: (m) => LOG.push(['info', m]), warn: (m) => LOG.push(['warn', m]), error: (m) => LOG.push(['error', m]) } }
+
+// a phone that renders one app into the frame, like PhoneView.openApp
+window.PHONE = {
+  apps: new Map(),
+  registerApp (a) { this.apps.set(a.id, a) },
+  isBurner: () => false,
+  allPhoneActors: () => ACTORS,
+  portraitOf: (a) => a?.img,
+  async openApp (id, params) {
+    LOG.push(['openApp', id, params])
+    window.OPENED = { id, params }
+    const app = this.apps.get(id)
+    if (!app) return
+    const frame = document.getElementById('vtm-phone-frame')
+    frame.innerHTML = `<div class="vtm-phone-statusbar vtm-phone-navbar"><span class="vtm-phone-app-title">Contacts</span></div><div class="vtm-phone-screen"></div>`
+    const screen = frame.querySelector('.vtm-phone-screen')
+    await app.render(screen, { user: PLAYER, actor: PLAYER.character, isNpcPhone: false, params: params ?? {}, openApp: (i, p) => this.openApp(i, p) })
+  }
+}
+</script>
+</head>
+<body>
+<div id="vtm-phone-frame"></div>
+<script type="module">
+await import('/vtm-chronicle-phone-contacts/scripts/contacts.js')
+Hooks.callAll('vtm-chronicle-phone.ready', window.PHONE)
+await window.PHONE.openApp('vtm-chronicle-phone-contacts', null)
+window.READY = true
+</script>
+</body>
+</html>
