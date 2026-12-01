@@ -43,3 +43,7 @@ and/or Weather modules aren't active). Recommends `vtm-chronicle-phone-calendar`
 Copy this `vtm-chronicle-clock` folder into your Foundry data folder's
 `Data\modules\`, restart Foundry, and enable it under **Game Settings →
 Manage Modules**.
+
+## Changelog
+
+- **0.2.2** — Map weather for Weather 0.4.0's desert conditions: Extreme Heat plays FXMaster's heat-wave haze, Flash Flood its monsoon rain; Wildfire Smoke and Snow show nothing on the map (no matching preset known). Old Miami keys still map. Not yet tried in Foundry.

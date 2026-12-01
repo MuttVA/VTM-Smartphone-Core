@@ -50,7 +50,7 @@ Live = what is installed and running. Master = what `master` had before the
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
-| vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
+| vtm-chronicle-clock | 0.2.2 | 0.2.1 | claude/project-thread-8c78or |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
@@ -60,7 +60,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
-| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-calendar | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
@@ -68,13 +68,31 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
-| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-weather | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-8c78or`, from master).** Weather
+0.4.0: Las Vegas desert model in `scripts/climate.js` (monthly climate eased
+by day, real sunrise/sunset with DST, hourly temperature curve, moon phase,
+weighted roll per month). Conditions: Hurricane/Tropical Storm removed (old
+saves read as thunderstorm/rain via `LEGACY_CONDITIONS`), added `heat`,
+`flashFlood`, `smoke`, `snow`; `thunderstorm` is labelled Monsoon Storm,
+`cloudy` Overcast. Stored state gains `at` + `follow`: the temperature rides
+the typical curve as the clock runs (`getWeatherState().temp` is the live
+value, so Clock/Night Desk ±temp still work). New look `styles/weather.css`
+(`.vwx`), api `getSunTimes`, `rollWeather`. Calendar 0.4.0: Tonight tab,
+events gain `time`/`place`/`private`/`remindAll`, per-user reminders in user
+flag `reminders` (`-1` = muted), fired per client from `checkReminders()`
+(localStorage `lastCheck`/`fired`), rules in `scripts/agenda.js`, look
+`styles/calendar.css` (`.vcal`). Both apps no longer redraw over another open
+app (the phone reuses one screen element). Clock 0.2.2 maps the new keys to
+FXMaster. Test: `TZ=America/Los_Angeles node tests/weather-calendar-test.mjs`.
+Checked only with Foundry stand-ins in Playwright; not tried in Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked

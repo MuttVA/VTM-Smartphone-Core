@@ -18,8 +18,8 @@ shell and app registry. Install `vtm-chronicle-core`, then
 |---|---|
 | [vtm-chronicle-core](vtm-chronicle-core/README.md) | Shared API, module registry, and settings the rest of the suite builds on — including a shared "hide every floating button" toggle, and **Chronicle UI**, the one look (fonts, glass, accent, motion, sounds) every module shares ([DESIGN.md](vtm-chronicle-core/DESIGN.md)) |
 | [vtm-chronicle-phone](vtm-chronicle-phone/README.md) | The phone shell: lock screen (PIN, notifications), drag-to-reorder home screen with widgets, pop-out browser, drag-and-paste pictures, Photos, Camera, Clock, burner and seized phones, signal by scene |
-| [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock |
-| [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | GM-controlled weather (Las Vegas climate by default), lock screen widget, ambient sound via Playlists |
+| [vtm-chronicle-phone-calendar](vtm-chronicle-phone-calendar/README.md) | In-character chronicle date/time (GM-controlled, independent of real time), drives the phone's clock; Tonight agenda from sunset to sunrise with private events and reminders |
+| [vtm-chronicle-phone-weather](vtm-chronicle-phone-weather/README.md) | Las Vegas desert weather (dust storms, extreme heat, monsoon storms, flash floods…), temperature that follows the clock, hour by hour until sunrise, real sunset/sunrise, moon, warnings, roll-the-weather, ambient sound via Playlists |
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
 | [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Private rich-text Notes app per player |
 | [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
