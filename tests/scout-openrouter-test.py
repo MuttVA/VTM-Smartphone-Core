@@ -58,6 +58,8 @@ class Fake(BaseHTTPRequestHandler):
 srv = ThreadingHTTPServer(('127.0.0.1', 0), Fake)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 S.OR_URL = f'http://127.0.0.1:{srv.server_port}/api/v1'
+REAL_IS_OR = S.is_openrouter
+S.is_openrouter = lambda base: base.startswith(S.OR_URL)  # the stand-in plays OpenRouter at this address
 S.requests.Session.trust_env = False
 os.environ['NO_PROXY'] = '127.0.0.1'
 os.environ.pop('HTTPS_PROXY', None); os.environ.pop('HTTP_PROXY', None); os.environ.pop('https_proxy', None); os.environ.pop('http_proxy', None)
@@ -121,6 +123,42 @@ assert SEEN[-1][1] == 'Bearer sk-or-good'
 S.higgsfield_bin = lambda: None
 assert S.do_health()['openrouter'] is True
 print('config key + health: ok')
+
+# ---- 0.9.1: the Forge's own proxy (any OpenAI-style service): chat first, its own model names, pictures inside the text
+PROXY = f'http://127.0.0.1:{srv.server_port}/proxy/v1'
+assert REAL_IS_OR('https://openrouter.ai/api/v1') and not REAL_IS_OR(PROXY)
+MODELS = {'list': ['gpt-5', 'gemini-3-pro-image-preview', 'gemini-nano-banana-2.1', 'claude-opus-5-5']}
+Fake.do_GET = lambda self: self.answer(200, {'data': [{'id': i} for i in MODELS['list']]}) if self.path.endswith('/models') else self.answer(404, {})
+out = S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-3-pro-image', 'orKey': 'sk-or-good', 'orBase': PROXY + '/chat/completions'})
+path, auth, body = SEEN[-1]
+assert path == '/proxy/v1/chat/completions', path
+assert body['model'] == 'gemini-3-pro-image-preview', 'the OpenRouter name is matched to the proxy\'s own'
+assert out['candidate']['credit'] == '127.0.0.1' and out['candidate']['cost'] == 0.05
+assert S.do_ai_models({'orBase': PROXY, 'orKey': 'sk-or-good'})['models'] == ['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1']
+# a picture inside the answer text (markdown data URL), the way many Gemini proxies send it
+pic = S.chat_pictures({'content': 'Here you go ![img](data:image/png;base64,' + png(64, 36) + ')'})
+assert len(pic) == 1 and S.or_image_from(pic[0]).size == (64, 36)
+assert S.chat_pictures({'content': 'no picture, sorry'}) == []
+# a proxy whose chat answers in words only: Gemini's own API at <root>/v1beta is tried next
+NOCHAT = {'on': True}
+orig_post = Fake.do_POST
+def post(self):
+    if NOCHAT['on'] and '/proxy/' in self.path and self.path.endswith('/chat/completions'):
+        self.rfile.read(int(self.headers['Content-Length']))
+        return self.answer(200, {'choices': [{'message': {'content': 'I cannot draw.'}}]})
+    if self.path.startswith('/proxy/v1beta/models/'):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        SEEN.append((self.path, self.headers.get('x-goog-api-key'), body))
+        return self.answer(200, {'candidates': [{'content': {'parts': [{'text': 'here'}, {'inlineData': {'mimeType': 'image/png', 'data': png(320, 180)}}]}}]})
+    return orig_post(self)
+Fake.do_POST = post
+out = S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good', 'orBase': PROXY})
+path, gkey, body = SEEN[-1]
+assert path == '/proxy/v1beta/models/gemini-nano-banana-2.1:generateContent', path
+assert gkey == 'sk-or-good' and body['generationConfig']['imageConfig'] == {'aspectRatio': '16:9', 'imageSize': '2K'}
+assert out['candidate']['width'] == 320
+NOCHAT['on'] = False
+print('proxy: ok')
 
 # ---- Higgsfield models still go to Higgsfield
 called = []

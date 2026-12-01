@@ -230,15 +230,25 @@ try {
   await c.selectOption('[name="genModel2"]', "or:google/gemini-3-pro-image");
   await c.waitForTimeout(300);
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.genModel2")), "or:google/gemini-3-pro-image");
-  assert.ok(await c.locator(".sc-pill", { hasText: "OpenRouter ready" }).count(), "the Forge's OpenRouter key is picked up");
+  assert.ok(await c.locator(".sc-pill", { hasText: "openrouter.ai ready" }).count(), "the Forge's OpenRouter connection is picked up");
   assert.ok(!(await c.locator('[data-action="generate"]').isDisabled()), "Generate is on with OpenRouter");
-  assert.equal(await c.locator('[name="orKey"]').getAttribute("placeholder"), "using the Forge's OpenRouter key");
+  assert.equal(await c.locator('[name="orKey"]').getAttribute("placeholder"), "using the Forge's openrouter.ai key");
   const n0 = await c.locator(".sc-card").count();
   await c.click('[data-action="generate"]');
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n0, { timeout: 10000 });
   assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /openrouter · 1920×1080/);
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.orKey")), "", "the Forge's key is not copied into Scout's settings");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-openrouter.png` });
+
+  // 0.9.1: the Forge on its own proxy (UnoRouter): named after it, and its picture models listed
+  await c.evaluate(() => { SETTINGS.set("vtm-chronicle-forge.baseUrl", "https://api.unorouter.com/v1"); const app = game.modules.get("vtm-chronicle-scout").api.app(); app.aiModels = undefined; app.render(); });
+  await c.waitForFunction(() => document.querySelectorAll('[name="genModel2"] option[value="or:gemini-nano-banana-2.1"]').length === 1, null, { timeout: 8000 });
+  assert.ok(await c.locator(".sc-pill", { hasText: "unorouter.com ready" }).count());
+  assert.match(await c.locator('[name="genModel2"] option[value="or:google/gemini-3-pro-image"]').textContent(), /Nano Banana Pro via unorouter\.com$/);
+  await c.selectOption('[name="genModel2"]', "or:gemini-nano-banana-2.1");
+  const n1 = await c.locator(".sc-card").count();
+  await c.click('[data-action="generate"]');
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n1, { timeout: 10000 });
 
   // the same search again is instant (from the helper's memory)
   await c.click('.sc-rchip, [data-action="search"]');

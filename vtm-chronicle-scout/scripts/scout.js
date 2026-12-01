@@ -131,14 +131,18 @@ async function smarterQueries (scenario, city) {
 
 const KEYED = ['brave', 'pexels', 'unsplash', 'flickr']
 
-/** The Forge's OpenRouter key, when the Forge is connected to OpenRouter (so one key pays for both). */
-function forgeOpenRouterKey () {
+/** The Forge's AI connection (OpenRouter, or your own proxy such as UnoRouter): { base, key, host }, or null. One key pays for both. */
+function forgeConnection () {
   try {
-    if (!game.modules.get(FORGE_ID)?.active) return ''
-    const url = String(game.settings.get(FORGE_ID, 'baseUrl') || '')
-    return /openrouter\.ai/i.test(url) ? String(game.settings.get(FORGE_ID, 'apiKey') || '').trim() : ''
-  } catch { return '' }
+    if (!game.modules.get(FORGE_ID)?.active) return null
+    const base = String(game.settings.get(FORGE_ID, 'baseUrl') || '').trim()
+    if (!base) return null
+    let host = base
+    try { host = new URL(base).hostname.replace(/^www\.|^api\./, '') } catch { /* not a full address */ }
+    return { base, key: String(game.settings.get(FORGE_ID, 'apiKey') || '').trim(), host, openrouter: /openrouter\.ai/i.test(base) }
+  } catch { return null }
 }
+const OPENROUTER = 'https://openrouter.ai/api/v1'
 const viaOpenRouter = model => String(model || '').startsWith('or:')
 const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
 
@@ -436,6 +440,7 @@ class SceneScout extends ApplicationV2 {
   }
 
   #html () {
+    this.#loadAiModels()
     const s = this.state
     const h = s.health
     const forgeOn = !!game.modules.get(FORGE_ID)?.api?.isConfigured?.()
@@ -445,7 +450,7 @@ class SceneScout extends ApplicationV2 {
     const status = !h
       ? '<span class="sc-pill">checking helper…</span>'
       : h.ok
-        ? `<span class="sc-pill ok">helper online</span>${this.#orReady() ? '<span class="sc-pill ok" title="Generate and Restyle can use OpenRouter (pay per picture)">OpenRouter ready</span>' : ''}${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
+        ? `<span class="sc-pill ok">helper online</span>${this.#orReady() ? `<span class="sc-pill ok" title="Generate and Restyle can use it (pay per picture)">${esc(this.#serviceName())} ready</span>` : ''}${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
         : `<span class="sc-pill bad">helper offline</span><span class="sc-hint">Run <code>modules/${MODULE_ID}/helper/Start Scene Scout.bat</code>, then <a data-action="refresh">check again</a>.</span>`
     const pct = s.progress?.total ? Math.round(100 * s.progress.done / s.progress.total) : 0
     const busyText = s.progress
@@ -482,7 +487,7 @@ class SceneScout extends ApplicationV2 {
         <input class="vtmc-input sc-scenario" name="scenario" type="text" placeholder="Fremont Street at 3 AM" value="${esc(s.scenario)}" autocomplete="off">
         <input class="vtmc-input sc-city" name="city" data-opt type="text" value="${esc(this.opts.city)}" title="City added to searches">
         <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${searching || s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
-        <button class="vtmc-btn" data-action="generate" ${s.busy || !this.#canGenerate() ? 'disabled' : ''} title="Make a new image (Options → Generate with picks Higgsfield or OpenRouter)"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+        <button class="vtmc-btn" data-action="generate" ${s.busy || !this.#canGenerate() ? 'disabled' : ''} title="Make a new image (Options → Generate with picks Higgsfield or your AI service)"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
       </div>
       ${this.#destHtml()}
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
@@ -538,21 +543,22 @@ class SceneScout extends ApplicationV2 {
               ${opt('gpt_image_2', this.opts.genModel2, 'GPT Image 2 (4K, ~12 credits)')}
               ${opt('seedream_v5_pro', this.opts.genModel2, 'Seedream 5.0 Pro')}
               ${opt('soul_location', this.opts.genModel2, 'Soul Location (cheap, 2K, generic)')}
-              <optgroup label="OpenRouter (pay per picture, no credits)">
-                ${opt('or:google/gemini-nano-banana-2.1', this.opts.genModel2, 'Nano Banana 2.1 via OpenRouter (~$0.05 at 2K, ~$0.08 at 4K)')}
-                ${opt('or:google/gemini-3-pro-image', this.opts.genModel2, 'Nano Banana Pro via OpenRouter ($0.13 at 2K, $0.24 at 4K)')}
-                ${opt('or:google/gemini-3.1-flash-image', this.opts.genModel2, 'Nano Banana 2 via OpenRouter ($0.10 at 2K, $0.15 at 4K)')}
+              <optgroup label="${esc(this.#serviceName())} (pay per picture, no credits)">
+                ${opt('or:google/gemini-nano-banana-2.1', this.opts.genModel2, `Nano Banana 2.1 via ${this.#serviceName()}${this.#onOpenRouter() ? ' (~$0.05 at 2K, ~$0.08 at 4K)' : ''}`)}
+                ${opt('or:google/gemini-3-pro-image', this.opts.genModel2, `Nano Banana Pro via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.13 at 2K, $0.24 at 4K)' : ''}`)}
+                ${opt('or:google/gemini-3.1-flash-image', this.opts.genModel2, `Nano Banana 2 via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.10 at 2K, $0.15 at 4K)' : ''}`)}
               </optgroup>
+              ${!this.#onOpenRouter() && this.aiModels?.models?.length ? `<optgroup label="Every picture model ${esc(this.#serviceName())} lists">${this.aiModels.models.map(m => opt(`or:${m}`, this.opts.genModel2, m)).join('')}</optgroup>` : ''}
             </select>
           </label>
-          <label title="OpenRouter models only. 2K is cheaper; Save's Quick upscale takes it to 4K for free.">OpenRouter picture size
+          <label title="AI service models only. 2K is cheaper; Save's Quick upscale takes it to 4K for free.">AI picture size
             <select class="vtmc-input" name="orSize" data-opt>
               ${opt('2K', this.opts.orSize, '2K (cheaper; Save upscales it to 4K free)')}
               ${opt('4K', this.opts.orSize, '4K')}
             </select>
           </label>
-          <label title="Kept in this browser only. Leave empty to use the Forge's key when the Forge is connected to OpenRouter, or the helper's config.json (openrouterKey).">OpenRouter key
-            <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeOpenRouterKey() ? "using the Forge's OpenRouter key" : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
+          <label title="Kept in this browser only. Leave empty to use the Forge's connection (its address and key), or the helper's config.json (openrouterKey).">Own OpenRouter key (optional)
+            <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeConnection()?.key ? `using the Forge's ${esc(forgeConnection().host)} key` : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
           </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
           <label>When I press Save
@@ -707,7 +713,7 @@ class SceneScout extends ApplicationV2 {
     return {
       city: this.opts.city,
       model: this.opts.genModel2,
-      ...(viaOpenRouter(this.opts.genModel2) ? { orKey: this.#orKey(), orSize: this.opts.orSize || '2K' } : {}),
+      ...(viaOpenRouter(this.opts.genModel2) ? { orKey: this.#orKey(), orBase: this.#orBase(), orSize: this.opts.orSize || '2K' } : {}),
       style: this.opts.houseStyle || this.state.health?.defaultStyle || null,
       avoid: this.opts.avoid || '',
       lookup: !!this.opts.lookup,
@@ -716,12 +722,23 @@ class SceneScout extends ApplicationV2 {
     }
   }
 
-  /** The OpenRouter key to send: this browser's, else the Forge's (the helper falls back to its config.json). */
-  #orKey () { return (this.opts.orKey || '').trim() || forgeOpenRouterKey() }
-  #orReady () { return !!(this.#orKey() || this.state.health?.openrouter) }
+  /** Where pictures go and with which key: this browser's own OpenRouter key, else the Forge's connection (the helper falls back to its config.json). */
+  #orKey () { return (this.opts.orKey || '').trim() || forgeConnection()?.key || '' }
+  #orBase () { return (this.opts.orKey || '').trim() ? OPENROUTER : (forgeConnection()?.base || '') }
+  #onOpenRouter () { const b = this.#orBase(); return !b ? !!this.state.health?.openrouter || !forgeConnection() : /openrouter\.ai/i.test(b) }
+  #serviceName () { return (this.opts.orKey || '').trim() || !forgeConnection() ? (this.state.health?.aiService || 'OpenRouter') : forgeConnection().host }
+  #orReady () { return !!(this.#orKey() || this.#orBase() || this.state.health?.openrouter) }
+  /** The proxy's picture models, for Options (asked once). */
+  #loadAiModels () {
+    if (this.aiModels !== undefined || this.#onOpenRouter() || !this.#orBase() || !this.state.health?.ok) return
+    this.aiModels = null
+    helper('/aimodels', { orBase: this.#orBase(), orKey: this.#orKey() }, { timeout: 30000 })
+      .then(r => { this.aiModels = r; this.render() })
+      .catch(err => { console.warn(MODULE_ID, 'AI service models', err); this.aiModels = { models: [] } })
+  }
   #canGenerate () { return viaOpenRouter(this.opts.genModel2) ? this.#orReady() : !!this.state.health?.higgsfield }
   #made (candidate) {
-    if (candidate?.cost != null) toast(`Made with OpenRouter for $${Number(candidate.cost).toFixed(3)}.`)
+    if (candidate?.cost != null) toast(`Made with ${candidate.credit || 'OpenRouter'} for $${Number(candidate.cost).toFixed(3)}.`)
     else if (!viaOpenRouter(this.opts.genModel2)) this.#creditsLater()
   }
 
@@ -729,7 +746,7 @@ class SceneScout extends ApplicationV2 {
     this.#readForm()
     const text = (this.state.genText || this.state.scenario).trim()
     if (!text) return toast('Describe the scene first.', 'warn')
-    this.state.busy = `${viaOpenRouter(this.opts.genModel2) ? 'OpenRouter' : 'Higgsfield'} is making it (about a minute)…`
+    this.state.busy = `${viaOpenRouter(this.opts.genModel2) ? this.#serviceName() : 'Higgsfield'} is making it (about a minute)…`
     this.render()
     try {
       const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
