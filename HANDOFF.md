@@ -89,7 +89,8 @@ Delete. New `styles/contacts.css` (injected by JS too, since Foundry reads
 `styles` only at server start); the old contact CSS in phone.css is unused now
 but left in place. Tests: `tests/contacts-test.mjs`,
 `tests/browser/contacts-smoke.mjs` (needs the `handlebars` npm package;
-`@fortawesome/fontawesome-free` optional for icons). Not tried in Foundry.
+`@fortawesome/fontawesome-free` optional for icons). Copied live 2026-12-01
+(backup `Data/modules/_vtm-backup-20261201-contacts-0.13.3.tar`). Not tried in Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
