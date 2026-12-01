@@ -93,6 +93,8 @@ flag `reminders` (`-1` = muted), fired per client from `checkReminders()`
 app (the phone reuses one screen element). Clock 0.2.2 maps the new keys to
 FXMaster. Test: `TZ=America/Los_Angeles node tests/weather-calendar-test.mjs`.
 Checked only with Foundry stand-ins in Playwright; not tried in Foundry.
+Copied live 2026-12-01 15:30Z and md5-checked; backup of the old three
+folders at `Data/modules/_vtm-backup-weathercal-20261201.tar`.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
