@@ -47,11 +47,11 @@ Live = what is installed and running. Master = what `master` had before the
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
 | minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
-| minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
+| minds-theater-wod5e (Battle Mode) | 0.22.0 | 0.16.0 | claude/project-thread-6fro1b |
 | vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
-| vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
+| vtm-chronicle-combat-fx | 0.3.0 | 0.2.0 | claude/project-thread-6fro1b |
 | vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
@@ -75,6 +75,21 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-6fro1b`, from master).** Combat FX
+0.3.0 + Battle Mode 0.22.0. A dock strike played twice: Battle Mode's lunge
+on the stage and a Combat FX effect on the canvas tokens (both read the same
+wod5e roll message). Battle Mode now exposes `api.handlesRoll(message)`
+(`scripts/claims.js`: claimed message ids plus a peek at pending
+strikes/defenses/auras, so hook order doesn't matter); Combat FX skips those
+(world setting `withBattleMode`: defer / fights / always; an older Battle
+Mode counts as "fights"). Also: a power's Rouse check no longer replays its
+effect (`roll-detect.js firstOfPair`), broken paths are skipped instead of
+eating rolls, master `enabled` setting, per-rule `enabled`, Test buttons,
+match value suggestions, the saved match type finally shows in the select,
+live path chips, two-click delete/Reset, no redraw while tabbing between
+fields. Test: `tests/combat-fx-battle-mode-test.mjs` (needs the battle-mode
+register hook). Not tried in real Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
