@@ -44,12 +44,25 @@
   </div>
 
   <div class="vtm-map-filters-panel hidden">
-    <label><input type="checkbox" class="vtm-map-filter-marker" checked> Pins</label>
-    <label><input type="checkbox" class="vtm-map-filter-line" checked> Routes</label>
-    <label><input type="checkbox" class="vtm-map-filter-polygon" checked> Areas</label>
-    <label><input type="checkbox" class="vtm-map-filter-mine"> Only show mine</label>
-    <label><input type="checkbox" class="vtm-map-filter-people" checked> People</label>
-    <label><input type="checkbox" class="vtm-map-filter-feed" checked> Nightfeed posts</label>
+    <div class="vtm-map-filters-title">Show</div>
+    <label><input type="checkbox" data-filter="marker" checked> Pins</label>
+    <label><input type="checkbox" data-filter="line" checked> Routes</label>
+    <label><input type="checkbox" data-filter="polygon" checked> Areas</label>
+    <label><input type="checkbox" data-filter="people" checked> People</label>
+    <label><input type="checkbox" data-filter="feed" checked> Nightfeed posts</label>
+    <label><input type="checkbox" data-filter="onlyMine"> Only mine</label>
+    <div class="vtm-map-filters-title">Kindred</div>
+    <label><input type="checkbox" data-filter="elysium" checked> <i class="fa-solid fa-landmark is-elysium"></i> Elysium</label>
+    <label><input type="checkbox" data-filter="feeding" checked> <i class="fa-solid fa-droplet is-feeding"></i> Feeding grounds</label>
+    <label><input type="checkbox" data-filter="haven" checked> <i class="fa-solid fa-house-chimney is-haven"></i> Havens</label>
+    <label><input type="checkbox" data-filter="heat" checked> <i class="fa-solid fa-fire is-heat"></i> Heat</label>
+    <label><input type="checkbox" data-filter="seen" checked> <i class="fa-solid fa-user-secret is-seen"></i> Last seen</label>
+    <div class="vtm-map-filters-title">Map look</div>
+    <select class="vtm-map-look">
+      <option value="noir">Noir</option>
+      <option value="night">Night</option>
+      <option value="street">Street (daytime)</option>
+    </select>
   </div>
 
   <div class="vtm-map-draw-bar hidden">
@@ -77,23 +90,31 @@
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
-    <input type="text" class="vtm-map-edit-label" placeholder="Label" maxlength="60">
-    <textarea class="vtm-map-edit-description" placeholder="Description (optional)" rows="2"></textarea>
+    <div class="vtm-map-edit-row vtm-map-edit-kind-row">
+      <select class="vtm-map-edit-kind" title="What is this place?"></select>
+    </div>
+    <input type="text" class="vtm-map-edit-label" placeholder="Name" maxlength="60">
+    <div class="vtm-map-edit-row vtm-map-edit-seen-row">
+      <i class="fa-solid fa-user-secret"></i>
+      <input type="text" class="vtm-map-edit-spc" list="vtm-map-spc-names" placeholder="Who was seen here?" maxlength="60">
+      <datalist id="vtm-map-spc-names" class="vtm-map-spc-names"></datalist>
+    </div>
+    <div class="vtm-map-edit-row vtm-map-edit-heat-row">
+      <i class="fa-solid fa-fire"></i>
+      <span>Heat</span>
+      <input type="range" class="vtm-map-edit-heat" min="1" max="5" step="1" value="2">
+      <b class="vtm-map-edit-heat-value">2</b>
+    </div>
+    <div class="vtm-map-edit-row vtm-map-edit-resonance-row">
+      <i class="fa-solid fa-droplet"></i>
+      <select class="vtm-map-edit-resonance" title="Resonance of the herd here"></select>
+    </div>
+    <textarea class="vtm-map-edit-description" placeholder="Notes (optional)" rows="2"></textarea>
     <div class="vtm-map-edit-row">
-      <label class="vtm-map-edit-color-label">
-        <span>Color</span>
+      <select class="vtm-map-edit-vis" title="Who can see this"></select>
+      <label class="vtm-map-edit-color-label" title="Color">
         <input type="color" class="vtm-map-edit-color" value="#8a2a3a">
       </label>
-      <select class="vtm-map-edit-icon">
-        <option value="fa-solid fa-location-dot">Pin</option>
-        <option value="fa-solid fa-house">Haven</option>
-        <option value="fa-solid fa-building">Business</option>
-        <option value="fa-solid fa-martini-glass">Nightlife</option>
-        <option value="fa-solid fa-car">Transit</option>
-        <option value="fa-solid fa-eye">Watched</option>
-        <option value="fa-solid fa-triangle-exclamation">Danger</option>
-        <option value="fa-solid fa-skull">Kill Site</option>
-      </select>
     </div>
     <div class="vtm-map-edit-actions">
       <button type="button" class="vtm-map-edit-delete hidden" data-action="edit-delete">Delete</button>

@@ -9,9 +9,9 @@ unlike Google's own map tiles.
 
 ## How it works
 
-- **Add Pin** drops a marker where you tap next, then asks for a label,
-  an optional description, a color, and an icon (haven, business,
-  nightlife, transit, watched, danger, kill site, or a plain pin).
+- **Add Pin** drops a marker where you tap next, then asks what it is (a
+  Kindred kind such as Elysium or Heat hotspot, or a plain place kind), a
+  name, optional notes, who can see it, and a color.
 - **Draw Route** / **Draw Area** work the same way — tap the map to add
   points one at a time, then **Finish** to name it (a route needs 2+
   points, an area effectively closes itself as a polygon).
@@ -59,9 +59,9 @@ suite under **Game Settings → Manage Modules**.
 
 ## Scope notes
 
-- Map tiles are OpenStreetMap's free, standard tile server — no API key,
-  no billing, standard "© OpenStreetMap contributors" attribution shown in
-  the corner. This is the free alternative to Google Maps' own tiles, which
+- Map tiles are CARTO's free dark basemap (Noir/Night) or OpenStreetMap's
+  standard tile server (Street), no API key, no billing, with the
+  "© OpenStreetMap, © CARTO" attribution shown in the corner. This is the free alternative to Google Maps' own tiles, which
   require a billed API key.
 - Address search uses OpenStreetMap's free Nominatim geocoder. Its usage
   policy technically asks for a custom User-Agent header, which a browser
@@ -72,6 +72,41 @@ suite under **Game Settings → Manage Modules**.
   browser side alone.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
+
+## 0.5.0 (2026-12-01): noir and Kindred-aware
+
+- **Noir look.** The map is now the dark CARTO night map with a blood tint and
+  a vignette (free, no key). Layers > *Map look* (or Configure Settings) picks
+  Noir, Night (dark, untinted) or Street (the old daytime map). If the dark
+  tiles can't load, the street map is shown inverted so it stays dark. Pins,
+  popups, search and the edit sheet were restyled to match; the zoom buttons
+  moved bottom-right so they no longer hide under Layers.
+- **Kindred pins.** A pin now has a kind: Elysium (gold, name always shown),
+  Feeding ground (with the herd's Resonance), Haven, Heat hotspot (level 1-5
+  with a glow that grows with it), Last seen (pick the SPC; shows their face,
+  and older sightings of the same person fade), plus the old place kinds.
+  Each Kindred kind has its own switch under Layers. New Kindred pins from
+  players go on the Chronicle Wire (`map.elysium`, `map.heat`, ...) so Night
+  Desk sees them.
+- **Who sees it.** Every pin, route and area is Everyone, a coterie (needs
+  Coteries), Only me, or Storyteller only (GM). A small badge on the pin
+  says which. The GM sees everything.
+- **Nobody can delete your pins.** Each player now has a map store of their
+  own that only they and the GM can write; the old shared "Chronicle Map"
+  journal becomes the GM's (read-only for players). The first time the GM
+  logs in on 0.5, every old player pin moves to its maker's store. The stores
+  sit in a "Phone: Maps" journal folder and are hidden from players' Journal
+  sidebar. Delete asks in a suite dialog instead of the browser's box.
+- **Search stays in the city.** Search looks at your own pins first, then
+  places inside the GM's starting view (the Las Vegas valley): "Fremont"
+  finds Fremont Street, not Fremont, California. *Search beyond Las Vegas*
+  looks everywhere.
+- GM macro hook: `game.modules.get('vtm-chronicle-phone-map').api.addPin({ label, lat, lng, kind, vis })`.
+
+Privacy is the suite's usual kind: hidden pins are not shown, but a player
+with the browser console could still read them. **Not checked:** in Foundry
+(tested with `tests/map-rules-test.mjs` and the Playwright stand-in
+`tests/browser/maps-smoke.mjs`).
 
 ## 0.4.0 (2026-11-26): Nightfeed posts on the map
 

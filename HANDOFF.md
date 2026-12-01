@@ -65,7 +65,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
+| vtm-chronicle-phone-map | 0.5.0 | 0.4.0 | claude/project-thread-7078ui |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
@@ -75,6 +75,21 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-01 (branch `claude/project-thread-7078ui`, from master).** Maps
+0.5.0, noir and Kindred-aware: CARTO dark tiles with a blood tint (client
+setting `look`: noir/night/street; inverted OSM fallback), pin kinds
+(`map-rules.js` KINDS: elysium, feeding + resonance, haven, heat 1-5, seen =
+SPC last seen, plus the old place kinds), visibility per item (`vis`:
+public/coterie+`coterieId`/private/gm). Storage changed: one journal per
+player (flag `owner` = user id, OWNER for that user, OBSERVER default) plus
+the GM store (`owner` 'gm', the old "Chronicle Map", now OBSERVER); the lead
+GM's `ensureStores()` creates them and moves 0.4 player pins once (flag
+`version` 5). Stores live in a "Phone: Maps" folder, hidden from players'
+sidebar. Search is bounded to `cityBox(defaultView)`. Lead GM emits
+`map.<kind>` wire events for new Kindred pins. New `styles/map.css` (Maps
+styling no longer has to go in phone.css). Tests: `tests/map-rules-test.mjs`,
+`tests/browser/maps-smoke.mjs`. Not tried in real Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked

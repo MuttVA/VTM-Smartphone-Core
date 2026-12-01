@@ -13,7 +13,16 @@
       "NoLabel": "Give it a label before saving."
     },
     "warnings": {
-      "NoStoreYet": "The shared map store hasn't been created yet — ask your GM to open the Maps app once first."
+      "NoStoreYet": "Your map pins have nowhere to go yet. Ask your GM to log in once so the map can set itself up."
+    },
+    "settings": {
+      "Look": {
+        "Name": "Map look",
+        "Hint": "Noir: the dark night map with a blood tint. Night: the dark map, untinted. Street: the old daytime map.",
+        "Noir": "Noir",
+        "Night": "Night",
+        "Street": "Street (daytime)"
+      }
     }
   }
 }

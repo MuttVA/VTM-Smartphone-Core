@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-map",
   "title": "VtM Chronicle Suite — Phone: Maps",
-  "description": "A live, shared map for the Chronicle phone. Anyone can drop pins and draw labeled routes/territories that sync instantly to every connected client, on free OpenStreetMap tiles (no API key). Requires vtm-chronicle-phone.",
-  "version": "0.4.0",
+  "description": "A live map for the Chronicle phone with a noir night look. Pins know what they are (Elysium, feeding grounds, havens, Heat hotspots, SPC last seen) and who may see them (everyone, your coterie, only you, the Storyteller). Only a pin's maker or the GM can change or delete it. Search stays inside your city. Free OpenStreetMap/CARTO tiles, no API key. Requires vtm-chronicle-phone.",
+  "version": "0.5.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -31,6 +31,11 @@
         "id": "vtm-chronicle-phone-contacts",
         "type": "module",
         "reason": "Shows each pin/route's creator using the viewer's own Contacts nickname/portrait instead of the raw Actor name, if installed."
+      },
+      {
+        "id": "vtm-chronicle-coteries",
+        "type": "module",
+        "reason": "Lets a pin be shared with your coterie only."
       }
     ]
   },
@@ -41,7 +46,8 @@
     "scripts/map.js"
   ],
   "styles": [
-    "lib/leaflet/leaflet.css"
+    "lib/leaflet/leaflet.css",
+    "styles/map.css"
   ],
   "languages": [
     {
