@@ -9,7 +9,7 @@
  */
 
 import { TYPES, UPGRADES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS } from './rules.js'
-import { getState, request, esc, realtorName } from './store.js'
+import { getState, request, esc, realtorName, sheetBackgrounds } from './store.js'
 import { heroHtml, LOGO } from './player-view.js'
 
 const DialogV2 = () => foundry.applications?.api?.DialogV2
@@ -31,9 +31,9 @@ const ago = (at) => {
 /** Characters and coteries a place can belong to. */
 function owners () {
   const pcs = game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group')
-  const groups = game.actors.filter(a => a.type === 'group')
-  const rest = game.actors.filter(a => !a.hasPlayerOwner && a.type !== 'group')
-  return { pcs, groups, rest }
+  // Coteries only: factions and organizations (The Camarilla, Touchstones...) don't hold property here.
+  const groups = game.actors.filter(a => a.type === 'group' && (a.system?.groupType ?? 'coterie') === 'coterie')
+  return { pcs, groups, rest: [] }
 }
 
 function ownerOptions (selected = '') {
@@ -47,19 +47,50 @@ function tabsHtml (tab, state) {
   return `<div class="hx-segs">${t('inbox', 'Inbox', state.requests.length)}${t('places', 'Places', state.props.length)}${t('listings', 'Listings')}</div>`
 }
 
+/** What the Storyteller wants to know before saying yes: the buyer's money, and Haven/Herd already on the sheet. */
+function requestFacts (r, state) {
+  const buyer = game.actors.get(r.actorId)
+  const owner = game.actors.get(r.ownerId ?? r.actorId)
+  const lines = []
+  const bank = game.modules.get('vtm-chronicle-phone-bank')
+  if (bank?.active && buyer && r.kind !== 'sell') {
+    let sum = null
+    try { sum = bank.api?.summary?.(buyer) } catch { sum = null }
+    if (sum) {
+      const short = (r.price || 0) > sum.balance
+      lines.push(`<span class="${short ? 'warn' : ''}">${esc(buyer.name)}: <b>${usd(sum.balance)}</b> ${sum.style === 'ledger' ? 'cash' : 'in the bank'}, Resources <b>${sum.dots}</b>${short ? '. The charge would put them in the red.' : ''}</span>`)
+    }
+  }
+  let sheetDefault = true
+  if ((r.kind === 'buy' || r.kind === 'claim') && owner) {
+    const l = state.listings.find(x => x.id === r.listingId)
+    const has = sheetBackgrounds(owner)
+    const dup = []
+    if (l?.haven && has.haven) dup.push(`Haven ${has.haven}`)
+    if (l?.herd && has.herd) dup.push(`Herd ${has.herd}`)
+    if (dup.length) {
+      sheetDefault = false
+      lines.push(`<span class="warn">${esc(owner.name)} already has ${dup.join(' and ')} on the sheet. Ticking the box adds a second background.</span>`)
+    }
+  }
+  return { html: lines.length ? `<div class="hx-facts">${lines.join('')}</div>` : '', sheetDefault }
+}
+
 function inboxHtml (state) {
   if (!state.requests.length) return '<div class="hx-empty"><i class="fa-solid fa-inbox"></i><strong>Nothing waiting</strong><span>Offers, claims, upgrades and sales from players land here.</span></div>'
   const KIND = { buy: ['Offer', 'fa-solid fa-file-signature'], claim: ['Claim', 'fa-solid fa-flag'], upgrade: ['Upgrade', 'fa-solid fa-screwdriver-wrench'], sell: ['Sale', 'fa-solid fa-sign-hanging'] }
   return state.requests.map(r => {
     const [label, icon] = KIND[r.kind] ?? ['Request', 'fa-solid fa-key']
     const payIn = r.kind === 'sell'
+    const facts = requestFacts(r, state)
     return `<article class="hx-st-card" data-req="${esc(r.id)}">
       <div class="hx-st-card-head"><i class="${icon}"></i><strong>${label}</strong><span class="hx-muted">${ago(r.at)}</span></div>
       <p>${esc(r.title || r.name)}</p>
       ${r.note ? `<p class="hx-quote">"${esc(r.note)}"</p>` : ''}
+      ${facts.html}
       <div class="hx-st-row">
         <label class="hx-field hx-field-inline"><span>${payIn ? 'Pay them' : 'Charge'}</span><input type="number" min="0" step="100" data-st-field="charge" value="${Math.round(r.price || 0)}"></label>
-        ${r.kind === 'buy' || r.kind === 'claim' ? '<label class="hx-check"><input type="checkbox" data-st-field="sheet" checked> Add Haven / Herd to the sheet</label>' : ''}
+        ${r.kind === 'buy' || r.kind === 'claim' ? `<label class="hx-check"><input type="checkbox" data-st-field="sheet" ${facts.sheetDefault ? 'checked' : ''}> Add Haven / Herd to the sheet</label>` : ''}
       </div>
       <div class="hx-st-row hx-st-btns">
         <button class="hx-btn hx-btn-gold hx-btn-sm" data-st="approve" data-id="${esc(r.id)}"><i class="fa-solid fa-check"></i> Yes</button>
@@ -104,7 +135,7 @@ function listingsHtml (state, ui) {
       return `<article class="hx-st-card hx-st-listing${l.hidden ? ' is-hidden' : ''}">
         <div class="hx-st-listing-top">${heroHtml(l, 'hx-hero-thumb')}<div><strong>${esc(l.name)}</strong><span class="hx-muted">${esc(TYPES[l.type].label)} · ${esc(l.area || '—')} · ${l.claim && !l.price ? 'claim' : shortUsd(l.price)}</span>
         <span class="hx-muted">${[l.haven ? `Haven ${l.haven}` : '', l.herd ? `Herd ${l.herd}` : '', l.cash ? `${usd(l.cash)}/night` : ''].filter(Boolean).join(' · ')}</span></div></div>
-        ${owner ? `<p class="hx-hint"><i class="fa-solid fa-key"></i> Held by ${esc(game.actors.get(owner.ownerId)?.name ?? '?')}</p>` : `<div class="hx-st-row"><select data-st-field="grantTo">${ownerOptions()}</select><button class="hx-btn hx-btn-sm" data-st="grant" data-id="${esc(l.id)}">Give</button></div>`}
+        ${owner ? `<p class="hx-hint"><i class="fa-solid fa-key"></i> Held by ${esc(game.actors.get(owner.ownerId)?.name ?? '?')}</p>` : `<div class="hx-st-row"><select data-st-field="grantTo">${ownerOptions()}</select><label class="hx-check" title="Add its Haven / Herd to the new owner's sheet"><input type="checkbox" data-st-field="grantSheet"> Sheet</label><button class="hx-btn hx-btn-sm" data-st="grant" data-id="${esc(l.id)}">Give</button></div>`}
         <div class="hx-st-row hx-st-btns">
           <button class="hx-btn hx-btn-sm" data-st="editListing" data-id="${esc(l.id)}"><i class="fa-solid fa-pen"></i> Edit</button>
           <button class="hx-btn hx-btn-sm hx-btn-ghost" data-st="hide" data-id="${esc(l.id)}">${l.hidden ? 'Show to players' : 'Hide'}</button>
@@ -221,6 +252,7 @@ function wire (el, ui, ctx) {
     let res = null
     try {
       if (act === 'night') {
+        if (Date.now() - state.lastRunAt < 6 * 3600 * 1000 && !await confirm('Run the night again?', `A night already ran ${ago(state.lastRunAt)}. Running another pays every place a second night's takings.`)) return
         res = await request('stRunNight', { force: true })
         if (res.status === 'ok') toast(`Night run: ${usd(res.earned)} into the safes.`, 'fa-solid fa-moon')
       } else if (act === 'approve' || act === 'decline') {
@@ -252,7 +284,8 @@ function wire (el, ui, ctx) {
       } else if (act === 'grant') {
         const ownerId = b.closest('.hx-st-row')?.querySelector('[data-st-field="grantTo"]')?.value
         if (!ownerId) return
-        res = await request('stGrant', { listingId: id, ownerId, sheet: true })
+        const sheet = !!b.closest('.hx-st-row')?.querySelector('[data-st-field="grantSheet"]')?.checked
+        res = await request('stGrant', { listingId: id, ownerId, sheet })
         if (res.status === 'ok') toast(`Given to ${game.actors.get(ownerId)?.name}.`)
       } else if (act === 'hide') {
         const l = state.listings.find(x => x.id === id)

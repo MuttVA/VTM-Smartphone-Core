@@ -9,6 +9,8 @@ import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MO
 
 const MAP_ID = 'vtm-chronicle-phone-map'
 
+const isKindred = (actor) => actor?.system?.hunger !== undefined
+
 export const LOGO = `<svg class="hx-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="hxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d58a"/><stop offset="1" stop-color="#b8862f"/></linearGradient></defs><path d="M16 3 4 12v17h9v-8h6v8h9V12z" fill="none" stroke="url(#hxg)" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="14.5" r="2.6" fill="#e0234e"/></svg>`
 
 function toast (text, icon = 'fa-solid fa-key') {
@@ -24,7 +26,8 @@ const STATUS_TEXT = {
   already: 'You already asked about that.',
   empty: 'The safe is empty.',
   none: 'Nobody\'s waiting for you tonight.',
-  sated: 'You aren\'t hungry enough to feed.'
+  sated: 'You aren\'t hungry enough to feed.',
+  notKindred: 'Only the Kindred feed here.'
 }
 
 /** The picture at the top of a card: the place's own image, or drawn art for its type. */
@@ -60,7 +63,7 @@ function tabbar (screen, ready) {
 
 /** How many of this character's places have something waiting (takings or regulars). */
 export function readyCount (actor, state = getState()) {
-  return propsOf(actor, state).filter(p => p.take > 0 || p.vessels > 0).length
+  return propsOf(actor, state).filter(p => p.take > 0).length
 }
 
 const FILTERS = [['all', 'All'], ['haven', 'Havens'], ['front', 'Fronts'], ['club', 'Clubs'], ['blood', 'Blood']]
@@ -94,6 +97,17 @@ function mapButton (p) {
   return `<button class="hx-btn hx-btn-ghost" data-hx="map" data-lat="${p.lat}" data-lng="${p.lng}" data-label="${esc(p.name)}"><i class="fa-solid fa-map-location-dot"></i> Show on map</button>`
 }
 
+/** "Your balance: $6,000" from the Bank, with a nudge when the price is far above it. */
+function balanceLine (actor, price) {
+  const bank = game.modules.get('vtm-chronicle-phone-bank')
+  if (!bank?.active || !price) return ''
+  let sum = null
+  try { sum = bank.api?.summary?.(actor) } catch { sum = null }
+  if (!sum) return ''
+  const short = price > sum.balance
+  return `<div class="hx-balance${short ? ' is-short' : ''}"><span><i class="fa-solid fa-building-columns"></i> ${sum.style === 'ledger' ? 'Cash on hand' : 'Your balance'}</span><strong>${usd(sum.balance)}</strong>${short ? '<em>More than you have. The seller may want to see proof of funds.</em>' : ''}</div>`
+}
+
 function listingHtml (actor, state, id) {
   const l = state.listings.find(x => x.id === id)
   if (!l) return '<div class="hx-empty"><strong>That listing is gone.</strong></div>'
@@ -114,7 +128,8 @@ function listingHtml (actor, state, id) {
     const forWho = coteries.length
       ? `<label class="hx-field"><span>Put it in the name of</span><select data-hx-field="owner"><option value="${esc(actor.id)}">${esc(actor.name)}</option>${coteries.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (coterie)</option>`).join('')}</select></label>`
       : ''
-    action = `${forWho}
+    const bal = balanceLine(actor, l.price)
+    action = `${forWho}${bal}
       <label class="hx-field"><span>A note with it (optional)</span><input type="text" data-hx-field="note" maxlength="200" placeholder="${l.claim && !l.price ? 'How you take it…' : 'Cash, fast close…'}"></label>
       <button class="hx-btn hx-btn-gold hx-btn-big" data-hx="ask" data-kind="${l.claim && !l.price ? 'claim' : 'buy'}" data-id="${esc(l.id)}">
         ${l.claim && !l.price ? '<i class="fa-solid fa-flag"></i> Stake a claim' : `<i class="fa-solid fa-file-signature"></i> Make an offer · ${usd(l.price)}`}
@@ -141,6 +156,7 @@ function mineHtml (actor, state) {
   if (!props.length && !out.length) {
     return `<div class="hx-empty"><i class="fa-solid fa-key"></i><strong>You don't own anything yet</strong><span>Every vampire needs somewhere to sleep, and somewhere that pays. Look at what's for sale.</span><button class="hx-btn hx-btn-gold" data-hx="tab" data-tab="browse">Browse places</button></div>`
   }
+  const kindred = isKindred(actor)
   const card = (p, i) => {
     const T = TYPES[p.type]
     const owner = game.actors.get(p.ownerId)
@@ -159,7 +175,7 @@ function mineHtml (actor, state) {
         <div class="hx-safe-row hx-safe-foot"><span>${usd(cashPerNight(p))} a night${pct >= 100 ? ' · <b class="hx-full">safe is full</b>' : ''}</span>
         <button class="hx-btn hx-btn-gold hx-btn-sm" data-hx="collect" data-id="${esc(p.id)}" ${p.take > 0 ? '' : 'disabled'}><i class="fa-solid fa-sack-dollar"></i> Collect</button></div>
       </div>` : ''}
-      ${regularsPerNight(p) ? `<div class="hx-herd"><span><i class="fa-solid fa-droplet"></i> ${p.vessels} of ${regularsPerNight(p)} ${p.type === 'blood' ? 'bags' : (regularsPerNight(p) === 1 ? 'regular' : 'regulars')} tonight</span>
+      ${regularsPerNight(p) && kindred ? `<div class="hx-herd"><span><i class="fa-solid fa-droplet"></i> ${p.vessels} of ${regularsPerNight(p)} ${p.type === 'blood' ? 'bags' : (regularsPerNight(p) === 1 ? 'regular' : 'regulars')} tonight</span>
         <button class="hx-btn hx-btn-blood hx-btn-sm" data-hx="feed" data-id="${esc(p.id)}" ${p.vessels > 0 ? '' : 'disabled'}><i class="fa-solid fa-droplet"></i> Feed</button></div>` : ''}
     </article>`
   }
@@ -200,14 +216,14 @@ function propHtml (actor, state, id) {
       </div>
       <div class="hx-actions hx-actions-row">
         ${p.cash ? `<button class="hx-btn hx-btn-gold" data-hx="collect" data-id="${esc(p.id)}" ${p.take > 0 ? '' : 'disabled'}><i class="fa-solid fa-sack-dollar"></i> Collect</button>` : ''}
-        ${regularsPerNight(p) ? `<button class="hx-btn hx-btn-blood" data-hx="feed" data-id="${esc(p.id)}" ${p.vessels > 0 ? '' : 'disabled'}><i class="fa-solid fa-droplet"></i> Feed</button>` : ''}
+        ${regularsPerNight(p) && isKindred(actor) ? `<button class="hx-btn hx-btn-blood" data-hx="feed" data-id="${esc(p.id)}" ${p.vessels > 0 ? '' : 'disabled'}><i class="fa-solid fa-droplet"></i> Feed</button>` : ''}
       </div>
       ${p.blurb ? `<p class="hx-blurb">${esc(p.blurb)}</p>` : ''}
       ${p.note ? `<p class="hx-blurb hx-st-note"><i class="fa-solid fa-feather"></i> ${esc(p.note)}</p>` : ''}
       ${ups.length ? `<div class="hx-label">Upgrades</div><div class="hx-ups">${ups.map(upRow).join('')}</div>` : ''}
       <div class="hx-actions">
         ${mapButton(p)}
-        ${selling ? '<div class="hx-note">Up for sale. Waiting on a buyer.</div>' : `<button class="hx-btn hx-btn-ghost hx-btn-danger" data-hx="sell" data-id="${esc(p.id)}"><i class="fa-solid fa-sign-hanging"></i> Sell${resaleValue(p) ? ` · about ${shortUsd(resaleValue(p))}` : ''}</button>`}
+        ${selling ? '<div class="hx-note">Up for sale. Waiting on a buyer.</div>' : `<button class="hx-btn hx-btn-ghost hx-btn-danger" data-hx="sell" data-id="${esc(p.id)}"><i class="fa-solid fa-sign-hanging"></i> ${resaleValue(p) ? `Sell · about ${shortUsd(resaleValue(p))}` : 'Give it up'}</button>`}
       </div>
     </div>
   </div>`

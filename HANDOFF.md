@@ -64,7 +64,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-holdings (Holdings, new) | 0.1.0 | — | claude/project-thread-4vflub |
+| vtm-chronicle-phone-holdings (Holdings, new) | 0.1.1 | — | claude/project-thread-4vflub |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
@@ -94,6 +94,11 @@ store; item flag `holdingsId`). Sheet: Haven/Herd backgrounds named
 `"socket": true`, so enable + relaunch once. `api.havensOf(actorId)` is for
 the Heat module (lay low at a haven). Test: `tests/holdings-test.mjs` (68
 pass); screenshots checked in a headless browser with stand-ins only.
+0.1.1 (review pass, same branch): checked against the real world data
+(read from a copy of the LevelDB): groups The Camarilla / Touchstones /
+Mortals / The Anarchs are `groupType: organization` and are now excluded
+from owning places; several PCs already have Haven backgrounds (some typed
+`merit`, e.g. Graves), so the inbox warns before adding a second. 72 tests.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked

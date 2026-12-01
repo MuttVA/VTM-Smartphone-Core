@@ -48,13 +48,15 @@ const coteriesApi = () => {
 }
 
 /** The coteries (group Actors) this character is in. */
+/** The coteries (wod5e group Actors of type "coterie") this character is in. Factions and organizations don't count. */
 export function coteriesOf (actor) {
   if (!actor) return []
+  let groups = []
   try {
     const api = coteriesApi()
-    if (api?.getActorCoteries) return api.getActorCoteries(actor) ?? []
-  } catch { /* fall through */ }
-  return game.actors.filter(a => a.type === 'group' && (a.system?.members ?? []).includes(actor.uuid))
+    groups = api?.getActorCoteries ? (api.getActorCoteries(actor) ?? []) : game.actors.filter(a => a.type === 'group' && (a.system?.members ?? []).includes(actor.uuid))
+  } catch { groups = [] }
+  return groups.filter(g => (g.system?.groupType ?? 'coterie') === 'coterie')
 }
 
 function ownerFacts (ownerId) {
@@ -120,7 +122,11 @@ async function notify (ownerId, title, body, params = null) {
 
 async function alertStoryteller (title, body) {
   if (!game.user?.isGM) return
-  try { game.modules.get('vtm-chronicle-core')?.api?.ui?.toast?.(body, { title, icon: 'fa-solid fa-key' }) ?? ui.notifications?.info(`${title}: ${body}`) } catch { /* no UI */ }
+  try {
+    const toast = game.modules.get('vtm-chronicle-core')?.api?.ui?.toast
+    if (toast) toast(body, { title, icon: 'fa-solid fa-key' })
+    else ui.notifications?.info(`${title}: ${body}`)
+  } catch { /* no UI */ }
   try { await phone()?.pushNotification?.({ title, body, icon: 'fa-solid fa-key', appId: MODULE_ID, params: { screen: 'inbox' } }, game.user) } catch { /* optional */ }
   try {
     if (typeof ChatMessage === 'undefined') return
@@ -203,6 +209,19 @@ async function removePin (prop) {
   const journal = mapStores().find(j => storeOwner(j) === prop.pin.store)
   if (!journal) return
   try { await journal.update({ [`flags.${MAP_ID}.items.-=${prop.pin.id}`]: null }) } catch { /* already gone */ }
+}
+
+/** The Haven / Herd ratings already on a sheet (backgrounds or merits named so), to warn before adding more. */
+export function sheetBackgrounds (actor) {
+  const out = { haven: 0, herd: 0 }
+  const list = actor?.items?.contents ?? actor?.items
+  for (const i of (Array.isArray(list) ? list : (list?.[Symbol.iterator] ? [...list] : []))) {
+    if (i.type !== 'feature') continue
+    const pts = Number(i.system?.points) || 0
+    if (/^\s*haven/i.test(i.name ?? '')) out.haven = Math.max(out.haven, pts)
+    if (/herd/i.test(i.name ?? '')) out.herd = Math.max(out.herd, pts)
+  }
+  return out
 }
 
 /* ----- the sheet: Haven and Herd backgrounds, named after the place so they can be found again. */
@@ -328,6 +347,7 @@ const OPS = {
     const idx = state.props.findIndex(p => p.id === propId)
     const actor = game.actors.get(actorId)
     if (idx < 0 || !actor || !mayManage(state.props[idx], user, actor)) return { status: 'error' }
+    if (actor.system?.hunger === undefined) return { status: 'notKindred' }
     const hunger = Number(actor.system?.hunger?.value ?? 0)
     const res = feedFrom(state.props[idx], hunger)
     if (!res.ok) return { status: res.reason }
@@ -459,7 +479,8 @@ const OPS = {
     const reason = String(why || '').slice(0, 160)
     logLine(state, `${prop.name} was hit${res.lost ? `, ${usd(res.lost)} gone` : ''}`)
     await saveState(state)
-    const body = `${reason ? `${reason} ` : ''}${res.lost ? `${usd(res.lost)} gone from the safe.` : 'The safe held.'}${prop.closed ? ` Closed for ${prop.closed} night${prop.closed === 1 ? '' : 's'}.` : ''}`
+    const safeText = prop.cash > 0 || res.lost ? (res.lost ? `${usd(res.lost)} gone from the safe.` : 'The safe held.') : (reason ? '' : 'Someone got in.')
+    const body = `${reason ? `${reason} ` : ''}${safeText}${prop.closed ? ` Closed for ${prop.closed} night${prop.closed === 1 ? '' : 's'}.` : ''}`
     await notify(prop.ownerId, `${prop.name} was hit`, body, { propId: prop.id })
     wire('holdings.hit', { title: `${prop.name} was hit${res.lost ? `: ${usd(res.lost)} taken` : ''}`, detail: reason, actorId: prop.ownerId, severity: 'danger', location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null, data: { propId, lost: res.lost } })
     return { status: 'ok', lost: res.lost }
@@ -502,7 +523,7 @@ const OPS = {
   async stRunNight ({ night = null, force = false } = {}) {
     const state = getState()
     if (!force && night != null && state.lastNight != null && Number(night) <= state.lastNight) return { status: 'already' }
-    if (!force && night == null && Date.now() - state.lastRunAt < 6 * 3600 * 1000) return { status: 'already' }
+    if (!force && night == null && Date.now() - state.lastRunAt < 6 * 3600 * 1000) return { status: 'already', lastRunAt: state.lastRunAt }
     const results = state.props.map(p => accrue(p))
     state.props = results.map(r => r.prop)
     if (night != null) state.lastNight = Number(night)

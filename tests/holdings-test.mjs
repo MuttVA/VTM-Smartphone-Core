@@ -208,5 +208,23 @@ ok(r.status === 'ok' && S.getState().listings[0].name === 'Chapel of the Bells',
 await O.stDeleteListing({ listingId: r.id })
 ok(!S.getState().listings.some(x => x.id === r.id), 'deleted')
 
+
+// 0.1.1 review fixes
+const camarilla = makeActor('g2', 'The Camarilla', { type: 'group', owner: null, members: ['Actor.a1'] })
+camarilla.system.groupType = 'organization'
+actors.push(camarilla)
+ok(S.coteriesOf(nadia).map(c => c.id).join() === 'g1', 'factions and organizations are not coteries')
+ok((await O.ask({ kind: 'claim', actorId: 'a1', ownerId: 'g2', listingId: 'tract-home' }, p1)).status === 'error', 'cannot claim in the Camarilla\'s name')
+const ghoul = makeActor('a9', 'Renfield')
+delete ghoul.system.hunger
+actors.push(ghoul)
+await O.stGrant({ listingId: 'desert-bloom', ownerId: 'a9' })
+await O.stRunNight({ force: true })
+const bloom = S.getState().props.find(x => x.listingId === 'desert-bloom')
+ok((await O.feed({ propId: bloom.id, actorId: 'a9' }, p1)).status === 'notKindred', 'a ghoul cannot feed on the regulars')
+nadia.items.contents = [{ type: 'feature', name: 'Haven 2 (The Ogden)', system: { points: 2 } }, { type: 'feature', name: 'Herd background(PT)', system: { points: 1 } }]
+const bg = S.sheetBackgrounds(nadia)
+ok(bg.haven === 2 && bg.herd === 1, 'reads Haven and Herd already on the sheet, whatever they are called')
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

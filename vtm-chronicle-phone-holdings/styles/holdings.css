@@ -226,3 +226,12 @@ body.vtmc-reduce-motion .hx * { animation: none !important; transition: none !im
 .hx-chat-head { font-weight: 700; margin-bottom: 2px; }
 .hx-chat-head i { color: #b8862f; }
 .hx-chat-foot { font-size: 11px; opacity: 0.75; margin-top: 4px; }
+
+/* ---- 0.1.1: balance line on an offer, Storyteller facts on a request */
+.hx-balance { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hx-line); font-size: 12px; color: var(--hx-muted); }
+.hx-balance strong { color: var(--hx-ink); font-size: 15px; }
+.hx-balance em { flex-basis: 100%; font-style: normal; color: #ffb4a8; font-size: 11px; }
+.hx-balance.is-short { border-color: rgba(214, 31, 69, 0.45); }
+.hx-facts { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--hx-muted); padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.hx-facts b { color: var(--hx-ink); font-weight: 600; }
+.hx-facts .warn { color: #ffb4a8; }

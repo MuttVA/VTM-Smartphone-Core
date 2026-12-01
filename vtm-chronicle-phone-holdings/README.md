@@ -77,4 +77,5 @@ and relaunch the world once**.
 
 ## Changelog
 
+- 0.1.1 (2026-12-01): review pass against the real world data. Only coterie-type groups can own places (not The Camarilla, Touchstones or other organizations); the Storyteller's inbox shows the buyer's balance and Resources and warns when the charge would put them in the red or when Haven/Herd is already on the sheet (then the sheet box starts unticked); Give has its own sheet tick box (off by default); the owner list shows player characters and coteries only; offers show the player's balance; ghouls can't Feed; a player with no assigned character gets their only one; Run night asks before paying a second night; a hit on a haven no longer talks about a safe; one GM alert instead of two; app badge counts only takings waiting. Not yet tried in Foundry.
 - 0.1.0 (2026-12-01): first version. Not yet tried in Foundry.

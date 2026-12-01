@@ -126,7 +126,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     render: (contentEl, context) => {
       injectStylesheet()
       const storyteller = game.user.isGM && !context.isNpcPhone && context.user?.id === game.user.id
-      const actor = storyteller ? null : context.actor
+      // A player with no assigned character still gets their only one (like Beast does).
+      let actor = storyteller ? null : context.actor
+      if (!actor && !storyteller && !context.user?.isGM) {
+        const mine = game.actors.filter(a => a.type !== 'group' && a.testUserPermission?.(context.user, 'OWNER'))
+        if (mine.length === 1) actor = mine[0]
+      }
       const token = foundry.utils.randomID()
       contentEl.dataset.hxMount = token
       const params = context.params ?? {}
