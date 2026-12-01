@@ -157,7 +157,26 @@ path, gkey, body = SEEN[-1]
 assert path == '/proxy/v1beta/models/gemini-nano-banana-2.1:generateContent', path
 assert gkey == 'sk-or-good' and body['generationConfig']['imageConfig'] == {'aspectRatio': '16:9', 'imageSize': '2K'}
 assert out['candidate']['width'] == 320
+assert body['generationConfig']['thinkingConfig'] == {'thinkingLevel': 'high'}, 'Nano Banana 2.1 thinks hard'
 NOCHAT['on'] = False
+# a proxy that refuses the thinking setting: asked again without it
+REFUSE = {'n': 0}
+orig2 = Fake.do_POST
+def post2(self):
+    if '/proxy/' in self.path and self.path.endswith('/chat/completions'):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        SEEN.append((self.path, None, body))
+        if 'reasoning' in body:
+            REFUSE['n'] += 1
+            return self.answer(400, {'error': {'message': 'Unknown field: reasoning'}})
+        return self.answer(200, {'choices': [{'message': {'images': [{'image_url': {'url': 'data:image/png;base64,' + png(200, 112)}}]}}]})
+    return orig2(self)
+Fake.do_POST = post2
+out = S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good', 'orBase': PROXY})
+assert REFUSE['n'] == 1 and 'reasoning' not in SEEN[-1][2] and out['candidate']['width'] == 200
+S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-3-pro-image', 'orKey': 'sk-or-good', 'orBase': PROXY})
+assert 'reasoning' not in SEEN[-1][2], 'Pro thinks by itself: nothing extra sent'
+Fake.do_POST = orig2
 print('proxy: ok')
 
 # ---- Higgsfield models still go to Higgsfield

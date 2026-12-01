@@ -583,7 +583,7 @@ def proxy_model(slug, base, key):
     return min(near, key=len) if near else slug
 
 
-def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL):
+def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
     """Make one 16:9 picture with an AI service's image model. Returns (PIL image, cost in USD or None)."""
     base = (base or OR_URL).rstrip('/')
     name = service_name(base)
@@ -591,6 +591,10 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL):
         raise RuntimeError('No OpenRouter key. Paste one under Options, or connect the Forge first.')
     size = size if size in OR_SIZES else '2K'
     model = proxy_model(slug, base, key)
+    # "Think hard" (what Higgsfield turned on): the flash Nano Bananas plan the picture before drawing it. Pro always thinks.
+    if think is None:
+        think = any(w in model.lower() for w in ('nano-banana-2', 'flash-image'))
+    hard = {'on': bool(think)}
     head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
     if key:
         head['Authorization'] = f'Bearer {key}'
@@ -608,6 +612,9 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL):
                 'image_config': {'aspect_ratio': '16:9', 'image_size': size},
                 # Google's own OpenAI-style endpoint and Gemini proxies read these
                 'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+        if hard['on']:
+            chat['reasoning'] = {'effort': 'high'}
+            chat['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
         return requests.post(f'{base}/chat/completions', headers=head, json=chat, timeout=600)
 
     def via_openai_images():
@@ -620,6 +627,8 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL):
         parts = [{'text': prompt}] + [{'inline_data': {'mime_type': 'image/jpeg', 'data': x['image_url']['url'].split(',', 1)[1]}} for x in refs]
         g = {'contents': [{'role': 'user', 'parts': parts}],
              'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+        if hard['on']:
+            g['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
         h = dict(head, **({'x-goog-api-key': key} if key else {}))
         return requests.post(f'{root}/v1beta/models/{model.split("/")[-1]}:generateContent', headers=h, json=g, timeout=600)
 
@@ -629,6 +638,9 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL):
     last = None
     for ask in order:
         r = ask()
+        if not r.ok and r.status_code == 400 and hard['on'] and not missing(r):
+            hard['on'] = False                  # the service refused the thinking setting: ask again without it
+            r = ask()
         last = r
         if not r.ok:
             if missing(r):
@@ -1212,7 +1224,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.9.1'
+VERSION = '0.9.2'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.9.1)
+# VtM Chronicle Suite — Scene Scout (0.9.2)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -67,6 +67,8 @@ Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
 ## Your Forge's AI service, such as UnoRouter (0.9.1)
 
 Generate and Restyle go through whatever service the Forge is connected to: OpenRouter, UnoRouter or another OpenAI-style proxy. Scout uses the Forge's address and key, so there is nothing to set up. The Nano Banana choices are named after the service ("Nano Banana Pro via unorouter.com"), and the service's own name for a model is found automatically (UnoRouter calls Pro `gemini-3-pro-image-preview`). Below them, Options lists every picture model the service offers.
+
+**Think hard (0.9.2):** Nano Banana 2.1 and Nano Banana 2 plan the picture before drawing it, as they did on Higgsfield. A service that refuses the setting is asked again without it. Pro always thinks.
 
 A proxy is asked through chat first, then through Gemini's own API at `/v1beta`, then through `/images/generations`. If a model only answers in words, Scout says so; try another model.
 
