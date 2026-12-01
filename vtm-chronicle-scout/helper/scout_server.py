@@ -14,7 +14,7 @@ Endpoints (all JSON):
                  -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
-  POST /generate {mode:'new'|'restyle', prompt, candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
+  POST /generate {mode:'new'|'restyle'|'fixup'|'revise', prompt, change? (revise), candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
@@ -497,7 +497,7 @@ def is_openrouter(base):
 
 
 def service_name(base):
-    return 'OpenRouter' if is_openrouter(base) else (urlparse(base).hostname or 'your AI service')
+    return 'OpenRouter' if is_openrouter(base) else re.sub(r'^(api|www)\.', '', urlparse(base).hostname or '') or 'your AI service'
 
 
 def data_url(img_or_path, max_side=3072):
@@ -1097,10 +1097,43 @@ def ref_files(refs, prefix):
     return out
 
 
+def wider_note(w, h):
+    """What to say when the picture is not already 16:9."""
+    ar = (w / h) if w and h else 16 / 9
+    if ar < 16 / 9 - 0.05:
+        return ('The finished frame is a wide 16:9 landscape, wider than the first image: extend the scene past its left and right edges, '
+                'continuing the street, buildings, ground and sky as they would really carry on. Keep everything from the original, '
+                'whole and unsquashed, near the middle. Do not crop it, stretch it or add borders.')
+    if ar > 16 / 9 + 0.05:
+        return ('The finished frame is 16:9, taller than the first image: extend the scene above and below it (more sky, more ground) '
+                'as it would really carry on, keeping everything from the original whole. Do not stretch it or add borders.')
+    return 'Keep the same 16:9 framing.'
+
+
+def fixup_prompt(w, h, style, match=''):
+    """0.12.0 "Fix up": the same place, made a 16:9 night backdrop at high quality."""
+    return (f'Edit the first image into a backdrop for a night scene. It must stay the same real place: keep its architecture, '
+            f'layout, signage, landmarks and camera angle. {wider_note(w, h)} '
+            'Make it deep night, around 3 AM: dark sky, and the place lit only by what would really be lit there at that hour '
+            '(street lights, signs, windows, neon, headlights), with believable light falling on wet or dry surfaces. '
+            'If it is already night, keep it night and only improve it. '
+            'Render it as a sharp, detailed, high-resolution photograph: remove blur, noise, compression blocks, watermarks, captions '
+            f'and text overlays, and take out people in the foreground.{match} {style}').strip()
+
+
+def revise_prompt(change, w, h, avoid=''):
+    """0.12.0 "Revise": change one thing in the picture, leave the rest alone."""
+    return (f'Edit the first image: {change.rstrip(". ")}. Change only that. Keep everything else as it is: the place, '
+            f'the camera angle, the composition, the light and the colours. {wider_note(w, h)} '
+            f'Keep it a sharp, photographic, high-resolution picture.{avoid}').strip()
+
+
 def do_generate(body):
     mode = body.get('mode') or 'new'
     scene = (body.get('prompt') or '').strip()
     city = (body.get('city') or '').strip()
+    if mode in ('fixup', 'revise') and not scene:
+        scene = (body.get('change') or (body.get('candidate') or {}).get('title') or 'the place').strip()
     if not scene:
         raise ValueError('Describe the scene first.')
     style = (body.get('style') if body.get('style') is not None else DEFAULT_STYLE).strip()
@@ -1124,28 +1157,41 @@ def do_generate(body):
         if via_or:
             img, cost = or_run(model[3:], prompt, images, size=body.get('orSize') or '2K', key=key, base=base)
             return img, cost
-        if mode == 'restyle' and model not in TAKES_IMAGES:
+        if mode != 'new' and model not in TAKES_IMAGES:
             model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
         job = hf_run(model, prompt=prompt, image_path=images, extra=extra)
         return fetch_image(job['result_url']), None
 
-    if mode == 'restyle':
+    if mode in ('restyle', 'fixup', 'revise'):
         c = body.get('candidate') or {}
         img = fetch_image(c['full'])
         if max(img.size) > 4096:
             img.thumbnail((4096, 4096))
-        tmp = CACHE / f'restyle-src-{int(time.time())}.png'
+        tmp = CACHE / f'{mode}-src-{int(time.time())}.png'
         img.save(tmp)
-        full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
-                       f'signage and camera angle.{match} {style}').strip()
-        out, cost = make(full_prompt, [tmp] + refs)
-        title = f'{c.get("title", "photo")} (restyled)'
+        base_title = re.sub(r'( \((restyled|fixed up|revised)\))+$', '', c.get('title') or 'photo')
+        if mode == 'fixup':
+            full_prompt = fixup_prompt(img.width, img.height, style, match)
+            title = f'{base_title} (fixed up)'
+        elif mode == 'revise':
+            change = (body.get('change') or '').strip()
+            if not change:
+                raise ValueError('Say what to change first, like "add rain" or "take out the cars".')
+            full_prompt = revise_prompt(change, img.width, img.height, avoid_sentence(avoid_list(body.get('avoid'))))
+            title = f'{base_title} (revised)'
+        else:
+            full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
+                           f'signage and camera angle.{match} {style}').strip()
+            title = f'{base_title} (restyled)'
+        out, cost = make(full_prompt, [tmp] + ([] if mode == 'revise' else refs))
     else:
         lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
         full_prompt = f'{scene}. {style}{match} {lead}'.strip()
         out, cost = make(full_prompt, refs)
         title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
-    info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}
+    info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip() if mode in ('new', 'restyle') else ''}
+    if mode in ('fixup', 'revise'):
+        info['from'] = (body.get('candidate') or {}).get('id') or ''
     if cost is not None:
         info['cost'] = cost
     if via_or:
@@ -1409,7 +1455,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.11.0'
+VERSION = '0.12.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

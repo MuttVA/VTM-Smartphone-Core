@@ -94,6 +94,34 @@ assert body['prompt'].startswith('Re-photograph the place in the first image')
 assert out['candidate']['title'] == 'Daytime street (restyled)'
 print('restyle sends the photo: ok')
 
+# ---- 0.12.0 Night fix: a portrait photo is widened to 16:9, made night, the house style goes along
+tall = S.to_cache(Image.new('RGB', (800, 1200), (200, 200, 220)), 'test')
+out = S.do_generate({'mode': 'fixup', 'prompt': '', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+                     'style': 'Gritty neon noir.', 'avoid': 'people, logos',
+                     'candidate': {'id': 'abc', 'full': f'cache:{tall}', 'title': 'Old motel (restyled)'}})
+body = SEEN[-1][2]
+assert len(body['input_references']) == 1 and body['aspect_ratio'] == '16:9'
+assert 'extend the scene past its left and right edges' in body['prompt'] and '3 AM' in body['prompt']
+assert 'Gritty neon noir.' in body['prompt'] and 'people' in body['prompt']
+assert out['candidate']['title'] == 'Old motel (fixed up)' and out['candidate']['from'] == 'abc' and out['candidate']['scene'] == ''
+print('night fix: ok')
+
+# ---- 0.12.0 Revise: only the change, no house style, the same place
+out = S.do_generate({'mode': 'revise', 'change': 'add rain', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+                     'style': 'Gritty neon noir.', 'refs': [{'full': f'cache:{tall}'}],
+                     'candidate': {'id': 'abc', 'full': f'cache:{name}', 'title': 'Daytime street (fixed up)'}})
+body = SEEN[-1][2]
+assert body['prompt'].startswith('Edit the first image: add rain. Change only that.')
+assert 'Gritty' not in body['prompt'] and len(body['input_references']) == 1, 'no style, no match-look pictures'
+assert 'Keep the same 16:9 framing' in body['prompt']
+assert out['candidate']['title'] == 'Daytime street (revised)'
+try:
+    S.do_generate({'mode': 'revise', 'change': ' ', 'model': 'or:x', 'orKey': 'sk-or-good', 'candidate': {'full': f'cache:{name}'}})
+    raise AssertionError('an empty change should be refused')
+except ValueError:
+    pass
+print('revise: ok')
+
 # ---- An OpenRouter without the Images API: asked through chat instead
 MODE['images'] = 'missing'
 out = S.do_generate({'mode': 'new', 'prompt': 'a motel', 'model': 'or:google/gemini-3.1-flash-image', 'orKey': 'sk-or-good'})

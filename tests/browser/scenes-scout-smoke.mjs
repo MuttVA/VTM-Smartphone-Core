@@ -259,7 +259,7 @@ try {
   const n0 = await c.locator(".sc-card").count();
   await c.click('[data-action="generate"]');
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n0, { timeout: 10000 });
-  assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /openrouter · 1920×1080/);
+  assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /^OpenRouter · 1920×1080/);
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.orKey")), "", "the Forge's key is not copied into Scout's settings");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-openrouter.png` });
 
@@ -294,6 +294,30 @@ try {
   assert.match(await lastCard.locator(".sc-ai").textContent(), /2\/10 · a news still/);
   assert.ok(await lastCard.evaluate((el) => el.classList.contains("is-avoided")), "turned down: dimmed");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-ailook.png` });
+  // 0.12.0: Night fix makes a new card from a found photo, just before it; Revise changes one thing in it
+  const photo = c.locator(".sc-card").first();
+  const photoId = await photo.getAttribute("data-id");
+  assert.match(await photo.locator('[data-action="fixup"]').textContent(), /Night fix/);
+  const n2 = await c.locator(".sc-card").count();
+  await photo.locator('[data-action="fixup"]').dispatchEvent("click");
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n2, { timeout: 10000 });
+  const fixed = c.locator(".sc-card").first();
+  assert.notEqual(await fixed.getAttribute("data-id"), photoId);
+  assert.match(await fixed.locator(".sc-title").textContent(), /\(fixed up\)$/);
+  assert.match(await fixed.locator(".sc-sub").textContent(), /^unorouter\.com · 1920×1080/, "says which service made it, not 'openrouter'");
+  assert.equal(await c.locator(".sc-card").nth(1).getAttribute("data-id"), photoId, "the original stays, just after");
+  await fixed.locator('[data-action="revise"]').dispatchEvent("click");
+  const reviseBox = fixed.locator("[data-revise-for]");
+  await reviseBox.waitFor();
+  await reviseBox.type("add rain");
+  assert.equal(await reviseBox.inputValue(), "add rain", "typing lands in the Revise box");
+  await reviseBox.press("Enter");
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 2, n2, { timeout: 10000 });
+  const revised = c.locator(".sc-card").first();
+  assert.match(await revised.locator(".sc-title").textContent(), /\(revised\)$/);
+  assert.doesNotMatch(await revised.locator(".sc-title").textContent(), /fixed up/, "the marks don't pile up");
+  assert.equal(await revised.locator("[data-revise-for]").inputValue(), "", "the new card keeps a Revise box open for the next change");
+  if (SHOTS) { await c.evaluate(() => document.querySelectorAll(".vtm-scout details").forEach((d) => { d.open = false; })); await c.screenshot({ path: `${SHOTS}/scout-revise.png` }); }
   assert.ok(await c.locator('[data-action="fresh"]').count(), "offers a fresh search");
 } finally {
   await browser.close();

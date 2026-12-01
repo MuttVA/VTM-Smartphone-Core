@@ -234,6 +234,9 @@ class SceneScout extends ApplicationV2 {
       clearTicked: SceneScout.#onClearTicked,
       tickAll: SceneScout.#onTickAll,
       restyle: SceneScout.#onRestyle,
+      fixup: SceneScout.#onFixup,
+      revise: SceneScout.#onRevise,
+      reviseGo: SceneScout.#onReviseGo,
       matchLook: SceneScout.#onMatchLook,
       clearRefs: SceneScout.#onClearRefs,
       editPrompt: SceneScout.#onEditPrompt,
@@ -261,6 +264,7 @@ class SceneScout extends ApplicationV2 {
     focus: {},           // id -> {x, y}
     saved: {},           // id -> scene name
     names: {},           // id -> the name typed in its card (kept while the cards redraw)
+    revise: {},          // id -> the change being typed in its card's Revise box (0.12.0)
     ticked: {},          // id -> true: picked for "Save all"
     genText: '',         // the long description used by Generate / Restyle
     refs: [],            // candidates marked "match this look" (max 3)
@@ -362,6 +366,10 @@ class SceneScout extends ApplicationV2 {
     all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid'); this.#vibeMark() }))
     all('[name="link"]').forEach(link => link.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } }))
     all('[data-name-for]').forEach(el => el.addEventListener('input', () => { this.state.names[el.dataset.nameFor] = el.value }))
+    all('[data-revise-for]').forEach(el => {
+      el.addEventListener('input', () => { this.state.revise[el.dataset.reviseFor] = el.value })
+      el.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onReviseGo.call(this, ev, el.closest('.sc-revise').querySelector('[data-action="reviseGo"]')) } })
+    })
     all('[data-tick]').forEach(el => el.addEventListener('change', () => {
       if (el.checked) this.state.ticked[el.dataset.tick] = true
       else delete this.state.ticked[el.dataset.tick]
@@ -516,7 +524,7 @@ class SceneScout extends ApplicationV2 {
       ${this.#destHtml()}
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
       <details class="sc-gen" data-block="gen" data-open="openGen" ${s.openGen || s.genText || s.refs.length ? 'open' : ''}>
-        <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate and the moon button use these; the search words if the first box is empty)</span></summary>
+        <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate, Night fix and Re-photograph use these; the search words if the first box is empty)</span></summary>
         ${this.#vibesHtml()}
         <div class="sc-prompt3">
         <label class="sc-pbox sc-want"><span><i class="fa-solid fa-camera"></i> What you want <em>this picture: as long as you like</em></span>
@@ -631,6 +639,8 @@ class SceneScout extends ApplicationV2 {
     const aiChip = c.ai ? [`<span class="vtmc-chip sc-ai ${c.ai.fit >= 7 ? 'good' : c.ai.fit <= AI_REJECT ? 'bad' : ''}" title="${esc(`The AI look: ${c.ai.why || ''}`)}"><i class="fa-solid fa-eye"></i> ${esc(c.ai.fit)}/10${c.ai.fit <= AI_REJECT && c.ai.why ? ` · ${esc(c.ai.why)}` : ''}</span>`] : []
     const tags = [...aiChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
     const hasHF = this.#canGenerate()
+    const noGen = viaOpenRouter(this.opts.genModel2) ? `Needs the ${this.#serviceName()} connection (the Forge's AI connection)` : `Pick an ${this.#serviceName()} model under Options → Generate with (Higgsfield has no credits)`
+    const revising = s.revise[c.id]
     const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
     const mtList = !!theaterApi()?.setList
     return `
@@ -644,17 +654,23 @@ class SceneScout extends ApplicationV2 {
       </div>
       <div class="sc-meta">
         <div class="sc-title" title="${esc(c.prompt || c.title)}">${esc(c.title)}</div>
-        <div class="sc-sub">${esc(c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
+        <div class="sc-sub">${esc(c.source === 'openrouter' ? (c.credit || 'AI') : c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
         <div class="sc-tags">${tags}</div>
         <div class="sc-actions">
           <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(name)}" title="Scene name">
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
           ${mtList ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="saveTonight" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Save it to the Library and add it to Tonight's set list (the backdrop stays as it is)"><i class="fa-solid fa-list-ol"></i></button>` : ''}
-          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with your description and house style (the Generate with model in Options)"><i class="fa-solid fa-moon"></i></button>
+          <button class="vtmc-btn sc-fixup" data-action="fixup" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Fix it up: the same place made 16:9 (filling in past the edges), sharper, and deep night in your Always include style. Makes a new card; the original stays.' : noGen)}"><i class="fa-solid fa-moon"></i> Night fix</button>
+          <button class="vtmc-btn ${revising != null ? 'is-on' : ''}" data-action="revise" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Change one thing in this picture (add rain, take out the cars, more neon) and keep the rest' : noGen)}"><i class="fa-solid fa-pen-to-square"></i> Revise</button>
+          <button class="vtmc-btn vtmc-btn--ghost" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Re-photograph this place from scratch with your description and house style' : noGen)}"><i class="fa-solid fa-camera-rotate"></i></button>
           <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
           ${c.scene ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="editPrompt" data-id="${esc(c.id)}" title="Put this picture's description back in the box to refine it"><i class="fa-solid fa-pen"></i></button>` : ''}
           ${f ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="autofocus" data-id="${esc(c.id)}" title="Let Scout pick the crop again"><i class="fa-solid fa-crosshairs"></i></button>` : ''}
         </div>
+        ${revising != null && hasHF ? `<div class="sc-revise">
+          <input class="vtmc-input" type="text" data-revise-for="${esc(c.id)}" value="${esc(revising)}" placeholder="What to change, e.g. add rain and wet streets, take out the cars, more pink neon" ${busy ? 'disabled' : ''}>
+          <button class="vtmc-btn vtmc-btn--primary" data-action="reviseGo" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> Change it</button>
+        </div>` : ''}
       </div>
     </div>`
   }
@@ -837,6 +853,54 @@ class SceneScout extends ApplicationV2 {
     } catch (err) { toast(err.message, 'danger') }
     delete this.state.cardBusy[c.id]
     this.render()
+  }
+
+  /** 0.12.0: change the picture itself (Night fix or Revise); the new picture lands just before the old one. */
+  async #edit (c, mode, extra = {}, label = 'Working…') {
+    this.#readForm()
+    this.state.cardBusy[c.id] = label
+    this.render()
+    let made = null
+    try {
+      const body = { ...this.#genBody(), mode, prompt: '', candidate: c, ...extra }
+      body.refs = mode === 'fixup' ? body.refs.filter(r => r.full !== c.full) : []
+      const { candidate } = await helper('/generate', body)
+      if (!candidate.title || candidate.title === 'photo') candidate.title = c.title
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      if (this.state.names[c.id]) this.state.names[candidate.id] = this.state.names[c.id]
+      this.#made(candidate)
+      made = candidate
+    } catch (err) { toast(err.message, 'danger') }
+    delete this.state.cardBusy[c.id]
+    this.render()
+    return made
+  }
+
+  static async #onFixup (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (c) await this.#edit(c, 'fixup', {}, 'Making it night…')
+  }
+
+  static #onRevise (event, target) {
+    const id = target.dataset.id
+    if (this.state.revise[id] != null) delete this.state.revise[id]
+    else this.state.revise[id] = ''
+    this.render()
+    if (this.state.revise[id] != null) this.element?.querySelector(`[data-revise-for="${CSS.escape(id)}"]`)?.focus()
+  }
+
+  static async #onReviseGo (event, target) {
+    const c = this.#find(target?.dataset.id)
+    if (!c) return
+    const change = String(this.state.revise[c.id] ?? '').trim()
+    if (!change) return toast('Say what to change first, like "add rain" or "take out the cars".', 'warn')
+    const made = await this.#edit(c, 'revise', { change }, 'Changing it…')
+    if (made) {
+      delete this.state.revise[c.id]
+      this.state.revise[made.id] = ''   // the new card keeps a Revise box open, to change something else
+      this.render()
+    }
   }
 
   static #onMatchLook (event, target) {
@@ -1130,6 +1194,7 @@ class SceneScout extends ApplicationV2 {
 function focusSelector (el) {
   if (!el?.matches?.('input, textarea, select')) return null
   if (el.dataset.nameFor) return `[data-name-for="${CSS.escape(el.dataset.nameFor)}"]`
+  if (el.dataset.reviseFor) return `[data-revise-for="${CSS.escape(el.dataset.reviseFor)}"]`
   const n = el.getAttribute('name')
   return n ? `[name="${CSS.escape(n)}"]` : null
 }

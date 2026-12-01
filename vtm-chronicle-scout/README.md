@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.11.0)
+# VtM Chronicle Suite — Scene Scout (0.12.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,15 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Night fix and Revise (0.12.0)
+
+Every card now has two buttons that change the picture itself rather than prompting a new one:
+
+- **Night fix** (moon): the same place, made a 16:9 backdrop. A tall or narrow photo is widened by filling in past its edges; it is made deep night (around 3 AM) in your Always include style, sharpened, and cleared of watermarks, captions and people in the foreground. Good for found photos that are nearly right.
+- **Revise** (pen): type one change ("add rain", "take out the cars", "more pink neon") and press Enter. Only that changes; the new card keeps its Revise box open so you can keep going.
+
+Both make a new card just before the old one, which stays. Both need a generator (your Forge's AI service, such as UnoRouter, picked under Options → Generate with) and cost one picture each. Re-photograph (camera) is the old moon button: it re-shoots the place from your description. Generated cards now name the service that made them (unorouter.com) instead of "openrouter".
 
 ## AI look and more results (0.11.0)
 

@@ -70,7 +70,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.11.0 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.12.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -92,6 +92,8 @@ openrouter.ai, the helper:
 0.9.4: UnoRouter's chat route returned 1376×768 when 2K was asked. Gemini models now try `/v1beta` generateContent first, and chat also sends `extra_body.google.image_config`. The helper prints `[scout] <service> <model> via <route>: HTTP <code>`.
 0.10.0: vibes (world setting `vibes` [{name, always, never}]): named presets of the houseStyle + avoid boxes, in a row at the top of the Prompt section.
 0.11.0: AI look (`POST /vision`). The helper sends thumbnails (448 px data URLs, 10 to a call, 4 calls at a time) to a vision model on the Forge's service (`pick_vision_model` prefers gemini-3-flash / 2.5-flash / claude-haiku / gpt mini, or the `visionModel` client setting). It reads JSON {ratings:[{n, fit, why}]} and keeps the marks in `cache/vision.json`. The panel runs it after each search (`aiLook` client setting) and re-sorts with `rankCompare` (`AI_REJECT` = 3 sinks). Search: the plain subject is always added to the Forge's queries (up to 4); a `broad_query` second round runs when fewer than 24 pictures pass; the scoring cap is 90. Tests: `tests/scout-vision-test.py`, scout-rules, browser smoke.
+
+0.12.0: Night fix and Revise. `/generate` takes mode `fixup` (`fixup_prompt`: 16:9 via `wider_note`, deep night, sharpen, house style + match-look refs) and `revise` (`revise_prompt`: body.change only, no style, no refs). Both send the card's picture as the first image, title "(fixed up)" / "(revised)" (marks don't pile up), `from` = source id. Panel: `#edit`, Night fix / Revise / Re-photograph buttons, per-card Revise box (`state.revise`). `service_name` drops a leading api./www. Tests: scout-openrouter, browser smoke. Untested against real UnoRouter edits.
 `POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
 image endpoint is not documented (openapi.json is blocked to fetchers), so the
 first real Generate is the test.
