@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.10.1)
+# VtM Chronicle Suite — Scene Scout (0.10.2)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,8 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+**0.10.2:** whole-web (Brave) results no longer include TV news stills and social posts. Scout skips news, video and social sites, titles that read like a news story (breaking, shooting, arrest…), and pictures Brave gives no size for, which are almost always small article thumbnails.
 
 **0.10.1:** Never include now takes up to 60 items, up from 30, when the 31st was silently dropped. A leading "no" ("no people") is read as "people", because the generator is already told "Do not include:".
 

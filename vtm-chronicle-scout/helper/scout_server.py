@@ -187,6 +187,12 @@ _brave_last = 0.0
 # Stock-photo sites only expose small watermarked previews; skip them
 STOCK = ('istockphoto', 'gettyimages', 'shutterstock', 'dreamstime', 'alamy', '123rf', 'depositphotos',
          'stock.adobe', 'adobestock', 'pinterest', 'etsy', 'vecteezy', 'freepik', 'agefotostock', 'pond5')
+# News and social sites: TV stills with captions, people and police tape, never a clean backdrop (0.10.2)
+NEWS = ('news', 'ktnv', 'fox5vegas', 'kvvu', 'klas', 'reviewjournal', 'lasvegassun', 'kolotv', 'cnn.', 'nypost', 'dailymail',
+        'apnews', 'reuters', 'usatoday', 'arcpublishing', 'gannett', 'nexstar', 'graydc', 'scrippsdigital', 'brightspotcdn',
+        'youtube', 'ytimg', 'tiktok', 'facebook', 'fbcdn', 'instagram', 'twimg', 'twitter', 'reddit', 'redd.it', 'patch.com')
+NEWS_TITLE = re.compile(r'\b(breaking|shooting|shots fired|killed|stabbing|arrest(ed)?|police (say|said|investigat\w*)|'
+                        r'suspect|crash|fire crews?|briefing|covid|vigil|lawsuit|news|reports?|watch:|video:|live:)\b', re.I)
 STOCK_EXCLUDE = ' '.join(f'-site:{d}' for d in ('istockphoto.com', 'gettyimages.com', 'shutterstock.com',
                                                  'dreamstime.com', 'stock.adobe.com', 'alamy.com', 'pinterest.com'))
 
@@ -212,13 +218,16 @@ def search_brave(q, limit):
         full = props.get('url') or x.get('url')
         if not full:
             continue
-        where = f"{x.get('source', '')} {full}".lower()
-        if any(k in where for k in STOCK):
+        where = f"{x.get('source', '')} {full} {x.get('url', '')}".lower()
+        if any(k in where for k in STOCK) or any(k in where for k in NEWS):
             continue
+        if NEWS_TITLE.search(x.get('title') or ''):
+            continue                         # a news story's photo: people, captions, crime scenes
+        if not (props.get('width') and props.get('height')):
+            continue                         # no size given: almost always a small article or video thumbnail
         out.append(dict(
             source='web', title=x.get('title') or x.get('source') or 'Web image',
             full=full, thumb=th.get('src') or full,
-            # Brave doesn't always know the original size; 0 = unknown (not filtered out)
             width=int(props.get('width') or 0), height=int(props.get('height') or 0),
             page=x.get('url', ''), license='', credit=(x.get('source') or '')[:80]))
     return out
@@ -1236,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.10.1'
+VERSION = '0.10.2'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 
