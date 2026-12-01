@@ -14,11 +14,12 @@ Endpoints (all JSON):
                  -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
-  POST /generate {mode:'new'|'restyle', prompt, candidate?, model?, style?, avoid?}
+  POST /generate {mode:'new'|'restyle', prompt, candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
 
+import base64
 import hashlib
 import io
 import json
@@ -445,6 +446,93 @@ def hf_run(model, prompt=None, image_path=None, extra=None, timeout='15m'):
     return job
 
 
+# ----------------------------------------------------------------------------
+# OpenRouter (pay per picture, no credits): Nano Banana 2.1 / Pro / 2 through openrouter.ai's Images API
+# ----------------------------------------------------------------------------
+
+OR_URL = 'https://openrouter.ai/api/v1'
+OR_SIZES = {'1K', '2K', '4K'}
+
+
+def or_key(body=None):
+    """The OpenRouter key: the one the Scout window sends (its own, or the Forge's), else config.json's openrouterKey."""
+    return ((body or {}).get('orKey') or load_config().get('openrouterKey') or '').strip()
+
+
+def data_url(img_or_path, max_side=3072):
+    img = Image.open(img_or_path) if isinstance(img_or_path, (str, Path)) else img_or_path
+    img = ImageOps.exif_transpose(img).convert('RGB')
+    if max(img.size) > max_side:
+        img.thumbnail((max_side, max_side))
+    buf = io.BytesIO()
+    img.save(buf, 'JPEG', quality=90)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+
+
+def or_image_from(item):
+    """One picture out of an OpenRouter answer: base64, a data: URL, or a download link."""
+    if isinstance(item, dict):
+        b64 = item.get('b64_json')
+        url = item.get('url') or (item.get('image_url') or {}).get('url')
+    else:
+        b64, url = None, str(item)
+    if not b64 and url and url.startswith('data:'):
+        b64 = url.split(',', 1)[1]
+    if b64:
+        return Image.open(io.BytesIO(base64.b64decode(b64))).convert('RGB')
+    if url:
+        return fetch_image(url)
+    raise RuntimeError('OpenRouter sent no picture back.')
+
+
+def or_error(r):
+    try:
+        e = r.json().get('error') or {}
+        msg = e.get('message') if isinstance(e, dict) else str(e)
+    except Exception:
+        msg = (r.text or '')[:200]
+    if r.status_code == 401:
+        return 'OpenRouter: the key was refused. Check the OpenRouter key in Scout\'s Options (or the Forge connection).'
+    if r.status_code == 402:
+        return 'OpenRouter: not enough credit on your OpenRouter account. Top up at openrouter.ai/settings/credits.'
+    return f'OpenRouter ({r.status_code}): {msg or "it refused the request"}'
+
+
+def or_run(slug, prompt, images=(), size='2K', key=''):
+    """Make one 16:9 picture with an OpenRouter image model. Returns (PIL image, cost in USD or None)."""
+    if not key:
+        raise RuntimeError('No OpenRouter key. Paste one under Options → OpenRouter key (or set the Forge up with OpenRouter).')
+    size = size if size in OR_SIZES else '2K'
+    head = {'Authorization': f'Bearer {key}', 'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    refs = [{'type': 'image_url', 'image_url': {'url': data_url(f)}} for f in images]
+    body = {'model': slug, 'prompt': prompt, 'aspect_ratio': '16:9', 'resolution': size, 'n': 1, 'response_format': 'b64_json'}
+    if refs:
+        body['input_references'] = refs
+    r = requests.post(f'{OR_URL}/images', headers=head, json=body, timeout=600)
+    if r.status_code in (404, 405) or (r.status_code == 400 and 'images' in (r.text or '').lower() and 'not' in (r.text or '').lower()):
+        # an older OpenRouter or a model only on chat: ask for the picture in a chat answer instead
+        content = [{'type': 'text', 'text': prompt}] + refs
+        chat = {'model': slug, 'modalities': ['image', 'text'], 'messages': [{'role': 'user', 'content': content}],
+                'image_config': {'aspect_ratio': '16:9', 'image_size': size}}
+        r = requests.post(f'{OR_URL}/chat/completions', headers=head, json=chat, timeout=600)
+        if not r.ok:
+            raise RuntimeError(or_error(r))
+        j = r.json()
+        msg = ((j.get('choices') or [{}])[0].get('message') or {})
+        pics = msg.get('images') or []
+        if not pics:
+            raise RuntimeError('OpenRouter: the model answered without a picture' + (f': {str(msg.get("content"))[:160]}' if msg.get('content') else '.'))
+        return or_image_from(pics[0]), (j.get('usage') or {}).get('cost')
+    if not r.ok:
+        raise RuntimeError(or_error(r))
+    j = r.json()
+    pics = j.get('data') or []
+    if not pics:
+        raise RuntimeError('OpenRouter sent no picture back.')
+    return or_image_from(pics[0]), (j.get('usage') or {}).get('cost')
+
+
 def to_cache(img, prefix):
     name = f'{prefix}-{int(time.time() * 1000)}.png'
     img.save(CACHE / name)
@@ -458,7 +546,7 @@ def cache_candidate(img, title, source, extra=None):
     tname = name.replace('.png', '-thumb.jpg')
     th.save(CACHE / tname, quality=85)
     c = dict(source=source, title=title, full=f'cache:{name}', thumb=f'/cache/{tname}',
-             width=img.width, height=img.height, page='', license='generated', credit='Higgsfield')
+             width=img.width, height=img.height, page='', license='generated', credit={'openrouter': 'OpenRouter'}.get(source, 'Higgsfield'))
     c.update(extra or {})
     c.update(score_image(img, img.width, img.height))
     c['auto'] = [round(v, 3) for v in focus_point(img)]
@@ -840,12 +928,24 @@ def do_generate(body):
     if city and city.lower() not in scene.lower() and len(scene) < 200:
         scene = f'{scene.rstrip(". ")}, {city}'
     model = body.get('model') or 'nano_banana_2_1'
-    extra = dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
+    via_or = model.startswith('or:')
+    extra = {} if via_or else dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
     if model == 'nano_banana_2_1' and body.get('lookup', True):
         extra['enable_image_search'] = 'true'      # look up real photos of the place first
-    refs = ref_files(body.get('refs'), 'gen') if model in TAKES_IMAGES else []
+    refs = ref_files(body.get('refs'), 'gen') if (via_or or model in TAKES_IMAGES) else []
     match = (' Match the lighting, color grade and photographic style of the reference image'
              + ('s' if len(refs) > 1 else '') + ' that follow the first.') if refs else ''
+    key = or_key(body) if via_or else ''
+
+    def make(prompt, images):
+        nonlocal model, extra
+        if via_or:
+            img, cost = or_run(model[3:], prompt, images, size=body.get('orSize') or '2K', key=key)
+            return img, cost
+        if mode == 'restyle' and model not in TAKES_IMAGES:
+            model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
+        job = hf_run(model, prompt=prompt, image_path=images, extra=extra)
+        return fetch_image(job['result_url']), None
 
     if mode == 'restyle':
         c = body.get('candidate') or {}
@@ -856,18 +956,17 @@ def do_generate(body):
         img.save(tmp)
         full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
                        f'signage and camera angle.{match} {style}').strip()
-        if model not in TAKES_IMAGES:
-            model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
-        job = hf_run(model, prompt=full_prompt, image_path=[tmp] + refs, extra=extra)
+        out, cost = make(full_prompt, [tmp] + refs)
         title = f'{c.get("title", "photo")} (restyled)'
     else:
         lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
         full_prompt = f'{scene}. {style}{match} {lead}'.strip()
-        job = hf_run(model, prompt=full_prompt, image_path=refs, extra=extra)
+        out, cost = make(full_prompt, refs)
         title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
-    img = fetch_image(job['result_url'])
-    return dict(candidate=cache_candidate(img, title, 'higgsfield', {
-        'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}))
+    info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}
+    if cost is not None:
+        info['cost'] = cost
+    return dict(candidate=cache_candidate(out, title, 'openrouter' if via_or else 'higgsfield', info))
 
 
 HEALTH_CACHE = {'at': 0, 'hf': None}
@@ -875,7 +974,7 @@ HEALTH_CACHE = {'at': 0, 'hf': None}
 
 def do_health(fresh=False):
     info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version=VERSION, dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
-                keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
+                openrouter=bool(or_key()), keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:
         # Asking the Higgsfield CLI takes a few seconds, so its answer is kept for a minute (opening Scout is instant)
@@ -989,7 +1088,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.7.0'
+VERSION = '0.9.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

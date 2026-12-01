@@ -219,6 +219,27 @@ try {
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.avoid")), "people, snow");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-prompt.png` });
 
+  // 0.9.0: Generate through OpenRouter with the Forge's key (no Higgsfield on this PC)
+  assert.ok(await c.locator('[data-action="generate"]').isDisabled(), "no Higgsfield and no OpenRouter: Generate is off");
+  await c.evaluate(() => {
+    game.modules.set("vtm-chronicle-forge", { active: true, api: { isConfigured: () => false } });
+    SETTINGS.set("vtm-chronicle-forge.baseUrl", "https://openrouter.ai/api/v1");
+    SETTINGS.set("vtm-chronicle-forge.apiKey", "sk-or-forge");
+  });
+  if (!(await c.locator('[name="genModel2"]').isVisible())) await c.click("summary >> text=Options");
+  await c.selectOption('[name="genModel2"]', "or:google/gemini-3-pro-image");
+  await c.waitForTimeout(300);
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.genModel2")), "or:google/gemini-3-pro-image");
+  assert.ok(await c.locator(".sc-pill", { hasText: "OpenRouter ready" }).count(), "the Forge's OpenRouter key is picked up");
+  assert.ok(!(await c.locator('[data-action="generate"]').isDisabled()), "Generate is on with OpenRouter");
+  assert.equal(await c.locator('[name="orKey"]').getAttribute("placeholder"), "using the Forge's OpenRouter key");
+  const n0 = await c.locator(".sc-card").count();
+  await c.click('[data-action="generate"]');
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n0, { timeout: 10000 });
+  assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /openrouter · 1920×1080/);
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.orKey")), "", "the Forge's key is not copied into Scout's settings");
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-openrouter.png` });
+
   // the same search again is instant (from the helper's memory)
   await c.click('.sc-rchip, [data-action="search"]');
   const t0 = Date.now();

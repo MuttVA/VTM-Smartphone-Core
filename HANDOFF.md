@@ -70,7 +70,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.8.0 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.9.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -91,6 +91,21 @@ the content existed. Opt out: `data-scroll-reset`, `api.scroll.forget(el)`.
 Theater 0.27.1 also restores `.mt-body` after `_onRender` mounts a tab.
 Tests: `tests/browser/scroll-keep-test.mjs`, delete-keeps-scroll step in the
 scenes smoke (fails without the keeper).
+
+**2026-12-01, later (same branch).** Higgsfield went to 0 credits (the plan
+lapsed), so Poorly asked for Nano Banana without it. Scene Scout 0.9.0 can
+Generate or Restyle through OpenRouter. Model values `or:<slug>` go to
+`google/gemini-nano-banana-2.1`, `google/gemini-3-pro-image` or
+`google/gemini-3.1-flash-image`. The helper (`or_run`) posts to
+`/api/v1/images` with `resolution` and `aspect_ratio` 16:9, and sends pictures
+as `input_references` data URLs. If that endpoint is missing it falls back to
+chat/completions with `modalities` and `image_config`. The key comes from the
+window (Scout client setting `orKey`, else the Forge's `apiKey` when its
+`baseUrl` is openrouter.ai), else config.json `openrouterKey`. `orSize` is
+2K or 4K. The cost is returned as `candidate.cost` and shown in a toast.
+Tests: `tests/scout-openrouter-test.py` (stand-in OpenRouter) and an
+OpenRouter step in the browser smoke. Not yet tried against the real
+OpenRouter.
 
 **2026-12-01 (branch `claude/project-thread-8oqnnc`, on top of master
 8f9b9d4).** Poorly asked for a master folder structure for Las Vegas by Night
@@ -229,6 +244,9 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
   makes the 15 master Scene folders; moving a scene and a backdrop into one
   path; Scout's Save into guess; a mood's light and music when a card, the set
   list or Night Desk makes the picture the backdrop. Stand-ins only.
+- **Scout via OpenRouter (0.9.0).** Generate and Restyle with each of the three
+  OpenRouter models at 2K and 4K. Check that the picture is 16:9, the cost toast
+  appears, and the Forge's key is picked up.
 - **Scroll keeper (Core 0.6.0).** Click around every suite window while
   scrolled down (Scenes delete, Night Desk, Forge, phone apps, Battle Mode)
   and check nothing jumps; also that tab switches still start at the top.

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.8.0)
+# VtM Chronicle Suite — Scene Scout (0.9.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,20 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## OpenRouter instead of Higgsfield (0.9.0)
+
+Generate and the moon (restyle) button can use **OpenRouter** instead of Higgsfield: you pay per picture from your OpenRouter balance, with no credits that reset. Options → **Generate with** has an *OpenRouter* group:
+- **Nano Banana 2.1** (~$0.05 at 2K, ~$0.08 at 4K)
+- **Nano Banana Pro** ($0.13 at 2K, $0.24 at 4K)
+- **Nano Banana 2** ($0.10 at 2K, $0.15 at 4K)
+
+Prices are OpenRouter's on 2026-12-01. Nano Banana 2.1's price is an estimate, because OpenRouter lists it per token. A toast shows what each picture actually cost.
+
+- **OpenRouter picture size**: 2K (default; Save's free Quick upscale takes it to 4K) or 4K.
+- **OpenRouter key**: if the Forge is connected to OpenRouter, Scout uses the Forge's key and the box says so. Otherwise paste a key (kept in this browser only), or put `"openrouterKey"` in the helper's `config.json`.
+- Higgsfield's upscale and Widen with AI still need Higgsfield. "Look up real photos first" is a Higgsfield-only feature.
+- Needs the 0.9.0 helper: restart *Start Scene Scout.bat*.
 
 ## Save into (0.8.0)
 

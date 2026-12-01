@@ -130,6 +130,16 @@ async function smarterQueries (scenario, city) {
 }
 
 const KEYED = ['brave', 'pexels', 'unsplash', 'flickr']
+
+/** The Forge's OpenRouter key, when the Forge is connected to OpenRouter (so one key pays for both). */
+function forgeOpenRouterKey () {
+  try {
+    if (!game.modules.get(FORGE_ID)?.active) return ''
+    const url = String(game.settings.get(FORGE_ID, 'baseUrl') || '')
+    return /openrouter\.ai/i.test(url) ? String(game.settings.get(FORGE_ID, 'apiKey') || '').trim() : ''
+  } catch { return '' }
+}
+const viaOpenRouter = model => String(model || '').startsWith('or:')
 const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
 
 /**
@@ -257,7 +267,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -329,7 +339,7 @@ class SceneScout extends ApplicationV2 {
     const all = sel => [...(root.matches?.(sel) ? [root] : []), ...root.querySelectorAll(sel)]
     all('[data-opt]').forEach(el => el.addEventListener('change', () => {
       this.#readForm()
-      if (el.name === 'saveFolder' || el.name === 'saveTo') this.render()
+      if (['saveFolder', 'saveTo', 'genModel2', 'orKey'].includes(el.name)) this.render() // genModel2 / orKey: Generate and the moon button turn on or off
     }))
     all('[name="scenario"]').forEach(input => {
       input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
@@ -379,6 +389,8 @@ class SceneScout extends ApplicationV2 {
       widen: v('widen')?.value || 'crop',
       genModel2: v('genModel2')?.value || 'nano_banana_2_1',
       lookup: !!v('lookup')?.checked,
+      orKey: (v('orKey')?.value ?? this.opts.orKey ?? '').trim(),
+      orSize: v('orSize')?.value || this.opts.orSize || '2K',
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
@@ -433,7 +445,7 @@ class SceneScout extends ApplicationV2 {
     const status = !h
       ? '<span class="sc-pill">checking helper…</span>'
       : h.ok
-        ? `<span class="sc-pill ok">helper online</span>${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
+        ? `<span class="sc-pill ok">helper online</span>${this.#orReady() ? '<span class="sc-pill ok" title="Generate and Restyle can use OpenRouter (pay per picture)">OpenRouter ready</span>' : ''}${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
         : `<span class="sc-pill bad">helper offline</span><span class="sc-hint">Run <code>modules/${MODULE_ID}/helper/Start Scene Scout.bat</code>, then <a data-action="refresh">check again</a>.</span>`
     const pct = s.progress?.total ? Math.round(100 * s.progress.done / s.progress.total) : 0
     const busyText = s.progress
@@ -470,7 +482,7 @@ class SceneScout extends ApplicationV2 {
         <input class="vtmc-input sc-scenario" name="scenario" type="text" placeholder="Fremont Street at 3 AM" value="${esc(s.scenario)}" autocomplete="off">
         <input class="vtmc-input sc-city" name="city" data-opt type="text" value="${esc(this.opts.city)}" title="City added to searches">
         <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${searching || s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
-        <button class="vtmc-btn" data-action="generate" ${s.busy || !h?.higgsfield ? 'disabled' : ''} title="Make a new image with Higgsfield"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+        <button class="vtmc-btn" data-action="generate" ${s.busy || !this.#canGenerate() ? 'disabled' : ''} title="Make a new image (Options → Generate with picks Higgsfield or OpenRouter)"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
       </div>
       ${this.#destHtml()}
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
@@ -526,7 +538,21 @@ class SceneScout extends ApplicationV2 {
               ${opt('gpt_image_2', this.opts.genModel2, 'GPT Image 2 (4K, ~12 credits)')}
               ${opt('seedream_v5_pro', this.opts.genModel2, 'Seedream 5.0 Pro')}
               ${opt('soul_location', this.opts.genModel2, 'Soul Location (cheap, 2K, generic)')}
+              <optgroup label="OpenRouter (pay per picture, no credits)">
+                ${opt('or:google/gemini-nano-banana-2.1', this.opts.genModel2, 'Nano Banana 2.1 via OpenRouter (~$0.05 at 2K, ~$0.08 at 4K)')}
+                ${opt('or:google/gemini-3-pro-image', this.opts.genModel2, 'Nano Banana Pro via OpenRouter ($0.13 at 2K, $0.24 at 4K)')}
+                ${opt('or:google/gemini-3.1-flash-image', this.opts.genModel2, 'Nano Banana 2 via OpenRouter ($0.10 at 2K, $0.15 at 4K)')}
+              </optgroup>
             </select>
+          </label>
+          <label title="OpenRouter models only. 2K is cheaper; Save's Quick upscale takes it to 4K for free.">OpenRouter picture size
+            <select class="vtmc-input" name="orSize" data-opt>
+              ${opt('2K', this.opts.orSize, '2K (cheaper; Save upscales it to 4K free)')}
+              ${opt('4K', this.opts.orSize, '4K')}
+            </select>
+          </label>
+          <label title="Kept in this browser only. Leave empty to use the Forge's key when the Forge is connected to OpenRouter, or the helper's config.json (openrouterKey).">OpenRouter key
+            <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeOpenRouterKey() ? "using the Forge's OpenRouter key" : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
           </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
           <label>When I press Save
@@ -568,7 +594,7 @@ class SceneScout extends ApplicationV2 {
     const busy = s.cardBusy[c.id]
     const saved = s.saved[c.id]
     const tags = [...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
-    const hasHF = !!this.state.health?.higgsfield
+    const hasHF = this.#canGenerate()
     const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
     const mtList = !!theaterApi()?.setList
     return `
@@ -588,7 +614,7 @@ class SceneScout extends ApplicationV2 {
           <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(name)}" title="Scene name">
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
           ${mtList ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="saveTonight" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Save it to the Library and add it to Tonight's set list (the backdrop stays as it is)"><i class="fa-solid fa-list-ol"></i></button>` : ''}
-          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with Higgsfield using your description and house style (~3-4 credits)"><i class="fa-solid fa-moon"></i></button>
+          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with your description and house style (the Generate with model in Options)"><i class="fa-solid fa-moon"></i></button>
           <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
           ${c.scene ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="editPrompt" data-id="${esc(c.id)}" title="Put this picture's description back in the box to refine it"><i class="fa-solid fa-pen"></i></button>` : ''}
           ${f ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="autofocus" data-id="${esc(c.id)}" title="Let Scout pick the crop again"><i class="fa-solid fa-crosshairs"></i></button>` : ''}
@@ -681,6 +707,7 @@ class SceneScout extends ApplicationV2 {
     return {
       city: this.opts.city,
       model: this.opts.genModel2,
+      ...(viaOpenRouter(this.opts.genModel2) ? { orKey: this.#orKey(), orSize: this.opts.orSize || '2K' } : {}),
       style: this.opts.houseStyle || this.state.health?.defaultStyle || null,
       avoid: this.opts.avoid || '',
       lookup: !!this.opts.lookup,
@@ -689,17 +716,26 @@ class SceneScout extends ApplicationV2 {
     }
   }
 
+  /** The OpenRouter key to send: this browser's, else the Forge's (the helper falls back to its config.json). */
+  #orKey () { return (this.opts.orKey || '').trim() || forgeOpenRouterKey() }
+  #orReady () { return !!(this.#orKey() || this.state.health?.openrouter) }
+  #canGenerate () { return viaOpenRouter(this.opts.genModel2) ? this.#orReady() : !!this.state.health?.higgsfield }
+  #made (candidate) {
+    if (candidate?.cost != null) toast(`Made with OpenRouter for $${Number(candidate.cost).toFixed(3)}.`)
+    else if (!viaOpenRouter(this.opts.genModel2)) this.#creditsLater()
+  }
+
   static async #onGenerate () {
     this.#readForm()
     const text = (this.state.genText || this.state.scenario).trim()
     if (!text) return toast('Describe the scene first.', 'warn')
-    this.state.busy = 'Higgsfield is making it (about a minute)…'
+    this.state.busy = `${viaOpenRouter(this.opts.genModel2) ? 'OpenRouter' : 'Higgsfield'} is making it (about a minute)…`
     this.render()
     try {
       const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
-      this.#creditsLater()
+      this.#made(candidate)
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
     this.render()
@@ -723,7 +759,7 @@ class SceneScout extends ApplicationV2 {
       const { candidate } = await helper('/generate', body)
       const i = this.state.candidates.indexOf(c)
       this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
-      this.#creditsLater()
+      this.#made(candidate)
     } catch (err) { toast(err.message, 'danger') }
     delete this.state.cardBusy[c.id]
     this.render()
@@ -1007,6 +1043,8 @@ Hooks.once('init', () => {
   reg('widen', { scope: 'client', type: String, default: 'crop' })
   reg('genModel2', { scope: 'client', type: String, default: 'nano_banana_2_1' })
   reg('lookup', { scope: 'client', type: Boolean, default: true })
+  reg('orKey', { scope: 'client', type: String, default: '' }) // 0.9.0: this browser only, never in the world
+  reg('orSize', { scope: 'client', type: String, default: '2K' })
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
