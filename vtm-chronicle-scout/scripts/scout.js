@@ -238,6 +238,8 @@ class SceneScout extends ApplicationV2 {
       clearRefs: SceneScout.#onClearRefs,
       editPrompt: SceneScout.#onEditPrompt,
       expand: SceneScout.#onExpand,
+      saveVibe: SceneScout.#onSaveVibe,
+      deleteVibe: SceneScout.#onDeleteVibe,
       resetStyle: SceneScout.#onResetStyle,
       refresh: SceneScout.#onRefresh,
       focus: SceneScout.#onFocus,
@@ -351,8 +353,13 @@ class SceneScout extends ApplicationV2 {
     })
     all('[name="genText"]').forEach(gen => gen.addEventListener('input', () => { this.state.genText = gen.value }))
     // House style and Never include are world settings: kept as you type (the change event alone missed them, since typing had already updated them here)
-    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value; this.#keepSoon('houseStyle') }))
-    all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid') }))
+    all('[name="vibe"]').forEach(sel => sel.addEventListener('change', () => this.#useVibe(sel.value)))
+    all('[name="vibeName"]').forEach(box => {
+      box.addEventListener('input', () => { this.state.vibeName = box.value })
+      box.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSaveVibe.call(this) } })
+    })
+    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value; this.#keepSoon('houseStyle'); this.#vibeMark() }))
+    all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid'); this.#vibeMark() }))
     all('[name="link"]').forEach(link => link.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } }))
     all('[data-name-for]').forEach(el => el.addEventListener('input', () => { this.state.names[el.dataset.nameFor] = el.value }))
     all('[data-tick]').forEach(el => el.addEventListener('change', () => {
@@ -365,6 +372,21 @@ class SceneScout extends ApplicationV2 {
     all('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
       if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback
     }, { once: true }))
+  }
+
+  /** Show or hide the vibe's "edited" mark without redrawing the boxes being typed in. */
+  #vibeMark () {
+    const cur = this.#vibes().find(v => v.name === this.state.vibe)
+    const row = this.element?.querySelector('.sc-vibes')
+    if (!row || !cur) return
+    const edited = (cur.always ?? '') !== (this.opts.houseStyle ?? '') || (cur.never ?? '') !== (this.opts.avoid ?? '')
+    let mark = row.querySelector('.sc-edited')
+    if (edited && !mark) {
+      mark = document.createElement('span')
+      mark.className = 'sc-hint sc-edited'
+      mark.textContent = 'edited'
+      row.querySelector('label')?.after(mark)
+    } else if (!edited && mark) mark.remove()
   }
 
   #keepSoon (key) {
@@ -493,6 +515,7 @@ class SceneScout extends ApplicationV2 {
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
       <details class="sc-gen" data-block="gen" data-open="openGen" ${s.openGen || s.genText || s.refs.length ? 'open' : ''}>
         <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate and the moon button use these; the search words if the first box is empty)</span></summary>
+        ${this.#vibesHtml()}
         <div class="sc-prompt3">
         <label class="sc-pbox sc-want"><span><i class="fa-solid fa-camera"></i> What you want <em>this picture: as long as you like</em></span>
         <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea></label>
@@ -805,6 +828,69 @@ class SceneScout extends ApplicationV2 {
     this.element.querySelector('[name="genText"]')?.focus()
   }
 
+  /* ---- 0.10.0: vibes, saved pairs of Always include + Never include (world setting "vibes") ---- */
+
+  #vibes () { const v = setting('vibes'); return Array.isArray(v) ? v.filter(x => x?.name) : [] }
+
+  #vibesHtml () {
+    const vibes = this.#vibes()
+    const cur = vibes.find(v => v.name === this.state.vibe)
+    const edited = cur && ((cur.always ?? '') !== (this.opts.houseStyle ?? '') || (cur.never ?? '') !== (this.opts.avoid ?? ''))
+    return `<div class="sc-vibes">
+      <label><i class="fa-solid fa-masks-theater"></i> Vibe
+        <select class="vtmc-input" name="vibe" title="Load a saved pair of Always include + Never include">
+          <option value="">${vibes.length ? '— pick a saved vibe —' : '— no saved vibes yet —'}</option>
+          ${vibes.map(v => `<option value="${esc(v.name)}" ${v.name === this.state.vibe ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+        </select>
+      </label>
+      ${edited ? '<span class="sc-hint sc-edited" title="The boxes differ from the saved vibe; Save vibe to keep the changes">edited</span>' : ''}
+      <input class="vtmc-input sc-vibename" name="vibeName" type="text" placeholder="${cur ? 'Save under this name, or a new one' : 'Name this vibe, e.g. Gritty noir'}" value="${esc(this.state.vibeName ?? cur?.name ?? '')}">
+      <button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveVibe" title="Save the Always include and Never include boxes as this vibe (for the whole world)"><i class="fa-solid fa-floppy-disk"></i> Save vibe</button>
+      ${cur ? '<button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="deleteVibe" title="Delete this saved vibe (the boxes stay as they are)"><i class="fa-solid fa-trash"></i></button>' : ''}
+    </div>`
+  }
+
+  /** Load a vibe into the two boxes (they are saved for the world as usual). */
+  #useVibe (name) {
+    this.state.vibe = name
+    this.state.vibeName = undefined
+    const v = this.#vibes().find(x => x.name === name)
+    if (v) {
+      this.opts.houseStyle = v.always ?? ''
+      this.opts.avoid = v.never ?? ''
+      if (game.user.isGM) {
+        game.settings.set(MODULE_ID, 'houseStyle', this.opts.houseStyle).catch(err => console.warn(MODULE_ID, err))
+        game.settings.set(MODULE_ID, 'avoid', this.opts.avoid).catch(err => console.warn(MODULE_ID, err))
+      }
+    }
+    this.render()
+  }
+
+  static async #onSaveVibe () {
+    this.#readForm()
+    const name = String(this.state.vibeName ?? this.state.vibe ?? '').trim()
+    if (!name) return toast('Give the vibe a name first.', 'warn')
+    const vibes = this.#vibes().filter(v => v.name.toLowerCase() !== name.toLowerCase())
+    const existed = vibes.length < this.#vibes().length
+    vibes.push({ name, always: this.opts.houseStyle ?? '', never: this.opts.avoid ?? '' })
+    vibes.sort((a, b) => a.name.localeCompare(b.name))
+    await game.settings.set(MODULE_ID, 'vibes', vibes)
+    this.state.vibe = name
+    this.state.vibeName = undefined
+    toast(existed ? `Vibe "${name}" updated.` : `Vibe "${name}" saved.`)
+    this.render()
+  }
+
+  static async #onDeleteVibe () {
+    const name = this.state.vibe
+    if (!name) return
+    await game.settings.set(MODULE_ID, 'vibes', this.#vibes().filter(v => v.name !== name))
+    this.state.vibe = ''
+    this.state.vibeName = undefined
+    toast(`Vibe "${name}" deleted.`)
+    this.render()
+  }
+
   static #onResetStyle () {
     this.opts.houseStyle = ''
     game.settings.set(MODULE_ID, 'houseStyle', '')
@@ -1064,6 +1150,7 @@ Hooks.once('init', () => {
   reg('orSize', { scope: 'client', type: String, default: '2K' })
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
+  reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
   reg('recent', { scope: 'client', type: Array, default: [] })

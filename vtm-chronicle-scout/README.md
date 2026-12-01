@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.9.4)
+# VtM Chronicle Suite — Scene Scout (0.10.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,14 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Vibes (0.10.0)
+
+At the top of the Prompt section, **Vibe** saves the Always include and Never include boxes together under a name ("Gritty noir", "Neon fever dream"…), for the whole world.
+- Pick a vibe to load both boxes.
+- Type a name and press **Save vibe** (or Enter). The same name updates that vibe.
+- An *edited* mark shows when the boxes differ from the loaded vibe.
+- The bin deletes the vibe and leaves the boxes as they are.
 
 **0.9.4:** UnoRouter sent pictures back at 1K through chat, although Scout asked for 2K. A Gemini model is now asked through Gemini's own API (`/v1beta`) first, where the size is honoured. Chat also sends the size the way Google's OpenAI form reads it. The helper window logs which route each picture took.
 

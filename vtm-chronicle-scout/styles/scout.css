@@ -111,3 +111,10 @@
 .sc-root .sc-dest select { min-width: 300px; max-width: 460px; }
 .sc-root .sc-dest input[name="newFolder"] { width: 240px; }
 .sc-root .sc-dest .sc-hint { flex: 1 1 200px; }
+/* 0.10.0: vibes */
+.vtm-scout .sc-vibes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.vtm-scout .sc-vibes label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--sc-dim); }
+.vtm-scout .sc-vibes select { min-width: 200px; height: 30px; }
+.vtm-scout .sc-vibes .sc-vibename { flex: 1 1 180px; height: 30px; }
+.vtm-scout .sc-vibes button { height: 30px; }
+.vtm-scout .sc-vibes .sc-edited { color: rgb(var(--sc-accent-rgb)); font-style: italic; }

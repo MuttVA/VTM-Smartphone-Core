@@ -219,6 +219,29 @@ try {
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.avoid")), "people, snow");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-prompt.png` });
 
+  // 0.10.0: vibes: save the two boxes under a name, load them back, see when they've been edited, delete
+  await c.fill('[name="houseStyle"]', "Gritty noir, wet streets");
+  await c.fill('[name="avoid"]', "people, daylight");
+  await c.fill('[name="vibeName"]', "Noir");
+  await c.click('[data-action="saveVibe"]');
+  await c.waitForFunction(() => (SETTINGS.get("vtm-chronicle-scout.vibes") ?? []).length === 1);
+  await c.fill('[name="houseStyle"]', "Neon glow, purple and pink");
+  await c.fill('[name="avoid"]', "snow");
+  assert.ok(await c.locator(".sc-vibes .sc-edited").count(), "typing after loading a vibe marks it edited");
+  await c.fill('[name="vibeName"]', "Neon");
+  await c.click('[data-action="saveVibe"]');
+  await c.waitForFunction(() => (SETTINGS.get("vtm-chronicle-scout.vibes") ?? []).length === 2);
+  await c.selectOption('[name="vibe"]', "Noir");
+  await c.waitForTimeout(200);
+  assert.equal(await c.inputValue('[name="houseStyle"]'), "Gritty noir, wet streets");
+  assert.equal(await c.inputValue('[name="avoid"]'), "people, daylight");
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.houseStyle")), "Gritty noir, wet streets", "loading a vibe sets the world's boxes");
+  assert.equal(await c.locator(".sc-vibes .sc-edited").count(), 0);
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-vibes.png` });
+  await c.click('[data-action="deleteVibe"]');
+  await c.waitForFunction(() => (SETTINGS.get("vtm-chronicle-scout.vibes") ?? []).map((v) => v.name).join() === "Neon");
+  assert.equal(await c.inputValue('[name="houseStyle"]'), "Gritty noir, wet streets", "deleting a vibe leaves the boxes alone");
+
   // 0.9.0: Generate through OpenRouter with the Forge's key (no Higgsfield on this PC)
   assert.ok(await c.locator('[data-action="generate"]').isDisabled(), "no Higgsfield and no OpenRouter: Generate is off");
   await c.evaluate(() => {

@@ -70,7 +70,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.9.4 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.10.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -90,6 +90,7 @@ openrouter.ai, the helper:
 
 0.9.2: for the flash Nano Bananas, the helper sends think-hard (`reasoning.effort` high and `thinkingConfig.thinkingLevel` high). On a 400 it asks once more without them.
 0.9.4: UnoRouter's chat route returned 1376×768 when 2K was asked. Gemini models now try `/v1beta` generateContent first, and chat also sends `extra_body.google.image_config`. The helper prints `[scout] <service> <model> via <route>: HTTP <code>`.
+0.10.0: vibes (world setting `vibes` [{name, always, never}]): named presets of the houseStyle + avoid boxes, in a row at the top of the Prompt section.
 `POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
 image endpoint is not documented (openapi.json is blocked to fetchers), so the
 first real Generate is the test.
