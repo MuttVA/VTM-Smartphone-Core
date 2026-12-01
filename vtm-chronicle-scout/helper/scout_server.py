@@ -748,9 +748,10 @@ def avoid_list(text):
     out = []
     for part in re.split(r'[,;\n]+', str(text or '')):
         p = re.sub(r'\s+', ' ', part).strip(' .-').strip()
+        p = re.sub(r'^(no|without|not any)\s+', '', p, flags=re.I)   # "no people" reads as "people" (the sentence already says "Do not include")
         if p and p.lower() not in [x.lower() for x in out]:
             out.append(p)
-    return out[:30]
+    return out[:60]
 
 
 def avoided_in(c, avoid):
@@ -1235,7 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.9.4'
+VERSION = '0.10.1'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

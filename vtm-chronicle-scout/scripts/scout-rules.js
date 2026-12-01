@@ -83,8 +83,8 @@ export function libraryTags (city) {
 export function avoidList (text) {
   const out = []
   for (const part of String(text ?? '').split(/[,;\n]+/)) {
-    const p = part.replace(/\s+/g, ' ').trim().replace(/^[.\-\s]+|[.\-\s]+$/g, '')
+    const p = part.replace(/\s+/g, ' ').trim().replace(/^[.\-\s]+|[.\-\s]+$/g, '').replace(/^(no|without|not any)\s+/i, '')
     if (p && !out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p)
   }
-  return out.slice(0, 30)
+  return out.slice(0, 60)
 }
