@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.7.0)
+# VtM Chronicle Suite — Scene Scout (0.8.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,10 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Save into (0.8.0)
+
+Under the search bar, **Save into** picks the folder saved pictures go in: a Foundry scene goes in the Scene folder with that path, a Library picture in the Library folder with that path, and Mind's Theater's Scenes tab shows both there. The list is the chronicle's master folders (numbered, Las Vegas by Night's fifteen) with your subfolders under them. **Best match for the search** (the default) guesses from the search words: "Fremont Street at 3 AM" goes to Downtown & Fremont Street, "motel off Boulder Highway" to the East Valley; with no match it goes in no folder. The folder is fixed when you press Save, so a queued batch keeps it even if you search again. Make subfolders in the Scenes tab, or choose **New folder…** (type "Parent / Child" for one inside another). Needs Mind's Theater 0.27.0 for the master folders and the guess; without it the list is the Foundry Scene folders. It replaces Options → "Put new scenes in". Also: saving no longer makes the result list jump to the top.
 
 ## The prompt: want, always, never (0.7.0)
 

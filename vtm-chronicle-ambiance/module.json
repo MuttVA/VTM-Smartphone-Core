@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-ambiance",
   "title": "VtM Chronicle Suite — Jukebox",
   "description": "The suite's music: a Jukebox of YouTube songs and whole playlists synced for everyone at the table, ten looks including four Las Vegas skins, one-click Venues that set the playlist, ambient bed and look together, a Car Radio layout where players get full control, and music that goes far away when your Kindred hits Hunger 5 or Frenzy, plus GM Moods (crossfading ambient audio and scene darkness through real Foundry Playlists). Requires vtm-chronicle-core.",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

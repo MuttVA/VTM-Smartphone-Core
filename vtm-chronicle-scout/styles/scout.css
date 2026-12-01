@@ -104,3 +104,10 @@
 .vtm-scout .sc-pbox.sc-avoid textarea { border-color: rgba(255, 77, 94, .35); }
 .vtm-scout .sc-card.is-avoided { opacity: .6; }
 .vtm-scout .sc-card.is-avoided:hover { opacity: 1; }
+
+/* 0.8.0: Save into (which folder) */
+.sc-root .sc-dest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.sc-root .sc-dest label { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.sc-root .sc-dest select { min-width: 300px; max-width: 460px; }
+.sc-root .sc-dest input[name="newFolder"] { width: 240px; }
+.sc-root .sc-dest .sc-hint { flex: 1 1 200px; }

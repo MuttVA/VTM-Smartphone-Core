@@ -927,3 +927,17 @@ export function setJukeboxVolumeScale (scale) {
   volumeScale = Math.max(0, Math.min(1, Number(scale) || 0))
   applyJukeboxVolume()
 }
+
+/**
+ * For other modules (Mind's Theater plays a backdrop's music with it): the playlists ({ id, name, tracks: [{ id, title }] }), what is playing now, play(playlistId, index) and
+ * stop() (pauses, so Play picks the song up again). GM only for play and stop, like the Venues.
+ */
+export const jukeboxApi = {
+  playlists: () => getPlaylists().map(p => ({ id: p.id, name: p.name, tracks: (p.tracks ?? []).map(t => ({ id: t.id, title: t.title })) })),
+  nowPlaying: () => {
+    const now = getNowPlaying()
+    return { playlistId: now.playlistId ?? '', trackId: now.trackId ?? '', isPlaying: !!now.isPlaying }
+  },
+  play: async (playlistId, index = 0) => { if (game.user.isGM) await play(playlistId, Number(index) || 0) },
+  stop: async () => { if (game.user.isGM) await pause() }
+}

@@ -41,14 +41,15 @@ All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
 
 ## Module versions
 
-Live = what is installed and running. Master = what `master` had before the
-2026-11-30 merge; `master` now has the live versions.
+Live = what is installed and running. Master = what `master` has (the
+2026-11-30 evening work was fast-forwarded into master at 23:45Z; the folders and
+moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
+| minds-theater | 0.27.0 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
@@ -69,12 +70,30 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.8.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-11-29 / 30)
+## What changed recently (2026-11-29 / 30 / 12-01)
+
+**2026-12-01 (branch `claude/project-thread-8oqnnc`, on top of master
+8f9b9d4).** Poorly asked for a master folder structure for Las Vegas by Night
+in the Scenes tab, a folder dropdown when saving from Scout, and "a scene sets
+the mood" with Jukebox music and light tint but no weather. Mind's Theater
+0.27.0: the Scenes tab is one folder tree for scenes and backdrops (a folder is
+its path; `folder-rules.js` rules, `folders.js` store), master folders first
+(world setting `masterFolders`, default the fifteen Vegas regions, made once as
+Foundry Scene folders via `masterMade`, protected from rename/delete in the
+tab, "Restore" button if missing); a picture's mood (`moods.js`, world setting
+`moods`, keyed by picture path) applied in `panel.js setBackground` (light in
+the same commit, music via Jukebox `api.jukebox`, skipped in private preview).
+Scene Scout 0.8.0: "Save into" row under the search bar (`saveFolder` client
+setting, default `__guess__`: master folder guessed from the search words via
+`api.folders.guess`); folder fixed at enqueue time; `#patchCards` no longer
+uses replaceChildren (it reset the scroll). Jukebox (Ambiance) 0.13.0:
+`api.jukebox` (playlists, nowPlaying, play, stop). Tests:
+`tests/minds-theater-folders-moods-test.mjs`, browser smoke updated.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
@@ -191,6 +210,10 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scenes tab 0.26 / Scout 0.6 / Tonight's set list.** Backdrops beside scenes,
   set list Next with preloading on players' screens, Scout live results and
   Save all. Only checked in a browser with Foundry stand-ins.
+- **Folders + moods (Theater 0.27 / Scout 0.8 / Jukebox 0.13).** First start
+  makes the 15 master Scene folders; moving a scene and a backdrop into one
+  path; Scout's Save into guess; a mood's light and music when a card, the set
+  list or Night Desk makes the picture the backdrop. Stand-ins only.
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.

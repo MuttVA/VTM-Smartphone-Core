@@ -8,7 +8,7 @@
 
 import { MODULE_ID, getPresets, triggerMood, skipTrack, silence } from './mood-data.js'
 import { AmbianceApp } from './ambiance-app.js'
-import { initJukebox, isJukeboxJournal, LOCAL_AUDIO_HOOK } from './jukebox-data.js'
+import { initJukebox, isJukeboxJournal, LOCAL_AUDIO_HOOK, jukeboxApi } from './jukebox-data.js'
 import { getVenues, triggerVenue } from './venue-data.js'
 import { initMuffle, reapplyMuffle, MUFFLE_HOOK } from './muffle.js'
 
@@ -208,7 +208,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     skipTrack,
     silence,
     getVenues,
-    triggerVenue
+    triggerVenue,
+    jukebox: jukeboxApi
   }
 
   game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Jukebox' })

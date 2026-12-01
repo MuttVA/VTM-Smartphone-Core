@@ -13,6 +13,7 @@ import {
 import { overlay } from "./overlay-instance.js";
 import { cssFont } from "./overlay.js";
 import { mountSceneBrowser, closeSceneBrowserOverlays } from "./scenes-view.js";
+import { moodOf, moodLight, playMoodMusic } from "./moods.js";
 import { scenePicture } from "./scene-picture.js";
 import { mountGroups } from "./groups-view.js";
 import { EXT } from "./extension-registry.js";
@@ -77,8 +78,15 @@ function preview(entry) {
   return `<div class="mt-thumb-wait" data-thumb-for="${esc(entry.id)}"><i class="fa-solid fa-image"></i></div>`;
 }
 
-export function setBackground(entry) {
+export function setBackground(entry, { mood = true } = {}) {
+  const lit = mood ? moodLight(moodOf(entry.src)) : null;
   commit((s) => {
+    if (lit) {
+      // the picture's mood: its light goes on with it (and Follow the Calendar steps aside, as when a time is picked by hand)
+      s.atmosphere.followCalendar = false;
+      s.atmosphere.time = lit.time;
+      s.atmosphere.light = lit.light;
+    }
     s.bg = {
       src: entry.src,
       kind: entry.kind ?? kindOf(entry.src),
@@ -88,6 +96,7 @@ export function setBackground(entry) {
       muted: s.bg?.muted ?? true
     };
   });
+  if (mood && !isPreview()) playMoodMusic(entry.src); // a private preview keeps the table's music as it is
 }
 
 export class TheaterPanel extends ApplicationV2 {

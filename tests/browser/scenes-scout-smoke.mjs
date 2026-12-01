@@ -1,4 +1,4 @@
-// Browser smoke test for Mind's Theater's Scenes tab (0.26.0) and Scene Scout (0.6.0), with Foundry stand-ins (stubs.js) and the real helper on stand-in sources (fake_helper.py).
+// Browser smoke test for Mind's Theater's Scenes tab (0.26.0, folders and moods 0.27.0) and Scene Scout (0.6.0, Save into 0.8.0), with Foundry stand-ins (stubs.js) and the real helper on stand-in sources (fake_helper.py).
 // Not a Foundry test: it checks that the pages draw and the main flows work in a real browser. Run from the repo root: node tests/browser/scenes-scout-smoke.mjs
 // Needs Playwright with Chromium, and Python 3 with requests, pillow, numpy.
 import { createRequire } from "node:module";
@@ -39,7 +39,10 @@ try {
   /* ---------------- Scenes tab ---------------- */
   const s = await page("/tests/browser/scenes.html");
   assert.equal(await s.locator(".sv-card").count(), 5, "3 scenes + 2 backdrops (the portrait stays out)");
-  assert.equal(await s.locator(".sv-ghead").count(), 2, "two groups: Foundry scenes and Theater backdrops");
+  assert.equal(await s.locator(".sv-ghead").count(), 0, "0.27.0: one folder tree, no separate groups");
+  assert.equal(await s.locator(".sv-folder.sv-master").count(), 15, "the fifteen Las Vegas master folders show, even empty");
+  assert.equal(await s.locator(".sv-folder").first().getAttribute("data-folder-path"), "The Strip & Resort Corridor", "master folders first, in their order");
+  assert.equal(await s.locator(".sv-folder.sv-master .sv-fnum").first().textContent(), "01");
   assert.ok(await s.locator('.sv-card[data-key="s:S2"] .sv-wait').count(), "a scene with no thumbnail waits for a preview instead of loading the big picture");
   if (SHOTS) await s.screenshot({ path: `${SHOTS}/scenes-tab.png` });
 
@@ -99,6 +102,39 @@ try {
   if (SHOTS) await s.screenshot({ path: `${SHOTS}/scenes-peek.png` });
   await s.mouse.move(5, 5);
 
+  // 0.27.0: move a scene and a backdrop into the same new subfolder of a master folder: they share one section
+  await s.evaluate(() => { window.PROMPT_ANSWER = { f: "Downtown & Fremont Street", n: "Casinos" }; });
+  await s.click('.sv-card[data-key="s:S1"]', { button: "right" });
+  await s.click('.mt-sv-menu button:has-text("Move to a folder")');
+  await s.waitForTimeout(250);
+  await s.click('.sv-card[data-key="b:E2"]', { button: "right" });
+  await s.click('.mt-sv-menu button:has-text("Move to a folder")');
+  await s.waitForTimeout(250);
+  const casinos = s.locator('.sv-folder[data-folder-path="Downtown & Fremont Street / Casinos"]');
+  assert.equal(await casinos.count(), 1, "the subfolder shows under its master folder");
+  assert.deepEqual(await casinos.locator(".sv-card").evaluateAll((els) => els.map((e) => e.dataset.key)), ["s:S1", "b:E2"], "a scene and a backdrop in the same folder path share a section");
+  L = await log(s);
+  assert.ok(L.some((x) => x[0] === "folderCreate" && x[1] === "Downtown & Fremont Street"), "the master folder is made as a Foundry folder when first used");
+  const libF = await s.evaluate(() => SETTINGS.get("minds-theater.folders"));
+  assert.ok(libF.some((f) => f.name === "Casinos") && libF.some((f) => f.name === "Downtown & Fremont Street"), "and in the Library for the backdrop");
+  const order = await s.locator(".sv-folder").evaluateAll((els) => els.map((e) => e.dataset.folderPath));
+  assert.equal(order.indexOf("Downtown & Fremont Street / Casinos"), order.indexOf("Downtown & Fremont Street") + 1);
+  // master folders can't be renamed or deleted from here; others can
+  assert.equal(await s.locator('.sv-folder.sv-master [data-ftool="delete"]').count(), 0);
+  assert.ok(await casinos.locator('[data-ftool="delete"]').count());
+  if (SHOTS) await s.screenshot({ path: `${SHOTS}/scenes-folders.png` });
+
+  // a mood: light + a Jukebox playlist, shown as a badge
+  await s.evaluate(() => { window.PROMPT_ANSWER = { time: "midnight", tint: "#7a0f1c", strength: 0.35, music: { playlistId: "P1", trackId: "T2" } }; });
+  await s.click('.sv-card[data-key="b:E2"]', { button: "right" });
+  assert.ok((await s.locator(".mt-sv-menu button span").allTextContents()).some((t) => t.startsWith("Mood (music and light)")));
+  await s.click('.mt-sv-menu button:has-text("Mood (music and light)")');
+  await s.waitForTimeout(200);
+  assert.deepEqual(await s.evaluate(() => SETTINGS.get("minds-theater.moods")["pics/e.svg"]), { time: "midnight", music: { playlistId: "P1", trackId: "T2" } });
+  assert.equal(await s.locator('.sv-card[data-key="b:E2"] .sv-b-mood').count(), 1, "the card shows it has a mood");
+  assert.match(await s.locator('.sv-card[data-key="b:E2"] .sv-b-mood').getAttribute("title"), /Midnight light · ♪ Lounge Act: Last Call/);
+  await s.evaluate(() => { window.PROMPT_ANSWER = null; });
+
   // the Scout bar
   await s.fill("[data-scoutq]", "Fremont Street at 3 AM");
   await s.press("[data-scoutq]", "Enter");
@@ -131,13 +167,19 @@ try {
   assert.ok(s0 > 100, "scrolled down before saving");
   await c.click(`.sc-card[data-id="${id}"] [data-action="save"]`);
   await c.waitForFunction((i) => document.querySelector(`.sc-card[data-id="${i}"]`)?.classList.contains("is-active"), id, { timeout: 8000 });
-  assert.ok(Math.abs((await box.evaluate((el) => el.scrollTop)) - s0) < 40, "the list did not jump to the top");
+  const s1 = await box.evaluate((el) => el.scrollTop);
+  assert.ok(Math.abs(s1 - s0) < 40, `the list did not jump to the top (${s0} -> ${s1})`);
   assert.ok(await c.evaluate((el) => el.isConnected, firstEl), "cards that did not change were not redrawn");
   let CL = await log(c);
   const added = CL.find((x) => x[0] === "addPictures");
+  assert.equal(added?.[2]?.folderPath, "General & Reusable Environments", "0.8.0: Save into guesses the folder from the search (police station -> General)");
+  assert.match(await c.locator('[name="saveFolder"] option:checked').textContent(), /Best match for the search: General & Reusable Environments/);
   assert.equal(added?.[1]?.[0]?.name, "Precinct lobby", "the Library gets the typed name");
   assert.deepEqual(added?.[1]?.[0]?.tags, ["Scout", "Las Vegas"]);
   assert.ok(CL.some((x) => x[0] === "bg"), "a single Save still makes it the backdrop");
+  // a chosen folder (a master folder from the list) is used for the next saves
+  assert.ok((await c.locator('[name="saveFolder"] option').allTextContents()).some((t) => t.includes("02 · Downtown & Fremont Street")), "the master folders are in the Save into list, numbered");
+  await c.selectOption('[name="saveFolder"]', "Downtown & Fremont Street");
 
   // tick three, Save all with Tonight: queued, one at a time, no backdrop change
   const before = CL.filter((x) => x[0] === "bg").length;
@@ -150,6 +192,7 @@ try {
   CL = await log(c);
   assert.equal(CL.filter((x) => x[0] === "bg").length, before, "a batch never flips the backdrop");
   assert.equal(CL.filter((x) => x[0] === "addPictures").length, 4);
+  assert.ok(CL.filter((x) => x[0] === "addPictures").slice(1).every((x) => x[2]?.folderPath === "Downtown & Fremont Street"), "the batch went into the chosen folder");
 
   // 0.7.0: the three prompt boxes; Never include is saved for the world and sent with searches
   await c.click(".sc-gen summary");

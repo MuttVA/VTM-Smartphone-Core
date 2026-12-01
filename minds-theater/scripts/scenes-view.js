@@ -5,10 +5,16 @@
 // it on your own map, find more like it with Scene Scout, move it to a folder, rename, configure, delete. Hover a picture to see it large. Keys: arrows move between cards, Enter makes
 // it the backdrop, Space selects, T adds to Tonight, Delete deletes, Escape clears the selection, / goes to the search box.
 // Drag cards (or a Ctrl/Shift-click selection) onto a folder to sort them, or onto Tonight to plan the night.
+// 0.27.0: one folder tree for both (folders.js): a folder is its path, so a scene and a backdrop filed under "Downtown & Fremont Street / Casinos" sit in the same section. The chronicle's
+// master folders come first, in their order. A picture can have a mood (moods.js): its Jukebox music and light come on with it.
 // GM only. The rules (cards, search, sections, the delete question, arrow keys) are in scenes-rules.js; this file draws and wires.
 
 import { getLibrary, getFolders } from "./state.js";
-import { removeFromLibrary, renameInLibrary, moveToFolder, createFolder } from "./library.js";
+import { removeFromLibrary, renameInLibrary, moveToFolder } from "./library.js";
+import { treeOf, allFolderChoices, sceneFolderFor, libFolderFor, renamePath, deletePath, countIn, missingMaster, ensureMasterFolders, getMaster } from "./folders.js";
+import { SEP, splitPath, pathKey } from "./folder-rules.js";
+import { getMoods, moodOf, setMood, moodLabel, jukebox, jukeboxPlaylists, normalizeMood } from "./moods.js";
+import { TIME_PRESETS } from "./state.js";
 import { wantThumbs, wantPreviews } from "./thumbs.js";
 import { roleOf } from "./lib-rules.js";
 import { getSetList, saveSetList, addToSetList, goToItem, stepSetList, removeItem, moveItem, addItems, itemPicture, preloadPicture } from "./setlist.js";
@@ -45,7 +51,6 @@ export function mountSceneBrowser(root, host, api) {
   const scout = game.modules.get(SCOUT_ID);
   const scoutOn = !!scout?.active;
 
-  const sceneFolders = () => game.folders.filter((f) => f.type === "Scene");
   const ask = async (title, label, value = "") => {
     const v = await foundry.applications.api.DialogV2.prompt({
       window: { title },
@@ -102,48 +107,81 @@ export function mountSceneBrowser(root, host, api) {
     else scout.api?.open?.();
   };
 
-  const moveScenes = async (ids, folderId) => {
-    const updates = ids.filter((id) => game.scenes.get(id)).map((_id) => ({ _id, folder: folderId || null }));
-    if (!updates.length) return;
-    await Scene.updateDocuments(updates);
+  /** Put cards in the folder at `path` ("" = no folder): scenes in the Foundry Scene folder with that path, backdrops in the Library folder with it (each made if needed). */
+  const moveTo = async (cards, path) => {
+    const p = splitPath(path).join(SEP);
+    const scenes = cards.filter((c) => c.kind === "scene");
+    const backs = cards.filter((c) => c.kind === "backdrop");
+    if (scenes.length) {
+      const folder = p ? await sceneFolderFor(p) : null;
+      const updates = scenes.filter((c) => game.scenes.get(c.id)).map((c) => ({ _id: c.id, folder }));
+      if (updates.length) await Scene.updateDocuments(updates);
+    }
+    if (backs.length) await moveToFolder({ items: backs.map((c) => c.id) }, p ? await libFolderFor(p) : null);
     host.sel.clear();
-    const f = folderId ? game.folders.get(folderId) : null;
-    if (f) host.closed.delete(f.id);
-    api.say(`moved ${updates.length} ${updates.length === 1 ? "scene" : "scenes"} to ${f ? folderPath(f) : "no folder"}.`);
+    for (const k of splitPath(p).map((_, i, a) => pathKey(a.slice(0, i + 1)))) host.closed.delete(`p:${k}`);
+    keep(FOLDS_KEY, [...host.closed]);
+    const n = cards.length;
+    api.say(`moved ${n === 1 ? cards[0].name : `${n} items`} to ${p || "no folder"}.`);
   };
-  const moveBackdrops = async (ids, folderId) => {
-    await moveToFolder({ items: ids }, folderId || null);
-    host.sel.clear();
-    if (folderId) host.closed.delete(`b:${folderId}`);
-    api.say(`moved ${ids.length} ${ids.length === 1 ? "backdrop" : "backdrops"} to ${folderId ? libFolderPath(folderId, getFolders()) : "no folder"}.`);
+
+  /** A dropdown of every folder (master folders first), indented. */
+  const folderOptions = (current = "", { none = "No folder" } = {}) => {
+    const cur = pathKey(current);
+    return [`<option value="">${esc(none)}</option>`].concat(allFolderChoices().map((f) => `<option value="${esc(f.path)}" ${pathKey(f.path) === cur ? "selected" : ""}>${"\u00a0\u00a0".repeat(f.depth)}${f.depth ? "└ " : ""}${esc(f.name)}</option>`)).join("");
   };
+
   const askMove = async (keys) => {
     const cards = cardsOf(keys);
     if (!cards.length) return;
-    const kinds = new Set(cards.map((c) => c.kind));
-    if (kinds.size > 1) return ui.notifications.warn("Mind's Theater: move the scenes and the backdrops separately (they live in different folders).");
-    const isScene = cards[0].kind === "scene";
-    const options = isScene
-      ? sceneFolders().map((f) => ({ id: f.id, p: folderPath(f) }))
-      : getFolders().map((f) => ({ id: f.id, p: libFolderPath(f.id, getFolders()) }));
-    const current = cards.length === 1 ? cards[0].folderId : "";
-    const sel = [`<option value="">No folder</option>`].concat(options.sort((a, b) => natural(a.p, b.p)).map(({ id, p }) => `<option value="${id}" ${id === current ? "selected" : ""}>${esc(p)}</option>`)).join("");
+    const current = cards.length === 1 ? cards[0].path : "";
     const choice = await foundry.applications.api.DialogV2.prompt({
-      window: { title: cards.length === 1 ? `Move “${cards[0].name}”` : `Move ${cards.length} ${isScene ? "scenes" : "backdrops"}` },
-      content: `<label style="display:flex;flex-direction:column;gap:4px">${isScene ? "Scene folder" : "Library folder"}<select name="f">${sel}</select></label>
+      window: { title: cards.length === 1 ? `Move “${cards[0].name}”` : `Move ${cards.length} items` },
+      content: `<label style="display:flex;flex-direction:column;gap:4px">Folder<select name="f">${folderOptions(current)}</select></label>
         <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px">…or a new folder in it<input type="text" name="n" placeholder="New folder name (optional)" maxlength="80"></label>`,
-      ok: { label: "Move", callback: (e, button) => ({ f: button.form.elements.f.value, n: button.form.elements.n.value.trim() }) },
+      ok: { label: "Move", callback: (e, button) => ({ f: button.form.elements.f.value, n: button.form.elements.n.value.trim().replace(/\//g, "-") }) },
       rejectClose: false
     }).catch(() => null);
     if (!choice) return;
-    let target = choice.f;
-    if (isScene) {
-      if (choice.n) target = (await Folder.create({ name: choice.n, type: "Scene", folder: choice.f || null }))?.id ?? target;
-      await moveScenes(cards.map((c) => c.id), target);
-    } else {
-      if (choice.n) target = (await createFolder(choice.n, choice.f || null))?.id ?? target;
-      await moveBackdrops(cards.map((c) => c.id), target);
-    }
+    await moveTo(cards, choice.n ? [...splitPath(choice.f), choice.n].join(SEP) : choice.f);
+  };
+
+  /** A picture's mood: the light and the Jukebox music that come on when it becomes the backdrop. */
+  const askMood = async (c) => {
+    if (!c?.pic) return;
+    const m = moodOf(c.pic) ?? { time: "", music: "" };
+    const lists = jukeboxPlaylists();
+    const jb = !!jukebox();
+    const musicVal = m.music === "silence" ? "silence" : m.music ? `${m.music.playlistId}|${m.music.trackId ?? ""}` : "";
+    const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
+    const times = Object.entries(TIME_PRESETS).filter(([k]) => k !== "default").map(([k, p]) => opt(k, p.label, m.time)).join("");
+    const music = [opt("", "Leave the music as it is", musicVal), opt("silence", "Pause the Jukebox", musicVal)]
+      .concat(lists.map((pl) => `<optgroup label="${esc(pl.name)}">${opt(`${pl.id}|`, `${pl.name}: from the top`, musicVal)}${pl.tracks.map((t) => opt(`${pl.id}|${t.id}`, t.title, musicVal)).join("")}</optgroup>`)).join("");
+    const row = "display:flex;flex-direction:column;gap:4px;margin-top:8px";
+    const res = await foundry.applications.api.DialogV2.prompt({
+      window: { title: `Mood for “${c.name}”`, icon: "fa-solid fa-wand-magic-sparkles" },
+      position: { width: 440 },
+      content: `<p style="margin:0 0 6px">When this becomes the backdrop, these come on with it. The weather is left alone.</p>
+        <label style="${row}">Light<select name="time">${opt("", "Leave the light as it is", m.time)}${times}${opt("custom", "Own color…", m.time)}</select></label>
+        <div style="display:flex;gap:10px;align-items:end;margin-top:6px"><label style="display:flex;flex-direction:column;gap:4px">Own color<input type="color" name="tint" value="${esc(m.tint ?? "#7a0f1c")}"></label>
+          <label style="display:flex;flex-direction:column;gap:4px;flex:1">How strong (own color only)<input type="range" name="strength" min="0.05" max="0.9" step="0.05" value="${m.strength ?? 0.35}"></label></div>
+        <label style="${row}">Jukebox${jb ? `<select name="music">${music}</select>` : `<span class="sv-muted">The Jukebox (Chronicle Ambiance 0.13 or newer) isn't on, so only the light can be set.</span>`}</label>`,
+      ok: {
+        label: "Save mood",
+        callback: (e, button) => {
+          const f = button.form.elements;
+          const mv = f.music?.value ?? musicVal;
+          const [playlistId, trackId] = mv.includes("|") ? mv.split("|") : ["", ""];
+          return { time: f.time.value, tint: f.tint.value, strength: Number(f.strength.value), music: mv === "silence" ? "silence" : playlistId ? { playlistId, ...(trackId ? { trackId } : {}) } : "" };
+        }
+      },
+      buttons: [{ action: "clear", label: "No mood", callback: () => "clear" }],
+      rejectClose: false
+    }).catch(() => null);
+    if (!res) return;
+    await setMood(c.pic, res === "clear" ? null : res);
+    const now = res === "clear" ? null : normalizeMood(res);
+    api.say(now ? `${c.name} now brings: ${moodLabel(now, { playlists: lists })}.` : `${c.name} has no mood now.`);
   };
 
   const askDelete = async (keys) => {
@@ -191,6 +229,7 @@ export function mountSceneBrowser(root, host, api) {
       ] : []),
       ...(scoutOn ? [{ icon: "fa-binoculars", label: "Find more like this (Scene Scout)", run: () => moreLike(c) }] : []),
       { sep: true },
+      { icon: "fa-wand-magic-sparkles", label: moodOf(c.pic) ? "Mood (music and light)… ✓" : "Mood (music and light)…", run: () => askMood(c), off: !c.pic },
       { icon: "fa-folder-tree", label: "Move to a folder…", run: () => askMove([c.key]) },
       { icon: "fa-pen", label: "Rename…", run: () => rename(c) },
       ...(s ? [{ icon: "fa-gear", label: "Scene configuration", run: () => s.sheet.render(true) }] : []),
@@ -251,12 +290,14 @@ export function mountSceneBrowser(root, host, api) {
 
   const barHtml = ({ scenes, backs }) => {
     const all = [...scenes, ...backs];
+    const missing = missingMaster();
     const scoutCount = all.filter((c) => c.scout).length;
     return `<div class="sv-bar">
       <input type="search" class="sv-search" data-q placeholder="Search scenes, backdrops and folders… ( / )" value="${esc(host.q)}" aria-label="Search scenes" autocomplete="off">
       <span class="sv-chips">${chip("all", "All", all.length)}${chip("scenes", '<i class="fa-solid fa-map"></i> Scenes', scenes.length)}${chip("backdrops", '<i class="fa-solid fa-image"></i> Backdrops', backs.length)}${scoutCount ? chip("scout", '<i class="fa-solid fa-binoculars"></i> Scout', scoutCount) : ""}${chip("unfiled", "No folder", all.filter((c) => !c.folderId).length)}</span>
       <span class="sv-spacer"></span>
-      <button type="button" class="sv-btn" data-newfolder data-tooltip="A new Foundry scene folder"><i class="fa-solid fa-folder-plus"></i> New folder</button>
+      ${missing.length ? `<button type="button" class="sv-btn" data-restoremaster data-tooltip="${esc(`Make the missing master folders: ${missing.map((m) => m.name).join(", ")}`)}"><i class="fa-solid fa-folder-tree"></i> Restore ${missing.length === 1 ? "a master folder" : `${missing.length} master folders`}</button>` : ""}
+      <button type="button" class="sv-btn" data-newfolder data-tooltip="A new top-level folder"><i class="fa-solid fa-folder-plus"></i> New folder</button>
       <span class="sv-folds"><button type="button" class="sv-link" data-folds="open">Open all</button> · <button type="button" class="sv-link" data-folds="shut">Fold all</button></span>
       <button type="button" class="sv-iconbtn ${host.peek ? "on" : ""}" data-peektoggle data-tooltip="${host.peek ? "Hovering a picture shows it large (click to turn off)" : "Show a picture large when you hover it"}" aria-pressed="${host.peek}"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
       <label class="sv-size" data-tooltip="Card size"><i class="fa-solid fa-image"></i><input type="range" data-size min="140" max="360" step="10" value="${host.size}" aria-label="Card size"></label>
@@ -264,11 +305,9 @@ export function mountSceneBrowser(root, host, api) {
   };
 
   const selbarHtml = () => {
-    const cards = cardsOf([...host.sel]);
-    const mixed = new Set(cards.map((c) => c.kind)).size > 1;
     return `<div class="sv-selbar" ${host.sel.size ? "" : "hidden"}><i class="fa-solid fa-hand-pointer"></i> <b>${host.sel.size} selected</b> <span class="sv-muted">Drag them onto a folder or Tonight, or</span>
       <button type="button" class="sv-btn" data-seltonight><i class="fa-solid fa-list-ol"></i> Add to Tonight</button>
-      <button type="button" class="sv-btn" data-selmove ${mixed ? `disabled data-tooltip="Scenes and backdrops live in different folders: select one kind to move"` : ""}><i class="fa-solid fa-folder-tree"></i> Move to…</button>
+      <button type="button" class="sv-btn" data-selmove><i class="fa-solid fa-folder-tree"></i> Move to…</button>
       <button type="button" class="sv-btn sv-danger" data-seldelete><i class="fa-solid fa-trash"></i> Delete</button><button type="button" class="sv-btn" data-selclear>Clear</button></div>`;
   };
 
@@ -288,6 +327,7 @@ export function mountSceneBrowser(root, host, api) {
       c.active ? `<span class="sv-badge sv-b-live" title="The players' map is on this scene"><i class="fa-solid fa-bullseye"></i> Players</span>` : "",
       inList ? `<span class="sv-badge sv-b-list" title="On Tonight's set list"><i class="fa-solid fa-list-ol"></i></span>` : "",
       c.scout ? `<span class="sv-badge sv-b-scout" title="Found with Scene Scout"><i class="fa-solid fa-binoculars"></i></span>` : "",
+      moods[String(c.pic ?? "").replace(/^\/+/, "")] ? `<span class="sv-badge sv-b-mood" title="${esc(`Mood: ${moodLabel(moods[String(c.pic).replace(/^\/+/, "")], { playlists: lists })}`)}"><i class="fa-solid fa-wand-magic-sparkles"></i></span>` : "",
       c.video ? `<span class="sv-badge" title="Animated"><i class="fa-solid fa-film"></i></span>` : ""
     ].join("");
     return `<figure class="sv-card ${host.sel.has(c.key) ? "sel" : ""} ${c.backdrop ? "on" : ""}" data-key="${esc(c.key)}" data-kind="${c.kind}" draggable="true" tabindex="0"
@@ -302,48 +342,48 @@ export function mountSceneBrowser(root, host, api) {
     </figure>`;
   };
 
-  const sectionHtml = (s, kind, listed, searching) => {
-    const foldKey = kind === "scene" ? s.id || "_none" : `b:${s.id || "_none"}`;
+  let moods = {};
+  let lists = [];
+
+  const sectionHtml = (sec, listed, searching) => {
+    const foldKey = sec.key ? `p:${sec.key}` : "p:_none";
     const open = searching || !host.closed.has(foldKey);
-    const tools = kind === "scene" && s.id ? `<span class="sv-ftools">
-        <button type="button" data-ftool="sub" data-id="${s.id}" data-tooltip="New folder inside"><i class="fa-solid fa-folder-plus"></i></button>
-        <button type="button" data-ftool="rename" data-id="${s.id}" data-tooltip="Rename folder"><i class="fa-solid fa-pen"></i></button>
-        <button type="button" data-ftool="delete" data-id="${s.id}" data-tooltip="Delete folder (its scenes move up a level)"><i class="fa-solid fa-trash"></i></button>
+    const isMaster = sec.master >= 0;
+    const tools = sec.key ? `<span class="sv-ftools">
+        <button type="button" data-ftool="sub" data-path="${esc(sec.path)}" data-tooltip="New folder inside"><i class="fa-solid fa-folder-plus"></i></button>
+        ${isMaster ? "" : `<button type="button" data-ftool="rename" data-path="${esc(sec.path)}" data-tooltip="Rename folder"><i class="fa-solid fa-pen"></i></button>
+        <button type="button" data-ftool="delete" data-path="${esc(sec.path)}" data-tooltip="Delete folder (what's in it moves up a level)"><i class="fa-solid fa-trash"></i></button>`}
       </span>` : "";
-    return `<section class="sv-folder ${open ? "" : "shut"}" data-folder-drop="${s.id}" data-drop-kind="${kind}" style="--sv-depth:${s.depth};${s.color ? `--sv-fcolor:${esc(s.color)}` : ""}">
+    const num = isMaster ? `<span class="sv-fnum">${String(sec.master + 1).padStart(2, "0")}</span>` : "";
+    const below = sec.total - sec.cards.length;
+    return `<section class="sv-folder ${open ? "" : "shut"} ${isMaster ? "sv-master" : ""}" data-folder-path="${esc(sec.path)}" style="--sv-depth:${sec.depth};${sec.color ? `--sv-fcolor:${esc(sec.color)}` : ""}">
       <header class="sv-fhead">
-        <button type="button" class="sv-fold" data-fold="${esc(foldKey)}" aria-expanded="${open}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid fa-folder${open ? "-open" : ""} sv-ficon"></i><span class="sv-fname">${esc(s.name)}</span><span class="sv-count">${s.cards.length}</span></button>
+        <button type="button" class="sv-fold" data-fold="${esc(foldKey)}" aria-expanded="${open}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i>${num}<i class="fa-solid fa-folder${open ? "-open" : ""} sv-ficon"></i><span class="sv-fname">${esc(sec.name)}</span><span class="sv-count" title="${below ? `${sec.cards.length} here, ${below} in folders inside` : ""}">${sec.total}</span>${sec.total ? "" : `<span class="sv-muted sv-fempty">empty: drag scenes or backdrops here</span>`}</button>
         ${tools}
       </header>
-      ${open ? (s.cards.length ? `<div class="sv-grid">${s.cards.map((c) => cardHtml(c, listed)).join("")}</div>` : `<p class="sv-empty">Empty. Drag ${kind === "scene" ? "scenes" : "backdrops"} here.</p>`) : ""}
+      ${open && sec.cards.length ? `<div class="sv-grid">${sec.cards.map((c) => cardHtml(c, listed)).join("")}</div>` : ""}
     </section>`;
   };
 
-  const groupHtml = (key, icon, title, hint, body, n) => {
-    const open = !host.closed.has(key);
-    return `<div class="sv-group ${open ? "" : "shut"}">
-      <button type="button" class="sv-ghead" data-fold="${key}" aria-expanded="${open}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i><i class="fa-solid ${icon}"></i> ${title} <span class="sv-count">${n}</span><span class="sv-muted sv-ghint">${hint}</span></button>
-      ${open ? body : ""}
-    </div>`;
+  /** Is a section hidden because a folder above it is folded? */
+  const underShut = (sec) => {
+    const names = splitPath(sec.path);
+    for (let i = 1; i < names.length; i++) if (host.closed.has(`p:${pathKey(names.slice(0, i))}`)) return true;
+    return false;
   };
 
   const listHtml = (data) => {
-    const { scenes, backs, libFolders } = data;
+    const { scenes, backs } = data;
     const searching = !!host.q.trim() || !["all", "scenes", "backdrops"].includes(host.filter);
     const listed = onList();
-    const shownScenes = filterCards(scenes, host);
-    const shownBacks = filterCards(backs, host);
+    moods = getMoods();
+    lists = jukeboxPlaylists();
+    const shown = filterCards([...scenes, ...backs], host);
     const total = scenes.length + backs.length;
-    if (!total) return `<div class="sv-blank"><i class="fa-solid fa-map"></i><p>No scenes or backdrops yet.</p>${scoutOn ? `<p>Find some with the <b>Scene Scout</b> bar above.</p>` : ""}</div>`;
-    if (!shownScenes.length && !shownBacks.length) return `<p class="sv-empty">Nothing matches that.${scoutOn && host.q.trim() ? ` <button type="button" class="sv-link" data-scoutthis>Look for “${esc(host.q.trim())}” with Scene Scout</button>` : ""}</p>`;
-    const showScenes = host.filter !== "backdrops" && (shownScenes.length || !searching);
-    const showBacks = host.filter !== "scenes" && shownBacks.length > 0;
-    const sceneBody = `<div class="sv-folders">${sectionsOf(shownScenes, sceneFolders(), { searching }).map((s) => sectionHtml(s, "scene", listed, searching)).join("")}</div>`;
-    const backBody = `<div class="sv-folders">${backdropSections(shownBacks, libFolders).map((s) => sectionHtml(s, "backdrop", listed, searching)).join("")}</div>`;
-    const both = showScenes && showBacks;
-    if (!both) return showScenes ? sceneBody : backBody;
-    return groupHtml("g:scenes", "fa-map", "Foundry scenes", "maps players can be moved to", sceneBody, shownScenes.length)
-      + groupHtml("g:backdrops", "fa-image", "Theater backdrops", "pictures in the Library, Scout's finds among them", backBody, shownBacks.length);
+    if (!total && !getMaster().length) return `<div class="sv-blank"><i class="fa-solid fa-map"></i><p>No scenes or backdrops yet.</p>${scoutOn ? `<p>Find some with the <b>Scene Scout</b> bar above.</p>` : ""}</div>`;
+    if (!shown.length && searching) return `<p class="sv-empty">Nothing matches that.${scoutOn && host.q.trim() ? ` <button type="button" class="sv-link" data-scoutthis>Look for “${esc(host.q.trim())}” with Scene Scout</button>` : ""}</p>`;
+    const sections = treeOf(shown, { searching });
+    return `<div class="sv-folders">${sections.filter((sec) => searching || !underShut(sec)).map((sec) => sectionHtml(sec, listed, searching)).join("")}</div>`;
   };
 
   const draw = () => {
@@ -432,16 +472,18 @@ export function mountSceneBrowser(root, host, api) {
       else scout.api?.open?.();
     });
     root.querySelector("[data-newfolder]")?.addEventListener("click", async () => {
-      const name = await ask("New scene folder", "Name");
-      if (name) await Folder.create({ name, type: "Scene" });
+      const name = await ask("New folder", "Name");
+      if (name) await sceneFolderFor(name.replace(/\//g, "-"));
+    });
+    root.querySelector("[data-restoremaster]")?.addEventListener("click", async (ev) => {
+      ev.currentTarget.disabled = true;
+      const n = await ensureMasterFolders();
+      api.say(n ? `made ${n} master ${n === 1 ? "folder" : "folders"} again.` : "the master folders are all there.");
     });
     root.querySelectorAll("[data-folds]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.folds === "open") host.closed.clear();
       else {
-        for (const f of sceneFolders()) host.closed.add(f.id);
-        for (const f of getFolders()) host.closed.add(`b:${f.id}`);
-        host.closed.add("_none");
-        host.closed.add("b:_none");
+        for (const sec of treeOf([...allCards().scenes, ...allCards().backs])) host.closed.add(sec.key ? `p:${sec.key}` : "p:_none");
       }
       keep(FOLDS_KEY, [...host.closed]);
       drawList();
@@ -511,23 +553,27 @@ export function mountSceneBrowser(root, host, api) {
     }));
     list.querySelectorAll("[data-ftool]").forEach((b) => b.addEventListener("click", async (ev) => {
       ev.stopPropagation();
-      const f = game.folders.get(b.dataset.id);
-      if (!f) return;
+      const path = b.dataset.path;
+      const name = splitPath(path).pop() ?? "";
       const what = b.dataset.ftool;
       if (what === "sub") {
-        const name = await ask(`New folder in ${f.name}`, "Name");
-        if (name) { host.closed.delete(f.id); await Folder.create({ name, type: "Scene", folder: f.id }); }
+        const sub = await ask(`New folder in ${name}`, "Name");
+        if (sub) {
+          host.closed.delete(`p:${pathKey(path)}`);
+          await sceneFolderFor([...splitPath(path), sub.replace(/\//g, "-")].join(SEP));
+        }
       } else if (what === "rename") {
-        const name = await ask("Rename folder", "Name", f.name);
-        if (name && name !== f.name) await f.update({ name });
+        const n = await ask("Rename folder", "Name", name);
+        if (n && n !== name) await renamePath(path, n.replace(/\//g, "-"));
       } else if (what === "delete") {
-        const n = f.contents.length;
+        const { scenes, pics } = countIn(path);
+        const what = [scenes ? `${scenes} ${scenes === 1 ? "scene" : "scenes"}` : "", pics ? `${pics} Library ${pics === 1 ? "picture" : "pictures"}` : ""].filter(Boolean).join(" and ");
         const ok = await foundry.applications.api.DialogV2.confirm({
-          window: { title: "Delete scene folder" },
-          content: `<p>Delete the folder <b>${esc(f.name)}</b>? ${n ? `Its ${n} ${n === 1 ? "scene moves" : "scenes move"} up a level, and folders inside it do too.` : "It is empty."} No scene is deleted.</p>`,
+          window: { title: "Delete folder" },
+          content: `<p>Delete the folder <b>${esc(name)}</b>? ${what ? `Its ${what} move up a level, and folders inside it do too.` : "It is empty."} Nothing in it is deleted.</p>`,
           rejectClose: false
         }).catch(() => false);
-        if (ok) await Folder.deleteDocuments([f.id], { deleteSubfolders: false, deleteContents: false });
+        if (ok) await deletePath(path);
       }
     }));
 
@@ -585,8 +631,8 @@ export function mountSceneBrowser(root, host, api) {
       pic?.addEventListener("mouseenter", () => schedulePeek(el, key));
       pic?.addEventListener("mouseleave", hidePeek);
     });
-    list.querySelectorAll("[data-folder-drop]").forEach((zone) => {
-      zone.addEventListener("dragover", (ev) => { ev.preventDefault(); zone.classList.add("sv-over"); });
+    list.querySelectorAll("[data-folder-path]").forEach((zone) => {
+      zone.addEventListener("dragover", (ev) => { ev.preventDefault(); ev.stopPropagation(); list.querySelectorAll(".sv-over").forEach((z) => z !== zone && z.classList.remove("sv-over")); zone.classList.add("sv-over"); });
       zone.addEventListener("dragleave", (ev) => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("sv-over"); });
       zone.addEventListener("drop", async (ev) => {
         zone.classList.remove("sv-over");
@@ -598,15 +644,9 @@ export function mountSceneBrowser(root, host, api) {
         if (!keys.length) return;
         ev.preventDefault();
         ev.stopPropagation();
-        const target = zone.dataset.folderDrop;
-        const kind = zone.dataset.dropKind;
-        const mine = cardsOf(keys).filter((c) => c.kind === kind && c.folderId !== target);
-        if (!mine.length) {
-          if (cardsOf(keys).some((c) => c.kind !== kind)) ui.notifications.warn(`Mind's Theater: ${kind === "scene" ? "backdrops go in Library folders" : "scenes go in scene folders"}.`);
-          return;
-        }
-        if (kind === "scene") await moveScenes(mine.map((c) => c.id), target);
-        else await moveBackdrops(mine.map((c) => c.id), target);
+        const target = zone.dataset.folderPath;
+        const mine = cardsOf(keys).filter((c) => pathKey(c.path) !== pathKey(target));
+        if (mine.length) await moveTo(mine, target);
       });
     });
   };

@@ -16,6 +16,18 @@ reg("library", [
   { id: "E3", src: "pics/face.png", name: "A face", kind: "image", aspect: 0.7, tags: [] }
 ], () => remount());
 reg("uploadFolder", "minds-theater");
+const { VEGAS_MASTER } = await import("../../minds-theater/scripts/folder-rules.js");
+reg("masterFolders", VEGAS_MASTER.map((m) => m.name), () => remount());
+reg("masterMade", 0);
+reg("moods", {}, () => remount());
+window.NOW_PLAYING = { playlistId: "", trackId: "", isPlaying: false };
+game.modules.set("vtm-chronicle-ambiance", { active: true, api: { jukebox: {
+  playlists: () => [{ id: "P1", name: "Lounge Act", tracks: [{ id: "T1", title: "Velvet Smoke" }, { id: "T2", title: "Last Call" }] }],
+  nowPlaying: () => window.NOW_PLAYING,
+  play: async (id, i) => LOG.push(["jukeboxPlay", id, i]),
+  stop: async () => LOG.push(["jukeboxStop"])
+} } });
+for (const h of ["createFolder", "updateFolder", "deleteFolder", "updateScene"]) Hooks.on(h, () => remount());
 const { mountSceneBrowser } = await import("../../minds-theater/scripts/scenes-view.js");
 window.BG = "";
 game.modules.set(M, { active: true, api: { setBackground: (src, name) => { window.BG = src; LOG.push(["bg", src, name]); } } });
