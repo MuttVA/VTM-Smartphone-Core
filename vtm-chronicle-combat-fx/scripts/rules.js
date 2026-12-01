@@ -13,10 +13,17 @@
 export const MODULE_ID = 'vtm-chronicle-combat-fx'
 
 export const MATCH_TYPES = [
-  { id: 'weaponType', label: 'Weapon Type (melee / ranged / supernatural)' },
-  { id: 'itemType', label: 'Item Type (weapon / power / gift / edgepool)' },
-  { id: 'itemName', label: 'Exact Item Name' }
+  { id: 'weaponType', label: 'Weapon type' },
+  { id: 'itemType', label: 'Item type' },
+  { id: 'itemName', label: 'Exact item name' }
 ]
+
+/** The values Match Value can take for each match type (suggested in the editor; an exact item name is free text). */
+export const MATCH_VALUES = {
+  weaponType: ['melee', 'ranged', 'supernatural'],
+  itemType: ['weapon', 'power', 'gift', 'edgepool'],
+  itemName: []
+}
 
 export function emptyRule () {
   return {
@@ -26,7 +33,8 @@ export function emptyRule () {
     matchValue: 'melee',
     effects: [],
     missEffects: [],
-    scale: 1
+    scale: 1,
+    enabled: true
   }
 }
 
@@ -107,11 +115,12 @@ export async function saveRules (rules) {
   await game.settings.set(MODULE_ID, 'rules', rules)
 }
 
-/** First rule (in order) whose criteria match this item. */
+/** First switched-on rule (in order) whose criteria match this item. */
 export function matchRule (item) {
   if (!item) return null
   const weaponType = item.type === 'weapon' ? (item.system?.weaponType ?? 'melee') : null
   for (const rule of getRules()) {
+    if (rule.enabled === false) continue
     if (rule.matchType === 'weaponType' && weaponType === rule.matchValue) return rule
     if (rule.matchType === 'itemType' && item.type === rule.matchValue) return rule
     if (rule.matchType === 'itemName' && item.name === rule.matchValue) return rule

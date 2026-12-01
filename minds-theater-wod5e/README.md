@@ -4,6 +4,10 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## New in 0.22: plays nicely with Combat FX
+
+- Battle Mode now tells other modules which rolls it is already animating on the stage (`game.modules.get("minds-theater-wod5e").api.handlesRoll(message)`). Combat FX 0.3.0 uses it, so a strike, defense or Discipline rolled from the dock no longer also fires a Combat FX effect on the canvas. Rolls made straight from a character sheet still get Combat FX as before.
+
 ## New in 0.21: smoother fights
 
 - **Waiting on…** While someone is choosing a defense, a line under the turn strip says who everyone is waiting on ("Waiting on Sushi to defend Velvet from Soldier 3"). The GM's **Resolve** button settles it at once: the attack lands as undefended and the defender's prompt closes.

@@ -11,30 +11,81 @@
  * client only acts on messages IT authored, because `game.user.targets`
  * (wod5e records no target of its own) only means anything on the client
  * that actually did the targeting.
+ *
+ * 0.3.0: stays quiet for rolls Mind's Theater Battle Mode already plays on
+ * its stage (battle-mode.js), and plays a power once instead of twice when
+ * wod5e follows its roll with a Rouse check (roll-detect.js firstOfPair).
  */
 
 import { MODULE_ID, defaultRules, matchRule } from './rules.js'
-import { readCombatRoll } from './roll-detect.js'
+import { readCombatRoll, firstOfPair } from './roll-detect.js'
 import { playRuleEffect } from './play-effect.js'
+import { battleModeHandles } from './battle-mode.js'
 import { RulesConfig } from './rules-config.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
 
+let rulesWindow = null
+function openRulesConfig () {
+  const open = foundry.applications.instances?.get?.('vtm-combat-fx-rules')
+  rulesWindow = open ?? (rulesWindow?.rendered ? rulesWindow : new RulesConfig())
+  rulesWindow.render(true)
+  return rulesWindow
+}
+
 async function onChatMessage (message) {
+  if (!game.settings.get(MODULE_ID, 'enabled')) return
   const read = readCombatRoll(message)
   if (!read) return
+  if (!firstOfPair(read)) return
+  if (battleModeHandles(message)) return
+  if (!read.sourceToken) return
 
   const rule = matchRule(read.item)
   if (!rule) return
 
-  await playRuleEffect(rule, read.sourceToken, read.targetToken, { missed: !read.success })
+  // A Rouse check isn't the power succeeding or failing: when it is the only roll, the power simply happens.
+  const missed = read.subRoll ? false : !read.success
+  await playRuleEffect(rule, read.sourceToken, read.targetToken, { missed })
+}
+
+// The window may have come from Configure Settings rather than openRulesConfig(), so look it up by its id.
+const openWindow = () => foundry.applications.instances?.get?.('vtm-combat-fx-rules') ?? rulesWindow
+const rerenderRules = () => {
+  const win = openWindow()
+  if (win?.rendered && !win.holdRender) win.render()
 }
 
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
 
-  game.settings.register(MODULE_ID, 'rules', { scope: 'world', config: false, type: Array, default: null })
+  game.settings.register(MODULE_ID, 'rules', { scope: 'world', config: false, type: Array, default: null, onChange: rerenderRules })
+
+  game.settings.register(MODULE_ID, 'enabled', {
+    name: `${MODULE_ID}.Settings.Enabled.Name`,
+    hint: `${MODULE_ID}.Settings.Enabled.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: rerenderRules
+  })
+
+  game.settings.register(MODULE_ID, 'withBattleMode', {
+    name: `${MODULE_ID}.Settings.WithBattleMode.Name`,
+    hint: `${MODULE_ID}.Settings.WithBattleMode.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    default: 'defer',
+    choices: {
+      defer: `${MODULE_ID}.Settings.WithBattleMode.Defer`,
+      fights: `${MODULE_ID}.Settings.WithBattleMode.Fights`,
+      always: `${MODULE_ID}.Settings.WithBattleMode.Always`
+    },
+    onChange: rerenderRules
+  })
 
   game.settings.registerMenu(MODULE_ID, 'rulesMenu', {
     name: `${MODULE_ID}.RulesMenu.Name`,
@@ -56,6 +107,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     if (game.user.isGM) game.settings.set(MODULE_ID, 'rules', defaultRules())
   }
 
+  game.modules.get(MODULE_ID).api = { openRulesConfig }
+  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Combat FX' })
+
   if (!game.modules.get('sequencer')?.active) {
     if (game.user.isGM) ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.SequencerMissing`))
     return
@@ -66,8 +120,11 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     onChatMessage(message).catch(err => console.error(`${MODULE_ID} | Failed to play a combat effect`, err))
   })
 
-  game.modules.get(MODULE_ID).api = { openRulesConfig: () => new RulesConfig().render(true) }
-  game.modules.get(CORE_ID)?.api?.registerModule(MODULE_ID, { title: 'Combat FX' })
+  // Battle Mode starting or ending a fight changes the status line in an open rules window.
+  Hooks.on('updateSetting', (setting) => {
+    if (setting.key === 'minds-theater-wod5e.active') rerenderRules()
+  })
+
   console.log(`${MODULE_ID} | Ready`)
 })
 

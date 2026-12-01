@@ -1,59 +1,93 @@
-<div class="vtm-cfx-root">
-  <div class="vtm-cfx-header">
-    <p class="vtm-cfx-intro">
-      Each rule matches what got rolled, in order — the first match wins.
-      "Weapon Type" matches a weapon's melee/ranged/supernatural field,
-      "Item Type" matches weapon/power/gift/edgepool, "Exact Item Name"
-      matches one specific item by name. Effect paths are Sequencer
-      database entries (e.g. <code>jb2a.sword.melee.01.white</code>) — use
-      the button below to browse what you actually have installed.
-    </p>
-    <div class="vtm-cfx-header-actions">
-      <button type="button" class="vtm-cfx-btn" data-action="open-database"><i class="fa-solid fa-database"></i> Open Sequencer Database</button>
-      <button type="button" class="vtm-cfx-btn vtm-cfx-btn-primary" data-action="add-rule"><i class="fa-solid fa-plus"></i> Add Rule</button>
+<div class="vtm-cfx-root vtmc-scroll">
+  <header class="vtm-cfx-header">
+    <div class="vtm-cfx-head-row">
+      <label class="vtm-cfx-switch{{#if enabled}} is-on{{/if}}" title="Turns every Combat FX effect on or off for everyone">
+        <input type="checkbox" data-setting="enabled" {{#if enabled}}checked{{/if}}>
+        <span class="vtm-cfx-switch-track"><span class="vtm-cfx-switch-knob"></span></span>
+        <span class="vtm-cfx-switch-label">{{#if enabled}}Effects on{{else}}Effects off{{/if}}</span>
+      </label>
+      <div class="vtm-cfx-head-actions">
+        <button type="button" class="vtm-cfx-btn vtmc-btn vtmc-btn--ghost" data-action="open-database" {{#unless hasSequencer}}disabled title="Sequencer isn't active"{{/unless}}><i class="fa-solid fa-database"></i> Sequencer Database</button>
+        <button type="button" class="vtm-cfx-btn vtmc-btn vtmc-btn--ghost" data-action="reset-rules" title="Replace every rule with the six starting rules"><i class="fa-solid fa-rotate-left"></i> <span data-label>Reset</span></button>
+        <button type="button" class="vtm-cfx-btn vtm-cfx-btn-primary vtmc-btn vtmc-btn--primary" data-action="add-rule"><i class="fa-solid fa-plus"></i> Add Rule</button>
+      </div>
     </div>
-  </div>
+
+    {{#if battle}}
+    <div class="vtm-cfx-battle{{#if battle.fighting}} is-fighting{{/if}}">
+      <i class="fa-solid fa-masks-theater"></i>
+      <div class="vtm-cfx-battle-text">
+        <span class="vtm-cfx-battle-title">Battle Mode
+          {{#if battle.fighting}}<span class="vtm-cfx-chip vtm-cfx-chip-live">Fight running</span>{{/if}}
+          {{#unless battle.linked}}<span class="vtm-cfx-chip vtm-cfx-chip-warn" title="Update Battle Mode to 0.22.0 or later so Combat FX can tell which rolls it plays. Until then Combat FX stays quiet for the whole fight.">Old version</span>{{/unless}}
+        </span>
+        <span class="vtm-cfx-battle-hint">{{battle.hint}}</span>
+      </div>
+      <select data-setting="withBattleMode" class="vtmc-input">
+        {{#each battle.modes}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+      </select>
+    </div>
+    {{/if}}
+
+    <p class="vtm-cfx-intro">
+      Rules are checked top to bottom and the first match wins, so put an exact item name above a weapon type.
+      Effects are Sequencer database paths such as <code>jb2a.sword.melee.01.white</code>.
+      <strong>Test</strong> plays a rule from your selected token toward your target.
+    </p>
+  </header>
 
   <div class="vtm-cfx-list">
     {{#each rules}}
-    <div class="vtm-cfx-rule" data-rule-id="{{this.id}}">
+    <section class="vtm-cfx-rule{{#unless this.on}} is-off{{/unless}}" data-rule-id="{{this.id}}">
       <div class="vtm-cfx-rule-top">
+        <span class="vtm-cfx-order">{{this.order}}</span>
+        <label class="vtm-cfx-switch vtm-cfx-switch-sm{{#if this.on}} is-on{{/if}}" title="{{#if this.on}}Switch this rule off{{else}}Switch this rule on{{/if}}">
+          <input type="checkbox" data-field="enabled" {{#if this.on}}checked{{/if}}>
+          <span class="vtm-cfx-switch-track"><span class="vtm-cfx-switch-knob"></span></span>
+        </label>
         <input type="text" class="vtm-cfx-name" data-field="name" value="{{this.name}}" placeholder="Rule name">
+        <span class="vtm-cfx-chip">{{this.summary}}</span>
         <div class="vtm-cfx-rule-controls">
-          <button type="button" class="vtm-cfx-icon-btn" data-action="move-rule" data-direction="-1" title="Move up"><i class="fa-solid fa-caret-up"></i></button>
-          <button type="button" class="vtm-cfx-icon-btn" data-action="move-rule" data-direction="1" title="Move down"><i class="fa-solid fa-caret-down"></i></button>
-          <button type="button" class="vtm-cfx-icon-btn vtm-cfx-delete" data-action="delete-rule" title="Delete rule"><i class="fa-solid fa-trash"></i></button>
+          <button type="button" class="vtm-cfx-icon-btn" data-action="test-rule" title="Test: play a hit from your selected token"><i class="fa-solid fa-play"></i></button>
+          <button type="button" class="vtm-cfx-icon-btn" data-action="test-rule" data-missed="1" title="Test: play a miss" {{#unless this.missEffectsText}}disabled{{/unless}}><i class="fa-solid fa-arrow-turn-up"></i></button>
+          <button type="button" class="vtm-cfx-icon-btn" data-action="move-rule" data-direction="-1" title="Move up" {{#if this.first}}disabled{{/if}}><i class="fa-solid fa-caret-up"></i></button>
+          <button type="button" class="vtm-cfx-icon-btn" data-action="move-rule" data-direction="1" title="Move down" {{#if this.last}}disabled{{/if}}><i class="fa-solid fa-caret-down"></i></button>
+          <button type="button" class="vtm-cfx-icon-btn vtm-cfx-delete" data-action="delete-rule" title="Delete rule (click twice)"><i class="fa-solid fa-trash"></i></button>
         </div>
       </div>
 
       <div class="vtm-cfx-rule-grid">
-        <label>Match Type
-          <select data-field="matchType">
-            {{#each ../matchTypes}}
-            <option value="{{this.id}}">{{this.label}}</option>
+        <label>Match
+          <select data-field="matchType" class="vtmc-input">
+            {{#each this.matchTypes}}
+            <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
             {{/each}}
           </select>
         </label>
-        <label>Match Value
-          <input type="text" data-field="matchValue" value="{{this.matchValue}}" placeholder="e.g. melee, power, or an exact item name">
+        <label>Value
+          <input type="text" data-field="matchValue" class="vtmc-input" value="{{this.matchValue}}" list="vtm-cfx-values-{{this.id}}" placeholder="{{this.valuePlaceholder}}">
+          <datalist id="vtm-cfx-values-{{this.id}}">{{#each this.valueOptions}}<option value="{{this}}"></option>{{/each}}</datalist>
         </label>
         <label>Scale
-          <input type="number" data-field="scale" value="{{this.scale}}" min="0.1" step="0.1">
+          <input type="number" data-field="scale" class="vtmc-input" value="{{this.scale}}" min="0.1" step="0.1">
         </label>
       </div>
 
-      <label class="vtm-cfx-effects-label">Effects (one Sequencer path per line — a hit, picked at random if more than one)
-        <textarea data-field="effects" rows="2">{{this.effectsText}}</textarea>
+      <label class="vtm-cfx-effects-label">Hit effects <small>one per line, picked at random</small>
+        <textarea data-field="effects" class="vtmc-input" rows="2" spellcheck="false" placeholder="jb2a.…">{{this.effectsText}}</textarea>
       </label>
       <div class="vtm-cfx-validation" data-for="effects"></div>
 
-      <label class="vtm-cfx-effects-label">Miss Effects (optional — played on a FAILED roll instead, using Sequencer's own miss offset)
-        <textarea data-field="missEffects" rows="2">{{this.missEffectsText}}</textarea>
+      <label class="vtm-cfx-effects-label">Miss effects <small>optional, played on a failed roll with Sequencer's miss offset</small>
+        <textarea data-field="missEffects" class="vtmc-input" rows="1" spellcheck="false" placeholder="Leave empty for nothing on a miss">{{this.missEffectsText}}</textarea>
       </label>
       <div class="vtm-cfx-validation" data-for="missEffects"></div>
-    </div>
+    </section>
     {{else}}
-    <p class="vtm-cfx-empty">No rules yet — click "Add Rule" to make one.</p>
+    <div class="vtm-cfx-empty">
+      <i class="fa-solid fa-explosion"></i>
+      <p>No rules yet. Add one, or Reset to get the six starting rules.</p>
+    </div>
     {{/each}}
   </div>
 </div>
