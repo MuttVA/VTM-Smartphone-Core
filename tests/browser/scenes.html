@@ -1,10 +1,12 @@
 <!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="../../minds-theater/styles/minds-theater.css">
-<style>body{margin:0;background:#000;color:#eee;font-family:sans-serif} .minds-theater-panel{width:900px;height:760px;overflow:auto;padding:12px;box-sizing:border-box}</style>
+<style>body{margin:0;background:#000;color:#eee;font-family:sans-serif} .minds-theater-panel{width:900px;height:760px;display:flex;flex-direction:column;box-sizing:border-box} .minds-theater-panel .window-content{flex:1;min-height:0;display:flex;flex-direction:column} .minds-theater-panel .mt-body{flex:1;min-height:0;overflow-y:auto;padding:12px}</style>
 <script src="stubs.js"></script>
-</head><body><div class="minds-theater-panel"><div class="mt-scenes" id="slot"></div></div>
+</head><body><div class="minds-theater-panel" id="minds-theater-panel"><div class="window-content" id="wc"></div></div>
 <script type="module">
 const M = "minds-theater";
+const { installScrollKeeper } = await import("../../vtm-chronicle-core/scripts/scroll-keep.js");
+installScrollKeeper();
 const reg = (k, d, onChange) => game.settings.register(M, k, { default: d, onChange });
 let remount = () => {};
 reg("setList", { items: [], at: -1 }, (v) => { remount(); Hooks.callAll("mindsTheater.setList", v); });
@@ -27,13 +29,21 @@ game.modules.set("vtm-chronicle-ambiance", { active: true, api: { jukebox: {
   play: async (id, i) => LOG.push(["jukeboxPlay", id, i]),
   stop: async () => LOG.push(["jukeboxStop"])
 } } });
-for (const h of ["createFolder", "updateFolder", "deleteFolder", "updateScene"]) Hooks.on(h, () => remount());
+for (const h of ["createFolder", "updateFolder", "deleteFolder", "updateScene", "deleteScene"]) Hooks.on(h, () => remount());
 const { mountSceneBrowser } = await import("../../minds-theater/scripts/scenes-view.js");
 window.BG = "";
 game.modules.set(M, { active: true, api: { setBackground: (src, name) => { window.BG = src; LOG.push(["bg", src, name]); } } });
 game.modules.set("vtm-chronicle-scout", { active: true, api: { search: (q) => LOG.push(["scoutSearch", q]), open: () => LOG.push(["scoutOpen"]) } });
 const host = {};
-remount = () => mountSceneBrowser(document.getElementById("slot"), host, {
+// like the panel: the whole tab is drawn again, its old place is put back at once (before the tab has filled itself in), then the tab mounts
+remount = () => {
+  const wc = document.getElementById("wc");
+  const keep = wc.querySelector(".mt-body")?.scrollTop ?? 0;
+  wc.innerHTML = `<section class="mt-body" data-tabbody="scenes"><div class="mt-scenes" id="slot"></div></section>`;
+  wc.querySelector(".mt-body").scrollTop = keep;
+  mountNow();
+};
+const mountNow = () => mountSceneBrowser(document.getElementById("slot"), host, {
   backdrop: () => window.BG,
   useAsBackdrop: async (s) => { window.BG = s.levels[0].background.src; LOG.push(["bg", window.BG, s.name]); },
   useSrc: (src, name) => { window.BG = src; LOG.push(["bg", src, name]); },

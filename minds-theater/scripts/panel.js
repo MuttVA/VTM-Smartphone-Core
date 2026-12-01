@@ -207,6 +207,8 @@ export class TheaterPanel extends ApplicationV2 {
     const scroll = scroller?.scrollTop ?? 0;
     const sameTab = scroller?.dataset.tabbody === this.mtv.tab;
     content.innerHTML = result;
+    // the place goes back after _onRender: the Scenes, Groups and Characters tabs fill themselves in there, and before that there is nothing to scroll
+    this._keepScroll = sameTab ? scroll : null;
     if (sameTab) {
       const next = content.querySelector(".mt-body");
       if (next) next.scrollTop = scroll;
@@ -983,6 +985,11 @@ export class TheaterPanel extends ApplicationV2 {
     if (actorSlot) this.#mountActorsLibrary(actorSlot);
     const charSlot = root.querySelector('[data-mt-actors="characters"]');
     if (charSlot) this.#mountCharacters(charSlot);
+    if (this._keepScroll != null) {
+      const body = root.querySelector(".mt-body");
+      if (body && body.scrollTop !== this._keepScroll) body.scrollTop = this._keepScroll;
+      this._keepScroll = null;
+    }
 
     // Bound settings (sliders, checkboxes, text) — update live without re-rendering
     root.querySelectorAll("[data-bind]").forEach((el) => {

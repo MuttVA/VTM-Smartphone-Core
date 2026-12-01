@@ -135,6 +135,23 @@ try {
   assert.match(await s.locator('.sv-card[data-key="b:E2"] .sv-b-mood').getAttribute("title"), /Midnight light · ♪ Lounge Act: Last Call/);
   await s.evaluate(() => { window.PROMPT_ANSWER = null; });
 
+  // Core 0.6.0: deleting a scene far down the list doesn't throw the scroll back to the top
+  const panel = s.locator(".minds-theater-panel .mt-body");
+  await s.hover('.sv-card[data-key="s:S3"]');
+  await s.mouse.wheel(0, 4000);
+  await s.waitForTimeout(400);
+  const top0 = await panel.evaluate((el) => el.scrollTop);
+  assert.ok(top0 > 300, `scrolled down first (${top0})`);
+  await s.evaluate(() => { window.CONFIRM_ANSWER = true; });
+  await s.click('.sv-card[data-key="s:S3"]', { button: "right" });
+  await s.click('.mt-sv-menu button:has-text("Delete scene")');
+  await s.waitForTimeout(300);
+  assert.equal(await s.locator('.sv-card[data-key="s:S3"]').count(), 0, "the scene is gone");
+  const after = await panel.evaluate((el) => el.scrollTop);
+  const maxNow = await panel.evaluate((el) => el.scrollHeight - el.clientHeight);
+  assert.ok(Math.abs(after - Math.min(top0, maxNow)) < 10, `the list stays where it was after a delete (${top0} -> ${after})`);
+  await s.evaluate(() => { window.CONFIRM_ANSWER = false; });
+
   // the Scout bar
   await s.fill("[data-scoutq]", "Fremont Street at 3 AM");
   await s.press("[data-scoutq]", "Enter");

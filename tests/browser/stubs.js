@@ -74,7 +74,7 @@ window.game = {
   }
 };
 game.modules.get = Map.prototype.get.bind(game.modules);
-window.Scene = { updateDocuments: async (u) => { LOG.push(["sceneUpdates", u]); for (const x of u) { const sc = SCENES.get(x._id); if (sc && "folder" in x) sc.folder = x.folder ? game.folders.get(x.folder) : null; } Hooks.callAll("updateScene"); }, deleteDocuments: async (ids) => LOG.push(["sceneDelete", ids]), create: async (d) => ({ id: "NEW", ...d, createThumbnail: async () => null, update: async () => {} }), metadata: {} };
+window.Scene = { updateDocuments: async (u) => { LOG.push(["sceneUpdates", u]); for (const x of u) { const sc = SCENES.get(x._id); if (sc && "folder" in x) sc.folder = x.folder ? game.folders.get(x.folder) : null; } Hooks.callAll("updateScene"); }, deleteDocuments: async (ids) => { LOG.push(["sceneDelete", ids]); for (const id of ids) { const i = SCENES.findIndex((x) => x.id === id); if (i >= 0) SCENES.splice(i, 1); } Hooks.callAll("deleteScene"); }, create: async (d) => ({ id: "NEW", ...d, createThumbnail: async () => null, update: async () => {} }), metadata: {} };
 let nf = 0;
 const makeFolder = (d) => {
   const f = { id: `NF${++nf}`, name: d.name, type: d.type, sort: d.sort ?? 0, color: d.color ?? "", folder: d.folder ? game.folders.get(d.folder) : null, contents: [], update: async (u) => { Object.assign(f, u); Hooks.callAll("updateFolder"); } };

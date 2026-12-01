@@ -47,13 +47,13 @@ moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.27.0 | 0.26.0 | claude/project-thread-8oqnnc |
+| minds-theater | 0.27.1 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
+| vtm-chronicle-core | 0.6.0 | 0.5.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
@@ -76,6 +76,21 @@ moods round below is on the branch only).
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30 / 12-01)
+
+**2026-12-01, later (same branch).** Poorly: "our modules reset the scroll to
+the top whenever anything gets clicked (e.g. deleting scenes); fix every
+instance." Core 0.6.0 `scripts/scroll-keep.js`, installed at Core init: a
+global scroll keeper scoped to suite windows (ids/classes vtm*, minds-theater*,
+mt-*, nf-*; `<body>` itself excluded since it carries vtmc-ui). It records
+each scrolled box, restores a box that jumps up within 1.5 s of a DOM change
+inside it unless the user (wheel/touch/nav keys/scrollbar) or code (patched
+scrollTop setter, scrollTo/scroll/scrollBy, scrollIntoView) scrolled it, maps
+a replaced box to its replacement (nearest id ancestor + steady classes +
+index, same first-child view), and re-applies a scrollTop that code set before
+the content existed. Opt out: `data-scroll-reset`, `api.scroll.forget(el)`.
+Theater 0.27.1 also restores `.mt-body` after `_onRender` mounts a tab.
+Tests: `tests/browser/scroll-keep-test.mjs`, delete-keeps-scroll step in the
+scenes smoke (fails without the keeper).
 
 **2026-12-01 (branch `claude/project-thread-8oqnnc`, on top of master
 8f9b9d4).** Poorly asked for a master folder structure for Las Vegas by Night
@@ -214,6 +229,9 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
   makes the 15 master Scene folders; moving a scene and a backdrop into one
   path; Scout's Save into guess; a mood's light and music when a card, the set
   list or Night Desk makes the picture the backdrop. Stand-ins only.
+- **Scroll keeper (Core 0.6.0).** Click around every suite window while
+  scrolled down (Scenes delete, Night Desk, Forge, phone apps, Battle Mode)
+  and check nothing jumps; also that tab switches still start at the top.
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.
