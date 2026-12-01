@@ -28,6 +28,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | [vtm-chronicle-phone-feed](vtm-chronicle-phone-feed/README.md) | Nightfeed — the city's in-character social network: profiles, follows, reposts, a simulated audience and fame tiers; GM posts as any outlet, Boosts posts, moderates, and drives a public Masquerade heat meter |
 | [vtm-chronicle-phone-bank](vtm-chronicle-phone-bank/README.md) | Mojave Mutual, a realistic banking app whose money follows Resources: pay, send, a "verify this payment" Finance + Resources roll, and a Storyteller desk with an inbox, charges, restrictions and payday |
 | [vtm-chronicle-phone-dating](vtm-chronicle-phone-dating/README.md) | Bleedr (formerly Nightcap), a swipe-dating app for hunting vessels: Resonance shows as profile vibes, Hunger changes the app, a set date unlocks a hunt roll, and the Storyteller writes (or Forge-generates) profiles, answers as them and resolves the feeding |
+| [vtm-chronicle-phone-jobs](vtm-chronicle-phone-jobs/README.md) | Hustle 0.1.0, mission jobs: SPCs text offers, players take or pass, the spot lands privately on their map, the Storyteller settles it and the money goes to the bank and the boon to Contacts; a blown job raises Heat (not yet tried in Foundry) |
 
 ## Beyond the phone
 

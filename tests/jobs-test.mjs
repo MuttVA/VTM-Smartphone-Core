@@ -1,0 +1,159 @@
+// Phone: Hustle 0.1.0 (mission jobs): the rules, plus the ops run against a mocked Foundry as the lead GM.
+//   node tests/jobs-test.mjs
+let pass = 0
+let fail = 0
+const ok = (cond, what) => { if (cond) pass++; else { fail++; console.log(`FAIL: ${what}`) } }
+
+const R = await import('../vtm-chronicle-phone-jobs/scripts/rules.js')
+
+// --- rules
+const d = R.draftFromType('wet', { place: R.VEGAS_SPOTS[0], id: 'j1', now: 5 })
+ok(d.type === 'wet' && d.risk === 4 && d.heat === 2 && d.pay.boon === 'Minor', 'wet work drafts risky with a boon and +2 Heat')
+ok(d.pitch.includes('Fremont Street') && d.steps[0].text.includes('Fremont Street'), '{place} filled in pitch and steps')
+ok(R.draftFromType('nope').type === 'custom', 'unknown type falls back to custom')
+const broken = R.normalizeJob({ id: 'x', status: 'weird', risk: 99, pay: { cash: -5, boon: 'Huge' }, crew: ['a', 'a', 3], steps: ['one', '', { text: 'two', done: 1 }] })
+ok(broken.status === 'draft' && broken.risk === 5 && broken.pay.cash === 0 && broken.pay.boon === '', 'broken job normalizes safely')
+ok(broken.crew.length === 1 && broken.steps.length === 2 && broken.steps[1].done === true, 'crew deduped, empty steps dropped')
+ok(R.normalizeJobs([{}, { id: 'y' }]).length === 1, 'jobs with no id are dropped')
+
+const offered = R.normalizeJob({ id: 'o', status: 'offered', offeredTo: ['a', 'b'], crewMax: 2 })
+ok(R.canAccept(offered, 'a') === 'accept' && R.canAccept(offered, 'c') === 'notOffered', 'accept only when offered to you')
+const running = R.normalizeJob({ ...offered, status: 'active', crew: ['a'] })
+ok(R.canAccept(running, 'b') === 'join' && R.canAccept(running, 'a') === 'already', 'second crew member can join')
+ok(R.canAccept({ ...running, crew: ['a', 'b'] }, 'b') === 'already' && R.canAccept(R.normalizeJob({ ...running, crewMax: 1 }), 'b') === 'full', 'full crew blocks joining')
+ok(R.canAccept(R.normalizeJob({ ...offered, status: 'done' }), 'a') === 'closed', 'closed jobs cannot be taken')
+
+const list = R.normalizeJobs([
+  { id: '1', status: 'offered', offeredTo: ['a'], offeredAt: 10 },
+  { id: '2', status: 'offered', offeredTo: ['a'], declined: ['a'] },
+  { id: '3', status: 'active', offeredTo: ['a'], crew: ['a'] },
+  { id: '4', status: 'done', crew: ['a'], giverName: 'Vex', giverActorId: 'v', pay: { cash: 3000, boon: 'Trivial' }, paid: { cash: 3000, boon: 'Trivial' } },
+  { id: '5', status: 'done', crew: ['a', 'b'], giverName: 'Vex', giverActorId: 'v', pay: { cash: 1000, split: 'split' } },
+  { id: '6', status: 'failed', crew: ['a'] }
+])
+const mine = R.jobsFor(list, 'a')
+ok(mine.offers.map(j => j.id).join() === '1' && mine.active.length === 1 && mine.history.length === 3, 'jobsFor splits offers/active/history and hides passed offers')
+const st = R.statsFor(list, 'a')
+ok(st.done === 2 && st.failed === 1 && st.cash === 3500 && st.boons === 1, 'stats: done, blown, cash (split counted), boons')
+ok(st.givers[0].name === 'Vex' && st.givers[0].count === 2 && st.rep.label === 'Runner', 'who trusts you, rep tier')
+ok(R.repTier(0).label === 'Unknown' && R.repTier(10).label === 'Made' && R.repTier(20).next === null, 'rep tiers')
+ok(R.payoutFor(R.normalizeJob({ pay: { cash: 1001, split: 'split' }, crew: ['a', 'b'] })).cash === 500, 'split rounds down')
+ok(R.payoutFor(R.normalizeJob({ pay: { cash: 1000 }, crew: ['a', 'b'] })).cash === 1000, 'each gets the full amount')
+ok(R.expiringAtDawn(R.normalizeJobs([{ id: 'a', status: 'offered' }, { id: 'b', status: 'offered', expireAtDawn: false }, { id: 'c', status: 'active' }])).join() === 'a', 'only unanswered offers go cold')
+ok(R.parseCash('$12,500') === 12500 && R.parseCash('2.5k') === 2500 && R.parseCash('1m') === 1e6 && Number.isNaN(R.parseCash('lots')) && R.parseCash('') === 0, 'parseCash')
+ok(R.payLine(R.normalizeJob({ pay: { cash: 2000, boon: 'Minor' } })) === '$2,000 + a Minor boon', 'payLine')
+const pin = R.pinItem(d, { id: 'p', userId: 'u1', now: 1 })
+ok(pin.vis === 'private' && pin.creatorUserId === 'u1' && pin.kind === 'kill' && pin.jobId === 'j1' && pin.lat === R.VEGAS_SPOTS[0].lat, 'pin is private to the player, right kind')
+ok(R.pinItem(R.normalizeJob({ id: 'n' }), { id: 'p', userId: 'u', now: 1 }) === null, 'no place, no pin')
+
+// --- ops against a mocked Foundry (this client is the lead GM)
+const settings = new Map([['jobs', []], ['textOffers', true], ['appName', 'Hustle']])
+const wire = []
+const notes = []
+const texts = []
+const deposits = []
+const flagStore = (obj) => ({
+  _flags: obj,
+  getFlag (m, k) { return this._flags[m]?.[k] },
+  async setFlag (m, k, v) { this._flags[m] = this._flags[m] || {}; this._flags[m][k] = structuredClone(v) }
+})
+const users = [
+  { id: 'gm', name: 'GM', isGM: true, ...flagStore({}) },
+  { id: 'u1', name: 'Sushi', isGM: false, ...flagStore({}) },
+  { id: 'u2', name: 'Gumi', isGM: false, ...flagStore({}) }
+]
+const actor = (id, name, owner) => ({ id, name, img: `${id}.png`, type: 'vampire', hasPlayerOwner: !!owner, testUserPermission: (u) => owner === u.id })
+const actors = [actor('a1', 'Mara', 'u1'), actor('a2', 'Dex', 'u2'), actor('spc', 'Vex Calloway', null)]
+const journals = [
+  { owner: 'u1', items: {} }, { owner: 'u2', items: {} }
+].map(s => ({
+  getFlag: (m, k) => (k === 'isMapStore' ? true : k === 'owner' ? s.owner : undefined),
+  items: s.items,
+  async update (patch) {
+    for (const [k, v] of Object.entries(patch)) {
+      const id = k.split('.').pop()
+      if (id.startsWith('-=')) delete s.items[id.slice(2)]
+      else s.items[id] = v
+    }
+  },
+  s
+}))
+let rid = 0
+const modules = {
+  'vtm-chronicle-phone': { active: true, api: { pushNotification: async (n, u) => notes.push({ ...n, user: u.id }), portraitOf: () => null } },
+  'vtm-chronicle-phone-map': { active: true, api: { KINDS: { kill: { icon: 'fa-skull' }, transit: { icon: 'fa-car' } } } },
+  'vtm-chronicle-phone-messages': { active: true, api: { send: async (f, t, text) => texts.push({ f, t, text }) } },
+  'vtm-chronicle-phone-bank': { active: true, api: { deposit: async (x) => { deposits.push(x); return { status: 'ok' } } } },
+  'vtm-chronicle-phone-contacts': { active: true },
+  'vtm-chronicle-core': { active: true, api: { wire: { emit: (type, data) => wire.push({ type, ...data }) } } }
+}
+globalThis.foundry = { utils: { randomID: () => `id${++rid}` } }
+globalThis.game = {
+  user: users[0],
+  users: Object.assign(users, { activeGM: users[0], get: (id) => users.find(u => u.id === id) }),
+  actors: Object.assign(actors, { get: (id) => actors.find(a => a.id === id) }),
+  journal: journals,
+  modules: { get: (id) => modules[id] },
+  settings: { get: (m, k) => structuredClone(settings.get(k)), set: async (m, k, v) => settings.set(k, structuredClone(v)) },
+  socket: { emit () {}, on () {} }
+}
+
+const S = await import('../vtm-chronicle-phone-jobs/scripts/store.js')
+let res = await S.request('save', { job: { type: 'wet', title: 'Quiet the singer', giverActorId: 'spc', giverName: 'Vex', pitch: 'Need a favor.', place: R.VEGAS_SPOTS[0], pay: { cash: 4000, split: 'split', boon: 'Minor' }, crewMax: 2, heat: 2, offeredTo: ['a1', 'a2'], steps: ['Find her', 'Finish it'] } })
+ok(res.status === 'ok' && res.job.status === 'draft' && S.getJobs().length === 1, 'save makes a draft')
+const id = res.job.id
+ok((await S.request('offer', { jobId: 'zz' })).status === 'error', 'offer of a missing job fails')
+res = await S.request('offer', { jobId: id })
+ok(res.job.status === 'offered' && res.job.offeredAt > 0, 'offer sends it out')
+ok(texts.length === 2 && texts[0].f === 'spc' && texts[0].text === 'Need a favor.', 'the SPC texts the pitch to both')
+ok(notes.filter(n => n.user === 'u1' || n.user === 'u2').length === 2 && notes[0].params.jobId === id && notes[0].appId === S.MODULE_ID, 'both players get a phone notification that opens the job')
+ok(wire.some(w => w.type === 'job.offered'), 'job.offered on the wire')
+
+// a player asks (simulate the allowed() check by calling as GM with actorId)
+res = await S.request('accept', { jobId: id, actorId: 'a1' })
+ok(res.status === 'ok' && res.job.status === 'active' && res.job.crew.join() === 'a1', 'accept starts the job')
+ok(journals[0].s.items[res.job.pins.u1]?.vis === 'private' && journals[0].s.items[res.job.pins.u1].icon === 'fa-skull', 'a private pin lands in the player\'s own map store')
+ok(!res.job.pins.u2 && Object.keys(journals[1].s.items).length === 0, 'nobody else gets the pin')
+ok(notes.some(n => n.user === 'gm' && /Mara took a job/.test(n.title)), 'the GM hears about it')
+ok((await S.request('accept', { jobId: id, actorId: 'a1' })).status === 'error', 'cannot accept twice')
+res = await S.request('accept', { jobId: id, actorId: 'a2' })
+ok(res.job.crew.length === 2 && res.job.pins.u2 && notes.some(n => n.user === 'u1' && /Dex is in/.test(n.title)), 'second member joins, gets a pin, the crew hears')
+ok((await S.request('step', { jobId: id, stepId: res.job.steps[0].id, done: true, actorId: 'a2' })).job.steps[0].done, 'crew ticks a step')
+ok((await S.request('step', { jobId: id, stepId: res.job.steps[0].id, done: true, actorId: 'spc' })).status === 'error', 'outsider cannot tick')
+
+res = await S.request('resolve', { jobId: id, outcome: 'done', note: 'Nice work.' })
+ok(res.status === 'ok' && res.job.status === 'done' && res.problems.length === 0, 'done settles cleanly')
+ok(deposits.length === 2 && deposits.every(x => x.amount === 2000 && x.from === 'Vex'), 'split pay: $2,000 each from Vex')
+const c1 = users[1].getFlag('vtm-chronicle-phone-contacts', 'contacts')
+ok(c1?.[0]?.actorId === 'spc' && c1[0].boonsOwing[0].level === 'Minor', 'the boon lands in the player\'s Contacts (contact made if missing)')
+ok(Object.keys(journals[0].s.items).length === 0 && Object.keys(journals[1].s.items).length === 0 && Object.keys(res.job.pins).length === 0, 'pins removed')
+ok(wire.some(w => w.type === 'job.done' && w.data.cash === 2000), 'job.done on the wire')
+ok((await S.request('resolve', { jobId: id, outcome: 'failed' })).status === 'error', 'a settled job cannot be settled again')
+
+// failure: Heat on the wire for the Heat module
+res = await S.request('save', { job: { type: 'pickup', giverName: 'A stranger', offeredTo: ['a1'], heat: 1, place: R.VEGAS_SPOTS[3] } })
+const id2 = res.job.id
+await S.request('offer', { jobId: id2 })
+ok(texts.length === 2, 'no giver Actor, no text (notification only)')
+await S.request('accept', { jobId: id2, actorId: 'a1' })
+res = await S.request('resolve', { jobId: id2, outcome: 'failed', note: 'Cops everywhere.' })
+const f = wire.find(w => w.type === 'job.failed')
+ok(f && f.data.heat === 1 && f.data.actorIds.join() === 'a1' && f.actorId === 'a1' && f.location?.lat === R.VEGAS_SPOTS[3].lat, 'job.failed carries heat, crew and place')
+ok(notes.some(n => n.user === 'u1' && n.body === 'Cops everywhere.'), 'the crew gets the last word')
+
+// decline + dawn
+res = await S.request('save', { job: { type: 'tail', offeredTo: ['a1', 'a2'] } })
+const id3 = res.job.id
+await S.request('offer', { jobId: id3 })
+await S.request('decline', { jobId: id3, actorId: 'a1' })
+ok(R.jobsFor(S.getJobs(), 'a1').offers.length === 0 && R.jobsFor(S.getJobs(), 'a2').offers.length === 1, 'pass hides it for that character only')
+res = await S.request('expireDawn')
+ok(res.expired.join() === id3 && S.getJob(id3).status === 'expired', 'unanswered offer goes cold at dawn')
+ok((await S.request('remove', { jobId: id3 })).status === 'ok' && !S.getJob(id3), 'delete a closed job')
+
+// editing keeps who's on it
+res = await S.request('save', { job: { ...S.getJob(id), title: 'Renamed', status: 'draft', crew: [] } })
+ok(res.job.title === 'Renamed' && res.job.status === 'done' && res.job.crew.length === 2, 'edit cannot rewrite status or crew')
+
+console.log(`${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)

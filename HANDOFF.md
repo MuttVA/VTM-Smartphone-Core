@@ -64,6 +64,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-jobs (Hustle) | 0.1.0 | none | claude/project-thread-b0quev |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
@@ -74,7 +75,21 @@ Live = what is installed and running. Master = what `master` had before the
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-11-29 / 30)
+## What changed recently
+
+**2026-12-01 (branch `claude/project-thread-b0quev`, from master).** New module
+Phone: Hustle 0.1.0 (`vtm-chronicle-phone-jobs`), mission jobs for the "vampire
+GTA" round. Jobs in world setting `jobs`; player ops (accept, decline, step)
+go to the lead GM over the module socket. Offer = SPC text (Messages api.send)
++ phone notification; accept = private pin in each crew member's own Maps 0.5
+store (item has `jobId`); done = Bank api.deposit + boon in the player's
+Contacts user flag (`boonsOwing`); blown = wire `job.failed` with
+`data.actorIds` + `data.heat`, which the Heat module (`vtm-chronicle-heat`,
+another thread) listens for. Offers expire on wire `night.dawn`. Forge
+`api.ask` writes jobs. Test: `tests/jobs-test.mjs` (48 pass). Not tried in
+Foundry; checked in a browser with stand-ins.
+
+## Earlier (2026-11-29 / 30)
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
