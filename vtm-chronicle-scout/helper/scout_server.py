@@ -269,7 +269,19 @@ def build_queries(query, city):
 
 
 STOPWORDS = set('a an the at in on of and or to for with by near from inside outside interior exterior '
-                'around into over under its his her their our my your this that some'.split())
+                'around into over under its his her their our my your this that some off behind beside next across along'.split())
+
+
+def broad_query(query, city):
+    """The plain kind of place, for when the exact words find too little: 'Parking lot outside of Walmart' -> 'parking lot night'.
+    Names (capitalised words after the first) and the city are left out."""
+    words = re.findall(r"[A-Za-z0-9']+", subject_of(query))
+    city_words = set(re.findall(r'[a-z0-9]+', (city or '').lower()))
+    keep = [w for i, w in enumerate(words) if w.lower() not in STOPWORDS and w.lower() not in city_words
+            and len(w) > 1 and not (i > 0 and w[0].isupper())]
+    if not keep:
+        return ''
+    return ' '.join(keep[:4]).lower() + ('' if re.search(r'\b(night|neon|dark)\b', ' '.join(keep), re.I) else ' night')
 
 
 def subject_words(query, city):
@@ -783,7 +795,7 @@ def avoid_sentence(avoid):
 def ask_sources(queries, sources, limit):
     """Every query on every source at the same time (they used to run one after another, each allowed
     20 seconds, so a slow source held up the rest). Results keep the order query by query, source by source."""
-    jobs = [(qi, q, s) for qi, q in enumerate(queries[:3]) for s in sources
+    jobs = [(qi, q, s) for qi, q in enumerate(queries[:4]) for s in sources
             if not (s in PAID_ONE_QUERY and qi > 0)]     # paid per request: one query per Scout search
     results, errors = {}, []
     if not jobs:
@@ -817,9 +829,13 @@ def search_events(body):
     if not query:
         raise ValueError('Describe the scene first.')
     city = (body.get('city') or '').strip()
-    limit = max(4, min(40, int(body.get('limit') or 16)))
+    limit = max(4, min(50, int(body.get('limit') or 16)))
     sources = [s for s in (body.get('sources') or list(SOURCES)) if s in SOURCES]
-    queries = body.get('queries') or build_queries(query, city)
+    queries = list(body.get('queries') or build_queries(query, city))
+    # 0.11.0: the Forge's search terms are often very specific; the plain subject always goes along too
+    plain = subject_of(query)
+    if all(q.lower() != plain.lower() for q in queries):
+        queries = queries[:3] + [plain]
     min_w = int(body.get('minWidth') or 1600)
 
     avoid = avoid_list(body.get('avoid'))
@@ -838,24 +854,35 @@ def search_events(body):
 
     raw, errors = ask_sources(queries, sources, limit)
     seen, cands = set(), []
-    for c in raw:
-        k = c['full'].split('?')[0]
-        if k in seen:
-            continue
-        seen.add(k)
-        w, h = c.get('width') or 0, c.get('height') or 0
-        if w and w < (min(min_w, 1280) if c.get('source') == 'web' else min_w):
-            continue
-        if w and h and w / h < 1.15:      # keep wide shots only
-            continue
-        cands.append(c)
+
+    def keep(batch):
+        for c in batch:
+            k = c['full'].split('?')[0]
+            if k in seen:
+                continue
+            seen.add(k)
+            w, h = c.get('width') or 0, c.get('height') or 0
+            if w and w < (min(min_w, 1280) if c.get('source') == 'web' else min_w):
+                continue
+            if w and h and w / h < 1.15:      # keep wide shots only
+                continue
+            cands.append(c)
+
+    keep(raw)
+    # 0.11.0: too few? Ask again for the plain kind of place ("parking lot night"), without names
+    broad = broad_query(query, city)
+    if len(cands) < 24 and broad and all(q.lower() != broad for q in queries):
+        more, errs2 = ask_sources([broad], [x for x in sources if x not in PAID_ONE_QUERY], limit)
+        keep(more)
+        errors += [e for e in errs2 if e not in errors]
+        queries = queries + [broad]
     # Score more than we show, so relevance has something to choose from (on-topic ones first)
     words = subject_words(query, city)
     for c in cands:
         c['relevance'] = round(relevance(c, words), 2)
     on = [c for c in cands if c['relevance'] >= 0.5]
     off = [c for c in cands if c['relevance'] < 0.5]
-    cands = (on + off)[: min(60, limit * 2)]
+    cands = (on + off)[: min(90, limit * 3)]
     yield dict(type='start', queries=queries, total=len(cands), errors=errors, cached=False)
 
     # Score from thumbnails. Wikimedia throttles bursts, so at most 2 at a time there; others 6.
@@ -1126,6 +1153,143 @@ def do_generate(body):
     return dict(candidate=cache_candidate(out, title, 'openrouter' if via_or else 'higgsfield', info))
 
 
+# ----------------------------------------------------------------------------
+# The AI look (0.11.0): a vision model on the Forge's AI service looks at the search results and says which fit
+# ----------------------------------------------------------------------------
+
+VISION_PREFER = ('gemini-3-flash', 'gemini-3.1-flash', 'gemini-2.5-flash', 'gemini-flash', 'claude-haiku', 'gpt-5-mini',
+                 'gpt-4.1-mini', 'gpt-4o-mini', 'qwen-vl', 'llama-4')
+VISION_CACHE_FILE = CACHE / 'vision.json'
+VISION_LOCK = threading.Lock()
+
+
+def pick_vision_model(base, key, wanted=''):
+    """The model to look with: the one asked for, else a cheap, quick one the service has, else the Forge's own."""
+    if wanted and not wanted.startswith('forge:'):
+        return proxy_model(wanted, base, key)
+    try:
+        ids = service_models(base, key)
+    except Exception:
+        ids = []
+    for pref in VISION_PREFER:
+        hits = [i for i in ids if pref in i.lower() and not any(x in i.lower() for x in ('image', 'lite', 'audio', 'tts', 'embed', 'live', ':free'))]
+        if hits:
+            return min(hits, key=len)
+    return wanted[len('forge:'):] if wanted.startswith('forge:') else ''
+
+
+def thumb_data(url, side=448):
+    if url.startswith('/cache/'):
+        url = 'cache:' + url[len('/cache/'):]
+    img = fetch_image(url, max_bytes=8_000_000, tries=2)
+    return data_url(img, max_side=side)
+
+
+def vision_json(text):
+    m = re.search(r'\{.*\}', text or '', re.S)
+    if not m:
+        return {}
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return {}
+
+
+def ask_vision(base, key, model, scene, batch):
+    """One look at up to 10 pictures. Returns {id: {fit, why}}."""
+    content = [{'type': 'text', 'text': (
+        'You pick photographs to use as full-screen backdrops for a scene in a tabletop roleplaying game.\n'
+        f'The scene: "{scene}".\n'
+        'Rate each numbered picture from 0 to 10 for how well it works as that backdrop:\n'
+        '- most important: it really shows that kind of place (the right building, room or street, not something that only shares a word);\n'
+        '- a wide view of the place itself, not a close-up of one object, a sign, food or a product;\n'
+        '- no people as the subject, no news captions, logos, watermarks, text overlays, collages, maps, diagrams or screenshots;\n'
+        '- night, or a picture that could pass for night, is a small plus.\n'
+        'Reply with JSON only: {"ratings":[{"n":1,"fit":7,"why":"a few words"}, ...]} with one entry per picture.')}]
+    for i, (cid, url) in enumerate(batch, 1):
+        content.append({'type': 'text', 'text': f'Picture {i}:'})
+        content.append({'type': 'image_url', 'image_url': {'url': url}})
+    head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    if key:
+        head['Authorization'] = f'Bearer {key}'
+    body = {'model': model, 'messages': [{'role': 'user', 'content': content}], 'temperature': 0, 'max_tokens': 1200}
+    r = requests.post(f'{base}/chat/completions', headers=head, json=body, timeout=120)
+    if not r.ok:
+        raise RuntimeError(or_error(r, base))
+    j = r.json()
+    msg = ((j.get('choices') or [{}])[0].get('message') or {})
+    text = msg.get('content') if isinstance(msg.get('content'), str) else ' '.join(p.get('text', '') for p in (msg.get('content') or []) if isinstance(p, dict))
+    out = {}
+    for row in vision_json(text).get('ratings') or []:
+        try:
+            n = int(row.get('n'))
+            fit = max(0, min(10, int(round(float(row.get('fit'))))))
+        except Exception:
+            continue
+        if 1 <= n <= len(batch):
+            out[batch[n - 1][0]] = dict(fit=fit, why=str(row.get('why') or '')[:80])
+    return out, (j.get('usage') or {}).get('cost')
+
+
+def do_vision(body):
+    """POST /vision {orBase, orKey, model?, scene, candidates:[{id, thumb}]} -> {model, ratings:{id:{fit, why}}, cost, errors}"""
+    base, key = or_base(body), or_key(body)
+    scene = (body.get('scene') or '').strip()
+    if not scene:
+        raise ValueError('No scene to look for.')
+    model = pick_vision_model(base, key, (body.get('model') or '').strip())
+    if not model:
+        raise RuntimeError(f'{service_name(base)}: no model that can look at pictures was found. Set one under Options → AI look model.')
+    cands = [c for c in (body.get('candidates') or []) if c.get('id') and c.get('thumb')][:90]
+    with VISION_LOCK:
+        try:
+            memo = json.loads(VISION_CACHE_FILE.read_text('utf-8'))
+        except Exception:
+            memo = {}
+    mkey = lambda c: hashlib.sha1(f'{model}|{scene.lower()}|{c["thumb"]}'.encode()).hexdigest()[:16]
+    ratings, todo = {}, []
+    for c in cands:
+        hit = memo.get(mkey(c))
+        if hit:
+            ratings[c['id']] = hit
+        else:
+            todo.append(c)
+    # the pictures, small, in parallel
+    pics = {}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = {pool.submit(thumb_data, c['thumb']): c for c in todo}
+        for f in as_completed(futs):
+            try:
+                pics[futs[f]['id']] = f.result()
+            except Exception:
+                pass
+    todo = [c for c in todo if c['id'] in pics]
+    batches = [[(c['id'], pics[c['id']]) for c in todo[i:i + 10]] for i in range(0, len(todo), 10)]
+    errors, cost = [], 0.0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(ask_vision, base, key, model, scene, b) for b in batches]
+        for f in as_completed(futs):
+            try:
+                got, c_ = f.result()
+                ratings.update(got)
+                cost += float(c_ or 0)
+            except Exception as e:
+                if str(e) not in errors:
+                    errors.append(str(e))
+    by_id = {c['id']: c for c in cands}
+    for cid, r in ratings.items():
+        if cid in by_id:
+            memo[mkey(by_id[cid])] = r
+    with VISION_LOCK:
+        try:
+            if len(memo) > 5000:
+                memo = dict(list(memo.items())[-4000:])
+            VISION_CACHE_FILE.write_text(json.dumps(memo), 'utf-8')
+        except Exception:
+            pass
+    return dict(model=model, service=service_name(base), ratings=ratings, cost=round(cost, 4) if cost else None, errors=errors)
+
+
 HEALTH_CACHE = {'at': 0, 'hf': None}
 
 
@@ -1236,7 +1400,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
-            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models}.get(path)
+            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -1245,7 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.10.2'
+VERSION = '0.11.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

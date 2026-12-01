@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.10.2)
+# VtM Chronicle Suite — Scene Scout (0.11.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,16 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## AI look and more results (0.11.0)
+
+- **AI look** (Options, on by default when the Forge has an AI service). After each search, a vision model on your service (UnoRouter, OpenRouter…) looks at every picture.
+  - It marks each one out of 10 for your scene: the right kind of place, a wide view, no people, captions or watermarks.
+  - The list re-sorts by that mark. Pictures it turns down (3 or less) sink to the bottom, dimmed, with its reason.
+  - Scout picks a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini), or you can name one under *AI look model*.
+  - About a cent a search. A search repeated today is free, because the marks are remembered.
+- **More results:** the plain subject of the search ("Parking lot outside of Walmart") always goes along with the Forge's search terms. When fewer than 24 pictures come back, Scout searches again for the plain kind of place without names ("parking lot night"). Up to 90 pictures are scored, up from 60.
+- Fixed: a greyed-out tick box (AI look, Smarter search terms) no longer switches the setting off while the AI service isn't connected yet.
 
 **0.10.2:** whole-web (Brave) results no longer include TV news stills and social posts. Scout skips news, video and social sites, titles that read like a news story (breaking, shooting, arrest…), and pictures Brave gives no size for, which are almost always small article thumbnails.
 

@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList } from './scout-rules.js'
+import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -273,7 +273,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -417,10 +417,12 @@ class SceneScout extends ApplicationV2 {
       lookup: !!v('lookup')?.checked,
       orKey: (v('orKey')?.value ?? this.opts.orKey ?? '').trim(),
       orSize: v('orSize')?.value || this.opts.orSize || '2K',
+      aiLook: v('aiLook') && !v('aiLook').disabled ? !!v('aiLook').checked : this.opts.aiLook, // a greyed-out box (no AI service yet) changes nothing
+      visionModel: (v('visionModel')?.value ?? this.opts.visionModel ?? '').trim(),
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
-      smartQueries: !!v('smartQueries')?.checked,
+      smartQueries: v('smartQueries') && !v('smartQueries').disabled ? !!v('smartQueries').checked : this.opts.smartQueries,
       saveFolder: v('saveFolder')?.value ?? this.opts.saveFolder,
       // Remember only what the GM switched OFF, so a source turns on by itself once its key exists
       sourcesOff: ALL_SOURCES.filter(s => { const box = el.querySelector(`[name="src-${s}"]`); return box && !box.disabled && !box.checked })
@@ -592,6 +594,10 @@ class SceneScout extends ApplicationV2 {
               ${opt('file', this.opts.saveTo, 'Just save the picture')}
             </select>
           </label>
+          <label class="sc-inline" title="After each search, a vision model on ${esc(this.#serviceName())} looks at every picture, marks it out of 10 for your scene, and moves the ones that aren't the place to the bottom. About a cent a search; a search you repeat today is free."><input type="checkbox" name="aiLook" data-opt ${this.opts.aiLook && this.#orReady() ? 'checked' : ''} ${this.#orReady() ? '' : 'disabled'}> AI look: check every picture against the scene</label>
+          <label title="Leave empty to let Scout pick a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini) from your service">AI look model
+            <input class="vtmc-input" name="visionModel" data-opt type="text" placeholder="${esc(this.state.visionModelUsed ? `automatic (${this.state.visionModelUsed})` : 'automatic')}" value="${esc(this.opts.visionModel || '')}">
+          </label>
           <label class="sc-inline" title="${forgeOn ? '' : 'Needs the Forge AI connection'}"><input type="checkbox" name="smartQueries" data-opt ${this.opts.smartQueries && forgeOn ? 'checked' : ''} ${forgeOn ? '' : 'disabled'}> Smarter search terms (Forge AI)</label>
           <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
         </div>
@@ -622,12 +628,13 @@ class SceneScout extends ApplicationV2 {
     const tone = c.score >= 75 ? 'good' : c.score >= 50 ? 'mid' : 'low'
     const busy = s.cardBusy[c.id]
     const saved = s.saved[c.id]
-    const tags = [...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
+    const aiChip = c.ai ? [`<span class="vtmc-chip sc-ai ${c.ai.fit >= 7 ? 'good' : c.ai.fit <= AI_REJECT ? 'bad' : ''}" title="${esc(`The AI look: ${c.ai.why || ''}`)}"><i class="fa-solid fa-eye"></i> ${esc(c.ai.fit)}/10${c.ai.fit <= AI_REJECT && c.ai.why ? ` · ${esc(c.ai.why)}` : ''}</span>`] : []
+    const tags = [...aiChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
     const hasHF = this.#canGenerate()
     const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
     const mtList = !!theaterApi()?.setList
     return `
- <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''} ${c.avoided ? 'is-avoided' : ''}" data-id="${esc(c.id)}">
+ <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''} ${c.avoided || (c.ai && c.ai.fit <= AI_REJECT) ? 'is-avoided' : ''}" data-id="${esc(c.id)}">
       <div class="sc-thumb" data-action="focus" data-id="${esc(c.id)}" title="Click to move the 16:9 crop">
         <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" decoding="async" alt="">
         ${ar < 16 / 9 - 0.01 || ar > 16 / 9 + 0.01 ? `<div class="sc-crop ${f ? '' : 'auto'}" style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH}%"></div>` : ''}
@@ -729,6 +736,33 @@ class SceneScout extends ApplicationV2 {
     this.searchCtl = null
     this.state.busy = ''
     this.state.progress = null
+    this.render()
+    if (this.opts.aiLook && this.#orReady() && this.state.candidates.length) await this.#aiLook(scenario)
+  }
+
+  /** 0.11.0: a vision model looks at the results and marks each out of 10 for the scene; the list re-sorts by it. */
+  async #aiLook (scene) {
+    const list = this.state.candidates.filter(c => c.thumb && c.source !== 'openrouter' && c.source !== 'higgsfield' && !c.ai)
+    if (!list.length) return
+    const ctl = this.searchCtl
+    this.state.busy = `The AI is looking at ${list.length} picture${list.length === 1 ? '' : 's'}…`
+    this.render()
+    try {
+      const r = await helper('/vision', {
+        orBase: this.#orBase(), orKey: this.#orKey(), model: this.opts.visionModel || '', scene,
+        candidates: list.map(c => ({ id: c.id, thumb: c.thumb }))
+      }, { timeout: 180000 })
+      if (this.searchCtl !== ctl || this.state.lastQuery !== scene) return // a new search started meanwhile
+      this.state.visionModelUsed = r.model
+      for (const c of this.state.candidates) if (r.ratings?.[c.id]) c.ai = r.ratings[c.id]
+      this.state.candidates.sort(rankCompare)
+      const line = aiSummary(r.ratings)
+      if (line) toast(`${line}${r.cost ? ` ($${Number(r.cost).toFixed(3)})` : ''}`)
+      if (r.errors?.length) toast(`AI look: ${r.errors[0]}`, 'warn')
+    } catch (err) {
+      toast(`AI look: ${err.message}`, 'warn')
+    }
+    if (this.state.busy.startsWith('The AI is looking')) this.state.busy = ''
     this.render()
   }
 
@@ -1148,6 +1182,8 @@ Hooks.once('init', () => {
   reg('lookup', { scope: 'client', type: Boolean, default: true })
   reg('orKey', { scope: 'client', type: String, default: '' }) // 0.9.0: this browser only, never in the world
   reg('orSize', { scope: 'client', type: String, default: '2K' })
+  reg('aiLook', { scope: 'client', type: Boolean, default: true }) // 0.11.0
+  reg('visionModel', { scope: 'client', type: String, default: '' })
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]

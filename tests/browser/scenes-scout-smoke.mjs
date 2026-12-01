@@ -286,6 +286,14 @@ try {
   await c.click('[data-action="search"]');
   await c.waitForFunction(() => document.querySelector(".sc-busy[hidden]") && document.querySelectorAll(".sc-card").length > 3, null, { timeout: 8000 });
   assert.ok(Date.now() - t0 < 2500, "cached search");
+  // 0.11.0: after the search, the AI look marks every picture; the ones it turns down sink, dimmed
+  await c.waitForFunction(() => document.querySelectorAll(".sc-card .sc-ai").length > 3, null, { timeout: 8000 });
+  const firstAi = await c.locator(".sc-card").first().locator(".sc-ai").textContent();
+  assert.match(firstAi, /8\/10/, "a picture the AI likes comes first");
+  const lastCard = c.locator(".sc-card").last();
+  assert.match(await lastCard.locator(".sc-ai").textContent(), /2\/10 · a news still/);
+  assert.ok(await lastCard.evaluate((el) => el.classList.contains("is-avoided")), "turned down: dimmed");
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-ailook.png` });
   assert.ok(await c.locator('[data-action="fresh"]').count(), "offers a fresh search");
 } finally {
   await browser.close();

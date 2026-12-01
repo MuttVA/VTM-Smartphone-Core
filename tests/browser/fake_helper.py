@@ -27,6 +27,11 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=''):
         raise RuntimeError('OpenRouter: the key was refused.')
     return Image.new('RGB', (1920, 1080), (12, 10, 30)), 0.134
 S.or_run = or_run
+def vision(body):
+    cs = body.get('candidates') or []
+    return dict(model='gemini-3-flash-preview', service='unorouter.com', cost=0.004, errors=[],
+                ratings={c['id']: dict(fit=8 if i % 2 == 0 else 2, why='the right place' if i % 2 == 0 else 'a news still') for i, c in enumerate(cs)})
+S.do_vision = vision
 S.do_ai_models = lambda body: dict(service='unorouter.com', models=['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1'], total=40)
 srv = S.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), S.Handler)
 print('ready', flush=True)

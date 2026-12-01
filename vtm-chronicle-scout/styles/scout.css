@@ -118,3 +118,7 @@
 .vtm-scout .sc-vibes .sc-vibename { flex: 1 1 180px; height: 30px; }
 .vtm-scout .sc-vibes button { height: 30px; }
 .vtm-scout .sc-vibes .sc-edited { color: rgb(var(--sc-accent-rgb)); font-style: italic; }
+/* 0.11.0: the AI look */
+.vtm-scout .sc-ai { border-color: rgba(var(--sc-accent-rgb), .5); }
+.vtm-scout .sc-ai.good { border-color: #3fb27f; color: #7fe0b0; }
+.vtm-scout .sc-ai.bad { border-color: #a33; color: #e08a8a; }

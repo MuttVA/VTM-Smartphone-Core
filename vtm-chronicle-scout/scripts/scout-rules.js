@@ -3,11 +3,23 @@
  * shown in, reading the helper's streamed answer, the recent-search list, and the save queue's words.
  */
 
-/** Nothing from the Avoid list first, then on-topic, then how on-topic, then the VtM night score. Negative: a comes first. */
+/** At or below this, the AI look says a picture isn't the place (0.11.0). */
+export const AI_REJECT = 3
+
+/** Nothing from the Avoid list first, then not turned down by the AI look, then the AI look's mark, then on-topic, then how on-topic, then the VtM night score. Negative: a comes first. */
 export function rankCompare (a, b) {
   const va = a?.avoided ? 1 : 0
   const vb = b?.avoided ? 1 : 0
   if (va !== vb) return va - vb // a picture that seems to show something on the Avoid list sinks to the bottom
+  const xa = a?.ai?.fit != null && a.ai.fit <= AI_REJECT ? 1 : 0
+  const xb = b?.ai?.fit != null && b.ai.fit <= AI_REJECT ? 1 : 0
+  if (xa !== xb) return xa - xb // the AI look said it isn't the place: down with the Avoid ones
+  const fa = a?.ai?.fit ?? null
+  const fb = b?.ai?.fit ?? null
+  if (fa != null || fb != null) { // the AI look's mark leads; an unrated picture counts as middling
+    const d = (fb ?? 5) - (fa ?? 5)
+    if (d) return d
+  }
   const ra = Number(a?.relevance ?? 0)
   const rb = Number(b?.relevance ?? 0)
   const oa = ra >= 0.5 ? 1 : 0
@@ -87,4 +99,13 @@ export function avoidList (text) {
     if (p && !out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p)
   }
   return out.slice(0, 60)
+}
+
+/** The AI look's summary line: "The AI looked at 40 pictures: 12 fit well, 9 set aside." */
+export function aiSummary (ratings) {
+  const fits = Object.values(ratings ?? {}).map(r => Number(r?.fit)).filter(n => Number.isFinite(n))
+  if (!fits.length) return ''
+  const good = fits.filter(n => n >= 7).length
+  const out = fits.filter(n => n <= AI_REJECT).length
+  return `The AI looked at ${fits.length} picture${fits.length === 1 ? '' : 's'}: ${good} fit well, ${out} set aside.`
 }
