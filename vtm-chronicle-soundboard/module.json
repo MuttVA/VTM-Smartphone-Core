@@ -1,0 +1,17 @@
+{
+  "id": "vtm-chronicle-soundboard",
+  "title": "VtM Chronicle Suite — Soundboard",
+  "description": "The GM's soundboard: pads of sound effects and short loops in category tabs (Strip & Streets, Kindred, Violence, Stings), played to everyone, to the GM only, or to chosen players. One-shots, loops that keep going until pressed again, and pads with several takes played at random. Drop audio files onto the board to make pads, Alt+1-9 fire them, Stop All silences every screen, and the Jukebox dips under loud stings. Auto cues fire pads by themselves from the Chronicle Wire: Messy Criticals, Bestial Failures, Frenzy, an SOS, a fight starting, dusk and dawn. Ships a starter kit of CC0 clips. Music stays in the Jukebox.",
+  "version": "0.1.0",
+  "compatibility": { "minimum": "14", "verified": "14" },
+  "relationships": {
+    "recommends": [
+      { "id": "vtm-chronicle-core", "type": "module" },
+      { "id": "vtm-chronicle-ambiance", "type": "module" }
+    ]
+  },
+  "socket": true,
+  "esmodules": [ "scripts/main.js" ],
+  "styles": [ "styles/soundboard.css" ],
+  "authors": [ { "name": "genny" } ]
+}

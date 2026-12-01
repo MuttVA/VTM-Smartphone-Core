@@ -49,7 +49,7 @@ moods round below is on the branch only).
 |---|---|---|---|
 | minds-theater | 0.27.1 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.1 | 0.12.1 | claude/project-thread-9cb8j1 (0.13.0 + Soundboard ducking; stacked on claude/project-thread-8oqnnc) |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
@@ -71,6 +71,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.10.2 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-soundboard (new) | 0.1.0 | none | claude/project-thread-9cb8j1 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -142,6 +143,19 @@ setting, default `__guess__`: master folder guessed from the search words via
 uses replaceChildren (it reset the scroll). Jukebox (Ambiance) 0.13.0:
 `api.jukebox` (playlists, nowPlaying, play, stop). Tests:
 `tests/minds-theater-folders-moods-test.mjs`, browser smoke updated.
+
+**2026-12-01 (branch `claude/project-thread-9cb8j1`, stacked on `claude/project-thread-8oqnnc`).** New
+module **Soundboard 0.1.0** (`vtm-chronicle-soundboard`), Poorly picked
+"board + auto cues". GM pad window (Playlists tab button, Alt+S), category
+tabs, one-shot / loop / random-take pads, who-hears row (everyone, GM only,
+chosen players), drop audio to add (uploads to
+`assets/Sound Clips/Soundboard/`), Alt+1-9 and Alt+0, loops kept in a world
+setting so late joiners hear them, auto cues from the Chronicle Wire (lead GM
+only), and a 46-clip CC0 Freesound starter kit in `sounds/` (credits in
+`sounds/CREDITS.md`, rebuilt with `tools/make_kit.py`). Jukebox 0.13.1 listens
+to the `vtm-chronicle-soundboard.duck` hook. Harness:
+`node tests/browser/soundboard-smoke.cjs <dir>` (no server needed).
+
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
@@ -271,6 +285,8 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.
+- **Soundboard 0.1.0** with real players: who-hears targeting, loops for a late
+  joiner, Jukebox ducking, auto cues from a real Messy Critical / SOS / dawn.
 - Mind's Theater 0.24/0.25 (and 0.25.1 scene delete), Night Desk 0.6, Jukebox 0.11/0.12 (and the 0.12.1 seek fix), Bleedr, Beast
   0.2.1: built and tested with stand-ins and Node tests only.
 

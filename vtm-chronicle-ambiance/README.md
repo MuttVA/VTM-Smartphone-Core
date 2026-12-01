@@ -111,6 +111,13 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.13.1
+
+- **Ducks under the Soundboard.** While a Soundboard pad marked "Duck the
+  music" plays (a gunshot, a dread sting), the Jukebox drops to about a third
+  of its volume on that screen and comes back when the sound ends. Not yet
+  tried in Foundry.
+
 ## New in 0.13.0
 
 - **For other modules:** `api.jukebox` has `playlists()`, `nowPlaying()`, `play(playlistId, index)` and `stop()` (pauses). Mind's Theater 0.27.0 uses it to start a backdrop's music when the backdrop goes up. Nothing changes in the Jukebox window. Not yet tried in Foundry.
