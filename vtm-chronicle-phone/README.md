@@ -138,6 +138,38 @@ Reduce motion stops the bulbs and the flicker. Not yet tried in Foundry.
 phone no longer shows the owner's name as a tooltip. The name label on top
 of those phones stays.
 
+## Sideways, wide-screen phone (0.32)
+
+Turn the phone sideways to hold it in two hands: everything gets more room.
+Three ways to turn it, all doing the same thing:
+
+- the small phone button next to pop out / close (home screen, every app's
+  top bar, the GM Panel),
+- the **Rotate** tile in Control Center,
+- the hotkey **Alt+R** (change it under Configure Controls).
+
+Each player's choice is their own and is remembered on their computer; the
+Storyteller cannot turn anyone else's phone. Two sizes: **Large** (about
+880 x 440, a two-handed phone) and **Huge** (most of the screen), picked with
+the **Size** tile in Control Center while sideways, or the **Phone: Sideways
+size** setting. The sideways phone sits low in the middle of the screen and
+can be dragged by its top bar; it refits when the window changes size.
+
+Sideways, the camera island moves to the left edge, the clock row and the
+app's title share one slim bar, the home screen puts the clock on the left,
+icons in the middle and the dock down the right, the lock screen puts its
+notifications beside the clock, and Control Center, Notification Center, the
+app switcher and the GM Panel spread out. Clock, Camera, Photos and
+Customize have their own sideways layouts. Apps that don't have one yet show
+in a phone-width column in the middle (they scroll and click exactly as
+upright; nothing is shrunk). Burner flip phones and a player's real pop-up
+window stay upright.
+
+Turning never re-renders anything, so a half-typed message, an open
+contact, a running timer, a call or a live map stay exactly as they were.
+Upright is unchanged and is still the default. Not yet tried in Foundry
+(checked in a browser with Foundry stand-ins: `tests/browser/phone-wide-smoke.mjs`).
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.
@@ -286,6 +318,38 @@ Hooks.once('ready', () => {
   }
 })
 ```
+
+#### Sideways (wide-screen) layouts (0.32)
+
+Upright is the phone's default; a player can turn it sideways at any time.
+Your app shows in a portrait-width column in the middle of the wide screen
+until you say it has its own wide layout:
+
+```js
+phone.registerApp({
+  // ...
+  wide: true,                        // you style #vtm-phone-frame[data-orient="wide"] yourself
+  onOrientationChange (screenEl, { wide, previous, view, sizeKey }) {
+    // after the frame has its new size: resize a canvas or map, etc.
+  },
+  rerenderOnRotate: false,           // true only if your layout is built in JS
+  saveState (screenEl) { return { tab: 'chats' } },  // your view state for a re-render
+  restoreState (screenEl, state) { /* put it back */ }
+})
+```
+
+- Turning does **not** re-render your app; the DOM stays, so drafts, focus,
+  scroll, timers and live maps survive on their own. Write your wide layout
+  in CSS under `#vtm-phone-frame[data-orient="wide"]` (sizes: `data-wide-size`
+  = `large` | `huge`; the frame's height is `--vtm-wide-h`).
+- `context.wide` is the orientation when you rendered; `context.isWide()`
+  is live. The screen element also gets a `vtm-phone-orientation` DOM event,
+  and `Hooks.callAll('vtm-chronicle-phone.orientation', view, wide)` fires.
+- With `rerenderOnRotate: true` the phone re-renders you on a turn and puts
+  back scroll positions, every text field and select, focus and caret, then
+  calls `restoreState` with what `saveState` returned. `saveState` /
+  `restoreState` are also used when the app switcher brings your app back.
+- Keep the left 44px clear (the camera island) and the bottom 18px (the home bar).
 
 ### Supplying the status bar clock
 

@@ -83,6 +83,8 @@ class Doc {
 class User extends Doc { get documentName () { return 'User' } }
 class Actor extends Doc { get documentName () { return 'Actor' } get uuid () { return `Actor.${this.id}` } }
 class Journal extends Doc { get documentName () { return 'JournalEntry' } }
+window.JournalEntry = class extends Journal { static async create (data) { const j = new Journal(data); game.journal.push(j); return j } }
+window.Actor = Actor; window.User = User
 const collection = (arr) => {
   arr.get = (id) => arr.find(d => d.id === id)
   arr.getName = (n) => arr.find(d => d.name === n)
@@ -165,6 +167,7 @@ for (const [mod, lang] of [['vtm-chronicle-phone', 'en']]) {
 }
 try {
   await import('/vtm-chronicle-phone/scripts/phone.js')
+  await import('/vtm-chronicle-phone/scripts/customize.js')
   for (const m of mods) {
     game.modules.set(m, { id: m, active: true, api: null })
     try { Object.assign(game.i18n._t, await (await fetch(`/${m}/lang/en.json`)).json()) } catch (e) {}

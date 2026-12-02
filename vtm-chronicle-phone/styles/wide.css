@@ -283,3 +283,84 @@
   .vtm-phone-search-pill,
   .vtm-phone-page-dots
 ) { zoom: var(--vtm-wide-k, 1); }
+
+/* ==========================================================================
+   Built-in apps, sideways
+   ========================================================================== */
+
+/* Clock: the tabs become a rail down the left; the running timer and
+   stopwatch keep going because turning never re-renders the app. */
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-app {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 100%;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-app > .vtm-clock-body { grid-column: 2; grid-row: 1; padding: 0 12px 8px 18px; max-width: 640px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-tabs {
+  grid-column: 1;
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  align-self: start;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 0;
+  padding: 6px;
+  border-top: none;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-tab { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 9px 8px; border-radius: 10px; font-size: 11px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-tab.is-active { background: rgba(255, 255, 255, 0.08); }
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-big { padding: 18px 0 14px; font-size: calc(var(--vtm-wide-h, 440px) * 0.16); }
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-presets { grid-template-columns: repeat(6, 1fr); }
+#vtm-phone-frame[data-orient="wide"] .vtm-clock-sun { margin-top: 6px; }
+
+/* Camera: the viewfinder fills the screen, shutter column on the right like a phone held sideways. */
+#vtm-phone-frame[data-orient="wide"] .vtm-camera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  height: calc(100% + 32px);
+  margin: -14px -14px -18px;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-camera-finder { grid-column: 1; grid-row: 1 / -1; }
+#vtm-phone-frame[data-orient="wide"] .vtm-camera-mode { grid-column: 2; grid-row: 1; padding-top: 14px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-camera-bar {
+  grid-column: 2;
+  grid-row: 2;
+  flex-direction: column-reverse;
+  justify-content: space-evenly;
+  padding: 8px 0 22px;
+}
+
+/* Photos: more columns. */
+#vtm-phone-frame[data-orient="wide"] .vtm-photos-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+
+/* Settings (Customize): two columns of settings. */
+#vtm-phone-frame[data-orient="wide"] .vtm-customize-app {
+  display: block;
+  column-count: 2;
+  column-gap: 28px;
+  padding: 0 14px 0 30px;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-customize-app > * { break-inside: avoid; }
+#vtm-phone-frame[data-orient="wide"] .vtm-customize-field { break-after: avoid; }
+#vtm-phone-frame[data-orient="wide"][data-wide-size="huge"] .vtm-customize-app { column-count: 3; }
+
+/* Live Activities: the island grows along the edge, its text reads sideways like a turned phone. */
+#vtm-phone-frame[data-orient="wide"] .vtm-sys-island.is-live { width: 23px; height: 150px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-sys-island.is-live .vtm-sys-live {
+  inset: 26px 0 10px 0;
+  flex-direction: row;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* Keep app content clear of the camera island on the left edge. */
+#vtm-phone-frame[data-orient="wide"][data-mode="app"][data-app-wide="1"] > .vtm-phone-screen { padding-left: 44px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-camera { margin-left: -44px; }
