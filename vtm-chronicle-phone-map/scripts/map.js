@@ -1257,9 +1257,9 @@ function destroyMapInstance (instance) {
   try { instance.map.remove() } catch (err) { /* container already gone */ }
 }
 
-/** 2.0: the new screen, for whoever has switched it on (client setting) while it's in preview. */
+/** 2.0 is the Maps screen for everyone (1.4.0); the old 1.0 screen stays as a per-computer fallback. */
 function useV2 () {
-  try { return !!game.settings.get(MODULE_ID, 'nocturne2') && !!window.maplibregl } catch { return false }
+  try { return !game.settings.get(MODULE_ID, 'classicMap') && !!window.maplibregl } catch { return !!window.maplibregl }
 }
 
 async function renderMapApp (contentEl, context) {
@@ -1413,10 +1413,10 @@ Hooks.once('init', () => {
     default: '',
     onChange: () => G2.reset()
   })
-  // 2.0 preview: each person switches the new screen on for themselves until it replaces 1.0.
-  game.settings.register(MODULE_ID, 'nocturne2', {
-    name: `${MODULE_ID}.settings.Nocturne2.Name`,
-    hint: `${MODULE_ID}.settings.Nocturne2.Hint`,
+  // 1.4.0: 2.0 is the default. A new key, so an old "off" from the preview doesn't keep anyone on 1.0.
+  game.settings.register(MODULE_ID, 'classicMap', {
+    name: `${MODULE_ID}.settings.ClassicMap.Name`,
+    hint: `${MODULE_ID}.settings.ClassicMap.Hint`,
     scope: 'client',
     config: true,
     type: Boolean,

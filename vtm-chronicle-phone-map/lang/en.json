@@ -34,9 +34,9 @@
         "Name": "Geoapify key",
         "Hint": "For Nocturne Maps 2.0: exact street addresses, nearby places (restaurants, gas, coffee...) and routes. Free at myprojects.geoapify.com. Without it, Maps uses free services that miss some house numbers. Lock the key to your Foundry address in Geoapify."
       },
-      "Nocturne2": {
-        "Name": "Nocturne Maps 2.0 (preview)",
-        "Hint": "Use the new Maps screen on this computer: 3D map, one search for addresses, places and people, a card that slides up, real directions. Each person switches it on for themselves while it's in preview."
+      "ClassicMap": {
+        "Name": "Use the old Maps screen (1.0)",
+        "Hint": "Nocturne Maps 2.0 is the Maps screen for everyone. Tick this only if the new screen gives this computer trouble; it brings back the old flat map here."
       }
     }
   }

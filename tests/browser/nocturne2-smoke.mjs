@@ -197,7 +197,7 @@ async function open (scenario, { key = 'test-key', look = 'light', prefs = {} } 
   await page.waitForTimeout(150)
   await page.evaluate(async ({ key, look, prefs }) => {
     Hooks.callAll('init')
-    await game.settings.set('vtm-chronicle-phone-map', 'nocturne2', true)
+    // 1.4.0: no setting needed, 2.0 is the default
     await game.settings.set('vtm-chronicle-phone-map', 'geoapifyKey', key)
     await game.settings.set('vtm-chronicle-phone-map', 'prefs2', { look, ...prefs })
     const phone = {
@@ -457,7 +457,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
 {
   const { page } = await open(world('u1'))
   await page.evaluate(async () => {
-    await game.settings.set('vtm-chronicle-phone-map', 'nocturne2', false)
+    await game.settings.set('vtm-chronicle-phone-map', 'classicMap', true)
     const content = document.querySelector('#content')
     content.innerHTML = ''
     await window.APP.render(content, { user: game.user, actor: game.user.character, isNpcPhone: false, params: {}, openApp: () => {} })

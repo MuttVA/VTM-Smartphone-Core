@@ -147,7 +147,7 @@ try { key = localStorage.getItem('nm-geoapify-key') || '' } catch {}
 document.getElementById('keyline').innerHTML = key ? 'Geoapify key: <b>on</b> (from the data test page).' : 'Geoapify key: <b>off</b>. Free services only. Paste a key on the <a href="geo-test.html">data test page</a> once to use it here.';
 await import('../scripts/map.js');
 Hooks.callAll('init');
-await game.settings.set('vtm-chronicle-phone-map', 'nocturne2', true);
+await game.settings.set('vtm-chronicle-phone-map', 'classicMap', false);
 await game.settings.set('vtm-chronicle-phone-map', 'geoapifyKey', key);
 const phone = {
   registerApp: (app) => { window.APP = app },

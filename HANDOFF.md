@@ -65,7 +65,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.3.0 | 1.3.0 | claude/project-thread-3845jr |
+| vtm-chronicle-phone-map | 1.4.0 | 1.4.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
@@ -110,6 +110,11 @@ tiles (Overpass takes 30+ s from the PC). Look at it without a world:
 Still to do: people/saved places/GM panel polish, secret places (a journal
 with no permission is still sent to every client, so it does not hide
 anything; needs another way), old areas and routes in 2.0, then switch on.
+**Maps 1.4.0: 2.0 is the default** (Poorly, 2026-12-02). Client setting
+`nocturne2` (opt-in) replaced by `classicMap` (opt-out, default false); a new
+key so stale preview "off" values don't hold anyone on 1.0. The 1.0 code
+stays as that fallback.
+
 **Maps 1.3.0: look + Your map.** `.n2 :where(button,input,h*)` resets beat
 Foundry's layered styles; font is `--vtm-font-phone`. Trips draw as GeoJSON
 layers `n2-trips-*` updated by a rAF loop (~33 ms) from `splitPath`.

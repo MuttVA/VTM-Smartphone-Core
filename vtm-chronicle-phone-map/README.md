@@ -59,6 +59,10 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.4.0 (2026-12-02): Nocturne Maps 2.0 for everyone
+
+- 2.0 is now the Maps screen for every player and the Storyteller. The old preview switch is gone; a client setting "Use the old Maps screen (1.0)" brings 1.0 back on one computer if needed.
+
 ## 1.3.0 (2026-12-02): look and your own map (2.0 preview)
 
 - The app uses the phone's iPhone-style font, and Foundry's own button and input styles no longer squash its rows.
