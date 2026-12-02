@@ -59,6 +59,14 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.0.1 (2026-12-02)
+
+The map still opened on Miami: the GM's saved starting view was from the
+old chronicle. A saved view more than 150 km from Las Vegas (while the
+Forge city is Las Vegas) is now ignored, and the lead GM's next login resets
+it to Las Vegas. Search is bounded around the view, so it now finds Vegas
+places too. **Not checked:** in Foundry.
+
 ## 1.0.0 (2026-12-02): Nocturne Maps
 
 The app now works like the big real-world maps apps, in character, over the

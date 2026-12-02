@@ -91,8 +91,20 @@ function getAllMapItems () {
   return out
 }
 
+/** A saved starting view more than this far from Las Vegas is left over from the Miami chronicle. */
+const STALE_VIEW_KM = 150
+
+function isStaleView (view) {
+  if (!view || !Number.isFinite(view.lat) || !Number.isFinite(view.lng)) return true
+  const r = d => d * Math.PI / 180
+  const a = Math.sin(r(view.lat - DEFAULT_VIEW.lat) / 2) ** 2 + Math.cos(r(view.lat)) * Math.cos(r(DEFAULT_VIEW.lat)) * Math.sin(r(view.lng - DEFAULT_VIEW.lng) / 2) ** 2
+  // A chronicle deliberately set elsewhere (Forge city not Las Vegas, and not the old Miami) keeps its view.
+  return 2 * 6371 * Math.asin(Math.sqrt(a)) > STALE_VIEW_KM && /vegas|miami/i.test(cityName())
+}
+
 function getDefaultView () {
-  return gmStore()?.getFlag(MODULE_ID, 'defaultView') ?? DEFAULT_VIEW
+  const saved = gmStore()?.getFlag(MODULE_ID, 'defaultView')
+  return saved && !isStaleView(saved) ? saved : DEFAULT_VIEW
 }
 
 async function mapFolder () {
@@ -131,6 +143,13 @@ async function ensureStores () {
       ownership: { default: OBSERVER, [user.id]: OWNER },
       flags: { [MODULE_ID]: { [MAP_MARKER]: true, owner: user.id, items: {} } }
     })
+  }
+
+  // 1.0.1: a starting view saved in the old Miami chronicle moves to Las Vegas.
+  const savedView = gm.getFlag(MODULE_ID, 'defaultView')
+  if (savedView && isStaleView(savedView)) {
+    await gm.update({ [`flags.${MODULE_ID}.defaultView`]: DEFAULT_VIEW })
+    console.log(`${MODULE_ID} | The saved starting view was outside Las Vegas; reset it to Las Vegas`)
   }
 
   // 0.4 -> 0.5: the old journal was default OWNER, so any player could change or delete any pin.

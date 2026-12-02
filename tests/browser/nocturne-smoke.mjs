@@ -444,6 +444,17 @@ const flagOf = (page, userId) => page.evaluate((id) => game.users.get(id).flags[
   await page.close()
 }
 
+// ---- 2b. a starting view left over from Miami opens on Las Vegas, and the GM's login fixes it
+{
+  const miami = structuredClone(world('gm'))
+  miami.journals[0].flags['vtm-chronicle-phone-map'].defaultView = { lat: 25.7617, lng: -80.1918, zoom: 12 }
+  const { page, errors } = await open(miami)
+  const c = await page.evaluate(() => { const ll = document.querySelector('.vtm-map-canvas') && window.L ? null : null; return game.journal.find(j => j.flags['vtm-chronicle-phone-map'].owner === 'gm').flags['vtm-chronicle-phone-map'].defaultView })
+  ok(Math.abs(c.lat - 36.1699) < 0.01, `stale Miami view reset to Las Vegas (${JSON.stringify(c)})`)
+  ok(errors.length === 0, `no page errors ${errors.join(' | ')}`)
+  await page.close()
+}
+
 // ---- 3. the routers are down: estimates, never a dead end
 {
   const { page, errors } = await open(world('u1'), { routesDown: true })
