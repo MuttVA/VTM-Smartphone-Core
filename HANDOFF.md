@@ -87,6 +87,8 @@ Calls is CSS only (`styles/calls-wide.css`): side tab rail, wide keypad, wide
 call screen; nothing re-renders, so calls and timers are untouched. Upright
 screenshots are pixel-identical to before. Test:
 `tests/browser/comms-wide-smoke.mjs` (37 checks).
+Live and md5-checked 2026-12-02 ~11:25Z, backup
+`Data/modules/_vtm-backup-20261202-msg-0.13.0-calls-0.7.0-contacts-0.14.0.tar`.
 
 **2026-12-02, Maps 1.5.0 + Phone 0.32.1: Maps sideways (phase 2, branch
 `claude/project-thread-v381xk`).** In `scripts/v2/app.js` the bottom sheet
