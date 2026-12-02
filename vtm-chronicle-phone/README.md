@@ -134,6 +134,10 @@ the module settings (**Default phone skin**, Classic out of the box).
 
 Reduce motion stops the bulbs and the flicker. Not yet tried in Foundry.
 
+**0.31.1:** hovering anything inside a pop-out, View Player Phone or NPC
+phone no longer shows the owner's name as a tooltip. The name label on top
+of those phones stays.
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.

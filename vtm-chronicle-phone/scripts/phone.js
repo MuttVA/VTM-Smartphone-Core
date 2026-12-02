@@ -2260,7 +2260,8 @@ class ChroniclePhone {
       // A CSS ::before (driven by this data attribute) rather than a real
       // child element, since every render does frameEl.innerHTML = ... —
       // a real child label would just get wiped out on the first render.
-      frameEl.title = label
+      // 0.31.1: no frameEl.title here. A title on the whole frame showed the
+      // owner's name as the hover tooltip on everything inside every app.
       frameEl.dataset.label = label
       frameEl.classList.add('vtm-phone-frame-labeled')
     }

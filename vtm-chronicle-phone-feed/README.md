@@ -335,6 +335,17 @@ The city's sultry side. Suggestive, never explicit. Not yet tried in Foundry.
 
 `api.post()` takes `photos` (descriptions, drawn blurred) and `spicy`.
 
+## Spacing fixes (0.11.1)
+
+- **Comments.** The name and time sit on one line. Times are short: just
+  "9:36 AM" on the in-game day a comment was written, "Sep 14" after that
+  (hover for the full stamp). Long names trim instead of squeezing the row,
+  and the delete X is small and quiet until you hover the comment.
+- **Heat strip.** Heat and Watchlist no longer overlap or clip at the edge;
+  on a very narrow phone the Watchlist drops to a second line.
+- **Post menu.** Solid instead of see-through, and it no longer hides under
+  the bottom tab bar on a short page (a profile with one post).
+
 ## For macros and other modules
 
 ```js
