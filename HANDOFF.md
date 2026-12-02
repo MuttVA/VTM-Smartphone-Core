@@ -64,7 +64,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
@@ -75,6 +75,16 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, sideways phase 4: Nightfeed 0.12.0 (branch
+`claude/project-thread-v381xk`).** CSS only, at the end of `feed.css`: `.nf`
+becomes a grid sideways (tab rail column + top bar/main), the rail is sticky
+with the screen's height (`--vtm-wide-h` less the top row), posts column
+capped, Explore/profile wider with auto-fill grids, stories pillarboxed at
+9:16. `.nf` needs `flex-shrink: 0` sideways or the sticky rail scrolls away.
+Nightfeed hides the phone navbar, so it got its own `shell-rotate` button
+(proxies `phone-rotate`). The test harness gained Foundry's `localize`
+helper. Test: `tests/browser/feed-wide-smoke.mjs`.
 
 **2026-12-02, sideways phase 3: Messages 0.14.0, Contacts 0.15.0, Calls 0.8.0
 (branch `claude/project-thread-v381xk`).** Messages and Contacts render two panes

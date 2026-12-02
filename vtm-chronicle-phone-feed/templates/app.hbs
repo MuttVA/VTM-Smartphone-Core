@@ -143,6 +143,7 @@
     {{#if canDm}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-icon-btn--badge" data-action="inbox" title="{{localize "vtm-chronicle-phone-feed.Dm.Title"}}"><i class="fa-regular fa-paper-plane"></i>{{#if dmUnread}}<span class="nf-badge">{{dmUnread}}</span>{{/if}}</button>{{/if}}
     {{#if city}}<button type="button" class="nf-icon-btn {{#if city.open}}is-on{{/if}}" data-action="city-toggle" title="{{localize "vtm-chronicle-phone-feed.City.Title"}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
     {{/if}}
+    <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell nf-shell-rotate" data-action="shell-rotate" title="{{localize "vtm-chronicle-phone-feed.Shell.Rotate"}}"><i class="fa-solid fa-mobile-screen-button"></i></button>
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell {{#if shellMenu}}is-on{{/if}}" data-action="shell-more" title="{{localize "vtm-chronicle-phone-feed.Shell.More"}}"><i class="fa-solid fa-ellipsis"></i></button>
     {{#if shellMenu}}
     <div class="nf-shell-menu">

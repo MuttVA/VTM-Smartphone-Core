@@ -145,6 +145,9 @@ window.game = {
 }
 window.SETTINGS = settingsStore
 window.ui = { notifications: { info: (m) => LOG.push(['info', m]), warn: (m) => LOG.push(['warn', m]), error: (m) => { LOG.push(['error', m]); ERRORS.push('notify: ' + m) } } }
+// Foundry's own Handlebars helpers that app templates use.
+Handlebars.registerHelper('localize', (key, opts) => { const h = opts?.hash ?? {}; return Object.keys(h).length ? game.i18n.format(key, h) : game.i18n.localize(key) })
+Handlebars.registerHelper('eq', (a, b) => a === b)
 window.canvas = null
 window.fromUuidSync = (u) => ACTORS.get(String(u).split('.').pop()) ?? null
 window.fromUuid = async (u) => fromUuidSync(u)
