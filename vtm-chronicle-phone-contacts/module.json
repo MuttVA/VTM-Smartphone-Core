@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-contacts",
   "title": "VtM Chronicle Suite — Phone: Contacts",
-  "description": "Adds a Contacts app to the VtM Chronicle Phone. Each contact is linked to an Actor the player has permission to see; the nickname and picture are editable, the linked Actor is permanent. Clicking a contact's picture opens that Actor's character sheet. Stored privately on the player's own user account. Requires vtm-chronicle-phone.",
-  "version": "0.13.3",
+  "description": "Adds a Contacts app to the VtM Chronicle Phone: search, A-Z list, Favourites (shared with Calls), Recent calls and texts, coterie Groups, and a private contact card with Relationship, Blood Bond, Boons and Notes. Stored privately on the player's own user account. Requires vtm-chronicle-phone.",
+  "version": "0.14.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -41,5 +41,8 @@
     {
       "name": "genny"
     }
+  ],
+  "styles": [
+    "styles/contacts.css"
   ]
 }

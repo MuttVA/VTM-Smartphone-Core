@@ -310,6 +310,42 @@ home feed to refresh shows shimmering placeholder posts. On your own story,
 the + button adds it to a **highlight**: a circle on your profile that keeps
 the story after its 24 hours are up.
 
+## After Dark (0.11.0)
+
+The city's sultry side. Suggestive, never explicit. Not yet tried in Foundry.
+
+- **The After Dark cast.** Fourteen invented Las Vegas night-life accounts
+  (gossip pages like *Strip Whispers* and *Velvet Rope Diaries*, dancers,
+  promoters, a bartender, a singer, bottle-service hosts) post on their own
+  while a GM is logged in: thirst traps with blurred photos, a caption and
+  often a made-up venue, and night-life gossip. At higher Masquerade heat
+  more of the gossip brushes against the Kindred ("the pale stranger in the
+  corner booth who never orders"). Each account gets a big following the
+  first time it posts. World setting **After Dark posts**: Off, Now and then
+  (about every 25 minutes, the default) or Lively (about every 10).
+- **After Dark tag.** Thirst traps carry a pink *After Dark* chip and their
+  blurred photos glow with a slow red light.
+- **GM buttons** in the City panel (the wand), no AI needed: *Thirst trap*,
+  *Gossip*, and *Blind item*, which hints at a character without naming them
+  ("the new face in the leather jacket"). Pick who it is about and only the
+  GM sees that on the post.
+- **Thirsty comments.** A player character's photo post (and every After
+  Dark post) draws flirtier crowd comments ("this should be illegal in
+  Nevada"). World setting **thirsty comments**, on by default.
+
+`api.post()` takes `photos` (descriptions, drawn blurred) and `spicy`.
+
+## Spacing fixes (0.11.1)
+
+- **Comments.** The name and time sit on one line. Times are short: just
+  "9:36 AM" on the in-game day a comment was written, "Sep 14" after that
+  (hover for the full stamp). Long names trim instead of squeezing the row,
+  and the delete X is small and quiet until you hover the comment.
+- **Heat strip.** Heat and Watchlist no longer overlap or clip at the edge;
+  on a very narrow phone the Watchlist drops to a second line.
+- **Post menu.** Solid instead of see-through, and it no longer hides under
+  the bottom tab bar on a short page (a profile with one post).
+
 ## For macros and other modules
 
 ```js

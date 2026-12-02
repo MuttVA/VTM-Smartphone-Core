@@ -7,7 +7,12 @@
     },
     "info": {
       "NotesSaved": "Notes saved.",
-      "NicknameSaved": "Nickname saved."
+      "NicknameSaved": "Nickname saved.",
+      "AlreadySaved": "You already have them saved as {name}."
+    },
+    "warnings": {
+      "NoSuchNumber": "Nobody picks up at that number.",
+      "PickSomeone": "Choose a character or type a number."
     }
   }
 }

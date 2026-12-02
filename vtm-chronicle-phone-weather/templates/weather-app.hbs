@@ -1,67 +1,129 @@
-<div class="vtm-weather-app">
-  <div class="vtm-weather-display">
-    <div class="vtm-weather-icon"><i class="{{icon}}"></i></div>
-    <div class="vtm-weather-temp">{{temp}}°</div>
-    <div class="vtm-weather-condition">{{conditionLabel}}</div>
-    <div class="vtm-weather-hilo">H:{{high}}° L:{{low}}°</div>
-  </div>
+<div class="vwx {{sceneClass}}">
+  <section class="vwx-hero">
+    <div class="vwx-sky" aria-hidden="true"></div>
+    <div class="vwx-place"><i class="fa-solid fa-location-arrow"></i> {{location}}</div>
+    <div class="vwx-temp">{{temp}}°</div>
+    <div class="vwx-cond"><i class="{{icon}}"></i> {{condition}}</div>
+    <div class="vwx-hilo">H:{{high}}° · L:{{low}}°</div>
+    <p class="vwx-blurb">{{blurb}}</p>
+  </section>
+
+  {{#if advisory}}
+  <div class="vwx-advisory" role="alert"><i class="fa-solid fa-triangle-exclamation"></i><span>{{advisory}}</span></div>
+  {{/if}}
+
+  <section class="vwx-card">
+    <header class="vwx-card-head">
+      <span><i class="fa-regular fa-clock"></i> Tonight, hour by hour</span>
+      <span class="vwx-countdown {{#if countdown.urgent}}is-urgent{{/if}}">{{countdown.label}} <strong>{{countdown.value}}</strong></span>
+    </header>
+    <div class="vwx-hours">
+      {{#each hours}}
+      <div class="vwx-hour {{#if this.isSun}}is-sun is-{{this.kind}}{{/if}} {{#if this.dark}}is-dark{{/if}}">
+        <span class="vwx-hour-label">{{this.label}}</span>
+        <i class="{{this.icon}}"></i>
+        <span class="vwx-hour-temp">{{#if this.isSun}}{{this.sunLabel}}{{else}}{{this.temp}}°{{/if}}</span>
+      </div>
+      {{/each}}
+    </div>
+  </section>
+
+  <section class="vwx-tiles">
+    <div class="vwx-tile">
+      <span class="vwx-tile-label"><i class="fa-solid fa-moon"></i> Sunset</span>
+      <span class="vwx-tile-value">{{sunset}}</span>
+      <span class="vwx-tile-sub">The night opens</span>
+    </div>
+    <div class="vwx-tile is-sunrise">
+      <span class="vwx-tile-label"><i class="fa-solid fa-sun"></i> Sunrise</span>
+      <span class="vwx-tile-value">{{sunrise}}</span>
+      <span class="vwx-tile-sub">Be inside by then</span>
+    </div>
+    <div class="vwx-tile">
+      <span class="vwx-tile-label"><i class="fa-solid fa-hourglass-half"></i> Darkness</span>
+      <span class="vwx-tile-value">{{darkness}}</span>
+      <span class="vwx-tile-sub">{{nightStart}} to {{nightEnd}}</span>
+    </div>
+    <div class="vwx-tile">
+      <span class="vwx-tile-label"><i class="fa-regular fa-moon"></i> Moon</span>
+      <span class="vwx-tile-moon">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="12" class="vwx-moon-dark"/><path d="{{moonPath}}" class="vwx-moon-lit"/></svg>
+        <span class="vwx-tile-value small">{{moon}}</span>
+      </span>
+      <span class="vwx-tile-sub">{{moonLit}}% lit</span>
+    </div>
+    <div class="vwx-tile">
+      <span class="vwx-tile-label"><i class="fa-solid fa-wind"></i> Wind</span>
+      <span class="vwx-tile-value small">{{wind}}</span>
+    </div>
+    <div class="vwx-tile">
+      <span class="vwx-tile-label"><i class="fa-solid fa-droplet"></i> Humidity</span>
+      <span class="vwx-tile-value">{{humidity}}%</span>
+    </div>
+  </section>
 
   {{#if isGM}}
-  <form class="vtm-phone-compose vtm-weather-temp-form">
-    <input type="number" name="temp" value="{{temp}}" placeholder="Temperature °F">
-    <button type="submit" title="Set"><i class="fa-solid fa-check"></i></button>
-  </form>
+  <section class="vwx-card vwx-st">
+    <header class="vwx-card-head"><span><i class="fa-solid fa-crown"></i> Storyteller</span><span class="vwx-muted">Typical now {{typical}}°</span></header>
 
-  <div class="vtm-weather-quick">
-    <button type="button" data-temp-adjust="-5">−5°</button>
-    <button type="button" data-temp-adjust="-1">−1°</button>
-    <button type="button" data-temp-adjust="1">+1°</button>
-    <button type="button" data-temp-adjust="5">+5°</button>
-  </div>
+    <button type="button" class="vwx-btn vwx-roll" data-action="roll"><i class="fa-solid fa-dice"></i> Roll tonight's weather</button>
 
-  <div class="vtm-weather-conditions">
-    {{#each conditions}}
-    <button type="button" class="vtm-weather-condition-btn {{#if this.isActive}}is-active{{/if}}" data-condition="{{this.key}}">
-      <i class="{{this.icon}}"></i>
-      <span>{{this.label}}</span>
-    </button>
-    {{/each}}
-  </div>
+    <form class="vwx-temp-form">
+      <button type="button" class="vwx-chip" data-temp-adjust="-5">−5</button>
+      <button type="button" class="vwx-chip" data-temp-adjust="-1">−1</button>
+      <input type="number" name="temp" value="{{temp}}" aria-label="Temperature °F">
+      <button type="button" class="vwx-chip" data-temp-adjust="1">+1</button>
+      <button type="button" class="vwx-chip" data-temp-adjust="5">+5</button>
+      <button type="submit" class="vwx-chip is-accent" title="Set"><i class="fa-solid fa-check"></i></button>
+    </form>
 
-  <details class="vtm-calendar-set-details">
-    <summary>Ambient sound per condition</summary>
-    <div class="vtm-weather-sound-list">
-      {{#each soundRows}}
-      <label class="vtm-weather-sound-row">
-        <span>{{this.label}}</span>
-        <select data-sound-condition="{{this.key}}">
-          <option value="">None</option>
-          {{#each this.playlists}}
-          <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
-          {{/each}}
-        </select>
-      </label>
+    <div class="vwx-row">
+      <label class="vwx-switch"><input type="checkbox" data-action="follow" {{#if follow}}checked{{/if}}><span></span> Temperature follows the clock</label>
+      <button type="button" class="vwx-link" data-action="typical">Reset to typical</button>
+    </div>
+
+    <div class="vwx-conds">
+      {{#each conditions}}
+      <button type="button" class="vwx-cond-btn {{#if this.isActive}}is-active{{/if}} {{#if this.inSeason}}in-season{{/if}}" data-condition="{{this.key}}" {{#if this.inSeason}}title="In season this month"{{/if}}>
+        <i class="{{this.icon}}"></i><span>{{this.label}}</span>
+      </button>
       {{/each}}
     </div>
-    <p class="vtm-phone-empty">Links a condition to one of your Foundry Playlists — set up the sounds you want in the Playlists sidebar first, then link them here.</p>
-  </details>
+    <p class="vwx-muted vwx-legend"><span class="vwx-dot"></span> in season for Las Vegas this month</p>
 
-  <details class="vtm-calendar-set-details">
-    <summary>Player Locations</summary>
-    <div class="vtm-weather-location-list">
-      {{#each players}}
-      <form class="vtm-weather-location-row" data-user-id="{{this.id}}">
-        <span class="vtm-weather-location-name">{{this.name}}</span>
-        <input type="text" name="location" value="{{this.location}}" placeholder="Location">
-        <button type="submit" title="Save"><i class="fa-solid fa-check"></i></button>
-      </form>
-      {{else}}
-      <p class="vtm-phone-empty">No players yet.</p>
-      {{/each}}
-    </div>
-    <p class="vtm-phone-empty">Sets the location shown on each player's own home screen weather widget and lock screen — the weather itself stays the same for everyone, only the label differs.</p>
-  </details>
-  {{else}}
-  <p class="vtm-phone-empty">Only the GM can change the weather.</p>
+    <details class="vwx-more">
+      <summary>Ambient sound per condition</summary>
+      <div class="vwx-list">
+        {{#each soundRows}}
+        <label class="vwx-list-row">
+          <span>{{this.label}}</span>
+          <select data-sound-condition="{{this.key}}">
+            <option value="">None</option>
+            {{#each this.playlists}}
+            <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+            {{/each}}
+          </select>
+        </label>
+        {{/each}}
+      </div>
+      <p class="vwx-muted">Links a condition to one of your Foundry Playlists. Set up the sounds in the Playlists sidebar first.</p>
+    </details>
+
+    <details class="vwx-more">
+      <summary>Player locations</summary>
+      <div class="vwx-list">
+        {{#each players}}
+        <form class="vwx-list-row vwx-location-row" data-user-id="{{this.id}}">
+          <span>{{this.name}}</span>
+          <input type="text" name="location" value="{{this.location}}" placeholder="Las Vegas">
+          <button type="submit" class="vwx-chip is-accent" title="Save"><i class="fa-solid fa-check"></i></button>
+        </form>
+        {{else}}
+        <p class="vwx-muted">No players yet.</p>
+        {{/each}}
+      </div>
+      <p class="vwx-muted">The label on each player's widget and lock screen (Henderson, Summerlin, Fremont…). The weather itself is the same for everyone.</p>
+    </details>
+  </section>
   {{/if}}
 </div>

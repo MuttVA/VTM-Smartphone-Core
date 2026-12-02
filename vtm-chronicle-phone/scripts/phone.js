@@ -79,6 +79,8 @@ const DEFAULT_CUSTOMIZATION = {
   // Phone 0.26: the device itself. See scripts/device.js for the options.
   finish: 'graphite',
   iconStyle: 'default',
+  // Phone 0.31: '' follows the table's default skin (world setting defaultSkin).
+  skin: '',
   // Phone 0.27: lock screen clock style and the small widgets under it.
   lockFont: 'thin',
   wallMotion: false,
@@ -2258,7 +2260,8 @@ class ChroniclePhone {
       // A CSS ::before (driven by this data attribute) rather than a real
       // child element, since every render does frameEl.innerHTML = ... —
       // a real child label would just get wiped out on the first render.
-      frameEl.title = label
+      // 0.31.1: no frameEl.title here. A title on the whole frame showed the
+      // owner's name as the hover tooltip on everything inside every app.
       frameEl.dataset.label = label
       frameEl.classList.add('vtm-phone-frame-labeled')
     }
@@ -3045,7 +3048,7 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css', 'share.css']) {
+  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css', 'share.css', 'strip.css']) {
     const file = `modules/${MODULE_ID}/styles/${name}`
     const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
     if (present) continue
@@ -3080,6 +3083,18 @@ Hooks.once('init', () => {
   })
 
   // Hidden — managed by dragging any NPC alert bubble, not a settings menu.
+  // Phone 0.31: the skin every phone uses unless its owner picked one in Customize.
+  game.settings.register(MODULE_ID, 'defaultSkin', {
+    name: 'Default phone skin',
+    hint: 'Neon Strip gives every phone a Las Vegas look: neon-tube edges, glowing icons, a marquee dock and a neon lock-screen clock. Players can still pick their own in Customize.',
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { classic: 'Classic', strip: 'Neon Strip' },
+    default: 'classic',
+    onChange: () => { try { phone.applyCustomization() } catch (err) { /* not ready yet */ } }
+  })
+
   game.settings.register(MODULE_ID, 'npcBubbleAnchor', {
     scope: 'client',
     config: false,

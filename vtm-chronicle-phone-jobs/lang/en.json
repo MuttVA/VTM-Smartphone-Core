@@ -1,0 +1,17 @@
+{
+  "vtm-chronicle-phone-jobs": {
+    "settings": {
+      "appName": {
+        "name": "App name",
+        "hint": "The in-world name of the jobs app on the phone."
+      },
+      "textOffers": {
+        "name": "SPCs text their offers",
+        "hint": "When a job is sent out, the Storyteller character who gives it also texts the pitch to each character it's offered to (needs the Messages app, and the giver must be an Actor)."
+      }
+    },
+    "errors": {
+      "PhoneMissing": "Phone: Hustle needs the VtM Chronicle Phone module to be active."
+    }
+  }
+}

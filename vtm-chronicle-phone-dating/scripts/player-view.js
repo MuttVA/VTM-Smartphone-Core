@@ -10,7 +10,7 @@ import {
   vibesFor, badgeFor, distanceOf, buildDeck, beastOverrides, initials, avatarColors, countPool, hungerDiceIn, RESONANCE_INFO
 } from './data.js'
 import {
-  MODULE_ID, roster, profileById, swipesOf, matchesOf, matchOf, myProfile, hungerOf, isVampire, appName, setting,
+  MODULE_ID, roster, profileById, swipesOf, matchesOf, matchOf, myProfile, hungerOf, isVampire, appName, setting, spice,
   swipe, sendMessage, askDate, unmatch, saveMe, markRead, setMatch
 } from './store.js'
 
@@ -80,6 +80,9 @@ function tabbar (screen, unread) {
   return `<nav class="nc-tabs">${tab('discover', 'fa-solid fa-martini-glass', 'Discover')}${tab('matches', 'fa-solid fa-comment', 'Matches', unread)}${tab('me', 'fa-solid fa-user', 'Profile')}</nav>`
 }
 
+/** Bleedr 0.2: what they're here for, as a glowing chip. */
+const intentHtml = (p) => (p.intent ? `<div class="nc-intent"><i class="fa-solid fa-${spice() === 'steamy' ? 'fire-flame-curved' : 'martini-glass'}"></i> ${esc(p.intent)}</div>` : '')
+
 function cardHtml (p, i) {
   const badge = badgeFor(p)
   return `<article class="nc-card" data-id="${esc(p.id)}" style="--i:${i}">
@@ -89,6 +92,7 @@ function cardHtml (p, i) {
     <div class="nc-card-info">
       <div class="nc-card-name"><strong>${esc(p.name)}</strong> <span>${esc(p.age)}</span></div>
       <div class="nc-card-meta">${p.job ? `<span><i class="fa-solid fa-briefcase"></i> ${esc(p.job)}</span>` : ''}<span><i class="fa-solid fa-location-dot"></i> ${esc(distanceOf(p))} mi away${p.area ? ` · ${esc(p.area)}` : ''}</span></div>
+      ${intentHtml(p)}
       <div class="nc-chips">${chipsHtml(p)}</div>
       <button class="nc-more" data-nc="profile" data-id="${esc(p.id)}" aria-label="See profile"><i class="fa-solid fa-circle-arrow-up"></i></button>
     </div>
@@ -100,7 +104,7 @@ function discoverHtml (actor, state) {
   const seen = { ...Object.fromEntries(matchesOf(actor).map(m => [m.id, { v: 'like' }])), ...swipesOf(actor) }
   const deck = buildDeck(roster(), { actorId: actor.id, swipes: seen, hunger })
   const top = deck.slice(0, 3).reverse()
-  const tagline = hunger >= 4 ? 'Feeling thirsty? Nearest first.' : 'People near you tonight'
+  const tagline = hunger >= 4 ? 'Feeling thirsty? Nearest first.' : (spice() === 'steamy' ? 'Who\'s still up and wants company' : 'People near you tonight')
   if (!deck.length) {
     return `<div class="nc-empty"><div class="nc-radar">${photoHtml(myProfile(actor), 'nc-radar-me')}</div>
       <strong>You've seen everyone nearby</strong><span>Check back later tonight. The city never runs out of lonely people.</span></div>`
@@ -121,6 +125,7 @@ function profileHtml (p) {
     <div class="nc-profile-body">
       <div class="nc-card-name"><strong>${esc(p.name)}</strong> <span>${esc(p.age)}</span></div>
       <div class="nc-card-meta">${p.job ? `<span><i class="fa-solid fa-briefcase"></i> ${esc(p.job)}</span>` : ''}<span><i class="fa-solid fa-location-dot"></i> ${esc(distanceOf(p))} mi away${p.area ? ` · ${esc(p.area)}` : ''}</span></div>
+      ${intentHtml(p)}
       ${p.bio ? `<p class="nc-bio">${esc(p.bio)}</p>` : ''}
       <div class="nc-chips">${chipsHtml(p)}</div>
       ${p.prompts.map(x => `<div class="nc-prompt"><span>${esc(x.q)}</span><strong>${esc(x.a)}</strong></div>`).join('')}
@@ -213,7 +218,7 @@ function meHtml (actor) {
     <div class="nc-me-stats"><span><strong>${sent}</strong> likes sent</span><span><strong>${visibleMatches(actor).length}</strong> matches</span></div>
     <label>Name on your profile<input type="text" name="name" value="${esc(me.name)}" maxlength="40"></label>
     <label>Age<input type="number" name="age" value="${esc(me.age)}" min="18" max="99"></label>
-    <label>Looking for<select name="lookingFor">${['Something tonight', 'Something casual', 'New friends', 'Not sure yet', 'A long-term thing'].map(x => `<option${x === me.lookingFor ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label>Looking for<select name="lookingFor">${['Something tonight', 'Just tonight', 'No names, no strings', 'Something casual', 'New friends', 'Not sure yet', 'A long-term thing'].map(x => `<option${x === me.lookingFor ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>About you<textarea name="bio" rows="3" maxlength="400" placeholder="What should people know?">${esc(me.bio)}</textarea></label>
     <input type="hidden" name="photo" value="${esc(me.photo)}">
     <button type="submit" class="nc-primary">Save</button>

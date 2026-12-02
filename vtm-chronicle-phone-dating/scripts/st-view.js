@@ -6,11 +6,11 @@
  */
 
 import {
-  RESONANCES, INTENSITIES, RESONANCE_INFO, INTENSITY_INFO, STATUS_WORDS, generateProfile, countPool, distanceOf, vibesFor
+  RESONANCES, INTENSITIES, RESONANCE_INFO, INTENSITY_INFO, STATUS_WORDS, generateProfile, countPool, distanceOf, vibesFor, INTENTS
 } from './data.js'
 import {
   roster, profileById, secretOf, saveProfile, removeProfile, setProfileField, matchesOf, matchOf, hungerOf, isVampire, appName,
-  decide, answerDate, reply, ghost, feed, myProfile, resetCharacter, MODULE_ID, setting
+  decide, answerDate, reply, ghost, feed, myProfile, resetCharacter, MODULE_ID, setting, spice
 } from './store.js'
 import { esc, photoHtml, LOGO } from './player-view.js'
 import { forgeReady, generateProfiles, draftReply } from './forge-link.js'
@@ -93,6 +93,7 @@ function editHtml (state) {
     <label>Bio<textarea name="bio" rows="3" maxlength="400">${esc(p.bio)}</textarea></label>
     ${[0, 1].map(i => `<div class="nc-grid2"><label>Prompt ${i + 1}<input name="q${i}" value="${esc(p.prompts[i]?.q ?? '')}" maxlength="60"></label><label>Answer<input name="a${i}" value="${esc(p.prompts[i]?.a ?? '')}" maxlength="160"></label></div>`).join('')}
     <label>First message after a match<input name="opener" value="${esc(p.opener)}" maxlength="200" placeholder="Leave empty to let the player go first"></label>
+    <label>Here for <span class="nc-muted">(a chip on the card, e.g. Just tonight)</span><input name="intent" value="${esc(p.intent ?? '')}" maxlength="40" list="nc-intents"><datalist id="nc-intents">${[...new Set(Object.values(INTENTS).flat())].map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
 
     <div class="nc-label">The blood <span class="nc-muted">(players see it only as vibes)</span></div>
     <div class="nc-grid2"><label>Resonance${sel('resonance', RESONANCES, p.resonance, Object.fromEntries(RESONANCES.map(r => [r, RESONANCE_INFO[r].label])))}</label>
@@ -187,7 +188,7 @@ export function renderStoryteller (el, state, ctx) {
 
 function openEditor (state, id) {
   const p = id ? profileById(id) : null
-  state.draft = p ? foundry.utils.deepClone(p) : { ...generateProfile(), id: '', photo: '', forActors: [], active: true, prompts: [] }
+  state.draft = p ? foundry.utils.deepClone(p) : { ...generateProfile({ spice: spice() }), id: '', photo: '', forActors: [], active: true, prompts: [] }
   if (!p) state.draft.prompts = []
   state.draftSecret = id ? secretOf(id) : { interest: 60, replyMode: 'auto', difficulty: 3, secret: '', notes: '' }
   state.screen = 'edit'
@@ -197,7 +198,7 @@ function readEditor (form, state) {
   const d = Object.fromEntries(new FormData(form).entries())
   const prompts = [0, 1].map(i => ({ q: d[`q${i}`], a: d[`a${i}`] }))
   const profile = {
-    ...state.draft, name: d.name, age: d.age, job: d.job, area: d.area, distance: d.distance, bio: d.bio, prompts, opener: d.opener,
+    ...state.draft, name: d.name, age: d.age, job: d.job, area: d.area, distance: d.distance, bio: d.bio, prompts, opener: d.opener, intent: d.intent,
     resonance: d.resonance, intensity: d.intensity, photo: d.photo, active: !!d.active, forActors: new FormData(form).getAll('for')
   }
   if (profile.active) profile.gone = false
@@ -231,8 +232,8 @@ function wireSt (el, state, ctx) {
       if (what === 'tab') return go({ screen: b.dataset.tab, forgeOpen: false })
       if (what === 'back') return go({ screen: state.screen === 'edit' ? 'roster' : state.from || 'inbox', feedOpen: false, draftText: '' })
       if (what === 'thread') return go({ screen: 'thread', actorId: b.dataset.actor, candId: b.dataset.id, from: state.screen, feedOpen: false, draftText: '' })
-      if (what === 'new') { openEditor(state, null); state.draft = { ...state.draft, name: '', bio: '', job: '', area: '', opener: '' }; return ctx.rerender() }
-      if (what === 'random') { openEditor(state, null); const g = generateProfile(); state.draft = { ...state.draft, ...g, id: '' }; state.draftSecret = { ...state.draftSecret, interest: g.interest, difficulty: g.difficulty }; return ctx.rerender() }
+      if (what === 'new') { openEditor(state, null); state.draft = { ...state.draft, name: '', bio: '', job: '', area: '', opener: '', intent: '' }; return ctx.rerender() }
+      if (what === 'random') { openEditor(state, null); const g = generateProfile({ spice: spice() }); state.draft = { ...state.draft, ...g, id: '' }; state.draftSecret = { ...state.draftSecret, interest: g.interest, difficulty: g.difficulty }; return ctx.rerender() }
       if (what === 'edit') { openEditor(state, b.dataset.id); return ctx.rerender() }
       if (what === 'forge') return go({ forgeOpen: !state.forgeOpen })
       if (what === 'photo') {

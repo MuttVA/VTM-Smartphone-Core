@@ -14,7 +14,7 @@
  */
 
 import {
-  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp
+  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES
 } from './data.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-dating'
@@ -22,6 +22,8 @@ const NOTES_FLAG = 'notesStore'
 const MAX_MSGS = 120
 
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
+/** Bleedr 0.2: how steamy the app reads (sweet | flirty | steamy). */
+export const spice = () => normSpice(setting('spice'))
 export const appName = () => String(setting('appName') || 'Bleedr').trim() || 'Bleedr'
 
 const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? null
@@ -301,10 +303,10 @@ export async function answerDate (actor, candId, yes, text = '') {
   if (!prof || !m) return
   if (yes) {
     await setMatch(actor, candId, { status: 'dateSet' })
-    await reply(actor, candId, text || pickLine(['yes!! see you there', 'ok it\'s a date 😏', 'deal. don\'t be late', 'I\'ll be there. what are you wearing so I know it\'s you']))
+    await reply(actor, candId, text || pickLine(DATE_LINES.yes[spice()]))
   } else {
     await setMatch(actor, candId, { status: 'matched', date: null })
-    await reply(actor, candId, text || pickLine(['can\'t tonight, rain check?', 'hmm maybe another night', 'not sure I\'m ready to meet yet tbh']))
+    await reply(actor, candId, text || pickLine(DATE_LINES.no[spice()]))
   }
 }
 
