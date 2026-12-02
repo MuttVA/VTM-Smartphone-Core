@@ -2224,6 +2224,14 @@ Hooks.on('updateUser', (user, changes) => {
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
 
+  // Foundry reads a module's `styles` only at server start: put the sideways sheet on the page ourselves too.
+  if (!document.querySelector('link[href*="modules/${MODULE_ID}/styles/messages-wide.css"]')) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = `modules/${MODULE_ID}/styles/messages-wide.css`
+    document.head.appendChild(link)
+  }
+
   phone.registerApp({
     id: MODULE_ID,
     // Plain Messages everywhere (0.12.3: the old chronicle-specific TORPOR branding is gone).

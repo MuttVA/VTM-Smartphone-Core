@@ -1416,6 +1416,14 @@ Hooks.on('updateJournalEntry', (journal) => {
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
 
+  // Foundry reads a module's `styles` only at server start: put the sideways sheet on the page ourselves too.
+  if (!document.querySelector('link[href*="modules/${MODULE_ID}/styles/calls-wide.css"]')) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = `modules/${MODULE_ID}/styles/calls-wide.css`
+    document.head.appendChild(link)
+  }
+
   phone.registerApp({
     id: MODULE_ID,
     label: `${MODULE_ID}.AppLabel`,
