@@ -76,6 +76,28 @@ Live = what is installed and running. Master = what `master` had before the
 
 ## What changed recently (2026-11-29 / 30)
 
+**2026-12-02 (branch `claude/project-thread-3845jr`, stacked on
+`claude/project-thread-7078ui` = Maps 0.5.0).** Maps 1.0.0 "Nocturne Maps":
+the phone Maps app works like the big real-world maps app over real Las
+Vegas (Poorly asked; own branding, no Google marks). New files:
+`scripts/nocturne.js` (the screen: search bar, chips, bottom sheet, people
+dots, directions, tabs), `scripts/geo.js` (Photon search with Nominatim
+fallback, Nominatim reverse, Overpass chips/details/bus stops, OSRM at
+routing.openstreetmap.de for car and foot), `scripts/place-rules.js` and
+`scripts/travel-rules.js` (pure, Node-tested). Positions are the phone's
+existing user flag `vtm-chronicle-phone.here` (`{lat, lng, label, at, via}`);
+the GM writes other users' flags. World setting `everyoneSeen` (default on).
+Celerity reads `actor.system.disciplines.celerity.value`; time = walk /
+(1 + dots). Bus is an estimate (walk to nearest real stop, 12 min night
+wait, ride = car x 1.85 + 1 min). **CARTO basemaps now return "API KEY
+REQUIRED" images (200 OK, so the old fallback never fired)**: all looks moved
+to Esri's keyless tiles (World_Street_Map, Canvas/World_Dark_Gray_Base +
+Reference, World_Imagery + Reference layers), OSM as fallback. All the
+services were checked from a browser on the PC (they allow cross-origin
+calls). Tests: `tests/nocturne-rules-test.mjs`,
+`tests/browser/nocturne-smoke.mjs`; `tests/browser/maps-smoke.mjs` updated.
+Live, backup `Data/modules/_vtm-backup-20261202-maps-0.5.0.tar`.
+
 **2026-12-01 (branch `claude/project-thread-7078ui`, from master).** Maps
 0.5.0, noir and Kindred-aware: CARTO dark tiles with a blood tint (client
 setting `look`: noir/night/street; inverted OSM fallback), pin kinds
@@ -195,6 +217,10 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 `nc-` CSS classes are unchanged.
 
 ## Untested (do these before trusting the features)
+
+- **Maps 1.0 (Nocturne Maps) in Foundry.** Search, chips, directions with
+  real routes, Start moving a dot, GM drag and Move here, a player's dot
+  appearing on another player's screen. Only checked with stand-ins.
 
 - **Battle Mode in a real fight.** Restart the world (for Messages' socket
   flag), then run one GM + one player fight: defense prompts, player targets,
