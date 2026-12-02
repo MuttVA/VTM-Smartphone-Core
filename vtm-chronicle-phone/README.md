@@ -173,6 +173,20 @@ Upright is unchanged and is still the default. Not yet tried in Foundry
 **0.32.1:** an app's `wide` can be a function, so an app decides each time
 (Maps 1.5 has a sideways layout only in its 2.0 look).
 
+## Moving the phone (0.33)
+
+Grab the phone by its **top strip** (the row with the time, the notch and
+the battery, anywhere that isn't a button) or by its **rim**, or **hold Alt
+and drag anywhere** on it. Hovering a grab spot shows a grab cursor and a
+small grip line at the top. It works upright and sideways, and on View
+Player Phone / NPC phone windows too.
+
+Your phone remembers where you dropped it on this computer, upright and
+sideways separately. **Double-click the top strip** to put it back in its
+usual place. Dragging the round phone button brings the upright phone back
+beside the button. Customize > Reset Position resets the phone and the button.
+Test: `tests/browser/phone-move-smoke.mjs`.
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.

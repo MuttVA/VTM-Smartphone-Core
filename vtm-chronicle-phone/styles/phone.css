@@ -3569,3 +3569,29 @@ body.vtmc-ui #vtm-phone-frame :is(button, input, select, textarea):focus-visible
 
 body.vtmc-reduce-motion #vtm-phone-frame,
 body.vtmc-reduce-motion #vtm-phone-frame .vtm-phone-screen { animation: none; }
+
+/* ---------- Phone 0.33: moving the phone (move.js) ----------
+   The top strip, the rim, or Alt + anywhere. vtm-can-grab is set while the pointer is over
+   a spot that moves the phone, so buttons keep their own cursor everywhere else. */
+#vtm-phone-frame.vtm-can-grab,
+#vtm-phone-frame.vtm-can-grab *:hover { cursor: grab !important; }
+#vtm-phone-frame.vtm-is-moving,
+#vtm-phone-frame.vtm-is-moving * { cursor: grabbing !important; user-select: none; }
+#vtm-phone-frame.vtm-is-moving { transition: none !important; }
+#vtm-phone-frame > .vtm-phone-grip {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 44px;
+  height: 5px;
+  margin-left: -22px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+  z-index: 1000;
+}
+#vtm-phone-frame.vtm-can-grab > .vtm-phone-grip,
+#vtm-phone-frame.vtm-is-moving > .vtm-phone-grip { opacity: 1; }

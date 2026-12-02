@@ -27,6 +27,7 @@ import { installExtras } from './extras.js'
 import { installTheater } from './theater.js'
 import { installShare, installShareHooks } from './share.js'
 import { installWide } from './wide.js'
+import { installMove } from './move.js'
 import { installBurners, installFlipKeys, patchActorLookup, ensureBurnerStore, isBurnerStore, isBurnerId } from './burners.js'
 import {
   getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
@@ -216,6 +217,7 @@ class PhoneView {
     this.frameEl.dataset.mode = mode
     this.system.attach()
     this._afterRenderWide?.()
+    this._afterRenderMove?.()
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -1403,10 +1405,7 @@ class PhoneView {
       ?.addEventListener('click', () => this.phone.popOut())
     this._wireMinimize()
 
-    if (this.draggableFrame) {
-      const handle = this.frameEl.querySelector('.vtm-phone-navbar') ?? this.frameEl.querySelector('.vtm-phone-statusbar')
-      if (handle) this._wireFrameDrag(handle)
-    }
+    // Phone 0.33: frames move by their top strip, rim or Alt-drag (move.js), not only this bar.
   }
 
   /** Lets a secondary floating frame (pop-out or "View Player Phone") be repositioned by dragging its status bar. */
@@ -2127,6 +2126,8 @@ class ChroniclePhone {
 
   async resetPosition () {
     await game.settings.set(MODULE_ID, 'togglePosition', null)
+    // Phone 0.33: the phone's own dropped spots (upright and sideways) go too.
+    try { await game.settings.set(MODULE_ID, 'uprightPosition', null); await game.settings.set(MODULE_ID, 'widePosition', null) } catch { /* not registered */ }
     this._restorePosition()
   }
 
@@ -2162,6 +2163,8 @@ class ChroniclePhone {
         const dx = moveEvent.clientX - startX
         const dy = moveEvent.clientY - startY
         if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+          // Phone 0.33: dragging the button brings a moved upright phone back beside it.
+          if (!moved) this._dockToButton?.()
           moved = true
           el.classList.add('dragging')
         }
@@ -3085,6 +3088,7 @@ installBurners(ChroniclePhone)
 installFlipKeys(ChroniclePhone, { uiSound })
 installShare(ChroniclePhone, { uiSound })
 installWide(ChroniclePhone, PhoneView, { uiSound })
+installMove(ChroniclePhone, PhoneView)
 // Burner ids resolve through game.actors.get() from as early as documents exist.
 Hooks.once('setup', () => patchActorLookup())
 
@@ -3095,6 +3099,7 @@ Hooks.once('init', () => {
 
   ensureSystemStyles()
   phone.registerWideSettings()
+  phone.registerMoveSettings()
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', {

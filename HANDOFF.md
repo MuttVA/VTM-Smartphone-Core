@@ -58,7 +58,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.32.1 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
@@ -75,6 +75,20 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, Phone 0.33.0: easier moving (branch `claude/project-thread-v381xk`).**
+New `scripts/move.js`: one pointerdown (capture) on each frame moves it from
+the top strip (top 28px upright, 34/40 sideways, or any status/nav bar),
+the rim (target is the frame itself) or Alt + anywhere; buttons, inputs,
+`[data-action]` and system hotspots are left alone, and a drag swallows the
+click after it. `vtm-can-grab` (hover) shows the grab cursor and a
+`.vtm-phone-grip` line, re-added after each render. Main phone saves its spot
+per computer: `uprightPosition` (new, client) and `widePosition`. Double-click
+the strip resets; dragging the toggle button clears `uprightPosition` so the
+phone docks to it again; Customize Reset Position clears both. The old
+navbar-only drags (`_wireFrameDrag` for secondaries, `_wireWideMainDrag`) are
+no longer wired. Test: `tests/browser/phone-move-smoke.mjs` (25 checks);
+upright and sideways screenshots identical to before.
 
 **2026-12-02, sideways phase 5: Weather 0.5.0, Calendar 0.5.0, Notes 0.8.0,
 Bank 0.1.7, Bleedr 0.3.0 (branch `claude/project-thread-v381xk`).** All CSS

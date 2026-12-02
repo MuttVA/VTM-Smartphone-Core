@@ -350,39 +350,8 @@ export function installWide (ChroniclePhone, PhoneView, { uiSound }) {
     frame.style.top = `${top}px`
   }
 
-  /** Sideways main phone: drag it by its top bar; remembered per computer (centre, as a fraction of the window). */
   V._wireWideMainDrag = function () {
-    if (this !== this.phone.mainView || !this.wide) return
-    const handle = this.frameEl.querySelector('.vtm-phone-navbar, .vtm-phone-statusbar--home, .vtm-phone-statusbar')
-    if (!handle || handle.dataset.wideDrag) return
-    handle.dataset.wideDrag = '1'
-    handle.classList.add('vtm-phone-drag-handle')
-    handle.addEventListener('pointerdown', (event) => {
-      if (!this.wide || event.button !== 0) return
-      if (event.target.closest('button, input, select, textarea, a, .vtm-sys-hotspot')) return
-      const frame = this.frameEl
-      const startX = event.clientX
-      const startY = event.clientY
-      const rect = frame.getBoundingClientRect()
-      let moved = false
-      const onMove = (e) => {
-        const dx = e.clientX - startX
-        const dy = e.clientY - startY
-        if (!moved && Math.hypot(dx, dy) < 4) return
-        moved = true
-        frame.style.left = `${Math.min(Math.max(rect.left + dx, 8 - rect.width * 0.6), window.innerWidth - rect.width * 0.4)}px`
-        frame.style.top = `${Math.min(Math.max(rect.top + dy, 0), window.innerHeight - 60)}px`
-      }
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-        if (!moved) return
-        const r = frame.getBoundingClientRect()
-        game.settings.set(MODULE_ID, 'widePosition', { cx: (r.left + r.width / 2) / window.innerWidth, cy: (r.top + r.height / 2) / window.innerHeight }).catch(() => {})
-      }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-    })
+    // Phone 0.33: moving is move.js now, the same upright and sideways.
   }
 
   /** The rotate button in the shell's window buttons (home screen and every app's top bar). */
