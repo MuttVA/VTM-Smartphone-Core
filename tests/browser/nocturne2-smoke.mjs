@@ -431,6 +431,19 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   const panel = await text(page, '.n2-sheet')
   ok(panel.includes('On the road') && panel.includes('Skip to next arrival'), 'GM panel lists the trip and Skip to next arrival')
   await shot(page, '12-gm-on-the-road')
+  // Place on map: someone with no spot yet is listed and can be dropped where the GM taps
+  ok(panel.includes('Not on the map yet'), 'GM panel lists someone who is not on the map yet')
+  await page.evaluate(() => [...document.querySelectorAll('.n2-trip-line')].find(l => l.textContent.includes('Not on the map yet')).querySelector('.n2-chipbtn').click())
+  await page.waitForTimeout(400)
+  {
+    const mb = await (await page.$('.n2 .maplibregl-canvas')).boundingBox()
+    await page.mouse.click(mb.x + mb.width / 2, mb.y + mb.height / 3)
+  }
+  await page.waitForTimeout(800)
+  const put = await flagOf(page, 'u3')
+  ok(Number.isFinite(put?.lat) && put?.via === 'gm', `Place on map: Lou is where the GM tapped (${put?.lat?.toFixed?.(4)}, ${put?.label})`)
+  await page.click('.n2-me.is-gm')
+  await page.waitForTimeout(400)
   await page.evaluate(() => { window.CLOCK = new Date(2024, 5, 14, 23, 10).getTime() })
   const half = await page.evaluate(() => { const p = window.APP_HOST?.peopleList?.().find(x => x.userId === 'u2'); return p ? p.lat : null })
   ok(half === null || (half < 36.1707 && half > 36.1126), `half way, Dez's dot is between the two (${half})`)

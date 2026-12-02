@@ -59,6 +59,10 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.4.3 (2026-12-02)
+
+- Storyteller panel: every player character is listed under People, including anyone not on the map yet, each with a Place button. Tap Place, then tap the map, and they're there.
+
 ## 1.4.2 (2026-12-02)
 
 - Every sideways row (people in search, a card's buttons, travel modes, Your map's buttons) scrolls with the mouse wheel or a drag whenever it's too wide, like the chips.

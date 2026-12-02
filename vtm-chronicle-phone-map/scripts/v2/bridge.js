@@ -248,10 +248,21 @@ export function makeHost (deps) {
         App.toast(inst, 'Tap the map where the place goes')
       }))
       wrap.append(el('div', 'n2-section', 'People'))
-      wrap.append(el('div', 'n2-empty is-left', 'Drag a character\'s dot to move them at once, or open any place and pick faces under "Move here". Trips from Directions run on the clock instead.'))
-      for (const p of host.peopleList()) {
-        const sub = p.onRoad ? p.label : [p.label, p.ahead ? `${p.ahead} min ahead of the clock` : deps.timeAgo(p.at)].filter(Boolean).join(' · ')
-        wrap.append(row('fa-solid fa-user', p.name, sub, () => App.showPerson(inst, p.userId, { fly: true }), { img: p.img }))
+      wrap.append(el('div', 'n2-empty is-left', 'Place on map drops someone where you tap. You can also drag a dot, or open a place and pick faces under "Move here". Trips from Directions run on the clock instead.'))
+      const placed = new Map(host.peopleList().map(p => [p.userId, p]))
+      for (const user of game.users.filter(u => !u.isGM && (u.character || placed.has(u.id)))) {
+        const p = placed.get(user.id)
+        const actor = user.character
+        const name = p?.name ?? actor?.name ?? user.name
+        const img = p?.img ?? (actor ? (deps.phone()?.portraitOf?.(actor) || actor.img) : null)
+        const sub = !p ? 'Not on the map yet' : p.onRoad ? p.label : [p.label, p.ahead ? `${p.ahead} min ahead of the clock` : deps.timeAgo(p.at)].filter(Boolean).join(' · ')
+        const r = row('fa-solid fa-user', name, sub, () => { if (p) App.showPerson(inst, user.id, { fly: true }); else host.pickPlaceFor(inst, user.id, name) }, { img })
+        const line = el('div', 'n2-trip-line')
+        line.append(r)
+        const acts = el('div', 'n2-row-acts')
+        acts.append(button('n2-chipbtn', '<i class="fa-solid fa-location-crosshairs"></i> Place', (ev) => { ev.stopPropagation(); host.pickPlaceFor(inst, user.id, name) }, `Place ${name} on the map: tap where they are`))
+        line.append(acts)
+        wrap.append(line)
       }
       App.openSheet(inst, 'gm', wrap, 'half')
     },
@@ -332,8 +343,28 @@ export function makeHost (deps) {
       App.openSheet(inst, 'mine', wrap, 'half')
     },
 
+    /** GM: the next tap on the map puts this person there. */
+    pickPlaceFor (inst, userId, name) {
+      inst.gmPick = 'put'
+      inst.gmPickUser = { userId, name }
+      inst.root.classList.add('is-picking')
+      App.closeSheet(inst)
+      App.toast(inst, `Tap the map where ${name} is`)
+    },
+
     /** GM: a tap after "Add a chronicle place". */
     onGmMapClick (inst, e) {
+      if (inst.gmPick === 'put' && inst.gmPickUser) {
+        const { userId, name } = inst.gmPickUser
+        inst.gmPick = null
+        inst.gmPickUser = null
+        inst.root.classList.remove('is-picking')
+        const { lat, lng } = e.lngLat
+        G.reverse(lat, lng).catch(() => null)
+          .then(r => host.setLocationFor(userId, lat, lng, r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : '', { via: 'gm' }))
+          .then(() => { App.toast(inst, `${name} is on the map`); App.api.refreshPeople?.(inst) })
+        return true
+      }
       if (inst.gmPick === 'here') {
         inst.gmPick = null
         inst.root.classList.remove('is-picking')
