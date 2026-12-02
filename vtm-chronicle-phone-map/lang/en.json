@@ -10,7 +10,8 @@
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Maps requires the VtM Chronicle Suite — Phone module to be active.",
       "LeafletMissing": "The Maps app couldn't load its mapping library — try restarting Foundry. If this keeps happening, tell your GM.",
-      "NoLabel": "Give it a label before saving."
+      "NoLabel": "Give it a label before saving.",
+      "MapLibreMissing": "The new Maps screen couldn't load its map library. Try restarting Foundry, or switch Nocturne Maps 2.0 off in Game Settings."
     },
     "warnings": {
       "NoStoreYet": "Your map pins have nowhere to go yet. Ask your GM to log in once so the map can set itself up."
@@ -28,6 +29,14 @@
       "EveryoneSeen": {
         "Name": "Everyone sees every character",
         "Hint": "On: every character's dot shows on every player's map (a phone in airplane mode, dead or taken still hides it). Off: players only see those who turned on Share Location."
+      },
+      "GeoapifyKey": {
+        "Name": "Geoapify key",
+        "Hint": "For Nocturne Maps 2.0: exact street addresses, nearby places (restaurants, gas, coffee...) and routes. Free at myprojects.geoapify.com. Without it, Maps uses free services that miss some house numbers. Lock the key to your Foundry address in Geoapify."
+      },
+      "Nocturne2": {
+        "Name": "Nocturne Maps 2.0 (preview)",
+        "Hint": "Use the new Maps screen on this computer: 3D map, one search for addresses, places and people, a card that slides up, real directions. Each person switches it on for themselves while it's in preview."
       }
     }
   }

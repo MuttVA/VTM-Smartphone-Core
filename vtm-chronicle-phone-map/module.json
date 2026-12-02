@@ -40,14 +40,17 @@
     ]
   },
   "scripts": [
-    "lib/leaflet/leaflet.js"
+    "lib/leaflet/leaflet.js",
+    "lib/maplibre/maplibre-gl.js"
   ],
   "esmodules": [
     "scripts/map.js"
   ],
   "styles": [
     "lib/leaflet/leaflet.css",
-    "styles/map.css"
+    "lib/maplibre/maplibre-gl.css",
+    "styles/map.css",
+    "styles/nocturne2.css"
   ],
   "languages": [
     {

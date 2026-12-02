@@ -27,6 +27,9 @@ import {
   cityBox, shortPlaceName, matchPins, newestSightings, heatRadius, planMigration
 } from './map-rules.js'
 import * as NM from './nocturne.js'
+import * as V2 from './v2/app.js'
+import * as G2 from './v2/geo2.js'
+import { makeHost, onUserUpdate as v2UserUpdate } from './v2/bridge.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-map'
 const MAP_MARKER = 'isMapStore'
@@ -51,6 +54,7 @@ const TILES = {
   street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: OSM_ATTR, maxNative: 19 }
 }
 let phoneRef = null
+let v2Host = null
 
 /** contentEl -> live map instance state, so a live-sync update or a re-render of the same screen can find the already-running Leaflet map instead of rebuilding it (which would lose the viewer's own pan/zoom). */
 const mapInstances = new Map()
@@ -194,6 +198,15 @@ async function deleteMapItemStore (item) {
   const journal = storeFor(item.storeKey ?? 'gm')
   if (!journal) return
   await journal.update({ [`flags.${MODULE_ID}.items.-=${item.id}`]: null })
+}
+
+async function saveDefaultViewAt (view) {
+  const journal = gmStore()
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return
+  }
+  await journal.update({ [`flags.${MODULE_ID}.defaultView`]: view })
 }
 
 async function saveDefaultView (instance) {
@@ -1244,7 +1257,17 @@ function destroyMapInstance (instance) {
   try { instance.map.remove() } catch (err) { /* container already gone */ }
 }
 
+/** 2.0: the new screen, for whoever has switched it on (client setting) while it's in preview. */
+function useV2 () {
+  try { return !!game.settings.get(MODULE_ID, 'nocturne2') && !!window.maplibregl } catch { return false }
+}
+
 async function renderMapApp (contentEl, context) {
+  if (useV2()) {
+    const old = mapInstances.get(contentEl)
+    if (old) { destroyMapInstance(old); mapInstances.delete(contentEl) }
+    return V2.render(contentEl, context)
+  }
   const existing = mapInstances.get(contentEl)
   if (existing && contentEl.contains(existing.containerEl)) {
     existing.context = context
@@ -1380,6 +1403,28 @@ Hooks.once('init', () => {
   })
   // Recent searches, per player.
   game.settings.register(MODULE_ID, 'recent', { scope: 'client', config: false, type: Object, default: { list: [] } })
+  // 2.0: the Geoapify key (exact addresses, nearby places, routes). Kept in the world, never in the code.
+  game.settings.register(MODULE_ID, 'geoapifyKey', {
+    name: `${MODULE_ID}.settings.GeoapifyKey.Name`,
+    hint: `${MODULE_ID}.settings.GeoapifyKey.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    default: '',
+    onChange: () => G2.reset()
+  })
+  // 2.0 preview: each person switches the new screen on for themselves until it replaces 1.0.
+  game.settings.register(MODULE_ID, 'nocturne2', {
+    name: `${MODULE_ID}.settings.Nocturne2.Name`,
+    hint: `${MODULE_ID}.settings.Nocturne2.Hint`,
+    scope: 'client',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: () => phoneRef?.refreshHomeScreens?.()
+  })
+  // 2.0: map type and layer switches, per person.
+  game.settings.register(MODULE_ID, 'prefs2', { scope: 'client', config: false, type: Object, default: {}, onChange: () => V2.onLookChanged() })
 })
 
 function onStoreChange (journal) {
@@ -1387,6 +1432,7 @@ function onStoreChange (journal) {
   if (journal.getFlag(FEED_ID, 'isFeedStore')) return scheduleFeedRefresh()
   if (!journal.getFlag(MODULE_ID, MAP_MARKER)) return
   for (const instance of liveInstances()) checkForMapUpdates(instance)
+  V2.onItemsChanged()
   wirePins()
 }
 
@@ -1407,18 +1453,50 @@ Hooks.on('updateActor', (actor, changes) => {
 // Phone 0.30: people moved, started or stopped sharing.
 Hooks.on('vtm-chronicle-phone.locationsChanged', () => {
   for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
+  V2.onPeopleChanged()
 })
 
 // 0.3.1: an SOS sent or cancelled redraws the people layer too.
 Hooks.on('updateUser', (user, changes) => {
+  if (v2Host) v2UserUpdate(user, changes, MODULE_ID, v2Host)
   const f = changes?.flags?.['vtm-chronicle-phone']
   if (!f || !Object.keys(f).some(k => k.includes('sos'))) return
   for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
+  V2.onPeopleChanged()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
   NM.setHost(host)
+  v2Host = makeHost({
+    MODULE_ID,
+    esc,
+    phone: () => phoneRef,
+    getAllMapItems,
+    getDefaultView,
+    viewerOf,
+    myCoteries,
+    canSee,
+    canEdit,
+    matchPins,
+    itemLabel: itemLabelFor,
+    itemIcon,
+    itemColor,
+    visText,
+    creatorName: (item, context) => getCreatorDisplay(item, resolveViewerIdentity(context)),
+    timeAgo,
+    cityName,
+    cityBox: () => cityBox(getDefaultView()),
+    peopleList: () => NM.peopleList(),
+    setLocationFor: (...a) => NM.setLocationFor(...a),
+    writeMapItem,
+    deleteMapItemStore,
+    saveDefaultViewAt
+  })
+  G2.configure({
+    getKey: () => { try { return game.settings.get(MODULE_ID, 'geoapifyKey') } catch { return '' } },
+    problem: (why) => { if (game.user.isGM) ui.notifications.warn(`Maps: ${why}. Searches use the free services for now.`) }
+  })
   ensureSOSStyle()
   ensureFeedStyle()
   if (typeof window.L === 'undefined') {
