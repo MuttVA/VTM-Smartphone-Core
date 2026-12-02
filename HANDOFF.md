@@ -58,7 +58,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
+| vtm-chronicle-phone | 0.32.0 | 0.30.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
@@ -75,6 +75,20 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, Phone 0.32.0 sideways (wide-screen) mode (branch
+`claude/project-thread-v381xk`).** The branch's first commit brings every
+phone-suite module up to the live install (master lagged: Phone 0.31.1,
+Contacts 0.14.0, Notes 0.7.0, Calendar/Weather 0.4.0, Hustle/Holdings/Heat
+0.1.1, Core 0.6.0). Then Phone 0.32.0: `scripts/wide.js` + `styles/wide.css`,
+rotate button / Control Center tile / Alt+R, Large and Huge sizes, turning
+never re-renders (state survives), apps opt in with `registerApp({ wide: true })`
+and otherwise sit in a portrait-width column. Plan with phases (Maps next,
+then Messages/Calls/Contacts, Nightfeed, Notes/Calendar/Weather/Bank/Bleedr):
+https://claude.ai/artifact/WULrWiTVt62kVSspUxewWG. Live and md5-checked
+2026-12-02 ~11:05Z, backup `Data/modules/_vtm-backup-20261202-phone-0.31.1.tar`.
+Test: `tests/browser/phone-wide-smoke.mjs` (full-phone stand-in page
+`tests/browser/phone-shell.html`). Untested in real Foundry.
 
 **2026-12-02 (branch `claude/project-thread-3845jr`, stacked on
 `claude/project-thread-7078ui` = Maps 0.5.0).** Maps 1.0.0 "Nocturne Maps":
