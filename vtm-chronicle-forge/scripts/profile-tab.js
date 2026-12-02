@@ -26,12 +26,12 @@ import { castMembers, castRequestText } from './cast.js'
 import { startSpc } from './create-tab.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
-import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
+import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
-import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
+import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachments, portraitForAi, portraitLine, describeFromPortrait } from './portrait.js'
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, sheetIsComplete, SHEET_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
@@ -47,7 +47,7 @@ export function newProfileState () {
   return {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
-    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(),
+    attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(),
     blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
@@ -79,7 +79,7 @@ const existingNames = () => game.actors.map(a => a.name)
 export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
   park(ps)
   reset(ps)
-  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: false, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: false, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
 }
 
 /**
@@ -97,7 +97,7 @@ export async function startEditProfile (ps, actor, vocab) {
   const profileJson = JSON.stringify(profile)
   const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
   Object.assign(ps, {
-    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', scope: 'auto', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
+    vocab, charType: sheet.charType, ageClass: sheet.ageClass, powerTier: sheet.powerTier || 'average', detail: tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: actor.img || '', scope: 'auto', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
     request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     sheetRaw: sheet, profileRaw: profile,
@@ -349,10 +349,15 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
   return { profile: normalizeProfile(ps.profileRaw), changed, fields: patch ? patchedFields(obj) : [] }
 }
 
-const freshProfileMessages = (ps, sheet, context) => [
-  { role: 'system', content: profileSystemPrompt(ps.detail) },
-  { role: 'user', content: withAttachments(buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs() }), ps.attachments) }
-]
+// 0.48.0: the portrait goes first, and "mien" is written from it
+const freshProfileMessages = async (ps, sheet, context) => {
+  const sent = await aiAttachments(ps)
+  const text = buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs() })
+  return [
+    { role: 'system', content: profileSystemPrompt(ps.detail) },
+    { role: 'user', content: withAttachments(sent.portrait ? `${text}\n\n${portraitLine('"mien" (and the physical side of "presentation")')}` : text, sent.attachments) }
+  ]
+}
 
 /**
  * Runs right after any fresh profile write or revision: if the result came back over its overall
@@ -451,6 +456,7 @@ export function bindProfile (app, root, on, val) {
     }
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
+      ps.portraitChanged = false
       ps.vocab = await withLibrary(liveVocab())
       const ctx = await context()
       // 0.38.0: real names (Name Bridge): the character chooses from a few, the people the entry names take the rest
@@ -474,8 +480,14 @@ export function bindProfile (app, root, on, val) {
           ps.note = 'The blueprint\'s sheet is complete, so it was used exactly as given; the AI wrote only the profile.'
         } else {
           const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
-          const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sheetUser, ps.attachments) }]
+          const sent = await aiAttachments(ps)
+          const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sent.portrait ? `${sheetUser}\n\nThe first attached image is this character's portrait: their apparent age, look and bearing should fit it.` : sheetUser, sent.attachments) }]
           ;({ sheet } = await fetchSheet(app, ps, messages))
+          // 0.48.0: a name the request gave wins over any other the AI chose
+          if (names.given && !keepsGivenName(sheet.name, names.given)) {
+            sheet.name = names.given
+            if (ps.sheetRaw && typeof ps.sheetRaw === 'object') ps.sheetRaw.name = names.given
+          }
         }
         ps.prepared = { sheet, resolved: await resolveSheetItems(sheet), profile: null }
         ps.prompt = fullRequest(ps)
@@ -483,7 +495,7 @@ export function bindProfile (app, root, on, val) {
         // The sheet is kept even if the prose fails, so it can be retried on its own
         ps.busy = 'Step 2 of 2: writing the profile (this is the long one)…'
         await app.draw()
-        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, sheet, ctx))).profile
+        ps.prepared.profile = (await fetchProfile(app, ps, await freshProfileMessages(ps, sheet, ctx))).profile
         await autoTighten(app, ps)
       } finally {
         // the names the draft used are kept for it; the rest go back into stock
@@ -500,7 +512,7 @@ export function bindProfile (app, root, on, val) {
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {
-    ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages(ps, ps.prepared.sheet, await context()))).profile
+    ps.prepared.profile = (await fetchProfile(app, ps, await freshProfileMessages(ps, ps.prepared.sheet, await context()))).profile
     await autoTighten(app, ps)
     ps.results = []
   }))
@@ -539,12 +551,33 @@ export function bindProfile (app, root, on, val) {
         // The sheet has no profile yet, so it is written now, with the change in mind
         ps.busy = 'Writing the profile…'
         await app.draw()
-        ps.prepared.profile = (await fetchProfile(app, ps, freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}`.trim() }, ps.prepared.sheet, await context()))).profile
+        ps.prepared.profile = (await fetchProfile(app, ps, await freshProfileMessages({ ...ps, request: `${ps.request}\n\nRevision requested: ${instruction}`.trim() }, ps.prepared.sheet, await context()))).profile
         await autoTighten(app, ps)
         said.push('profile')
       }
       if (said.length) ps.results = [] // the content changed, so earlier "created" marks no longer apply
       ps.note = said.length ? `Updated only: ${said.join('; ')}. Everything else is exactly as it was.` : 'Nothing needed to change, so nothing was rewritten. Try wording the change more specifically.'
+    })
+  })
+
+  // 0.48.0: rewrite only the looks from the portrait on screen (after a new pick, or for an edited actor)
+  on('[data-act="portrait-describe"]', () => {
+    keep()
+    if (!ps.prepared?.profile || !ps.profileHistory.length) {
+      ps.error = 'Write the profile first; its looks come from the portrait.'
+      return redraw()
+    }
+    return run(app, 'Describing their looks from the portrait…', async () => {
+      const p = await portraitForAi(ps, { force: true })
+      if (!p) throw new Error("Couldn't read the portrait image. Pick it again, or attach it with the paperclip.")
+      const instruction = describeFromPortrait('only "mien"', 'If the physical side of "presentation" now clashes with the picture, fix that too. ')
+      const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: withAttachments(buildProfilePatch(instruction), [p]) }], { patch: true })
+      if (r.changed) {
+        ps.prepared.profile = r.profile
+        ps.results = []
+      }
+      ps.portraitChanged = false
+      ps.note = r.changed ? `Rewrote only ${r.fields.join(', ')}, from the portrait.` : 'The looks already match the portrait; nothing was changed.'
     })
   })
 

@@ -95,7 +95,7 @@ function galleryHtml (g, state, busy) {
       return `<button type="button" class="vtm-forge-gallery-tile ${f === chosen ? 'chosen' : ''} ${who ? 'used' : ''}" data-portrait-pick="${esc(f)}" data-name="${esc(name.toLowerCase())}" title="${esc(title)}" ${dis}><img src="${esc(f)}" loading="lazy" alt="">${who ? '<span class="vtm-forge-gallery-used"><i class="fa-solid fa-user-check"></i></span>' : ''}</button>`
     }).join('')}</div>`
   }
-  const toAi = state.prepared ? '' : `<label class="vtm-forge-check" title="Attach the picked image too, so the AI builds the character from it"><input type="checkbox" data-portrait-toai ${state.portraitToAi === false ? '' : 'checked'} ${dis}> Also show the picked image to the AI</label>`
+  const toAi = state.prepared ? '' : `<label class="vtm-forge-check" title="The AI reads the picked portrait and writes their appearance from it"><input type="checkbox" data-portrait-toai ${state.portraitToAi === false ? '' : 'checked'} ${dis}> The AI writes their looks from this portrait</label>`
   const hideUsed = usedCount ? `<label class="vtm-forge-check" title="Dimmed faces already belong to an actor or a token"><input type="checkbox" data-portrait-hideused ${g.hideUsed ? 'checked' : ''}> Hide the ${usedCount} already used</label>` : ''
   return `<div class="vtm-forge-gallery ${g.hideUsed ? 'hide-used' : ''}">
     <div class="vtm-forge-row">${crumbs}${up}${dirs}<input type="search" data-portrait-filter placeholder="Filter by file name" value="${esc(g.filter)}">${g.files ? `<span class="vtm-forge-quiet">${g.files.length} image${g.files.length === 1 ? '' : 's'}${usedCount ? `, ${usedCount} in use` : ''}</span>` : ''}${hideUsed}</div>
@@ -118,6 +118,7 @@ export function portraitPanel (state, { busy = false, compact = false } = {}) {
       <button type="button" data-act="pick-portrait" ${dis}><i class="fa-solid fa-folder-open"></i> Other file…</button>
       ${swapBack}
       ${c.from !== 'default' ? `<button type="button" data-act="clear-portrait" ${dis}>Use default</button>` : ''}
+      ${state.prepared && c.from !== 'default' ? `<button type="button" data-act="portrait-describe" class="${state.portraitChanged ? 'vtm-forge-primary' : ''}" ${dis} title="Have the AI rewrite only their appearance so it matches this portrait"><i class="fa-solid fa-eye"></i> Describe looks from this portrait</button>` : ''}
     </div>
   </div>${galleryHtml(g, state, busy)}`
 }
@@ -147,9 +148,51 @@ async function attachmentFromPath (path) {
   return att
 }
 
+/* ------------------------------------------------ 0.48.0: the portrait writes the looks */
+
+/**
+ * The image the AI should read as this character's portrait, or null: the picked one (unless
+ * "Also show the picked image to the AI" is off), the attached source image, or an edited actor's
+ * own portrait. `force`: ignore that checkbox (the "Describe from the portrait" button).
+ */
+export async function portraitForAi (state, { force = false } = {}) {
+  const c = portraitChoice(state)
+  if (c.from === 'default') return null
+  if (c.from === 'attached') return sourceImage(state)
+  if (c.from === 'picked' && state.portraitToAi === false && !force) return null
+  const have = (state.attachments ?? []).find(a => a.kind === 'image' && a.dataUrl && a.path && portraitKey(a.path) === portraitKey(c.src))
+  if (have) return have
+  if (/\.svg$/i.test(c.src) || portraitKey(c.src) === portraitKey(DEFAULT_IMG)) return null
+  try { return await attachmentFromPath(c.src) } catch (err) {
+    console.warn(`${MODULE_ID} | reading the portrait for the AI`, err)
+    return null
+  }
+}
+
+/**
+ * What a generation sends: the portrait first (when there is one), then the other attachments.
+ * A gallery image that is no longer the portrait is left out. Returns { attachments, portrait }.
+ */
+export async function aiAttachments (state, opts = {}) {
+  const p = await portraitForAi(state, opts)
+  const rest = (state.attachments ?? []).filter(a => a !== p && !a.fromGallery && !(p?.path && a.path && portraitKey(a.path) === portraitKey(p.path)))
+  return { attachments: p ? [p, ...rest] : rest, portrait: !!p }
+}
+
+/** The request line that ties the looks to the portrait. `field`: where the looks go in the reply. */
+export function portraitLine (field) {
+  return `PORTRAIT: the first attached image is this character's portrait. Write ${field} from it: apparent age, build, skin, hair, face, clothes and anything they wear or carry, as the picture shows them. Never contradict it; where it shows nothing (height, voice, scent), invent details that fit it. Describe the person, not the picture: no "in the photo", framing, camera or lighting talk. Everything else about them may draw on the picture too, but the request and brief come first.`
+}
+
+/** The revision instruction for the "Describe from the portrait" button. */
+export function describeFromPortrait (field, also = '') {
+  return `Rewrite ${field} so it matches the attached portrait exactly, which is now this character's face: apparent age, build, skin, hair, face, clothes and what they wear or carry, as the picture shows them. Where it shows nothing, keep or invent details that fit. Describe the person, not the picture. ${also}Change nothing else.`
+}
+
 /** Wire the panel. `on` and `redraw` are the tab's own. */
 export function bindPortrait (state, on, redraw) {
   const pick = async path => {
+    if (state.prepared && path !== state.portraitPath) state.portraitChanged = true
     state.portraitPath = path
     state.portraitOff = false
     // Before anything is generated, the picked image is the character's source: the AI sees it too
@@ -216,6 +259,7 @@ export function bindPortrait (state, on, redraw) {
     redraw()
   })
   on('[data-act="portrait-use-attached"]', () => {
+    if (state.prepared) state.portraitChanged = true
     state.portraitPath = ''
     state.portraitOff = false
     redraw()

@@ -121,7 +121,8 @@ const pageByKey = k => { const s = String(k ?? '').trim().toLowerCase().replace(
  */
 export function pagesPrompt ({ request, charType = '', ageClass = '', city = 'Las Vegas', named = false, cast = 6 }) {
   const system = `You choose where a character's REAL name comes from. You are given a request for a World of Darkness character in a ${city} chronicle and the list of name generators in the Real Names section of Fantasy Name Generators. Reply with ONE JSON object and nothing else:
-{ "main": { "page": "key", "gender": "female | male | either", "also": "a second key, only for mixed heritage" }, "people": [ { "page": "key", "count": 2 } ], "why": "a few words" }
+{ "given": "the character's own name if the request already gives one, else empty", "main": { "page": "key", "gender": "female | male | either", "also": "a second key, only for mixed heritage" }, "people": [ { "page": "key", "count": 2 } ], "why": "a few words" }
+- "given": 0.48.0: if the request already names the character being made (anywhere: "Marco Bellini, a Giovanni fixer", "Name: Dolly", "she goes by Lenore"), copy that name here exactly. Leave it empty when the request names only other people (a sire, a boss, a place) or no one.
 - "main.page": the generator that matches the character's actual ethnicity, nationality or heritage as the request states or clearly implies (a Korean-American dealer: korean; a Cuban exile: hispanic; a Lagos-born doctor: yoruba or igbo). Use the heritage their family name would carry; for an American whose heritage the request does not say, choose what is most plausible for that person in ${city} (english, hispanic, african-american, filipino, chinese, italian, jewish...), and vary it across characters rather than always choosing english.
 - Era: a vampire Embraced long ago keeps the name of their mortal time and place (an 1880s Nevada miner: old-west or victorian; a Renaissance Florentine: italian-renaissance). Otherwise prefer the modern pages. Never pick a joke or invented-style page (cosmic, enochian, hippie, stage, twin, nature) unless the request asks for it.
 - "gender": from the request, or "either" when it does not say.
@@ -158,7 +159,8 @@ export function parseChoice (raw, { cast = 6 } = {}) {
     if (have) have.count += left
     else people.push({ page: main[0], count: left })
   }
-  return { main, gender, people, why: String(o.why ?? '').slice(0, 200) }
+  const given = String(o.given ?? '').replace(/["“”]/g, '').trim().slice(0, 80)
+  return { main, gender, people, why: String(o.why ?? '').slice(0, 200), given }
 }
 
 /** What to fetch for a choice: three options of the character's gender from their page (two of each when it is not said, one more of each from a second heritage), and the people in turn. */
@@ -184,14 +186,23 @@ export function namesUsedIn (text, offered) {
 export const usedOffered = (name, offered) => (offered ?? []).some(o => o.role === 'main' && normName(o.name) === normName(name))
 
 /** Does the request already name the character (a cast member or a Register entry is built under its own name)? Then no name is offered for them. */
-export const requestNamesCharacter = request => /use exactly the name|already mentioned in:/i.test(String(request ?? '')) || /\b(named|called)\s+["“']?[A-Z][a-z]/.test(String(request ?? ''))
+export const requestNamesCharacter = request => {
+  const r = String(request ?? '')
+  return /use exactly the name|already mentioned in:/i.test(r) ||
+    /\b(named|called|goes by|known as)\s+["“']?[A-Z][a-z]/.test(r) ||
+    /(^|\n)\s*name\s*[:=-]\s*["“']?[A-Z][a-z]/i.test(r) ||
+    /\b(his|her|their) name is\s+["“']?[A-Z][a-z]/i.test(r)
+}
+
+/** 0.48.0: does a generated name keep the name the request gave (the given name may be shorter, e.g. "Dolly" in "Dolly Varden")? */
+export const keepsGivenName = (name, given) => !given || ` ${normName(name)} `.includes(` ${normName(given)} `)
 
 /** The lines for the prompt: the character's options, and the names for everyone else. */
 export function namesBlock (pool) {
   const main = pool.filter(p => p.role === 'main').map(p => p.name)
   const cast = pool.filter(p => p.role === 'cast').map(p => p.name)
   const lines = []
-  if (main.length) lines.push(`REAL NAMES FOR THIS CHARACTER: "name" must be one of these real names, exactly as written. Choose the one that best fits their background, gender and era: ${main.join('; ')}. (An alias, a title or a nickname may be added in "alias"; never change the first or last name. If the name has no surname, add one of the same heritage.)`)
+  if (main.length) lines.push(`REAL NAMES FOR THIS CHARACTER: if the request or the brief already gives this character a name, keep that name exactly and ignore this list. Otherwise "name" must be one of these real names, exactly as written. Choose the one that best fits their background, gender and era: ${main.join('; ')}. (An alias, a title or a nickname may be added in "alias"; never change the first or last name. If the name has no surname, add one of the same heritage.)`)
   if (cast.length) lines.push(`REAL NAMES FOR EVERYONE ELSE: when the entry names a new person who is not an established character (a sire, a domitor, a Touchstone, a retainer, a rival, anyone in "cast"), take their name from this list, exactly as written, the best fit for each: ${cast.join('; ')}. Only if the list runs out, invent a plain, realistic name.`)
   return lines.join('\n')
 }
@@ -283,7 +294,9 @@ export function takeRealNames ({ request = '', cast = 6, choose = null, charType
         console.warn(`${NAMES_MODULE} | choosing name pages`, err)
       }
     }
-    const plan = choice ? planFromChoice(choice, { main: !named }) : planNames(parseMix(namesConfig().mix), { main: !named, cast })
+    // 0.48.0: the page-choosing call also reports a name the request already gives (any wording), so none is offered over it
+    const keepsName = named || !!choice?.given
+    const plan = choice ? planFromChoice(choice, { main: !keepsName }) : planNames(parseMix(namesConfig().mix), { main: !keepsName, cast })
     const label = page => REAL_PAGES.find(p => p.page === page)?.label ?? page.replace(/-names\.php$/, '')
     const from = choice ? `${choice.main.map(label).join(' and ')}${choice.people.some(p => !choice.main.includes(p.page)) ? `; their people: ${[...new Set(choice.people.map(p => label(p.page)))].join(', ')}` : ''}` : 'the fallback mix'
     let store = loadStore()
@@ -322,7 +335,8 @@ export function takeRealNames ({ request = '', cast = 6, choose = null, charType
         if (t.name) pool.push({ name: t.name, page: want.page, button: want.button, role: want.role })
       }
       await saveStore(store)
-      return { pool, note: pool.length ? `Real names from ${from}.` : '', from }
+      const kept = choice?.given ? ` Kept the name "${choice.given}" from your request.` : ''
+      return { pool, note: pool.length ? `Real names from ${from}.${kept}` : kept.trim(), from, given: choice?.given ?? '' }
     } catch (err) {
       // what was already taken goes back, so nothing is lost
       for (const p of pool) putBack(store, p)
