@@ -779,3 +779,63 @@ body.vtmc-reduce-motion #mt-battle-mode .mt-bm-wait > i { animation: none; }
 #mt-bm-pool-editor .mt-bm-pe-mob-row { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; }
 #mt-bm-pool-editor .mt-bm-pe-mob-row button { flex: none; font-size: 11px; padding: 1px 8px; cursor: pointer; }
 #mt-bm-pool-editor .mt-bm-pe-mob-row small { font-size: 10px; color: #8d8890; font-style: italic; line-height: 1.3; }
+
+/* 0.23.0: the standoff. Both rolls are in; each side may spend Willpower to reroll before it lands. A small glass card, top right, never over the stage's middle. */
+#mt-bm-standoffs {
+  position: fixed; top: calc(1.2vh + 64px); right: 16px; z-index: 118; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  --c-accent: var(--vtmc-accent, #a12542); --c-line: var(--vtmc-line-strong, #4a464c); --c-dim: var(--vtmc-text-dim, #aaa5a2); --c-text: var(--vtmc-text, #e4e0dc);
+}
+.mt-bm-so {
+  pointer-events: auto; width: min(300px, calc(100vw - 32px)); padding: 12px 13px 11px; border-radius: var(--vtmc-radius-lg, 14px);
+  background: var(--vtmc-glass-sheen, linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%)), var(--vtmc-glass-strong, rgba(14, 12, 17, 0.92));
+  backdrop-filter: blur(var(--vtmc-blur, 18px)) saturate(var(--vtmc-saturate, 1.3)); -webkit-backdrop-filter: blur(var(--vtmc-blur, 18px)) saturate(var(--vtmc-saturate, 1.3));
+  border: 1px solid var(--vtmc-line-accent, rgba(161, 37, 66, 0.55)); box-shadow: var(--vtmc-shadow-2, 0 20px 60px rgba(0, 0, 0, 0.6)), var(--vtmc-inset, inset 0 1px 0 rgba(255, 255, 255, 0.06));
+  color: var(--c-text); font-family: var(--vtmc-font-ui, "Signika", sans-serif);
+  animation: mt-bm-def-in 0.24s var(--vtmc-ease-out, cubic-bezier(0.2, 0.8, 0.3, 1)) both;
+}
+.mt-bm-so.is-leaving { opacity: 0; transition: opacity 0.15s ease; }
+.mt-bm-so-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mt-bm-so-kicker { font: 600 9.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.22em; text-transform: uppercase; color: var(--c-accent); }
+.mt-bm-so-hint { font-size: 10px; color: var(--c-dim); }
+.mt-bm-so-vs { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0 2px; }
+.mt-bm-so-n { display: flex; flex-direction: column; align-items: center; min-width: 70px; }
+.mt-bm-so-n b { font: 600 30px/1 var(--vtmc-font-display, "Modesto Condensed", serif); color: var(--c-text); }
+.mt-bm-so-n small { margin-top: 3px; font-size: 10px; color: var(--c-dim); max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-so-x { font: 600 10px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: 0.2em; text-transform: uppercase; color: var(--c-dim); }
+.mt-bm-so-lead { text-align: center; font-size: 11px; color: var(--c-dim); margin-bottom: 8px; }
+.mt-bm-so-sides { display: flex; flex-direction: column; gap: 5px; }
+.mt-bm-so-side {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 10px;
+  border: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.1)); background: rgba(255, 255, 255, 0.03);
+}
+.mt-bm-so-side.is-mine:not(.is-ready) { border-color: var(--c-accent); }
+.mt-bm-so-who { font-size: 12px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bm-so-state { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-dim); padding-right: 4px; }
+.mt-bm-so-side.is-ready .mt-bm-so-state { color: var(--vtmc-gold, #bd965d); }
+.mt-bm-so-acts { display: flex; gap: 5px; flex: 0 0 auto; }
+.mt-bm-so button {
+  margin: 0; width: auto; line-height: 1; padding: 6px 11px; border-radius: 999px; cursor: pointer; box-shadow: none;
+  font: 600 11px/1 var(--vtmc-font-ui, "Signika", sans-serif);
+}
+.mt-bm-so-reroll { border: 1px solid var(--c-accent); background: var(--c-accent); color: #fff; }
+.mt-bm-so-reroll:hover { filter: brightness(1.12); }
+.mt-bm-so-stand { border: 1px solid var(--c-line); background: transparent; color: var(--c-text); }
+.mt-bm-so-stand:hover { border-color: var(--c-dim); }
+.mt-bm-so-settle { display: block; margin: 8px 0 0 auto !important; border: 1px solid var(--c-line); background: transparent; color: var(--c-dim); }
+.mt-bm-so-settle:hover { color: var(--c-text); border-color: var(--c-dim); }
+.mt-bm-so-timer { height: 2px; margin-top: 9px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.mt-bm-so-timer i { display: block; height: 100%; width: 100%; background: var(--c-accent); transition: width 0.25s linear; }
+@media (prefers-reduced-motion: reduce) { .mt-bm-so { animation: none; } }
+body.vtmc-reduce-motion .mt-bm-so { animation: none; }
+#mt-bm-reroll { z-index: 130; }
+#mt-battle-mode .mt-bm-wait-standoff > i { animation: none; color: var(--vtmc-gold, #bd965d); }
+
+/* 0.23.0: pool editor notes (a weapon with no pool; a grapple does no damage). */
+#mt-bm-pool-editor .mt-bm-pe-nopool { font-style: normal; }
+#mt-bm-pool-editor .mt-bm-pe-savepool {
+  display: inline-block; width: auto; margin: 4px 0 0; padding: 3px 9px; line-height: 1.2; border-radius: 999px; cursor: pointer; font: 600 10.5px/1.2 var(--vtmc-font-ui, "Signika", sans-serif);
+  border: 1px solid var(--vtmc-accent, #a12542); background: transparent; color: var(--vtmc-text, #e4e0dc);
+}
+#mt-bm-pool-editor .mt-bm-pe-savepool:hover { background: var(--vtmc-accent, #a12542); }
+#mt-bm-pool-editor .mt-bm-pe-grapple { font-style: normal; }
+.mt-bm-card-hold i { margin-right: 4px; }

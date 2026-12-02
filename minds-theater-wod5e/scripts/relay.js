@@ -89,7 +89,7 @@ export function registerRelay() {
       // Only the first connected GM applies a player's request, so two GMs don't both write it.
       if (!game.user.isGM || (game.users.activeGM && game.users.activeGM.id !== game.user.id)) return;
     }
-    const key = msg.id && msg.kind ? `${msg.kind}:${msg.phase ?? ""}:${msg.id}:${msg.attack ?? ""}` : null;
+    const key = msg.id && msg.kind ? `${msg.kind}:${msg.phase ?? ""}:${msg.id}:${msg.attack ?? ""}:${msg.rev ?? ""}:${msg.side ?? ""}` : null;
     if (key) {
       if (seen.has(key)) return;
       seen.add(key);

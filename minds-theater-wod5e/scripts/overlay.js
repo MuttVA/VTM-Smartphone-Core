@@ -175,7 +175,11 @@ function waitingHtml() {
   document.body.style.setProperty("--mt-bm-waits", String(list.length)); // the fight ticker steps down under these lines
   if (!list.length) return "";
   return `<div class="mt-bm-waiting">${list
-    .map((w) => `<div class="mt-bm-wait"><i class="fa-solid fa-hourglass-half"></i> <span>Waiting on <b>${esc(w.defenderName)}</b> to defend <b>${esc(w.targetName)}</b> from ${esc(w.attackerName || "an attack")}</span>${
+    .map((w) => w.standoff
+      ? `<div class="mt-bm-wait mt-bm-wait-standoff"><i class="fa-solid fa-scale-unbalanced"></i> <span>Standoff: <b>${esc(w.attackerName || "Attacker")}</b> ${esc(w.attack)} vs <b>${esc(w.targetName)}</b> ${esc(w.defense)}, Willpower rerolls</span>${
+        game.user.isGM ? `<button type="button" data-action="resolve-wait" data-id="${esc(w.id)}" data-tooltip="Settle it now with these numbers">Settle</button>` : ""
+      }</div>`
+      : `<div class="mt-bm-wait"><i class="fa-solid fa-hourglass-half"></i> <span>Waiting on <b>${esc(w.defenderName)}</b> to defend <b>${esc(w.targetName)}</b> from ${esc(w.attackerName || "an attack")}</span>${
       game.user.isGM ? `<button type="button" data-action="resolve-wait" data-id="${esc(w.id)}" data-tooltip="Settle it now: the attack lands as undefended">Resolve</button>` : ""
     }</div>`)
     .join("")}</div>`;

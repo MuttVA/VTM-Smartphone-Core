@@ -1,4 +1,5 @@
 import { isQuickSpc, isGhoul, isKindred } from "./adapter.js";
+import { hasNoPool, weaponPool } from "./weapons.js";
 
 // Driving wod5e's own native roll/activation pathways — never a parallel dice engine. Signatures verified by reading the installed wod5e 5.3.16 source directly (see the plan).
 
@@ -23,6 +24,8 @@ async function getRollItem() {
  * internal path, rather than silently claiming success. */
 export async function rollItem(actor, item) {
   if (!actor || !item) return;
+  // 0.23.0: a weapon with no pool on its sheet (wod5e's default) rolled 0 dice, which wod5e turns into one lone Hunger die. Roll the weapon's V5 pool instead.
+  if (item.type === "weapon" && hasNoPool(item)) item = withPool(actor, item, weaponPool(item));
   // 0.20.0: a Quick SPC has no Attributes or Skills, so Strength + Brawl rolled 0 dice. Roll its sheet's own pools instead.
   if (isQuickSpc(actor)) item = spcItem(actor, item);
   // wod5e only drops Hunger dice for the Ghoul actor type, so a ghoul Quick SPC (game line "vampire") rolled Hunger dice it doesn't have.
@@ -31,6 +34,15 @@ export async function rollItem(actor, item) {
   if (fn) return fn(actor, item);
   ui.notifications.warn("Mind's Theater — Battle Mode: couldn't reach wod5e's native roll workflow — opening the item instead.");
   item.sheet?.render(true);
+}
+
+/** A never-saved copy of `item` carrying `pool` ([{path}]). */
+export function withPool(actor, item, pool) {
+  const data = item.toObject ? item.toObject() : foundry.utils.deepClone(item);
+  delete data._id;
+  data.system = data.system ?? {};
+  data.system.dicepool = Object.fromEntries(pool.map((e, i) => [`wp${i}`, { path: e.path }]));
+  return new Item.implementation(data, { parent: actor });
 }
 
 /* ---------------- Quick SPCs ---------------- */

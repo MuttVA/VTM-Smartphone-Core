@@ -74,6 +74,16 @@ Live = what is installed and running. Master = what `master` had before the
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
+## Battle Mode 0.23.0 (2026-12-02, branch `claude/project-thread-p0vo6z`, on `claude/project-thread-6fro1b`)
+
+Poorly's fixes. (1) Standoff (`scripts/standoff.js`): once attack and defense are both rolled, the contest waits so each side can Willpower-reroll
+(owner = the client that rolled the defense; relay phases standoff/stand/settle/settled; attack rerolls arrive as the old "update" with `rerolled`).
+World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning Grapple or Counter: Grapple does no damage (`resolveContest`).
+(3) "Weapons roll a vampire die": wod5e weapons start with an empty pool, and wod5e turns a 0-dice roll into a Hunger die when the actor has Hunger
+(all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
+"Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
+Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+
 ## What changed recently (2026-11-29 / 30)
 
 **2026-12-01 (branch `claude/project-thread-6fro1b`, from master).** Combat FX

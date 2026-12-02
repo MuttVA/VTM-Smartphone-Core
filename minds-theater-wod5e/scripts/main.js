@@ -7,6 +7,7 @@ import { registerRelay } from "./relay.js";
 import { initActorSetup } from "./actor-setup.js";
 import { initChronicle } from "./chronicle.js";
 import { handlesRoll } from "./claims.js";
+import { installHungerGuard } from "./hunger-guard.js";
 
 Hooks.once("init", () => {
   // Toggling this doesn't touch the stage itself, so mindsTheater.stateChanged never fires for it — redraw() has to be wired here explicitly, or the button would update
@@ -44,6 +45,17 @@ Hooks.once("init", () => {
     hint: "A contest's damage goes straight onto the hurt character's Health track (done by the GM's screen). Off: someone clicks Apply on the chat card.",
     scope: "world", config: true, type: Boolean, default: true
   });
+  game.settings.register(MODULE_ID, "standoff", {
+    name: "Battle Mode: Willpower window before a contest lands",
+    hint: "Once both the attack and the defense are rolled, each side can spend Willpower to reroll before it's settled. It settles when both stand, when this runs out, or when a Storyteller presses Settle. Off settles at once.",
+    scope: "world", config: true, type: String, default: "45",
+    choices: { "0": "Off", "20": "20 seconds", "45": "45 seconds", "90": "90 seconds", hold: "Until both stand" }
+  });
+  game.settings.register(MODULE_ID, "ghoulDice", {
+    name: "Ghouls never roll Hunger dice",
+    hint: "wod5e gives ghoul Quick SPCs Hunger dice, and turns a 0-dice roll (like a weapon with no dice pool on its sheet) into a Hunger die for any ghoul. On: ghouls roll normal dice only, from the sheet too. Kindred are untouched.",
+    scope: "world", config: true, type: Boolean, default: true
+  });
   game.settings.register(MODULE_ID, "strikeVolume", {
     name: "Battle Mode: strike volume",
     hint: "How loud punches, claws, grapples and bites are on this computer. 0 turns them off.",
@@ -55,6 +67,7 @@ Hooks.once("ready", () => {
   // 0.22.0: lets Combat FX (and anything else that animates rolls) skip the rolls Battle Mode already plays on the stage. See claims.js.
   const self = game.modules.get(MODULE_ID);
   if (self) self.api = Object.assign(self.api ?? {}, { handlesRoll, fighting: () => !!game.settings.get(MODULE_ID, "active") });
+  if (game.system.id === "wod5e") installHungerGuard(); // works even without Mind's Theater: it fixes rolls from the sheet too
   const theater = game.modules.get("minds-theater");
   if (!theater?.active) {
     console.warn("Mind's Theater — Battle Mode | Mind's Theater isn't active; Battle Mode needs it and will stay dormant.");

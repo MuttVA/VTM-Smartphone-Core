@@ -54,7 +54,7 @@ companion.
 | Module | What it's for |
 |---|---|
 | [minds-theater](minds-theater/README.md) | The theater-of-the-mind stage itself |
-| [minds-theater-wod5e](minds-theater-wod5e/README.md) | "Battle Mode" (0.16.0) — noir turn strip, sides (Coterie/Opposition/Bystander), resource dock with editable pools, Brawl/knife/gun strikes with sounds and result words, Discipline auras, for WoD5e |
+| [minds-theater-wod5e](minds-theater-wod5e/README.md) | "Battle Mode" (0.23.0) — noir turn strip, sides (Coterie/Opposition/Bystander), resource dock with editable pools, Brawl/knife/gun strikes with sounds and result words, Discipline auras, V5 contests with a Willpower standoff before they land, for WoD5e |
 
 ## Not started / lower priority
 

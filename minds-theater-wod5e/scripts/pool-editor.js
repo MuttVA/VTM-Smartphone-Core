@@ -10,6 +10,7 @@ import { rollItem, spcPool, quickPoolRoll } from "./rolls.js";
 import { requestSetActivePowers } from "./relay.js";
 import { registerPendingAura, auraKeyForItem, auraKey } from "./auras.js";
 import { registerPendingStrike, MOVES, strikeForWeapon, damageControlsHtml, wireDamageControls, defaultDamage } from "./strikes.js";
+import { hasNoPool, weaponPool, poolLabel } from "./weapons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -85,6 +86,9 @@ function rollMob(memberIds, { title, paths, modifier, move, damage, targetId }) 
   });
 }
 
+/** A grapple does no damage, whatever the margin: it only takes hold (V5). Shown in place of the damage block. */
+const GRAPPLE_NOTE = `<p class="mt-bm-pe-note mt-bm-pe-grapple"><i class="fa-solid fa-hands"></i> A Grapple does no damage. If it wins, the target is <b>grappled</b>.</p>`;
+
 const UNARMED_IMG = "icons/skills/melee/unarmed-punch-fist-white.webp";
 
 const DICEPOOL_LIST_PATH = "/systems/wod5e/system/api/dicepool-list.js";
@@ -113,8 +117,17 @@ async function getDicepoolOptions(actor, item) {
 /** A real owned Item's saved pool, or Unarmed's synthetic default, as a flat array the editor can render: [{id, path}]. */
 function poolEntries(item) {
   const dicepool = item?.system?.dicepool;
-  if (dicepool && Object.keys(dicepool).length) return Object.entries(dicepool).map(([id, v]) => ({ id, path: v?.path ?? "" }));
-  return UNARMED_POOL.map((e, i) => ({ id: `u${i}`, path: e.path }));
+  if (dicepool && !hasNoPool(item)) return Object.entries(dicepool).map(([id, v]) => ({ id, path: v?.path ?? "" }));
+  // 0.23.0: a weapon with no pool on its sheet gets its V5 pool (a shotgun is Dexterity + Firearms), not Strength + Brawl.
+  const base = item?.type === "weapon" ? weaponPool(item) : UNARMED_POOL;
+  return base.map((e, i) => ({ id: `u${i}`, path: e.path }));
+}
+
+/** For a real weapon with no pool on its sheet: says which pool it rolls, with a button to save that onto the weapon so the sheet rolls it too. */
+function noPoolNote(actor, item) {
+  if (item?.type !== "weapon" || !hasNoPool(item)) return "";
+  const save = actor?.isOwner ? ` <button type="button" class="mt-bm-pe-savepool" data-tooltip="Save this pool onto the weapon, so rolling it from the sheet uses it too">Save to weapon</button>` : "";
+  return `<p class="mt-bm-pe-note mt-bm-pe-nopool"><i class="fa-solid fa-circle-info"></i> No dice pool on this weapon's sheet, so it rolls <b>${esc(poolLabel(weaponPool(item)))}</b>.${save}</p>`;
 }
 
 /** A never-persisted Item carrying the given pool. `baseData` is a plain data object (real Item.toObject(), or a synthetic weapon-shaped object for Unarmed/a custom
@@ -274,12 +287,23 @@ export async function openPoolEditor(anchor, actor, item, figureId, move = null)
 
   const el = mountEditorShell(
     anchor,
-    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}${spcNote(actor, entries)}${rouseCost(actor, item) ? `<p class="mt-bm-pe-note mt-bm-pe-rouse"><i class="fa-solid fa-droplet"></i> Rouses ${rouseCost(actor, item)}&times; when rolled.</p>` : ""}`,
+    `<div class="mt-bm-pe-head">${esc(baseData.name || "Unarmed")}</div>${strikeMove ? noTargetNote(figureId) : ""}${noPoolNote(actor, item)}${spcNote(actor, entries)}${rouseCost(actor, item) ? `<p class="mt-bm-pe-note mt-bm-pe-rouse"><i class="fa-solid fa-droplet"></i> Rouses ${rouseCost(actor, item)}&times; when rolled.</p>` : ""}`,
     entries,
     options,
     `<button type="button" class="mt-bm-pe-roll">Roll</button>`,
-    (strikeMove ? damageControlsHtml(defaultDamage(strikeMove, targetActorOf(figureId), item)) : "") + (strikeMove ? mobHtml(figureId) : "")
+    (strikeMove === "grapple" ? GRAPPLE_NOTE : strikeMove ? damageControlsHtml(defaultDamage(strikeMove, targetActorOf(figureId), item)) : "") + (strikeMove ? mobHtml(figureId) : "")
   );
+  el.querySelector(".mt-bm-pe-savepool")?.addEventListener("click", async (ev) => {
+    const rows = readEntries().filter((e) => e.path);
+    if (!rows.length) return;
+    try {
+      await item.update({ "system.dicepool": Object.fromEntries(rows.map((e, i) => [foundry.utils.randomID(8), { path: e.path }])) });
+      ev.currentTarget?.closest?.(".mt-bm-pe-nopool")?.remove();
+      ui.notifications.info(`${item.name} now rolls ${poolLabel(rows)} from the sheet too.`);
+    } catch (err) {
+      console.error("Mind's Theater — Battle Mode | couldn't save the weapon's pool", err);
+    }
+  });
   const readDamage = wireDamageControls(el);
   const readMob = wireMob(el);
   el.querySelector(".mt-bm-pe-roll")?.addEventListener("click", () => {

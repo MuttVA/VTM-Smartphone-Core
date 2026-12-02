@@ -14,6 +14,7 @@ import { broadcastStrike, onStrike, requestGrapple, broadcastDefend, onDefend } 
 import { rollItem } from "./rolls.js";
 import { titleCard, tick } from "./feel.js";
 import { claimRoll, registerPeek } from "./claims.js";
+import { initStandoff, openStandoff, onStandoffRelay, attackChanged, defenseChanged, standoffForDefenseMessage, ownsStandoff, isStandoff, settleAnywhere, openStandoffs, alreadyRerolled } from "./standoff.js";
 
 export const MOVES = {
   punch: { label: "Punch", icon: "fa-hand-fist", reach: 0.62, tilt: 9, hold: 0, hit: ["punch-1", "punch-2"], word: "Hit" },
@@ -30,21 +31,8 @@ export const MOVES = {
   }
 };
 
-const GUN_WORDS = /\b(gun|pistol|revolver|rifle|shotgun|smg|uzi|glock|colt|beretta|magnum|carbine|derringer|firearm|sniper|tommy|ak-?47|ar-?15|m4|m16|mp5|9mm|\.\d{2,3})\b|firearm|handgun|shotgun/i;
-const BLADE_WORDS = /knife|blade|sword|machete|dagger|razor|stake|axe|katana|switchblade|shiv|cleaver|bat\b|club|pipe|crowbar|hammer|chain|saber|sabre|spear|scythe|sickle/i;
-
-/** Which strike a weapon (or a custom attack's name) plays: guns shoot, everything else is a knife slash. `fallback` is for custom attacks, which stay punches
- * unless their name says otherwise. */
-export function strikeForWeapon(item, fallback = "slash") {
-  const text = `${item?.name ?? ""}`;
-  if (GUN_WORDS.test(text)) return "shoot";
-  // wod5e's own weapon type (ranged / melee / supernatural), when the sheet says so.
-  const type = item?.system?.weaponType;
-  if (type === "ranged") return "shoot";
-  if (type === "supernatural") return "claw";
-  if (fallback !== "slash" && BLADE_WORDS.test(text)) return "slash";
-  return fallback;
-}
+export { strikeForWeapon } from "./weapons.js";
+import { strikeForWeapon } from "./weapons.js";
 
 const SOUND_DIR = "modules/minds-theater-wod5e/sounds/";
 
@@ -134,7 +122,9 @@ function handleChatMessage(message) {
   if (dIdx >= 0) {
     claimRoll(message);
     const [d] = pendingDefense.splice(dIdx, 1);
-    resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, lineForResult(actor)), d.counterDamage);
+    const s = { contest: d.contest, defense: countSuccesses(roll), label: d.title, counterMove: d.counterMove, defenseResult: readResult(roll, lineForResult(actor)), counterDamage: d.counterDamage, defenseMessageId: message.id };
+    // 0.23.0: both rolls are in. Before it lands, either side may spend Willpower to reroll (standoff.js); with that off, or nothing to reroll, it lands now.
+    if (!openStandoff(s)) resolveContest(s.contest, s.defense, s.label, s.counterMove, s.defenseResult, s.counterDamage);
     return;
   }
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
@@ -201,17 +191,21 @@ function dropWaiting(id) {
 /** [{id, attackerName, targetName, defenderName}] for the turn strip. */
 export function openDefenses() {
   for (const [id, c] of waiting) if (Date.now() - c.since > 600000) waiting.delete(id); // a screen that left mid-contest
+  const standoffs = new Map(openStandoffs().map((s) => [s.id, s]));
   return [...waiting.values()].map((c) => {
     let targetName = "Someone";
     try { targetName = fromUuidSync(c.targetActorUuid)?.name ?? targetName; } catch (err) { /* gone */ }
     const defenderName = c.defenderUser === GM_DEFENDS ? "the Storyteller" : game.users.get(c.defenderUser)?.name ?? "a player";
-    return { id: c.id, attackerName: c.attackerName, targetName, defenderName };
+    const so = standoffs.get(c.id);
+    return { id: c.id, attackerName: c.attackerName, targetName, defenderName, standoff: !!so, attack: so?.attack ?? null, defense: so?.defense ?? null };
   });
 }
 
 /** GM: settle a defense nobody is answering. The attack lands as undefended, and the defender's prompt (if any) goes away. */
 export function resolveWaiting(id) {
   if (!game.user.isGM) return;
+  // 0.23.0: in a standoff both rolls are in, so settle it with the numbers as they stand.
+  if (isStandoff(id)) return settleAnywhere(id);
   const c = waiting.get(id);
   if (!c) return;
   if (!c.practice) broadcastDefend({ phase: "claimed", id, defenderUser: c.defenderUser, by: game.userId });
@@ -266,6 +260,7 @@ function applyAttackUpdate(u) {
   if (!c) return;
   c.attack = u.attack;
   c.result = u.result;
+  attackChanged(u.id, { rerolled: !!u.rerolled });
   const num = document.querySelector(`#mt-bm-defend[data-contest="${CSS.escape(u.id)}"] .mt-bm-def-num`);
   if (num) {
     num.textContent = String(u.attack);
@@ -433,8 +428,8 @@ function defensePanel(contest, actor, options) {
     picked = b.dataset.opt;
     wrap.querySelectorAll("[data-opt]").forEach((x) => x.classList.toggle("is-on", x === b));
     const o = options.find((x) => x.action === picked);
-    dmgBox.hidden = !o?.counterMove;
-    if (o?.counterMove) {
+    dmgBox.hidden = !o?.counterMove || o.counterMove === "grapple"; // a grapple does no damage
+    if (o?.counterMove && o.counterMove !== "grapple") {
       // Re-seed the damage block for this counter (fangs Aggravated, a weapon's own rating).
       const d = defaultDamage(o.counterMove, attackerActor, o.weapon);
       dmgBox.innerHTML = damageControlsHtml(d);
@@ -481,7 +476,7 @@ async function askDefense(contest) {
   if (!o) return resolveContest(contest, 0, "No defense");
   // If the defense roll never happens (its wod5e dialog closed), the attack still lands after a while instead of hanging forever.
   setTimeout(() => {
-    if (!liveContests.has(contest.id)) return;
+    if (!liveContests.has(contest.id) || ownsStandoff(contest.id)) return;
     pendingDefense = pendingDefense.filter((p) => p.contest.id !== contest.id);
     resolveContest(contest, 0, "No defense roll");
   }, 180000);
@@ -510,14 +505,16 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   const hit = margin > 0;
   const r = contest.result ?? {};
   const dmg = normDamage(contest.damage);
-  const damage = hit ? finalDamage(margin, dmg) : 0;
+  // 0.23.0: a Grapple never does damage, whatever the margin. A win only means the target is grappled (maybeGrapple).
+  const grapple = contest.move === "grapple";
+  const damage = hit && !grapple ? finalDamage(margin, dmg) : 0;
   const result = { ...r, success: hit, margin: hit ? margin : 0, damage, damageType: dmg.type, crit: !!r.crit && hit, messy: !!r.messy && hit };
   const { targetActorUuid, defenderUser: _defender, ...payload } = contest;
   finishStrike({ ...payload, result });
   // The attacker swings and misses first; then the counter lands.
   const countered = !!counterMove && MOVES[counterMove] && margin < 0;
   const cd = normDamage(counterDamage);
-  const counterHurt = countered ? finalDamage(-margin, cd) : 0;
+  const counterHurt = countered && counterMove !== "grapple" ? finalDamage(-margin, cd) : 0;
   if (countered) {
     const dr = defenseResult ?? {};
     setTimeout(() => finishStrike({
@@ -532,11 +529,12 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   const hurtAmount = hit ? damage : countered ? counterHurt : 0;
   const hurtType = hit ? dmg.type : cd.type;
   const kind = hit ? (result.messy ? "messy" : "hit") : countered ? "counter" : "miss";
-  const verdict = hit ? (result.messy ? "Messy Critical" : "Hit") : countered ? "Countered" : defense === contest.attack ? "Tie" : "Miss";
+  const verdict = hit ? (result.messy ? "Messy Critical" : grapple ? "Grappled" : "Hit") : countered ? "Countered" : defense === contest.attack ? "Tie" : "Miss";
   const dmgLine = (n, d, m2, who) => `<div class="mt-bm-card-dmg mt-bm-card-dmg-${d.type}"><span class="mt-bm-card-dmg-n">${n}</span><span class="mt-bm-card-dmg-t">${DAMAGE_TYPES[d.type].long}<small>to ${esc(who)} · margin ${m2}${d.weapon ? ` + weapon ${d.weapon}` : ""}${d.type === "halved" ? ", halved" : ""}</small></span></div>`;
+  const holdLine = (who) => `<div class="mt-bm-card-none mt-bm-card-hold"><i class="fa-solid fa-hands"></i> ${esc(who)} is grappled. A hold does no damage.</div>`;
   const footer = hit
-    ? dmgLine(damage, dmg, margin, target?.name ?? "target")
-    : countered ? dmgLine(counterHurt, cd, -margin, contest.attackerName)
+    ? (grapple ? holdLine(target?.name ?? "The target") : dmgLine(damage, dmg, margin, target?.name ?? "target"))
+    : countered ? (counterMove === "grapple" ? holdLine(contest.attackerName) : dmgLine(counterHurt, cd, -margin, contest.attackerName))
       : `<div class="mt-bm-card-none">${defense === contest.attack ? "Dead even. No harm done." : "No harm done."}</div>`;
   ChatMessage.create({
     speaker: target ? ChatMessage.getSpeaker({ actor: target }) : undefined,
@@ -593,7 +591,12 @@ export function initStrikes() {
       maybeGrapple(payload);
     } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });
+  initStandoff({
+    settle: (st) => resolveContest(st.contest, st.defense, st.label, st.counterMove, st.defenseResult, st.counterDamage),
+    broadcast: (msg) => broadcastDefend(msg)
+  });
   onDefend((contest) => {
+    if (["standoff", "stand", "settle", "settled"].includes(contest.phase)) return onStandoffRelay(contest);
     if (!contest.phase) {
       noteAttack(contest);
       addWaiting(contest);
@@ -605,11 +608,18 @@ export function initStrikes() {
   });
   // A Willpower reroll edits the attack's chat message in place. While its defense is still open, send the new count to the defender.
   Hooks.on("updateChatMessage", (message) => {
-    const c = openAttacks.get(message.id);
     const roll = message.rolls?.[0];
-    if (!c || !roll) return;
+    if (!roll) return;
+    // 0.23.0: this client's own defense roll, rerolled while its standoff is open.
+    const sid = standoffForDefenseMessage(message.id);
+    if (sid) {
+      const actor = ChatMessage.getSpeakerActor(message.speaker);
+      defenseChanged(sid, { defense: countSuccesses(roll), defenseResult: readResult(roll, lineForResult(actor, roll)), rerolled: alreadyRerolled(message) });
+    }
+    const c = openAttacks.get(message.id);
+    if (!c) return;
     const actor = ChatMessage.getSpeakerActor(message.speaker);
-    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, lineForResult(actor, roll)) };
+    const update = { phase: "update", id: c.id, defenderUser: c.defenderUser, attack: countSuccesses(roll), result: readResult(roll, lineForResult(actor, roll)), rerolled: alreadyRerolled(message), rev: Date.now() };
     c.attack = update.attack;
     c.result = update.result;
     if (c.defenderUser === game.userId) applyAttackUpdate(update);
