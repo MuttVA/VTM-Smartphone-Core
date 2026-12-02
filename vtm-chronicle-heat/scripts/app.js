@@ -11,6 +11,9 @@ import { fangsHTML, esc } from './fangs.js'
 
 const mounts = new Set()
 
+// Keep the lay-low countdown in an open app honest.
+setInterval(() => { for (const m of mounts) if (m.el.querySelector?.('.vh-lowcard.is-on')) m.draw() }, 30000)
+
 export function redrawApps () {
   for (const m of [...mounts]) {
     if (!m.el.isConnected || m.el.dataset.vhMount !== m.token) { mounts.delete(m); continue }

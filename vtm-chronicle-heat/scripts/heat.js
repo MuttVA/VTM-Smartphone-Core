@@ -20,7 +20,7 @@
  * Wire events: heat.up, heat.down, heat.layLow. Hook 'vtm-chronicle-heat.changed' (state) on every client.
  */
 
-import { MODULE_ID, L, setting, getState, getEntry, isLeadGM, wire, myActor, listenSocket, change, layLow, writeBatch } from './store.js'
+import { MODULE_ID, L, setting, getState, getEntry, isLeadGM, wire, myActor, isTracked, listenSocket, relayWire, setWireHandler, change, layLow, writeBatch } from './store.js'
 import { SOURCES, actorsOf, riseFor, tickLayLow, coolAll, entryOf, nextDropAt, tierKey, clampHeat } from './rules.js'
 import { drawHud, startHudClock, primeHud } from './hud.js'
 import { registerPhoneApp, redrawApps } from './app.js'
@@ -82,23 +82,12 @@ function syncPhone () {
   const entry = getEntry(actor.id)
   const rose = lastMine !== null && entry.level > lastMine
   lastMine = entry.level
-  // The island shows Heat while it's on, like a call timer.
-  if (entry.level > 0) {
-    phone.setActivity?.(MODULE_ID, {
-      icon: 'fa-solid fa-fire-flame-curved',
-      label: L('App.Label'),
-      color: '#ff2f55',
-      text: entry.layLow ? L('Island.Low', { level: entry.level }) : L('Island.On', { level: entry.level, tier: L(`Tier.${tierKey(entry.level)}`) }),
-      appId: MODULE_ID
-    })
-  } else {
-    phone.clearActivity?.(MODULE_ID)
-  }
+  // Not in the island: the phone shows only one live activity there, and Heat would hide a call timer.
   if (rose) {
     const why = entry.log?.[0]?.why ?? ''
     phone.pushNotification?.({
       title: L('Notify.Title', { tier: L(`Tier.${tierKey(entry.level)}`) }),
-      body: [L(`Who.${tierKey(entry.level)}`), why].filter(Boolean).join(' '),
+      body: [L(`Who.${tierKey(entry.level)}`), why && !/[.!?]$/.test(why) ? `${why}.` : why].filter(Boolean).join(' '),
       icon: 'fa-solid fa-fire-flame-curved',
       appId: MODULE_ID
     })
@@ -107,17 +96,45 @@ function syncPhone () {
 
 // ------------------------------------------------------------- lead GM: the wire and the clock
 
+/** What the player reads in their log: our own words, not the wire title (which is written for the Storyteller). */
+function whyFor (event) {
+  const d = event.data ?? {}
+  switch (event.type) {
+    case 'links.seen': return L('Why.seen', { place: d.place || event.location?.label || L('Why.somewhere') })
+    case 'links.spree': return L('Why.spree')
+    case 'feed.exposure': return L('Why.exposure')
+    case 'feed.breach': return L('Why.breach')
+    case 'job.failed': return String(event.title || L('Why.job'))
+    default: return String(event.title || '')
+  }
+}
+
+/** Is this event one the lead GM saved (so the lead GM heard it too)? */
+const savedByLead = (event) => !!wire()?.recent?.({ limit: 200 })?.some(e => e.id === event.id)
+
 function onWire (event) {
-  if (!isLeadGM() || !event) return
+  if (!event || !game.user.isGM) return
+  const relevant = event.type === 'night.dawn' || !!SOURCES[event.type]
+  if (!relevant) return
+  if (!isLeadGM()) {
+    // Only the lead GM's events are saved and seen by everyone. Another GM (ending the night, blowing
+    // a job) hears their own event alone, so pass it to the lead GM.
+    if (!savedByLead(event)) relayWire(event)
+    return
+  }
+  handleWire(event)
+}
+
+export function handleWire (event) {
   if (event.type === 'night.dawn') return dawn()
   const src = SOURCES[event.type]
   if (!src || !setting(src.setting, true)) return
   const n = riseFor(event)
   if (n <= 0) return
-  const why = event.title || L(`Why.${event.type}`)
+  const why = whyFor(event)
   for (const actorId of actorsOf(event)) {
     const actor = game.actors.get(actorId)
-    if (!actor?.hasPlayerOwner) continue
+    if (!isTracked(actor)) continue
     change(actorId, n, { why, source: event.type })
   }
 }
@@ -151,6 +168,7 @@ function tick () {
 
 Hooks.once('ready', () => {
   injectStylesheet()
+  setWireHandler(handleWire)
   listenSocket()
   game.modules.get(MODULE_ID).api = {
     get (actorId) {

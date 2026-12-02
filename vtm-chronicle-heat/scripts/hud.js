@@ -51,7 +51,8 @@ function wireDrag () {
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
     const r = el.getBoundingClientRect()
-    start = { x: e.clientX, y: e.clientY, right: window.innerWidth - r.right, top: r.top, moved: false }
+    // Remember what was pressed now: pointer capture sends later events to the HUD itself.
+    start = { x: e.clientX, y: e.clientY, right: window.innerWidth - r.right, top: r.top, moved: false, actorId: e.target.closest?.('[data-actor-id]')?.dataset.actorId ?? null }
     el.setPointerCapture(e.pointerId)
   })
   el.addEventListener('pointermove', (e) => {
@@ -66,7 +67,7 @@ function wireDrag () {
   })
   el.addEventListener('pointerup', async (e) => {
     if (!start) return
-    const moved = start.moved
+    const { moved, actorId } = start
     start = null
     el.classList.remove('is-dragging')
     try { el.releasePointerCapture(e.pointerId) } catch { /* already released */ }
@@ -74,7 +75,7 @@ function wireDrag () {
       await game.settings.set(MODULE_ID, 'hudPos', { right: parseFloat(el.style.right) || 0, top: parseFloat(el.style.top) || 0 })
       return
     }
-    openApp(e.target.closest('[data-actor-id]')?.dataset.actorId ?? null)
+    openApp(actorId)
   })
 }
 

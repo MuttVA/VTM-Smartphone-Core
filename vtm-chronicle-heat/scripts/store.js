@@ -40,9 +40,11 @@ const feedApi = () => {
   return m?.active ? m.api ?? null : null
 }
 
-/** The characters Heat is kept for: player-owned characters (not coteries). */
+/** The characters Heat is kept for: player characters (the same kinds Night Desk lists). */
+const PC_TYPES = ['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf']
+export const isTracked = (actor) => !!actor && actor.hasPlayerOwner && PC_TYPES.includes(actor.type)
 export function trackedActors () {
-  return game.actors?.filter(a => a.hasPlayerOwner && a.type !== 'group') ?? []
+  return game.actors?.filter(isTracked) ?? []
 }
 
 /** The character this client plays: their assigned character, else the one character they own. */
@@ -74,7 +76,7 @@ function nameOf (actorId) {
 
 /** Lead GM: change a character's Heat, then tell the wire (and the city, if they just got Hunted). */
 async function doChange (actorId, delta, { why = '', source = '', set = null } = {}) {
-  if (!game.actors?.get(actorId)) return null
+  if (!isTracked(game.actors?.get(actorId))) return null
   let result = null
   await write(async (state) => {
     const r = applyChange(state, actorId, delta, { why, source, set })
@@ -153,12 +155,25 @@ function onSocket (msg) {
   if (msg.op === 'layLow') {
     if (!owns(user, msg.actorId)) return
     doLayLow(msg.actorId, !!msg.on)
+  } else if (msg.op === 'wire') {
+    // Another GM heard a wire event the lead GM didn't (see heat.js onWire).
+    if (!user.isGM || !msg.event) return
+    wireHandler?.(msg.event)
   } else if (msg.op === 'change') {
     // Players may only raise Heat (a module reacting on their client); lowering and setting are the Storyteller's.
     const delta = Math.round(Number(msg.delta) || 0)
     if (!user.isGM && (delta <= 0 || msg.set != null)) return
     doChange(msg.actorId, delta, { why: msg.why, source: msg.source, set: user.isGM ? (msg.set ?? null) : null })
   }
+}
+
+let wireHandler = null
+export function setWireHandler (fn) { wireHandler = fn }
+
+/** Non-lead GM: pass a wire event on to the lead GM. */
+export function relayWire (event) {
+  if (!game.users?.activeGM) return
+  game.socket.emit(SOCKET, { op: 'wire', event, userId: game.user.id })
 }
 
 export function listenSocket () {

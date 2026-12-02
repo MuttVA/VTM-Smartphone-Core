@@ -19,6 +19,8 @@ What the tiers mean in play is up to the Storyteller. The module only keeps the 
 
 All automatic sources can be turned off in the module settings.
 
+Only player characters (vampire, ghoul, mortal, hunter, werewolf actors with a player owner) get Heat.
+
 - **Seen losing it in public** (+2): a frenzy or messy feed right after the character checked in
   somewhere on the phone (Core's Suite links, `links.seen`).
 - **Flashing money** (+1): a spending spree at the bank (`links.spree`).
@@ -40,8 +42,11 @@ All automatic sources can be turned off in the module settings.
 - Glowing fangs at the top of the screen whenever they have Heat. They strobe like a siren when Heat
   rises, with a slab title naming who is after them, and breathe dim while laying low. Drag to move,
   click to open the app. Client setting *Show my Heat on screen*.
-- A **Heat** app on the phone: the meter, who is after them, laying low, and tonight's log. The icon's
-  badge shows their fangs, the island shows their tier, and a rise sends a phone notification.
+- A **Heat** app on the phone: the meter, who is after them, laying low, and the recent log. The icon's
+  badge shows their fangs and a rise sends a phone notification. (Heat stays out of the island, so it
+  never hides a call timer.)
+- The fangs are pictures (`images/fang-lit.png`, blood-tipped; `images/fang-unlit.png`, dim bone),
+  rendered by `tools/heat-fangs/render-fangs.py`.
 
 The Storyteller gets a small on-screen board of everyone with Heat (client setting) and the full list
 on their own phone.
@@ -67,5 +72,10 @@ Only the lead GM writes; calls from a player's client are relayed and checked. W
 
 ## Changelog
 
+- **0.1.1** (2026-12-02): review pass. Fangs are now real PNG pictures. Events another GM sets off
+  (ending the night, blowing a job) now reach the lead GM. Players' log lines use Heat's own words
+  instead of the Storyteller's wire titles. Only player characters (vampire, ghoul, mortal, hunter,
+  werewolf) get Heat. Clicking a name on the GM board opens that character. Heat no longer sits in
+  the phone's island. Lay-low countdown in the app ticks. Not yet tried in Foundry.
 - **0.1.0** (2026-12-01): first version. Fangs HUD, phone app, Storyteller board, laying low, dawn
   cooling, wire sources, City link. Not yet tried in Foundry.

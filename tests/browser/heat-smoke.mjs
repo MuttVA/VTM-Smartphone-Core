@@ -148,11 +148,11 @@ ok(['state', 'layLowMinutes', 'dawnCools', 'fromSeen', 'cityLink', 'hud', 'gmHud
 ok(await gmPage.evaluate(() => PHONE.apps.has('vtm-chronicle-heat')), 'phone app registered')
 
 // Wire: seen in public +2 for a player character, nothing for an SPC or a coterie
-await gmPage.evaluate(() => game.modules.get('vtm-chronicle-core').api.wire.emit('links.seen', { title: 'Mara Vance seen frenzying at the Fremont', actorId: 'a1' }))
+await gmPage.evaluate(() => game.modules.get('vtm-chronicle-core').api.wire.emit('links.seen', { title: 'GM-only: Mara frenzied, check-in at the Fremont', actorId: 'a1', data: { place: 'the Fremont' } }))
 await gmPage.evaluate(() => game.modules.get('vtm-chronicle-core').api.wire.emit('links.seen', { title: 'x', actorId: 'n1' }))
 await settle()
 let st = await stateOf(gmPage)
-ok(st.actors.a1?.level === 2 && st.actors.a1.log[0].why.includes('Fremont'), 'seen raises Mara by 2 with the reason')
+ok(st.actors.a1?.level === 2 && st.actors.a1.log[0].why === 'Seen losing it at the Fremont', 'seen raises Mara by 2, in player words')
 ok(!st.actors.n1, 'SPCs get no Heat')
 ok((await gmPage.evaluate(() => WIRE_OUT.filter(e => e.type === 'heat.up').length)) === 1, 'heat.up on the wire')
 
@@ -163,19 +163,28 @@ st = await stateOf(gmPage)
 ok(st.actors.a1.level === 4 && st.actors.a2.level === 2, 'job raises both crew by 2')
 ok((await gmPage.evaluate(() => feedHeatNow())) === 2, 'Mara reaching Hunted heats the city by 1')
 
+// Another GM's event reaches the lead GM over the socket
+await gmPage.evaluate(() => window.SOCKET_IN({ op: 'wire', userId: 'gm1', event: { type: 'feed.exposure', actorId: 'a2', title: 'x', data: {} } }))
+await settle()
+st = await stateOf(gmPage)
+ok(st.actors.a2.level === 3 && st.actors.a2.log[0].why === 'Someone posted about you', 'relayed GM wire event raises Heat')
+await gmPage.evaluate(() => window.SOCKET_IN({ op: 'wire', userId: 'p1', event: { type: 'feed.exposure', actorId: 'a2', title: 'x', data: {} } }))
+await settle()
+ok((await stateOf(gmPage)).actors.a2.level === 3, 'players cannot relay wire events')
+
 // Setting off stops a source
 await gmPage.evaluate(() => game.settings.set('vtm-chronicle-heat', 'fromSpree', false))
 await gmPage.evaluate(() => game.modules.get('vtm-chronicle-core').api.wire.emit('links.spree', { title: 'spree', actorId: 'a2' }))
 await settle()
-ok((await stateOf(gmPage)).actors.a2.level === 2, 'spree off: no Heat')
+ok((await stateOf(gmPage)).actors.a2.level === 3, 'spree off: no Heat')
 
 // Player page saw the rise: notification, island, HUD shown and flashing
 await settle(200)
 const pl = await plPage.evaluate(() => ({ pushed: PUSHED.map(p => p.title), act: ACTIVITY['vtm-chronicle-heat'], hud: document.querySelector('#vtm-heat-hud')?.className, lit: document.querySelectorAll('#vtm-heat-hud .vh-fang.is-lit').length }))
 ok(pl.pushed.includes('Heat: Hunted'), 'player got a phone notification')
-ok(pl.act?.text === 'Hunted', 'island shows the tier')
+ok(!pl.act, 'Heat stays out of the island (call timers live there)')
 ok(pl.hud?.includes('is-shown') && pl.hud.includes('is-rising') && pl.lit === 4, 'player HUD shows 4 fangs, flashing')
-await plPage.waitForTimeout(3500)
+await plPage.waitForTimeout(3450)
 await plPage.screenshot({ path: path.join(OUT, 'hud-player-rising.png'), clip: { x: 760, y: 0, width: 400, height: 150 } })
 
 // Player app
@@ -225,19 +234,20 @@ ok(st.actors.a1.level === 4 && st.actors.a1.layLow === null, 'new Heat ends layi
 await gmPage.evaluate(() => game.modules.get('vtm-chronicle-core').api.wire.emit('night.dawn', { title: 'Night ends' }))
 await settle()
 st = await stateOf(gmPage)
-ok(st.actors.a1.level === 3 && st.actors.a2.level === 1, 'dawn cools by 1')
+ok(st.actors.a1.level === 3 && st.actors.a2.level === 2, 'dawn cools by 1')
 
 // GM board: HUD + phone
 await gmPage.evaluate(() => game.modules.get('vtm-chronicle-heat').api.raise('a3', 5, 'Shot up a casino cage'))
 await settle(250)
 ok(await gmPage.evaluate(() => document.querySelectorAll('#vtm-heat-hud .vh-board-row').length) === 3, 'GM HUD board lists the three with Heat')
 await gmPage.screenshot({ path: path.join(OUT, 'hud-gm-board.png'), clip: { x: 860, y: 0, width: 300, height: 170 } })
+ok(await gmPage.evaluate(() => [...document.querySelectorAll('#vtm-heat-hud img')].every(i => i.complete && i.naturalWidth > 0)), 'fang pictures load')
 await gmPage.evaluate(() => PHONE.apps.get('vtm-chronicle-heat').render(document.querySelector('#phone'), { user: game.user, actor: null, isNpcPhone: false, params: {} }))
 ok(await gmPage.evaluate(() => document.querySelectorAll('#phone .vh-row').length) === 3, 'GM app lists player characters only')
 await gmPage.screenshot({ path: path.join(OUT, 'app-gm-board.png'), clip: { x: 30, y: 30, width: 380, height: 760 } })
 await gmPage.click('#phone .vh-row[data-actor-id="a2"] button[data-action="up"]')
 await settle()
-ok((await stateOf(gmPage)).actors.a2.level === 2, 'GM + button raises')
+ok((await stateOf(gmPage)).actors.a2.level === 3, 'GM + button raises')
 await gmPage.click('#phone .vh-row[data-actor-id="a1"] .vh-row-text')
 await gmPage.fill('#phone .vh-why', 'Paid off the night manager')
 await gmPage.click('#phone [data-action="down"]')

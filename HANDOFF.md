@@ -70,7 +70,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-heat (new) | 0.1.0 | none | claude/project-thread-8irmf3 |
+| vtm-chronicle-heat (new) | 0.1.1 | none | claude/project-thread-8irmf3 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -90,7 +90,11 @@ jobs/Hustle module), and by hand. Falls by laying low (1 fang per
 once a night (`cityLink`). Player HUD fangs (draggable, strobe + "Heat rising"
 slab), GM board HUD, phone app (badge, island, notification). Poorly said no
 "fixer" rules (settle it in the story) and no map patrols for now. Tests:
-`tests/heat-rules-test.mjs`, `tests/browser/heat-smoke.mjs`.
+`tests/heat-rules-test.mjs`, `tests/browser/heat-smoke.mjs`. 0.1.1 (review
+pass, 2026-12-02): rendered fang PNGs (`tools/heat-fangs/render-fangs.py`), a
+non-lead GM relays Heat-relevant wire events to the lead GM (socket op
+`wire`; Core only saves the lead GM's events), player log uses Heat's own
+words, PC types only, no island activity (it hid call timers).
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
