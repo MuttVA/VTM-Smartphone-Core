@@ -86,6 +86,9 @@ resizes the same map, relays out the card and reframes the place or route
 (`Dir.redraw` after `dir.fitted = false`); nothing is rebuilt. Maps registers
 `wide: () => useV2()` (Phone 0.32.1 accepts a function). CSS at the end of
 `nocturne2.css` under `.n2.n2-wide`. Test: `tests/browser/maps-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:15Z, backup
+`Data/modules/_vtm-backup-20261202-maps-1.4.2-phone-0.32.0.tar`. Master not moved
+(the branch also carries the non-Maps phone suite).
 
 **2026-12-02, Phone 0.32.0 sideways (wide-screen) mode (branch
 `claude/project-thread-v381xk`).** The branch's first commit brings every
