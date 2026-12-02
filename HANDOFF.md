@@ -89,6 +89,7 @@ phone docks to it again; Customize Reset Position clears both. The old
 navbar-only drags (`_wireFrameDrag` for secondaries, `_wireWideMainDrag`) are
 no longer wired. Test: `tests/browser/phone-move-smoke.mjs` (25 checks);
 upright and sideways screenshots identical to before.
+Live and md5-checked 2026-12-02 ~16:18Z, backup `Data/modules/_vtm-backup-20261202-phone-0.32.1.tar`.
 
 **2026-12-02, sideways phase 5: Weather 0.5.0, Calendar 0.5.0, Notes 0.8.0,
 Bank 0.1.7, Bleedr 0.3.0 (branch `claude/project-thread-v381xk`).** All CSS
