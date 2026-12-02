@@ -207,8 +207,106 @@ function groupsFor (context, myActorId) {
 
 // ------------------------------------------------------------------ render
 
+// ------------------------------------------------------------------ sideways (Phone 0.32+)
+
+/** Phone frame -> the list's search/tab state, kept while you pick contacts sideways. */
+const splitListState = new WeakMap()
+/** Phone frame -> { at, list, card, relTab } carried across the rebuild a turn causes. */
+const turnCarry = new WeakMap()
+
+/**
+ * Sideways the app is two panes: the list on the left, the open contact's card on the right.
+ * Each pane is drawn by the same functions as upright, into its own element.
+ */
+async function renderSplit (contentEl, context) {
+  const params = context.params ?? {}
+  const frame = contentEl.parentElement ?? contentEl
+  contentEl.innerHTML = `<div class="vcx-split">
+    <div class="vcx-pane vcx-pane--list"></div>
+    <div class="vcx-pane vcx-pane--main"></div>
+  </div>`
+  contentEl.classList.add('vcx-split-host')
+  const listEl = contentEl.querySelector('.vcx-pane--list')
+  const mainEl = contentEl.querySelector('.vcx-pane--main')
+  const identity = resolveIdentity(context)
+  const contactId = params.contactId && getContact(identity, params.contactId) ? params.contactId : null
+  const split = { selected: contactId, params }
+
+  // A turn just rebuilt the screen: put back the search, the tab and an open edit.
+  const carry = turnCarry.get(frame)
+  if (carry && Date.now() - carry.at < 4000) seedCarry(carry, listEl, mainEl)
+  turnCarry.delete(frame)
+  const kept = splitListState.get(frame)
+  if (kept && !listState.has(listEl)) listState.set(listEl, { ...kept, adding: false, editingMe: false })
+
+  const listContext = { ...context, params: { tab: params.tab }, split }
+  await renderContactsListScreen(listEl, listContext)
+  splitListState.set(frame, listState.get(listEl))
+  if (contactId) await renderRelationshipScreen(mainEl, { ...context, split }, contactId)
+  else {
+    mainEl.classList.add('is-empty')
+    mainEl.innerHTML = `<div class="vcx vcx-pick"><i class="fa-regular fa-address-card"></i><span>Pick a contact</span></div>`
+  }
+}
+
+function seedCarry (carry, listEl, mainEl) {
+  if (carry.list) listState.set(listEl, { ...carry.list })
+  if (carry.card) cardState.set(mainEl, { ...carry.card })
+  if (carry.relTab) relationshipTab.set(mainEl, carry.relTab)
+}
+
+/** Fields keyed by which screen they're on and their place in it, so they survive the panes moving. */
+function paneFields (screen) {
+  const out = []
+  for (const pane of screen.querySelectorAll('.vcx-list-screen, .vcx-card-screen')) {
+    const kind = pane.classList.contains('vcx-list-screen') ? 'list' : 'card'
+    pane.querySelectorAll('input, textarea, select').forEach((el, i) => out.push({ kind, i, el }))
+  }
+  return out
+}
+
+function saveContactsState (screen) {
+  const listHost = screen.querySelector('.vcx-list-screen')?.parentElement
+  const cardHost = screen.querySelector('.vcx-card-screen')?.parentElement
+  const active = screen.ownerDocument.activeElement
+  const state = {
+    list: listHost ? listState.get(listHost) ?? null : null,
+    card: cardHost ? cardState.get(cardHost) ?? null : null,
+    relTab: cardHost ? relationshipTab.get(cardHost) ?? null : null,
+    fields: paneFields(screen).map(({ kind, i, el }) => ({ kind, i, cls: el.className, value: el.type === 'checkbox' ? null : el.value, checked: el.type === 'checkbox' ? el.checked : null, focus: el === active }))
+  }
+  const frame = screen.parentElement ?? screen
+  turnCarry.set(frame, { at: Date.now(), list: state.list, card: state.card, relTab: state.relTab })
+  return state
+}
+
+function restoreContactsState (screen, state) {
+  if (!state?.fields) return
+  const now = paneFields(screen)
+  for (const f of state.fields) {
+    const hit = now.find(n => n.kind === f.kind && n.i === f.i && n.el.className === f.cls)
+    if (!hit) continue
+    if (f.checked != null) hit.el.checked = f.checked
+    else if (f.value != null && hit.el.value !== f.value) hit.el.value = f.value
+    if (f.focus) { try { hit.el.focus({ preventScroll: true }) } catch { hit.el.focus() } }
+  }
+  const q = screen.querySelector('.vcx-search-input')
+  if (q?.value) applySearch(q.closest('.vcx-pane, .vtm-phone-screen') ?? screen, q.value)
+}
+
+function markSelectedContact (contentEl, context) {
+  const sel = context.split?.selected
+  contentEl.querySelectorAll('[data-action="open-contact"]').forEach(el => el.classList.toggle('is-selected', !!sel && el.dataset.contactId === sel))
+}
+
 async function renderContactsApp (contentEl, context) {
   await partialsReady
+  if (context.isWide?.()) return renderSplit(contentEl, context)
+  // Turned back upright: put back what the sideways panes had (search, tab, an open edit).
+  const frame = contentEl.parentElement ?? contentEl
+  const carry = turnCarry.get(frame)
+  if (carry && Date.now() - carry.at < 4000) seedCarry(carry, contentEl, contentEl)
+  turnCarry.delete(frame)
   const contactId = context.params?.contactId
   if (contactId) {
     await renderRelationshipScreen(contentEl, context, contactId)
@@ -380,6 +478,7 @@ async function renderContactsListScreen (contentEl, context) {
   contentEl.innerHTML = html
   applySearch(contentEl, state.query)
   wireListListeners(contentEl, context)
+  markSelectedContact(contentEl, context)
 }
 
 /** Filters what is on screen without a re-render, so typing never loses focus. */
@@ -891,7 +990,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-address-book',
     order: 10,
     color: '#3a7bd5',
-    render: renderContactsApp
+    render: renderContactsApp,
+    // Sideways (Phone 0.32+): list and card side by side. A turn rebuilds the screen, keeping
+    // the search, the tab, the open card, an edit in progress and anything half-typed.
+    wide: true,
+    rerenderOnRotate: true,
+    saveState: saveContactsState,
+    restoreState: restoreContactsState
   })
 
   game.modules.get(MODULE_ID).api = { getContactOverride, getSelfNickname, getFavoriteIds }

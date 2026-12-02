@@ -96,6 +96,12 @@ Opening a player's phone via the GM Panel's **Player Phones** always
 behaves exactly as it does for that player — it speaks as their own
 character, not as an NPC.
 
+## Sideways phone (0.14.0)
+
+With the phone turned sideways (Phone 0.32+), Messages shows your conversations on the left and the open chat on the right, like a
+tablet. Pick a chat or start one from the list and it opens beside it. Turning the phone keeps the chat you're in and anything half-typed.
+Upright is unchanged. New stylesheet `styles/messages-wide.css`. Test: `tests/browser/comms-wide-smoke.mjs`.
+
 ## Forge drafts (0.13.0)
 
 When the GM is texting as an NPC (an NPC phone, or the "speaking as" picker) and the Forge is set up, the compose bar has a wand. It

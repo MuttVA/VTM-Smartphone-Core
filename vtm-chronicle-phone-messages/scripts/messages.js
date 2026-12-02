@@ -1003,7 +1003,77 @@ function keepScrolledToBottomAsImagesLoad (contentEl, wasNearBottom) {
   })
 }
 
+// ------------------------------------------------------------------ sideways (Phone 0.32+)
+
+/** Per phone view: how far the conversation list was scrolled, so picking a chat doesn't jump it back. */
+const splitListScroll = new WeakMap()
+
+/**
+ * Sideways the app is two panes: the conversation list on the left and the open chat (or group,
+ * or group info) on the right. Each pane is rendered by the same functions as upright, into its
+ * own element, and refreshes on its own.
+ */
+async function renderSplit (contentEl, context) {
+  const params = context.params ?? {}
+  contentEl.innerHTML = `<div class="vtm-msg-split">
+    <div class="vtm-msg-pane vtm-msg-pane--list"></div>
+    <div class="vtm-msg-pane vtm-msg-pane--main"></div>
+  </div>`
+  contentEl.classList.add('vtm-msg-split-host')
+  const listEl = contentEl.querySelector('.vtm-msg-pane--list')
+  const mainEl = contentEl.querySelector('.vtm-msg-pane--main')
+  const selected = { actorId: params.actorId ?? null, groupId: params.groupId ?? params.groupInfoId ?? null }
+  const listContext = { ...context, params: {}, split: { selected, params } }
+  await renderList(listEl, listContext)
+  const view = context.view
+  const top = view ? splitListScroll.get(view) : null
+  if (top) listEl.scrollTop = top
+  listEl.addEventListener('scroll', () => { if (view) splitListScroll.set(view, listEl.scrollTop) }, { passive: true })
+
+  const mainContext = { ...context, split: { selected, params } }
+  if (params.groupInfoId) await renderGroupInfo(mainEl, mainContext, params.groupInfoId)
+  else if (params.groupId) await renderGroupThread(mainEl, mainContext, params.groupId)
+  else if (params.actorId) await renderThread(mainEl, mainContext, params.actorId)
+  else {
+    mainEl.classList.add('is-empty')
+    mainEl.innerHTML = `<div class="vtm-msg-pick"><i class="fa-regular fa-comments"></i><span>${escapeHtml(game.i18n.localize(`${MODULE_ID}.PickChat`))}</span></div>`
+  }
+}
+
+/** Marks the open chat in the list (sideways). */
+function markSelectedRow (contentEl, context) {
+  const sel = context.split?.selected
+  if (!sel) return
+  contentEl.querySelectorAll('.vtm-messages-row').forEach(row => {
+    const on = (sel.actorId && row.dataset.actorId === sel.actorId) || (sel.groupId && row.dataset.groupId === sel.groupId)
+    row.classList.toggle('is-selected', !!on)
+  })
+}
+
+/** The open chat's draft survives a turn (the screen is rebuilt sideways, and fields move). */
+function saveMessagesState (screen) {
+  const input = screen.querySelector('.vtm-messages-compose-input')
+  if (!input) return null
+  const focused = screen.ownerDocument.activeElement === input
+  return { draft: input.value, focused, sel: [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length] }
+}
+
+function restoreMessagesState (screen, state) {
+  const input = screen.querySelector('.vtm-messages-compose-input')
+  if (!input || !state) return
+  if (state.draft && input.value !== state.draft) {
+    input.value = state.draft
+    autoResizeTextarea(input)
+  }
+  if (state.focused) {
+    try { input.focus({ preventScroll: true }) } catch { input.focus() }
+    try { input.setSelectionRange(...state.sel) } catch { /* ignore */ }
+  }
+  scrollThreadToBottom(screen)
+}
+
 async function renderMessagesApp (contentEl, context) {
+  if (context.isWide?.()) return renderSplit(contentEl, context)
   const groupInfoId = context.params?.groupInfoId ?? null
   const groupId = context.params?.groupId ?? null
   const otherActorId = context.params?.actorId ?? null
@@ -1079,6 +1149,7 @@ async function renderList (contentEl, context) {
   )
   contentEl.innerHTML = html
   wireListListeners(contentEl, context)
+  markSelectedRow(contentEl, context)
 }
 
 function formatGroupPreview (message, user) {
@@ -1104,6 +1175,7 @@ function wireListListeners (contentEl, context) {
 
   contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {
     await setGmSpeakingAsActorId(event.currentTarget.value)
+    if (context.split) return openApp(MODULE_ID, context.split.params)
     await renderList(contentEl, context)
   })
 
@@ -2163,7 +2235,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const actorId = pinnedActor?.id ?? user.character?.id
       return actorId ? getTotalUnread(actorId) : 0
     },
-    render: renderMessagesApp
+    render: renderMessagesApp,
+    // Sideways (Phone 0.32+): list and chat side by side. The screen is rebuilt on a turn,
+    // keeping the chat you're in and its half-typed draft.
+    wide: true,
+    rerenderOnRotate: true,
+    saveState: saveMessagesState,
+    restoreState: restoreMessagesState
   })
 
   primeMessageTracking()

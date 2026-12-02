@@ -96,6 +96,8 @@ version won't show correctly — just delete and re-add them.
 
 ## Changelog
 
+- **0.15.0** (2026-12-02): sideways phone (Phone 0.32+): the list on the left, the open contact's card on the right. Turning keeps
+  the search, the tab, the open card and anything half-typed (notes, an edit). Upright is unchanged.
 - **0.14.0** (2026-12-01): search; A-Z sections; My card; Favourites strip shared
   with Calls; Recent tab (calls and texts, one row per person, unread badges);
   Groups tab for coteries and other wod5e groups; new contact card with quick

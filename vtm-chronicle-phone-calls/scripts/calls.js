@@ -1428,7 +1428,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       if (findLiveCallForActor(actorId) || findLiveGroupCallForActor(actorId)) return 1
       return unheardVoicemails(actorId)
     },
-    render: renderCallsApp
+    render: renderCallsApp,
+    // Sideways (Phone 0.32+): styles/calls-wide.css lays the tabs, keypad and call screen out wide.
+    // Nothing re-renders on a turn, so a call in progress and its timer are untouched.
+    wide: true
   })
 
   primeCallTracking()

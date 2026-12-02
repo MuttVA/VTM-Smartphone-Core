@@ -61,12 +61,12 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone | 0.32.1 | 0.30.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
-| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
+| vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
+| vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
@@ -75,6 +75,18 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, sideways phase 3: Messages 0.14.0, Contacts 0.15.0, Calls 0.8.0
+(branch `claude/project-thread-v381xk`).** Messages and Contacts render two panes
+sideways (`renderSplit`: list left, chat/card right, each pane drawn by the
+upright functions into its own element and refreshed on its own); they set
+`rerenderOnRotate` with `saveState`/`restoreState` so drafts, the open chat or
+card, the search, the card tab and an open edit survive the rebuild (Contacts
+carries its per-element state across via `turnCarry`, keyed by the frame).
+Calls is CSS only (`styles/calls-wide.css`): side tab rail, wide keypad, wide
+call screen; nothing re-renders, so calls and timers are untouched. Upright
+screenshots are pixel-identical to before. Test:
+`tests/browser/comms-wide-smoke.mjs` (37 checks).
 
 **2026-12-02, Maps 1.5.0 + Phone 0.32.1: Maps sideways (phase 2, branch
 `claude/project-thread-v381xk`).** In `scripts/v2/app.js` the bottom sheet
