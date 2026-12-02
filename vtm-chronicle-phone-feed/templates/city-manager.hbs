@@ -17,7 +17,7 @@
         <div class="nf-cm-row">
           <input type="text" data-field="drop-notes" value="{{dropNotes}}" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.DropNotes"}}">
           {{#if aiReady}}<label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.CityApp.FirstPosts"}} <select data-field="drop-posts">{{#each dropPosts}}<option value="{{this.n}}" {{#if this.selected}}selected{{/if}}>{{this.n}}</option>{{/each}}</select></label>{{/if}}
-          <button type="button" data-act="browse" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-folder-open"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Choose"}}</button>
+          <button type="button" class="{{#if galleryOpen}}is-active{{/if}}" data-act="browse" title="{{localize "vtm-chronicle-phone-feed.CityApp.ChooseHint"}}"><i class="fa-solid fa-images"></i> {{#if galleryOpen}}{{localize "vtm-chronicle-phone-feed.CityApp.ChooseHide"}}{{else}}{{localize "vtm-chronicle-phone-feed.CityApp.Choose"}}{{/if}}</button>
         </div>
       </div>
     </section>

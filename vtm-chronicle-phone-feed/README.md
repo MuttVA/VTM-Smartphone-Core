@@ -404,6 +404,18 @@ Not yet tried in Foundry (browser stand-in tests only).
   `api.fillFeed({count, hours, source: 'builtin'|'ai', theme})`,
   `api.scheduleFeed({count, hours, source, theme})`.
 
+### SPC portraits drawer (0.13.1)
+
+In City accounts, **SPC portraits** opens a drawer docked to the window's side
+(it flips to the left when there's no room on the right) showing
+`Data/tokenizer/npc-images/SPCs` and its subfolders, the same folder the
+Forge uses. Click faces to pick up to 12, then **Make N accounts**;
+double-click makes one at once; drag a face onto an account's picture or
+banner to set it. Faces already used by a city account (@) or an actor are
+badged and can be hidden; a face an actor wears brings that actor's name and
+bio. **Other file…** still opens Foundry's file picker. Test:
+`tests/browser/city-gallery-smoke.mjs`.
+
 ## For macros and other modules
 
 ```js

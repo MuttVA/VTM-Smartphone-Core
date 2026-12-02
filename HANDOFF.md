@@ -100,6 +100,12 @@ live (backup `Data/modules/_vtm-backup-20261202-feed-0.12.0-forge-0.48.0.tar`).
 - Tests: `tests/browser/city-feed-smoke.mjs` (GM, fake Forge, 31 checks) and
   `tests/browser/city-feed-player-smoke.mjs` (player, no GM). Not tried in
   real Foundry.
+- 0.13.1: "SPC portraits" drawer in City accounts (Poorly asked for a
+  Forge-like attached browser of `tokenizer/npc-images/SPCs`). It's an
+  `<aside class="nf-cm-drawer">` on `document.body`, positioned next to the
+  window by a MutationObserver on the window's style/class; removed in
+  `close()`. Test `tests/browser/city-gallery-smoke.mjs` (21 checks; set
+  FACES=<dir of face0..8.png> for nicer screenshots).
 
 ## What changed recently (2026-11-29 / 30)
 
