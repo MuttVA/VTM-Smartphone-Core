@@ -1,0 +1,55 @@
+{
+  "id": "vtm-chronicle-phone-jobs",
+  "title": "VtM Chronicle Suite — Phone: Hustle (jobs)",
+  "description": "Mission jobs on the VtM Chronicle Phone. Storyteller characters text players with work (pickups, collections, tails, honey traps, wet work); players take or pass in the \"Hustle\" app, the spot lands privately on their map, and when the Storyteller settles it the money goes into their bank and the boon into their Contacts. A blown job can raise Heat. Rep grows with every job done. The Storyteller writes and settles jobs from their own phone, optionally with the Forge's AI. Requires vtm-chronicle-phone.",
+  "version": "0.1.1",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "wod5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.3.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "vtm-chronicle-phone",
+        "type": "module",
+        "compatibility": {
+          "minimum": "0.30.0"
+        }
+      }
+    ],
+    "recommends": [
+      { "id": "vtm-chronicle-phone-map", "type": "module" },
+      { "id": "vtm-chronicle-phone-bank", "type": "module" },
+      { "id": "vtm-chronicle-phone-messages", "type": "module" },
+      { "id": "vtm-chronicle-phone-contacts", "type": "module" }
+    ]
+  },
+  "esmodules": [
+    "scripts/jobs.js"
+  ],
+  "styles": [
+    "styles/jobs.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "socket": true,
+  "authors": [
+    {
+      "name": "genny"
+    }
+  ]
+}

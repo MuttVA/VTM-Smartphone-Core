@@ -148,7 +148,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       if (contentEl) openPhoto.delete(contentEl)
       return true
     },
-    render: renderPhotos
+    render: renderPhotos,
+    wide: true, // Phone 0.32: own sideways layout (styles/wide.css)
   })
 
   // ---------------------------------------------------------------- Camera
@@ -207,6 +208,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-camera',
     order: 34,
     color: 'linear-gradient(180deg, #8e8e93, #3a3a3c)',
-    render: renderCamera
+    render: renderCamera,
+    wide: true, // Phone 0.32: own sideways layout (styles/wide.css)
   })
 })

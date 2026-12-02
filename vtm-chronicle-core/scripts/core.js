@@ -14,6 +14,7 @@ import { ChronicleUI, registerUiSettings } from './ui.js'
 import { ChronicleWire, registerWireSettings, primeWire } from './wire.js'
 import { installBridges } from './bridges.js'
 import { SuiteLinks, registerLinkSettings, installLinks } from './links.js'
+import { installScrollKeeper, forget as forgetScroll } from './scroll-keep.js'
 
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -28,6 +29,9 @@ const ChronicleSuite = {
   /** The Chronicle Wire: one feed of tonight's city events every module posts to and listens to. See scripts/wire.js. */
   wire: ChronicleWire,
   links: SuiteLinks,
+
+  /** 0.6.0: suite windows keep their scroll place when they redraw (scripts/scroll-keep.js). forget(el) after scrolling a box to the top on purpose. */
+  scroll: { forget: forgetScroll },
 
   /**
    * Sibling suite modules call this during their own `init` so the suite
@@ -90,6 +94,7 @@ const ChronicleSuite = {
 }
 
 Hooks.once('init', () => {
+  installScrollKeeper() // before anything draws
   console.log(`${SUITE_ID} | Initializing`)
 
   game.settings.register(SUITE_ID, 'chronicleName', {

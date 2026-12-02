@@ -53,6 +53,12 @@ Roster. Profiles you already wrote keep their words. Not yet tried in Foundry.
 
 `dating.match`, `dating.date`, `dating.fed`, `dating.drained` (danger: a missing person with an app trail).
 
+## Sideways phone (0.3.0)
+
+Turned wide, the tab bar becomes a rail on the left, the card sits beside its
+swipe buttons, a profile shows the photo beside the words, and chats and lists
+keep a readable width. Upright is unchanged.
+
 ## API
 
 `game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,

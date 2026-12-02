@@ -58,59 +58,178 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.31.0 | 0.30.2 | master |
-| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
-| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
-| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
-| vtm-chronicle-phone-dating (Bleedr) | 0.2.0 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.11.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
-| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
-| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
-| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-02): Nightfeed spacing fixes
-
-**2026-12-02 (branch `claude/project-thread-0egjia`, stacked on
-`claude/project-thread-2lfd0w`).** Nightfeed 0.11.1 + Phone 0.31.1, live and
-md5-verified (backup `Data/modules/_vtm-backup-nightfeed-spacing-20261202.tar`).
-Comment rows keep name and time on one line with short in-game times
-("9:36 AM" today, "Sep 14" after; full stamp on hover); the Heat/Watch strip no
-longer overlaps or clips (wraps on very narrow phones); the post menu is solid
-and gets room below short pages so it never hides under the tab bar. Phone:
-secondary frames (pop-out, View Player Phone, NPC phone) no longer carry a
-`title` with the owner's name, which showed as the tooltip on everything.
-
-## What changed recently (2026-12-01): sexier, more Vegas phone
-
-Branch `claude/project-thread-2lfd0w` (from master). Poorly wanted a
-"bloodier, sexier, vampiric GTA" vibe; this is idea 7 (sibling threads do
-Heat, mission jobs and properties).
-
-- **Phone 0.31.0: Neon Strip skin.** Customize > Skin (Classic / Neon Strip /
-  Table default), world setting `defaultSkin` (classic). `styles/strip.css`
-  (injected by `ensureSystemStyles`, so a world relaunch is enough), frame
-  `data-skin`, customization key `skin`, `device.js SKINS/resolveSkin`, new
-  built-in wallpaper `builtin:strip` used when no wallpaper is picked.
-- **Nightfeed 0.11.0: After Dark.** `scripts/after-dark.js` (pure): 14
-  invented night-life accounts post thirst traps (blurred described photos,
-  `post.spicy`) and gossip on their own from the active GM (world setting
-  `afterDark` off/slow/lively, default slow); City panel buttons Thirst trap /
-  Gossip / Blind item (`post.blindAbout`, GM-only chip); thirsty crowd
-  comments on PC photo posts (world setting `thirstyFans`). `api.post()` takes
-  `photos` and `spicy`.
-- **Bleedr 0.2.0: Spice.** World setting `spice` (sweet/flirty/steamy,
-  default steamy) steers Random profiles, openers, prompts, date answers and
-  the Forge tone; profiles have an `intent` ("Here for") chip.
-- Test: `node tests/after-dark-test.mjs`. Looked at in a browser with the real
-  CSS and templates only; not yet tried in Foundry.
-
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, Phone 0.33.0: easier moving (branch `claude/project-thread-v381xk`).**
+New `scripts/move.js`: one pointerdown (capture) on each frame moves it from
+the top strip (top 28px upright, 34/40 sideways, or any status/nav bar),
+the rim (target is the frame itself) or Alt + anywhere; buttons, inputs,
+`[data-action]` and system hotspots are left alone, and a drag swallows the
+click after it. `vtm-can-grab` (hover) shows the grab cursor and a
+`.vtm-phone-grip` line, re-added after each render. Main phone saves its spot
+per computer: `uprightPosition` (new, client) and `widePosition`. Double-click
+the strip resets; dragging the toggle button clears `uprightPosition` so the
+phone docks to it again; Customize Reset Position clears both. The old
+navbar-only drags (`_wireFrameDrag` for secondaries, `_wireWideMainDrag`) are
+no longer wired. Test: `tests/browser/phone-move-smoke.mjs` (25 checks);
+upright and sideways screenshots identical to before.
+Live and md5-checked 2026-12-02 ~16:18Z, backup `Data/modules/_vtm-backup-20261202-phone-0.32.1.tar`.
+
+**2026-12-02, sideways phase 5: Weather 0.5.0, Calendar 0.5.0, Notes 0.8.0,
+Bank 0.1.7, Bleedr 0.3.0 (branch `claude/project-thread-v381xk`).** All CSS
+under `#vtm-phone-frame[data-orient="wide"]` plus `wide: true`; nothing
+re-renders on a turn. Weather: hero sticky in a left column, tiles auto-fill.
+Calendar: hero is a full-height sticky left panel. Notes: title and search on
+one row, notes in columns, editor text centred at 720px (a note being typed
+keeps text and focus across turns). Bank: the home screen is wrapped in two
+`.mmb-col` divs that are `display: contents` upright (pixel-identical) and
+become balance/buttons left, lists right; other screens a centred 600px column.
+Bleedr: tab bar becomes a left rail, card beside vertical swipe buttons,
+profile photo beside the words, chats/lists capped. Harness gained
+`foundry.utils.hasProperty`; `phone-wide-smoke` now expects Notes to be wide.
+Test: `tests/browser/misc-wide-smoke.mjs` (48 checks). Upright screenshots
+diffed against the previous commit: identical apart from the clock and moon.
+
+**2026-12-02, sideways phase 4: Nightfeed 0.12.0 (branch
+`claude/project-thread-v381xk`).** CSS only, at the end of `feed.css`: `.nf`
+becomes a grid sideways (tab rail column + top bar/main), the rail is sticky
+with the screen's height (`--vtm-wide-h` less the top row), posts column
+capped, Explore/profile wider with auto-fill grids, stories pillarboxed at
+9:16. `.nf` needs `flex-shrink: 0` sideways or the sticky rail scrolls away.
+Nightfeed hides the phone navbar, so it got its own `shell-rotate` button
+(proxies `phone-rotate`). The test harness gained Foundry's `localize`
+helper. Test: `tests/browser/feed-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:32Z, backup `Data/modules/_vtm-backup-20261202-feed-0.11.1.tar`.
+
+**2026-12-02, sideways phase 3: Messages 0.14.0, Contacts 0.15.0, Calls 0.8.0
+(branch `claude/project-thread-v381xk`).** Messages and Contacts render two panes
+sideways (`renderSplit`: list left, chat/card right, each pane drawn by the
+upright functions into its own element and refreshed on its own); they set
+`rerenderOnRotate` with `saveState`/`restoreState` so drafts, the open chat or
+card, the search, the card tab and an open edit survive the rebuild (Contacts
+carries its per-element state across via `turnCarry`, keyed by the frame).
+Calls is CSS only (`styles/calls-wide.css`): side tab rail, wide keypad, wide
+call screen; nothing re-renders, so calls and timers are untouched. Upright
+screenshots are pixel-identical to before. Test:
+`tests/browser/comms-wide-smoke.mjs` (37 checks).
+Live and md5-checked 2026-12-02 ~11:25Z, backup
+`Data/modules/_vtm-backup-20261202-msg-0.13.0-calls-0.7.0-contacts-0.14.0.tar`.
+
+**2026-12-02, Maps 1.5.0 + Phone 0.32.1: Maps sideways (phase 2, branch
+`claude/project-thread-v381xk`).** In `scripts/v2/app.js` the bottom sheet
+becomes a left side panel when the frame has `data-orient="wide"`
+(`isWide`, `layoutSide`, `sideWidth`; 33% of the screen, 280 to 460px), with a
+fold tab (`.n2-side-tab`, `inst.sideCollapsed`). `sheetPadding`/`flyTo` pad
+around the panel; sheet drag/wheel are off sideways. `onOrientation(screen)`
+resizes the same map, relays out the card and reframes the place or route
+(`Dir.redraw` after `dir.fitted = false`); nothing is rebuilt. Maps registers
+`wide: () => useV2()` (Phone 0.32.1 accepts a function). CSS at the end of
+`nocturne2.css` under `.n2.n2-wide`. Test: `tests/browser/maps-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:15Z, backup
+`Data/modules/_vtm-backup-20261202-maps-1.4.2-phone-0.32.0.tar`. Master not moved
+(the branch also carries the non-Maps phone suite).
+
+**2026-12-02, Phone 0.32.0 sideways (wide-screen) mode (branch
+`claude/project-thread-v381xk`).** The branch's first commit brings every
+phone-suite module up to the live install (master lagged: Phone 0.31.1,
+Contacts 0.14.0, Notes 0.7.0, Calendar/Weather 0.4.0, Hustle/Holdings/Heat
+0.1.1, Core 0.6.0). Then Phone 0.32.0: `scripts/wide.js` + `styles/wide.css`,
+rotate button / Control Center tile / Alt+R, Large and Huge sizes, turning
+never re-renders (state survives), apps opt in with `registerApp({ wide: true })`
+and otherwise sit in a portrait-width column. Plan with phases (Maps next,
+then Messages/Calls/Contacts, Nightfeed, Notes/Calendar/Weather/Bank/Bleedr):
+https://claude.ai/artifact/WULrWiTVt62kVSspUxewWG. Live and md5-checked
+2026-12-02 ~11:05Z, backup `Data/modules/_vtm-backup-20261202-phone-0.31.1.tar`.
+Test: `tests/browser/phone-wide-smoke.mjs` (full-phone stand-in page
+`tests/browser/phone-shell.html`). Untested in real Foundry.
+
+**2026-12-02 (branch `claude/project-thread-3845jr`, stacked on
+`claude/project-thread-7078ui` = Maps 0.5.0).** Maps 1.0.0 "Nocturne Maps":
+the phone Maps app works like the big real-world maps app over real Las
+Vegas (Poorly asked; own branding, no Google marks). New files:
+`scripts/nocturne.js` (the screen: search bar, chips, bottom sheet, people
+dots, directions, tabs), `scripts/geo.js` (Photon search with Nominatim
+fallback, Nominatim reverse, Overpass chips/details/bus stops, OSRM at
+routing.openstreetmap.de for car and foot), `scripts/place-rules.js` and
+`scripts/travel-rules.js` (pure, Node-tested). Positions are the phone's
+existing user flag `vtm-chronicle-phone.here` (`{lat, lng, label, at, via}`);
+the GM writes other users' flags. World setting `everyoneSeen` (default on).
+Celerity reads `actor.system.disciplines.celerity.value`; time = walk /
+(1 + dots). Bus is an estimate (walk to nearest real stop, 12 min night
+wait, ride = car x 1.85 + 1 min). **CARTO basemaps now return "API KEY
+REQUIRED" images (200 OK, so the old fallback never fired)**: all looks moved
+to Esri's keyless tiles (World_Street_Map, Canvas/World_Dark_Gray_Base +
+Reference, World_Imagery + Reference layers), OSM as fallback. All the
+services were checked from a browser on the PC (they allow cross-origin
+calls). Tests: `tests/nocturne-rules-test.mjs`,
+`tests/browser/nocturne-smoke.mjs`; `tests/browser/maps-smoke.mjs` updated.
+Live, backup `Data/modules/_vtm-backup-20261202-maps-0.5.0.tar`.
+
+**Maps 1.1.0 (same branch): Nocturne Maps 2.0 preview, opt-in.** Client
+setting `nocturne2` (Game Settings > Phone: Maps) swaps in `scripts/v2/`
+(MapLibre 5.24.1 in `lib/maplibre`, OpenFreeMap Liberty style, Geoapify via
+world setting `geoapifyKey` with free fallbacks). 1.0 stays the default until
+Poorly okays the switch. Without a key, chips read the POIs already in the map
+tiles (Overpass takes 30+ s from the PC). Look at it without a world:
+`http://localhost:30000/modules/vtm-chronicle-phone-map/tools/preview2.html?as=u1`
+(or `as=gm`), built by `tests/browser/make-preview.mjs`. Tests:
+`tests/nocturne2-rules-test.mjs`, `tests/browser/nocturne2-smoke.mjs`.
+Still to do: people/saved places/GM panel polish, secret places (a journal
+with no permission is still sent to every client, so it does not hide
+anything; needs another way), old areas and routes in 2.0, then switch on.
+**Maps 1.4.0: 2.0 is the default** (Poorly, 2026-12-02). Client setting
+`nocturne2` (opt-in) replaced by `classicMap` (opt-out, default false); a new
+key so stale preview "off" values don't hold anyone on 1.0. The 1.0 code
+stays as that fallback.
+
+**Maps 1.3.0: look + Your map.** `.n2 :where(button,input,h*)` resets beat
+Foundry's layered styles; font is `--vtm-font-phone`. Trips draw as GeoJSON
+layers `n2-trips-*` updated by a rAF loop (~33 ms) from `splitPath`.
+`scripts/v2/me-rules.js` (pure): blip on user flag
+`vtm-chronicle-phone-map.token` {style, color, img}, pin `glyph` + `colorPicked`.
+`openMyMap` in bridge.js is the player card. Directions stops join legs with
+`joinLegs`. Live-tested only in the PC preview page.
+
+**Maps 1.2.0: trip timers** (Poorly's pick). `scripts/v2/trip-rules.js` (pure,
+`tests/trip-rules-test.mjs`): a trip on user flag `vtm-chronicle-phone-map.trip`
+has status asked|road|done|no, departAt/arriveAt in chronicle-clock ms, a
+simplified path. Go never moves the clock; the lead GM lands arrivals on the
+calendar's `chronicleTime` setting change and every 15 s. Arrive now = there
+at once, `early` until the clock reaches arriveAt. Skip to next arrival calls
+Calendar `advanceSeconds` for the gap only. Hand moves end a trip.
+Deploy note: `/mnt/project-files` lags; wait about 10 s after copying there
+before `device_commit_files`, then md5-check on the PC.
+
+**2026-12-01 (branch `claude/project-thread-7078ui`, from master).** Maps
+0.5.0, noir and Kindred-aware: CARTO dark tiles with a blood tint (client
+setting `look`: noir/night/street; inverted OSM fallback), pin kinds
+(`map-rules.js` KINDS: elysium, feeding + resonance, haven, heat 1-5, seen =
+SPC last seen, plus the old place kinds), visibility per item (`vis`:
+public/coterie+`coterieId`/private/gm). Storage changed: one journal per
+player (flag `owner` = user id, OWNER for that user, OBSERVER default) plus
+the GM store (`owner` 'gm', the old "Chronicle Map", now OBSERVER); the lead
+GM's `ensureStores()` creates them and moves 0.4 player pins once (flag
+`version` 5). Stores live in a "Phone: Maps" folder, hidden from players'
+sidebar. Search is bounded to `cityBox(defaultView)`. Lead GM emits
+`map.<kind>` wire events for new Kindred pins. New `styles/map.css` (Maps
+styling no longer has to go in phone.css). Tests: `tests/map-rules-test.mjs`,
+`tests/browser/maps-smoke.mjs`. Not tried in real Foundry.
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
@@ -216,6 +335,10 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 `nc-` CSS classes are unchanged.
 
 ## Untested (do these before trusting the features)
+
+- **Maps 1.0 (Nocturne Maps) in Foundry.** Search, chips, directions with
+  real routes, Start moving a dot, GM drag and Move here, a player's dot
+  appearing on another player's screen. Only checked with stand-ins.
 
 - **Battle Mode in a real fight.** Restart the world (for Messages' socket
   flag), then run one GM + one player fight: defense prompts, player targets,

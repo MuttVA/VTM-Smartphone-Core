@@ -1,75 +1,139 @@
-{{#if hasMyActor}}
-<form class="vtm-phone-compose vtm-contacts-self-nickname-form">
-  <div class="vtm-phone-compose-row">
-    <input type="text" name="nickname" value="{{myNickname}}" placeholder="Your nickname — how others see you by default" maxlength="40">
-    <button type="submit" title="Save"><i class="fa-solid fa-check"></i></button>
-  </div>
-</form>
-{{/if}}
-
-<div class="vtm-phone-list">
-  {{#each contacts}}
-  <div class="vtm-phone-list-item vtm-contact-card" data-id="{{this.id}}">
-    <img class="vtm-contact-avatar" src="{{this.img}}" alt="" data-action="open-relationship" data-contact-id="{{this.id}}" title="View your relationship with {{this.name}}">
-
-    <div class="vtm-phone-item-body" data-action="open-relationship" data-contact-id="{{this.id}}" title="View your relationship with {{this.name}}">
-      <div class="vtm-phone-item-title">{{this.name}}</div>
-      {{#if this.firstTitle}}
-      <div class="vtm-phone-item-subtitle">{{this.firstTitle}}</div>
-      {{/if}}
-    </div>
-
-    <button type="button" class="vtm-contact-more-btn" data-action="toggle-contact-actions" data-id="{{this.id}}" title="More">
-      <i class="fa-solid fa-ellipsis"></i>
+<div class="vcx vcx-list-screen" data-tab="{{tab}}">
+  <div class="vcx-top">
+    <label class="vcx-search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="search" class="vcx-search-input" value="{{query}}" placeholder="Search names, titles, groups" autocomplete="off" spellcheck="false">
+    </label>
+    <button type="button" class="vcx-round-btn{{#if adding}} is-on{{/if}}" data-action="toggle-add" title="New contact">
+      <i class="fa-solid fa-{{#if adding}}xmark{{else}}plus{{/if}}"></i>
     </button>
   </div>
-  <div class="vtm-contact-actions hidden" data-actions-id="{{this.id}}">
-    {{#if this.canMessage}}
-    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--message" data-action="message-contact" data-actor-id="{{this.actorId}}" title="Message">
-      <i class="fa-solid fa-comment"></i><span>Message</span>
-    </button>
+
+  <div class="vcx-seg" role="tablist">
+    <button type="button" class="vcx-seg-btn{{#if isContacts}} is-active{{/if}}" data-action="tab" data-tab="contacts" role="tab">Contacts</button>
+    <button type="button" class="vcx-seg-btn{{#if isRecent}} is-active{{/if}}" data-action="tab" data-tab="recent" role="tab">Recent{{#if unreadTotal}} <span class="vcx-seg-dot">{{unreadTotal}}</span>{{/if}}</button>
+    <button type="button" class="vcx-seg-btn{{#if isGroups}} is-active{{/if}}" data-action="tab" data-tab="groups" role="tab">Groups</button>
+  </div>
+
+  {{#if adding}}
+  <form class="vcx-sheet vcx-add-form" autocomplete="off">
+    <div class="vcx-sheet-title">New contact</div>
+    <input type="text" class="vcx-input" name="name" value="{{addPrefill.name}}" placeholder="Nickname" maxlength="40" required>
+    {{#if actors.length}}
+    <select class="vcx-input" name="actorId">
+      <option value="">Choose a character…</option>
+      {{#each actors}}
+      <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+    <div class="vcx-or"><span>or</span></div>
     {{/if}}
-    <button type="button" class="vtm-phone-item-action vtm-phone-item-action--call" data-action="call-contact" data-actor-id="{{this.actorId}}" title="{{#if this.canCall}}Call{{else}}Call (requires the Calls module){{/if}}" {{#unless this.canCall}}disabled{{/unless}}>
-      <i class="fa-solid fa-phone"></i><span>Call</span>
-    </button>
-    <button type="button" class="vtm-phone-item-action" data-action="edit-contact" data-id="{{this.id}}" title="Edit">
-      <i class="fa-solid fa-pen"></i><span>Edit</span>
-    </button>
-    <button type="button" class="vtm-phone-item-action" data-action="delete-contact" data-id="{{this.id}}" title="Delete">
-      <i class="fa-solid fa-trash"></i><span>Delete</span>
-    </button>
+    <input type="tel" class="vcx-input" name="number" value="{{addPrefill.number}}" placeholder="Type a phone number">
+    <div class="vcx-sheet-actions">
+      <button type="button" class="vcx-btn vcx-btn--ghost" data-action="toggle-add">Cancel</button>
+      <button type="submit" class="vcx-btn vcx-btn--primary"><i class="fa-solid fa-user-plus"></i> Add</button>
+    </div>
+    {{#unless actors.length}}<p class="vcx-hint">No characters are visible to you yet. Ask your Storyteller, or type a number you were given.</p>{{/unless}}
+  </form>
+  {{/if}}
+
+  {{#if isContacts}}
+  {{#if me}}
+  <div class="vcx-me" data-hay="">
+    <span class="vcx-avatar vcx-avatar--me"><img src="{{me.img}}" alt=""></span>
+    <span class="vcx-row-body">
+      <span class="vcx-eyebrow">My card</span>
+      {{#if editingMe}}
+      <form class="vcx-me-form">
+        <input type="text" class="vcx-input vcx-input--slim" name="nickname" value="{{me.nickname}}" placeholder="How others see you by default" maxlength="40">
+        <button type="submit" class="vcx-icon-btn vcx-icon-btn--accent" title="Save"><i class="fa-solid fa-check"></i></button>
+      </form>
+      {{else}}
+      <span class="vcx-row-name">{{#if me.nickname}}{{me.nickname}}{{else}}<span class="vcx-faint">Set the name people see</span>{{/if}}</span>
+      {{/if}}
+    </span>
+    {{#unless editingMe}}
+    <button type="button" class="vcx-icon-btn" data-action="edit-me" title="Your nickname: the name people see for you until they save their own"><i class="fa-solid fa-pen"></i></button>
+    {{/unless}}
   </div>
-  <div class="vtm-contact-edit hidden" data-edit-id="{{this.id}}">
-    <input type="text" class="vtm-contact-edit-name" value="{{this.name}}" placeholder="Nickname">
-    <div class="vtm-contact-edit-actions">
-      <button type="button" data-action="choose-image" data-id="{{this.id}}">
-        <i class="fa-solid fa-image"></i> Custom Picture
-      </button>
-      <button type="button" data-action="reset-image" data-id="{{this.id}}">
-        <i class="fa-solid fa-rotate-left"></i> Use Portrait
-      </button>
-    </div>
-    <div class="vtm-contact-edit-save-row">
-      <button type="button" data-action="save-contact" data-id="{{this.id}}">Save</button>
-    </div>
+  {{/if}}
+
+  {{#if favorites.length}}
+  <div class="vcx-label">Favourites</div>
+  <div class="vcx-favs">
+    {{#each favorites}}
+    <button type="button" class="vcx-fav" data-action="open-contact" data-contact-id="{{this.id}}" data-hay="{{this.hay}}" title="{{this.name}}">
+      <span class="vcx-avatar vcx-avatar--lg"><img src="{{this.img}}" alt="">{{#if this.unread}}<span class="vcx-unread vcx-unread--float">{{this.unread}}</span>{{/if}}</span>
+      <span class="vcx-fav-name">{{this.name}}</span>
+    </button>
+    {{/each}}
+  </div>
+  {{/if}}
+
+  {{#each sections}}
+  <div class="vcx-section" data-letter="{{this.letter}}">
+    <div class="vcx-letter">{{this.letter}}</div>
+    {{#each this.items}}
+    {{> vcx-contact-row this}}
+    {{/each}}
   </div>
   {{else}}
-  <p class="vtm-phone-empty">No contacts yet.</p>
-  {{/each}}
-</div>
-
-<form class="vtm-phone-compose vtm-phone-compose--stacked vtm-contact-form">
-  <input type="text" name="name" placeholder="Nickname" required>
-  {{#if actors.length}}
-  <select name="actorId">
-    <option value="" selected>Choose a character…</option>
-    {{#each actors}}
-    <option value="{{this.id}}">{{this.name}}</option>
-    {{/each}}
-  </select>
-  {{/if}}
-  <div class="vtm-phone-compose-row">
-    <input type="tel" name="number" placeholder="…or type a phone number">
-    <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+  <div class="vcx-empty">
+    <i class="fa-solid fa-address-book"></i>
+    <p>No contacts yet.</p>
+    <button type="button" class="vcx-btn vcx-btn--primary" data-action="toggle-add"><i class="fa-solid fa-plus"></i> Add someone</button>
   </div>
-</form>
+  {{/each}}
+  {{#if sections.length}}<div class="vcx-empty vcx-no-match hidden"><p>Nobody matches that.</p></div>{{/if}}
+  {{#if sections.length}}<div class="vcx-count">{{count}} contact{{#unless oneContact}}s{{/unless}}</div>{{/if}}
+  {{/if}}
+
+  {{#if isRecent}}
+  {{#if noActor}}
+  <div class="vcx-empty"><i class="fa-solid fa-clock-rotate-left"></i><p>Pick who you are speaking as in Messages or Calls first.</p></div>
+  {{else}}
+  {{#each recents}}
+  <div class="vcx-row vcx-recent{{#if this.missed}} is-missed{{/if}}" data-hay="{{this.hay}}" data-action="{{#if this.contactId}}open-contact{{else}}open-thread{{/if}}" data-contact-id="{{this.contactId}}" data-actor-id="{{this.actorId}}" data-kind="{{this.kind}}" role="button" tabindex="0">
+    <span class="vcx-avatar"><img src="{{this.img}}" alt=""></span>
+    <span class="vcx-row-body">
+      <span class="vcx-row-name">{{this.name}}</span>
+      <span class="vcx-row-sub"><i class="fa-solid {{this.icon}}"></i> {{this.line}}</span>
+    </span>
+    <span class="vcx-recent-side">
+      <span class="vcx-time">{{this.time}}</span>
+      {{#if this.unread}}<span class="vcx-unread">{{this.unread}}</span>{{/if}}
+    </span>
+    {{#unless this.contactId}}{{#if this.canSave}}
+    <button type="button" class="vcx-icon-btn" data-action="prefill-add" data-actor-id="{{this.saveActorId}}" data-name="{{this.suggestName}}" data-number="{{this.number}}" title="Add to Contacts"><i class="fa-solid fa-user-plus"></i></button>
+    {{/if}}{{/unless}}
+  </div>
+  {{else}}
+  <div class="vcx-empty"><i class="fa-solid fa-clock-rotate-left"></i><p>No calls or texts yet.</p></div>
+  {{/each}}
+  {{#if recents.length}}<div class="vcx-empty vcx-no-match hidden"><p>Nobody matches that.</p></div>{{/if}}
+  {{/if}}
+  {{/if}}
+
+  {{#if isGroups}}
+  {{#each groups}}
+  <section class="vcx-group" data-group-id="{{this.id}}">
+    <header class="vcx-group-head">
+      <img class="vcx-group-img" src="{{this.img}}" alt="">
+      <span class="vcx-row-body">
+        <span class="vcx-group-name">{{this.name}}</span>
+        <span class="vcx-row-sub">{{this.typeLabel}} · {{this.memberCount}} {{#if this.oneMember}}member{{else}}members{{/if}}</span>
+      </span>
+      {{#if this.mine}}<span class="vcx-chip vcx-chip--accent">Yours</span>{{/if}}
+    </header>
+    {{#each this.rows}}
+    {{> vcx-contact-row this}}
+    {{else}}
+    <p class="vcx-hint">Nobody here you know yet.</p>
+    {{/each}}
+  </section>
+  {{else}}
+  <div class="vcx-empty"><i class="fa-solid fa-people-group"></i><p>No coteries yet. When your Storyteller puts you in a coterie, its members show up here.</p></div>
+  {{/each}}
+  {{#if groups.length}}<div class="vcx-empty vcx-no-match hidden"><p>Nobody matches that.</p></div>{{/if}}
+  {{/if}}
+</div>

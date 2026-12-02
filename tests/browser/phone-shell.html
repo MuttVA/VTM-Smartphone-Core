@@ -1,0 +1,195 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Phone shell stand-in</title>
+<!-- Foundry stand-ins for tests/browser/phone-wide-smoke.mjs: the whole phone
+     shell (Phone + its apps) on a fake Foundry page. Not a Foundry test. -->
+<link rel="stylesheet" href="/__fa/css/all.min.css">
+<link rel="stylesheet" href="/vtm-chronicle-core/styles/chronicle-ui.css">
+<link rel="stylesheet" href="/vtm-chronicle-phone/styles/phone.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: radial-gradient(circle at 30% 20%, #3a3440, #16141a 70%); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+</style>
+<script src="/__handlebars.js"></script>
+<script>
+window.LOG = []
+window.ERRORS = []
+const hooks = {}
+window.Hooks = {
+  on: (n, f) => { (hooks[n] ??= []).push(f); return f },
+  once: (n, f) => { const w = (...a) => { hooks[n] = (hooks[n] ?? []).filter(x => x !== w); return f(...a) }; (hooks[n] ??= []).push(w); return w },
+  off: (n, f) => { hooks[n] = (hooks[n] ?? []).filter(x => x !== f) },
+  callAll: (n, ...a) => { for (const f of [...(hooks[n] ?? [])]) { try { f(...a) } catch (e) { ERRORS.push(`${n}: ${e.message}`); console.error(e) } } return true },
+  call: (n, ...a) => { for (const f of [...(hooks[n] ?? [])]) { try { if (f(...a) === false) return false } catch (e) { ERRORS.push(`${n}: ${e.message}`) } } return true }
+}
+const tplCache = {}
+async function tpl (path) {
+  if (!tplCache[path]) tplCache[path] = Handlebars.compile(await (await fetch('/' + path.replace(/^modules\//, ''))).text())
+  return tplCache[path]
+}
+const getPath = (obj, key) => key.split('.').reduce((o, k) => o?.[k], obj)
+const setPath = (obj, key, value) => {
+  const parts = key.split('.'); let o = obj
+  for (const p of parts.slice(0, -1)) o = (o[p] ??= {})
+  const last = parts.at(-1)
+  if (last.startsWith('-=')) delete o[last.slice(2)]; else o[last] = value
+}
+window.foundry = {
+  utils: {
+    randomID: () => Math.random().toString(36).slice(2, 18),
+    getRoute: (p) => '/' + p.replace(/^\//, ''),
+    getProperty: getPath,
+    hasProperty: (o, k) => getPath(o, k) !== undefined,
+    setProperty: setPath,
+    deepClone: (o) => structuredClone(o),
+    mergeObject: (a, b) => Object.assign(a, b),
+    flattenObject: (o, pre = '') => Object.entries(o ?? {}).reduce((acc, [k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(acc, foundry.utils.flattenObject(v, pre + k + '.')) : (acc[pre + k] = v), acc), {}),
+    debounce: (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms) } },
+    escapeHTML: (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  },
+  applications: {
+    handlebars: {
+      renderTemplate: async (path, data) => (await tpl(path))(data),
+      loadTemplates: async (list) => {
+        const entries = Array.isArray(list) ? list.map(p => [p, p]) : Object.entries(list)
+        for (const [name, path] of entries) {
+          const text = await (await fetch('/' + path.replace(/^modules\//, ''))).text()
+          Handlebars.registerPartial(name, text)
+          tplCache[path] = Handlebars.compile(text)
+        }
+      }
+    },
+    api: { ApplicationV2: class {}, HandlebarsApplicationMixin: (c) => c, DialogV2: { confirm: async () => true, prompt: async () => null } },
+    apps: { FilePicker: class { browse () {} render () {} } }
+  }
+}
+window.FilePicker = foundry.applications.apps.FilePicker
+window.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 }, TEXT_ANCHOR_POINTS: {} }
+class Doc {
+  constructor (data) { Object.assign(this, data); this.id ??= foundry.utils.randomID(); this.flags ??= {}; this.ownership ??= {} }
+  getFlag (scope, key) { return getPath(this.flags[scope], key) }
+  async setFlag (scope, key, value) { (this.flags[scope] ??= {}); setPath(this.flags[scope], key, structuredClone(value)); this._changed({ flags: { [scope]: { [key]: value } } }) }
+  async unsetFlag (scope, key) { if (this.flags[scope]) setPath(this.flags[scope], '-=' + key.split('.').pop() , null); this._changed({ flags: { [scope]: { ['-=' + key]: null } } }) }
+  async update (patch) {
+    const nested = {}
+    for (const [k, v] of Object.entries(patch)) { setPath(this, k, structuredClone(v)); setPath(nested, k, v) }
+    this._changed(nested); return this
+  }
+  testUserPermission () { return true }
+  get isOwner () { return true }
+  _changed (changes) { Hooks.callAll(`update${this.documentName}`, this, changes, {}, game?.user?.id) }
+}
+class User extends Doc { get documentName () { return 'User' } }
+class Actor extends Doc { get documentName () { return 'Actor' } get uuid () { return `Actor.${this.id}` } }
+class Journal extends Doc { get documentName () { return 'JournalEntry' } }
+window.JournalEntry = class extends Journal { static async create (data) { const j = new Journal(data); game.journal.push(j); return j } }
+window.Actor = Actor; window.User = User
+const collection = (arr) => {
+  arr.get = (id) => arr.find(d => d.id === id)
+  arr.getName = (n) => arr.find(d => d.name === n)
+  arr.contents = arr
+  return arr
+}
+const svg = (letter, hue) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},55%,42%)"/><stop offset="1" stop-color="hsl(${hue + 40},60%,18%)"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><text x="60" y="78" font-family="Georgia" font-size="52" fill="rgba(255,255,255,.85)" text-anchor="middle">${letter}</text></svg>`)
+const params = new URLSearchParams(location.search)
+const IS_GM = params.get('as') === 'gm'
+const ACTORS = collection([
+  new Actor({ id: 'me', name: 'Vivienne Sol', type: 'vampire', img: svg('V', 340), system: { disciplines: {} } }),
+  new Actor({ id: 'a1', name: 'Dominic Reyes', type: 'vampire', img: svg('D', 10), system: {} }),
+  new Actor({ id: 'a2', name: 'Marisol Vega', type: 'vampire', img: svg('M', 200), system: {} }),
+  new Actor({ id: 'a3', name: 'Lucky Lou', type: 'mortal', img: svg('L', 40), system: {} })
+])
+ACTORS.documentClass = Actor
+ACTORS.filter = Array.prototype.filter
+const PLAYER = new User({ id: 'U1', name: 'Gumi', isGM: false, active: true, role: 1, color: '#c04456' })
+const GM = new User({ id: 'G1', name: 'Poorly', isGM: true, active: true, role: 4, color: '#8a2a3a' })
+PLAYER.character = ACTORS.get('me')
+GM.character = null
+const USERS = collection([GM, PLAYER])
+const settingsStore = {}
+const settingsDefs = {}
+window.game = {
+  ready: true,
+  user: IS_GM ? GM : PLAYER,
+  userId: IS_GM ? 'G1' : 'U1',
+  users: USERS,
+  actors: ACTORS,
+  journal: collection([]),
+  scenes: collection([]),
+  messages: collection([]),
+  folders: collection([]),
+  world: { id: 'vegas', title: 'Las Vegas by Night' },
+  system: { id: 'wod5e' },
+  time: { worldTime: 0 },
+  socket: { on () {}, emit () {} },
+  keybindings: {
+    _defs: {},
+    register (mod, key, def) { this._defs[`${mod}.${key}`] = def },
+    get (mod, key) { return this._defs[`${mod}.${key}`]?.editable ?? [] }
+  },
+  settings: {
+    register (mod, key, def) { settingsDefs[`${mod}.${key}`] = def; if (!(`${mod}.${key}` in settingsStore)) settingsStore[`${mod}.${key}`] = structuredClone(def.default) },
+    registerMenu () {},
+    get (mod, key) { const k = `${mod}.${key}`; if (!(k in settingsDefs) && !(k in settingsStore)) throw new Error(`Setting ${k} not registered`); return structuredClone(settingsStore[k]) },
+    async set (mod, key, value) { const k = `${mod}.${key}`; settingsStore[k] = structuredClone(value); settingsDefs[k]?.onChange?.(value); return value }
+  },
+  i18n: {
+    lang: 'en',
+    _t: {},
+    localize (k) { return getPath(this._t, k) ?? this._t[k] ?? k },
+    format (k, data = {}) { let s = this.localize(k); for (const [a, b] of Object.entries(data)) s = s.replaceAll(`{${a}}`, b); return s },
+    has (k) { return getPath(this._t, k) !== undefined }
+  },
+  modules: new Map()
+}
+window.SETTINGS = settingsStore
+window.ui = { notifications: { info: (m) => LOG.push(['info', m]), warn: (m) => LOG.push(['warn', m]), error: (m) => { LOG.push(['error', m]); ERRORS.push('notify: ' + m) } } }
+// Foundry's own Handlebars helpers that app templates use.
+Handlebars.registerHelper('localize', (key, opts) => { const h = opts?.hash ?? {}; return Object.keys(h).length ? game.i18n.format(key, h) : game.i18n.localize(key) })
+Handlebars.registerHelper('eq', (a, b) => a === b)
+window.canvas = null
+window.fromUuidSync = (u) => ACTORS.get(String(u).split('.').pop()) ?? null
+window.fromUuid = async (u) => fromUuidSync(u)
+window.ChatMessage = { create: async () => ({}), getSpeaker: () => ({}) }
+const coreApi = {
+  HIDE_BUTTONS_HOOK: 'vtm-chronicle-core.hideButtons',
+  hideButtons: () => false,
+  registerModule () {},
+  ui: { sound () {}, toast () {} },
+  wire: { emit () {}, on () {}, recent: () => [] }
+}
+for (const id of ['vtm-chronicle-core', 'vtm-chronicle-phone']) game.modules.set(id, { id, active: true, api: id === 'vtm-chronicle-core' ? coreApi : null })
+</script>
+</head>
+<body class="vtmc-ui">
+<script type="module">
+const mods = (new URLSearchParams(location.search).get('apps') ?? '').split(',').filter(Boolean)
+for (const [mod, lang] of [['vtm-chronicle-phone', 'en']]) {
+  try { Object.assign(game.i18n._t, { [mod]: (await (await fetch(`/${mod}/lang/${lang}.json`)).json())[mod] ?? {} }); Object.assign(game.i18n._t, await (await fetch(`/${mod}/lang/${lang}.json`)).json()) } catch (e) {}
+}
+try {
+  await import('/vtm-chronicle-phone/scripts/phone.js')
+  await import('/vtm-chronicle-phone/scripts/customize.js')
+  for (const m of mods) {
+    game.modules.set(m, { id: m, active: true, api: null })
+    try { Object.assign(game.i18n._t, await (await fetch(`/${m}/lang/en.json`)).json()) } catch (e) {}
+    const manifest = await (await fetch(`/${m}/module.json`)).json()
+    for (const s of manifest.styles ?? []) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `/${m}/${s}`; document.head.appendChild(l) }
+    for (const sc of manifest.scripts ?? []) await new Promise(res => { const el = document.createElement('script'); el.src = `/${m}/${sc}`; el.onload = el.onerror = res; document.head.appendChild(el) })
+    for (const e of manifest.esmodules ?? []) { try { await import(`/${m}/${e}`) } catch (err) { ERRORS.push(`import ${m}: ${err.message}`) } }
+  }
+  Hooks.callAll('init')
+  Hooks.callAll('i18nInit')
+  Hooks.callAll('setup')
+  Hooks.callAll('ready')
+} catch (err) { ERRORS.push('boot: ' + err.message); console.error(err) }
+// The phone injects itself in its ready hook (async); wait for the toggle.
+const t0 = Date.now()
+while (!document.getElementById('vtm-phone-toggle') && Date.now() - t0 < 5000) await new Promise(r => setTimeout(r, 30))
+window.PHONE = game.modules.get('vtm-chronicle-phone').api
+window.READY = true
+</script>
+</body>
+</html>

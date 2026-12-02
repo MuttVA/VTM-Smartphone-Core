@@ -327,6 +327,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phone.registerApp({
     id: APP_ID,
     label: `${MODULE_ID}.CustomizeLabel`,
+    wide: true, // Phone 0.32: own sideways layout (styles/wide.css)
     icon: 'fa-solid fa-gear',
     order: 999,
     color: '#5a5a5e',

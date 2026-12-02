@@ -177,6 +177,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     label: `${MODULE_ID}.clock.AppLabel`,
     icon: 'fa-solid fa-clock',
     order: 38,
+    wide: true, // Phone 0.32: own sideways layout (styles/wide.css)
     color: '#1c1c1e',
     render
   })

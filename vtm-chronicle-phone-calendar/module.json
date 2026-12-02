@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-calendar",
   "title": "VtM Chronicle Suite — Phone: Calendar",
-  "description": "Adds a Calendar app to the VtM Chronicle Phone: a ticking, pausable in-character clock (independent of real-world time, GM-controlled) plus a shared month-grid calendar anyone can add events to. Drives the phone's status bar clock and home-screen date. Requires vtm-chronicle-phone.",
-  "version": "0.3.2",
+  "description": "Adds a Calendar app to the VtM Chronicle Phone: a ticking, pausable in-character clock (independent of real-world time, GM-controlled), a Tonight agenda from sunset to sunrise with times, places, private events and reminders that pop on the phone as the chronicle clock reaches them, and a shared month calendar. Drives the phone's status bar clock and home-screen date. Requires vtm-chronicle-phone.",
+  "version": "0.5.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -25,6 +25,13 @@
           "minimum": "0.5.0"
         }
       }
+    ],
+    "recommends": [
+      {
+        "id": "vtm-chronicle-phone-weather",
+        "type": "module",
+        "reason": "Tonight runs from the real Las Vegas sunset to sunrise for the chronicle date; without it the night is 6 PM to 6 AM."
+      }
     ]
   },
   "esmodules": [
@@ -41,5 +48,8 @@
     {
       "name": "genny"
     }
+  ],
+  "styles": [
+    "styles/calendar.css"
   ]
 }

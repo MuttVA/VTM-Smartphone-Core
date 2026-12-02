@@ -1,55 +1,88 @@
-<div class="vtm-map-screen">
+<div class="vtm-map-screen nm">
   <div class="vtm-map-canvas"></div>
+
+  <div class="nm-top">
+    <div class="nm-search">
+      <span class="nm-logo" title="Nocturne Maps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="nm-logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5294f"/><stop offset="1" stop-color="#6a1b9a"/></linearGradient></defs><path fill="url(#nm-logo-g)" d="M12 1.6c-4.3 0-7.8 3.4-7.8 7.7 0 5.6 6.7 12.2 7.2 12.7.3.3.9.3 1.2 0 .5-.5 7.2-7.1 7.2-12.7 0-4.3-3.5-7.7-7.8-7.7z"/><path fill="#fff" d="M13.6 5.3a4.3 4.3 0 1 0 2.5 7.2 3.4 3.4 0 1 1-2.5-7.2z"/></svg>
+      </span>
+      <input type="text" class="nm-search-input" placeholder="Search here" autocomplete="off" spellcheck="false">
+      <button type="button" class="nm-icon-btn nm-search-clear hidden" data-action="search-clear" title="Clear"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" class="nm-avatar" data-action="avatar" title="People"></button>
+    </div>
+    <div class="nm-chips"></div>
+  </div>
+  <div class="nm-suggest hidden"></div>
+
+  <div class="nm-dirbox hidden">
+    <div class="nm-dir-head">
+      <button type="button" class="nm-icon-btn" data-action="dir-back" title="Back"><i class="fa-solid fa-arrow-left"></i></button>
+      <div class="nm-dir-fields">
+        <label class="nm-dir-field"><span class="nm-dir-dot is-from"></span><select class="nm-dir-from" title="From"></select></label>
+        <label class="nm-dir-field"><span class="nm-dir-dot is-to"><i class="fa-solid fa-location-dot"></i></span><select class="nm-dir-to" title="To"></select></label>
+      </div>
+      <button type="button" class="nm-icon-btn" data-action="dir-swap" title="Swap start and destination"><i class="fa-solid fa-arrow-right-arrow-left fa-rotate-90"></i></button>
+    </div>
+    <div class="nm-modes"></div>
+  </div>
+
+  <div class="nm-pickbar hidden"><i class="fa-solid fa-hand-pointer"></i><span class="nm-pickbar-text"></span><button type="button" data-action="pick-cancel">Cancel</button></div>
+
+  <div class="nm-fabs">
+    <button type="button" class="nm-fab-sm" data-action="toggle-filters" title="Layers"><i class="fa-solid fa-layer-group"></i></button>
+    <button type="button" class="nm-fab-sm" data-action="toggle-expand" title="Bigger map"><i class="fa-solid fa-expand"></i></button>
+  </div>
+
+  <div class="nm-fab-stack">
+    <button type="button" class="nm-fab-sm nm-locate" data-action="locate" title="Your location"><i class="fa-solid fa-location-crosshairs"></i></button>
+    <button type="button" class="nm-fab-go" data-action="go" title="Directions"><i class="fa-solid fa-diamond-turn-right"></i></button>
+  </div>
+
+  <div class="nm-brand-mark" aria-hidden="true"><span>Noc</span><span>turne</span></div>
 
   <div class="vtm-map-trail-banner hidden"><i class="fa-solid fa-route"></i><span class="vtm-map-trail-text"></span><button type="button" data-action="trail-close" title="Close the trail"><i class="fa-solid fa-xmark"></i></button></div>
 
-  <div class="vtm-map-toolbar">
-    <button type="button" class="vtm-map-tool-btn" data-action="tool-pin" title="Add Pin">
-      <i class="fa-solid fa-location-dot"></i>
-    </button>
-    <button type="button" class="vtm-map-tool-btn" data-action="tool-line" title="Draw Route">
-      <i class="fa-solid fa-route"></i>
-    </button>
-    <button type="button" class="vtm-map-tool-btn" data-action="tool-area" title="Draw Area">
-      <i class="fa-solid fa-draw-polygon"></i>
-    </button>
-    <button type="button" class="vtm-map-tool-btn" data-action="tool-search" title="Search">
-      <i class="fa-solid fa-magnifying-glass"></i>
-    </button>
+  <div class="nm-toast" role="status"></div>
+
+  <div class="nm-sheet hidden">
+    <button type="button" class="nm-grabber" title="Bigger / smaller"><span></span></button>
+    <button type="button" class="nm-icon-btn nm-sheet-close" title="Close"><i class="fa-solid fa-xmark"></i></button>
+    <div class="nm-sheet-body"></div>
   </div>
 
-  {{#if isGM}}
-  <button type="button" class="vtm-map-default-view-btn" data-action="set-default-view" title="Set Current View as Default">
-    <i class="fa-solid fa-thumbtack"></i>
-  </button>
-  {{/if}}
+  <nav class="nm-nav">
+    <button type="button" data-tab="explore" class="is-active"><i class="fa-solid fa-location-dot"></i><span>Explore</span></button>
+    <button type="button" data-tab="people"><i class="fa-solid fa-user-group"></i><span>People</span></button>
+    <button type="button" data-tab="saved"><i class="fa-regular fa-bookmark"></i><span>Saved</span></button>
+    <button type="button" data-tab="contribute"><i class="fa-solid fa-circle-plus"></i><span>Contribute</span></button>
+  </nav>
 
-  <div class="vtm-map-people-controls">
-    {{#if isPlayer}}
-    <button type="button" class="vtm-map-view-btn" data-action="toggle-share" title="Share your location with the table"><i class="fa-solid fa-location-arrow"></i></button>
-    <button type="button" class="vtm-map-view-btn" data-action="im-here" title="I'm here: tap where your character is"><i class="fa-solid fa-street-view"></i></button>
-    {{/if}}
-    {{#if canPinScene}}
-    <button type="button" class="vtm-map-view-btn" data-action="pin-scene" title="Pin the current scene to a place: everyone with a token in it is there"><i class="fa-solid fa-clapperboard"></i></button>
-    {{/if}}
-  </div>
-
-  <div class="vtm-map-view-controls">
-    <button type="button" class="vtm-map-view-btn" data-action="toggle-filters" title="Show/Hide Layers">
-      <i class="fa-solid fa-sliders"></i>
-    </button>
-    <button type="button" class="vtm-map-view-btn" data-action="toggle-expand" title="Expand">
-      <i class="fa-solid fa-expand"></i>
-    </button>
-  </div>
-
-  <div class="vtm-map-filters-panel hidden">
-    <label><input type="checkbox" class="vtm-map-filter-marker" checked> Pins</label>
-    <label><input type="checkbox" class="vtm-map-filter-line" checked> Routes</label>
-    <label><input type="checkbox" class="vtm-map-filter-polygon" checked> Areas</label>
-    <label><input type="checkbox" class="vtm-map-filter-mine"> Only show mine</label>
-    <label><input type="checkbox" class="vtm-map-filter-people" checked> People</label>
-    <label><input type="checkbox" class="vtm-map-filter-feed" checked> Nightfeed posts</label>
+  <div class="vtm-map-filters-panel nm-layers hidden">
+    <div class="nm-layers-head"><strong>Map type</strong><button type="button" class="nm-icon-btn" data-action="layers-close" title="Close"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="nm-looks">
+      <button type="button" data-look="day"><span class="nm-look-swatch is-day"></span>Default</button>
+      <button type="button" data-look="night"><span class="nm-look-swatch is-night"></span>Night</button>
+      <button type="button" data-look="satellite"><span class="nm-look-swatch is-satellite"></span>Satellite</button>
+      <button type="button" data-look="noir"><span class="nm-look-swatch is-noir"></span>Noir</button>
+      <button type="button" data-look="street"><span class="nm-look-swatch is-street"></span>Classic</button>
+    </div>
+    <div class="vtm-map-filters-title">Map details</div>
+    <div class="nm-layer-grid">
+      <label><input type="checkbox" data-filter="people" checked> People</label>
+      <label><input type="checkbox" data-filter="marker" checked> Pins</label>
+      <label><input type="checkbox" data-filter="line" checked> Routes</label>
+      <label><input type="checkbox" data-filter="polygon" checked> Areas</label>
+      <label><input type="checkbox" data-filter="feed" checked> Nightfeed posts</label>
+      <label><input type="checkbox" data-filter="onlyMine"> Only mine</label>
+    </div>
+    <div class="vtm-map-filters-title">Kindred pins</div>
+    <div class="nm-layer-grid">
+      <label><input type="checkbox" data-filter="elysium" checked> <i class="fa-solid fa-landmark is-elysium"></i> Elysium</label>
+      <label><input type="checkbox" data-filter="feeding" checked> <i class="fa-solid fa-droplet is-feeding"></i> Feeding</label>
+      <label><input type="checkbox" data-filter="haven" checked> <i class="fa-solid fa-house-chimney is-haven"></i> Havens</label>
+      <label><input type="checkbox" data-filter="heat" checked> <i class="fa-solid fa-fire is-heat"></i> Heat</label>
+      <label><input type="checkbox" data-filter="seen" checked> <i class="fa-solid fa-user-secret is-seen"></i> Last seen</label>
+    </div>
   </div>
 
   <div class="vtm-map-draw-bar hidden">
@@ -60,16 +93,6 @@
     </div>
   </div>
 
-  <div class="vtm-map-search-bar hidden">
-    <div class="vtm-map-search-row">
-      <input type="text" class="vtm-map-search-input" placeholder="Search for a place or address…">
-      <button type="button" class="vtm-phone-icon-btn" data-action="search-close" title="Close">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-    <div class="vtm-map-search-results"></div>
-  </div>
-
   <div class="vtm-map-edit-panel hidden">
     <div class="vtm-map-edit-header">
       <span class="vtm-map-edit-title">New Pin</span>
@@ -77,23 +100,32 @@
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
-    <input type="text" class="vtm-map-edit-label" placeholder="Label" maxlength="60">
-    <textarea class="vtm-map-edit-description" placeholder="Description (optional)" rows="2"></textarea>
+    <div class="vtm-map-edit-row vtm-map-edit-kind-row">
+      <select class="vtm-map-edit-kind" title="What is this place?"></select>
+    </div>
+    <input type="text" class="vtm-map-edit-label" placeholder="Name" maxlength="60">
+    <input type="text" class="vtm-map-edit-address" placeholder="Address (optional)" maxlength="120">
+    <div class="vtm-map-edit-row vtm-map-edit-seen-row">
+      <i class="fa-solid fa-user-secret"></i>
+      <input type="text" class="vtm-map-edit-spc" list="vtm-map-spc-names" placeholder="Who was seen here?" maxlength="60">
+      <datalist id="vtm-map-spc-names" class="vtm-map-spc-names"></datalist>
+    </div>
+    <div class="vtm-map-edit-row vtm-map-edit-heat-row">
+      <i class="fa-solid fa-fire"></i>
+      <span>Heat</span>
+      <input type="range" class="vtm-map-edit-heat" min="1" max="5" step="1" value="2">
+      <b class="vtm-map-edit-heat-value">2</b>
+    </div>
+    <div class="vtm-map-edit-row vtm-map-edit-resonance-row">
+      <i class="fa-solid fa-droplet"></i>
+      <select class="vtm-map-edit-resonance" title="Resonance of the herd here"></select>
+    </div>
+    <textarea class="vtm-map-edit-description" placeholder="Notes (optional)" rows="2"></textarea>
     <div class="vtm-map-edit-row">
-      <label class="vtm-map-edit-color-label">
-        <span>Color</span>
+      <select class="vtm-map-edit-vis" title="Who can see this"></select>
+      <label class="vtm-map-edit-color-label" title="Color">
         <input type="color" class="vtm-map-edit-color" value="#8a2a3a">
       </label>
-      <select class="vtm-map-edit-icon">
-        <option value="fa-solid fa-location-dot">Pin</option>
-        <option value="fa-solid fa-house">Haven</option>
-        <option value="fa-solid fa-building">Business</option>
-        <option value="fa-solid fa-martini-glass">Nightlife</option>
-        <option value="fa-solid fa-car">Transit</option>
-        <option value="fa-solid fa-eye">Watched</option>
-        <option value="fa-solid fa-triangle-exclamation">Danger</option>
-        <option value="fa-solid fa-skull">Kill Site</option>
-      </select>
     </div>
     <div class="vtm-map-edit-actions">
       <button type="button" class="vtm-map-edit-delete hidden" data-action="edit-delete">Delete</button>

@@ -1,8 +1,15 @@
 {
   "vtm-chronicle-phone-notes": {
     "AppLabel": "Notes",
+    "journal": {
+      "Send": "Send to phones (Notes)"
+    },
     "errors": {
-      "PhoneMissing": "VtM Chronicle Suite — Phone: Notes requires the vtm-chronicle-phone module to be installed and enabled."
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Notes requires the vtm-chronicle-phone module to be installed and enabled.",
+      "GMOnly": "Only the Storyteller can send handouts.",
+      "NoRecipients": "Pick at least one player.",
+      "EmptyJournal": "That journal has no text or picture to send.",
+      "EmptyNote": "Write something first."
     }
   }
 }

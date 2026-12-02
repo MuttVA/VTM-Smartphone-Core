@@ -2137,8 +2137,9 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'shell-back':
       case 'shell-close':
       case 'shell-min':
-      case 'shell-popout': {
-        const target = { 'shell-back': 'phone-back', 'shell-close': 'phone-close', 'shell-min': 'phone-minimize', 'shell-popout': 'phone-popout' }[action]
+      case 'shell-popout':
+      case 'shell-rotate': {
+        const target = { 'shell-back': 'phone-back', 'shell-close': 'phone-close', 'shell-min': 'phone-minimize', 'shell-popout': 'phone-popout', 'shell-rotate': 'phone-rotate' }[action]
         const real = contentEl.closest('#vtm-phone-frame, .vtm-phone-frame')?.querySelector(`[data-action="${target}"]`)
         if (real) return real.click()
         if (action === 'shell-back') return context.goHome?.()
@@ -4383,7 +4384,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     render: renderFeed,
     // Phone 0.27+: drop or paste a picture on Nightfeed to post it.
     onImage: onFeedImage,
-    imageHint: 'Drop to post'
+    imageHint: 'Drop to post',
+    // Phone 0.32+: sideways layout in styles/feed.css (tab rail on the left, centred posts,
+    // tall stories in the middle). Nothing re-renders on a turn.
+    wide: true
   })
 
   primeTracking()

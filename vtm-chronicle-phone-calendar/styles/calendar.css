@@ -1,0 +1,174 @@
+/* VtM Chronicle Suite — Phone: Calendar (0.4.0).
+   Chronicle UI look: a night-sky header with a sunset-to-sunrise bar, glass
+   cards for Tonight, Coming up and the month grid. Every rule is scoped under
+   .vcal (phone CSS is global). Tokens fall back so it works without Core. */
+
+.vcal {
+  --vcal-accent: var(--vtm-phone-accent, var(--vtmc-accent, #ff2f55));
+  --vcal-accent-rgb: var(--vtm-phone-accent-rgb, var(--vtmc-accent-rgb, 255, 47, 85));
+  --vcal-text: var(--vtmc-text, #f3ebed);
+  --vcal-dim: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64));
+  --vcal-faint: var(--vtmc-text-faint, rgba(243, 235, 237, 0.4));
+  --vcal-line: var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  --vcal-card: rgba(255, 255, 255, 0.04);
+  --vcal-gold: var(--vtmc-gold, #d2ab45);
+  --vcal-danger: var(--vtmc-danger, #ff4d5e);
+
+  margin: -14px;
+  min-height: calc(100% + 28px);
+  padding: 0 12px 22px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--vcal-text);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 1.35;
+  background: linear-gradient(180deg, #0a0812 0%, #0d0a10 220px, var(--vtmc-ink, #0c080b) 100%);
+}
+.vcal *, .vcal *::before, .vcal *::after { box-sizing: border-box; }
+.vcal :where(button, input, select) { font: inherit; color: inherit; margin: 0; box-shadow: none; text-shadow: none; }
+.vcal :where(button) { background: none; border: 0; width: auto; height: auto; line-height: inherit; padding: 0; cursor: pointer; }
+.vcal :where(input, select) { height: 32px; padding: 0 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--vcal-line); color: var(--vcal-text); font-size: 12px; min-width: 0; width: 100%; }
+.vcal :where(input[type=checkbox]) { width: auto; height: auto; }
+.vcal select option { background: #151014; }
+.vcal input[type=time]::-webkit-calendar-picker-indicator { filter: invert(0.85); }
+.vcal :where(p) { margin: 0; }
+.vcal :where(summary) { list-style: none; }
+.vcal summary::-webkit-details-marker { display: none; }
+
+/* ---------- hero ---------- */
+.vcal-hero {
+  margin: 0 -12px;
+  padding: 22px 16px 14px;
+  text-align: center;
+  background:
+    radial-gradient(90% 70% at 50% 120%, rgba(var(--vcal-accent-rgb), 0.35), transparent 70%),
+    linear-gradient(180deg, #0b1030, #1d1235 60%, rgba(40, 14, 30, 0.9));
+  border-bottom: 1px solid var(--vcal-line);
+}
+.vcal.is-day .vcal-hero { background: linear-gradient(180deg, #23314d, #50456a 60%, #8a5a5a); }
+.vcal-time { font-size: 44px; font-weight: 200; letter-spacing: -0.02em; line-height: 1; color: #fff; }
+.vcal-date { font-size: 12.5px; color: rgba(255, 255, 255, 0.8); margin-top: 5px; }
+.vcal-night { margin-top: 14px; }
+.vcal-night-ends { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; color: rgba(255, 255, 255, 0.7); }
+.vcal-night-ends .fa-moon { color: #c9b8ff; }
+.vcal-night-ends .fa-sun { color: var(--vcal-gold); }
+.vcal-night-status { font-weight: 600; color: #fff; }
+.vcal-night.is-urgent .vcal-night-status { color: var(--vcal-danger); text-shadow: 0 0 10px rgba(255, 77, 94, 0.6); }
+.vcal-night-track { position: relative; height: 6px; margin-top: 6px; border-radius: 999px; background: linear-gradient(90deg, rgba(160, 102, 255, 0.25), rgba(255, 255, 255, 0.08) 50%, rgba(210, 171, 69, 0.35)); overflow: visible; }
+.vcal-night-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6b4bd6, var(--vcal-accent)); box-shadow: 0 0 10px rgba(var(--vcal-accent-rgb), 0.5); }
+.vcal-night.is-urgent .vcal-night-fill { background: linear-gradient(90deg, var(--vcal-accent), var(--vcal-gold)); }
+.vcal-night-now { position: absolute; top: 50%; width: 11px; height: 11px; margin-left: -5.5px; margin-top: -5.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(var(--vcal-accent-rgb), 0.45); }
+.vcal-paused { display: inline-flex; gap: 6px; align-items: center; margin-top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(245, 184, 61, 0.15); color: var(--vtmc-warn, #f5b83d); font-size: 10.5px; font-weight: 600; }
+
+/* ---------- tabs ---------- */
+.vcal-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+.vcal .vcal-tab { height: 30px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--vcal-dim); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.vcal .vcal-tab.is-active { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+
+/* ---------- cards ---------- */
+.vcal-card { background: var(--vcal-card); border: 1px solid var(--vcal-line); border-radius: 16px; padding: 10px 11px; display: flex; flex-direction: column; gap: 8px; }
+.vcal-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vcal-dim); }
+.vcal-card-head i { margin-right: 4px; }
+.vcal-muted { font-size: 10.5px; color: var(--vcal-faint); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vcal-empty { font-size: 12px; color: var(--vcal-faint); padding: 6px 2px; font-style: italic; }
+.vcal-day-label { font-size: 11.5px; font-weight: 600; color: var(--vcal-text); margin-top: 2px; }
+
+/* ---------- agenda rows ---------- */
+.vcal-list { display: flex; flex-direction: column; gap: 4px; }
+.vcal-row { display: flex; align-items: center; gap: 9px; padding: 8px 8px 8px 0; border-radius: 12px; border-left: 3px solid rgba(var(--vcal-accent-rgb), 0.7); background: rgba(255, 255, 255, 0.035); }
+.vcal-row.is-private { border-left-color: rgba(160, 102, 255, 0.8); }
+.vcal-row.is-allnight { border-left-color: rgba(255, 255, 255, 0.25); }
+.vcal-row.is-soon { background: rgba(var(--vcal-accent-rgb), 0.1); }
+.vcal-row.is-now { background: rgba(var(--vcal-accent-rgb), 0.18); box-shadow: inset 0 0 0 1px rgba(var(--vcal-accent-rgb), 0.45); }
+.vcal-row.is-past { opacity: 0.45; }
+.vcal-row-time { flex: 0 0 62px; display: flex; flex-direction: column; align-items: flex-end; padding-right: 2px; font-size: 11.5px; font-weight: 600; color: #fff; white-space: nowrap; }
+.vcal-row-time small { font-size: 9.5px; font-weight: 500; color: var(--vcal-dim); }
+.vcal-row.is-soon .vcal-row-time small, .vcal-row.is-now .vcal-row-time small { color: var(--vcal-accent); filter: brightness(1.4); }
+.vcal-row-body { flex: 1 1 auto; min-width: 0; }
+.vcal-row-text { font-size: 12.5px; color: var(--vcal-text); overflow-wrap: anywhere; }
+.vcal-row-meta { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 2px; font-size: 10px; color: var(--vcal-faint); }
+.vcal-row-meta i { margin-right: 2px; }
+.vcal .vcal-bell { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 30px; padding: 3px; border-radius: 8px; color: var(--vcal-faint); font-size: 13px; }
+.vcal .vcal-bell small { font-size: 8.5px; font-weight: 600; white-space: nowrap; }
+.vcal .vcal-bell.is-on { color: var(--vcal-gold); }
+.vcal .vcal-bell:hover, .vcal .vcal-del:hover { background: rgba(255, 255, 255, 0.08); }
+.vcal .vcal-del { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 8px; color: var(--vcal-faint); font-size: 11px; }
+.vcal .vcal-del:hover { color: var(--vcal-danger); }
+
+/* ---------- add form ---------- */
+.vcal-add { display: flex; flex-direction: column; gap: 5px; padding-top: 8px; border-top: 1px solid var(--vcal-line); }
+.vcal-add-row { display: flex; gap: 5px; align-items: center; }
+.vcal-add-row input[type=time] { flex: 0 0 108px; }
+.vcal-add-row select { flex: 1 1 auto; }
+.vcal-check { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--vcal-dim); white-space: nowrap; cursor: pointer; }
+.vcal-check input { accent-color: var(--vcal-accent); }
+.vcal .vcal-add-btn { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px; background: var(--vcal-accent); color: #fff; box-shadow: 0 4px 14px rgba(var(--vcal-accent-rgb), 0.35); }
+.vcal .vcal-add-btn:hover { filter: brightness(1.12); }
+
+/* ---------- month ---------- */
+.vcal-month-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.vcal .vcal-icon-btn { width: 28px; height: 28px; border-radius: 8px; color: var(--vcal-dim); }
+.vcal .vcal-icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.vcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.vcal-weekday { text-align: center; font-size: 9.5px; font-weight: 600; color: var(--vcal-faint); padding-bottom: 2px; }
+.vcal .vcal-cell { position: relative; aspect-ratio: 1; border-radius: 50%; font-size: 12px; color: var(--vcal-text); display: flex; align-items: center; justify-content: center; }
+.vcal .vcal-cell:hover { background: rgba(255, 255, 255, 0.08); }
+.vcal .vcal-cell.is-empty { cursor: default; }
+.vcal .vcal-cell.is-today { background: var(--vcal-accent); color: #fff; font-weight: 700; box-shadow: 0 0 12px rgba(var(--vcal-accent-rgb), 0.45); }
+.vcal .vcal-cell.is-selected { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7); }
+.vcal .vcal-cell.has-events::after { content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--vcal-gold); }
+.vcal .vcal-cell.is-today.has-events::after { background: #fff; }
+
+/* ---------- Storyteller ---------- */
+.vcal-st { background: rgba(8, 6, 10, 0.7); }
+.vcal-st > summary { cursor: pointer; }
+.vcal-st[open] > summary { padding-bottom: 7px; border-bottom: 1px solid var(--vcal-line); }
+.vcal-st-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.vcal-st-grid .vcal-chip:first-child { grid-column: span 2; }
+.vcal-st-grid [data-advance^="sun:"] { grid-column: span 2; }
+.vcal .vcal-chip { display: flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--vcal-line); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.vcal .vcal-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.vcal .vcal-chip.is-accent { background: var(--vcal-accent); border-color: transparent; color: #fff; }
+.vcal-set-form { display: flex; flex-direction: column; gap: 6px; }
+.vcal-set-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr; gap: 4px; }
+.vcal-set-row label { display: flex; flex-direction: column; gap: 2px; font-size: 9.5px; color: var(--vcal-faint); }
+.vcal-set-row input { padding: 0 4px; text-align: center; }
+.vcal .vcal-set-btn { width: 100%; }
+
+.vcal :focus-visible { outline: 2px solid var(--vcal-accent); outline-offset: 2px; }
+
+/* ---------- Sideways phone (0.5, Phone 0.32+): the clock and night bar fill a panel on the
+   left, Tonight / Month and their cards scroll on the right. Pure layout, no re-render. ---------- */
+#vtm-phone-frame[data-orient="wide"] .vcal {
+  margin: -14px -14px -18px -44px;
+  min-height: calc(100% + 32px);
+  padding: 0 14px 22px 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 38%) minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+#vtm-phone-frame[data-orient="wide"] .vcal > * { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .vcal > .vcal-tabs { margin-top: 12px; }
+#vtm-phone-frame[data-orient="wide"] .vcal > .vcal-hero {
+  grid-column: 1;
+  grid-row: 1 / span 30;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(var(--vtm-wide-h, 440px) - 34px);
+  margin: 0;
+  padding: 0 18px 0 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-bottom: 0;
+  border-right: 1px solid var(--vcal-line);
+}
+#vtm-phone-frame[data-orient="wide"][data-wide-size="huge"] .vcal > .vcal-hero { height: calc(var(--vtm-wide-h, 700px) - 40px); }
+#vtm-phone-frame[data-orient="wide"] .vcal-time { font-size: clamp(44px, calc(var(--vtm-wide-h, 440px) * 0.13), 96px); }

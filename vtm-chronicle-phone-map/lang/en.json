@@ -10,10 +10,34 @@
     "errors": {
       "PhoneMissing": "VtM Chronicle Suite — Phone: Maps requires the VtM Chronicle Suite — Phone module to be active.",
       "LeafletMissing": "The Maps app couldn't load its mapping library — try restarting Foundry. If this keeps happening, tell your GM.",
-      "NoLabel": "Give it a label before saving."
+      "NoLabel": "Give it a label before saving.",
+      "MapLibreMissing": "The new Maps screen couldn't load its map library. Try restarting Foundry, or switch Nocturne Maps 2.0 off in Game Settings."
     },
     "warnings": {
-      "NoStoreYet": "The shared map store hasn't been created yet — ask your GM to open the Maps app once first."
+      "NoStoreYet": "Your map pins have nowhere to go yet. Ask your GM to log in once so the map can set itself up."
+    },
+    "settings": {
+      "Look": {
+        "Name": "Map look",
+        "Hint": "Default: a light street map like the big maps apps. Night: the dark map. Satellite: aerial photos with street names. Noir: the dark map with a blood tint. Classic: plain OpenStreetMap.",
+        "Day": "Default",
+        "Night": "Night",
+        "Satellite": "Satellite",
+        "Noir": "Noir",
+        "Street": "Classic"
+      },
+      "EveryoneSeen": {
+        "Name": "Everyone sees every character",
+        "Hint": "On: every character's dot shows on every player's map (a phone in airplane mode, dead or taken still hides it). Off: players only see those who turned on Share Location."
+      },
+      "GeoapifyKey": {
+        "Name": "Geoapify key",
+        "Hint": "For Nocturne Maps 2.0: exact street addresses, nearby places (restaurants, gas, coffee...) and routes. Free at myprojects.geoapify.com. Without it, Maps uses free services that miss some house numbers. Lock the key to your Foundry address in Geoapify."
+      },
+      "ClassicMap": {
+        "Name": "Use the old Maps screen (1.0)",
+        "Hint": "Nocturne Maps 2.0 is the Maps screen for everyone. Tick this only if the new screen gives this computer trouble; it brings back the old flat map here."
+      }
     }
   }
 }

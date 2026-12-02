@@ -1,0 +1,53 @@
+/* Messages 0.14: sideways phone (Phone 0.32+). The list on the left, the open chat on the right.
+   Only applies while the phone frame is turned; upright is untouched. */
+
+#vtm-phone-frame[data-orient="wide"] .vtm-phone-screen.vtm-msg-split-host {
+  overflow: hidden;
+  padding-top: 8px;
+  padding-bottom: 10px;
+}
+.vtm-msg-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 36%) 1fr;
+}
+#vtm-phone-frame[data-wide-size="huge"] .vtm-msg-split { grid-template-columns: minmax(300px, 30%) 1fr; }
+.vtm-msg-pane { min-width: 0; min-height: 0; }
+.vtm-msg-pane--list {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.vtm-msg-pane--main {
+  display: flex;
+  flex-direction: column;
+  padding-left: 12px;
+  overflow: hidden;
+}
+/* group info is a plain page: it scrolls */
+.vtm-msg-pane--main:has(> .vtm-messages-group-info, [data-action="back-to-group"]) { overflow-y: auto; }
+
+/* the list already has the back way out and the Speaking-as picker */
+.vtm-msg-pane--main [data-action="back-to-list"],
+.vtm-msg-pane--main .vtm-messages-gm-bar { display: none; }
+.vtm-msg-pane--main .vtm-messages-thread-header { padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+
+.vtm-msg-pane--list .vtm-messages-row { border-radius: 10px; }
+.vtm-msg-pane--list .vtm-messages-row.is-selected {
+  background: color-mix(in srgb, var(--vtm-phone-accent, #b3123b) 26%, transparent);
+  box-shadow: inset 3px 0 0 var(--vtm-phone-accent, #b3123b);
+}
+.vtm-msg-pane--main .vtm-messages-bubble-col { max-width: min(72%, 460px); }
+
+.vtm-msg-pick {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+}
+.vtm-msg-pick i { font-size: 34px; opacity: 0.6; }

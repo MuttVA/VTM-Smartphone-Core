@@ -1,13 +1,50 @@
-<div class="vtm-relationship-header">
-  <button type="button" class="vtm-phone-icon-btn" data-action="back-to-contacts" title="Back">
-    <i class="fa-solid fa-chevron-left"></i>
-  </button>
-  <img class="vtm-relationship-avatar" src="{{img}}" alt="">
-  <div class="vtm-relationship-header-body">
-    <div class="vtm-relationship-name">{{name}}</div>
-    <div class="vtm-relationship-actor-name">{{actorName}}</div>
+<div class="vcx vcx-card-screen">
+<div class="vcx-hero">
+  <div class="vcx-hero-bar">
+    <button type="button" class="vcx-icon-btn" data-action="back-to-contacts" title="All contacts"><i class="fa-solid fa-chevron-left"></i></button>
+    <button type="button" class="vcx-icon-btn vcx-star{{#if favorite}} is-on{{/if}}" data-action="toggle-favorite" title="{{#if favorite}}Remove from Favourites{{else}}Add to Favourites{{/if}}"><i class="fa-{{#if favorite}}solid{{else}}regular{{/if}} fa-star"></i></button>
   </div>
+  <span class="vcx-avatar vcx-avatar--hero"><img src="{{img}}" alt=""></span>
+  <div class="vcx-hero-name">{{name}}</div>
+  {{#if titleLine}}<div class="vcx-hero-titles">{{titleLine}}</div>{{/if}}
+  {{#if showActorName}}<div class="vcx-hero-actor">{{actorName}}</div>{{/if}}
+  {{#if groupNames.length}}
+  <div class="vcx-chips">{{#each groupNames}}<span class="vcx-chip"><i class="fa-solid fa-people-group"></i> {{this}}</span>{{/each}}</div>
+  {{/if}}
+  {{#if lastTouch}}<div class="vcx-hero-last"><i class="fa-solid {{lastTouch.icon}}"></i> {{lastTouch.text}}</div>{{/if}}
 </div>
+
+<div class="vcx-quick">
+  <button type="button" class="vcx-quick-btn" data-action="message" data-actor-id="{{actorId}}" {{#unless canMessage}}disabled title="Needs the Messages app"{{/unless}}>
+    <i class="fa-solid fa-comment"></i><span>Message</span>{{#if unread}}<span class="vcx-unread vcx-unread--float">{{unread}}</span>{{/if}}
+  </button>
+  <button type="button" class="vcx-quick-btn" data-action="call" data-actor-id="{{actorId}}" {{#unless canCall}}disabled title="Needs the Calls app"{{/unless}}>
+    <i class="fa-solid fa-phone"></i><span>Call</span>
+  </button>
+  <button type="button" class="vcx-quick-btn{{#if editing}} is-on{{/if}}" data-action="toggle-edit">
+    <i class="fa-solid fa-pen"></i><span>Edit</span>
+  </button>
+</div>
+
+{{#if editing}}
+<div class="vcx-sheet vcx-edit">
+  <input type="text" class="vcx-input vcx-edit-name" value="{{name}}" placeholder="Nickname" maxlength="40">
+  <div class="vcx-sheet-actions">
+    <button type="button" class="vcx-btn vcx-btn--ghost" data-action="choose-image"><i class="fa-solid fa-image"></i> Photo</button>
+    {{#if hasCustomImg}}<button type="button" class="vcx-btn vcx-btn--ghost" data-action="reset-image"><i class="fa-solid fa-rotate-left"></i> Use portrait</button>{{/if}}
+  </div>
+  <div class="vcx-sheet-actions">
+    {{#if confirmDelete}}
+    <button type="button" class="vcx-btn vcx-btn--ghost" data-action="cancel-delete">Keep</button>
+    <button type="button" class="vcx-btn vcx-btn--danger" data-action="delete-contact"><i class="fa-solid fa-trash"></i> Delete {{name}}?</button>
+    {{else}}
+    <button type="button" class="vcx-btn vcx-btn--ghost vcx-btn--danger-text" data-action="ask-delete"><i class="fa-solid fa-trash"></i> Delete</button>
+    <button type="button" class="vcx-btn vcx-btn--primary" data-action="save-contact"><i class="fa-solid fa-check"></i> Save</button>
+    {{/if}}
+  </div>
+  <p class="vcx-hint">Drop or paste a picture here to use it.</p>
+</div>
+{{/if}}
 
 <div class="vtm-relationship-tabs">
   <button type="button" class="vtm-relationship-tab {{#if isRelationship}}is-active{{/if}}" data-action="switch-relationship-tab" data-tab="relationship">Relationship</button>
@@ -127,4 +164,6 @@
     <i class="fa-solid fa-check"></i> Save Notes
   </button>
   {{/if}}
+</div>
+
 </div>

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nocturne Maps data test</title>
+<link rel="stylesheet" href="../lib/leaflet/leaflet.css">
+<script src="../lib/leaflet/leaflet.js"></script>
+<!--
+  Maps 2.0 step 1: is Geoapify good enough for real Las Vegas addresses and places?
+  Open from Foundry: http://localhost:30000/modules/vtm-chronicle-phone-map/tools/geo-test.html
+  The key stays in this page's browser storage only. Nothing is sent anywhere but Geoapify,
+  Photon (for comparison) and the Esri tile server.
+-->
+<style>
+  :root { --bg:#111317; --panel:#1b1e24; --line:#2c3038; --text:#e8e8ea; --muted:#9aa0aa; --ok:#2e9d5b; --warn:#c98a1b; --bad:#c43c4c; --accent:#e5294f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  header h1 { font-size:17px; margin:0 12px 0 0; }
+  input, textarea, button, select { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
+  button { cursor:pointer; background:var(--accent); border-color:var(--accent); font-weight:600; }
+  button.ghost { background:var(--panel); border-color:var(--line); font-weight:400; }
+  main { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); height:calc(100vh - 62px); }
+  #left { overflow:auto; padding:12px 16px; border-right:1px solid var(--line); }
+  #map { height:100%; }
+  textarea { width:100%; height:120px; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+  th, td { text-align:left; padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--bg); }
+  tr.row:hover { background:#20242b; cursor:pointer; }
+  .b { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; font-weight:600; }
+  .ok { background:var(--ok); } .warn { background:var(--warn); } .bad { background:var(--bad); }
+  .muted { color:var(--muted); font-size:12px; }
+  h2 { font-size:15px; margin:18px 0 4px; }
+  #summary { margin-top:8px; }
+  @media (max-width: 800px) { main { grid-template-columns:1fr; height:auto; } #map { height:50vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nocturne Maps data test</h1>
+  <input id="key" type="password" placeholder="Geoapify API key" size="36" autocomplete="off">
+  <button id="run">Run address test</button>
+  <button id="runPlaces" class="ghost">Run places test</button>
+  <span id="status" class="muted"></span>
+</header>
+<main>
+  <section id="left">
+    <div class="muted">One search per line. Add the addresses that failed for you. "Expected" coordinates after a | are optional, for a distance check.</div>
+    <textarea id="queries"></textarea>
+    <div id="summary"></div>
+    <table id="results"><thead><tr><th>Search</th><th>Geoapify</th><th>Precision</th><th>Off by</th><th>Photon (today)</th></tr></thead><tbody></tbody></table>
+    <h2>Places near the Strip and Fremont</h2>
+    <div class="muted">How many real places each chip finds within 1.5 km.</div>
+    <table id="places"><thead><tr><th>Chip</th><th>Strip</th><th>Fremont</th><th>Sample names</th></tr></thead><tbody></tbody></table>
+  </section>
+  <div id="map"></div>
+</main>
+<script>
+const VEGAS = { lat: 36.1147, lng: -115.1728 }
+const RECT = 'rect:-115.40,35.95,-114.90,36.35'
+const DEFAULTS = [
+  '3600 S Las Vegas Blvd | 36.1126,-115.1767',
+  '3570 Las Vegas Blvd S | 36.1162,-115.1745',
+  '300 Stewart Ave | 36.1728,-115.1410',
+  '770 Las Vegas Blvd N | 36.1771,-115.1353',
+  '129 E Fremont St | 36.1705,-115.1446',
+  '707 Fremont St | 36.1677,-115.1365',
+  '495 S Main St | 36.1667,-115.1479',
+  '361 Symphony Park Ave | 36.1694,-115.1520',
+  '2000 S Las Vegas Blvd | 36.1475,-115.1566',
+  '255 Sands Ave | 36.1209,-115.1622',
+  '3333 Al Davis Way | 36.0908,-115.1833',
+  '4505 S Maryland Pkwy | 36.1076,-115.1430',
+  '107 E Charleston Blvd | 36.1590,-115.1520',
+  '1600 S Commerce St',
+  '4888 Dean Martin Dr',
+  '6000 W Charleston Blvd',
+  '2580 S Decatur Blvd',
+  '9480 S Eastern Ave',
+  'Bellagio',
+  'Neon Museum',
+  'In-N-Out Burger',
+  'Fremont Street Experience',
+  'Harry Reid International Airport',
+  'Sphere'
+]
+const CHIPS = [
+  ['Restaurants', 'catering.restaurant'], ['Fast food', 'catering.fast_food'], ['Coffee', 'catering.cafe'],
+  ['Bars', 'catering.bar,catering.pub'], ['Gas', 'service.vehicle.fuel'], ['Hotels', 'accommodation.hotel'],
+  ['Casinos', 'adult.casino'], ['Pharmacy', 'healthcare.pharmacy'], ['Groceries', 'commercial.supermarket,commercial.convenience'],
+  ['Parking', 'parking'], ['Bus stops', 'public_transport.bus']
+]
+const SPOTS = { Strip: { lat: 36.1147, lng: -115.1728 }, Fremont: { lat: 36.1700, lng: -115.1430 } }
+
+const $ = s => document.querySelector(s)
+const keyEl = $('#key')
+try { keyEl.value = localStorage.getItem('nm-geoapify-key') || '' } catch {}
+$('#queries').value = DEFAULTS.join('\n')
+
+const map = L.map('map').setView([VEGAS.lat, VEGAS.lng], 12)
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' }).addTo(map)
+const layer = L.layerGroup().addTo(map)
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function km (a, b) {
+  const R = 6371, t = x => x * Math.PI / 180
+  const h = Math.sin(t(b.lat - a.lat) / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(t(b.lng - a.lng) / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+function offBy (d) { return d == null ? '' : d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km` }
+
+function key () {
+  const k = keyEl.value.trim()
+  try { localStorage.setItem('nm-geoapify-key', k) } catch {}
+  return k
+}
+
+// Exact = the result is the building or place itself; approximate = street, postcode or city fallback.
+function precisionOf (r) {
+  const type = r.result_type, match = r.rank?.match_type, conf = r.rank?.confidence ?? 0
+  if ((type === 'building' || type === 'amenity') && conf >= 0.8 && match !== 'match_by_street') return ['Exact', 'ok']
+  if (type === 'building' || type === 'amenity') return ['Probably exact', 'warn']
+  if (type === 'street') return ['Street only', 'bad']
+  return [type || 'unknown', 'bad']
+}
+
+async function geoapify (text) {
+  const p = new URLSearchParams({ text, filter: RECT, bias: `proximity:${VEGAS.lng},${VEGAS.lat}`, format: 'json', limit: '1', apiKey: key() })
+  const res = await fetch(`https://api.geoapify.com/v1/geocode/search?${p}`)
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+  return (await res.json()).results?.[0] ?? null
+}
+async function photon (text) {
+  try {
+    const p = new URLSearchParams({ q: text, limit: '1', lang: 'en', bbox: '-115.40,35.95,-114.90,36.35', lat: VEGAS.lat, lon: VEGAS.lng })
+    const res = await fetch(`https://photon.komoot.io/api/?${p}`)
+    const f = (await res.json()).features?.[0]
+    if (!f) return null
+    const pr = f.properties
+    return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label: [pr.name, [pr.housenumber, pr.street].filter(Boolean).join(' ')].filter(Boolean).join(', '), type: pr.type }
+  } catch { return null }
+}
+
+$('#run').onclick = async () => {
+  if (!key()) { $('#status').textContent = 'Paste your Geoapify key first.'; return }
+  const lines = $('#queries').value.split('\n').map(s => s.trim()).filter(Boolean)
+  const body = $('#results tbody'); body.innerHTML = ''; layer.clearLayers()
+  let exact = 0, near = 0, total = 0
+  for (const [i, line] of lines.entries()) {
+    $('#status').textContent = `Searching ${i + 1} of ${lines.length}...`
+    const [q, exp] = line.split('|').map(s => s.trim())
+    const expected = exp ? { lat: +exp.split(',')[0], lng: +exp.split(',')[1] } : null
+    let g = null, err = ''
+    try { g = await geoapify(q) } catch (e) { err = e.message }
+    const ph = await photon(q)
+    total++
+    const tr = document.createElement('tr'); tr.className = 'row'
+    let gCell = err ? `<span class="b bad">error</span> <span class="muted">${esc(err)}</span>` : '<span class="b bad">nothing</span>'
+    let prec = '', dist = ''
+    if (g) {
+      const [label, cls] = precisionOf(g)
+      if (cls === 'ok') exact++
+      prec = `<span class="b ${cls}">${label}</span><div class="muted">${esc(g.result_type)} · ${esc(g.rank?.match_type ?? '')} · ${(g.rank?.confidence ?? 0).toFixed(2)}</div>`
+      gCell = `${esc(g.name && g.name !== g.address_line1 ? g.name + ', ' : '')}${esc(g.address_line1)}<div class="muted">${esc(g.address_line2)}</div>`
+      if (expected) { const d = km(expected, { lat: g.lat, lng: g.lon }); if (d < 0.15) near++; dist = `<span class="b ${d < 0.15 ? 'ok' : d < 0.5 ? 'warn' : 'bad'}">${offBy(d)}</span>` }
+      L.circleMarker([g.lat, g.lon], { radius: 7, color: '#e5294f', fillOpacity: 0.9 }).bindTooltip(`${q} → Geoapify`).addTo(layer)
+    }
+    if (expected) L.circleMarker([expected.lat, expected.lng], { radius: 4, color: '#2e9d5b', fillOpacity: 1 }).bindTooltip(`${q} → expected`).addTo(layer)
+    if (ph) L.circleMarker([ph.lat, ph.lng], { radius: 5, color: '#4a7fd6', fillOpacity: 0.7 }).bindTooltip(`${q} → Photon`).addTo(layer)
+    const pDist = ph && expected ? ` <span class="muted">(${offBy(km(expected, ph))})</span>` : ''
+    tr.innerHTML = `<td>${esc(q)}</td><td>${gCell}</td><td>${prec}</td><td>${dist}</td><td>${ph ? esc(ph.label) + pDist + `<div class="muted">${esc(ph.type)}</div>` : '<span class="b bad">nothing</span>'}</td>`
+    tr.onclick = () => { const pts = [g && [g.lat, g.lon], expected && [expected.lat, expected.lng], ph && [ph.lat, ph.lng]].filter(Boolean); if (pts.length) map.fitBounds(pts, { maxZoom: 18, padding: [40, 40] }) }
+    body.appendChild(tr)
+    await sleep(250)
+  }
+  $('#summary').innerHTML = `<b>${exact} of ${total}</b> exact (building or place). <b>${near}</b> landed within 150 m of the expected spot. <span class="muted">Red = Geoapify, green = expected, blue = today's search. Click a row to zoom.</span>`
+  $('#status').textContent = 'Done.'
+}
+
+$('#runPlaces').onclick = async () => {
+  if (!key()) { $('#status').textContent = 'Paste your Geoapify key first.'; return }
+  const body = $('#places tbody'); body.innerHTML = ''; layer.clearLayers()
+  for (const [label, cats] of CHIPS) {
+    $('#status').textContent = `Places: ${label}...`
+    const counts = {}, names = []
+    for (const [spot, c] of Object.entries(SPOTS)) {
+      try {
+        const p = new URLSearchParams({ categories: cats, filter: `circle:${c.lng},${c.lat},1500`, bias: `proximity:${c.lng},${c.lat}`, limit: '100', apiKey: key() })
+        const res = await fetch(`https://api.geoapify.com/v2/places?${p}`)
+        if (!res.ok) throw new Error(res.status)
+        const feats = (await res.json()).features ?? []
+        counts[spot] = feats.length
+        for (const f of feats) {
+          const n = f.properties.name
+          if (n && names.length < 6 && !names.includes(n)) names.push(n)
+          L.circleMarker([f.properties.lat, f.properties.lon], { radius: 4, color: '#e5294f', fillOpacity: 0.8 }).bindTooltip(`${label}: ${n || '(no name)'}`).addTo(layer)
+        }
+      } catch (e) { counts[spot] = `error ${e.message}` }
+      await sleep(250)
+    }
+    const tr = document.createElement('tr')
+    tr.innerHTML = `<td>${esc(label)}</td><td>${esc(counts.Strip)}</td><td>${esc(counts.Fremont)}</td><td class="muted">${esc(names.join(', '))}</td>`
+    body.appendChild(tr)
+  }
+  map.setView([36.142, -115.158], 13)
+  $('#status').textContent = 'Done. 100 is the cap per search, so 100 means "at least 100".'
+}
+</script>
+</body>
+</html>

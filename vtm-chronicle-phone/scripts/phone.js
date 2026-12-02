@@ -26,6 +26,8 @@ import {
 import { installExtras } from './extras.js'
 import { installTheater } from './theater.js'
 import { installShare, installShareHooks } from './share.js'
+import { installWide } from './wide.js'
+import { installMove } from './move.js'
 import { installBurners, installFlipKeys, patchActorLookup, ensureBurnerStore, isBurnerStore, isBurnerId } from './burners.js'
 import {
   getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
@@ -214,6 +216,8 @@ class PhoneView {
     this.frameEl.innerHTML = html
     this.frameEl.dataset.mode = mode
     this.system.attach()
+    this._afterRenderWide?.()
+    this._afterRenderMove?.()
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -309,7 +313,12 @@ class PhoneView {
         // rendered inside a pop-out or "View Player Phone" frame should
         // navigate within that same frame, not jump to the main phone.
         openApp: (targetId, targetParams) => this.openApp(targetId, targetParams),
-        goHome: () => this.goHome({ from: 'app' })
+        goHome: () => this.goHome({ from: 'app' }),
+        // Phone 0.32: sideways (wide-screen) mode. `wide` is the orientation
+        // at render time; turning the phone does not re-render (see wide.js).
+        wide: !!this.wide,
+        isWide: () => !!this.wide,
+        view: this
       }
       const contentEl = this.frameEl.querySelector('.vtm-phone-screen')
       if (animate) this._animate(originRect ? 'zoom' : (animate === 'unlock' ? 'unlock' : 'fade'), originRect)
@@ -338,6 +347,8 @@ class PhoneView {
     const recent = this.recents.find(r => r.appId === appId)
     if (this.activeAppId === appId) return
     await this.openApp(appId, recent?.params ?? null, { animate: 'fade', restoreScroll: recent?.scroll ?? null })
+    const app = this.phone.apps.get(appId)
+    if (recent?.own != null && app?.restoreState && this.activeAppId === appId) this._restoreAppState(app, { own: recent.own, fields: null })
   }
 
   forgetRecent (appId) {
@@ -433,6 +444,11 @@ class PhoneView {
     recent.params = this.activeAppParams
     recent.scroll = this._captureScroll(screen)
     recent.snapshot = this._snapshot()
+    // Phone 0.32: an app that keeps its own view state (registerApp saveState) gets it back on resume.
+    const app = this.phone.apps.get(this.activeAppId)
+    if (app?.saveState) {
+      try { recent.own = app.saveState(screen) ?? null } catch (err) { console.error(`${MODULE_ID} | "${app.id}" saveState threw`, err) }
+    }
   }
 
   _captureScroll (screen) {
@@ -1389,10 +1405,7 @@ class PhoneView {
       ?.addEventListener('click', () => this.phone.popOut())
     this._wireMinimize()
 
-    if (this.draggableFrame) {
-      const handle = this.frameEl.querySelector('.vtm-phone-navbar') ?? this.frameEl.querySelector('.vtm-phone-statusbar')
-      if (handle) this._wireFrameDrag(handle)
-    }
+    // Phone 0.33: frames move by their top strip, rim or Alt-drag (move.js), not only this bar.
   }
 
   /** Lets a secondary floating frame (pop-out or "View Player Phone") be repositioned by dragging its status bar. */
@@ -2091,7 +2104,11 @@ class ChroniclePhone {
     this._makeDraggable(this.toggleEl)
     window.addEventListener('resize', () => {
       if (this._position) this._setTogglePosition(this._position.x, this._position.y)
+      // Phone 0.32: sideways frames follow the window (upright ones behave as before).
+      this.refreshWideFrames?.()
     })
+    // Phone 0.32: the main phone remembers being turned sideways (per computer).
+    try { this.mainView.wide = game.settings.get(MODULE_ID, 'orientation') === 'wide' } catch { this.mainView.wide = false }
 
     this._restorePosition()
     this.applyCustomization()
@@ -2109,6 +2126,8 @@ class ChroniclePhone {
 
   async resetPosition () {
     await game.settings.set(MODULE_ID, 'togglePosition', null)
+    // Phone 0.33: the phone's own dropped spots (upright and sideways) go too.
+    try { await game.settings.set(MODULE_ID, 'uprightPosition', null); await game.settings.set(MODULE_ID, 'widePosition', null) } catch { /* not registered */ }
     this._restorePosition()
   }
 
@@ -2144,6 +2163,8 @@ class ChroniclePhone {
         const dx = moveEvent.clientX - startX
         const dy = moveEvent.clientY - startY
         if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+          // Phone 0.33: dragging the button brings a moved upright phone back beside it.
+          if (!moved) this._dockToButton?.()
           moved = true
           el.classList.add('dragging')
         }
@@ -2217,6 +2238,8 @@ class ChroniclePhone {
   }
 
   _positionFrame () {
+    // Phone 0.32: sideways, the main phone has its own size and place.
+    if (this.mainView?.wide) return this._positionWideFrame()
     const toggleRect = this.toggleEl.getBoundingClientRect()
     const width = Math.min(300, window.innerWidth - 16)
     const height = Math.min(640, window.innerHeight - 40)
@@ -3048,7 +3071,7 @@ class ChroniclePhone {
  * Adding the link ourselves when it's missing makes that case work too.
  */
 function ensureSystemStyles (doc = document) {
-  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css', 'share.css', 'strip.css']) {
+  for (const name of ['system-ui.css', 'device.css', 'extras.css', 'flip.css', 'share.css', 'strip.css', 'wide.css']) {
     const file = `modules/${MODULE_ID}/styles/${name}`
     const present = [...doc.querySelectorAll('link[rel="stylesheet"]')].some(link => (link.getAttribute('href') ?? '').includes(`${MODULE_ID}/styles/${name}`))
     if (present) continue
@@ -3064,6 +3087,8 @@ installTheater(ChroniclePhone, PhoneView)
 installBurners(ChroniclePhone)
 installFlipKeys(ChroniclePhone, { uiSound })
 installShare(ChroniclePhone, { uiSound })
+installWide(ChroniclePhone, PhoneView, { uiSound })
+installMove(ChroniclePhone, PhoneView)
 // Burner ids resolve through game.actors.get() from as early as documents exist.
 Hooks.once('setup', () => patchActorLookup())
 
@@ -3073,6 +3098,8 @@ Hooks.once('init', () => {
   console.log(`${MODULE_ID} | Initializing`)
 
   ensureSystemStyles()
+  phone.registerWideSettings()
+  phone.registerMoveSettings()
 
   // Hidden — managed by dragging the toggle button, not a settings menu.
   game.settings.register(MODULE_ID, 'togglePosition', {

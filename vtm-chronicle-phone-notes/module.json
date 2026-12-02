@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-notes",
   "title": "VtM Chronicle Suite — Phone: Notes",
-  "description": "Adds a Notes app to the VtM Chronicle Phone with rich-text editing (bold, italic, headers, lists) via a compact built-in toolbar sized for the phone screen. Each player keeps their own private, editable notes, stored permanently on their user account until deleted. Requires vtm-chronicle-phone.",
-  "version": "0.6.0",
+  "description": "Adds a Notes app to the VtM Chronicle Phone: rich-text notes with checklists, autosave, pinned notes, folders and search, plus Storyteller handouts sent to players' phones (from a note or a Journal entry) with read receipts. Requires vtm-chronicle-phone.",
+  "version": "0.8.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -29,6 +29,9 @@
   },
   "esmodules": [
     "scripts/notes.js"
+  ],
+  "styles": [
+    "styles/notes.css"
   ],
   "languages": [
     {

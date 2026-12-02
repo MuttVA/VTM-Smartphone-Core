@@ -199,3 +199,14 @@
 .mmb-ledger .mmb-badge-icon { background: rgba(59, 42, 26, 0.12); color: #3b2a1a; font-family: var(--mmb-hand); }
 .mmb-ledger .mmb-badge-icon.good { background: rgba(47, 93, 52, 0.14); color: #2f5d34; }
 .mmb-ledger .mmb-badge-icon.bad, .mmb-ledger .mmb-badge-icon.warn { background: rgba(140, 29, 24, 0.12); color: #8c1d18; }
+
+/* ---------- Bank 0.1.7: sideways (wide) phone ----------
+   Upright the two home columns are display: contents, so nothing moves. Sideways the
+   balance and buttons sit on the left and the lists on the right; other screens are a
+   centred column so forms do not stretch across the whole phone. */
+.mmb-col { display: contents; }
+#vtm-phone-frame[data-orient="wide"] .mmb-header { padding: 9px 16px; }
+#vtm-phone-frame[data-orient="wide"] .mmb-body { width: 100%; max-width: 600px; margin: 0 auto; }
+#vtm-phone-frame[data-orient="wide"] .mmb-body:has(> .mmb-col) { max-width: none; margin: 0; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: start; gap: 12px 16px; }
+#vtm-phone-frame[data-orient="wide"] .mmb-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#vtm-phone-frame[data-orient="wide"] .mmb-col-a { position: sticky; top: 0; }
