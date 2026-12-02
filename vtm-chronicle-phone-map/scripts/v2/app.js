@@ -14,7 +14,7 @@
  */
 
 import * as G from './geo2.js'
-import { CHIPS, mergeResults, categoryOfMapFeature } from './search-rules.js'
+import { CHIPS, mergeResults, categoryOfMapFeature, placesFromTiles } from './search-rules.js'
 import { styleFor, DARK_LOOKS } from './map-styles.js'
 import { haversine, formatDuration, formatDistance, isNight } from '../travel-rules.js'
 import { hoursText, websiteOf, phoneOf } from '../place-rules.js'
@@ -227,7 +227,10 @@ async function startMap (inst) {
     if (inst.context.params?.focus) focusOn(inst, inst.context.params.focus)
     else {
       const me = myLocation()
-      if (me) map.jumpTo({ center: [me.lng, me.lat], zoom: 15 })
+      const everyone = game.user?.isGM ? H.peopleList().map(personAsPlace).filter(p => Number.isFinite(p?.lat)) : []
+      // The Storyteller opens on the whole coterie; a player on their own dot.
+      if (everyone.length > 1) { map.resize(); fitTo(inst, everyone, { animate: false, sheet: 'hidden', tall: true }) }
+      else if (me) map.jumpTo({ center: [me.lng, me.lat], zoom: 15 })
     }
   })
   // The phone frame settles after we're built: keep the canvas the right size.
@@ -498,17 +501,56 @@ async function toggleChip (inst, chip) {
   clearChip(inst)
   clearPlace(inst)
   inst.chip = chip
+  const seq = inst.chipSeq = (inst.chipSeq ?? 0) + 1
+  const stale = () => inst.chip?.id !== chip.id || inst.chipSeq !== seq
   inst.root.querySelector(`.n2-chip[data-chip="${chip.id}"]`)?.classList.add('is-on')
   const c = inst.map.getCenter()
   const center = { lat: c.lat, lng: c.lng }
   const zoom = inst.map.getZoom()
   const radius = zoom >= 15 ? 1200 : zoom >= 13.5 ? 2500 : 5000
   openSheet(inst, 'chip', chipSheet(inst, chip, null), 'half')
-  let places = await G.nearby(chip, center, { radius })
-  if (!places.length && radius < 5000) places = await G.nearby(chip, center, { radius: 5000 })
-  if (inst.chip?.id !== chip.id) return
+  let places
+  let quickShown = false
+  if (G.hasKey()) {
+    places = await G.nearby(chip, center, { radius })
+    if (!places.length && radius < 5000) places = await G.nearby(chip, center, { radius: 5000 })
+  } else {
+    // No key: show the places already on the map at once, then add what the free service finds.
+    let quick = []
+    const fromTiles = () => {
+      if (stale() || quickShown) return
+      quick = tilePlaces(inst, chip)
+      if (quick.length) { showChipPlaces(inst, chip, quick, { fit: false }); quickShown = true }
+    }
+    fromTiles()
+    // Opened while the map was still drawing: try again each time it settles.
+    inst.map.on('idle', fromTiles)
+    const more = await G.nearby(chip, center, { radius }).finally(() => inst.map.off('idle', fromTiles))
+    if (stale()) return
+    const ids = new Set(more.map(p => `${p.name.toLowerCase()}|${p.lat.toFixed(3)},${p.lng.toFixed(3)}`))
+    places = [...more, ...quick.filter(p => !ids.has(`${p.name.toLowerCase()}|${p.lat.toFixed(3)},${p.lng.toFixed(3)}`))]
+    if (!more.length && quick.length) return
+  }
+  if (stale()) return
+  // Late free results add pins without moving the map under someone already looking.
+  showChipPlaces(inst, chip, places, { fit: !quickShown })
+}
+
+/** The chip's places among the POIs already drawn on the map. */
+function tilePlaces (inst, chip) {
+  try {
+    const layer = (inst.map.getStyle()?.layers ?? []).find(l => l['source-layer'] === 'poi')
+    if (!layer) return []
+    return placesFromTiles(chip, inst.map.querySourceFeatures(layer.source, { sourceLayer: 'poi' }))
+  } catch { return [] }
+}
+
+function showChipPlaces (inst, chip, places, { fit = true } = {}) {
+  for (const m of inst.chipMarkers) m.remove()
+  inst.chipMarkers = []
+  const c = inst.map.getCenter()
   const me = myLocation()
-  const from = me ?? center
+  const from = me ?? { lat: c.lat, lng: c.lng }
   places = places.map(p => ({ ...p, distance: haversine(from, p) })).sort((a, b) => (b.named ? 1 : 0) - (a.named ? 1 : 0) || a.distance - b.distance)
   inst.chipPlaces = places
   for (const p of places) {
@@ -516,7 +558,7 @@ async function toggleChip (inst, chip) {
       .setLngLat([p.lng, p.lat]).addTo(inst.map)
     inst.chipMarkers.push(m)
   }
-  if (places.length) fitTo(inst, places.slice(0, 25))
+  if (fit && places.length) fitTo(inst, places.slice(0, 25))
   if (inst.sheet.kind === 'chip') setSheetBody(inst, chipSheet(inst, chip, places))
 }
 
@@ -534,7 +576,11 @@ function chipSheet (inst, chip, places) {
   head.append(el('div', 'n2-head-text', `<h3>${esc(chip.label)}</h3><div class="n2-sub">${places ? `${places.length} nearby` : 'Looking nearby…'}</div>`))
   head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => { clearChip(inst); closeSheet(inst) }, 'Close'))
   wrap.append(head)
-  if (!places) { wrap.append(el('div', 'n2-pending', '<i class="fa-solid fa-circle-notch fa-spin"></i> Finding places…')); return wrap }
+  if (!places) {
+    wrap.append(el('div', 'n2-pending', '<i class="fa-solid fa-circle-notch fa-spin"></i> Finding places…'))
+    if (!G.hasKey()) wrap.append(el('div', 'n2-note', 'Free map data can take up to half a minute. The Storyteller can add a Geoapify key for instant results.'))
+    return wrap
+  }
   if (!places.length) { wrap.append(el('div', 'n2-empty', `No ${chip.label.toLowerCase()} found around here. Move the map and try again.`)); return wrap }
   for (const p of places.slice(0, 40)) {
     wrap.append(row(p.icon || chip.icon, p.name, [p.category, p.address].filter(Boolean).join(' · '), () => showPlace(inst, p, { fly: true, fromChip: true }), { right: formatDistance(p.distance) }))
@@ -542,12 +588,14 @@ function chipSheet (inst, chip, places) {
   return wrap
 }
 
-function fitTo (inst, pts) {
+function fitTo (inst, pts, { animate = true, sheet = 'half', tall = false } = {}) {
   if (!pts.length) return
   const lngs = pts.map(p => p.lng)
   const lats = pts.map(p => p.lat)
-  const pad = sheetPadding(inst, 'half')
-  inst.map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: pad, maxZoom: 16, duration: reducedMotion() ? 0 : 700 })
+  const pad = sheetPadding(inst, sheet)
+  // People markers stand on their point, so the top one needs its own height of room.
+  if (tall) pad.top += 50
+  inst.map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: pad, maxZoom: 16, duration: !animate || reducedMotion() ? 0 : 700 })
 }
 
 // ------------------------------------------------------------------ fabs and layers
@@ -637,7 +685,8 @@ function visibleHeight (inst) {
 }
 
 function sheetPadding (inst, state = inst.sheet.state) {
-  return { top: 110, bottom: Math.min(stateHeight(inst, state), inst.root.clientHeight * 0.55) + 20, left: 40, right: 40 }
+  // Room for the search bar and chips on top, the buttons at the bottom, and a marker's name tag.
+  return { top: 140, bottom: Math.min(stateHeight(inst, state), inst.root.clientHeight * 0.55) + (state === 'hidden' ? 70 : 30), left: 50, right: 56 }
 }
 
 function layoutSheet (inst, { animate = true } = {}) {

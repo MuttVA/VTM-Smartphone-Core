@@ -1,5 +1,5 @@
 // Nocturne Maps 2.0 search rules: node tests/nocturne2-rules-test.mjs
-import { precisionOf, fromGeoapify, fromGeoapifyFeature, mergeResults, looksLikeAddress, textScore, geoCategory } from '../vtm-chronicle-phone-map/scripts/v2/search-rules.js'
+import { precisionOf, fromGeoapify, fromGeoapifyFeature, mergeResults, looksLikeAddress, textScore, geoCategory, placesFromTiles, placeSubtitle, CHIPS } from '../vtm-chronicle-phone-map/scripts/v2/search-rules.js'
 import { haversine } from '../vtm-chronicle-phone-map/scripts/travel-rules.js'
 
 let pass = 0; let fail = 0
@@ -44,6 +44,22 @@ ok(r.length === 1, 'the same place from two sources shows once')
 const saved = { id: 'item-1', name: 'My haven', address: '', lat: 36.135, lng: -115.16, precision: 'exact', source: 'saved' }
 r = mergeResults('my h', { local: [saved], photon: [{ ...bell, name: 'My Hotel' }] }, { near, dist: haversine })
 ok(r[0].source === 'saved', 'your own places first')
+
+const near2 = { lat: 36.12, lng: -115.17 }
+const mk = (name, category) => ({ id: name + category, name, address: 'Stewart Avenue', category, lat: 36.17 + Math.random() / 1000, lng: -115.14, precision: 'exact', source: 'photon' })
+r = mergeResults('Mob Museum', { photon: [mk('Mob Museum', 'Bus stop'), mk('The Mob Museum', 'Museum')] }, { near: near2, dist: haversine })
+ok(r[0].category === 'Museum', `the landmark beats a bus stop named after it (${r.map(x => x.category)})`)
+
+const coffee = CHIPS.find(c => c.id === 'coffee')
+const tiles = [
+  { properties: { name: 'Starbucks', class: 'cafe', subclass: 'cafe' }, geometry: { coordinates: [-115.17, 36.12] } },
+  { properties: { name: 'Starbucks', class: 'cafe', subclass: 'cafe' }, geometry: { coordinates: [-115.17, 36.12] } },
+  { properties: { name: 'Pho Kim', class: 'restaurant', subclass: 'restaurant' }, geometry: { coordinates: [-115.18, 36.13] } },
+  { properties: { class: 'cafe', subclass: 'cafe' }, geometry: { coordinates: [-115.19, 36.14] } }
+]
+const tp = placesFromTiles(coffee, tiles)
+ok(tp.length === 2 && tp[0].name === 'Starbucks' && tp[1].named === false, `map POIs: one per spot, only the chip's kind (${tp.map(p => p.name)})`)
+ok(placeSubtitle({ category: 'Coffee shop', address: 'Coffee shop · 3570 South Las Vegas Boulevard' }) === 'Coffee shop · 3570 South Las Vegas Boulevard', 'subtitle shows the category once')
 
 console.log(`${pass} passed${fail ? `, ${fail} failed` : ''}`)
 process.exit(fail ? 1 : 0)

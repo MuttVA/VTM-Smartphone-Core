@@ -218,6 +218,8 @@ function sameSpot (a, b, dist) {
  *   near     { lat, lng } to rank closer places first (or null)
  *   dist     (a, b) => metres
  */
+const MINOR = /\b(bus stop|parking|gift|platform|entrance|atm)\b/i
+
 export function mergeResults (q, { local = [], geo = [], photon = [] } = {}, { near = null, dist, limit = 8 } = {}) {
   const addressy = looksLikeAddress(q)
   const scored = []
@@ -231,6 +233,8 @@ export function mergeResults (q, { local = [], geo = [], photon = [] } = {}, { n
     s += 0.06 * (1 - Math.min(1, Math.max(0, String(place.name).length - String(q).length) / 30))
     if (place.precision === 'exact') s += 0.15
     if (place.precision === 'area') s -= 0.3
+    // A stop, car park or gift shop named after a landmark should not beat the landmark itself.
+    if (MINOR.test(String(place.category ?? '')) && !MINOR.test(String(q))) s -= 0.2
     if (near && dist) s -= Math.min(0.5, dist(near, place) / 40000)
     scored.push({ ...place, score: s })
   }
@@ -255,7 +259,9 @@ export function mergeResults (q, { local = [], geo = [], photon = [] } = {}, { n
 
 /** The text under a place's name on a suggestion row or card. */
 export function placeSubtitle (place) {
-  return [place.category, place.address].filter(Boolean).join(' · ')
+  // Free (Overpass) results carry the category inside their address too: show each part once.
+  const parts = [place.category, ...String(place.address ?? '').split(' · ')].map(x => String(x ?? '').trim()).filter(Boolean)
+  return [...new Set(parts)].join(' · ')
 }
 
 /** Falls back to the OSM categories when a feature from the vector map is tapped. */
@@ -269,4 +275,57 @@ export function categoryOfMapFeature (props = {}) {
     if (c && c.label !== 'Place' && c.label.toLowerCase() !== String(v).replace(/_/g, ' ')) return c
   }
   return categoryOf('amenity', sub || cls)
+}
+
+/** The OSM values each chip covers, for the POIs already drawn on the map (OpenMapTiles poi layer). */
+export const TILE_KINDS = {
+  restaurants: ['restaurant', 'fast_food', 'food_court'],
+  coffee: ['cafe'],
+  bars: ['bar', 'pub', 'nightclub', 'biergarten'],
+  gas: ['fuel'],
+  hotels: ['hotel', 'motel', 'hostel', 'guest_house'],
+  casinos: ['casino', 'adult_gaming_centre'],
+  groceries: ['supermarket', 'convenience', 'grocery'],
+  pharmacies: ['pharmacy', 'chemist'],
+  hospitals: ['hospital', 'clinic'],
+  parking: ['parking'],
+  atms: ['atm', 'bank'],
+  bus: ['bus_stop'],
+  police: ['police']
+}
+
+/**
+ * The places of one chip among map-tile POI features (no network, instant), one per name and spot.
+ * features: [{ properties: {name, class, subclass}, geometry: {coordinates: [lng, lat]} }]
+ */
+export function placesFromTiles (chip, features) {
+  const kinds = TILE_KINDS[chip?.id]
+  if (!kinds) return []
+  const seen = new Set()
+  const out = []
+  for (const f of features ?? []) {
+    const p = f?.properties ?? {}
+    if (!kinds.includes(p.subclass) && !kinds.includes(p.class)) continue
+    const [lng, lat] = f?.geometry?.coordinates ?? []
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    const name = p['name:en'] || p.name || p.name_en || ''
+    const twin = `${name.toLowerCase()}|${lat.toFixed(4)},${lng.toFixed(4)}`
+    if (seen.has(twin)) continue
+    seen.add(twin)
+    const cat = categoryOf('amenity', p.subclass) ?? { label: chip.label, icon: chip.icon }
+    const label = cat.label === 'Place' ? chip.label.replace(/s$/, '') : cat.label
+    out.push({
+      id: `tile-${lat.toFixed(5)},${lng.toFixed(5)}`,
+      name: name || label,
+      named: !!name,
+      address: '',
+      lat,
+      lng,
+      category: label,
+      icon: cat.icon && cat.label !== 'Place' ? cat.icon : chip.icon,
+      precision: 'exact',
+      source: 'tiles'
+    })
+  }
+  return out
 }

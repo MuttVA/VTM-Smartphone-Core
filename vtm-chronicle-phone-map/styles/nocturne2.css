@@ -242,9 +242,9 @@ a.n2-info:hover span { text-decoration: underline; }
 .n2-ep-dot { width: 12px; flex: none; display: flex; justify-content: center; }
 .n2-ep-dot.is-from::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--n2-sub); }
 .n2-ep-dot.is-to { color: #d93025; font-size: 13px; }
-.n2-modes { display: flex; gap: 6px; padding: 10px 12px 2px; overflow-x: auto; scrollbar-width: none; }
+.n2-modes { display: flex; gap: 2px; padding: 10px 8px 2px; overflow-x: auto; scrollbar-width: none; }
 .n2-mode {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 0;
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px; border-radius: 16px; border: 0;
   background: transparent; color: var(--n2-sub); font-size: 13px; font-weight: 500; flex: none;
 }
 .n2-mode.is-on { background: var(--n2-accent-soft); color: var(--n2-accent); }
@@ -332,3 +332,6 @@ a.n2-info:hover span { text-decoration: underline; }
   .n2-sheet.is-anim, .n2-fabs, .n2-toast { transition: none; }
   .n2-halo, .n2-sos-ring, .n2-pin-head { animation: none; }
 }
+.n2 .n2-note { margin: 4px 16px 10px; font-size: 12px; line-height: 1.4; color: var(--n2-sub, #888); }
+/* While directions are open, other characters step back so the route and its end stay readable. */
+.n2.is-dir .n2-person:not(.is-sos) { opacity: .35 !important; z-index: 0; }

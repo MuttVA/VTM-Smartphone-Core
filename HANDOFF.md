@@ -65,7 +65,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 0.5.0 | 0.4.0 | claude/project-thread-7078ui |
+| vtm-chronicle-phone-map | 1.1.0 | 1.1.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
@@ -97,6 +97,21 @@ services were checked from a browser on the PC (they allow cross-origin
 calls). Tests: `tests/nocturne-rules-test.mjs`,
 `tests/browser/nocturne-smoke.mjs`; `tests/browser/maps-smoke.mjs` updated.
 Live, backup `Data/modules/_vtm-backup-20261202-maps-0.5.0.tar`.
+
+**Maps 1.1.0 (same branch): Nocturne Maps 2.0 preview, opt-in.** Client
+setting `nocturne2` (Game Settings > Phone: Maps) swaps in `scripts/v2/`
+(MapLibre 5.24.1 in `lib/maplibre`, OpenFreeMap Liberty style, Geoapify via
+world setting `geoapifyKey` with free fallbacks). 1.0 stays the default until
+Poorly okays the switch. Without a key, chips read the POIs already in the map
+tiles (Overpass takes 30+ s from the PC). Look at it without a world:
+`http://localhost:30000/modules/vtm-chronicle-phone-map/tools/preview2.html?as=u1`
+(or `as=gm`), built by `tests/browser/make-preview.mjs`. Tests:
+`tests/nocturne2-rules-test.mjs`, `tests/browser/nocturne2-smoke.mjs`.
+Still to do: people/saved places/GM panel polish, secret places (a journal
+with no permission is still sent to every client, so it does not hide
+anything; needs another way), old areas and routes in 2.0, then switch on.
+Deploy note: `/mnt/project-files` lags; wait about 10 s after copying there
+before `device_commit_files`, then md5-check on the PC.
 
 **2026-12-01 (branch `claude/project-thread-7078ui`, from master).** Maps
 0.5.0, noir and Kindred-aware: CARTO dark tiles with a blood tint (client

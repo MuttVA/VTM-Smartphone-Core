@@ -68,6 +68,9 @@ suite under **Game Settings → Manage Modules**.
 - Chips (Restaurants, Coffee, Gas...) from Geoapify Places, with hours, phone and website.
 - Directions: Car, Bus, Walk, Celerity, route on the map, Geoapify steps. A player's Go asks the Storyteller; a yes moves them (and the clock, if the GM picks that).
 - Storyteller tools behind the crown: key status, starting view, add a chronicle place, Move here.
+- Without a key, chips show the places already drawn on the map at once and add the free service's (slow) results after.
+- Search puts a landmark before a bus stop, car park or gift shop named after it. Bus times show at once as an estimate.
+- While directions are open, other characters fade so the route and its end stay readable. The Storyteller's map opens on the whole coterie.
 - tools/preview2.html: the new screen on a stand-in Foundry, for a look without a world. tools/geo-test.html: the address and places check.
 
 ## 1.0.2 (2026-12-02)

@@ -7,10 +7,10 @@
  * client to the free services for the rest of the session and says so once.
  */
 
-import { fromGeoapify, fromGeoapifyFeature, withPhotonPrecision } from './search-rules.js'
+import { fromGeoapify, fromGeoapifyFeature, withPhotonPrecision, CHIPS } from './search-rules.js'
 import { fromPhoton, CHIPS as OSM_CHIPS } from '../place-rules.js'
 import * as Free from '../geo.js'
-import { estimateRoute } from '../travel-rules.js'
+import { estimateRoute, haversine } from '../travel-rules.js'
 
 const LOG = 'vtm-chronicle-phone-map |'
 const API = 'https://api.geoapify.com'
@@ -248,6 +248,19 @@ export async function route (from, to, mode = 'car') {
   }
 }
 
-export const nearestBusStop = Free.nearestBusStop
+/** The nearest real bus stop to a point, or null. */
+export async function nearestBusStop (pt) {
+  if (hasKey()) {
+    const bus = CHIPS.find(c => c.id === 'bus')
+    const stops = bus ? await nearby(bus, pt, { radius: 600, limit: 10 }) : []
+    let best = null
+    for (const s of stops) {
+      const d = haversine(pt, s)
+      if (!best || d < best.d) best = { d, name: s.named ? s.name : 'Bus stop', lat: s.lat, lng: s.lng }
+    }
+    if (best) return { name: best.name, lat: best.lat, lng: best.lng }
+  }
+  return Free.nearestBusStop(pt)
+}
 
 export function clearCache () { cache.clear() }

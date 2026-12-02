@@ -96,9 +96,14 @@ async function compute (inst) {
   await walkP
   if (!live()) return
   if (!car || car.distance < BUS.minTrip) { dir.res.bus = null; update(); return }
-  const [a, b] = await Promise.all([G.nearestBusStop(from), G.nearestBusStop(to)])
-  if (!live()) return
-  dir.res.bus = busPlan(car, from, to, { stops: { from: a, to: b }, night: isNight(chronicleNow()) })
+  // The estimate shows at once; real stop names are added if they arrive within a few seconds.
+  const night = isNight(chronicleNow())
+  dir.res.bus = busPlan(car, from, to, { night })
+  update()
+  const cap = (p) => Promise.race([p, new Promise(resolve => setTimeout(() => resolve(null), 6000))]).catch(() => null)
+  const [a, b] = await Promise.all([cap(G.nearestBusStop(from)), cap(G.nearestBusStop(to))])
+  if (!live() || (!a && !b)) return
+  dir.res.bus = busPlan(car, from, to, { stops: { from: a, to: b }, night })
   update()
 }
 
