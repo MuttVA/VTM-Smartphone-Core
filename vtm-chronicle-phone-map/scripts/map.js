@@ -1437,6 +1437,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     icon: 'fa-solid fa-map-location-dot',
     order: 50,
     color: '#7a1424',
+    // Also list Maps under "Chronicle Settings" in the GM Panel: the GM moves
+    // people, sets the starting view and adds places from here.
+    adminAccess: true,
     render: renderMapApp
   })
 

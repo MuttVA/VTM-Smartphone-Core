@@ -59,6 +59,10 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.0.2 (2026-12-02)
+
+- Maps now shows under Chronicle Settings on the GM's own phone, so the GM can open it without a player phone.
+
 ## 1.0.1 (2026-12-02)
 
 The map still opened on Miami: the GM's saved starting view was from the
