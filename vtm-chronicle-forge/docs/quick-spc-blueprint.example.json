@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "format": "vtm-forge-character-blueprint",
+  "generator": "create",
+  "metadata": {
+    "title": "Marco Bellini",
+    "author": "Storyteller",
+    "description": "A quick SPC: the ghoul pit boss who keeps the back room at the Golden Calf honest for his domitor.",
+    "chronicle": "Las Vegas by Night",
+    "created": "2026-12-02"
+  },
+  "settings": {
+    "spcType": "ghoul",
+    "tier": "competent",
+    "depth": "standard",
+    "focus": "life"
+  },
+  "request": "Marco Bellini, a ghoul pit boss at the Golden Calf off Fremont Street. He runs the back-room high-stakes table for his domitor and spots cheats, Kindred and cops on sight.",
+  "brief": {
+    "fields": {
+      "name": "Marco Bellini",
+      "heritage": { "value": "Italian-American, third-generation Vegas", "lean": true },
+      "gender": "a man who looks about 50",
+      "look": "silver crew cut, pinkie ring, a vest that never wrinkles",
+      "role": "pit boss and back-room enforcer at the Golden Calf",
+      "turf": "the Golden Calf's back room",
+      "concept": "the house's memory: never forgets a face or a debt",
+      "temperament": "courteous, patient, then suddenly not",
+      "ambition": { "value": "to be Embraced before his hands start to shake", "lean": true }
+    },
+    "tones": ["menacing", "weary"],
+    "ties": [],
+    "avoid": "No dead wife. Don't make him a mob boss.",
+    "notes": "He has worked the same casino since 1979 and remembers every owner it has had."
+  },
+  "creation": {},
+  "mechanics": {
+    "mode": "guided",
+    "spc": {
+      "standardPools": { "physical": 4, "social": 5, "mental": 4 },
+      "exceptionalPools": [
+        { "skill": "insight", "value": 7 },
+        { "skill": "intimidation", "value": 6 }
+      ],
+      "disciplines": [
+        { "discipline": "auspex", "dots": 1, "powers": [ { "name": "Heightened Senses", "level": 1 } ] }
+      ]
+    }
+  },
+  "nightfeed": { "mode": "none", "history": "none", "notes": "" },
+  "assets": {}
+}

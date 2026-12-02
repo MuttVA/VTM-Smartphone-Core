@@ -24,6 +24,12 @@ ok(plan.filter(p => p.role === 'cast').map(p => p.button).join() === 'female,mal
 ok(N.planNames(mix, { main: false, cast: 2 }).every(p => p.role === 'cast'), 'no options for a character who is already named')
 ok(N.requestNamesCharacter('Create Lucien Varga, Sire. Use exactly the name "Lucien Varga".') && N.requestNamesCharacter('Rosa Delacroix, harpy.\nAlready mentioned in: The Larkspur. Keep them consistent with that.') && N.requestNamesCharacter('A bouncer named Tony Reyes'), 'a cast member, a Register person and "named X" keep their names')
 ok(!N.requestNamesCharacter('A Ventrue ancilla who runs a casino host desk.'), 'an ordinary request gets options')
+// 0.48.0: more ways a request names the character, the page-choosing call's "given", and keeping it
+ok(N.requestNamesCharacter('Name: Dolly Varden\nA Malkavian lounge singer') && N.requestNamesCharacter('A fixer who goes by Sal') && N.requestNamesCharacter('Her name is Lenore Cask, a Tremere'), 'Name:, goes by, her name is')
+ok(N.parseChoice('{"given":"Marco Bellini","main":{"page":"italian"}}').given === 'Marco Bellini' && N.parseChoice('{"main":{"page":"italian"}}').given === '', 'parseChoice reads "given"')
+ok(N.pagesPrompt({ request: 'x' })[0].content.includes('"given"'), 'the page-choosing prompt asks for a given name')
+ok(N.keepsGivenName('Marco Bellini', 'Marco Bellini') && N.keepsGivenName('Dolly Varden', 'Dolly') && !N.keepsGivenName('Giulia Rossi', 'Marco Bellini') && N.keepsGivenName('Anyone', ''), 'keepsGivenName')
+ok(N.namesBlock([{ name: 'A B', role: 'main' }]).includes('keep that name exactly'), 'the options say a given name wins')
 
 // --- the stock
 let store = N.normalizeStore({})

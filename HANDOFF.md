@@ -56,7 +56,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
+| vtm-chronicle-forge | 0.48.0 | 0.41.0 | claude/project-thread-ip39hd (0.48.0, 2026-12-02) |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
@@ -299,6 +299,12 @@ of the writing", Eki dislikes audit/ledger/paperwork imagery); Connection tab
 instruction presets in the SillyTavern style (client settings `presets` /
 `activePreset`, applied in `ai.js chat()`, starter preset
 `docs/presets/sourcebook-writer.forge-preset.json`).
+
+**Forge 0.48.0 (2026-12-02, branch `claude/project-thread-ip39hd`).** The
+portrait (picked, attached, or an edited actor's) is sent to the AI first and
+the appearance is written from it; "Describe looks from this portrait" redoes
+only the looks; a name the request gives is kept over Real Names (`given` in
+the page-choosing call); `docs/quick-spc-blueprint.example.json`.
 
 **Scene Scout 0.1.0 to 0.5.0 (new).** GM panel plus a local Python helper
 (`helper/scout_server.py` on 127.0.0.1:30777, started by
