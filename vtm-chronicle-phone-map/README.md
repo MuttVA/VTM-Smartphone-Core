@@ -59,6 +59,15 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.2.0 (2026-12-02): trip timers (2.0 preview)
+
+- Go no longer jumps the clock. A trip runs on the shared chronicle clock: the traveller is "on the road" and their dot moves along the route as the clock moves; they arrive when it reaches their arrival time. Several people can travel at once.
+- A player's Go asks the Storyteller: Start the trip, Arrive now, or No.
+- Arrive now puts someone there at once; they're marked "ahead of the clock" until it catches up, so their scene can start while others finish theirs.
+- The Storyteller panel lists who's on the road (Arrive now, Stop) and has Skip to next arrival, which moves the clock to the next arrival only.
+- Players see "On the road to X, arrives 11:45" on their map. Moving someone by hand ends their trip.
+- The mouse wheel opens and folds the bottom card.
+
 ## 1.1.0 (2026-12-02): Nocturne Maps 2.0 preview
 
 - New screen, off by default: Game Settings > Phone: Maps > "Nocturne Maps 2.0 (preview)", per person.

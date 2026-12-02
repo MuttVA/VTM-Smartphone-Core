@@ -83,7 +83,7 @@ const mods = {
   'vtm-chronicle-phone-map': { active: true },
   'vtm-chronicle-phone': { active: true },
   'vtm-chronicle-coteries': { active: true, api: coterieApi },
-  'vtm-chronicle-phone-calendar': { active: true, api: { getCurrentDate: () => new Date(2024, 5, 14, 23, 5), formatTime: (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), advanceSeconds: async (s) => LOG.push(['advance', s]) } },
+  'vtm-chronicle-phone-calendar': { active: true, api: { getCurrentDate: () => new Date(window.CLOCK ?? new Date(2024, 5, 14, 23, 5).getTime()), formatTime: (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), advanceSeconds: async (s) => { LOG.push(['advance', s]); window.CLOCK = (window.CLOCK ?? new Date(2024, 5, 14, 23, 5).getTime()) + s * 1000; Hooks.callAll('updateSetting', { key: 'vtm-chronicle-phone-calendar.chronicleTime' }) } } },
   'vtm-chronicle-core': { active: true, api: { registerModule: () => {}, wire: { emit: (type, data) => WIRE.push({ type, ...data }) } } }
 }
 window.game = {

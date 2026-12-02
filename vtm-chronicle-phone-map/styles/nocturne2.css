@@ -335,3 +335,17 @@ a.n2-info:hover span { text-decoration: underline; }
 .n2 .n2-note { margin: 4px 16px 10px; font-size: 12px; line-height: 1.4; color: var(--n2-sub, #888); }
 /* While directions are open, other characters step back so the route and its end stay readable. */
 .n2.is-dir .n2-person:not(.is-sos) { opacity: .35 !important; z-index: 0; }
+/* A player's own trip, under the chips. */
+.n2 .n2-trip-pill {
+  position: absolute; left: 50%; top: 104px; transform: translateX(-50%); z-index: 6; max-width: calc(100% - 32px);
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 0; border-radius: 18px;
+  background: var(--n2-accent, #c2185b); color: #fff; font-size: 12.5px; font-weight: 500; box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.n2 .n2-trip-pill span { overflow: hidden; text-overflow: ellipsis; }
+.n2.sheet-tall .n2-trip-pill { display: none; }
+/* Storyteller panel: a traveller with Arrive now / Stop. */
+.n2 .n2-trip-line { display: flex; flex-direction: column; }
+.n2 .n2-row-acts { display: flex; gap: 6px; padding: 0 16px 10px 64px; }
+.n2 .n2-chipbtn { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--n2-line, rgba(127,127,127,.35)); background: transparent; color: var(--n2-accent); font-size: 12.5px; font-weight: 500; }
+.n2 .n2-chipbtn:hover { background: var(--n2-accent-soft); }

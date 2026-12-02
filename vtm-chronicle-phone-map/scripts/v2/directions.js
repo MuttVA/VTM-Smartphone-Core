@@ -2,12 +2,13 @@
  * Nocturne Maps 2.0: directions. Car, Bus, Walk and Celerity times side by side, the route on the
  * map, steps, and Go.
  *
- * Go: the GM moves anyone straight away (and may move the clock on). A player's Go asks the GM
- * first: the GM gets a yes/no, and only a yes moves the character and the clock (map.js).
+ * Go starts a trip timer on the shared clock (trip-rules.js): the traveller is on the road until the
+ * clock reaches their arrival time. A player's Go asks the Storyteller first (bridge.js).
  */
 
 import * as G from './geo2.js'
-import { MODES, MODE_ORDER, BUS, haversine, busPlan, celerityPlan, celerityDots, formatDuration, formatDistance, stepRows, isNight, pointAlong } from '../travel-rules.js'
+import { simplifyPath, isOnRoad } from './trip-rules.js'
+import { MODES, MODE_ORDER, BUS, haversine, busPlan, celerityPlan, celerityDots, formatDuration, formatDistance, stepRows, isNight } from '../travel-rules.js'
 
 let H = null
 let A = null
@@ -16,10 +17,6 @@ export function setApp (app) { A = app }
 
 const esc = s => H.esc(s)
 const SRC = 'n2-route'
-
-function reducedMotion () {
-  return document.body.classList.contains('vtmc-reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
-}
 
 function chronicleNow () {
   try {
@@ -292,6 +289,9 @@ export function render (inst) {
     if (!traveller || !canMove(traveller.id)) {
       go.disabled = true
       go.title = game.user.isGM ? 'Start from a character to move them' : 'Start from your own location to travel'
+    } else if (isOnRoad(H.tripOf?.(traveller.id))) {
+      go.disabled = true
+      go.innerHTML = '<i class="fa-solid fa-route"></i><span>Already on the road</span>'
     }
     actions.append(go)
     body.append(actions)
@@ -338,32 +338,24 @@ async function startTrip (inst) {
   const r = dir?.res?.[dir.mode]
   const traveller = travellerOf(dir)
   if (!dir || !r || !traveller || !canMove(traveller.id)) return
-  const trip = { to: { lat: dir.to.lat, lng: dir.to.lng, label: label(dir.to) }, mode: dir.mode, duration: Math.round(r.duration), distance: Math.round(r.distance) }
+  const geom = r.geometry?.length > 1 ? r.geometry : [[dir.from.lat, dir.from.lng], [dir.to.lat, dir.to.lng]]
+  const trip = {
+    to: { lat: dir.to.lat, lng: dir.to.lng, label: label(dir.to) },
+    from: { lat: dir.from.lat, lng: dir.from.lng, label: label(dir.from) },
+    mode: dir.mode,
+    duration: Math.round(r.duration),
+    distance: Math.round(r.distance),
+    path: simplifyPath(geom)
+  }
+  const name = traveller.character?.name ?? traveller.name
   if (!game.user.isGM) {
     const sent = await H.requestTrip?.(trip)
-    A.toast(inst, sent ? 'Asked the Storyteller. You\'ll move when they say yes.' : 'No Storyteller is online to approve the trip.')
+    A.toast(inst, sent ? 'Asked the Storyteller. You\'ll set off when they say yes.' : 'No Storyteller is online to approve the trip.')
     return
   }
-  const m = inst.peopleMarkers.get(traveller.id)
-  const geom = r.geometry?.length > 1 ? r.geometry : [[dir.from.lat, dir.from.lng], [dir.to.lat, dir.to.lng]]
-  if (m && !reducedMotion()) {
-    m._gliding = true
-    const ms = Math.min(4200, 1400 + geom.length * 6)
-    const t0 = performance.now()
-    await new Promise(resolve => {
-      const step = (now) => {
-        const t = Math.min(1, (now - t0) / ms)
-        const p = pointAlong(geom, t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
-        if (p) m.setLngLat([p[1], p[0]])
-        if (t < 1) requestAnimationFrame(step)
-        else resolve()
-      }
-      requestAnimationFrame(step)
-    })
-    m._gliding = false
-  }
-  await H.completeTrip(traveller.id, trip)
+  // The Storyteller's Go starts the timer; the shared clock does not jump.
+  const t = await H.startTripFor(traveller.id, trip)
   close(inst)
   A.closeSheet(inst)
-  A.toast(inst, `${traveller.character?.name ?? traveller.name} arrived at ${trip.to.label}`)
+  A.toast(inst, `${name} is on the road. Arrives ${H.clockText(t.arriveAt)}.`)
 }

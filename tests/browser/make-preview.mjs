@@ -74,7 +74,9 @@ window.SCENARIO.me = new URLSearchParams(location.search).get('as') || 'u1';
 ${STUBS}
 foundry.applications.api.DialogV2.wait = async (o) => (window.confirm(o.window.title + '?') ? (o.buttons?.find(b => b.default)?.action ?? 'yes') : null);
 const fake = game.modules.get('vtm-chronicle-phone-calendar');
-fake.api.getCurrentDate = () => new Date(2024, 5, 14, 23, 5);
+window.CLOCK = new Date(2024, 5, 14, 23, 5).getTime();
+fake.api.getCurrentDate = () => new Date(window.CLOCK);
+fake.api.advanceSeconds = async (s) => { window.CLOCK += s * 1000; Hooks.callAll('updateSetting', { key: 'vtm-chronicle-phone-calendar.chronicleTime' }) };
 </script>
 <script type="module">
 let key = '';

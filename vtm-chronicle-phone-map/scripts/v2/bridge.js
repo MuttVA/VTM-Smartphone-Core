@@ -8,6 +8,7 @@ import * as App from './app.js'
 import * as G from './geo2.js'
 import { KINDS, VISIBILITY, KINDRED_KINDS, kindOf, visOf, safeColor, clampHeat } from '../map-rules.js'
 import { formatDuration, MODES } from '../travel-rules.js'
+import { startedTrip, arrivedEarly, isOnRoad, positionOn, isDue, minutesAhead, onTheRoad, untilText } from './trip-rules.js'
 
 const PHONE_ID = 'vtm-chronicle-phone'
 
@@ -77,21 +78,102 @@ export function makeHost (deps) {
       })
     },
 
-    // ---------------------------------------------------------------- trips
+    // ---------------------------------------------------------------- trips (timers on the shared clock)
 
-    /** A player's Go: ask the GM. Resolves false when no GM is online. */
+    /** The chronicle clock now, in ms (the real clock if Calendar is off). */
+    chronicleNow () {
+      try { return game.modules.get('vtm-chronicle-phone-calendar')?.api?.getCurrentDate?.()?.getTime?.() ?? Date.now() } catch { return Date.now() }
+    },
+    clockText (ms) {
+      const d = new Date(ms)
+      try { return game.modules.get('vtm-chronicle-phone-calendar')?.api?.formatTime?.(d) ?? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } catch { return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+    },
+    tripOf (userId) { return game.users.get(userId)?.getFlag(MODULE_ID, 'trip') ?? null },
+
+    /** A hand move (drag, Move here, I'm here) ends any trip that person was on. */
+    async setLocationFor (userId, lat, lng, label, opts) {
+      await deps.setLocationFor(userId, lat, lng, label, opts)
+      const trip = host.tripOf(userId)
+      if (isOnRoad(trip) && (game.user.isGM || userId === game.user.id)) {
+        await game.users.get(userId)?.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
+      }
+    },
+
+    /** People, with travellers placed along their route by the clock. */
+    peopleList () {
+      const now = host.chronicleNow()
+      return deps.peopleList().map(p => {
+        const trip = host.tripOf(p.userId)
+        if (isOnRoad(trip)) {
+          const pos = positionOn(trip, now)
+          return { ...p, ...(pos ?? {}), label: `On the road to ${trip.to?.label || 'somewhere'}`, trip, onRoad: true }
+        }
+        const ahead = minutesAhead(trip, now)
+        return ahead ? { ...p, ahead, trip } : p
+      })
+    },
+
+    /** Everyone on the road, soonest arrival first: [{ userId, name, trip }] */
+    travellers () {
+      return onTheRoad(game.users.filter(u => !u.isGM).map(u => ({ userId: u.id, name: u.character?.name ?? u.name, trip: u.getFlag(MODULE_ID, 'trip') })))
+    },
+
+    /** A player's Go: ask the Storyteller. Resolves false when no GM is online. */
     async requestTrip (trip) {
       if (!game.users.activeGM) return false
-      await game.user.setFlag(MODULE_ID, 'trip', { ...trip, id: foundry.utils.randomID(), at: Date.now(), answer: null })
+      await game.user.setFlag(MODULE_ID, 'trip', { ...trip, id: foundry.utils.randomID(), status: 'asked', at: Date.now(), answer: null })
       return true
     },
 
-    /** Move someone to the end of a trip (GM, or the GM's yes). */
-    async completeTrip (userId, trip, { advance = false } = {}) {
+    /** GM: put someone on the road. The clock does not move. */
+    async startTripFor (userId, trip) {
+      const t = startedTrip({ id: trip.id ?? foundry.utils.randomID(), ...trip }, host.chronicleNow())
+      await game.users.get(userId)?.setFlag(MODULE_ID, 'trip', { ...t, answer: 'yes' })
+      return t
+    },
+
+    /** GM: land a traveller (or a request) at the destination now. They're ahead of the clock until it catches up. */
+    async arriveNow (userId) {
+      const user = game.users.get(userId)
+      const trip = host.tripOf(userId)
+      if (!user || !trip?.to) return
       await deps.setLocationFor(userId, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
-      if (advance) {
-        const cal = game.modules.get('vtm-chronicle-phone-calendar')
-        try { await cal?.api?.advanceSeconds?.(Math.round(trip.duration)) } catch (err) { console.warn(`${MODULE_ID} | clock`, err) }
+      await user.setFlag(MODULE_ID, 'trip', { ...arrivedEarly(trip, host.chronicleNow()), answer: 'yes' })
+    },
+
+    /** GM: stop a trip where the traveller is right now. */
+    async stopTrip (userId) {
+      const user = game.users.get(userId)
+      const trip = host.tripOf(userId)
+      if (!user || !isOnRoad(trip)) return
+      const pos = positionOn(trip, host.chronicleNow())
+      if (pos) await deps.setLocationFor(userId, pos.lat, pos.lng, '', { via: 'gm' })
+      await user.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
+    },
+
+    /** GM: move the clock to the next arrival (the hook then lands them). */
+    async skipToNextArrival () {
+      const next = host.travellers()[0]
+      const cal = game.modules.get('vtm-chronicle-phone-calendar')?.api
+      if (!next || !cal?.advanceSeconds) return null
+      const secs = Math.ceil((next.trip.arriveAt - host.chronicleNow()) / 1000)
+      if (secs > 0) await cal.advanceSeconds(secs)
+      await host.checkArrivals()
+      return next
+    },
+
+    /** Lead GM: land everyone whose arrival time the clock has reached. */
+    async checkArrivals () {
+      if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return
+      const now = host.chronicleNow()
+      for (const user of game.users) {
+        const trip = user.getFlag(MODULE_ID, 'trip')
+        if (!isDue(trip, now) || landing.has(trip.id)) continue
+        landing.add(trip.id)
+        try {
+          await deps.setLocationFor(user.id, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
+          await user.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
+        } catch (err) { console.warn(`${MODULE_ID} | arrival`, err) } finally { landing.delete(trip.id) }
       }
     },
 
@@ -105,6 +187,30 @@ export function makeHost (deps) {
       head.append(el('div', 'n2-head-text', '<h3>Storyteller</h3><div class="n2-sub">Only you see this</div>'))
       head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => App.closeSheet(inst), 'Close'))
       wrap.append(head)
+      const road = host.travellers()
+      const now = host.chronicleNow()
+      if (road.length) {
+        wrap.append(el('div', 'n2-section', 'On the road'))
+        const cal = game.modules.get('vtm-chronicle-phone-calendar')?.api
+        if (cal?.advanceSeconds) {
+          const n = road[0]
+          wrap.append(row('fa-solid fa-forward', `Skip to next arrival: ${n.name}`, `Moves the clock to ${host.clockText(n.trip.arriveAt)}`, async () => {
+            await host.skipToNextArrival()
+            App.toast(inst, `${n.name} arrived at ${n.trip.to?.label || 'their stop'}`)
+            host.openGmPanel(inst)
+          }))
+        }
+        for (const t of road) {
+          const r = row(MODES[t.trip.mode]?.icon ?? 'fa-solid fa-route', `${t.name} to ${t.trip.to?.label || 'a pin'}`, `Arrives ${host.clockText(t.trip.arriveAt)} (${untilText(t.trip.arriveAt - now)})`, () => App.showPerson(inst, t.userId, { fly: true }))
+          const line = el('div', 'n2-trip-line')
+          line.append(r)
+          const acts = el('div', 'n2-row-acts')
+          acts.append(button('n2-chipbtn', 'Arrive now', async (ev) => { ev.stopPropagation(); await host.arriveNow(t.userId); App.toast(inst, `${t.name} is there, ahead of the clock`); host.openGmPanel(inst) }, 'Land them now; the clock stays put'))
+          acts.append(button('n2-chipbtn', 'Stop', async (ev) => { ev.stopPropagation(); await host.stopTrip(t.userId); host.openGmPanel(inst) }, 'Stop the trip where they are'))
+          line.append(acts)
+          wrap.append(line)
+        }
+      }
       const st = G.status()
       wrap.append(el('div', `n2-hint${st.on ? ' is-ok' : ''}`, st.on
         ? `<i class="fa-solid fa-circle-check"></i><span>Geoapify is on: exact addresses and places. ${st.calls} lookups this session.</span>`
@@ -121,9 +227,10 @@ export function makeHost (deps) {
         App.toast(inst, 'Tap the map where the place goes')
       }))
       wrap.append(el('div', 'n2-section', 'People'))
-      wrap.append(el('div', 'n2-empty is-left', 'Drag a character\'s dot to move them, or open any place and pick faces under "Move here".'))
-      for (const p of deps.peopleList()) {
-        wrap.append(row('fa-solid fa-user', p.name, [p.label, deps.timeAgo(p.at)].filter(Boolean).join(' · '), () => App.showPerson(inst, p.userId, { fly: true }), { img: p.img }))
+      wrap.append(el('div', 'n2-empty is-left', 'Drag a character\'s dot to move them at once, or open any place and pick faces under "Move here". Trips from Directions run on the clock instead.'))
+      for (const p of host.peopleList()) {
+        const sub = p.onRoad ? p.label : [p.label, p.ahead ? `${p.ahead} min ahead of the clock` : deps.timeAgo(p.at)].filter(Boolean).join(' · ')
+        wrap.append(row('fa-solid fa-user', p.name, sub, () => App.showPerson(inst, p.userId, { fly: true }), { img: p.img }))
       }
       App.openSheet(inst, 'gm', wrap, 'half')
     },
@@ -170,7 +277,7 @@ export function makeHost (deps) {
         const actor = user.character
         const img = deps.phone()?.portraitOf?.(actor) || actor.img
         faces.append(button('n2-move-face', img ? `<img src="${esc(img)}" alt="">` : `<span>${esc(actor.name.charAt(0))}</span>`, async () => {
-          await deps.setLocationFor(user.id, place.lat, place.lng, labelText, { via: 'gm' })
+          await host.setLocationFor(user.id, place.lat, place.lng, labelText, { via: 'gm' })
           App.toast(inst, `${actor.name} is now at ${labelText || 'the pin'}`)
         }, `Move ${actor.name} here`))
       }
@@ -196,45 +303,65 @@ export function makeHost (deps) {
 // ------------------------------------------------------------------ trip approval (hooks)
 
 const asked = new Set()
+const landing = new Set()
 
-/** Lead GM: a player asked to travel. Players: the GM answered. */
+/** Lead GM: a player asked to travel. Players: hear the answer. */
 export function onUserUpdate (user, changes, MODULE_ID, host) {
   const trip = changes?.flags?.[MODULE_ID]?.trip
   if (!trip) return
   const isLead = game.users.activeGM?.id === game.user.id
-  if (game.user.isGM && isLead && trip.answer == null && !asked.has(trip.id)) {
+  const asking = trip.status === 'asked' || (!trip.status && trip.answer == null)
+  if (game.user.isGM && isLead && asking && !asked.has(trip.id)) {
     asked.add(trip.id)
-    askGm(user, trip, MODULE_ID, host)
+    askGm(user, user.getFlag(MODULE_ID, 'trip') ?? trip, MODULE_ID, host)
   }
-  if (user.id === game.user.id && trip.answer) {
-    if (trip.answer === 'no') ui.notifications.info(`The Storyteller said no to the trip to ${trip.to?.label ?? 'there'}.`)
+  if (user.id === game.user.id && !game.user.isGM) {
+    const full = user.getFlag(MODULE_ID, 'trip') ?? trip
+    if (full.status === 'no' && !told.has(`${full.id}no`)) { told.add(`${full.id}no`); ui.notifications.info(`The Storyteller said no to the trip to ${full.to?.label ?? 'there'}.`) }
+    if (full.status === 'road' && !told.has(`${full.id}road`)) { told.add(`${full.id}road`); ui.notifications.info(`On your way to ${full.to?.label ?? 'there'}. You arrive at ${host.clockText(full.arriveAt)}.`) }
+    if (full.status === 'done' && !told.has(`${full.id}done`)) { told.add(`${full.id}done`); ui.notifications.info(`You arrived at ${full.to?.label ?? 'your stop'}.`) }
   }
 }
+
+const told = new Set()
 
 async function askGm (user, trip, MODULE_ID, host) {
   const D = foundry.applications?.api?.DialogV2
   const who = user.character?.name ?? user.name
   const how = MODES[trip.mode]?.verb?.toLowerCase() ?? 'go'
   const time = formatDuration(trip.duration)
+  const eta = host.clockText(host.chronicleNow() + (trip.duration ?? 0) * 1000)
   const esc = host.esc
-  let answer = 'no'
+  let r = null
   if (D) {
-    const r = await D.wait({
+    r = await D.wait({
       window: { title: 'Trip request', icon: 'fa-solid fa-route' },
-      content: `<p><b>${esc(who)}</b> wants to ${esc(how)} to <b>${esc(trip.to.label)}</b>. About ${esc(time)}.</p>`,
+      content: `<p><b>${esc(who)}</b> wants to ${esc(how)} to <b>${esc(trip.to.label)}</b>. About ${esc(time)}.</p>
+        <p>Start the trip and they arrive when the clock reaches ${esc(eta)}; everyone else plays on. Arrive now puts them there at once, ahead of the clock.</p>`,
       rejectClose: false,
       buttons: [
-        { action: 'clock', label: `Yes, move the clock ${time}`, icon: 'fa-solid fa-forward', default: true },
-        { action: 'yes', label: 'Yes, keep the clock', icon: 'fa-solid fa-check' },
+        { action: 'go', label: `Start the trip (arrives ${eta})`, icon: 'fa-solid fa-route', default: true },
+        { action: 'now', label: 'Arrive now', icon: 'fa-solid fa-forward-fast' },
         { action: 'no', label: 'No', icon: 'fa-solid fa-xmark' }
       ]
     })
-    if (r === 'clock' || r === 'yes') {
-      await host.completeTrip(user.id, trip, { advance: r === 'clock' })
-      answer = 'yes'
-    }
   }
-  try { await user.setFlag(MODULE_ID, 'trip', { ...trip, answer }) } catch (err) { console.warn(`${MODULE_ID} | trip answer`, err) }
+  try {
+    if (r === 'go') await host.startTripFor(user.id, trip)
+    else if (r === 'now') await host.arriveNow(user.id)
+    else await user.setFlag(MODULE_ID, 'trip', { ...trip, status: 'no', answer: 'no' })
+  } catch (err) { console.warn(`${MODULE_ID} | trip answer`, err) }
+}
+
+/** Every client: move travellers' dots as the clock runs. Lead GM: land arrivals. */
+export function startTripClock (host, onPeople) {
+  const tick = () => {
+    if (host.travellers().length) { onPeople(); host.checkArrivals() }
+  }
+  setInterval(tick, 15000)
+  Hooks.on('updateSetting', (setting) => {
+    if (setting?.key === 'vtm-chronicle-phone-calendar.chronicleTime') { host.checkArrivals(); onPeople() }
+  })
 }
 
 export { PHONE_ID }

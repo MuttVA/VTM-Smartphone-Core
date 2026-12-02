@@ -65,7 +65,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.1.0 | 1.1.0 | claude/project-thread-3845jr |
+| vtm-chronicle-phone-map | 1.2.0 | 1.2.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
@@ -110,6 +110,13 @@ tiles (Overpass takes 30+ s from the PC). Look at it without a world:
 Still to do: people/saved places/GM panel polish, secret places (a journal
 with no permission is still sent to every client, so it does not hide
 anything; needs another way), old areas and routes in 2.0, then switch on.
+**Maps 1.2.0: trip timers** (Poorly's pick). `scripts/v2/trip-rules.js` (pure,
+`tests/trip-rules-test.mjs`): a trip on user flag `vtm-chronicle-phone-map.trip`
+has status asked|road|done|no, departAt/arriveAt in chronicle-clock ms, a
+simplified path. Go never moves the clock; the lead GM lands arrivals on the
+calendar's `chronicleTime` setting change and every 15 s. Arrive now = there
+at once, `early` until the clock reaches arriveAt. Skip to next arrival calls
+Calendar `advanceSeconds` for the gap only. Hand moves end a trip.
 Deploy note: `/mnt/project-files` lags; wait about 10 s after copying there
 before `device_commit_files`, then md5-check on the PC.
 

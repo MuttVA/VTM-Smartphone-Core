@@ -29,7 +29,7 @@ import {
 import * as NM from './nocturne.js'
 import * as V2 from './v2/app.js'
 import * as G2 from './v2/geo2.js'
-import { makeHost, onUserUpdate as v2UserUpdate } from './v2/bridge.js'
+import { makeHost, onUserUpdate as v2UserUpdate, startTripClock } from './v2/bridge.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-map'
 const MAP_MARKER = 'isMapStore'
@@ -1459,6 +1459,7 @@ Hooks.on('vtm-chronicle-phone.locationsChanged', () => {
 // 0.3.1: an SOS sent or cancelled redraws the people layer too.
 Hooks.on('updateUser', (user, changes) => {
   if (v2Host) v2UserUpdate(user, changes, MODULE_ID, v2Host)
+  if (changes?.flags?.[MODULE_ID]?.trip) V2.onPeopleChanged()
   const f = changes?.flags?.['vtm-chronicle-phone']
   if (!f || !Object.keys(f).some(k => k.includes('sos'))) return
   for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)
@@ -1493,6 +1494,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     deleteMapItemStore,
     saveDefaultViewAt
   })
+  startTripClock(v2Host, () => V2.onPeopleChanged())
   G2.configure({
     getKey: () => { try { return game.settings.get(MODULE_ID, 'geoapifyKey') } catch { return '' } },
     problem: (why) => { if (game.user.isGM) ui.notifications.warn(`Maps: ${why}. Searches use the free services for now.`) }

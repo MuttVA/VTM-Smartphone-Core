@@ -22,6 +22,8 @@ import * as Dir from './directions.js'
 
 let H = null
 export function setHost (host) { H = host; Dir.setHost(host) }
+/** The host map.js made (for tests and the preview page). */
+export function host () { return H }
 
 const instances = new Map()
 const RECENT_MAX = 8
@@ -778,6 +780,19 @@ function wireSheet (inst) {
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
   })
+  // A mouse wheel over the card works like a swipe: down the list opens it up, up at the top folds it back.
+  let wheelAt = 0
+  s.el.addEventListener('wheel', (ev) => {
+    if (s.state === 'hidden') return
+    const now = performance.now()
+    if (s.state !== 'full' && ev.deltaY > 0) {
+      ev.preventDefault()
+      if (now - wheelAt > 350) { wheelAt = now; setSheetState(inst, s.state === 'peek' ? 'half' : 'full') }
+    } else if (s.state === 'full' && ev.deltaY < 0 && s.body.scrollTop <= 0) {
+      ev.preventDefault()
+      if (now - wheelAt > 350) { wheelAt = now; setSheetState(inst, 'half') }
+    } else if (s.state !== 'full') ev.preventDefault()
+  }, { passive: false })
 }
 
 /** Swiped away: a place's pin goes too; a chip list closes the chip. */
@@ -1121,6 +1136,24 @@ export function refreshPeople (inst) {
   }
   if (inst.sheet.kind === 'person' && inst.personId) renderPersonSheet(inst, inst.personId, { keepState: true })
   renderTrail(inst)
+  renderTripPill(inst)
+}
+
+/** A player's own trip: "On the road to X, arrives 11:45", or how far ahead of the clock they are. */
+function renderTripPill (inst) {
+  let pill = inst.root.querySelector('.n2-trip-pill')
+  const me = game.user.isGM ? null : H.peopleList().find(p => p.userId === game.user.id)
+  let text = ''
+  if (me?.onRoad) text = `<i class="fa-solid fa-route"></i><span>On the road to ${esc(me.trip.to?.label || 'your stop')} · arrives ${esc(H.clockText(me.trip.arriveAt))}</span>`
+  else if (me?.ahead) text = `<i class="fa-solid fa-forward-fast"></i><span>You're ${me.ahead} min ahead of the others</span>`
+  if (!text) { pill?.remove(); return }
+  if (!pill) {
+    pill = el('button', 'n2-trip-pill')
+    pill.type = 'button'
+    pill.addEventListener('click', () => showPerson(inst, game.user.id, { fly: true }))
+    inst.root.append(pill)
+  }
+  if (pill.innerHTML !== text) pill.innerHTML = text
 }
 
 function timeAgo (at) { return H.timeAgo(at) }
