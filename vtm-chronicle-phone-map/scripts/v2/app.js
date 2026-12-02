@@ -170,6 +170,7 @@ function build (contentEl, context) {
       <button type="button" class="n2-fab" data-a="locate" title="Your location" aria-label="Your location"><i class="fa-solid fa-location-crosshairs"></i></button>
     </div>
     <div class="n2-layers" hidden></div>
+    <button type="button" class="n2-side-tab" data-a="side" hidden title="Hide the side panel" aria-label="Hide the side panel"><i class="fa-solid fa-chevron-left"></i></button>
     <div class="n2-sheet" data-state="hidden" aria-hidden="true">
       <div class="n2-grab" title="Drag up for more"><span></span></div>
       <div class="n2-sheet-body"></div>
@@ -193,7 +194,8 @@ function build (contentEl, context) {
     peopleMarkers: new Map(),
     search: { seq: 0, ctrl: null, timer: null },
     look: null,
-    dir: null
+    dir: null,
+    sideCollapsed: false
   }
   wireSearch(inst)
   buildChips(inst)
@@ -666,6 +668,10 @@ function fitTo (inst, pts, { animate = true, sheet = 'half', tall = false } = {}
 function wireFabs (inst) {
   inst.root.querySelector('[data-a="locate"]').addEventListener('click', () => locate(inst))
   inst.root.querySelector('[data-a="layers"]').addEventListener('click', () => toggleLayers(inst))
+  inst.root.querySelector('[data-a="side"]').addEventListener('click', () => {
+    inst.sideCollapsed = !inst.sideCollapsed
+    layoutSheet(inst)
+  })
 }
 
 function locate (inst) {
@@ -715,7 +721,7 @@ function renderLayers (inst) {
 }
 
 function flyTo (inst, pt, zoom = 16) {
-  const offset = [0, -Math.round(visibleHeight(inst) / 2)]
+  const offset = isWide(inst) ? [Math.round(sideWidth(inst) / 2), 0] : [0, -Math.round(visibleHeight(inst) / 2)]
   const opts = { center: [pt.lng, pt.lat], zoom: Math.max(zoom, inst.map.getZoom() > zoom ? zoom : 0), offset }
   if (reducedMotion()) inst.map.jumpTo(opts)
   else inst.map.flyTo({ ...opts, duration: 900, essential: true })
@@ -748,12 +754,81 @@ function visibleHeight (inst) {
 }
 
 function sheetPadding (inst, state = inst.sheet.state) {
+  // Sideways the card is a panel on the left: keep things clear of it instead of the bottom.
+  if (isWide(inst)) return { top: 70, bottom: 40, left: sideWidth(inst, state) + 40, right: 60 }
   // Room for the search bar and chips on top, the buttons at the bottom, and a marker's name tag.
   return { top: 140, bottom: Math.min(stateHeight(inst, state), inst.root.clientHeight * 0.55) + (state === 'hidden' ? 70 : 30), left: 50, right: 56 }
 }
 
+// ------------------------------------------------------------------ sideways: the sheet becomes a side panel
+
+/** The phone is turned sideways (Phone 0.32+ sets data-orient on its frame). */
+export function isWide (inst) {
+  return inst.root.closest('[data-orient]')?.dataset.orient === 'wide'
+}
+
+/** Width of the side panel in px: about a third of the screen, 280 to 460. */
+function sidePanelWidth (inst) {
+  return Math.round(Math.max(280, Math.min(460, inst.root.clientWidth * 0.33)))
+}
+
+/** How much of the map the open side panel covers (0 when it's closed or folded away). */
+function sideWidth (inst, state = inst.sheet.state) {
+  if (state === 'hidden' || inst.sideCollapsed) return 0
+  return sidePanelWidth(inst)
+}
+
+function layoutSide (inst, animate) {
+  const s = inst.sheet
+  const root = inst.root
+  const open = s.state !== 'hidden' && !inst.sideCollapsed
+  root.style.setProperty('--n2-side', `${sidePanelWidth(inst)}px`)
+  root.style.setProperty('--n2-sheet', '0px')
+  s.el.style.height = ''
+  s.el.classList.toggle('is-anim', animate && !reducedMotion())
+  s.el.style.transform = open ? 'translateX(0)' : 'translateX(-104%)'
+  s.el.dataset.state = s.state
+  s.el.setAttribute('aria-hidden', open ? 'false' : 'true')
+  root.classList.add('n2-wide')
+  root.classList.toggle('side-open', open)
+  root.classList.toggle('side-collapsed', s.state !== 'hidden' && inst.sideCollapsed)
+  root.classList.remove('sheet-tall')
+  s.body.classList.add('is-scroll')
+  const tab = root.querySelector('.n2-side-tab')
+  if (tab) {
+    tab.hidden = s.state === 'hidden'
+    const label = inst.sideCollapsed ? 'Show the side panel' : 'Hide the side panel'
+    tab.title = label
+    tab.setAttribute('aria-label', label)
+    tab.innerHTML = `<i class="fa-solid fa-chevron-${inst.sideCollapsed ? 'right' : 'left'}"></i>`
+  }
+}
+
+/**
+ * The phone turned. Nothing is rebuilt: the same MapLibre map, route and card stay.
+ * Only the canvas size, the card's shape and the camera's framing follow the new shape.
+ */
+export function onOrientation (screen) {
+  for (const inst of live()) {
+    if (screen && !screen.contains(inst.root)) continue
+    try { inst.map?.resize() } catch { /* removed */ }
+    layoutSheet(inst, { animate: false })
+    if (!inst.map) continue
+    if (inst.dir?.from && inst.dir?.to) { inst.dir.fitted = false; Dir.redraw(inst) } else if (inst.place && Number.isFinite(inst.place.lat)) {
+      const offset = isWide(inst) ? [Math.round(sideWidth(inst) / 2), 0] : [0, -Math.round(visibleHeight(inst) / 2)]
+      inst.map.easeTo({ center: [inst.place.lng, inst.place.lat], offset, duration: reducedMotion() ? 0 : 400 })
+    }
+  }
+}
+
 function layoutSheet (inst, { animate = true } = {}) {
   const s = inst.sheet
+  if (isWide(inst)) return layoutSide(inst, animate)
+  if (inst.root.classList.contains('n2-wide')) {
+    inst.root.classList.remove('n2-wide', 'side-open', 'side-collapsed')
+    const tab = inst.root.querySelector('.n2-side-tab')
+    if (tab) tab.hidden = true
+  }
   const h = sheetHeight(inst)
   s.el.style.height = `${h}px`
   const show = stateHeight(inst, s.state)
@@ -768,6 +843,7 @@ function layoutSheet (inst, { animate = true } = {}) {
 
 export function openSheet (inst, kind, content, state = 'peek') {
   inst.sheet.kind = kind
+  inst.sideCollapsed = false
   setSheetBody(inst, content)
   inst.sheet.state = state
   inst.root.querySelector('.n2-layers').hidden = true
@@ -796,6 +872,7 @@ function wireSheet (inst) {
   const s = inst.sheet
   let drag = null
   const start = (ev) => {
+    if (isWide(inst)) return // sideways the panel scrolls; it isn't dragged
     if (ev.button !== undefined && ev.button !== 0) return
     if (ev.target.closest('button, a, input, select, textarea') && !ev.target.closest('.n2-grab')) return
     if (s.state === 'full' && s.body.scrollTop > 0 && !ev.target.closest('.n2-grab')) return
@@ -844,7 +921,7 @@ function wireSheet (inst) {
   // A mouse wheel over the card works like a swipe: down the list opens it up, up at the top folds it back.
   let wheelAt = 0
   s.el.addEventListener('wheel', (ev) => {
-    if (s.state === 'hidden') return
+    if (s.state === 'hidden' || isWide(inst)) return
     const now = performance.now()
     if (s.state !== 'full' && ev.deltaY > 0) {
       ev.preventDefault()
@@ -1357,6 +1434,7 @@ export const api = {
   button,
   renderPlaceSheet,
   sheetPadding,
+  isWide,
   showItem,
   showPerson,
   toggleLayers,

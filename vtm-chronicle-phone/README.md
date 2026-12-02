@@ -170,6 +170,9 @@ contact, a running timer, a call or a live map stay exactly as they were.
 Upright is unchanged and is still the default. Not yet tried in Foundry
 (checked in a browser with Foundry stand-ins: `tests/browser/phone-wide-smoke.mjs`).
 
+**0.32.1:** an app's `wide` can be a function, so an app decides each time
+(Maps 1.5 has a sideways layout only in its 2.0 look).
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.
@@ -328,7 +331,7 @@ until you say it has its own wide layout:
 ```js
 phone.registerApp({
   // ...
-  wide: true,                        // you style #vtm-phone-frame[data-orient="wide"] yourself
+  wide: true,                        // you style #vtm-phone-frame[data-orient="wide"] yourself (or a function returning true/false, 0.32.1)
   onOrientationChange (screenEl, { wide, previous, view, sizeKey }) {
     // after the frame has its new size: resize a canvas or map, etc.
   },

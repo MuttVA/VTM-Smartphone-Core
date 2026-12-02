@@ -12,6 +12,7 @@
  *   wide: true                  the app has its own wide layout; without
  *                               it the app shows in a portrait-width
  *                               column centred on the wide screen.
+ *                               May be a function returning true/false.
  *   onOrientationChange(el, info)  called after the frame has its new
  *                               size; info = { wide, view, previous }.
  *   rerenderOnRotate: true      re-render the app when it turns (only for
@@ -231,7 +232,10 @@ export function installWide (ChroniclePhone, PhoneView, { uiSound }) {
     const frame = this.frameEl
     if (!this.wide || this.mode !== 'app') { delete frame.dataset.appWide; return }
     const app = this.phone.apps.get(this.activeAppId)
-    frame.dataset.appWide = app?.wide ? '1' : '0'
+    let wide = app?.wide
+    // An app may decide each time (Maps has a wide layout only in its 2.0 look).
+    if (typeof wide === 'function') { try { wide = wide.call(app) } catch { wide = false } }
+    frame.dataset.appWide = wide ? '1' : '0'
   }
 
   V._notifyOrientation = function (wide, previous) {

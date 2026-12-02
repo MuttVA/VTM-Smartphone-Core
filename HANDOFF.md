@@ -58,14 +58,14 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.32.0 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone | 0.32.1 | 0.30.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.4.2 | 1.4.2 | claude/project-thread-3845jr |
+| vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
@@ -75,6 +75,17 @@ Live = what is installed and running. Master = what `master` had before the
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, Maps 1.5.0 + Phone 0.32.1: Maps sideways (phase 2, branch
+`claude/project-thread-v381xk`).** In `scripts/v2/app.js` the bottom sheet
+becomes a left side panel when the frame has `data-orient="wide"`
+(`isWide`, `layoutSide`, `sideWidth`; 33% of the screen, 280 to 460px), with a
+fold tab (`.n2-side-tab`, `inst.sideCollapsed`). `sheetPadding`/`flyTo` pad
+around the panel; sheet drag/wheel are off sideways. `onOrientation(screen)`
+resizes the same map, relays out the card and reframes the place or route
+(`Dir.redraw` after `dir.fitted = false`); nothing is rebuilt. Maps registers
+`wide: () => useV2()` (Phone 0.32.1 accepts a function). CSS at the end of
+`nocturne2.css` under `.n2.n2-wide`. Test: `tests/browser/maps-wide-smoke.mjs`.
 
 **2026-12-02, Phone 0.32.0 sideways (wide-screen) mode (branch
 `claude/project-thread-v381xk`).** The branch's first commit brings every

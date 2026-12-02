@@ -59,6 +59,11 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.5.0 (2026-12-02)
+
+- Sideways phone (needs Phone 0.32.1): the card that slides up becomes a panel down the left, about a third of the screen, with the search bar on top of it and the place chips along the map. A tab on its edge folds it away for the whole map and brings it back. Places and routes are framed beside the panel.
+- Turning the phone keeps the same map: the camera, an open place, a route in Directions and the card all stay. Turning back gives the same card at the same height. Classic 1.0 Maps shows in the phone-width column. Test: `tests/browser/maps-wide-smoke.mjs`.
+
 ## 1.4.2 (2026-12-02)
 
 - Every sideways row (people in search, a card's buttons, travel modes, Your map's buttons) scrolls with the mouse wheel or a drag whenever it's too wide, like the chips.
