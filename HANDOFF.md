@@ -100,6 +100,16 @@ Heat, mission jobs and properties).
 
 ## What changed recently (2026-11-29 / 30)
 
+**2026-12-02 (branch `claude/project-thread-0egjia`, stacked on
+`claude/project-thread-2lfd0w`).** Nightfeed 0.11.1 + Phone 0.31.1, live and
+md5-verified (backup `Data/modules/_vtm-backup-nightfeed-spacing-20261202.tar`).
+Comment rows keep name and time on one line with short in-game times
+("9:36 AM" today, "Sep 14" after; full stamp on hover); the Heat/Watch strip no
+longer overlaps or clips (wraps on very narrow phones); the post menu is solid
+and gets room below short pages so it never hides under the tab bar. Phone:
+secondary frames (pop-out, View Player Phone, NPC phone) no longer carry a
+`title` with the owner's name, which showed as the tooltip on everything.
+
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
 plan items 1-5, A, C, D, F). Mind's Theater 0.26.0: the Scenes tab shows Library
