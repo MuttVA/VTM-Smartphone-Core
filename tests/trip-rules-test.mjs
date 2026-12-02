@@ -1,5 +1,5 @@
 // Nocturne Maps 2.0 trip timers: node tests/trip-rules-test.mjs
-import { simplifyPath, startedTrip, arrivedEarly, isOnRoad, progress, positionOn, isDue, minutesAhead, onTheRoad, untilText } from '../vtm-chronicle-phone-map/scripts/v2/trip-rules.js'
+import { simplifyPath, startedTrip, arrivedEarly, isOnRoad, progress, positionOn, isDue, minutesAhead, onTheRoad, untilText, splitPath, joinLegs } from '../vtm-chronicle-phone-map/scripts/v2/trip-rules.js'
 
 let pass = 0; let fail = 0
 const ok = (c, what) => { if (c) pass++; else { fail++; console.log('FAIL', what) } }
@@ -28,6 +28,12 @@ const list = onTheRoad([{ userId: 'a', trip }, { userId: 'b', trip: other }, { u
 ok(list.length === 2 && list[0].userId === 'b', 'two travellers at once, soonest arrival first')
 
 ok(untilText(25 * 60000) === 'in 25 min' && untilText(65 * 60000) === 'in 1 hr 5 min' && untilText(0) === 'now', 'until texts')
+
+const [done, left] = splitPath([[36.10, -115.17], [36.20, -115.17]], 0.25)
+ok(Math.abs(done.at(-1)[0] - 36.125) < 1e-9 && left[0] === done.at(-1) && left.at(-1)[0] === 36.20, 'route splits at a quarter: travelled part and part to go share the cut')
+const j = joinLegs([{ distance: 1000, duration: 120, geometry: [[1, 1], [2, 2]], steps: [{ text: 'a' }] }, { distance: 500, duration: 60, geometry: [[2, 2], [3, 3]], steps: [{ text: 'b' }], estimated: true }])
+ok(j.distance === 1500 && j.duration === 180 && j.geometry.length === 3 && j.steps.length === 2 && j.estimated && j.legs === 2, 'two legs join into one route (a stop on the way)')
+ok(joinLegs([{ distance: 1 }, null]) === null, 'a leg with no route means no route')
 
 console.log(`${pass} passed${fail ? `, ${fail} failed` : ''}`)
 process.exit(fail ? 1 : 0)

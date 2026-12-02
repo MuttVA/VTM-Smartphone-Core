@@ -81,3 +81,53 @@ export function untilText (ms) {
   const m = min % 60
   return `in ${h} hr${m ? ` ${m} min` : ''}`
 }
+
+/** A route cut at fraction t: [travelled part, part still to go], both [[lat, lng]...]. */
+export function splitPath (path, t) {
+  const pts = (path ?? []).filter(p => Array.isArray(p) && Number.isFinite(p[0]))
+  if (pts.length < 2) return [[], pts]
+  if (t <= 0) return [[pts[0]], pts]
+  if (t >= 1) return [pts, [pts.at(-1)]]
+  const seg = []
+  let total = 0
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i][0] - pts[i - 1][0], (pts[i][1] - pts[i - 1][1]) * Math.cos(pts[i][0] * Math.PI / 180))
+    seg.push(d)
+    total += d
+  }
+  let want = total * t
+  for (let i = 0; i < seg.length; i++) {
+    if (want <= seg[i] || i === seg.length - 1) {
+      const f = seg[i] ? want / seg[i] : 0
+      const a = pts[i]
+      const b = pts[i + 1]
+      const cut = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+      return [[...pts.slice(0, i + 1), cut], [cut, ...pts.slice(i + 1)]]
+    }
+    want -= seg[i]
+  }
+  return [pts, [pts.at(-1)]]
+}
+
+/**
+ * One route from several legs (A to B, B to C...): times and distances add up, the line joins,
+ * steps follow each other. A missing leg makes the whole route missing (null).
+ */
+export function joinLegs (legs) {
+  if (!legs?.length || legs.some(l => !l)) return null
+  if (legs.length === 1) return legs[0]
+  const geometry = []
+  for (const l of legs) {
+    const g = l.geometry ?? []
+    geometry.push(...(geometry.length ? g.slice(1) : g))
+  }
+  return {
+    ...legs[0],
+    distance: legs.reduce((s, l) => s + (l.distance ?? 0), 0),
+    duration: legs.reduce((s, l) => s + (l.duration ?? 0), 0),
+    geometry,
+    steps: legs.flatMap(l => l.steps ?? []),
+    estimated: legs.some(l => l.estimated),
+    legs: legs.length
+  }
+}

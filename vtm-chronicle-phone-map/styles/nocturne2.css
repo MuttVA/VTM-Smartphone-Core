@@ -18,8 +18,11 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* The phone's own typeface (Inter via Chronicle UI), close to the iPhone's. */
+  font-family: var(--vtm-font-phone, var(--vtmc-font-ui, 'Inter', -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif));
   font-size: 14px;
+  letter-spacing: -0.01em;
+  font-feature-settings: 'cv11', 'ss01';
   color: var(--n2-text);
   background: #e8eaed;
   -webkit-font-smoothing: antialiased;
@@ -41,6 +44,15 @@
 }
 .n2 *, .n2 *::before, .n2 *::after { box-sizing: border-box; }
 .n2 button { font: inherit; color: inherit; cursor: pointer; }
+/* Foundry styles every button and input (fixed height, border, shadow). Undo that at zero specificity,
+   so each of our own rules still wins, like the phone's system-ui.css does. */
+.n2 :where(button) {
+  height: auto; min-height: 0; max-width: none; margin: 0; border: none; background: none;
+  line-height: 1.3; text-shadow: none; box-shadow: none; outline: none; text-align: left; letter-spacing: inherit;
+}
+.n2 :where(button):where(:hover, :focus, :active) { box-shadow: none; text-shadow: none; outline: none; }
+.n2 :where(input, textarea, select) { height: auto; min-height: 0; margin: 0; border: none; background: none; box-shadow: none; font: inherit; color: inherit; outline: none; }
+.n2 :where(h1, h2, h3, h4) { font-family: inherit; border: none; margin: 0; text-shadow: none; letter-spacing: -0.02em; }
 .n2 [hidden] { display: none !important; }
 
 .n2-map { position: absolute; inset: 0; z-index: 0; }
@@ -349,3 +361,70 @@ a.n2-info:hover span { text-decoration: underline; }
 .n2 .n2-row-acts { display: flex; gap: 6px; padding: 0 16px 10px 64px; }
 .n2 .n2-chipbtn { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--n2-line, rgba(127,127,127,.35)); background: transparent; color: var(--n2-accent); font-size: 12.5px; font-weight: 500; }
 .n2 .n2-chipbtn:hover { background: var(--n2-accent-soft); }
+
+/* ---------------------------------------------------------------- blips (people tokens) */
+
+.n2-me { box-shadow: 0 0 0 2px var(--ring, transparent); }
+.n2-person-face { border-color: var(--ring, #fff); }
+.n2-person.is-dot .n2-person-face { width: 18px; height: 18px; border: 3px solid #fff; background: var(--ring, #f06a86); }
+.n2-me-dot .n2-dot { background: var(--ring, #1a73e8); }
+.n2-me-dot .n2-halo { background: color-mix(in srgb, var(--ring, #1a73e8) 22%, transparent); }
+/* On the road: a soft glow that breathes, the same colour as the route line. */
+.n2-person.is-moving .n2-person-face { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #f06a86) 45%, transparent), 0 0 16px 4px color-mix(in srgb, var(--ring, #f06a86) 60%, transparent); animation: n2-breathe 1.8s ease-in-out infinite; }
+.n2-person.is-mine .n2-person-name { background: var(--ring, #1a73e8); color: #fff; }
+@keyframes n2-breathe { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ring, #f06a86) 30%, transparent), 0 0 22px 7px color-mix(in srgb, var(--ring, #f06a86) 45%, transparent); } }
+
+/* ---------------------------------------------------------------- Your map card */
+
+.n2-blip-edit { display: flex; align-items: center; gap: 16px; padding: 4px 16px 8px; }
+.n2-blip-prev {
+  width: 64px; height: 64px; flex: none; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  border: 3px solid var(--ring, #fff); box-shadow: 0 0 18px 2px color-mix(in srgb, var(--ring, #f06a86) 45%, transparent);
+  background: linear-gradient(135deg, #e5294f, #6a1b9a); color: #fff; font-size: 24px; font-weight: 600; position: relative;
+}
+.n2-blip-prev img { width: 100%; height: 100%; object-fit: cover; }
+.n2-blip-prev.is-dot { background: var(--n2-bg2); border-color: transparent; }
+.n2-blip-prev.is-dot .n2-dot { inset: 18px; background: var(--ring, #1a73e8); }
+.n2-blip-opts { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
+.n2-seg { display: flex; background: var(--n2-bg2); border-radius: 10px; padding: 3px; gap: 3px; }
+.n2-seg-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: var(--n2-sub); }
+.n2-seg-btn.is-on { background: var(--n2-bg); color: var(--n2-text); box-shadow: var(--n2-shadow-sm); }
+.n2-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.n2-swatch { width: 22px; height: 22px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.n2-swatch.is-on { box-shadow: 0 0 0 2px var(--n2-bg), 0 0 0 4px var(--c); }
+.n2-mine .n2-actions { padding: 0 16px 6px; }
+
+/* ---------------------------------------------------------------- pin editor (a Foundry dialog, outside .n2) */
+
+.n2-form-pick { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.n2-form-glyphs, .n2-form-colors { display: flex; flex-wrap: wrap; gap: 5px; }
+.n2-form-glyphs label, .n2-form-colors label { position: relative; flex-direction: row !important; cursor: pointer; }
+.n2-form-glyphs input, .n2-form-colors input { position: absolute; opacity: 0; pointer-events: none; }
+.n2-form-glyphs label > i, .n2-form-glyphs label > span {
+  min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(127,127,127,.35); font-size: 13px;
+}
+.n2-form-colors label > i { width: 24px; height: 24px; border-radius: 50%; background: var(--c); display: block; }
+.n2-form-colors label > span { height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid rgba(127,127,127,.35); display: flex; align-items: center; }
+.n2-form-glyphs input:checked + i, .n2-form-glyphs input:checked + span { background: #b3123b; border-color: #b3123b; color: #fff; }
+.n2-form-colors input:checked + i { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+.n2-form-colors input:checked + span { background: #b3123b; border-color: #b3123b; color: #fff; }
+
+/* ---------------------------------------------------------------- stops on the way */
+
+.n2-ep-line { display: flex; align-items: center; gap: 2px; }
+.n2-ep-line .n2-ep { flex: 1; min-width: 0; }
+.n2-ep-x { width: 30px; height: 30px; flex: none; }
+.n2-ep-dot.is-stop {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--n2-bg); border: 2px solid var(--n2-sub);
+  font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; color: var(--n2-text);
+}
+.n2-add-stop {
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 0 50px; padding: 4px 10px; border-radius: 14px;
+  color: var(--n2-accent); font-size: 12.5px; font-weight: 500;
+}
+.n2-add-stop:hover { background: var(--n2-accent-soft); }
+.n2-stop-mark {
+  width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid #202124; color: #202124;
+  font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+}

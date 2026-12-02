@@ -59,6 +59,14 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.3.0 (2026-12-02): look and your own map (2.0 preview)
+
+- The app uses the phone's iPhone-style font, and Foundry's own button and input styles no longer squash its rows.
+- A traveller's route glows like Google Maps, with the part already driven faded, and their portrait blip moves along it smoothly every frame.
+- Your map (tap your avatar, top right): pick how your blip looks to everyone (portrait or dot, ring colour, any picture), show or set where you are, drop pins with an icon and colour, see your pins.
+- Directions take up to 3 stops between start and destination.
+- Fixed: Edit place and Add chronicle place dialogs failed to open.
+
 ## 1.2.0 (2026-12-02): trip timers (2.0 preview)
 
 - Go no longer jumps the clock. A trip runs on the shared chronicle clock: the traveller is "on the road" and their dot moves along the route as the clock moves; they arrive when it reaches their arrival time. Several people can travel at once.

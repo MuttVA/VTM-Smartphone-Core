@@ -8,6 +8,7 @@ import * as App from './app.js'
 import * as G from './geo2.js'
 import { KINDS, VISIBILITY, KINDRED_KINDS, kindOf, visOf, safeColor, clampHeat } from '../map-rules.js'
 import { formatDuration, MODES } from '../travel-rules.js'
+import { tokenOf, TOKEN_STYLES, COLORS, PIN_GLYPHS, isGlyph, isColor } from './me-rules.js'
 import { startedTrip, arrivedEarly, isOnRoad, positionOn, isDue, minutesAhead, onTheRoad, untilText } from './trip-rules.js'
 
 const PHONE_ID = 'vtm-chronicle-phone'
@@ -18,6 +19,20 @@ export function makeHost (deps) {
 
   const host = {
     ...deps,
+    /** A pin's own icon (picked in the editor) wins over its kind's. */
+    itemIcon: (item) => item?.type === 'marker' && isGlyph(item.glyph) ? item.glyph : deps.itemIcon(item),
+    itemColor: (item) => item?.type === 'marker' && isColor(item.color) && item.colorPicked ? item.color : deps.itemColor(item),
+
+    /** How someone's blip looks: { style, color, img, set } (set = they chose it themselves). */
+    tokenFor (userId) {
+      const raw = game.users.get(userId)?.getFlag(MODULE_ID, 'token')
+      return { ...tokenOf(raw), set: !!raw }
+    },
+    async setMyToken (patch) {
+      const cur = host.tokenFor(game.user.id)
+      await game.user.setFlag(MODULE_ID, 'token', tokenOf({ style: cur.style, color: cur.color, img: cur.img, ...patch }))
+    },
+
     isKindredItem: (item) => item.type === 'marker' && KINDRED_KINDS.includes(kindOf(item)),
     visIcon: (item) => VISIBILITY[visOf(item)].icon,
     deleteMapItem: (item) => deps.deleteMapItemStore(item),
@@ -39,12 +54,14 @@ export function makeHost (deps) {
           <label>Name <input name="label" type="text" maxlength="60" value="${esc(item.label ?? '')}"></label>
           <label>Address <input name="address" type="text" maxlength="120" value="${esc(item.address ?? '')}"></label>
           <label>What is it <select name="kind">${kinds}</select></label>
+          <div class="n2-form-pick"><span>Icon</span><div class="n2-form-glyphs">${PIN_GLYPHS.map(([g, t], i) => `<label title="${esc(t)}"><input type="radio" name="glyph" value="${g}"${(item.glyph ? item.glyph === g : i === 0 && !item.kind) ? ' checked' : ''}><i class="${g}"></i></label>`).join('')}<label title="Use the kind's icon"><input type="radio" name="glyph" value=""${!item.glyph && item.kind ? ' checked' : ''}><span>Auto</span></label></div></div>
+          <div class="n2-form-pick"><span>Colour</span><div class="n2-form-colors">${COLORS.map(c => `<label style="--c:${c}"><input type="radio" name="color" value="${c}"${item.colorPicked && item.color === c ? ' checked' : ''}><i></i></label>`).join('')}<label title="Use the kind's colour"><input type="radio" name="color" value=""${!item.colorPicked ? ' checked' : ''}><span>Auto</span></label></div></div>
           <label>Who can see it <select name="vis">${visOpts}</select></label>
           ${cotOpts ? `<label>Coterie <select name="coterieId">${cotOpts}</select></label>` : ''}
           <label>Heat (Heat hotspots) <input name="heat" type="number" min="1" max="5" value="${esc(item.heat ?? 2)}"></label>
           <label>Note <textarea name="description" rows="3" maxlength="400">${esc(item.description ?? '')}</textarea></label>
         </div>`
-      const result = await D().wait({
+      const result = await D.wait({
         window: { title: 'Edit place', icon: 'fa-solid fa-location-dot' },
         content,
         rejectClose: false,
@@ -54,7 +71,7 @@ export function makeHost (deps) {
         ]
       })
       if (result === 'delete') {
-        const ok = await D().confirm({ window: { title: 'Delete place' }, content: `<p>Delete ${esc(item.label || 'this place')}? This can't be undone.</p>`, rejectClose: false })
+        const ok = await D.confirm({ window: { title: 'Delete place' }, content: `<p>Delete ${esc(item.label || 'this place')}? This can't be undone.</p>`, rejectClose: false })
         if (ok) { await deps.deleteMapItemStore(item); App.closeSheet(inst) }
         return
       }
@@ -69,7 +86,9 @@ export function makeHost (deps) {
         description: String(result.description ?? '').trim(),
         kind,
         icon: KINDS[kind].icon,
-        color: kindOf(item) === kind ? safeColor(item.color, kind) : KINDS[kind].color,
+        glyph: isGlyph(result.glyph) ? result.glyph : null,
+        colorPicked: isColor(result.color),
+        color: isColor(result.color) ? result.color : (kindOf(item) === kind && !item.colorPicked ? safeColor(item.color, kind) : KINDS[kind].color),
         vis: VISIBILITY[result.vis] ? result.vis : 'public',
         coterieId: result.vis === 'coterie' ? (result.coterieId || null) : null,
         heat: kind === 'heat' ? clampHeat(Number(result.heat) || 2) : null,
@@ -102,7 +121,9 @@ export function makeHost (deps) {
     /** People, with travellers placed along their route by the clock. */
     peopleList () {
       const now = host.chronicleNow()
-      return deps.peopleList().map(p => {
+      return deps.peopleList().map(p0 => {
+        const token = host.tokenFor(p0.userId)
+        const p = { ...p0, token, img: token.img || p0.img }
         const trip = host.tripOf(p.userId)
         if (isOnRoad(trip)) {
           const pos = positionOn(trip, now)
@@ -235,10 +256,96 @@ export function makeHost (deps) {
       App.openSheet(inst, 'gm', wrap, 'half')
     },
 
+    // ---------------------------------------------------------------- Your map (a player's own card)
+
+    openMyMap (inst) {
+      const { el, button, row } = App.api
+      const me = game.user
+      const actor = me.character
+      const tok = host.tokenFor(me.id)
+      const portrait = actor ? (deps.phone()?.portraitOf?.(actor) || actor.img) : ''
+      const face = tok.img || portrait
+      const wrap = el('div', 'n2-list n2-mine')
+      const head = el('div', 'n2-head')
+      head.append(el('div', 'n2-head-text', `<h3>Your map</h3><div class="n2-sub">${esc(actor?.name ?? me.name)}</div>`))
+      head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => App.closeSheet(inst), 'Close'))
+      wrap.append(head)
+      const redo = () => { App.api.refreshPeople(inst); host.openMyMap(inst) }
+
+      // Your blip: how everyone sees you on the map.
+      wrap.append(el('div', 'n2-section', 'Your blip'))
+      const blip = el('div', 'n2-blip-edit')
+      const prev = el('div', `n2-blip-prev is-${tok.style}`, tok.style === 'dot' ? '<span class="n2-dot"></span>' : (face ? `<img src="${esc(face)}" alt="">` : `<span>${esc((actor?.name || me.name).charAt(0))}</span>`))
+      prev.style.setProperty('--ring', tok.color)
+      blip.append(prev)
+      const opts = el('div', 'n2-blip-opts')
+      const styles = el('div', 'n2-seg')
+      for (const [k, v] of Object.entries(TOKEN_STYLES)) {
+        styles.append(button(`n2-seg-btn${tok.style === k && tok.set ? ' is-on' : ''}`, `<i class="${v.icon}"></i><span>${esc(v.label)}</span>`, async () => { await host.setMyToken({ style: k }); redo() }, v.label))
+      }
+      opts.append(styles)
+      const sw = el('div', 'n2-swatches')
+      for (const c of COLORS) {
+        const b = button(`n2-swatch${tok.set && tok.color === c ? ' is-on' : ''}`, '', async () => { await host.setMyToken({ color: c }); redo() }, c)
+        b.style.setProperty('--c', c)
+        sw.append(b)
+      }
+      opts.append(sw)
+      blip.append(opts)
+      wrap.append(blip)
+      const pics = el('div', 'n2-actions')
+      pics.append(button('n2-btn', '<i class="fa-solid fa-image"></i><span>Change picture</span>', async () => {
+        const path = await deps.phone()?.pickImage?.({ title: 'Map blip', crop: { aspectRatio: 1, shape: 'circle' }, current: face })
+        if (path) { await host.setMyToken({ img: path, style: 'portrait' }); redo() }
+      }))
+      if (tok.img) pics.append(button('n2-btn', '<i class="fa-solid fa-rotate-left"></i><span>Use my portrait</span>', async () => { await host.setMyToken({ img: '' }); redo() }))
+      wrap.append(pics)
+
+      // Where you are.
+      wrap.append(el('div', 'n2-section', 'Where you are'))
+      const loc = App.api.myLocation()
+      if (loc) wrap.append(row('fa-solid fa-location-crosshairs', 'Show me', loc.label || 'On the map', () => App.api.showPerson(inst, me.id, { fly: true })))
+      wrap.append(row('fa-solid fa-hand-pointer', loc ? 'Move my blip' : 'Set where I am', 'Tap the map where you are', () => {
+        inst.gmPick = 'here'
+        inst.root.classList.add('is-picking')
+        App.closeSheet(inst)
+        App.toast(inst, 'Tap the map where you are')
+      }))
+
+      // Your pins.
+      wrap.append(el('div', 'n2-section', 'Your pins'))
+      wrap.append(row('fa-solid fa-map-pin', 'Drop a pin', 'Tap the map, then name it and pick an icon', () => {
+        inst.gmPick = 'pin'
+        inst.root.classList.add('is-picking')
+        App.closeSheet(inst)
+        App.toast(inst, 'Tap the map where the pin goes')
+      }))
+      const mine = App.api.savedItems(inst).filter(i => i.creatorUserId === me.id).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+      if (!mine.length) wrap.append(el('div', 'n2-empty is-left', 'Your pins and saved places show here. Only you see them unless you share one.'))
+      for (const item of mine) {
+        wrap.append(row(host.itemIcon(item), item.label || deps.itemLabel(item), [item.address, deps.visText?.(item)].filter(Boolean).join(' · '), () => App.api.showItem(inst, item, { fly: true }), { color: host.itemColor(item) }))
+      }
+
+      // Look.
+      wrap.append(el('div', 'n2-section', 'Look'))
+      wrap.append(row('fa-solid fa-layer-group', 'Map style and details', 'Night, Satellite, 3D buildings, who shows', () => { App.closeSheet(inst); App.api.toggleLayers(inst) }))
+      App.openSheet(inst, 'mine', wrap, 'half')
+    },
+
     /** GM: a tap after "Add a chronicle place". */
     onGmMapClick (inst, e) {
-      if (inst.gmPick !== 'add') return false
+      if (inst.gmPick === 'here') {
+        inst.gmPick = null
+        inst.root.classList.remove('is-picking')
+        const { lat, lng } = e.lngLat
+        G.reverse(lat, lng).then(r => host.setLocationFor(game.user.id, lat, lng, r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : '', { via: 'here' }))
+          .then(() => App.toast(inst, 'Your blip moved'))
+        return true
+      }
+      if (inst.gmPick !== 'add' && inst.gmPick !== 'pin') return false
+      const mine = inst.gmPick === 'pin'
       inst.gmPick = null
+      inst.root.classList.remove('is-picking')
       const now = Date.now()
       const item = {
         id: foundry.utils.randomID(),
@@ -249,10 +356,11 @@ export function makeHost (deps) {
         label: '',
         address: null,
         description: '',
-        vis: 'public',
+        vis: mine && !game.user.isGM ? 'private' : 'public',
         coterieId: null,
         creatorUserId: game.user.id,
-        creatorActorId: null,
+        creatorActorId: game.user.character?.id ?? null,
+        glyph: 'fa-solid fa-location-dot',
         lat: e.lngLat.lat,
         lng: e.lngLat.lng,
         points: null,

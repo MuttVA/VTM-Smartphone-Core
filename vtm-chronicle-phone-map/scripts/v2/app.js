@@ -19,6 +19,7 @@ import { styleFor, DARK_LOOKS } from './map-styles.js'
 import { haversine, formatDuration, formatDistance, isNight } from '../travel-rules.js'
 import { hoursText, websiteOf, phoneOf } from '../place-rules.js'
 import * as Dir from './directions.js'
+import { isOnRoad, progress, splitPath } from './trip-rules.js'
 
 let H = null
 export function setHost (host) { H = host; Dir.setHost(host) }
@@ -219,7 +220,7 @@ async function startMap (inst) {
   inst.map = map
   map.touchZoomRotate.enableRotation()
   map.on('click', (e) => onMapClick(inst, e))
-  map.on('style.load', () => { apply3d(inst); Dir.redraw(inst) })
+  map.on('style.load', () => { apply3d(inst); Dir.redraw(inst); drawTrips(inst) })
   map.on('load', () => {
     // Attribution starts folded into its (i) button, like the real app.
     inst.root.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
@@ -243,6 +244,7 @@ async function startMap (inst) {
 }
 
 function destroy (inst) {
+  stopTripLoop(inst)
   try { inst.ro?.disconnect() } catch { /* ignore */ }
   try { inst.map?.remove() } catch { /* ignore */ }
   instances.delete(inst.contentEl)
@@ -305,11 +307,11 @@ function renderTrail (inst) {
   }
   const actor = game.user.character
   const img = actor ? (H.phone()?.portraitOf?.(actor) || actor.img) : ''
-  trail.append(button('n2-me', img ? `<img src="${esc(img)}" alt="">` : `<span>${esc((actor?.name || game.user.name || '?').charAt(0))}</span>`, () => {
-    const me = myLocation()
-    if (me) showPerson(inst, game.user.id, { fly: true })
-    else toast(inst, "You haven't set where you are yet. Tap the map, then \"I'm here\".")
-  }, 'You'))
+  const tok = H.tokenFor?.(game.user.id)
+  const face = tok?.img || img
+  const b = button('n2-me', face ? `<img src="${esc(face)}" alt="">` : `<span>${esc((actor?.name || game.user.name || '?').charAt(0))}</span>`, () => H.openMyMap?.(inst), 'Your map')
+  if (tok?.set) b.style.setProperty('--ring', tok.color)
+  trail.append(b)
 }
 
 function setLead (inst, mode) {
@@ -1055,17 +1057,23 @@ function reopenItem (inst) {
 // ------------------------------------------------------------------ people
 
 function personEl (person, onClick) {
-  if (person.mine && !person.sos) {
-    const d = el('button', 'n2-me-dot', '<span class="n2-halo"></span><span class="n2-dot"></span>')
+  const tok = person.token ?? { style: 'portrait', color: '', set: false }
+  // You: the blue dot, unless you picked a blip of your own.
+  if (person.mine && !person.sos && (!tok.set || tok.style === 'dot')) {
+    const d = el('button', `n2-me-dot${person.onRoad ? ' is-moving' : ''}`, '<span class="n2-halo"></span><span class="n2-dot"></span>')
     d.type = 'button'
     d.title = 'You'
+    if (tok.set) d.style.setProperty('--ring', tok.color)
     d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
     return d
   }
-  const face = person.img ? `<img src="${esc(person.img)}" alt="">` : `<span>${esc((person.name || '?').charAt(0).toUpperCase())}</span>`
-  const d = el('button', `n2-person${person.sos ? ' is-sos' : ''}${person.offGrid ? ' is-off' : ''}`, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${esc(person.name.split(' ')[0])}</span>`)
+  const dot = tok.set && tok.style === 'dot'
+  const face = dot ? '' : person.img ? `<img src="${esc(person.img)}" alt="">` : `<span>${esc((person.name || '?').charAt(0).toUpperCase())}</span>`
+  const cls = `n2-person${dot ? ' is-dot' : ''}${person.sos ? ' is-sos' : ''}${person.offGrid ? ' is-off' : ''}${person.onRoad ? ' is-moving' : ''}${person.mine ? ' is-mine' : ''}`
+  const d = el('button', cls, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${esc(person.mine ? 'You' : person.name.split(' ')[0])}</span>`)
   d.type = 'button'
   d.title = person.name
+  if (tok.set) d.style.setProperty('--ring', tok.color)
   d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
   return d
 }
@@ -1106,12 +1114,12 @@ export function refreshPeople (inst) {
   const seen = new Set()
   for (const person of people) {
     seen.add(person.userId)
-    const sig = `${person.name}|${person.img}|${person.mine}|${!!person.sos}|${!!person.offGrid}`
+    const sig = `${person.name}|${person.img}|${person.mine}|${!!person.sos}|${!!person.offGrid}|${person.token?.set ? `${person.token.style}${person.token.color}` : ''}|${!!person.onRoad}`
     let m = inst.peopleMarkers.get(person.userId)
     if (m && m._sig !== sig) { m.remove(); inst.peopleMarkers.delete(person.userId); m = null }
     if (!m) {
       const canDrag = game.user.isGM || person.userId === game.user.id
-      m = new (ml().Marker)({ element: personEl(person, () => showPerson(inst, person.userId)), anchor: person.mine && !person.sos ? 'center' : 'bottom', draggable: canDrag })
+      m = new (ml().Marker)({ element: personEl(person, () => showPerson(inst, person.userId)), anchor: person.mine && !person.sos && (!person.token?.set || person.token.style === 'dot') ? 'center' : 'bottom', draggable: canDrag })
         .setLngLat([person.lng, person.lat]).addTo(inst.map)
       m._sig = sig
       m.getElement().style.zIndex = person.sos ? 30 : person.mine ? 25 : 20
@@ -1124,7 +1132,7 @@ export function refreshPeople (inst) {
         })
       }
       inst.peopleMarkers.set(person.userId, m)
-    } else if (!m._dragging && !m._gliding) {
+    } else if (!m._dragging && !m._gliding && !person.onRoad) {
       const cur = m.getLngLat()
       if (Math.abs(cur.lat - person.lat) > 1e-7 || Math.abs(cur.lng - person.lng) > 1e-7) glide(m, [person.lng, person.lat])
     }
@@ -1137,6 +1145,74 @@ export function refreshPeople (inst) {
   if (inst.sheet.kind === 'person' && inst.personId) renderPersonSheet(inst, inst.personId, { keepState: true })
   renderTrail(inst)
   renderTripPill(inst)
+  drawTrips(inst)
+}
+
+// ------------------------------------------------------------------ people on the road
+
+const TRIP_SRC = 'n2-trips'
+const TRIP_LAYERS = ['n2-trips-done', 'n2-trips-glow', 'n2-trips-line']
+
+/** Glowing lines for everyone on the road; the part already travelled fades. Starts the frame loop. */
+function drawTrips (inst) {
+  const map = inst.map
+  if (!map?.isStyleLoaded?.()) return
+  const moving = prefs().people ? H.peopleList().filter(p => p.onRoad) : []
+  if (!moving.length) {
+    for (const id of TRIP_LAYERS) { try { if (map.getLayer(id)) map.removeLayer(id) } catch { /* ignore */ } }
+    try { if (map.getSource(TRIP_SRC)) map.removeSource(TRIP_SRC) } catch { /* ignore */ }
+    stopTripLoop(inst)
+    return
+  }
+  if (!map.getSource(TRIP_SRC)) {
+    map.addSource(TRIP_SRC, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    map.addLayer({ id: 'n2-trips-done', type: 'line', source: TRIP_SRC, filter: ['==', ['get', 'part'], 'done'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.35, 'line-dasharray': [1, 1.6] } })
+    map.addLayer({ id: 'n2-trips-glow', type: 'line', source: TRIP_SRC, filter: ['==', ['get', 'part'], 'left'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 14, 'line-blur': 9, 'line-opacity': 0.55 } })
+    map.addLayer({ id: 'n2-trips-line', type: 'line', source: TRIP_SRC, filter: ['==', ['get', 'part'], 'left'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-opacity': 0.95 } })
+  }
+  updateTrips(inst)
+  startTripLoop(inst)
+}
+
+/** One frame: travellers' blips and lines where the clock says they are. */
+function updateTrips (inst) {
+  const map = inst.map
+  const src = map?.getSource?.(TRIP_SRC)
+  if (!src) return
+  const now = H.chronicleNow()
+  const features = []
+  for (const user of game.users) {
+    const trip = H.tripOf(user.id)
+    if (!isOnRoad(trip)) continue
+    const m = inst.peopleMarkers.get(user.id)
+    if (!m) continue
+    const path = trip.path?.length > 1 ? trip.path : [[trip.from?.lat, trip.from?.lng], [trip.to?.lat, trip.to?.lng]]
+    const [done, left] = splitPath(path, progress(trip, now))
+    const here = left[0]
+    if (here && !m._dragging) m.setLngLat([here[1], here[0]])
+    const color = H.tokenFor(user.id).set ? H.tokenFor(user.id).color : (user.id === game.user.id ? '#4d8dff' : '#f06a86')
+    const ll = (pts) => pts.map(([a, b]) => [b, a])
+    if (done.length > 1) features.push({ type: 'Feature', properties: { part: 'done', color }, geometry: { type: 'LineString', coordinates: ll(done) } })
+    if (left.length > 1) features.push({ type: 'Feature', properties: { part: 'left', color }, geometry: { type: 'LineString', coordinates: ll(left) } })
+  }
+  src.setData({ type: 'FeatureCollection', features })
+}
+
+/** Smooth movement: about 30 updates a second while anyone is on the road and the map is open. */
+function startTripLoop (inst) {
+  if (inst.tripLoop) return
+  let last = 0
+  const step = (t) => {
+    if (!inst.root.isConnected || !inst.tripLoop) { inst.tripLoop = null; return }
+    if (t - last > 33) { last = t; updateTrips(inst) }
+    inst.tripLoop = requestAnimationFrame(step)
+  }
+  inst.tripLoop = requestAnimationFrame(step)
+}
+
+function stopTripLoop (inst) {
+  if (inst.tripLoop) cancelAnimationFrame(inst.tripLoop)
+  inst.tripLoop = null
 }
 
 /** A player's own trip: "On the road to X, arrives 11:45", or how far ahead of the clock they are. */
@@ -1222,6 +1298,10 @@ export const api = {
   button,
   renderPlaceSheet,
   sheetPadding,
+  showItem,
+  showPerson,
+  toggleLayers,
+  refreshPeople,
   instances: live
 }
 Dir.setApp(api)

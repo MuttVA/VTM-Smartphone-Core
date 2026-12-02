@@ -7,7 +7,7 @@
  */
 
 import * as G from './geo2.js'
-import { simplifyPath, isOnRoad } from './trip-rules.js'
+import { simplifyPath, isOnRoad, joinLegs } from './trip-rules.js'
 import { MODES, MODE_ORDER, BUS, haversine, busPlan, celerityPlan, celerityDots, formatDuration, formatDistance, stepRows, isNight } from '../travel-rules.js'
 
 let H = null
@@ -54,7 +54,7 @@ function youEndpoint () {
 
 export function open (inst, { from = null, to = null } = {}) {
   const start = from ?? youEndpoint() ?? (game.user.isGM ? firstPerson() : null)
-  inst.dir = { from: start, to, mode: inst.lastMode ?? 'car', res: {}, token: 0, fitted: false, stepsOpen: false, picking: null }
+  inst.dir = { from: start, to, stops: [], mode: inst.lastMode ?? 'car', res: {}, token: 0, fitted: false, stepsOpen: false, picking: null }
   A.clearPlace(inst)
   inst.root.classList.add('is-dir')
   render(inst)
@@ -87,8 +87,11 @@ async function compute (inst) {
   const live = () => inst.dir === dir && dir.token === token
   const update = () => { if (live()) { render(inst); draw(inst) } }
   if (haversine(from, to) < 1000 && !inst.lastMode) dir.mode = 'walk'
-  const carP = G.route(from, to, 'car').then(r => { if (live()) { dir.res.car = r; update() } return r })
-  const walkP = G.route(from, to, 'walk').then(r => { if (live()) { dir.res.walk = r; dir.res.celerity = celerityPlan(r, dotsFor(dir)); update() } return r })
+  // Stops on the way: one route per leg, joined (A to B, B to C...).
+  const pts = [from, ...dir.stops.filter(Boolean), to]
+  const via = (mode) => Promise.all(pts.slice(1).map((p, i) => G.route(pts[i], p, mode))).then(joinLegs)
+  const carP = via('car').then(r => { if (live()) { dir.res.car = r; update() } return r })
+  const walkP = via('walk').then(r => { if (live()) { dir.res.walk = r; dir.res.celerity = celerityPlan(r, dotsFor(dir)); update() } return r })
   const car = await carP
   await walkP
   if (!live()) return
@@ -156,6 +159,12 @@ function draw (inst) {
   }
   const startEl = A.el('div', 'n2-route-start')
   inst.routeMarkers.push(new window.maplibregl.Marker({ element: startEl }).setLngLat([dir.from.lng, dir.from.lat]).addTo(map))
+  dir.stops.forEach((st, i) => {
+    if (!st) return
+    const e = A.el('div', 'n2-stop-mark', String(i + 1))
+    e.title = label(st)
+    inst.routeMarkers.push(new window.maplibregl.Marker({ element: e }).setLngLat([st.lng, st.lat]).addTo(map))
+  })
   const endEl = A.el('div', 'n2-pin', '<span class="n2-pin-head"><i class="fa-solid fa-circle"></i></span>')
   inst.routeMarkers.push(new window.maplibregl.Marker({ element: endEl, anchor: 'bottom' }).setLngLat([dir.to.lng, dir.to.lat]).addTo(map))
   if (!dir.fitted && (geom || r === undefined)) {
@@ -167,22 +176,38 @@ function draw (inst) {
 
 // ------------------------------------------------------------------ the sheet
 
+const getEp = (dir, which) => typeof which === 'number' ? dir.stops[which] : dir[which]
+function setEp (dir, which, p) { if (typeof which === 'number') dir.stops[which] = p; else dir[which] = p }
+
 function endpointRow (inst, which) {
   const dir = inst.dir
-  const p = dir[which]
-  const dot = which === 'from' ? '<span class="n2-ep-dot is-from"></span>' : '<span class="n2-ep-dot is-to"><i class="fa-solid fa-location-dot"></i></span>'
-  const text = p ? esc(label(p)) : `<span class="n2-dim">${which === 'from' ? 'Choose a starting point' : 'Choose a destination'}</span>`
-  return A.button(`n2-ep${dir.picking === which ? ' is-picking' : ''}`, `${dot}<span class="n2-ep-text">${text}</span>`, () => chooseEndpoint(inst, which), which === 'from' ? 'Start' : 'Destination')
+  const p = getEp(dir, which)
+  const isStop = typeof which === 'number'
+  const dot = which === 'from' ? '<span class="n2-ep-dot is-from"></span>' : isStop ? `<span class="n2-ep-dot is-stop">${which + 1}</span>` : '<span class="n2-ep-dot is-to"><i class="fa-solid fa-location-dot"></i></span>'
+  const text = p ? esc(label(p)) : `<span class="n2-dim">${which === 'from' ? 'Choose a starting point' : isStop ? 'Choose a stop' : 'Choose a destination'}</span>`
+  const b = A.button(`n2-ep${dir.picking === which ? ' is-picking' : ''}`, `${dot}<span class="n2-ep-text">${text}</span>`, () => chooseEndpoint(inst, which), which === 'from' ? 'Start' : isStop ? `Stop ${which + 1}` : 'Destination')
+  if (!isStop) return b
+  const line = A.el('div', 'n2-ep-line')
+  line.append(b, A.button('n2-icon n2-ep-x', '<i class="fa-solid fa-xmark"></i>', () => { dir.stops.splice(which, 1); compute(inst) }, 'Remove stop'))
+  return line
+}
+
+function addStop (inst) {
+  const dir = inst.dir
+  if (dir.stops.length >= 3) return
+  dir.stops.push(null)
+  chooseEndpoint(inst, dir.stops.length - 1)
 }
 
 function chooseEndpoint (inst, which) {
   const dir = inst.dir
   const wrap = A.el('div', 'n2-list')
   const head = A.el('div', 'n2-head')
-  head.append(A.el('div', 'n2-head-text', `<h3>${which === 'from' ? 'Start from' : 'Go to'}</h3>`))
-  head.append(A.button('n2-icon n2-close', '<i class="fa-solid fa-arrow-left"></i>', () => render(inst), 'Back'))
+  const isStop = typeof which === 'number'
+  head.append(A.el('div', 'n2-head-text', `<h3>${which === 'from' ? 'Start from' : isStop ? `Stop ${which + 1} on the way` : 'Go to'}</h3>`))
+  head.append(A.button('n2-icon n2-close', '<i class="fa-solid fa-arrow-left"></i>', () => { if (isStop && !dir.stops[which]) dir.stops.splice(which, 1); render(inst) }, 'Back'))
   wrap.append(head)
-  const set = (p) => { dir[which] = p; dir.picking = null; inst.root.classList.remove('is-picking'); compute(inst) }
+  const set = (p) => { setEp(dir, which, p); dir.picking = null; inst.root.classList.remove('is-picking'); compute(inst) }
   const you = youEndpoint()
   if (you) wrap.append(A.row('fa-solid fa-location-crosshairs', 'Your location', you.label || '', () => set(you)))
   for (const p of H.peopleList()) {
@@ -195,7 +220,7 @@ function chooseEndpoint (inst, which) {
     inst.root.classList.add('is-picking')
     A.setSheetState(inst, 'peek')
     render(inst)
-    A.toast(inst, `Tap the map to set the ${which === 'from' ? 'start' : 'destination'}`)
+    A.toast(inst, `Tap the map to set the ${which === 'from' ? 'start' : isStop ? 'stop' : 'destination'}`)
   }))
   A.setSheetBody(inst, wrap)
   A.setSheetState(inst, 'half')
@@ -204,15 +229,15 @@ function chooseEndpoint (inst, which) {
 /** A map tap while choosing an endpoint. Returns true when it was used. */
 export function onMapClick (inst, e) {
   const dir = inst.dir
-  if (!dir?.picking) return false
+  if (dir?.picking == null) return false
   const which = dir.picking
   const p = { lat: e.lngLat.lat, lng: e.lngLat.lng, name: 'Dropped pin', address: '' }
-  dir[which] = p
+  setEp(dir, which, p)
   dir.picking = null
   inst.root.classList.remove('is-picking')
   compute(inst)
   G.reverse(p.lat, p.lng).then(r => {
-    if (!r || dir[which] !== p) return
+    if (!r || getEp(dir, which) !== p) return
     p.name = r.precision === 'exact' ? r.name : r.name ? `Near ${r.name}` : 'Dropped pin'
     p.address = r.address
     render(inst)
@@ -249,10 +274,13 @@ export function render (inst) {
   const top = A.el('div', 'n2-dir-top')
   top.append(A.button('n2-icon', '<i class="fa-solid fa-arrow-left"></i>', () => { close(inst); A.closeSheet(inst) }, 'Close directions'))
   const eps = A.el('div', 'n2-eps')
-  eps.append(endpointRow(inst, 'from'), endpointRow(inst, 'to'))
+  eps.append(endpointRow(inst, 'from'))
+  dir.stops.forEach((_, i) => eps.append(endpointRow(inst, i)))
+  eps.append(endpointRow(inst, 'to'))
   top.append(eps)
-  top.append(A.button('n2-icon', '<i class="fa-solid fa-arrow-right-arrow-left fa-rotate-90"></i>', () => { const { from, to } = dir; dir.from = to?.userId || to?.isYou ? to : (to ? { ...to, userId: null } : null); dir.to = from; compute(inst) }, 'Swap'))
+  top.append(A.button('n2-icon', '<i class="fa-solid fa-arrow-right-arrow-left fa-rotate-90"></i>', () => { const { from, to } = dir; dir.from = to?.userId || to?.isYou ? to : (to ? { ...to, userId: null } : null); dir.to = from; dir.stops.reverse(); compute(inst) }, 'Swap'))
   peek.append(top)
+  if (dir.from && dir.to && dir.stops.length < 3) peek.append(A.button('n2-add-stop', '<i class="fa-solid fa-plus"></i><span>Add stop</span>', () => addStop(inst), 'Add a stop on the way'))
   peek.append(modesRow(inst))
   wrap.append(peek)
 
@@ -345,7 +373,8 @@ async function startTrip (inst) {
     mode: dir.mode,
     duration: Math.round(r.duration),
     distance: Math.round(r.distance),
-    path: simplifyPath(geom)
+    path: simplifyPath(geom, 120),
+    via: dir.stops.filter(Boolean).map(label)
   }
   const name = traveller.character?.name ?? traveller.name
   if (!game.user.isGM) {
