@@ -85,6 +85,7 @@ capped, Explore/profile wider with auto-fill grids, stories pillarboxed at
 Nightfeed hides the phone navbar, so it got its own `shell-rotate` button
 (proxies `phone-rotate`). The test harness gained Foundry's `localize`
 helper. Test: `tests/browser/feed-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:32Z, backup `Data/modules/_vtm-backup-20261202-feed-0.11.1.tar`.
 
 **2026-12-02, sideways phase 3: Messages 0.14.0, Contacts 0.15.0, Calls 0.8.0
 (branch `claude/project-thread-v381xk`).** Messages and Contacts render two panes
