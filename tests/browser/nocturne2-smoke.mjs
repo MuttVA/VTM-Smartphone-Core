@@ -260,6 +260,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   ok((await text(page, '.n2-sheet')).includes('Bellagio') && (await text(page, '.n2-sheet')).includes('Hotel'), 'card: name and category')
   ok(/\d+ min/.test(await text(page, '.n2-btn.is-primary')), `travel time on the Directions button (${await text(page, '.n2-btn.is-primary')})`)
   ok(await page.evaluate(() => document.querySelectorAll('.n2-pin').length === 1), 'red pin')
+  ok(await page.evaluate(() => [...document.querySelectorAll('.maplibregl-marker')].every(m => getComputedStyle(m).position === 'absolute')), 'markers stay where MapLibre puts them (absolute)')
   ok((await text(page, '.n2-sheet')).includes('Open 24 hours') && (await text(page, '.n2-sheet')).includes('bellagio.mgmresorts.com'), 'details: hours, website')
 
   await page.click('.n2-grab')

@@ -219,6 +219,8 @@ async function startMap (inst) {
   map.on('click', (e) => onMapClick(inst, e))
   map.on('style.load', () => { apply3d(inst); Dir.redraw(inst) })
   map.on('load', () => {
+    // Attribution starts folded into its (i) button, like the real app.
+    inst.root.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
     apply3d(inst)
     refreshItems(inst)
     refreshPeople(inst)
