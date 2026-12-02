@@ -8,7 +8,8 @@
  */
 
 import {
-  normalizeJobs, normalizeJob, canAccept, payoutFor, pinItem, expiringAtDawn, payLine, money, JOB_TYPES, typeOf
+  normalizeJobs, normalizeJob, canAccept, payoutFor, pinItem, expiringAtDawn, payLine, money, JOB_TYPES, typeOf,
+  offerTargets, samePlace
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-jobs'
@@ -63,9 +64,25 @@ export function actorName (actorId) {
   return game.actors.get(actorId)?.name ?? 'Someone'
 }
 
-/** Player characters a job can be offered to: Actors with a player owner. */
+/** Player characters a job can be offered to: Actors with a player owner (not coterie/group actors). */
 export function playerCharacters () {
   return game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * The characters whose jobs a phone shows: the user's assigned character first, then any other
+ * player character they own (a player with two characters sees both characters' offers).
+ */
+export function charactersOf (user, pinnedActor = null) {
+  if (pinnedActor) return [pinnedActor]
+  if (!user || user.isGM) return []
+  const out = []
+  if (user.character) out.push(user.character)
+  for (const a of game.actors) {
+    if (a.type === 'group' || out.includes(a)) continue
+    if (a.testUserPermission?.(user, 'OWNER')) out.push(a)
+  }
+  return out
 }
 
 /** Who can hand out a job: any Actor with no player owner (SPCs, burners excluded). */
@@ -169,35 +186,62 @@ const OPS = {
   /** GM: create or edit a job. Only drafts and offers can be edited freely. */
   async save ({ job }) {
     const jobs = getJobs()
-    const next = normalizeJob({ ...job, id: job.id || foundry.utils.randomID(), createdAt: job.createdAt || Date.now() })
+    let next = normalizeJob({ ...job, id: job.id || foundry.utils.randomID(), createdAt: job.createdAt || Date.now() })
     const i = jobs.findIndex(j => j.id === next.id)
+    let moved = false
     if (i >= 0) {
       const keep = jobs[i]
       // Who is on it and what has happened is not the form's business.
-      Object.assign(next, { status: keep.status, crew: keep.crew, declined: keep.declined, pins: keep.pins, paid: keep.paid, offeredAt: keep.offeredAt, acceptedAt: keep.acceptedAt, resolvedAt: keep.resolvedAt })
+      Object.assign(next, { status: keep.status, crew: keep.crew, declined: keep.declined, sentTo: keep.sentTo, pins: keep.pins, paid: keep.paid, offeredAt: keep.offeredAt, acceptedAt: keep.acceptedAt, resolvedAt: keep.resolvedAt })
+      moved = keep.status === 'active' && !samePlace(keep.place, next.place)
       jobs[i] = next
     } else {
+      next.status = 'draft'
       jobs.unshift(next)
     }
     await saveJobs(jobs)
+    if (moved) {
+      // A running job that moves takes its pins with it.
+      await clearPins(next)
+      next = await patchJob(next.id, j => ({ ...j, pins: {} }))
+      const pins = await placePins(next)
+      next = await patchJob(next.id, j => ({ ...j, pins }))
+    }
     return { status: 'ok', job: next }
   },
 
-  /** GM: send the job out. The SPC texts each character it's offered to, and their phones buzz. */
-  async offer ({ jobId }) {
+  /**
+   * GM: send the job out. The SPC texts the pitch to each character it's offered to (one buzz:
+   * the text); with no text possible, the phone gets a Hustle notification instead. Each character
+   * hears about a job once; nudge: true reminds everyone who hasn't answered.
+   */
+  async offer ({ jobId, nudge = false }) {
     const job = getJob(jobId)
     if (!job) return { status: 'error' }
     if (!job.offeredTo.length) return { status: 'error', reason: 'noone' }
+    if (!['draft', 'offered', 'active'].includes(job.status)) return { status: 'error' }
     const fresh = job.status === 'draft'
-    const next = await patchJob(jobId, j => ({ ...j, status: j.status === 'draft' ? 'offered' : j.status, offeredAt: j.offeredAt || Date.now() }))
+    const targets = offerTargets(job, { nudge })
+    const next = await patchJob(jobId, j => ({
+      ...j,
+      status: j.status === 'draft' ? 'offered' : j.status,
+      offeredAt: j.offeredAt || Date.now(),
+      sentTo: [...new Set([...j.sentTo, ...targets])]
+    }))
     const textOffers = game.settings.get(MODULE_ID, 'textOffers')
     const messages = api('vtm-chronicle-phone-messages')
-    for (const actorId of next.offeredTo) {
-      if (next.crew.includes(actorId)) continue
-      if (textOffers && next.giverActorId && messages?.send && next.pitch) {
-        try { await messages.send(next.giverActorId, actorId, next.pitch) } catch (err) { console.warn(`${MODULE_ID} | text failed`, err) }
+    for (const actorId of targets) {
+      let texted = false
+      if (textOffers && next.giverActorId && messages?.send && next.pitch && !nudge) {
+        try { texted = !!(await messages.send(next.giverActorId, actorId, next.pitch)) } catch (err) { console.warn(`${MODULE_ID} | text failed`, err) }
       }
-      await notify(ownersOf(actorId), { title: `${next.giverName} has work`, body: `${next.title} · ${payLine(next)}`, params: { jobId } })
+      if (!texted) {
+        await notify(ownersOf(actorId), {
+          title: nudge ? `${next.giverName} is waiting` : `${next.giverName} has work`,
+          body: `${next.title} · ${payLine(next)}`,
+          params: { jobId, actorId }
+        })
+      }
     }
     if (fresh) {
       wire('job.offered', {
@@ -206,7 +250,7 @@ const OPS = {
         icon: 'fa-solid fa-briefcase', severity: 'info', location: wireLocation(next), data: { jobId }
       })
     }
-    return { status: 'ok', job: next }
+    return { status: 'ok', job: next, sent: targets.length }
   },
 
   /** Player: take the job (or join the crew of one already running). */
@@ -341,10 +385,14 @@ function allowed (user, op, payload) {
 
 const waiting = new Map()
 
-/** Do an op. A GM runs it here; a player asks the lead GM. { status: 'offline' } with no GM on. */
+/**
+ * Do an op. The lead GM runs it here; everyone else (players, and a second GM) asks the lead GM,
+ * so every change goes through one queue and the wire events land where Heat and the Night Desk
+ * hear them. { status: 'offline' } with no GM on.
+ */
 export async function request (op, payload = {}) {
   if (!OPS[op]) return { status: 'error' }
-  if (game.user.isGM) return runQueued(() => OPS[op](payload))
+  if (isLeadGM()) return runQueued(() => OPS[op](payload))
   if (!game.users.activeGM) return { status: 'offline' }
   const reqId = foundry.utils.randomID()
   return new Promise(resolve => {

@@ -182,6 +182,7 @@ export function normalizeJob (raw = {}) {
     crewMax: num(raw.crewMax, 1, 6, 1),
     offeredTo: ids(raw.offeredTo),
     declined: ids(raw.declined),
+    sentTo: ids(raw.sentTo),
     crew: ids(raw.crew),
     steps: normalizeSteps(raw.steps),
     expireAtDawn: raw.expireAtDawn !== false,
@@ -216,6 +217,17 @@ export function draftFromType (type, { place = null, id = '', now = 0 } = {}) {
     pay: { cash: [0, 500, 2000, 5000, 15000, 40000][t.risk] ?? 1000, split: 'each', boon: t.risk >= 4 ? 'Minor' : '' },
     createdAt: now
   })
+}
+
+/** Who an offer still goes to: offered, not in the crew, not passed, and (unless nudging) not told yet. */
+export function offerTargets (job, { nudge = false } = {}) {
+  return job.offeredTo.filter(id => !job.crew.includes(id) && !job.declined.includes(id) && (nudge || !job.sentTo.includes(id)))
+}
+
+/** Same place? (an edit that moves a running job moves its pins) */
+export function samePlace (a, b) {
+  if (!a || !b) return !a && !b
+  return a.label === b.label && a.lat === b.lat && a.lng === b.lng
 }
 
 /** Is this job open to this character? Returns 'accept', 'join' or a reason it isn't. */
