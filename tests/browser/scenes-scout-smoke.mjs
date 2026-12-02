@@ -340,6 +340,25 @@ try {
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n3, { timeout: 10000 });
   assert.match(await c.locator(".sc-card").first().locator(".sc-title").textContent(), /\(touched up\)$/);
   if (SHOTS) { await c.evaluate(() => document.querySelectorAll(".vtm-scout details").forEach((d) => { d.open = false; })); await c.screenshot({ path: `${SHOTS}/scout-revise.png` }); }
+  // 0.14.0: Auto upgrade on Save: a small found photo is touched up first, and the touched-up one is saved
+  if (!(await c.locator('[name="autoUpgrade"]').isVisible())) await c.click("summary >> text=Options");
+  assert.equal(await c.locator('[name="autoUpgrade"]').inputValue(), "needed", "on by default");
+  const found = c.locator(".sc-card:not(.is-active)", { has: c.locator(".sc-sub", { hasText: /^(wikimedia|openverse|brave) · / }) }).first();
+  const foundId = await found.getAttribute("data-id");
+  const n4 = await c.locator(".sc-card").count();
+  await found.locator('[data-action="save"]').dispatchEvent("click");
+  await c.waitForFunction((id) => document.querySelector(`.sc-card[data-id="${id}"]`)?.classList.contains("is-active"), foundId, { timeout: 15000 });
+  assert.equal(await c.locator(".sc-card").count(), n4 + 1, "the touched-up picture is a new card");
+  const up = c.locator(`.sc-card[data-id="${foundId}"]`).locator("xpath=preceding-sibling::div[contains(@class,'sc-card')][1]");
+  assert.match(await up.locator(".sc-title").textContent(), /\(touched up\)$/);
+  assert.ok(await up.evaluate((el) => el.classList.contains("is-active")), "the touched-up picture is the one saved");
+  assert.match(await c.locator(`.sc-card[data-id="${foundId}"] .sc-tags`).textContent(), /small/, "the card says why");
+  await c.locator(`.sc-card[data-id="${foundId}"] [data-action="save"]`).dispatchEvent("click");
+  await c.waitForFunction((id) => !document.querySelector(`.sc-card[data-id="${id}"] .sc-cardbusy`), foundId, { timeout: 15000 });
+  assert.equal(await c.locator(".sc-card").count(), n4 + 1, "saving it again reuses the touched-up picture (no second AI picture)");
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-autoupgrade.png` });
+  await c.selectOption('[name="autoUpgrade"]', "off");
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.autoUpgrade")), "off");
   assert.ok(await c.locator('[data-action="fresh"]').count(), "offers a fresh search");
 } finally {
   await browser.close();

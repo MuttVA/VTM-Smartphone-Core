@@ -16,6 +16,8 @@ Endpoints (all JSON):
                                                            -> {path, width, height, bytes}
   POST /generate {mode:'new'|'restyle'|'fixup'|'revise'|'touchup', prompt, change? (revise), candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
+  POST /quality  {candidate, upTo?, orBase?, orKey?, model?}  (0.14.0)
+                                                           -> {needs, reasons, width, height, cropW, sharp, watermark}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
 
@@ -555,6 +557,23 @@ def fetch_image(url, max_bytes=80_000_000, tries=4):
     if img.mode in ('P', 'LA') or 'transparency' in img.info:
         img = img.convert('RGBA')
     return img.convert('RGB')
+
+
+FULL_MEMO = {}                      # url -> picture: the quality check, Touch up and Save fetch the same one in a row
+FULL_LOCK = threading.Lock()
+
+
+def fetch_full(url):
+    """fetch_image for the full picture, kept in memory for the next step (the last 3; each caller gets its own copy)."""
+    with FULL_LOCK:
+        hit = FULL_MEMO.get(url)
+    if hit is None:
+        hit = fetch_image(url)
+        with FULL_LOCK:
+            FULL_MEMO[url] = hit
+            while len(FULL_MEMO) > 3:
+                FULL_MEMO.pop(next(iter(FULL_MEMO)))
+    return hit.copy()
 
 
 def luminance(arr):
@@ -1248,7 +1267,7 @@ def do_prepare(body):
     log = []
 
     try:
-        img = fetch_image(c['full'])
+        img = fetch_full(c['full'])
     except Exception as e:
         raise ValueError(f'The site hosting this image would not hand it over ({e.__class__.__name__}). '
                          'Try another result, or save it from the page and drop the file into Scout.')
@@ -1440,7 +1459,7 @@ def do_generate(body):
 
     if mode in ('restyle', 'fixup', 'revise', 'touchup'):
         c = body.get('candidate') or {}
-        img = fetch_image(c['full'])
+        img = fetch_full(c['full'])
         if max(img.size) > 4096:
             img.thumbnail((4096, 4096))
         tmp = CACHE / f'{mode}-src-{int(time.time())}.png'
@@ -1632,6 +1651,114 @@ def do_vision(body):
     return dict(model=model, service=service_name(base), ratings=ratings, cost=round(cost, 4) if cost else None, errors=errors)
 
 
+# ----------------------------------------------------------------------------
+# Quality check (0.14.0): is this picture worth a Touch up before it is saved?
+# ----------------------------------------------------------------------------
+
+SMALL_W = 1920        # narrower than this after the 16:9 crop = small
+SOFT_BELOW = 0.33     # the detail measure below this = blurry. GUESS-WEIGHTED: on the chronicle's own saved backdrops,
+                      # real sharp photos measured 0.37-0.52 and AI pictures 0.54-0.68; the same photos blown up 2x
+                      # measured 0.19-0.30, blurred ones 0.11-0.17.
+
+
+def sharpness(img):
+    """
+    How much fine detail the picture has, 0..1, whatever its brightness: the detail lost by halving it and blowing
+    it back up, against the detail lost by a stronger blur. A blown-up or out-of-focus picture has nothing at the
+    finest scale to lose, so it scores low. Measured at no more than 1920 wide.
+    """
+    g = img.convert('L')
+    if g.width > 1920:
+        g = g.resize((1920, max(1, round(g.height * 1920 / g.width))), Image.LANCZOS)
+    if g.width < 16 or g.height < 16:
+        return 0.0
+    a = np.asarray(g, dtype=np.float32)
+    half = g.resize((max(1, g.width // 2), max(1, g.height // 2)), Image.BOX).resize(g.size, Image.BICUBIC)
+    fine = float(np.abs(a - np.asarray(half, dtype=np.float32)).mean())
+    coarse = float(np.abs(a - np.asarray(g.filter(ImageFilter.GaussianBlur(3)), dtype=np.float32)).mean())
+    if coarse < 0.5:                  # a flat picture (all black, all fog): nothing to judge
+        return 1.0
+    return round(fine / coarse, 3)
+
+
+def crop_width(w, h):
+    """How wide the picture is once cut to 16:9."""
+    return w if w / max(1, h) <= 16 / 9 else round(h * 16 / 9)
+
+
+QUALITY_MEMO = {}
+
+
+def ask_watermark(img, base, key, model):
+    """A vision model looks for a watermark, logo stamp or caption over the picture. Returns (yes, why, cost)."""
+    prompt = ('Look at this photograph. Is there a watermark, a photographer or stock-site stamp, a channel logo, '
+              'a caption or other text laid over the picture (not signs or writing that are really in the scene)? '
+              'Reply with JSON only: {"watermark": true or false, "why": "a few words"}')
+    content = [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': data_url(img, max_side=1024)}}]
+    head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    if key:
+        head['Authorization'] = f'Bearer {key}'
+    r = requests.post(f'{base}/chat/completions', headers=head, timeout=90,
+                      json={'model': model, 'messages': [{'role': 'user', 'content': content}], 'temperature': 0, 'max_tokens': 200})
+    if not r.ok:
+        raise RuntimeError(or_error(r, base))
+    j = r.json()
+    msg = ((j.get('choices') or [{}])[0].get('message') or {})
+    text = msg.get('content') if isinstance(msg.get('content'), str) else ' '.join(p.get('text', '') for p in (msg.get('content') or []) if isinstance(p, dict))
+    got = vision_json(text)
+    return bool(got.get('watermark')), str(got.get('why') or '')[:80], (j.get('usage') or {}).get('cost')
+
+
+def do_quality(body):
+    """
+    POST /quality {candidate, upTo?: '2K'|'4K', orBase?, orKey?, model?, watermark?: bool}
+    -> {needs, reasons:[...], width, height, cropW, sharp, watermark, why, cost}
+    needs is true when the picture is small (under 2K wide after the 16:9 crop, or under 4K with upTo '4K'),
+    blurry, or has a watermark. The watermark look is asked only with an AI service and watermark not false.
+    """
+    c = body.get('candidate') or {}
+    if not c.get('full'):
+        raise ValueError('No picture to check.')
+    up_to = 'up4k' if str(body.get('upTo') or '').upper() == '4K' else 'up2k'
+    look = body.get('watermark') is not False
+    mkey = f'{c["full"]}|{c.get("page") or ""}|{up_to}|{look}'
+    if mkey in QUALITY_MEMO:
+        return QUALITY_MEMO[mkey]
+    try:
+        img = fetch_full(c['full'])
+    except Exception as e:
+        raise ValueError(f'Could not fetch the picture to check it ({e.__class__.__name__}).')
+    w, h = img.size
+    cw = crop_width(w, h)
+    sharp = sharpness(crop_16_9(img, 0.5, 0.5)[0])
+    reasons = []
+    if cw < (TARGET_W if up_to == 'up4k' else SMALL_W):
+        reasons.append(f'small ({w}×{h})')
+    if sharp < SOFT_BELOW:
+        reasons.append('blurry')
+    page = f'{c.get("page") or ""} {c.get("full") or ""}'.lower()
+    mark, why, cost = any(d in page for d in STOCK), '', None
+    if mark:
+        why = 'from a stock-photo site'
+    elif look:
+        base, key = or_base(body), or_key(body)
+        if base or key:
+            model = pick_vision_model(base, key, (body.get('model') or '').strip())
+            if model:
+                try:
+                    mark, why, cost = ask_watermark(img, base, key, model)
+                except Exception as e:
+                    print(f'[scout] watermark look failed: {e}')
+    if mark:
+        reasons.append('watermark')
+    out = dict(needs=bool(reasons), reasons=reasons, width=w, height=h, cropW=cw, sharp=sharp,
+               watermark=mark, why=why, cost=cost)
+    QUALITY_MEMO[mkey] = out
+    if len(QUALITY_MEMO) > 500:
+        QUALITY_MEMO.pop(next(iter(QUALITY_MEMO)))
+    return out
+
+
 HEALTH_CACHE = {'at': 0, 'hf': None}
 
 
@@ -1742,7 +1869,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
-            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision}.get(path)
+            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision, '/quality': do_quality}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -1751,7 +1878,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.13.0'
+VERSION = '0.14.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

@@ -32,6 +32,8 @@ def vision(body):
     return dict(model='gemini-3-flash-preview', service='unorouter.com', cost=0.004, errors=[],
                 ratings={c['id']: dict(fit=8 if i % 2 == 0 else 2, why='the right place' if i % 2 == 0 else 'a news still') for i, c in enumerate(cs)})
 S.do_vision = vision
+S.pick_vision_model = lambda base, key, wanted='': 'gemini-3-flash-preview'   # 0.14.0: the watermark look
+S.ask_watermark = lambda img, base, key, model: (False, '', 0.0004)
 S.ai_place = lambda query, city, base, key: {"specific": False}   # 0.13.0: no AI or map lookups in the smoke test
 S.osm_lookup = lambda name, city: {}
 S.do_ai_models = lambda body: dict(service='unorouter.com', models=['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1'], total=40)

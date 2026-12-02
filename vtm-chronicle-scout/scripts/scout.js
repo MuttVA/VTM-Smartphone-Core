@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT } from './scout-rules.js'
+import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -278,7 +278,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel', 'autoUpgrade'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -428,6 +428,7 @@ class SceneScout extends ApplicationV2 {
       orSize: v('orSize')?.value || this.opts.orSize || '2K',
       aiLook: v('aiLook') && !v('aiLook').disabled ? !!v('aiLook').checked : this.opts.aiLook, // a greyed-out box (no AI service yet) changes nothing
       visionModel: (v('visionModel')?.value ?? this.opts.visionModel ?? '').trim(),
+      autoUpgrade: v('autoUpgrade')?.value || this.opts.autoUpgrade || 'needed',
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
@@ -603,6 +604,13 @@ class SceneScout extends ApplicationV2 {
               ${opt('file', this.opts.saveTo, 'Just save the picture')}
             </select>
           </label>
+          <label title="${esc(`Before a found photo is saved, Scout checks it: under 2K wide (after the 16:9 cut), blurry, or watermarked${this.#orReady() ? '' : ' (the watermark look needs the AI service)'}. If so, it gets a Touch up first: the very same picture, sharper and cleaner, at the AI picture size. Each Touch up is one AI picture (${this.#onOpenRouter() ? 'about $0.05 at 2K' : `one picture on ${this.#serviceName()}`}); pictures that are already good, and ones an AI made, are saved as they are.`)}">Auto upgrade on Save
+            <select class="vtmc-input" name="autoUpgrade" data-opt>
+              ${opt('needed', this.opts.autoUpgrade, 'Small, blurry or watermarked photos')}
+              ${opt('under4k', this.opts.autoUpgrade, 'Every photo under 4K')}
+              ${opt('off', this.opts.autoUpgrade, 'Off (save photos as they are)')}
+            </select>
+          </label>
           <label class="sc-inline" title="After each search, a vision model on ${esc(this.#serviceName())} looks at every picture, marks it out of 10 for your scene, and moves the ones that aren't the place to the bottom. About a cent a search; a search you repeat today is free."><input type="checkbox" name="aiLook" data-opt ${this.opts.aiLook && this.#orReady() ? 'checked' : ''} ${this.#orReady() ? '' : 'disabled'}> AI look: check every picture against the scene</label>
           <label title="Leave empty to let Scout pick a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini) from your service">AI look model
             <input class="vtmc-input" name="visionModel" data-opt type="text" placeholder="${esc(this.state.visionModelUsed ? `automatic (${this.state.visionModelUsed})` : 'automatic')}" value="${esc(this.opts.visionModel || '')}">
@@ -638,7 +646,8 @@ class SceneScout extends ApplicationV2 {
     const busy = s.cardBusy[c.id]
     const saved = s.saved[c.id]
     const aiChip = c.ai ? [`<span class="vtmc-chip sc-ai ${c.ai.fit >= 7 ? 'good' : c.ai.fit <= AI_REJECT ? 'bad' : ''}" title="${esc(`The AI look: ${c.ai.why || ''}`)}"><i class="fa-solid fa-eye"></i> ${esc(c.ai.fit)}/10${c.ai.fit <= AI_REJECT && c.ai.why ? ` · ${esc(c.ai.why)}` : ''}</span>`] : []
-    const tags = [...aiChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
+    const qChip = c.quality?.needs ? [`<span class="vtmc-chip sc-note" title="${esc(`Quality check: ${c.quality.reasons.join(', ')}${c.quality.why ? ` (${c.quality.why})` : ''}. Save touches it up first while Auto upgrade is on.`)}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(c.quality.reasons.map(x => x.replace(/\s*\(.*\)$/, '')).join(', '))}</span>`] : []
+    const tags = [...aiChip, ...qChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
     const hasHF = this.#canGenerate()
     const noGen = viaOpenRouter(this.opts.genModel2) ? `Needs the ${this.#serviceName()} connection (the Forge's AI connection)` : `Pick an ${this.#serviceName()} model under Options → Generate with (Higgsfield has no credits)`
     const revising = s.revise[c.id]
@@ -1133,12 +1142,65 @@ class SceneScout extends ApplicationV2 {
         this.render()
       }
     } finally {
+      if (this.upgradeCost) toast(`Auto upgrade touched up pictures for $${this.upgradeCost.toFixed(3)} in all.`)
+      this.upgradeCost = 0
       this.queueRun = { done: 0, total: 0, running: false }
       this.render()
     }
   }
 
-  async #saveOne ({ c, name, focus, batch, tonight, folder = '' }) {
+  /**
+   * 0.14.0 Auto upgrade: check the picture before it is saved (helper /quality: small, blurry, watermarked) and,
+   * if it needs it, Touch it up first. Returns the picture to save: the touched-up one, or the same one. Any
+   * failure saves the original, with a note.
+   */
+  async #upgraded (c, { quiet = false } = {}) {
+    const aim = upgradeAim(c, this.opts.autoUpgrade ?? 'needed')
+    if (!aim) return c
+    const done = c.upgradedTo && this.#find(c.upgradedTo)
+    if (done) return done                                     // touched up on an earlier save: no second picture
+    if (!this.#canGenerate()) return c
+    this.state.cardBusy[c.id] = 'Checking quality…'
+    this.render()
+    let q
+    try {
+      q = await helper('/quality', {
+        candidate: c, upTo: aim, model: this.opts.visionModel || '', watermark: this.#orReady(),
+        ...(this.#orReady() ? { orBase: this.#orBase(), orKey: this.#orKey() } : {})
+      }, { timeout: 180000 })
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) {
+        if (!this._oldHelperSaid) toast('Auto upgrade needs the new helper: close the Scene Scout helper window and start "Start Scene Scout.bat" again.', 'warn')
+        this._oldHelperSaid = true
+      } else console.warn(MODULE_ID, 'quality check', err)
+      return c
+    }
+    c.quality = q
+    if (!q.needs) return c
+    this.state.cardBusy[c.id] = upgradeLabel(q.reasons)
+    this.render()
+    try {
+      const body = { ...this.#genBody(), mode: 'touchup', prompt: '', candidate: c, change: '', refs: [] }
+      const { candidate } = await helper('/generate', body)
+      if (!candidate.title || candidate.title === 'photo') candidate.title = c.title
+      candidate.upgradedFrom = c.id
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      if (this.state.names[c.id]) this.state.names[candidate.id] = this.state.names[c.id]
+      c.upgradedTo = candidate.id
+      if (!quiet) this.#made(candidate)
+      else if (candidate.cost != null) this.upgradeCost = (this.upgradeCost ?? 0) + Number(candidate.cost)
+      return candidate
+    } catch (err) {
+      toast(`Touch up failed, saving the original: ${err.message}`, 'warn')
+      return c
+    }
+  }
+
+  async #saveOne ({ c: picked, name, focus, batch, tonight, folder = '' }) {
+    const c = await this.#upgraded(picked, { quiet: batch })
+    const fixed = c !== picked
+    if (fixed) delete this.state.cardBusy[picked.id]
     const willUpscale = this.opts.upscale === 'higgsfield' ? 'Upscaling with Higgsfield…' : 'Cropping and upscaling…'
     this.state.cardBusy[c.id] = (this.opts.widen === 'ai' && c.width / c.height < 16 / 9 - 0.02) ? 'Widening with AI…' : willUpscale
     this.render()
@@ -1171,12 +1233,17 @@ class SceneScout extends ApplicationV2 {
         msg += ", and on Tonight's set list"
       }
       this.state.saved[c.id] = name
+      if (fixed) {
+        this.state.saved[picked.id] = name
+        msg += ` (touched up first: ${picked.quality.reasons.join(', ')})`
+      }
       if (!batch) toast(msg, 'success')
       ui16()?.sound?.('success')
       if (this.opts.upscale === 'higgsfield' || this.opts.widen === 'ai') this.#creditsLater()
     } catch (err) { toast(`${name}: ${err.message}`, 'danger') }
     delete this.state.cardBusy[c.id]
-    delete this.state.ticked[c.id]
+    delete this.state.cardBusy[picked.id]
+    delete this.state.ticked[picked.id]
   }
 
   static async #onSave (event, target) {
@@ -1268,6 +1335,7 @@ Hooks.once('init', () => {
   reg('orSize', { scope: 'client', type: String, default: '2K' })
   reg('aiLook', { scope: 'client', type: Boolean, default: true }) // 0.11.0
   reg('visionModel', { scope: 'client', type: String, default: '' })
+  reg('autoUpgrade', { scope: 'client', type: String, default: 'needed' }) // 0.14.0: needed | under4k | off
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]

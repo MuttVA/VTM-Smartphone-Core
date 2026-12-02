@@ -109,3 +109,21 @@ export function aiSummary (ratings) {
   const out = fits.filter(n => n <= AI_REJECT).length
   return `The AI looked at ${fits.length} picture${fits.length === 1 ? '' : 's'}: ${good} fit well, ${out} set aside.`
 }
+
+/**
+ * 0.14.0 Auto upgrade: should a picture be checked (and touched up if it needs it) before it is saved?
+ * `mode` is the autoUpgrade setting: 'off', 'needed' (small under 2K, blurry or watermarked) or 'under4k'
+ * (also anything under 4K wide). Pictures an AI already made are 2K/4K and clean, so they are never checked.
+ * Returns '' (save as it is) or the size to aim for: '2K' or '4K'.
+ */
+export function upgradeAim (c, mode) {
+  if (!c || !mode || mode === 'off') return ''
+  if (c.source === 'openrouter' || c.source === 'higgsfield') return ''
+  return mode === 'under4k' ? '4K' : '2K'
+}
+
+/** The words on the card while it is being upgraded, from the helper's reasons ('small (850×478)', 'blurry', 'watermark'). */
+export function upgradeLabel (reasons) {
+  const r = (reasons ?? []).map(x => String(x).replace(/\s*\(.*\)$/, ''))
+  return r.length ? `Touching it up first (${r.join(', ')})…` : 'Touching it up first…'
+}
