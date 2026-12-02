@@ -38,7 +38,8 @@
     "styles/extras.css",
     "styles/flip.css",
     "styles/share.css",
-    "styles/strip.css"
+    "styles/strip.css",
+    "styles/wide.css"
   ],
   "languages": [
     {
