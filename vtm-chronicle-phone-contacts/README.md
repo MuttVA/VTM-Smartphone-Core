@@ -96,6 +96,7 @@ version won't show correctly — just delete and re-add them.
 
 ## Changelog
 
+- **0.15.1** (2026-12-02): the GM's contact photo picker has the suite's SPC portraits drawer (through the phone's picture sheet, Phone 0.34; on older phones Core 0.7's drawer directly).
 - **0.15.0** (2026-12-02): sideways phone (Phone 0.32+): the list on the left, the open contact's card on the right. Turning keeps
   the search, the tab, the open card and anything half-typed (notes, an edit). Upright is unchanged.
 - **0.14.0** (2026-12-01): search; A-Z sections; My card; Favourites strip shared

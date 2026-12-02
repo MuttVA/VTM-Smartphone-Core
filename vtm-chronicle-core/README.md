@@ -98,6 +98,18 @@ Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
 
+## 0.7.0 (2026-12-02): the SPC portraits drawer
+
+`api.portraits.pick({ anchor, title, multi })` opens a side drawer docked to
+`anchor` (right edge, or left when there's no room) showing
+`Data/tokenizer/npc-images/SPCs` and its subfolders, the folder the Forge
+uses: filter by name, faces an actor or token already wears are badged and can
+be hidden, "Other file…" opens Foundry's picker. Resolves the path (an array
+with `multi`) or null. `api.portraits.available()` is false for users who
+can't browse files. Used by the phone's picture sheet (Phone 0.34), Mind's
+Theater 0.28 and Contacts 0.15.1. Styles at the end of `chronicle-ui.css`.
+Test: `tests/browser/portraits-drawer-smoke.mjs`. Not yet tried in Foundry.
+
 ## 0.6.0 (2026-12-01): windows keep their scroll place
 
 Clicking anything in a suite window (deleting a scene, ticking a box, saving) used to throw the list back to the top, because the window redrew itself and the browser forgot where it was. Core now keeps the place for every suite window at once (`scripts/scroll-keep.js`): it notes where each scrolling box was, and when a redraw throws that away it puts it back (a box drawn again as a new element starts where the old one was). Scrolling you do yourself, and code that scrolls on purpose (setting `scrollTop`, `scrollTo`, `scrollIntoView`), is respected; another tab or view in the same box starts at its own top. Only the suite's windows are touched (ids or classes starting vtm, minds-theater, mt-, nf-), never Foundry's own chat, sidebar or sheets. A box can opt out with `data-scroll-reset`; `api.scroll.forget(el)` forgets a box's place. Test: `tests/browser/scroll-keep-test.mjs`. Not yet tried in Foundry.

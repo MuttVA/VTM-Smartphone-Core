@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-core",
   "title": "VtM Chronicle Suite — Core",
   "description": "Shared foundation for the VtM Chronicle Suite. Exposes a stable API, a module registry, and shared settings that the rest of the suite (compendium packs, mechanics automation, sheet tweaks, GM tools) builds on top of. Does nothing visible on its own — install it, then install the other suite modules. Also ships the suite's shared design language (Chronicle UI): fonts, color and motion tokens, glass window chrome, toasts and synthesized UI sounds, with per-player Accent, Glass and Reduced-motion settings. Also runs the Chronicle Wire: one feed of the night's city events (SOS calls, Nightfeed exposure, frenzies, Heat) that every suite module can post to and listen to.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

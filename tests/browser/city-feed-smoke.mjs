@@ -182,6 +182,7 @@ try {
 
   // ---- scheduled posts
   await page.selectOption(`${W} [data-field="sched-source"]`, 'builtin')
+  await settle(page) // the source change redraws the form
   await page.selectOption(`${W} [data-field="sched-count"]`, '5')
   await page.selectOption(`${W} [data-field="sched-hours"]`, '3')
   await settle(page)

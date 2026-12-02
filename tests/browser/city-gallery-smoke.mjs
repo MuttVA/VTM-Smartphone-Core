@@ -69,13 +69,14 @@ const F = '#vtm-phone-frame'
 const W = '#nf-city-manager'
 const D = '.nf-cm-drawer'
 const FACES = process.env.FACES || ''
+const STREET = fs.readFileSync(path.join(ROOT, 'tests/browser/pics/street.png'))
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 780 }, deviceScaleFactor: SHOTS ? 2 : 1 })
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::/.test(m.text())) errors.push(m.text()) })
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort())
-  const facePng = n => FACES ? fs.readFileSync(path.join(FACES, `face${n % 9}.png`)) : Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEgQHAvd1KbQAAAABJRU5ErkJggg==', 'base64')
+  const facePng = n => FACES ? fs.readFileSync(path.join(FACES, `face${n % 9}.png`)) : STREET
   await page.route(/\/tokenizer\/npc-images\//, r => r.fulfill({ status: 200, contentType: 'image/png', body: facePng(Number(r.request().url().match(/(\d+)\.png/)?.[1] ?? 0)) }))
   await page.goto(`http://127.0.0.1:${PORT}/tests/browser/phone-shell.html?as=gm&apps=vtm-chronicle-phone-calendar,vtm-chronicle-phone-feed`)
   await page.waitForFunction(() => window.READY === true, null, { timeout: 15000 })

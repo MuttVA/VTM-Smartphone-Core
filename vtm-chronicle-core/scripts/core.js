@@ -15,6 +15,7 @@ import { ChronicleWire, registerWireSettings, primeWire } from './wire.js'
 import { installBridges } from './bridges.js'
 import { SuiteLinks, registerLinkSettings, installLinks } from './links.js'
 import { installScrollKeeper, forget as forgetScroll } from './scroll-keep.js'
+import { Portraits } from './portraits.js'
 
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -32,6 +33,9 @@ const ChronicleSuite = {
 
   /** 0.6.0: suite windows keep their scroll place when they redraw (scripts/scroll-keep.js). forget(el) after scrolling a box to the top on purpose. */
   scroll: { forget: forgetScroll },
+
+  /** 0.7.0: the SPC portraits drawer (tokenizer/npc-images/SPCs), docked to a window: `await portraits.pick({ anchor, title, multi })`. See scripts/portraits.js. */
+  portraits: Portraits,
 
   /**
    * Sibling suite modules call this during their own `init` so the suite

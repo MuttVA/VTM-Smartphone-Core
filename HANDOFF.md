@@ -47,45 +47,53 @@ moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.27.2 | 0.26.0 | claude/project-thread-8oqnnc |
+| minds-theater | 0.28.0 | 0.26.0 | claude/project-thread-0egjia (0.28.0, 2026-12-02) |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.6.0 | 0.5.1 | claude/project-thread-8oqnnc |
+| vtm-chronicle-core | 0.7.0 | 0.5.1 | claude/project-thread-0egjia (0.7.0, 2026-12-02) |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-forge | 0.48.0 | 0.41.0 | claude/project-thread-ip39hd (0.48.0, 2026-12-02) |
+| vtm-chronicle-forge | 0.48.1 | 0.41.0 | claude/project-thread-0egjia (0.48.1, 2026-12-02) |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone | 0.34.0 | 0.30.2 | claude/project-thread-0egjia (0.34.0, 2026-12-02) |
 | vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-contacts | 0.15.1 | 0.13.3 | claude/project-thread-0egjia (0.15.1, 2026-12-02) |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.13.1 | 0.10.0 | claude/project-thread-0egjia (0.13.1, 2026-12-02) |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
-| vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
-| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
-| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
-| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
-| vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
-| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
-| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
-| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-02, evening): SPC portraits drawer everywhere
+
+Branch `claude/project-thread-0egjia` (now also has the live Scout/Mind's
+Theater branch wevzt2 merged in). Poorly liked Nightfeed 0.13.1's SPC
+portraits drawer and asked for it everywhere a character picture is chosen.
+
+- Core 0.7.0 `scripts/portraits.js`: `api.portraits.pick({ anchor, title,
+  multi, onOther })` and `available()` (GM / FILES_BROWSE). The drawer is an
+  `<aside class="vtmc-pd">` on `document.body`, re-docked every animation
+  frame while open, z-index above the anchor's stacking ancestors. CSS at the
+  end of `chronicle-ui.css` (existing file, so no restart needed).
+- Phone 0.34.0 `media.js`: the picture sheet gets "SPC portraits" for the GM;
+  that covers Nightfeed, Contacts, Nightcap and Messages' group photo.
+- Mind's Theater 0.28.0: library Add file and the Suite editor's add-a-look
+  use `pickPortraits` (multi), Foundry's picker without Core.
+- Contacts 0.15.1: the old-phone fallback uses the drawer.
+- Nightfeed's own City accounts drawer (0.13.1) is still separate (it makes
+  accounts); it could move onto Core's later.
+- Test `tests/browser/portraits-drawer-smoke.mjs` (16 checks).
 
 ## What changed recently (2026-12-02, later): Nightfeed 0.13 city feed
 

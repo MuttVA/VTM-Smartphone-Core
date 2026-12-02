@@ -187,6 +187,16 @@ usual place. Dragging the round phone button brings the upright phone back
 beside the button. Customize > Reset Position resets the phone and the button.
 Test: `tests/browser/phone-move-smoke.mjs`.
 
+## SPC portraits in the picture sheet (0.34)
+
+For the GM, the phone's "Choose a picture" sheet (contact photos, Nightfeed
+pictures and banners, Nightcap profile photos, group chat photos) has an
+**SPC portraits** button next to Files. It opens Chronicle Core 0.7's
+drawer of `Data/tokenizer/npc-images/SPCs` docked to the phone (or to the
+sheet when it floats); clicking a face uses it, cropped if the sheet asks.
+Players keep the usual sheet. Test: `tests/browser/portraits-drawer-smoke.mjs`.
+Not yet tried in Foundry.
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.

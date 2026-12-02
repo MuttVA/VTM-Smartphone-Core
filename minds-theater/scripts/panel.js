@@ -7,7 +7,7 @@ import {
 import { addToStage, addManyToStage, newGroup, tokenEntry, actorEntry, entriesFromDropData, figureOp } from "./cast.js";
 export { addToStage };
 import {
-  uploadFiles, pickFile, pickFolder, importFolder, addToLibrary, removeFromLibrary, renameInLibrary, handleDrop, kindOf,
+  uploadFiles, pickFile, pickPortraits, pickFolder, importFolder, addToLibrary, removeFromLibrary, renameInLibrary, handleDrop, kindOf,
   createFolder, renameFolder, deleteFolder, moveToFolder, folderPath, folderAndDescendants
 } from "./library.js";
 import { overlay } from "./overlay-instance.js";
@@ -1570,10 +1570,11 @@ export class TheaterPanel extends ApplicationV2 {
   }
 
   static async #onAddFile() {
-    const path = await pickFile();
-    if (!path) return;
-    const added = await addToLibrary([{ src: path }], { folder: this.#currentFolder() });
-    if (!added) ui.notifications.info("Mind's Theater: that file is already in the library.");
+    // 0.28.0: the SPC portraits drawer beside the panel (Other file… inside it opens Foundry's picker)
+    const paths = await pickPortraits(this.element, { title: "Add to the library" });
+    if (!paths.length) return;
+    const added = await addToLibrary(paths.map((src) => ({ src })), { folder: this.#currentFolder() });
+    if (!added) ui.notifications.info(`Mind's Theater: ${paths.length > 1 ? "those files are" : "that file is"} already in the library.`);
     this.render();
   }
 
