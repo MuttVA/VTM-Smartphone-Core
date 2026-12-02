@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.12.0)
+# VtM Chronicle Suite — Scene Scout (0.13.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,18 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Named places and Touch up (0.13.0)
+
+**Named places.** A search that names one real place, such as "Spectra Paradise Motel at 3 AM" or "Caesars Palace", is treated as that place rather than as any motel or hotel:
+
+- Scout asks your Forge's AI service (UnoRouter) for the place's real name, other or older names, and address. It then checks the name on OpenStreetMap, which is free.
+- It searches for the place several ways: the name with the city, the exact name in quotes, the other names, the address, the name without "Motel", and the street with the kind of place. Brave gets two of these searches instead of one.
+- Photos whose title, page or file name carry the place's name (or its street number and street) are tagged **the place** and go first, even if they are small or not wide (Night fix widens them). Other motels drop below them, and the AI look is told which place it is.
+- A green chip above the results shows the place and address Scout settled on.
+- Without the AI service, a name in capitals (or "in quotes") still works. Searches for a kind of place ("a seedy motel", "police station") work as before. "An abandoned motel off Boulder Highway" uses the road for extra searches but still looks for a motel.
+
+**Touch up** (wand) on every card: the very same picture, sharper and cleaner, in its own shape (as near as the model allows). Its framing, light, colours and look stay as they are. With words in the card's Revise box, it also makes that one small change ("fix the broken sign"). It costs one picture, like Generate.
 
 ## Night fix and Revise (0.12.0)
 

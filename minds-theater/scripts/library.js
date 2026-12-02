@@ -53,6 +53,7 @@ export async function addToLibrary(entries, { folder = null } = {}) {
       name: e.name || niceName(e.src),
       tags: e.tags ?? [],
       folder: e.folder ?? folder ?? null,
+      ...(e.role === "bg" || e.role === "person" ? { role: e.role } : {}),
       added: Date.now()
     });
     have.add(e.src);
@@ -63,6 +64,24 @@ export async function addToLibrary(entries, { folder = null } = {}) {
 }
 
 /** Remove one entry (by id) or several (by an array of ids) from the library in one save. */
+/** 0.27.2: these pictures are backdrops (they show in the Scenes tab), and go in `folder` when it is given. Returns how many were changed. */
+export async function markBackdrops(srcs, { folder = null } = {}) {
+  const want = new Set((srcs ?? []).filter(Boolean));
+  if (!want.size || !game.user.isGM) return 0;
+  const lib = getLibrary();
+  let n = 0;
+  for (const e of lib) {
+    if (!want.has(e.src)) continue;
+    if (e.role !== "bg" || (folder && e.folder !== folder)) {
+      e.role = "bg";
+      if (folder) e.folder = folder;
+      n++;
+    }
+  }
+  if (n) await saveLibrary(lib);
+  return n;
+}
+
 export async function removeFromLibrary(ids) {
   const set = new Set(Array.isArray(ids) ? ids : [ids]);
   await saveLibrary(getLibrary().filter((e) => !set.has(e.id)));

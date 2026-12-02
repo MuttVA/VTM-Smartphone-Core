@@ -127,3 +127,5 @@
 .vtm-scout .sc-revise { display: flex; gap: 6px; margin-top: 6px; }
 .vtm-scout .sc-revise input { flex: 1 1 auto; min-width: 0; height: 30px; }
 .vtm-scout .sc-revise button { flex: 0 0 auto; height: 30px; white-space: nowrap; }
+/* 0.13.0: the named place a search found */
+.vtm-scout .sc-place { border-color: #3fb27f; color: #7fe0b0; }

@@ -124,6 +124,23 @@ try {
   assert.ok(await casinos.locator('[data-ftool="delete"]').count());
   if (SHOTS) await s.screenshot({ path: `${SHOTS}/scenes-folders.png` });
 
+  // 0.27.2: a picture file dropped on a folder, and a picture dragged out of a web page onto the tab, become backdrops (they used to be ignored)
+  await s.evaluate(() => { globalThis.FilePicker = { upload: async (src, dir, file) => ({ path: `${dir}/${file.name}` }), createDirectory: async () => {} }; });
+  const drop = (sel, fill) => s.evaluate(([sel, fill]) => {
+    const dt = new DataTransfer();
+    if (fill === "file") dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "back-alley.png", { type: "image/png" }));
+    else dt.setData("text/uri-list", new URL("pics/street.png", location.href).href);
+    const el = document.querySelector(sel);
+    el.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, [sel, fill]);
+  await drop('.sv-folder[data-folder-path="Downtown & Fremont Street / Casinos"]', "file");
+  await s.waitForFunction(() => (SETTINGS.get("minds-theater.library") ?? []).some((e) => e.src === "minds-theater/back-alley.png" && e.role === "bg"), null, { timeout: 5000 });
+  await s.waitForFunction(() => document.querySelectorAll('.sv-folder[data-folder-path="Downtown & Fremont Street / Casinos"] .sv-card').length === 3, null, { timeout: 5000 });
+  assert.ok((await log(s)).some((x) => x[0] === "say" && /added 1 backdrop in Casinos/.test(x[1])));
+  await drop(".sv-search", "web");
+  await s.waitForFunction(() => (SETTINGS.get("minds-theater.library") ?? []).some((e) => /street.*\.png$/.test(e.src) && e.role === "bg" && !e.folder), null, { timeout: 5000 });
+
   // a mood: light + a Jukebox playlist, shown as a badge
   await s.evaluate(() => { window.PROMPT_ANSWER = { time: "midnight", tint: "#7a0f1c", strength: 0.35, music: { playlistId: "P1", trackId: "T2" } }; });
   await s.click('.sv-card[data-key="b:E2"]', { button: "right" });
@@ -317,6 +334,11 @@ try {
   assert.match(await revised.locator(".sc-title").textContent(), /\(revised\)$/);
   assert.doesNotMatch(await revised.locator(".sc-title").textContent(), /fixed up/, "the marks don't pile up");
   assert.equal(await revised.locator("[data-revise-for]").inputValue(), "", "the new card keeps a Revise box open for the next change");
+  // 0.13.0: Touch up: a new card, the same picture made sharper
+  const n3 = await c.locator(".sc-card").count();
+  await revised.locator('[data-action="touchup"]').first().dispatchEvent("click");
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n3, { timeout: 10000 });
+  assert.match(await c.locator(".sc-card").first().locator(".sc-title").textContent(), /\(touched up\)$/);
   if (SHOTS) { await c.evaluate(() => document.querySelectorAll(".vtm-scout details").forEach((d) => { d.open = false; })); await c.screenshot({ path: `${SHOTS}/scout-revise.png` }); }
   assert.ok(await c.locator('[data-action="fresh"]').count(), "offers a fresh search");
 } finally {

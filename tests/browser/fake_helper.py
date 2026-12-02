@@ -21,7 +21,7 @@ def prepare(body):
     time.sleep(0.4)
     return dict(path=f"{body['outDir']}/{body['name'].lower().replace(' ', '-')}.webp", width=3840, height=2160, bytes=1)
 S.do_prepare = prepare
-def or_run(slug, prompt, images=(), size='2K', key='', base=''):
+def or_run(slug, prompt, images=(), size='2K', key='', base='', **k):
     # 0.9.0: stand-in OpenRouter: only the Forge's key works, and the model, size and key are written into the title for the test
     if key != 'sk-or-forge':
         raise RuntimeError('OpenRouter: the key was refused.')
@@ -32,6 +32,8 @@ def vision(body):
     return dict(model='gemini-3-flash-preview', service='unorouter.com', cost=0.004, errors=[],
                 ratings={c['id']: dict(fit=8 if i % 2 == 0 else 2, why='the right place' if i % 2 == 0 else 'a news still') for i, c in enumerate(cs)})
 S.do_vision = vision
+S.ai_place = lambda query, city, base, key: {"specific": False}   # 0.13.0: no AI or map lookups in the smoke test
+S.osm_lookup = lambda name, city: {}
 S.do_ai_models = lambda body: dict(service='unorouter.com', models=['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1'], total=40)
 srv = S.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), S.Handler)
 print('ready', flush=True)

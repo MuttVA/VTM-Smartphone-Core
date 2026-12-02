@@ -10,7 +10,8 @@
 // GM only. The rules (cards, search, sections, the delete question, arrow keys) are in scenes-rules.js; this file draws and wires.
 
 import { getLibrary, getFolders } from "./state.js";
-import { removeFromLibrary, renameInLibrary, moveToFolder } from "./library.js";
+import { removeFromLibrary, renameInLibrary, moveToFolder, uploadFiles, addToLibrary, markBackdrops } from "./library.js";
+import { imageUrlFromDrop, entryFromWebImage } from "./web-drop.js";
 import { treeOf, allFolderChoices, sceneFolderFor, libFolderFor, renamePath, deletePath, countIn, missingMaster, ensureMasterFolders, getMaster } from "./folders.js";
 import { SEP, splitPath, pathKey } from "./folder-rules.js";
 import { getMoods, moodOf, setMood, moodLabel, jukebox, jukeboxPlaylists, normalizeMood } from "./moods.js";
@@ -60,6 +61,60 @@ export function mountSceneBrowser(root, host, api) {
     }).catch(() => null);
     return v && String(v).trim() ? String(v).trim() : "";
   };
+
+  /* ---------------- pictures dragged in from the computer or a web page (0.27.2) ---------------- */
+
+  // Before 0.27.2 the tab showed a drop as welcome and then ignored it: only cards and scenes were read. Now a picture file, or a picture dragged out of a web page,
+  // becomes a backdrop in the folder it was dropped on (no folder when dropped elsewhere in the tab).
+  const mayBePictures = (ev) => {
+    const t = [...(ev.dataTransfer?.types ?? [])];
+    return t.includes("Files") || t.includes("text/uri-list") || t.includes("text/html");
+  };
+  /** What a drop carries, read at once (it is gone after the first wait): { files } or { url }, or null when it is a card, a scene or other Foundry data. */
+  const picturesIn = (ev) => {
+    const dt = ev.dataTransfer;
+    if (!dt) return null;
+    if (dt.files?.length) return { files: [...dt.files] };
+    if (dt.getData("application/x-minds-theater")) return null;
+    const text = dt.getData("text/plain") ?? "";
+    if (text.trim().startsWith("{")) return null;
+    const url = imageUrlFromDrop(dt);
+    return url ? { url } : null;
+  };
+  /** Add the dropped pictures as backdrops in the folder at `path`. Returns their Library entries. */
+  const addDropped = async (got, path = "") => {
+    if (!game.user.isGM) { api.say("only the GM can add backdrops."); return []; }
+    const folder = path ? await libFolderFor(path) : null;
+    let srcs = [];
+    if (got.files) srcs = (await uploadFiles(got.files, { folder })).map((e) => e.src);
+    else if (got.url) {
+      const e = await entryFromWebImage(got.url, { folder });
+      if (e?.src) {
+        if (/^https?:/i.test(e.src)) await addToLibrary([{ ...e, role: "bg" }], { folder }); // a copy made in the world is in the Library already
+        srcs = [e.src];
+      }
+    }
+    if (!srcs.length) return [];
+    await markBackdrops(srcs, { folder });
+    const lib = getLibrary();
+    const added = srcs.map((src) => lib.find((x) => x.src === src)).filter(Boolean);
+    const where = path ? ` in ${splitPath(path).pop()}` : "";
+    if (added.length) api.say(`added ${added.length} backdrop${added.length === 1 ? "" : "s"}${where}.`);
+    return added;
+  };
+  root.addEventListener("dragover", (ev) => {
+    if (!mayBePictures(ev)) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+  });
+  root.addEventListener("drop", async (ev) => {
+    const got = picturesIn(ev);
+    if (!got) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    root.classList.remove("sv-dragging");
+    await addDropped(got, "");
+  });
 
   /* ---------------- the cards ---------------- */
 
@@ -524,8 +579,19 @@ export function mountSceneBrowser(root, host, api) {
     box.addEventListener("dragleave", (ev) => { if (!box.contains(ev.relatedTarget)) box.classList.remove("sv-over"); });
     box.addEventListener("drop", async (ev) => {
       ev.preventDefault();
+      ev.stopPropagation();
       box.classList.remove("sv-over");
       root.classList.remove("sv-dragging");
+      const got = picturesIn(ev);
+      const dropAt = ev.target.closest?.("[data-tl]");
+      if (got) {
+        const added = await addDropped(got, "");
+        const cards = added.map((e) => backdropCardOf(e, { backdrop: api.backdrop(), folders: getFolders() }));
+        if (!cards.length) return;
+        const { list } = addItems(getSetList(), cards.map(setListItemOf), { before: dropAt ? Number(dropAt.dataset.i) : null });
+        await saveSetList(list);
+        return;
+      }
       let data = null;
       try { data = JSON.parse(ev.dataTransfer.getData("text/plain")); } catch { return; }
       const onItem = ev.target.closest?.("[data-tl]");
@@ -637,6 +703,13 @@ export function mountSceneBrowser(root, host, api) {
       zone.addEventListener("drop", async (ev) => {
         zone.classList.remove("sv-over");
         root.classList.remove("sv-dragging");
+        const got = picturesIn(ev);
+        if (got) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          await addDropped(got, zone.dataset.folderPath);
+          return;
+        }
         let data = null;
         try { data = JSON.parse(ev.dataTransfer.getData("text/plain")); } catch { return; }
         // our own cards carry their keys; a scene dragged in from the sidebar carries its uuid

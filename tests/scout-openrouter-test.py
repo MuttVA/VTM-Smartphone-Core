@@ -122,6 +122,20 @@ except ValueError:
     pass
 print('revise: ok')
 
+# ---- 0.13.0 Touch up: the same picture, its own shape, sharper; a small change only when asked
+four3 = S.to_cache(Image.new('RGB', (1024, 768), (200, 200, 220)), 'test')
+out = S.do_generate({'mode': 'touchup', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good', 'style': 'Gritty neon noir.',
+                     'refs': [{'full': f'cache:{tall}'}], 'candidate': {'id': 'q', 'full': f'cache:{four3}', 'title': 'Old diner (touched up)'}})
+body = SEEN[-1][2]
+assert body['aspect_ratio'] == '4:3', 'keeps its own shape'
+assert 'exactly the same picture' in body['prompt'] and 'Change nothing else' in body['prompt'] and 'Gritty' not in body['prompt']
+assert len(body['input_references']) == 1 and out['candidate']['title'] == 'Old diner (touched up)' and out['candidate']['aspect'] == '4:3'
+S.do_generate({'mode': 'touchup', 'change': 'fix the broken sign', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+               'candidate': {'id': 'q', 'full': f'cache:{name}', 'title': 'x'}})
+assert 'The only change: fix the broken sign.' in SEEN[-1][2]['prompt'] and SEEN[-1][2]['aspect_ratio'] == '16:9'
+assert S.nearest_ratio(800, 1200) == '2:3' and S.nearest_ratio(2560, 1080) == '21:9'
+print('touch up: ok')
+
 # ---- An OpenRouter without the Images API: asked through chat instead
 MODE['images'] = 'missing'
 out = S.do_generate({'mode': 'new', 'prompt': 'a motel', 'model': 'or:google/gemini-3.1-flash-image', 'orKey': 'sk-or-good'})

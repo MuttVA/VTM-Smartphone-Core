@@ -47,7 +47,7 @@ moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.27.1 | 0.26.0 | claude/project-thread-8oqnnc |
+| minds-theater | 0.27.2 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
@@ -70,7 +70,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.12.0 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -94,6 +94,8 @@ openrouter.ai, the helper:
 0.11.0: AI look (`POST /vision`). The helper sends thumbnails (448 px data URLs, 10 to a call, 4 calls at a time) to a vision model on the Forge's service (`pick_vision_model` prefers gemini-3-flash / 2.5-flash / claude-haiku / gpt mini, or the `visionModel` client setting). It reads JSON {ratings:[{n, fit, why}]} and keeps the marks in `cache/vision.json`. The panel runs it after each search (`aiLook` client setting) and re-sorts with `rankCompare` (`AI_REJECT` = 3 sinks). Search: the plain subject is always added to the Forge's queries (up to 4); a `broad_query` second round runs when fewer than 24 pictures pass; the scoring cap is 90. Tests: `tests/scout-vision-test.py`, scout-rules, browser smoke.
 
 0.12.0: Night fix and Revise. `/generate` takes mode `fixup` (`fixup_prompt`: 16:9 via `wider_note`, deep night, sharpen, house style + match-look refs) and `revise` (`revise_prompt`: body.change only, no style, no refs). Both send the card's picture as the first image, title "(fixed up)" / "(revised)" (marks don't pile up), `from` = source id. Panel: `#edit`, Night fix / Revise / Re-photograph buttons, per-card Revise box (`state.revise`). `service_name` drops a leading api./www. Tests: scout-openrouter, browser smoke. Untested against real UnoRouter edits.
+
+0.13.0: named places. `find_place` (cached in `cache/places.json` for 30 days) works like this: `ai_place` (a cheap model on the Forge's service, when the panel sends orBase/orKey), else `heuristic_place` (capitalised run or quoted). It then runs `osm_lookup` (Nominatim) and builds `place_queries`. If the place is `strict`, its queries lead, `ask_sources(most=7, paid=2, loose=True)` runs, `place_match` gives 1 for the place (tag "the place", relevance 1, small or tall photos kept), and the broad round is skipped when there are 6 or more of the place. A non-strict place (a road near a kind of place) only adds queries. Search events carry `place`; the panel shows a chip and passes `place` to `/vision` (`place_line`). Touch up: `/generate` mode `touchup` (`touchup_prompt`, `nearest_ratio`; `or_run(aspect=)`). Theater 0.27.2: the Scenes tab takes dropped files and web pictures (`picturesIn`, `addDropped`, `markBackdrops`); `addToLibrary` keeps `role`. Tests: `tests/scout-place-test.py`, scout-openrouter, browser smoke.
 `POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
 image endpoint is not documented (openapi.json is blocked to fetchers), so the
 first real Generate is the test.

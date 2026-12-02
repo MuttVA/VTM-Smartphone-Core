@@ -235,6 +235,7 @@ class SceneScout extends ApplicationV2 {
       tickAll: SceneScout.#onTickAll,
       restyle: SceneScout.#onRestyle,
       fixup: SceneScout.#onFixup,
+      touchup: SceneScout.#onTouchup,
       revise: SceneScout.#onRevise,
       reviseGo: SceneScout.#onReviseGo,
       matchLook: SceneScout.#onMatchLook,
@@ -615,7 +616,7 @@ class SceneScout extends ApplicationV2 {
         <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
       </div>
       ${busy}
-      <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
+      <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `${s.place?.name ? `<span class="vtmc-chip sc-place" title="${esc(s.place.mapped ? 'Found on the map (OpenStreetMap)' : s.place.by === 'ai' ? 'Named by the AI' : 'From your words')}${s.place.aka?.length ? `. Also known as ${s.place.aka.join(', ')}` : ''}"><i class="fa-solid fa-location-dot"></i> ${esc(s.place.name)}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</span> ` : ''}Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
       ${batch}
       <div class="sc-cards vtmc-scroll" data-block="cards">${cards}${empty}</div>
     </div>`
@@ -661,6 +662,7 @@ class SceneScout extends ApplicationV2 {
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
           ${mtList ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="saveTonight" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Save it to the Library and add it to Tonight's set list (the backdrop stays as it is)"><i class="fa-solid fa-list-ol"></i></button>` : ''}
           <button class="vtmc-btn sc-fixup" data-action="fixup" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Fix it up: the same place made 16:9 (filling in past the edges), sharper, and deep night in your Always include style. Makes a new card; the original stays.' : noGen)}"><i class="fa-solid fa-moon"></i> Night fix</button>
+          <button class="vtmc-btn" data-action="touchup" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Touch up: the very same picture, sharper and cleaner, keeping its look, framing and light. With words in the Revise box, it makes that small change too.' : noGen)}"><i class="fa-solid fa-wand-magic-sparkles"></i> Touch up</button>
           <button class="vtmc-btn ${revising != null ? 'is-on' : ''}" data-action="revise" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Change one thing in this picture (add rain, take out the cars, more neon) and keep the rest' : noGen)}"><i class="fa-solid fa-pen-to-square"></i> Revise</button>
           <button class="vtmc-btn vtmc-btn--ghost" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Re-photograph this place from scratch with your description and house style' : noGen)}"><i class="fa-solid fa-camera-rotate"></i></button>
           <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
@@ -669,7 +671,8 @@ class SceneScout extends ApplicationV2 {
         </div>
         ${revising != null && hasHF ? `<div class="sc-revise">
           <input class="vtmc-input" type="text" data-revise-for="${esc(c.id)}" value="${esc(revising)}" placeholder="What to change, e.g. add rain and wet streets, take out the cars, more pink neon" ${busy ? 'disabled' : ''}>
-          <button class="vtmc-btn vtmc-btn--primary" data-action="reviseGo" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> Change it</button>
+          <button class="vtmc-btn vtmc-btn--primary" data-action="reviseGo" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Make this change; the rest of the picture stays"><i class="fa-solid fa-pen-to-square"></i> Change it</button>
+          <button class="vtmc-btn" data-action="touchup" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Touch it up (sharper, cleaner, the same look) and make only this small change"><i class="fa-solid fa-wand-magic-sparkles"></i> Touch up</button>
         </div>` : ''}
       </div>
     </div>`
@@ -712,6 +715,7 @@ class SceneScout extends ApplicationV2 {
     this.state.focus = {}
     this.state.names = {}
     this.state.queries = []
+    this.state.place = null
     this.state.errors = []
     this.state.cached = false
     this.state.progress = { done: 0, total: 0 }
@@ -727,11 +731,13 @@ class SceneScout extends ApplicationV2 {
       if (ctl.signal.aborted) return
       await helperStream('/search', {
         query: scenario, city: this.opts.city, limit: 30, queries, stream: true, fresh, avoid: this.opts.avoid || '',
+        ...(this.#orReady() ? { orBase: this.#orBase(), orKey: this.#orKey() } : {}), // 0.13.0: the AI names the place ("Spectra Paradise Motel") and its address
         sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
       }, ev => {
         if (this.searchCtl !== ctl) return
         if (ev.type === 'start') {
           this.state.queries = ev.queries ?? []
+          this.state.place = ev.place ?? null
           this.state.errors = ev.errors ?? []
           this.state.cached = !!ev.cached
           this.state.progress = { done: 0, total: ev.total ?? 0 }
@@ -765,7 +771,7 @@ class SceneScout extends ApplicationV2 {
     this.render()
     try {
       const r = await helper('/vision', {
-        orBase: this.#orBase(), orKey: this.#orKey(), model: this.opts.visionModel || '', scene,
+        orBase: this.#orBase(), orKey: this.#orKey(), model: this.opts.visionModel || '', scene, place: this.state.place || null,
         candidates: list.map(c => ({ id: c.id, thumb: c.thumb }))
       }, { timeout: 180000 })
       if (this.searchCtl !== ctl || this.state.lastQuery !== scene) return // a new search started meanwhile
@@ -880,6 +886,19 @@ class SceneScout extends ApplicationV2 {
   static async #onFixup (event, target) {
     const c = this.#find(target.dataset.id)
     if (c) await this.#edit(c, 'fixup', {}, 'Making it night…')
+  }
+
+  /** 0.13.0: the same picture, sharper and cleaner; with words in its Revise box, that small change too. */
+  static async #onTouchup (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (!c) return
+    const change = String(this.state.revise[c.id] ?? '').trim()
+    const made = await this.#edit(c, 'touchup', { change }, 'Touching it up…')
+    if (made && change) {
+      delete this.state.revise[c.id]
+      this.state.revise[made.id] = ''
+      this.render()
+    }
   }
 
   static #onRevise (event, target) {

@@ -14,7 +14,7 @@ Endpoints (all JSON):
                  -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
-  POST /generate {mode:'new'|'restyle'|'fixup'|'revise', prompt, change? (revise), candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
+  POST /generate {mode:'new'|'restyle'|'fixup'|'revise'|'touchup', prompt, change? (revise), candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
@@ -73,7 +73,7 @@ def higgsfield_bin():
 # Search sources
 # ----------------------------------------------------------------------------
 
-def search_wikimedia(q, limit):
+def search_wikimedia(q, limit, loose=False):
     r = HTTP.get('https://commons.wikimedia.org/w/api.php', timeout=20, params=dict(
         action='query', format='json', generator='search',
         gsrsearch=f'{q} filetype:bitmap', gsrnamespace=6, gsrlimit=min(50, limit * 2),
@@ -102,9 +102,9 @@ def search_wikimedia(q, limit):
     return out
 
 
-def search_openverse(q, limit):
+def search_openverse(q, limit, loose=False):
     r = HTTP.get('https://api.openverse.org/v1/images/', timeout=20, params=dict(
-        q=q, aspect_ratio='wide', size='large', page_size=min(20, limit * 2)))
+        q=q, page_size=min(20, limit * 2), **({} if loose else dict(aspect_ratio='wide', size='large'))))
     r.raise_for_status()
     out = []
     for x in r.json().get('results', []):
@@ -117,7 +117,7 @@ def search_openverse(q, limit):
     return out
 
 
-def search_pexels(q, limit):
+def search_pexels(q, limit, loose=False):
     key = load_config().get('pexelsKey')
     if not key:
         return []
@@ -134,7 +134,7 @@ def search_pexels(q, limit):
     return out
 
 
-def search_unsplash(q, limit):
+def search_unsplash(q, limit, loose=False):
     key = load_config().get('unsplashKey')
     if not key:
         return []
@@ -157,7 +157,7 @@ def search_unsplash(q, limit):
     return out
 
 
-def search_flickr(q, limit):
+def search_flickr(q, limit, loose=False):
     key = load_config().get('flickrKey')
     if not key:
         return []
@@ -197,7 +197,7 @@ STOCK_EXCLUDE = ' '.join(f'-site:{d}' for d in ('istockphoto.com', 'gettyimages.
                                                  'dreamstime.com', 'stock.adobe.com', 'alamy.com', 'pinterest.com'))
 
 
-def search_brave(q, limit):
+def search_brave(q, limit, loose=False):
     """Whole-web image search through Brave's official Search API (free monthly credit)."""
     key = load_config().get('braveKey')
     if not key:
@@ -209,7 +209,7 @@ def search_brave(q, limit):
     _brave_last = time.time()
     r = HTTP.get('https://api.search.brave.com/res/v1/images/search', timeout=20,
                  headers={'X-Subscription-Token': key, 'Accept': 'application/json'},
-                 params=dict(q=f'{q} 4k {STOCK_EXCLUDE}', count=100, safesearch='off'))   # one request, as many results as allowed
+                 params=dict(q=f'{q} {"" if loose else "4k "}{STOCK_EXCLUDE}', count=100, safesearch='off'))   # one request, as many results as allowed
     r.raise_for_status()
     out = []
     for x in r.json().get('results', []):
@@ -282,6 +282,224 @@ def broad_query(query, city):
     if not keep:
         return ''
     return ' '.join(keep[:4]).lower() + ('' if re.search(r'\b(night|neon|dark)\b', ' '.join(keep), re.I) else ' night')
+
+
+# ----------------------------------------------------------------------------
+# 0.13.0: named places. "Spectra Paradise Motel" is one real motel, not any motel: find its real name and address,
+# search for it several ways, and put the photos that really are it first.
+# ----------------------------------------------------------------------------
+
+PLACE_KINDS = ('motel', 'motor inn', 'inn', 'hotel', 'casino', 'resort', 'lodge', 'suites', 'bar', 'tavern', 'saloon', 'pub',
+               'lounge', 'club', 'nightclub', 'diner', 'cafe', 'café', 'coffee', 'restaurant', 'grill', 'steakhouse', 'buffet',
+               'chapel', 'church', 'cathedral', 'temple', 'mosque', 'synagogue', 'station', 'hospital', 'clinic', 'school',
+               'college', 'university', 'museum', 'theater', 'theatre', 'arena', 'stadium', 'mall', 'plaza', 'center', 'centre',
+               'tower', 'building', 'apartments', 'apartment', 'condos', 'hall', 'park', 'library', 'bank', 'pawn', 'liquor',
+               'market', 'store', 'shop', 'warehouse', 'bridge', 'dam', 'airport', 'terminal', 'garage', 'cemetery', 'mortuary',
+               'funeral home', 'gym', 'spa', 'salon', 'bowling', 'arcade', 'cinema', 'bakery', 'pharmacy', 'laundromat',
+               'gas station', 'strip club', 'gentlemen\'s club', 'cabaret', 'courthouse', 'jail', 'detention center', 'substation',
+               'boulevard', 'street', 'avenue', 'road', 'highway', 'drive', 'lane', 'way', 'square', 'district')
+STREET_KINDS = {'boulevard', 'street', 'avenue', 'road', 'highway', 'drive', 'lane', 'way', 'district', 'square'}
+NAME_GLUE = {'of', 'the', 'de', 'la', 'le', 'and', '&', "n'", 'at', 'on'}
+PLACE_FILE = CACHE / 'places.json'
+PLACE_LOCK = threading.Lock()
+PLACE_TTL = 30 * 24 * 3600
+
+
+def heuristic_place(query, city):
+    """A named place in the search words, or '': a quoted name, or two or more words in a row that start with a capital
+    ('Spectra Paradise Motel at 3 AM' -> 'Spectra Paradise Motel'). The city on its own is not a place."""
+    m = re.search(r'["“”]([^"“”]{3,80})["“”]', query)
+    if m:
+        return m.group(1).strip()
+    words = re.findall(r"[A-Za-z0-9&'’.-]+", subject_of(query))
+    city_l = (city or '').lower()
+    best, run = '', []
+
+    def close():
+        nonlocal best, run
+        while run and run[-1].lower() in NAME_GLUE:
+            run.pop()
+        caps = [w for w in run if w[0].isupper() or w[0].isdigit()]
+        name = ' '.join(run)
+        if len(caps) >= 2 and name.lower() != city_l and name.lower() not in city_l and len(name) > len(best):
+            best = name
+        run = []
+
+    for w in words:
+        if w[0].isupper() or (w[0].isdigit() and run):
+            run.append(w)
+        elif run and w.lower() in NAME_GLUE:
+            run.append(w)
+        else:
+            close()
+    close()
+    if best and city and best.lower().endswith(' ' + city_l):
+        best = best[: -len(city) - 1].strip()
+    return best
+
+
+def kind_of(name):
+    low = (name or '').lower()
+    for k in sorted(PLACE_KINDS, key=len, reverse=True):
+        if re.search(rf'\b{re.escape(k)}\b', low):
+            return k
+    return ''
+
+
+def distinct_words(name, city=''):
+    """The words that tell this place from others of its kind: 'Spectra Paradise Motel' -> ['spectra', 'paradise']."""
+    kinds = set(w for k in PLACE_KINDS for w in k.split())
+    city_w = set(re.findall(r'[a-z0-9]+', (city or '').lower()))
+    words = re.findall(r'[a-z0-9]+', (name or '').lower())
+    keep = [w for w in words if w not in STOPWORDS and w not in kinds and w not in city_w and w not in NAME_GLUE and len(w) > 1]
+    return keep or [w for w in words if len(w) > 2][:2]
+
+
+def osm_lookup(name, city):
+    """OpenStreetMap's free place search: the place's name and address as mapped ({} when not found or offline)."""
+    try:
+        r = HTTP.get('https://nominatim.openstreetmap.org/search', timeout=8, headers=UA, params=dict(
+            q=f'{name}, {city}' if city else name, format='jsonv2', addressdetails=1, limit=3, namedetails=1))
+        r.raise_for_status()
+        want = set(distinct_words(name, city))
+        for row in r.json() or []:
+            nm = (row.get('namedetails') or {}).get('name') or row.get('name') or ''
+            if want and not want & set(re.findall(r'[a-z0-9]+', nm.lower())):
+                continue
+            a = row.get('address') or {}
+            street = a.get('road') or ''
+            num = a.get('house_number') or ''
+            town = a.get('city') or a.get('town') or a.get('village') or city
+            return dict(name=nm, street=street, address=' '.join(x for x in (num, street) if x) + (f', {town}' if town else ''),
+                        kind=row.get('type') or '')
+    except Exception as e:
+        print('[scout] place lookup (OpenStreetMap) skipped:', e.__class__.__name__)
+    return {}
+
+
+def ai_place(query, city, base, key):
+    """Ask the Forge's AI service whether the words name one real place, and for its real name, other names and address."""
+    model = pick_vision_model(base, key, '')
+    if not model:
+        return {}
+    prompt = (f'Search words for a photo of a place in {city or "any city"}: "{query}".\n'
+              'If they name, or clearly mean, one specific real place (a business, hotel, motel, casino, bar, club, building, '
+              'street or landmark), identify it, even if the words are a bit off (a shortened, older or misspelled name). '
+              'If they describe a kind of place (a seedy motel, a police station), it is not specific.\n'
+              'Reply with JSON only: {"specific": true, "name": "its name as on its sign", "aka": ["other or older names"], '
+              '"address": "street address, city", "street": "the street it is on", "kind": "motel", "sure": true}. '
+              'Use "sure": false when you are guessing; leave out what you do not know. Not specific: {"specific": false}.')
+    head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    if key:
+        head['Authorization'] = f'Bearer {key}'
+    r = requests.post(f'{base}/chat/completions', headers=head, timeout=20, json={
+        'model': model, 'messages': [{'role': 'user', 'content': prompt}], 'temperature': 0, 'max_tokens': 400})
+    if not r.ok:
+        raise RuntimeError(or_error(r, base))
+    msg = ((r.json().get('choices') or [{}])[0].get('message') or {})
+    text = msg.get('content') if isinstance(msg.get('content'), str) else ' '.join(x.get('text', '') for x in (msg.get('content') or []) if isinstance(x, dict))
+    return vision_json(text)
+
+
+def place_queries(pl, city, query):
+    """Ways to search for one place: its name with the city, its name alone, other names, its address, the name without
+    the kind of place ('Spectra Paradise'), the street with the kind of place."""
+    name, city_s = pl['name'], (f' {city}' if city else '')
+    out = [f'{name}{city_s}', f'"{name}"']
+    typed = heuristic_place(query, city) or subject_of(query)
+    if typed.lower() != name.lower():
+        out.append(f'{typed}{city_s}')
+    out += [f'{a}{city_s}' for a in pl.get('aka', [])[:2]]
+    if pl.get('address'):
+        out.append(pl['address'] if not city or city.lower() in pl['address'].lower() else f'{pl["address"]}{city_s}')
+    short = ' '.join(w for w in name.split() if w.lower() not in set(x for k in PLACE_KINDS for x in k.split()))
+    if short and short.lower() != name.lower() and len(short) > 3:
+        out.append(f'{short}{city_s}')
+    if pl.get('street') and pl.get('kind'):
+        out.append(f'{pl["kind"]} {pl["street"]}{city_s}')
+    seen, res = set(), []
+    for q in out:
+        k = q.lower().strip()
+        if k and k not in seen:
+            seen.add(k)
+            res.append(q.strip())
+    return res
+
+
+def find_place(query, city, base='', key=''):
+    """The named place a search is about: {name, typed, aka, address, street, kind, words, sure, queries}, or None for a kind
+    of place ("seedy motel"). Kept for a month (the same words in the same city)."""
+    mkey = hashlib.sha1(f'{query.lower().strip()}|{(city or "").lower()}|{bool(base)}'.encode()).hexdigest()[:16]
+    with PLACE_LOCK:
+        try:
+            memo = json.loads(PLACE_FILE.read_text('utf-8'))
+        except Exception:
+            memo = {}
+    hit = memo.get(mkey)
+    if hit and time.time() - hit.get('at', 0) < PLACE_TTL:
+        return hit.get('place')
+    typed = heuristic_place(query, city)
+    pl = None
+    ai_said_no = False
+    if base:
+        try:
+            ai = ai_place(query, city, base, key)
+            ai_said_no = ai.get('specific') is False
+            if ai.get('specific') and ai.get('name'):
+                pl = dict(name=str(ai['name']).strip(), aka=[str(a).strip() for a in (ai.get('aka') or []) if str(a).strip()][:3],
+                          address=str(ai.get('address') or '').strip(), street=str(ai.get('street') or '').strip(),
+                          kind=str(ai.get('kind') or '').strip().lower(), sure=bool(ai.get('sure', True)), by='ai')
+        except Exception as e:
+            print('[scout] place lookup (AI) skipped:', e)
+    if not pl and typed:
+        pl = dict(name=typed, aka=[], address='', street='', kind=kind_of(typed), sure=False, by='words')
+        # "an abandoned motel off Boulder Highway" is about a motel near a named road, not the road itself: the name only adds
+        # searches, and the usual on-topic rules still rank the pictures
+        rest = re.sub(re.escape(typed), ' ', subject_of(query), flags=re.I)
+        pl['strict'] = not ai_said_no and not (pl['kind'] in STREET_KINDS and kind_of(rest))
+    elif pl:
+        pl['strict'] = True
+    if pl:
+        osm = osm_lookup(pl['name'], city) or (osm_lookup(typed, city) if typed and typed.lower() != pl['name'].lower() else {})
+        if osm:
+            if osm.get('name') and osm['name'].lower() != pl['name'].lower() and osm['name'] not in pl['aka']:
+                pl['aka'] = [osm['name']] + pl['aka']
+            pl['address'] = pl['address'] or osm.get('address', '')
+            pl['street'] = pl['street'] or osm.get('street', '')
+            pl['sure'] = True
+            pl['mapped'] = True
+        pl['kind'] = pl['kind'] or kind_of(pl['name']) or kind_of(query)
+        pl['typed'] = typed or subject_of(query)
+        names = [pl['name'], pl['typed']] + pl['aka']
+        pl['words'] = [distinct_words(n, city) for n in names if n]
+        pl['queries'] = place_queries(pl, city, query)
+    memo[mkey] = dict(at=time.time(), place=pl)
+    with PLACE_LOCK:
+        try:
+            if len(memo) > 2000:
+                memo = dict(list(memo.items())[-1500:])
+            PLACE_FILE.write_text(json.dumps(memo), 'utf-8')
+        except Exception:
+            pass
+    return pl
+
+
+def place_match(c, pl):
+    """How surely a picture is of the named place (0..1), from its title, page address and file name:
+    1 when every telling word of one of its names is there (or its street number and street)."""
+    hay = ' ' + re.sub(r'[^a-z0-9]+', ' ', ' '.join(str(c.get(k) or '') for k in ('title', 'page', 'full', 'credit', 'original')).lower()) + ' '
+    best = 0.0
+    for words in pl.get('words') or []:
+        if not words:
+            continue
+        hit = sum(1 for w in words if f' {w}' in hay or (len(w) > 4 and w in hay))
+        best = max(best, hit / len(words))
+    addr = re.match(r'\s*(\d+)\s+(.+?)(,|$)', pl.get('address') or '')
+    if addr:
+        num, street = addr.group(1), re.sub(r'[^a-z0-9]+', ' ', addr.group(2).lower()).split()
+        if f' {num} ' in hay and street and street[0] in hay:
+            best = max(best, 1.0)
+    return best
 
 
 def subject_words(query, city):
@@ -604,8 +822,8 @@ def proxy_model(slug, base, key):
     return min(near, key=len) if near else slug
 
 
-def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
-    """Make one 16:9 picture with an AI service's image model. Returns (PIL image, cost in USD or None)."""
+def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None, aspect='16:9'):
+    """Make one picture (16:9 unless `aspect` says otherwise) with an AI service's image model. Returns (PIL image, cost in USD or None)."""
     base = (base or OR_URL).rstrip('/')
     name = service_name(base)
     if not key and is_openrouter(base):
@@ -622,7 +840,7 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
     refs = [{'type': 'image_url', 'image_url': {'url': data_url(f)}} for f in images]
 
     def via_images():
-        body = {'model': model, 'prompt': prompt, 'aspect_ratio': '16:9', 'resolution': size, 'n': 1, 'response_format': 'b64_json'}
+        body = {'model': model, 'prompt': prompt, 'aspect_ratio': aspect, 'resolution': size, 'n': 1, 'response_format': 'b64_json'}
         if refs:
             body['input_references'] = refs
         return requests.post(f'{base}/images', headers=head, json=body, timeout=600)
@@ -630,11 +848,11 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
     def via_chat():
         content = [{'type': 'text', 'text': prompt}] + refs
         chat = {'model': model, 'modalities': ['image', 'text'], 'messages': [{'role': 'user', 'content': content}],
-                'image_config': {'aspect_ratio': '16:9', 'image_size': size},
+                'image_config': {'aspect_ratio': aspect, 'image_size': size},
                 # Google's own OpenAI-style endpoint and Gemini proxies read these
-                'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+                'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': aspect, 'imageSize': size}}}
         # Google's OpenAI-compatible form (what Gemini gateways often pass on): extra_body.google
-        chat['extra_body'] = {'google': {'image_config': {'aspect_ratio': '16:9', 'image_size': size}}}
+        chat['extra_body'] = {'google': {'image_config': {'aspect_ratio': aspect, 'image_size': size}}}
         if hard['on']:
             chat['reasoning'] = {'effort': 'high'}
             chat['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
@@ -650,7 +868,7 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
         root = re.sub(r'/v1$', '', base)
         parts = [{'text': prompt}] + [{'inline_data': {'mime_type': 'image/jpeg', 'data': x['image_url']['url'].split(',', 1)[1]}} for x in refs]
         g = {'contents': [{'role': 'user', 'parts': parts}],
-             'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+             'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': aspect, 'imageSize': size}}}
         if hard['on']:
             g['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
         h = dict(head, **({'x-goog-api-key': key} if key else {}))
@@ -792,16 +1010,17 @@ def avoid_sentence(avoid):
     return f' Do not include: {", ".join(avoid)}.' if avoid else ''
 
 
-def ask_sources(queries, sources, limit):
+def ask_sources(queries, sources, limit, most=4, paid=1, loose=False):
     """Every query on every source at the same time (they used to run one after another, each allowed
-    20 seconds, so a slow source held up the rest). Results keep the order query by query, source by source."""
-    jobs = [(qi, q, s) for qi, q in enumerate(queries[:4]) for s in sources
-            if not (s in PAID_ONE_QUERY and qi > 0)]     # paid per request: one query per Scout search
+    20 seconds, so a slow source held up the rest). Results keep the order query by query, source by source.
+    Brave is paid per request: only the first `paid` queries go to it (two for a named place, 0.13.0)."""
+    jobs = [(qi, q, s) for qi, q in enumerate(queries[:most]) for s in sources
+            if not (s in PAID_ONE_QUERY and qi >= paid)]
     results, errors = {}, []
     if not jobs:
         return [], errors
     with ThreadPoolExecutor(max_workers=min(12, len(jobs))) as pool:
-        futures = {pool.submit(SOURCES[s], q, limit): (qi, s) for qi, q, s in jobs}
+        futures = {pool.submit(SOURCES[s], q, limit, **({'loose': True} if loose else {})): (qi, s) for qi, q, s in jobs}
         for fut in as_completed(futures):
             qi, s = futures[fut]
             try:
@@ -837,14 +1056,24 @@ def search_events(body):
     if all(q.lower() != plain.lower() for q in queries):
         queries = queries[:3] + [plain]
     min_w = int(body.get('minWidth') or 1600)
+    # 0.13.0: a named place ("Spectra Paradise Motel"): its real name, other names and address lead the search
+    place = None
+    if body.get('places', True):
+        base = or_base(body) if (body.get('orBase') or body.get('orKey')) else ''
+        place = find_place(query, city, base, or_key(body) if base else '')
+    if place and place.get('strict', True):
+        lead = place['queries']
+        queries = lead + [q for q in queries if q.lower() not in {x.lower() for x in lead}]
+    elif place:
+        queries = queries[:3] + [q for q in place['queries'][:3] if q.lower() not in {x.lower() for x in queries}]
 
     avoid = avoid_list(body.get('avoid'))
-    key = search_key(query, city, sources, queries + ['avoid:' + '|'.join(avoid)], limit, min_w)
+    key = search_key(query, city, sources, queries + ['avoid:' + '|'.join(avoid), 'place:' + json.dumps(place, sort_keys=True)], limit, min_w)
     cached_file = SEARCH_CACHE / f'{key}.json'
     if not body.get('fresh') and cached_file.exists() and time.time() - cached_file.stat().st_mtime < SEARCH_TTL:
         try:
             old = json.loads(cached_file.read_text('utf-8'))
-            yield dict(type='start', queries=old['queries'], total=len(old['candidates']), errors=old.get('errors', []), cached=True)
+            yield dict(type='start', queries=old['queries'], total=len(old['candidates']), errors=old.get('errors', []), cached=True, place=old.get('place'))
             for c in old['candidates']:
                 yield dict(type='card', candidate=c)
             yield dict(type='done', errors=old.get('errors', []), cached=True)
@@ -852,7 +1081,11 @@ def search_events(body):
         except Exception:
             pass                                    # a damaged cache file: search again
 
-    raw, errors = ask_sources(queries, sources, limit)
+    strict = bool(place and place.get('strict', True))
+    if place:
+        raw, errors = ask_sources(queries, sources, limit, most=7, paid=2 if strict else 1, loose=strict)
+    else:
+        raw, errors = ask_sources(queries, sources, limit)
     seen, cands = set(), []
 
     def keep(batch):
@@ -862,6 +1095,20 @@ def search_events(body):
                 continue
             seen.add(k)
             w, h = c.get('width') or 0, c.get('height') or 0
+            if place:
+                c['place'] = round(place_match(c, place), 2)
+            if strict:
+                # a photo of the place itself is worth having even when it is small or not wide (Night fix widens it);
+                # other pictures still have to be wide
+                if c['place'] >= 1:
+                    if (w and w < 480) or (w and h and w / h < 0.6):
+                        continue
+                    cands.append(c)
+                    continue
+                if (w and w < 800) or (w and h and w / h < 1.15):
+                    continue
+                cands.append(c)
+                continue
             if w and w < (min(min_w, 1280) if c.get('source') == 'web' else min_w):
                 continue
             if w and h and w / h < 1.15:      # keep wide shots only
@@ -871,6 +1118,8 @@ def search_events(body):
     keep(raw)
     # 0.11.0: too few? Ask again for the plain kind of place ("parking lot night"), without names
     broad = broad_query(query, city)
+    if strict and sum(1 for c in cands if c.get('place', 0) >= 1) >= 6:
+        broad = ''                                  # enough photos of the place itself: no need for any motel at night
     if len(cands) < 24 and broad and all(q.lower() != broad for q in queries):
         more, errs2 = ask_sources([broad], [x for x in sources if x not in PAID_ONE_QUERY], limit)
         keep(more)
@@ -880,10 +1129,13 @@ def search_events(body):
     words = subject_words(query, city)
     for c in cands:
         c['relevance'] = round(relevance(c, words), 2)
+        if strict:
+            # the place itself first; something that only shares the kind of place ("a motel") is not on topic
+            c['relevance'] = 1.0 if c['place'] >= 1 else round(min(0.45, 0.45 * c['place'] + 0.2 * c['relevance']), 2)
     on = [c for c in cands if c['relevance'] >= 0.5]
     off = [c for c in cands if c['relevance'] < 0.5]
     cands = (on + off)[: min(90, limit * 3)]
-    yield dict(type='start', queries=queries, total=len(cands), errors=errors, cached=False)
+    yield dict(type='start', queries=queries, total=len(cands), errors=errors, cached=False, place=place)
 
     # Score from thumbnails. Wikimedia throttles bursts, so at most 2 at a time there; others 6.
     deadline = time.time() + 45
@@ -904,7 +1156,9 @@ def search_events(body):
         c = finished.get()
         if c.get('drop'):
             continue
-        if c['relevance'] >= 0.5:
+        if place and c.get('place', 0) >= 1:
+            c.setdefault('tags', []).insert(0, 'the place')
+        elif c['relevance'] >= 0.5:
             c.setdefault('tags', []).insert(0, 'on topic')
         else:
             c.setdefault('notes', []).append('may be off topic')
@@ -916,7 +1170,7 @@ def search_events(body):
         yield dict(type='card', candidate=c)
     done.sort(key=rank_key, reverse=True)
     try:
-        cached_file.write_text(json.dumps(dict(queries=queries, candidates=done, errors=errors)), 'utf-8')
+        cached_file.write_text(json.dumps(dict(queries=queries, candidates=done, errors=errors, place=place)), 'utf-8')
     except Exception:
         pass
     yield dict(type='done', errors=errors, cached=False)
@@ -946,7 +1200,7 @@ def score_one(c, deadline, wiki_gate, all_gate):
                     gate.release()
         known = bool(c.get('width') and c.get('height'))
         c.update(score_image(img, c.get('width'), c.get('height'), size_known=known))
-        if not known and img.width / max(1, img.height) < 1.15:
+        if not known and img.width / max(1, img.height) < (0.6 if c.get('place', 0) >= 1 else 1.15):
             c['drop'] = True                 # turned out to be a tall/square image
         c['auto'] = [round(v, 3) for v in focus_point(img)]
     except Exception as e:
@@ -1121,6 +1375,26 @@ def fixup_prompt(w, h, style, match=''):
             f'and text overlays, and take out people in the foreground.{match} {style}').strip()
 
 
+GEMINI_RATIOS = ('1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9')
+
+
+def nearest_ratio(w, h):
+    """The picture shape image models can make that is closest to this one ('4:3' for 1024x768)."""
+    if not (w and h):
+        return '16:9'
+    ar = w / h
+    return min(GEMINI_RATIOS, key=lambda r: abs(ar - int(r.split(':')[0]) / int(r.split(':')[1])))
+
+
+def touchup_prompt(change='', avoid=''):
+    """0.13.0 "Touch up": the same picture, cleaner and sharper; at most a small change."""
+    ask = f' The only change: {change.rstrip(". ")}. Keep that change small and natural.' if change else ' Change nothing else.'
+    return ('Restore and enhance the first image as a high-resolution photograph. Keep it exactly the same picture: the same place, '
+            'framing, camera angle, composition, colours, light, time of day, weather and mood, every building, sign and object where it is. '
+            'Only make it cleaner and sharper: fine detail and texture, crisp edges, no blur, noise, JPEG blocks, banding, watermarks or '
+            f'compression artefacts.{ask} Do not restyle, recolour, relight or reframe it.{avoid}').strip()
+
+
 def revise_prompt(change, w, h, avoid=''):
     """0.12.0 "Revise": change one thing in the picture, leave the rest alone."""
     return (f'Edit the first image: {change.rstrip(". ")}. Change only that. Keep everything else as it is: the place, '
@@ -1132,7 +1406,7 @@ def do_generate(body):
     mode = body.get('mode') or 'new'
     scene = (body.get('prompt') or '').strip()
     city = (body.get('city') or '').strip()
-    if mode in ('fixup', 'revise') and not scene:
+    if mode in ('fixup', 'revise', 'touchup') and not scene:
         scene = (body.get('change') or (body.get('candidate') or {}).get('title') or 'the place').strip()
     if not scene:
         raise ValueError('Describe the scene first.')
@@ -1152,25 +1426,34 @@ def do_generate(body):
     key = or_key(body) if via_or else ''
     base = or_base(body) if via_or else ''
 
+    shape = {'aspect': '16:9'}
+
     def make(prompt, images):
         nonlocal model, extra
         if via_or:
-            img, cost = or_run(model[3:], prompt, images, size=body.get('orSize') or '2K', key=key, base=base)
+            img, cost = or_run(model[3:], prompt, images, size=body.get('orSize') or '2K', key=key, base=base, aspect=shape['aspect'])
             return img, cost
         if mode != 'new' and model not in TAKES_IMAGES:
             model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
         job = hf_run(model, prompt=prompt, image_path=images, extra=extra)
         return fetch_image(job['result_url']), None
 
-    if mode in ('restyle', 'fixup', 'revise'):
+    if mode in ('restyle', 'fixup', 'revise', 'touchup'):
         c = body.get('candidate') or {}
         img = fetch_image(c['full'])
         if max(img.size) > 4096:
             img.thumbnail((4096, 4096))
         tmp = CACHE / f'{mode}-src-{int(time.time())}.png'
         img.save(tmp)
-        base_title = re.sub(r'( \((restyled|fixed up|revised)\))+$', '', c.get('title') or 'photo')
-        if mode == 'fixup':
+        base_title = re.sub(r'( \((restyled|fixed up|revised|touched up)\))+$', '', c.get('title') or 'photo')
+        if mode == 'touchup':
+            # the same shape as the picture (as near as the model allows), so nothing is reframed
+            shape['aspect'] = nearest_ratio(img.width, img.height)
+            if not via_or:
+                extra['aspect_ratio'] = shape['aspect']
+            full_prompt = touchup_prompt((body.get('change') or '').strip(), avoid_sentence(avoid_list(body.get('avoid'))))
+            title = f'{base_title} (touched up)'
+        elif mode == 'fixup':
             full_prompt = fixup_prompt(img.width, img.height, style, match)
             title = f'{base_title} (fixed up)'
         elif mode == 'revise':
@@ -1183,14 +1466,16 @@ def do_generate(body):
             full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
                            f'signage and camera angle.{match} {style}').strip()
             title = f'{base_title} (restyled)'
-        out, cost = make(full_prompt, [tmp] + ([] if mode == 'revise' else refs))
+        out, cost = make(full_prompt, [tmp] + ([] if mode in ('revise', 'touchup') else refs))
     else:
         lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
         full_prompt = f'{scene}. {style}{match} {lead}'.strip()
         out, cost = make(full_prompt, refs)
         title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
     info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip() if mode in ('new', 'restyle') else ''}
-    if mode in ('fixup', 'revise'):
+    if mode == 'touchup':
+        info['aspect'] = shape['aspect']
+    if mode in ('fixup', 'revise', 'touchup'):
         info['from'] = (body.get('candidate') or {}).get('id') or ''
     if cost is not None:
         info['cost'] = cost
@@ -1241,11 +1526,20 @@ def vision_json(text):
         return {}
 
 
-def ask_vision(base, key, model, scene, batch):
+def place_line(place):
+    if not place or not place.get('name'):
+        return ''
+    where = f' at {place["address"]}' if place.get('address') else ''
+    kind = place.get('kind') or 'place'
+    return (f'The scene is one specific real place: {place["name"]}{where}. Pictures of THIS {kind} (its own sign, name or building) '
+            f'come first; a different {kind}, or one you cannot tell is this one, gets 5 at most; one that is plainly another place gets 3 at most.\n')
+
+
+def ask_vision(base, key, model, scene, batch, place=None):
     """One look at up to 10 pictures. Returns {id: {fit, why}}."""
     content = [{'type': 'text', 'text': (
         'You pick photographs to use as full-screen backdrops for a scene in a tabletop roleplaying game.\n'
-        f'The scene: "{scene}".\n'
+        f'The scene: "{scene}".\n' + place_line(place) +
         'Rate each numbered picture from 0 to 10 for how well it works as that backdrop:\n'
         '- most important: it really shows that kind of place (the right building, room or street, not something that only shares a word);\n'
         '- a wide view of the place itself, not a close-up of one object, a sign, food or a product;\n'
@@ -1292,7 +1586,9 @@ def do_vision(body):
             memo = json.loads(VISION_CACHE_FILE.read_text('utf-8'))
         except Exception:
             memo = {}
-    mkey = lambda c: hashlib.sha1(f'{model}|{scene.lower()}|{c["thumb"]}'.encode()).hexdigest()[:16]
+    place = body.get('place') if isinstance(body.get('place'), dict) else None
+    pkey = (place or {}).get('name', '').lower()
+    mkey = lambda c: hashlib.sha1(f'{model}|{scene.lower()}|{pkey}|{c["thumb"]}'.encode()).hexdigest()[:16]
     ratings, todo = {}, []
     for c in cands:
         hit = memo.get(mkey(c))
@@ -1313,7 +1609,7 @@ def do_vision(body):
     batches = [[(c['id'], pics[c['id']]) for c in todo[i:i + 10]] for i in range(0, len(todo), 10)]
     errors, cost = [], 0.0
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futs = [pool.submit(ask_vision, base, key, model, scene, b) for b in batches]
+        futs = [pool.submit(ask_vision, base, key, model, scene, b, place) for b in batches]
         for f in as_completed(futs):
             try:
                 got, c_ = f.result()
@@ -1455,7 +1751,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.12.0'
+VERSION = '0.13.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 
