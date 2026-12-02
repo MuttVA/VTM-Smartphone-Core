@@ -65,7 +65,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.4.1 | 1.4.1 | claude/project-thread-3845jr |
+| vtm-chronicle-phone-map | 1.4.2 | 1.4.2 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |

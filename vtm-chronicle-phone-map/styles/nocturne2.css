@@ -96,13 +96,14 @@
   transition: opacity 0.2s ease;
 }
 .n2-chips::-webkit-scrollbar { display: none; }
-.n2-chips { cursor: grab; scroll-behavior: smooth; }
-.n2-chips.is-dragging { cursor: grabbing; scroll-behavior: auto; }
-.n2-chips.is-dragging .n2-chip { pointer-events: none; }
-/* a soft fade at an edge that has more chips behind it */
-.n2-chips.has-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
-.n2-chips.has-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
-.n2-chips.has-left.has-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes) { scroll-behavior: smooth; }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes):is(.has-left, .has-right) { cursor: grab; }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes).is-dragging { cursor: grabbing; scroll-behavior: auto; }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes).is-dragging > * { pointer-events: none; }
+/* a soft fade at an edge that has more behind it */
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes).has-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes).has-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+:is(.n2-chips, .n2-people, .n2-actions, .n2-modes).has-left.has-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .n2-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   height: 32px; padding: 0 12px; border-radius: 16px; border: 0;
@@ -435,3 +436,6 @@ a.n2-info:hover span { text-decoration: underline; }
   width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid #202124; color: #202124;
   font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4);
 }
+
+/* Your map: short hints under a row may wrap to a second line instead of being cut */
+.n2-mine .n2-row-sub { white-space: normal; }

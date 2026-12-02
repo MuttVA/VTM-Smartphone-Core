@@ -37,6 +37,7 @@ function el (tag, cls = '', html = '') {
   const e = document.createElement(tag)
   if (cls) e.className = cls
   if (html) e.innerHTML = html
+  if (SIDEWAYS.has(cls)) scrollableByMouse(e)
   return e
 }
 function button (cls, html, onClick, title = '') {
@@ -376,6 +377,12 @@ function row (icon, title, sub, onClick, { img = null, tag = '', color = null, r
   const lead = img ? `<span class="n2-row-ic is-face"><img src="${esc(img)}" alt=""></span>` : `<span class="n2-row-ic"${color ? ` style="--c:${esc(color)}"` : ''}><i class="${esc(icon)}"></i></span>`
   r.innerHTML = `${lead}<span class="n2-row-text"><span class="n2-row-title">${esc(title)}${tag}</span>${sub ? `<span class="n2-row-sub">${esc(sub)}</span>` : ''}</span>${right ? `<span class="n2-row-right">${esc(right)}</span>` : ''}`
   r.addEventListener('click', (ev) => { ev.preventDefault(); onClick() })
+  // A mouse can read a name or address the row had to cut short.
+  r.addEventListener('pointerenter', () => {
+    const cut = [...r.querySelectorAll('.n2-row-title, .n2-row-sub')].some(e => e.scrollWidth > e.clientWidth + 1)
+    if (cut) r.title = [title, sub].filter(Boolean).join('\n')
+    else r.removeAttribute('title')
+  })
   return r
 }
 
@@ -493,41 +500,51 @@ function buildChips (inst) {
   scrollableByMouse(box)
 }
 
-/** A sideways row a mouse can move: the wheel scrolls it, and it can be dragged (a drag isn't a click). */
+/** Rows that scroll sideways: a mouse can move them too (see scrollableByMouse). */
+const SIDEWAYS = new Set(['n2-chips', 'n2-people', 'n2-actions', 'n2-modes'])
+
+/**
+ * A sideways row a mouse can move: the wheel scrolls it and it can be dragged (a drag isn't a click).
+ * Only while it overflows; otherwise wheel and drag go to the map or card as before.
+ */
 function scrollableByMouse (box) {
+  const over = () => box.scrollWidth > box.clientWidth + 1
   const edges = () => {
     box.classList.toggle('has-left', box.scrollLeft > 2)
     box.classList.toggle('has-right', box.scrollLeft + box.clientWidth < box.scrollWidth - 2)
   }
   box.addEventListener('wheel', (e) => {
-    if (box.scrollWidth <= box.clientWidth) return
+    if (!over()) return
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
     if (!d) return
     e.preventDefault()
     e.stopPropagation()
     box.scrollBy({ left: d, behavior: 'auto' })
   }, { passive: false })
-  let drag = null
   box.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
-    drag = { x: e.clientX, left: box.scrollLeft, moved: false }
-  })
-  window.addEventListener('pointermove', (e) => {
-    if (!drag) return
-    const dx = e.clientX - drag.x
-    if (!drag.moved && Math.abs(dx) < 5) return
-    drag.moved = true
-    box.classList.add('is-dragging')
-    box.scrollLeft = drag.left - dx
-  })
-  window.addEventListener('pointerup', () => {
-    if (drag?.moved) {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !over()) return
+    e.stopPropagation() // the card under it shouldn't start its own drag
+    const drag = { x: e.clientX, left: box.scrollLeft, moved: false }
+    const move = (ev) => {
+      const dx = ev.clientX - drag.x
+      if (!drag.moved && Math.abs(dx) < 5) return
+      drag.moved = true
+      box.classList.add('is-dragging')
+      box.scrollLeft = drag.left - dx
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (!drag.moved) return
       // swallow only the click that ends this drag, if the browser sends one
-      const eat = (e) => { e.stopPropagation(); e.preventDefault() }
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault() }
       box.addEventListener('click', eat, { capture: true, once: true })
       setTimeout(() => { box.removeEventListener('click', eat, { capture: true }); box.classList.remove('is-dragging') }, 50)
     }
-    drag = null
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   })
   box.addEventListener('scroll', edges, { passive: true })
   new ResizeObserver(edges).observe(box)

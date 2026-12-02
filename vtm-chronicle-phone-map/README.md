@@ -59,6 +59,11 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.4.2 (2026-12-02)
+
+- Every sideways row (people in search, a card's buttons, travel modes, Your map's buttons) scrolls with the mouse wheel or a drag whenever it's too wide, like the chips.
+- A name or address cut short in a list shows in full when you hover it. Hints in Your map wrap instead of being cut.
+
 ## 1.4.1 (2026-12-02)
 
 - The row of place chips (Restaurants, Coffee, Bars...) scrolls with the mouse wheel or by dragging, and fades at an edge with more chips behind it.

@@ -97,6 +97,39 @@ function standInStyle () {
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })
 
+/** At a narrow phone width, every sideways row that overflows must scroll with a mouse wheel. */
+async function sidewaysAudit (page, where) {
+  await page.setViewportSize({ width: 300, height: 760 })
+  await page.waitForTimeout(400)
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.n2-chips, .n2-people, .n2-actions, .n2-modes')]
+    .map((r, i) => { r.dataset.audit = i; const b = r.getBoundingClientRect(); return { i, cls: r.className.split(' ')[0], over: r.scrollWidth > r.clientWidth + 1, vis: b.width > 0 && b.height > 0 && getComputedStyle(r).opacity !== '0', x: b.x + b.width / 2, y: b.y + b.height / 2 } }))
+  for (const r of rows.filter(r => r.vis && r.over)) {
+    await page.mouse.move(r.x, r.y)
+    await page.mouse.wheel(0, 200)
+    await page.waitForTimeout(450)
+    const left = await page.evaluate((i) => { const e = document.querySelector(`[data-audit="${i}"]`); const v = e.scrollLeft; e.scrollTo({ left: 0, behavior: 'instant' }); return v }, r.i)
+    ok(left > 20, `${where}: the ${r.cls} row is too wide at phone width and the wheel scrolls it`)
+  }
+  const clipped = await page.evaluate(() => {
+    const root = document.querySelector('.n2').getBoundingClientRect()
+    const rowSel = '.n2-chips, .n2-people, .n2-actions, .n2-modes'
+    return [...document.querySelectorAll('.n2 *')].filter(e => {
+      if (e.closest(rowSel) || e.closest('.maplibregl-marker, .maplibregl-canvas-container, .maplibregl-ctrl')) return false
+      const b = e.getBoundingClientRect()
+      return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' && (b.right > root.right + 1 || b.left < root.left - 1) && b.top < root.bottom && b.bottom > root.top
+    }).map(e => e.className.toString().split(' ')[0] || e.tagName).slice(0, 12)
+  })
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.n2 *')].filter(e => {
+    const cs = getComputedStyle(e)
+    return cs.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.closest('[title]')
+  }).map(e => e.className.toString().split(' ')[0] + ': ' + e.textContent.trim().slice(0, 40)))
+  if (cut.length) console.log(`     ${where}: cut short with no tooltip: ${cut.join(' | ')}`)
+  if (clipped.length) console.log(`     ${where}: past the screen edge: ${[...new Set(clipped)].join(', ')}`)
+  console.log(`     ${where}: rows ${rows.filter(r => r.vis).map(r => r.cls + (r.over ? ' (overflows)' : '')).join(', ') || 'none'}`)
+  await page.setViewportSize({ width: 400, height: 760 })
+  await page.waitForTimeout(300)
+}
+
 async function open (scenario, { key = 'test-key', look = 'light', prefs = {} } = {}) {
   const page = await browser.newPage({ viewport: { width: 400, height: 760 }, deviceScaleFactor: 2 })
   const errors = []
@@ -263,6 +296,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   await page.waitForTimeout(200)
   ok((await text(page, '.n2-panel')).includes('People') && (await text(page, '.n2-panel')).includes('Your places'), 'empty search shows people and your places (no tab bar)')
   await shot(page, '02-search-idle')
+  await sidewaysAudit(page, 'search')
   await typeSearch(page, 'bell')
   await shot(page, '03-search')
   const rows = await page.evaluate(() => [...document.querySelectorAll('.n2-panel .n2-row')].map(r => r.textContent))
@@ -272,6 +306,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   await page.waitForTimeout(700)
   await shot(page, '04-place-peek')
   ok(await sheetState(page) === 'peek', 'the place card opens small (peek)')
+  await sidewaysAudit(page, 'place card')
   const peekH = await page.evaluate(() => getComputedStyle(document.querySelector('.n2')).getPropertyValue('--n2-sheet'))
   ok(parseInt(peekH) < 200, `peek is a strip, not half the screen (${peekH})`)
   ok((await text(page, '.n2-sheet')).includes('Bellagio') && (await text(page, '.n2-sheet')).includes('Hotel'), 'card: name and category')
@@ -329,6 +364,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   await page.click('.n2-btn.is-primary')
   await page.waitForTimeout(1500)
   await shot(page, '08-directions')
+  await sidewaysAudit(page, 'directions')
   const modes = await page.evaluate(() => [...document.querySelectorAll('.n2-mode')].map(b => b.title + ':' + b.textContent))
   ok(modes.length === 4 && modes.filter(m => /\d+ min|\d+ hr|–/.test(m)).length === 4, `Car, Bus, Walk, Celerity (${modes.join(' | ')})`)
   ok(await page.evaluate(() => !!window.maplibregl && document.querySelector('.n2-route-start') !== null), 'route start marker')
@@ -375,6 +411,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   await page.waitForTimeout(400)
   ok((await text(page, '.n2-sheet')).includes('Geoapify is on'), 'GM panel shows the key status')
   await shot(page, '11-gm-panel')
+  await sidewaysAudit(page, 'GM panel')
   // a player's trip request arrives; the GM starts the trip: a timer on the clock, nobody jumps
   const before = await flagOf(page, 'u2')
   await page.evaluate(() => { window.DIALOG_ANSWER = 'go' })
@@ -421,6 +458,7 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   const { page, errors } = await open(world('u1'), { look: 'night' })
   await page.click('.n2-me')
   await page.waitForTimeout(300)
+  await sidewaysAudit(page, 'Your map')
   ok((await text(page, '.n2-sheet')).includes('Your map') && (await text(page, '.n2-sheet')).includes('Your blip'), 'the avatar opens Your map')
   await page.evaluate(() => [...document.querySelectorAll('.n2-seg-btn')].find(b => b.textContent.includes('Portrait')).click())
   await page.waitForTimeout(200)
