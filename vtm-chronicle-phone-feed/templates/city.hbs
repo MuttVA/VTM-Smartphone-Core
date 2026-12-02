@@ -40,6 +40,15 @@
     </div>
   </div>
   {{/if}}
+  <div class="nf-cityfeed">
+    <div class="nf-afterdark-head"><i class="fa-solid fa-city"></i> {{localize "vtm-chronicle-phone-feed.CityFeed.Title"}}</div>
+    <p class="nf-note">{{localize "vtm-chronicle-phone-feed.CityFeed.Hint"}}</p>
+    <div class="nf-row">
+      <button type="button" class="nf-pill" data-action="city-one"><i class="fa-solid fa-shuffle"></i> {{localize "vtm-chronicle-phone-feed.CityFeed.One"}}</button>
+      <button type="button" class="nf-pill" data-action="city-fill" {{#if city.busy}}disabled{{/if}}><i class="fa-solid fa-fill-drip"></i> {{localize "vtm-chronicle-phone-feed.CityFeed.Fill"}}</button>
+      <button type="button" class="nf-pill is-primary" data-action="city-accounts"><i class="fa-solid fa-address-book"></i> {{localize "vtm-chronicle-phone-feed.CityFeed.Accounts"}}</button>
+    </div>
+  </div>
   <div class="nf-afterdark">
     <div class="nf-afterdark-head"><i class="fa-solid fa-champagne-glasses"></i> {{localize "vtm-chronicle-phone-feed.AfterDark.Title"}}</div>
     <p class="nf-note">{{localize "vtm-chronicle-phone-feed.AfterDark.Hint"}}</p>

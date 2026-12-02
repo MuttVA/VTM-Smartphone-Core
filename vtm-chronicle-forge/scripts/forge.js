@@ -198,14 +198,20 @@ Hooks.once(`${CORE_ID}.ready`, () => {
      * Chronicle Memory and the Connection tab's notes are sent as context unless withMemory is
      * false. GM-only. With json: true the reply is parsed (and repaired) into an object.
      *   await api.ask('Write three posts about…', { system: 'You write…', json: true })
+     * 0.48.1: images (up to 4 image URLs, usually data: URLs) go with the prompt for a vision-capable
+     * model, the way the Create tab's attachments do. Nightfeed's "make accounts from pictures" uses it.
      */
-    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000 } = {}) {
+    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000, images = [] } = {}) {
       if (!game.user.isGM) throw new Error('The Forge AI connection is GM-only.')
       if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
       const context = withMemory ? worldContext({ memory: getContext(), notes: getConnection().notes }) : ''
+      const pics = (Array.isArray(images) ? images : []).filter(u => typeof u === 'string' && u).slice(0, 4)
+      const content = pics.length
+        ? [{ type: 'text', text: String(prompt) }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))]
+        : String(prompt)
       const messages = [
         { role: 'system', content: [system, context].filter(Boolean).join('\n\n') || 'You are a helpful assistant.' },
-        { role: 'user', content: String(prompt) }
+        { role: 'user', content }
       ]
       const text = await chat(messages, { json, temperature, timeout })
       return json ? extractJson(text) : text

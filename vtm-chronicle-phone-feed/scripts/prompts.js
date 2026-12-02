@@ -136,6 +136,26 @@ export const JOBS = [
     }
   },
   {
+    id: 'cityfeed',
+    icon: 'fa-solid fa-city',
+    vars: {
+      count: 'how many posts to write',
+      accounts: 'the city accounts that may post, one per line: name, @handle, voice, bio, personality',
+      heat: 'a line about the current Masquerade heat (empty when unknown)',
+      theme: 'your optional note for this batch (empty when none)',
+      when: 'when these posts go up, e.g. "over the next 24 hours"'
+    }
+  },
+  {
+    id: 'castimage',
+    icon: 'fa-solid fa-image-portrait',
+    vars: {
+      notes: 'what you typed about this picture, or the actor\'s name and notes (may be empty)',
+      voices: 'the kinds of account Nightfeed knows, one per line',
+      count: 'how many first posts to write'
+    }
+  },
+  {
     id: 'memory',
     icon: 'fa-solid fa-brain',
     vars: {
@@ -253,6 +273,28 @@ Write the hunter's next move, stage "{stage}":
 - contact: a reply to {target} that starts with their @handle: friendly on the surface, but it shows the hunter has noticed something (their hours, their places, that they never change).
 At most 200 characters. Sound like an ordinary local, never like a hunter. Never name vampires.`,
 
+  cityfeed: `Write {count} posts for the city's social network, "Nightfeed", going up {when}. They fill the timeline the way the feed of a big crime-sandbox game's city does: a satirical, sun-bleached, neon-lit {city} full of ordinary people, outlets and brands living their own lives.
+Use only these accounts, each in its own voice (copy the handle exactly). Spread the posts over many different accounts; no account more than twice:
+{accounts}
+{heat}
+{theme}
+- Mostly everyday city life: traffic, heat, food, money, work, tourists, gossip, hobbies, ads, petty drama, dumb jokes. Funny and specific beats generic.
+- Only now and then (one post in eight, more if the heat is high) something brushes against what the city can't explain: a pale stranger, a collapse outside a club, someone who never ages. Never confirm anything supernatural.
+- About half the posts have a photo: say in a few words what it shows (e.g. "tacos on a car hood under a street light"); leave "photo" empty for text only.
+- "location" is a real neighbourhood or road, or an invented venue, or empty.
+- Each post at most 240 characters. Hashtags and emoji only when that account would use them.`,
+
+  castimage: `Look at the attached picture of a person (or character). Invent who they are on {city}'s social network, "Nightfeed", from what the picture shows: their look, style, setting and mood.
+{notes}
+Pick the kind of account that fits best (copy the id exactly):
+{voices}
+- An ordinary mortal resident unless the notes say otherwise. If the notes name a character, keep that name and what the notes say about them.
+- The handle is lowercase letters and digits only, at most 20 characters. The bio is public, at most 140 characters, in their own voice.
+- "personality" says in two or three sentences how they post: tone, topics, habits, what they care about. It steers every post they write later.
+- "followers" fits who they are: a nobody has hundreds, a local name thousands, a club face or influencer tens of thousands.
+- "looks" describes the picture in one sentence, so later posts can mention their style.
+- Write their {count} first posts in that voice; about half have a photo described in a few words.`,
+
   memory: `Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
 
 {digest}
@@ -273,6 +315,8 @@ export const FORMATS = {
   history: 'Reply with JSON only: {"posts":[{"text":"...","photo":"","video":"","location":"","daysAgo":2,"comments":["..."]}]}',
   react: 'Reply with JSON only: {"text":"..."}',
   hunter: 'Reply with JSON only: {"text":"..."}',
+  cityfeed: 'Reply with JSON only: {"posts":[{"handle":"handlewithoutat","text":"the post","photo":"","location":""}]}',
+  castimage: 'Reply with JSON only: {"name":"Display Name","handle":"handlewithoutat","voice":"one of the ids","bio":"...","personality":"...","looks":"...","followers":1234,"posts":[{"text":"...","photo":"","location":""}]}',
   memory: ''
 }
 
@@ -293,6 +337,8 @@ export const MEMORY_DEFAULTS = {
   history: true,
   react: false,
   hunter: true,
+  cityfeed: true,
+  castimage: false,
   memory: false
 }
 
@@ -359,6 +405,14 @@ export const SAMPLES = {
     recent: '- "rooftop season is back 🖤"\n- "the city looks better at 4 AM"',
     stage: 'coincidence'
   },
+  cityfeed: {
+    count: 6,
+    accounts: '- Neon Valley News @neonvalleynews (Local news) — Las Vegas news, weather and traffic.\n- Buffet Brandon @buffetbrandon (Foodie) — eating every 24hr spot in Vegas\n- Truth Under Neon @truthunderneon (Conspiracy guy) — They don\'t want you to see this.',
+    heat: 'How much the city is talking about the supernatural (0 silent to 5 out of control): 2, Chatter.',
+    theme: 'Note from the Storyteller for this batch: a heat wave and a big boxing match this weekend.',
+    when: 'over the next 24 hours'
+  },
+  castimage: { notes: 'Notes from the Storyteller: a bartender at a Fremont dive, sarcastic, knows everyone.', voices: '- foodie: Foodie\n- dj: DJ / musician\n- custom: Your own', count: 3 },
   memory: { digest: 'Notable posts:\n- Riverside Wire: "Fire at the old warehouse, crews on scene" (2.1K likes)\n- Mara Vex: "rooftop season is back" (640 likes)' }
 }
 

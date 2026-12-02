@@ -355,6 +355,55 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## The whole city posts (0.13.0)
+
+Nightfeed now feels like the social app in a crime-sandbox game: a satirical,
+neon-and-sunburn Las Vegas living its own life, not just night-life.
+Not yet tried in Foundry (browser stand-in tests only).
+
+- **The city's accounts.** 26 starter accounts in 20 kinds of voice: local
+  news, a scanner and traffic page, foodies, a gym bro, a hustle guy,
+  tourists, a conspiracy guy, a street-racing crew, a wedding chapel, a
+  struggling DJ, a casino dealer, a nosy suburban page, an influencer, a
+  shitposter, a sports bettor, a realtor, an astrology page, a street
+  preacher and invented brands with ridiculous ads. Many posts are photo
+  posts (drawn as blurred snaps with a caption). The After Dark cast is one
+  kind among them. Every name is invented; neighbourhoods and roads are real.
+- **City accounts window** (GM): the wand panel's *City accounts* button, or
+  Configure Settings → *Open City accounts*. Every account with its name,
+  @handle, kind, followers and how often it posts (Off, Rarely, Normal,
+  Often), plus bio, a personality for the AI, a profile picture, a banner and
+  a verified badge. Changing a picture or name updates every old post too.
+  Built-in accounts can be hidden and brought back; *New account* adds your own.
+- **Accounts from pictures.** Drop image files, or actors and tiles from
+  Foundry's sidebar, on the window. With the Forge's AI (a model that accepts
+  images), the AI looks at each picture and writes the account (name, handle,
+  kind, bio, personality) and its first posts, backdated over the last few
+  days; an actor keeps its own name. Without AI you get the account with the
+  picture to fill in. Drop a picture on a card's circle or banner to set it.
+- **The city posts on its own** while a GM is logged in: world setting *The
+  city posts on its own* (Off, about every 30, 15 or 7 minutes; default 15),
+  a random account each time, weighted by how often each one posts. *How much
+  After Dark* (None, A little, Its fair share, Lots; default A little) sets
+  how much of that is thirst traps and gossip. This replaces 0.11's *After
+  Dark posts* setting.
+- **Fill the feed**: a batch of posts that look like they went up over the
+  last few hours, with likes and a few comments, so the timeline is full at
+  once (no phone buzz for these). Built-in lines, or the AI writes them from
+  your accounts' personalities with an optional note ("heat wave, fight
+  night"). One click on the wand panel does 10 over 6 hours.
+- **Scheduled posts**: 5 to 80 posts over the next 3 hours to a week, at
+  random times, mostly evenings and nights. They stay hidden until their time
+  and then appear on every phone, **even when no GM is logged in**, and
+  players' phones buzz now and then (at most once every 4 minutes for city
+  posts, unless it's breaking news or mentions them). The *Coming up* list
+  shows each one with *Post it now* and *Cancel*.
+- **New AI prompts** in Settings → AI prompts: *City feed* and *Account from
+  a picture*.
+- For macros: `api.openCity(tab)`, `api.getCityAccounts()`,
+  `api.fillFeed({count, hours, source: 'builtin'|'ai', theme})`,
+  `api.scheduleFeed({count, hours, source, theme})`.
+
 ## For macros and other modules
 
 ```js

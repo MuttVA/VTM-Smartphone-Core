@@ -1,0 +1,127 @@
+<div class="nf-cm">
+  <nav class="nf-cm-tabs">
+    <button type="button" class="{{#if isAccounts}}is-active{{/if}}" data-act="tab" data-tab="accounts"><i class="fa-solid fa-address-book"></i> {{localize "vtm-chronicle-phone-feed.CityApp.TabAccounts"}} <em>{{count}}</em></button>
+    <button type="button" class="{{#if isSchedule}}is-active{{/if}}" data-act="tab" data-tab="schedule"><i class="fa-solid fa-clock"></i> {{localize "vtm-chronicle-phone-feed.CityApp.TabSchedule"}} {{#if upcomingCount}}<em>{{upcomingCount}}</em>{{/if}}</button>
+  </nav>
+
+  {{#if busy}}<div class="nf-cm-busy"><i class="fa-solid fa-spinner fa-spin"></i> <span>{{busy}}</span></div>{{/if}}
+  {{#if status}}<div class="nf-cm-status">{{status}}</div>{{/if}}
+
+  <div class="nf-cm-body">
+  {{#if isAccounts}}
+    <section class="nf-cm-drop">
+      <i class="fa-solid fa-image-portrait"></i>
+      <div class="nf-cm-drop-text">
+        <strong>{{localize "vtm-chronicle-phone-feed.CityApp.DropTitle"}}</strong>
+        <small>{{#if aiReady}}{{localize "vtm-chronicle-phone-feed.CityApp.DropHint"}}{{else}}{{localize "vtm-chronicle-phone-feed.CityApp.DropHintNoAi"}}{{/if}}</small>
+        <div class="nf-cm-row">
+          <input type="text" data-field="drop-notes" value="{{dropNotes}}" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.DropNotes"}}">
+          {{#if aiReady}}<label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.CityApp.FirstPosts"}} <select data-field="drop-posts">{{#each dropPosts}}<option value="{{this.n}}" {{#if this.selected}}selected{{/if}}>{{this.n}}</option>{{/each}}</select></label>{{/if}}
+          <button type="button" data-act="browse" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-folder-open"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Choose"}}</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="nf-cm-toolbar">
+      <input type="search" data-field="q" value="{{filter.q}}" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.Search"}}">
+      <select data-field="voice-filter">{{#each filterVoices}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+      <button type="button" class="is-primary" data-act="new"><i class="fa-solid fa-plus"></i> {{localize "vtm-chronicle-phone-feed.CityApp.New"}}</button>
+      {{#if hidden}}<button type="button" data-act="restore" title="{{localize "vtm-chronicle-phone-feed.CityApp.RestoreHint"}}"><i class="fa-solid fa-rotate-left"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Restore" count=hidden}}</button>{{/if}}
+    </div>
+
+    <ul class="nf-cm-list">
+      {{#each accounts}}
+      <li class="nf-cm-acc {{#if this.open}}is-open{{/if}} {{#if this.isOff}}is-off{{/if}}" data-id="{{this.id}}">
+        <div class="nf-cm-acc-main">
+          <button type="button" class="nf-cm-avatar" data-act="avatar" title="{{localize "vtm-chronicle-phone-feed.CityApp.AvatarHint"}}">{{#if this.avatar}}<img src="{{this.avatar}}" alt="">{{else}}<span>{{this.initials}}</span>{{/if}}<i class="fa-solid fa-camera"></i></button>
+          <div class="nf-cm-names">
+            <input type="text" class="nf-cm-name" data-field="name" maxlength="40" value="{{this.name}}" aria-label="{{localize "vtm-chronicle-phone-feed.CityApp.Name"}}">
+            <label class="nf-cm-handle"><span>@</span><input type="text" data-field="handle" maxlength="20" value="{{this.handle}}" aria-label="{{localize "vtm-chronicle-phone-feed.CityApp.Handle"}}"></label>
+          </div>
+          <label class="nf-cm-voice"><i class="{{this.voiceIcon}}"></i><select data-field="voice" aria-label="{{localize "vtm-chronicle-phone-feed.CityApp.Kind"}}">{{#each this.voices}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+          <label class="nf-cm-followers" title="{{localize "vtm-chronicle-phone-feed.CityApp.Followers"}}"><i class="fa-solid fa-user-group"></i><input type="text" data-field="followers" value="{{this.followersLabel}}"></label>
+          <select class="nf-cm-often" data-field="often" title="{{localize "vtm-chronicle-phone-feed.CityApp.OftenHint"}}">{{#each this.often}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+          <div class="nf-cm-acts">
+            <button type="button" data-act="post" title="{{localize "vtm-chronicle-phone-feed.CityApp.PostNow"}}"><i class="fa-solid fa-paper-plane"></i></button>
+            <button type="button" data-act="toggle" title="{{localize "vtm-chronicle-phone-feed.CityApp.More"}}"><i class="fa-solid fa-chevron-{{#if this.open}}up{{else}}down{{/if}}"></i></button>
+            <button type="button" class="is-danger" data-act="remove" title="{{#if this.builtin}}{{localize "vtm-chronicle-phone-feed.CityApp.Hide"}}{{else}}{{localize "vtm-chronicle-phone-feed.CityApp.Delete"}}{{/if}}"><i class="fa-solid fa-{{#if this.builtin}}eye-slash{{else}}trash{{/if}}"></i></button>
+          </div>
+        </div>
+        {{#if this.open}}
+        <div class="nf-cm-acc-more">
+          <button type="button" class="nf-cm-banner" data-act="banner" {{#if this.banner}}style="background-image:url('{{this.banner}}')"{{/if}} title="{{localize "vtm-chronicle-phone-feed.CityApp.BannerHint"}}">{{#unless this.banner}}<span><i class="fa-solid fa-panorama"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Banner"}}</span>{{/unless}}</button>
+          {{#if this.banner}}<button type="button" class="nf-cm-link" data-act="clear-banner"><i class="fa-solid fa-xmark"></i> {{localize "vtm-chronicle-phone-feed.CityApp.RemoveBanner"}}</button>{{/if}}
+          <label class="nf-cm-field"><span>{{localize "vtm-chronicle-phone-feed.CityApp.Bio"}}</span><textarea data-field="bio" rows="2" maxlength="160">{{this.bio}}</textarea></label>
+          <label class="nf-cm-field"><span>{{localize "vtm-chronicle-phone-feed.CityApp.Personality"}}</span><textarea data-field="personality" rows="3" maxlength="600" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.PersonalityHint"}}">{{this.personality}}</textarea></label>
+          <label class="nf-cm-check"><input type="checkbox" data-field="verified" {{#if this.verified}}checked{{/if}}> <i class="fa-solid fa-circle-check"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Verified"}}</label>
+        </div>
+        {{/if}}
+      </li>
+      {{else}}
+      <li class="nf-cm-empty">{{localize "vtm-chronicle-phone-feed.CityApp.NoneFound"}}</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+
+  {{#if isSchedule}}
+    <section class="nf-cm-card">
+      <h3><i class="fa-solid fa-heart-pulse"></i> {{localize "vtm-chronicle-phone-feed.CityApp.PulseTitle"}}</h3>
+      <p class="nf-cm-hint">{{localize "vtm-chronicle-phone-feed.CityApp.PulseHint"}}</p>
+      <div class="nf-cm-row">
+        <label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.Settings.CityPulse.Name"}} <select data-field="pulse">{{#each pulse}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+        <label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.Settings.AfterDarkShare.Name"}} <select data-field="share">{{#each share}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+      </div>
+    </section>
+
+    <section class="nf-cm-card">
+      <h3><i class="fa-solid fa-fill-drip"></i> {{localize "vtm-chronicle-phone-feed.CityApp.FillTitle"}}</h3>
+      <p class="nf-cm-hint">{{localize "vtm-chronicle-phone-feed.CityApp.FillHint"}}</p>
+      <div class="nf-cm-row">
+        <select data-field="fill-count">{{#each fill.counts}}<option value="{{this.n}}" {{#if this.selected}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.CityApp.NPosts" count=this.n}}</option>{{/each}}</select>
+        <select data-field="fill-hours">{{#each fill.spans}}<option value="{{this.h}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+        <select data-field="fill-source">
+          <option value="builtin" {{#unless fill.ai}}selected{{/unless}}>{{localize "vtm-chronicle-phone-feed.CityApp.SourceBuiltin"}}</option>
+          <option value="ai" {{#if fill.ai}}selected{{/if}} {{#unless aiReady}}disabled{{/unless}}>{{localize "vtm-chronicle-phone-feed.CityApp.SourceAi"}}</option>
+        </select>
+      </div>
+      {{#if fill.ai}}<input type="text" class="nf-cm-theme" data-field="fill-theme" value="{{fill.theme}}" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.Theme"}}">{{/if}}
+      <button type="button" class="is-primary" data-act="fill" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-fill-drip"></i> {{localize "vtm-chronicle-phone-feed.CityApp.FillGo"}}</button>
+    </section>
+
+    <section class="nf-cm-card">
+      <h3><i class="fa-solid fa-calendar-plus"></i> {{localize "vtm-chronicle-phone-feed.CityApp.SchedTitle"}}</h3>
+      <p class="nf-cm-hint">{{localize "vtm-chronicle-phone-feed.CityApp.SchedHint"}}</p>
+      <div class="nf-cm-row">
+        <select data-field="sched-count">{{#each sched.counts}}<option value="{{this.n}}" {{#if this.selected}}selected{{/if}}>{{localize "vtm-chronicle-phone-feed.CityApp.NPosts" count=this.n}}</option>{{/each}}</select>
+        <select data-field="sched-hours">{{#each sched.spans}}<option value="{{this.h}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select>
+        <select data-field="sched-source">
+          <option value="builtin" {{#unless sched.ai}}selected{{/unless}}>{{localize "vtm-chronicle-phone-feed.CityApp.SourceBuiltin"}}</option>
+          <option value="ai" {{#if sched.ai}}selected{{/if}} {{#unless aiReady}}disabled{{/unless}}>{{localize "vtm-chronicle-phone-feed.CityApp.SourceAi"}}</option>
+        </select>
+      </div>
+      {{#if sched.ai}}<input type="text" class="nf-cm-theme" data-field="sched-theme" value="{{sched.theme}}" placeholder="{{localize "vtm-chronicle-phone-feed.CityApp.Theme"}}">{{/if}}
+      <button type="button" class="is-primary" data-act="schedule" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-calendar-plus"></i> {{localize "vtm-chronicle-phone-feed.CityApp.SchedGo"}}</button>
+    </section>
+
+    <section class="nf-cm-card">
+      <h3><i class="fa-solid fa-list"></i> {{localize "vtm-chronicle-phone-feed.CityApp.Upcoming"}} {{#if upcomingCount}}<em>{{upcomingCount}}</em>{{/if}}
+        {{#if upcomingCount}}<button type="button" class="nf-cm-link is-danger" data-act="clear"><i class="fa-solid fa-trash"></i> {{localize "vtm-chronicle-phone-feed.CityApp.ClearAll"}}</button>{{/if}}
+      </h3>
+      <ul class="nf-cm-upcoming">
+        {{#each upcoming}}
+        <li>
+          <span class="nf-cm-when" title="{{this.when.abs}}"><b>{{this.when.abs}}</b><small>{{this.when.rel}}</small></span>
+          <span class="nf-cm-mini">{{#if this.avatar}}<img src="{{this.avatar}}" alt="">{{else}}<span>{{this.initials}}</span>{{/if}}</span>
+          <span class="nf-cm-up-text"><b>{{this.name}}</b> <small>@{{this.handle}}</small><br>{{this.text}}{{#if this.photo}} <em><i class="fa-solid fa-camera"></i> {{this.photo}}</em>{{/if}}</span>
+          <button type="button" data-act="publish" data-post="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.CityApp.PublishNow"}}"><i class="fa-solid fa-paper-plane"></i></button>
+          <button type="button" class="is-danger" data-act="cancel" data-post="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.CityApp.Cancel"}}"><i class="fa-solid fa-xmark"></i></button>
+        </li>
+        {{else}}
+        <li class="nf-cm-empty">{{localize "vtm-chronicle-phone-feed.CityApp.NoneUpcoming"}}</li>
+        {{/each}}
+        {{#if moreUpcoming}}<li class="nf-cm-empty">{{localize "vtm-chronicle-phone-feed.CityApp.More2" count=moreUpcoming}}</li>{{/if}}
+      </ul>
+    </section>
+  {{/if}}
+  </div>
+</div>

@@ -74,6 +74,33 @@ Live = what is installed and running. Master = what `master` had before the
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
+## What changed recently (2026-12-02, later): Nightfeed 0.13 city feed
+
+Branch `claude/project-thread-0egjia` (has the live Sideways branch v381xk and
+Forge 0.48.0's ip39hd merged in). Poorly wanted Nightfeed to feel like a GTA
+social app, not "all sex and strip clubs". Nightfeed 0.13.0 + Forge 0.48.1,
+live (backup `Data/modules/_vtm-backup-20261202-feed-0.12.0-forge-0.48.0.tar`).
+
+- `scripts/city-voices.js` (pure): 20 voices with lines/photos/strange lines,
+  26 starter accounts, weighting, `planTimes`, `mergeRoster`.
+- Store flag `cast.<id>` holds the GM's edits (built-ins keep their id;
+  `removed: true` hides one). Each account's name/avatar/banner/bio is also
+  written to `profiles.p_<handle>` with `city: <id>`; `authorOf` prefers the
+  profile's name and avatar for city accounts.
+- Posts from the city carry `city: <id>`. Scheduled ones have
+  `scheduled: true` and a future `created`; `getAllPosts()` hides them until
+  then (`getAllPostsRaw()` sees all). Every client runs `dueScan` every 15 s,
+  so they appear with no GM; the active GM's `crowdTick` stamps them
+  (`published`) and gives late ones settled numbers.
+- Settings `cityPulse` (default normal, 15 min) and `afterDarkShare`
+  (default little) replace `afterDark` (kept hidden).
+- `scripts/city-manager.js` + `templates/city-manager.hbs`: the City accounts
+  window. Picture drops use the phone's `uploadImageFile`, then Forge
+  `api.ask(prompt, { images: [dataUrl] })` (new in 0.48.1).
+- Tests: `tests/browser/city-feed-smoke.mjs` (GM, fake Forge, 31 checks) and
+  `tests/browser/city-feed-player-smoke.mjs` (player, no GM). Not tried in
+  real Foundry.
+
 ## What changed recently (2026-11-29 / 30)
 
 **2026-12-02, Phone 0.33.0: easier moving (branch `claude/project-thread-v381xk`).**
