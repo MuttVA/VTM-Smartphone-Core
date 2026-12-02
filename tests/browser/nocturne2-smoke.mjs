@@ -240,6 +240,22 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   ok(await page.evaluate(() => document.querySelectorAll('.n2-me-dot').length === 1), 'my blue dot')
   ok(await page.evaluate(() => [...document.querySelectorAll('.n2-person-name')].map(e => e.textContent).join() === 'Dez'), "Dez's face on the map")
   ok(await page.evaluate(() => document.querySelectorAll('.n2-chip').length >= 10), 'category chips')
+  {
+    const box = await page.$('.n2-chips')
+    const bb = await box.boundingBox()
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2)
+    await page.mouse.wheel(0, 240)
+    await page.waitForTimeout(500)
+    ok(await page.evaluate(() => document.querySelector('.n2-chips').scrollLeft > 50), 'mouse wheel scrolls the chip row sideways')
+    await page.mouse.move(bb.x + bb.width - 20, bb.y + bb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(bb.x + bb.width - 400, bb.y + bb.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+    ok(await page.evaluate(() => document.querySelector('.n2-chips').scrollLeft > 200 && !document.querySelector('.n2-chip.is-on')), 'drag scrolls the chip row and does not pick a chip')
+    await page.evaluate(() => document.querySelector('.n2-chips').scrollTo({ left: 0, behavior: 'instant' }))
+    await page.waitForTimeout(100)
+  }
   ok(await page.evaluate(() => document.querySelectorAll('.n2-saved').length === 3), 'saved places and chronicle pins on the map (2 GM + my haven)')
   ok(!(await page.evaluate(() => !!document.querySelector('.nm-nav, .nm-sheet, .vtm-map-canvas'))), 'none of the 1.0 screen is left')
 

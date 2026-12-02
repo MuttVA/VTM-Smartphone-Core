@@ -96,6 +96,13 @@
   transition: opacity 0.2s ease;
 }
 .n2-chips::-webkit-scrollbar { display: none; }
+.n2-chips { cursor: grab; scroll-behavior: smooth; }
+.n2-chips.is-dragging { cursor: grabbing; scroll-behavior: auto; }
+.n2-chips.is-dragging .n2-chip { pointer-events: none; }
+/* a soft fade at an edge that has more chips behind it */
+.n2-chips.has-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.n2-chips.has-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.n2-chips.has-left.has-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .n2-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   height: 32px; padding: 0 12px; border-radius: 16px; border: 0;

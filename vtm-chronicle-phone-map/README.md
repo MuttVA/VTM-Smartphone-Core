@@ -59,6 +59,10 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.4.1 (2026-12-02)
+
+- The row of place chips (Restaurants, Coffee, Bars...) scrolls with the mouse wheel or by dragging, and fades at an edge with more chips behind it.
+
 ## 1.4.0 (2026-12-02): Nocturne Maps 2.0 for everyone
 
 - 2.0 is now the Maps screen for every player and the Storyteller. The old preview switch is gone; a client setting "Use the old Maps screen (1.0)" brings 1.0 back on one computer if needed.

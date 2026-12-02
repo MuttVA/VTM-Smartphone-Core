@@ -490,6 +490,48 @@ function buildChips (inst) {
     b.dataset.chip = chip.id
     box.append(b)
   }
+  scrollableByMouse(box)
+}
+
+/** A sideways row a mouse can move: the wheel scrolls it, and it can be dragged (a drag isn't a click). */
+function scrollableByMouse (box) {
+  const edges = () => {
+    box.classList.toggle('has-left', box.scrollLeft > 2)
+    box.classList.toggle('has-right', box.scrollLeft + box.clientWidth < box.scrollWidth - 2)
+  }
+  box.addEventListener('wheel', (e) => {
+    if (box.scrollWidth <= box.clientWidth) return
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    if (!d) return
+    e.preventDefault()
+    e.stopPropagation()
+    box.scrollBy({ left: d, behavior: 'auto' })
+  }, { passive: false })
+  let drag = null
+  box.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    drag = { x: e.clientX, left: box.scrollLeft, moved: false }
+  })
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x
+    if (!drag.moved && Math.abs(dx) < 5) return
+    drag.moved = true
+    box.classList.add('is-dragging')
+    box.scrollLeft = drag.left - dx
+  })
+  window.addEventListener('pointerup', () => {
+    if (drag?.moved) {
+      // swallow only the click that ends this drag, if the browser sends one
+      const eat = (e) => { e.stopPropagation(); e.preventDefault() }
+      box.addEventListener('click', eat, { capture: true, once: true })
+      setTimeout(() => { box.removeEventListener('click', eat, { capture: true }); box.classList.remove('is-dragging') }, 50)
+    }
+    drag = null
+  })
+  box.addEventListener('scroll', edges, { passive: true })
+  new ResizeObserver(edges).observe(box)
+  requestAnimationFrame(edges)
 }
 
 function clearChip (inst) {
