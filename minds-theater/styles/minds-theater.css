@@ -1595,3 +1595,11 @@ button.mt-sc.on { border-color: var(--mt-rose); box-shadow: 0 0 0 1px var(--mt-r
 @media (prefers-reduced-motion: reduce) { #mt-sv-peek, #mt-sv-peek img.hi, .mt-sv-menu { transition: none; animation: none; } }
 
 .mt-livebar .mt-lb-tonight .mt-lb-now > i { color: var(--lb-accent); margin-right: 2px; }
+
+/* 0.27.0: one folder tree, the chronicle's master folders numbered first; a picture's mood badge */
+.minds-theater-panel .sv-fnum { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--mt-gold); opacity: 0.85; min-width: 1.6em; text-align: right; }
+.minds-theater-panel .sv-folder.sv-master > .sv-fhead .sv-fname { font-weight: 700; }
+.minds-theater-panel .sv-folder.sv-master > .sv-fhead .sv-ficon { color: var(--sv-fcolor, var(--mt-gold)); }
+.minds-theater-panel .sv-badge.sv-b-mood { color: #f0c8ff; }
+.minds-theater-panel .sv-fempty { font-size: 11px; font-weight: 400; margin-left: 6px; opacity: 0; transition: opacity 0.12s; }
+.minds-theater-panel .sv-folder:hover .sv-fempty, .minds-theater-panel .sv-dragging .sv-fempty { opacity: 0.8; }

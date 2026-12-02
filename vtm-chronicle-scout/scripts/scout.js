@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList } from './scout-rules.js'
+import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel, sendToScoutHref, inboxNew } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -130,17 +130,62 @@ async function smarterQueries (scenario, city) {
 }
 
 const KEYED = ['brave', 'pexels', 'unsplash', 'flickr']
-const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
 
-/** Resolve the folder choice from the panel: '' = no folder, '__new__' = make one called newName, else a folder id. */
-async function sceneFolder (choice, newName) {
-  if (choice === '__new__') {
-    const name = String(newName || '').trim()
-    if (!name) return null
-    const existing = game.folders.find(f => f.type === 'Scene' && f.name === name)
-    return existing ?? Folder.create({ name, type: 'Scene', color: '#7a0f1c' })
+/** The Forge's AI connection (OpenRouter, or your own proxy such as UnoRouter): { base, key, host }, or null. One key pays for both. */
+function forgeConnection () {
+  try {
+    if (!game.modules.get(FORGE_ID)?.active) return null
+    const base = String(game.settings.get(FORGE_ID, 'baseUrl') || '').trim()
+    if (!base) return null
+    let host = base
+    try { host = new URL(base).hostname.replace(/^www\.|^api\./, '') } catch { /* not a full address */ }
+    return { base, key: String(game.settings.get(FORGE_ID, 'apiKey') || '').trim(), host, openrouter: /openrouter\.ai/i.test(base) }
+  } catch { return null }
+}
+const OPENROUTER = 'https://openrouter.ai/api/v1'
+const viaOpenRouter = model => String(model || '').startsWith('or:')
+const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr', 'mapillary']
+
+/**
+ * The folders a save can go to, in the Scenes tab's order: Mind's Theater's folder tree (its master folders first, then the rest, with their subfolders), or without it the Foundry
+ * Scene folders. [{ path, name, depth, master }]
+ */
+function folderChoices () {
+  const mt = theaterApi()
+  if (mt?.folders?.list) return mt.folders.list()
+  const out = []
+  const walk = (parent, depth, above) => {
+    for (const f of game.folders.filter(x => x.type === 'Scene' && (x.folder?.id ?? null) === parent).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name))) {
+      const path = [...above, f.name]
+      out.push({ path: path.join(' / '), name: f.name, depth, master: -1 })
+      walk(f.id, depth + 1, path)
+    }
   }
-  return choice ? (game.folders.get(choice) ?? null) : null
+  walk(null, 0, [])
+  return out
+}
+
+/** The master folder a search belongs in (Mind's Theater's guess from its words), or ''. */
+const guessFolder = text => theaterApi()?.folders?.guess?.(text) ?? ''
+
+/** The folder path a save goes to, from the choice in the Save into box ('__guess__', '', '__new__' or a path). */
+function savePath (choice, { query = '', name = '', newName = '' } = {}) {
+  if (choice === '__new__') return String(newName || '').split('/').map(x => x.trim()).filter(Boolean).join(' / ')
+  if (choice === '__guess__') return guessFolder(`${query} ${name}`)
+  return String(choice || '')
+}
+
+/** The Foundry Scene folder at a path (made if needed), or null. */
+async function sceneFolderAt (path) {
+  const mt = theaterApi()
+  if (mt?.folders?.sceneFolder) { const id = await mt.folders.sceneFolder(path); return id ? game.folders.get(id) : null }
+  let parent = null
+  for (const name of String(path || '').split(' / ').map(x => x.trim()).filter(Boolean).slice(0, 4)) {
+    const f = game.folders.find(x => x.type === 'Scene' && (x.folder?.id ?? null) === (parent?.id ?? null) && x.name.toLowerCase() === name.toLowerCase()) ??
+      await Folder.create({ name, type: 'Scene', folder: parent?.id ?? null })
+    parent = f ?? parent
+  }
+  return parent
 }
 
 async function makeScene ({ name, path, folder }) {
@@ -189,15 +234,24 @@ class SceneScout extends ApplicationV2 {
       clearTicked: SceneScout.#onClearTicked,
       tickAll: SceneScout.#onTickAll,
       restyle: SceneScout.#onRestyle,
+      fixup: SceneScout.#onFixup,
+      touchup: SceneScout.#onTouchup,
+      revise: SceneScout.#onRevise,
+      reviseGo: SceneScout.#onReviseGo,
       matchLook: SceneScout.#onMatchLook,
       clearRefs: SceneScout.#onClearRefs,
       editPrompt: SceneScout.#onEditPrompt,
       expand: SceneScout.#onExpand,
+      saveVibe: SceneScout.#onSaveVibe,
+      deleteVibe: SceneScout.#onDeleteVibe,
       resetStyle: SceneScout.#onResetStyle,
       refresh: SceneScout.#onRefresh,
       focus: SceneScout.#onFocus,
       autofocus: SceneScout.#onAutofocus,
-      addLink: SceneScout.#onAddLink
+      addLink: SceneScout.#onAddLink,
+      sendHelp: SceneScout.#onSendHelp,
+      openInbox: SceneScout.#onOpenInbox,
+      saveMlyKey: SceneScout.#onSaveMlyKey
     }
   }
 
@@ -214,6 +268,7 @@ class SceneScout extends ApplicationV2 {
     focus: {},           // id -> {x, y}
     saved: {},           // id -> scene name
     names: {},           // id -> the name typed in its card (kept while the cards redraw)
+    revise: {},          // id -> the change being typed in its card's Revise box (0.12.0)
     ticked: {},          // id -> true: picked for "Save all"
     genText: '',         // the long description used by Generate / Restyle
     refs: [],            // candidates marked "match this look" (max 3)
@@ -226,7 +281,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'sceneFolder', 'houseStyle', 'avoid', 'lookup'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel', 'autoUpgrade'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -285,8 +340,12 @@ class SceneScout extends ApplicationV2 {
       this.#wire(el)
       next.push(el)
     }
-    const now = [...box.children]
-    if (now.length !== next.length || now.some((el, i) => el !== next[i])) box.replaceChildren(...next)
+    // Move only what changed (replaceChildren empties the box for a moment, and the browser can throw the scroll position away)
+    const top = box.scrollTop
+    const keepSet = new Set(next)
+    for (const el of [...box.children]) if (!keepSet.has(el)) el.remove()
+    next.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null) })
+    if (box.scrollTop !== top) box.scrollTop = top
   }
 
   /** Listeners for the inputs inside a freshly drawn piece (buttons use data-action, which Foundry handles). */
@@ -294,7 +353,7 @@ class SceneScout extends ApplicationV2 {
     const all = sel => [...(root.matches?.(sel) ? [root] : []), ...root.querySelectorAll(sel)]
     all('[data-opt]').forEach(el => el.addEventListener('change', () => {
       this.#readForm()
-      if (el.name === 'sceneFolder' || el.name === 'saveTo') this.render()
+      if (['saveFolder', 'saveTo', 'genModel2', 'orKey'].includes(el.name)) this.render() // genModel2 / orKey: Generate and the moon button turn on or off
     }))
     all('[name="scenario"]').forEach(input => {
       input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSearch.call(this) } })
@@ -302,10 +361,19 @@ class SceneScout extends ApplicationV2 {
     })
     all('[name="genText"]').forEach(gen => gen.addEventListener('input', () => { this.state.genText = gen.value }))
     // House style and Never include are world settings: kept as you type (the change event alone missed them, since typing had already updated them here)
-    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value; this.#keepSoon('houseStyle') }))
-    all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid') }))
+    all('[name="vibe"]').forEach(sel => sel.addEventListener('change', () => this.#useVibe(sel.value)))
+    all('[name="vibeName"]').forEach(box => {
+      box.addEventListener('input', () => { this.state.vibeName = box.value })
+      box.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onSaveVibe.call(this) } })
+    })
+    all('[name="houseStyle"]').forEach(style => style.addEventListener('input', () => { this.opts.houseStyle = style.value; this.#keepSoon('houseStyle'); this.#vibeMark() }))
+    all('[name="avoid"]').forEach(box => box.addEventListener('input', () => { this.opts.avoid = box.value; this.#keepSoon('avoid'); this.#vibeMark() }))
     all('[name="link"]').forEach(link => link.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onAddLink.call(this) } }))
     all('[data-name-for]').forEach(el => el.addEventListener('input', () => { this.state.names[el.dataset.nameFor] = el.value }))
+    all('[data-revise-for]').forEach(el => {
+      el.addEventListener('input', () => { this.state.revise[el.dataset.reviseFor] = el.value })
+      el.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); SceneScout.#onReviseGo.call(this, ev, el.closest('.sc-revise').querySelector('[data-action="reviseGo"]')) } })
+    })
     all('[data-tick]').forEach(el => el.addEventListener('change', () => {
       if (el.checked) this.state.ticked[el.dataset.tick] = true
       else delete this.state.ticked[el.dataset.tick]
@@ -316,6 +384,21 @@ class SceneScout extends ApplicationV2 {
     all('img[data-fallback]').forEach(img => img.addEventListener('error', () => {
       if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback
     }, { once: true }))
+  }
+
+  /** Show or hide the vibe's "edited" mark without redrawing the boxes being typed in. */
+  #vibeMark () {
+    const cur = this.#vibes().find(v => v.name === this.state.vibe)
+    const row = this.element?.querySelector('.sc-vibes')
+    if (!row || !cur) return
+    const edited = (cur.always ?? '') !== (this.opts.houseStyle ?? '') || (cur.never ?? '') !== (this.opts.avoid ?? '')
+    let mark = row.querySelector('.sc-edited')
+    if (edited && !mark) {
+      mark = document.createElement('span')
+      mark.className = 'sc-hint sc-edited'
+      mark.textContent = 'edited'
+      row.querySelector('label')?.after(mark)
+    } else if (!edited && mark) mark.remove()
   }
 
   #keepSoon (key) {
@@ -344,11 +427,16 @@ class SceneScout extends ApplicationV2 {
       widen: v('widen')?.value || 'crop',
       genModel2: v('genModel2')?.value || 'nano_banana_2_1',
       lookup: !!v('lookup')?.checked,
+      orKey: (v('orKey')?.value ?? this.opts.orKey ?? '').trim(),
+      orSize: v('orSize')?.value || this.opts.orSize || '2K',
+      aiLook: v('aiLook') && !v('aiLook').disabled ? !!v('aiLook').checked : this.opts.aiLook, // a greyed-out box (no AI service yet) changes nothing
+      visionModel: (v('visionModel')?.value ?? this.opts.visionModel ?? '').trim(),
+      autoUpgrade: v('autoUpgrade')?.value || this.opts.autoUpgrade || 'needed',
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
-      smartQueries: !!v('smartQueries')?.checked,
-      sceneFolder: v('sceneFolder')?.value ?? this.opts.sceneFolder,
+      smartQueries: v('smartQueries') && !v('smartQueries').disabled ? !!v('smartQueries').checked : this.opts.smartQueries,
+      saveFolder: v('saveFolder')?.value ?? this.opts.saveFolder,
       // Remember only what the GM switched OFF, so a source turns on by itself once its key exists
       sourcesOff: ALL_SOURCES.filter(s => { const box = el.querySelector(`[name="src-${s}"]`); return box && !box.disabled && !box.checked })
     }
@@ -361,19 +449,45 @@ class SceneScout extends ApplicationV2 {
     }
   }
 
+  /** The Save into row: which folder saved pictures go in (scenes in the Foundry Scene folder, Library pictures in the Library folder, same path). */
+  #destHtml () {
+    if (this.opts.saveTo === 'file') return '<div class="sc-dest" data-block="dest" hidden></div>'
+    const fsel = this.opts.saveFolder ?? '__guess__'
+    const hasGuess = !!theaterApi()?.folders?.guess
+    const q = (this.state.lastQuery || this.state.scenario || '').trim()
+    const guess = hasGuess ? guessFolder(q) : ''
+    const choices = folderChoices()
+    const known = fsel === '' || fsel === '__guess__' || fsel === '__new__' || choices.some(f => f.path.toLowerCase() === String(fsel).toLowerCase())
+    const o = (val, label) => `<option value="${esc(val)}" ${String(val).toLowerCase() === String(fsel).toLowerCase() ? 'selected' : ''}>${label}</option>`
+    const list = choices.map(f => o(f.path, `${'\u00a0\u00a0\u00a0'.repeat(f.depth)}${f.depth ? '└ ' : f.master >= 0 ? `${String(f.master + 1).padStart(2, '0')} · ` : ''}${esc(f.name)}`)).join('')
+    const where = this.opts.saveTo === 'scene' ? 'new scenes go in this Foundry scene folder' : 'pictures go in this folder of the Library (the Scenes tab shows them there)'
+    return `<div class="sc-dest" data-block="dest">
+      <label><i class="fa-solid fa-folder-tree"></i> Save into
+        <select class="vtmc-input" name="saveFolder" data-opt title="${esc(where)}">
+          ${hasGuess ? o('__guess__', `Best match for the search${q ? `: ${esc(guess || 'none yet, so no folder')}` : ''}`) : ''}
+          ${o('', 'No folder')}
+          ${known ? '' : o(fsel, esc(fsel))}
+          ${list ? `<optgroup label="Folders">${list}</optgroup>` : ''}
+          ${o('__new__', 'New folder…')}
+        </select>
+      </label>
+      ${fsel === '__new__' ? `<input class="vtmc-input" name="newFolder" data-opt type="text" placeholder="Folder name, or Parent / Child" value="${esc(this.newFolderName ?? '')}">` : ''}
+      <span class="sc-hint">${hasGuess && fsel === '__guess__' ? 'Picked from the search words, like Fremont → Downtown &amp; Fremont Street. ' : ''}Make subfolders in Mind's Theater's Scenes tab.</span>
+    </div>`
+  }
+
   #html () {
+    this.#loadAiModels()
     const s = this.state
     const h = s.health
     const forgeOn = !!game.modules.get(FORGE_ID)?.api?.isConfigured?.()
     const off = String(this.opts.sourcesOff || '').split(',')
     const on = id => !off.includes(id)
-    const folders = game.folders.filter(f => f.type === 'Scene').sort((a, b) => a.name.localeCompare(b.name))
-    const fsel = this.opts.sceneFolder
     const searching = !!s.progress
     const status = !h
       ? '<span class="sc-pill">checking helper…</span>'
       : h.ok
-        ? `<span class="sc-pill ok">helper online</span>${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
+        ? `<span class="sc-pill ok">helper online</span>${this.#orReady() ? `<span class="sc-pill ok" title="Generate and Restyle can use it (pay per picture)">${esc(this.#serviceName())} ready</span>` : ''}${h.higgsfield ? `<span class="sc-pill ${h.higgsfieldSignedIn ? 'ok' : 'warn'}">Higgsfield ${h.credits != null ? esc(h.credits) + ' credits' : (h.higgsfieldSignedIn ? 'ready' : 'signed out')}</span>` : '<span class="sc-pill warn">no Higgsfield CLI</span>'}`
         : `<span class="sc-pill bad">helper offline</span><span class="sc-hint">Run <code>modules/${MODULE_ID}/helper/Start Scene Scout.bat</code>, then <a data-action="refresh">check again</a>.</span>`
     const pct = s.progress?.total ? Math.round(100 * s.progress.done / s.progress.total) : 0
     const busyText = s.progress
@@ -410,11 +524,13 @@ class SceneScout extends ApplicationV2 {
         <input class="vtmc-input sc-scenario" name="scenario" type="text" placeholder="Fremont Street at 3 AM" value="${esc(s.scenario)}" autocomplete="off">
         <input class="vtmc-input sc-city" name="city" data-opt type="text" value="${esc(this.opts.city)}" title="City added to searches">
         <button class="vtmc-btn vtmc-btn--primary" data-action="search" ${searching || s.busy ? 'disabled' : ''}><i class="fa-solid fa-magnifying-glass"></i> Find photos</button>
-        <button class="vtmc-btn" data-action="generate" ${s.busy || !h?.higgsfield ? 'disabled' : ''} title="Make a new image with Higgsfield"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+        <button class="vtmc-btn" data-action="generate" ${s.busy || !this.#canGenerate() ? 'disabled' : ''} title="Make a new image (Options → Generate with picks Higgsfield or your AI service)"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
       </div>
+      ${this.#destHtml()}
       <div class="sc-recent" data-block="recent" ${recent.length ? '' : 'hidden'}>${recent.length ? `<span class="sc-hint">Recent:</span> ${recent.map(q => `<button type="button" class="vtmc-chip sc-rchip" data-action="recent" data-q="${esc(q)}">${esc(q)}</button>`).join('')}` : ''}</div>
       <details class="sc-gen" data-block="gen" data-open="openGen" ${s.openGen || s.genText || s.refs.length ? 'open' : ''}>
-        <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate and the moon button use these; the search words if the first box is empty)</span></summary>
+        <summary>Prompt: what you want, always include, never include <span class="sc-hint">(Generate, Night fix and Re-photograph use these; the search words if the first box is empty)</span></summary>
+        ${this.#vibesHtml()}
         <div class="sc-prompt3">
         <label class="sc-pbox sc-want"><span><i class="fa-solid fa-camera"></i> What you want <em>this picture: as long as you like</em></span>
         <textarea class="vtmc-input sc-gentext" name="genText" rows="5" placeholder="e.g. The public lobby of a run-down LVMPD substation off East Charleston at 3 AM: scuffed linoleum, a bulletproof glass intake window with a pass-through tray, a row of bolted plastic chairs, a flickering fluorescent tube, a vending machine glowing in the corner, wanted posters on a corkboard, rain on the glass doors…">${esc(s.genText)}</textarea></label>
@@ -439,7 +555,7 @@ class SceneScout extends ApplicationV2 {
             <span class="sc-checks">
               <label><input type="checkbox" data-opt name="src-wikimedia" ${on('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
               <label><input type="checkbox" data-opt name="src-openverse" ${on('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
-              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr']].map(([id, label]) => {
+              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr'], ['mapillary', 'Street photos of a named place (Mapillary)']].map(([id, label]) => {
                 const has = !!h?.keys?.[id]
                 return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${on(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
               }).join('')}
@@ -465,7 +581,25 @@ class SceneScout extends ApplicationV2 {
               ${opt('gpt_image_2', this.opts.genModel2, 'GPT Image 2 (4K, ~12 credits)')}
               ${opt('seedream_v5_pro', this.opts.genModel2, 'Seedream 5.0 Pro')}
               ${opt('soul_location', this.opts.genModel2, 'Soul Location (cheap, 2K, generic)')}
+              <optgroup label="${esc(this.#serviceName())} (pay per picture, no credits)">
+                ${opt('or:google/gemini-nano-banana-2.1', this.opts.genModel2, `Nano Banana 2.1 via ${this.#serviceName()}${this.#onOpenRouter() ? ' (~$0.05 at 2K, ~$0.08 at 4K)' : ''}`)}
+                ${opt('or:google/gemini-3-pro-image', this.opts.genModel2, `Nano Banana Pro via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.13 at 2K, $0.24 at 4K)' : ''}`)}
+                ${opt('or:google/gemini-3.1-flash-image', this.opts.genModel2, `Nano Banana 2 via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.10 at 2K, $0.15 at 4K)' : ''}`)}
+              </optgroup>
+              ${!this.#onOpenRouter() && this.aiModels?.models?.length ? `<optgroup label="Every picture model ${esc(this.#serviceName())} lists">${this.aiModels.models.map(m => opt(`or:${m}`, this.opts.genModel2, m)).join('')}</optgroup>` : ''}
             </select>
+          </label>
+          <label title="AI service models only. 2K is cheaper; Save's Quick upscale takes it to 4K for free.">AI picture size
+            <select class="vtmc-input" name="orSize" data-opt>
+              ${opt('2K', this.opts.orSize, '2K (cheaper; Save upscales it to 4K free)')}
+              ${opt('4K', this.opts.orSize, '4K')}
+            </select>
+          </label>
+          <label title="Kept in this browser only. Leave empty to use the Forge's connection (its address and key), or the helper's config.json (openrouterKey).">Own OpenRouter key (optional)
+            <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeConnection()?.key ? `using the Forge's ${esc(forgeConnection().host)} key` : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
+          </label>
+          <label title="Free: make a Mapillary account, then Developers → Register an application, and paste its Client Token here. Scout then adds street photos taken within about 100 m of a named place it finds on the map (they are daytime; Night fix them).">Mapillary token (street photos)
+            <span class="sc-keyrow"><input class="vtmc-input" name="mlyKey" type="password" autocomplete="off" placeholder="${h?.keys?.mapillary ? 'saved in the helper' : 'MLY|…'}"><button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveMlyKey" ${h?.ok ? '' : 'disabled'}>${h?.keys?.mapillary ? 'Replace' : 'Save'}</button></span>
           </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
           <label>When I press Save
@@ -476,24 +610,29 @@ class SceneScout extends ApplicationV2 {
               ${opt('file', this.opts.saveTo, 'Just save the picture')}
             </select>
           </label>
-          ${this.opts.saveTo === 'scene' ? `<label>Put new scenes in
-            <select class="vtmc-input" name="sceneFolder" data-opt>
-              <option value="" ${fsel === '' ? 'selected' : ''}>No folder</option>
-              ${folders.map(f => `<option value="${f.id}" ${fsel === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
-              <option value="__new__" ${fsel === '__new__' ? 'selected' : ''}>New folder…</option>
+          <label title="${esc(`Before a found photo is saved, Scout checks it: under 2K wide (after the 16:9 cut), blurry, or watermarked${this.#orReady() ? '' : ' (the watermark look needs the AI service)'}. If so, it gets a Touch up first: the very same picture, sharper and cleaner, at the AI picture size. Each Touch up is one AI picture (${this.#onOpenRouter() ? 'about $0.05 at 2K' : `one picture on ${this.#serviceName()}`}); pictures that are already good, and ones an AI made, are saved as they are.`)}">Auto upgrade on Save
+            <select class="vtmc-input" name="autoUpgrade" data-opt>
+              ${opt('needed', this.opts.autoUpgrade, 'Small, blurry or watermarked photos')}
+              ${opt('under4k', this.opts.autoUpgrade, 'Every photo under 4K')}
+              ${opt('off', this.opts.autoUpgrade, 'Off (save photos as they are)')}
             </select>
-            ${fsel === '__new__' ? `<input class="vtmc-input" name="newFolder" data-opt type="text" placeholder="Folder name" value="${esc(this.newFolderName ?? '')}">` : ''}
-          </label>` : ''}
+          </label>
+          <label class="sc-inline" title="After each search, a vision model on ${esc(this.#serviceName())} looks at every picture, marks it out of 10 for your scene, and moves the ones that aren't the place to the bottom. About a cent a search; a search you repeat today is free."><input type="checkbox" name="aiLook" data-opt ${this.opts.aiLook && this.#orReady() ? 'checked' : ''} ${this.#orReady() ? '' : 'disabled'}> AI look: check every picture against the scene</label>
+          <label title="Leave empty to let Scout pick a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini) from your service">AI look model
+            <input class="vtmc-input" name="visionModel" data-opt type="text" placeholder="${esc(this.state.visionModelUsed ? `automatic (${this.state.visionModelUsed})` : 'automatic')}" value="${esc(this.opts.visionModel || '')}">
+          </label>
           <label class="sc-inline" title="${forgeOn ? '' : 'Needs the Forge AI connection'}"><input type="checkbox" name="smartQueries" data-opt ${this.opts.smartQueries && forgeOn ? 'checked' : ''} ${forgeOn ? '' : 'disabled'}> Smarter search terms (Forge AI)</label>
           <div class="sc-folder">Saves to <code>${esc(outDir(this.opts.city))}</code></div>
         </div>
       </details>
       <div class="sc-bar sc-own" data-block="own">
-        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste an image address, or drag an image or file anywhere onto this window" autocomplete="off">
-        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
+        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste a picture or a whole page's address (Ctrl+V a copied picture works too), or drag pictures onto this window" autocomplete="off">
+        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''} title="A picture comes at the biggest size its site keeps; a page brings every big picture on it"><i class="fa-solid fa-plus"></i> Add</button>
+        <a class="vtmc-btn vtmc-btn--ghost sc-sendlink" href="${esc(sendToScoutHref(helperUrl()))}" data-action="sendHelp" draggable="true" title="Drag this to your browser's bookmarks bar. Then on any web page, click the bookmark: pick the pictures and they arrive here as cards."><i class="fa-solid fa-bookmark"></i> Send to Scout</a>
+        <button class="vtmc-btn vtmc-btn--ghost" data-action="openInbox" ${h?.ok ? '' : 'disabled'} title="${esc(`Pictures you save into this folder show up here as cards: ${this.inboxDir || 'Pictures\\Scout inbox'}`)}"><i class="fa-solid fa-inbox"></i></button>
       </div>
       ${busy}
-      <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
+      <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `${s.place?.name ? `<span class="vtmc-chip sc-place" title="${esc(s.place.mapped ? 'Found on the map (OpenStreetMap)' : s.place.by === 'ai' ? 'Named by the AI' : 'From your words')}${s.place.aka?.length ? `. Also known as ${s.place.aka.join(', ')}` : ''}"><i class="fa-solid fa-location-dot"></i> ${esc(s.place.name)}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</span> ` : ''}Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
       ${batch}
       <div class="sc-cards vtmc-scroll" data-block="cards">${cards}${empty}</div>
     </div>`
@@ -514,12 +653,16 @@ class SceneScout extends ApplicationV2 {
     const tone = c.score >= 75 ? 'good' : c.score >= 50 ? 'mid' : 'low'
     const busy = s.cardBusy[c.id]
     const saved = s.saved[c.id]
-    const tags = [...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
-    const hasHF = !!this.state.health?.higgsfield
+    const aiChip = c.ai ? [`<span class="vtmc-chip sc-ai ${c.ai.fit >= 7 ? 'good' : c.ai.fit <= AI_REJECT ? 'bad' : ''}" title="${esc(`The AI look: ${c.ai.why || ''}`)}"><i class="fa-solid fa-eye"></i> ${esc(c.ai.fit)}/10${c.ai.fit <= AI_REJECT && c.ai.why ? ` · ${esc(c.ai.why)}` : ''}</span>`] : []
+    const qChip = c.quality?.needs ? [`<span class="vtmc-chip sc-note" title="${esc(`Quality check: ${c.quality.reasons.join(', ')}${c.quality.why ? ` (${c.quality.why})` : ''}. Save touches it up first while Auto upgrade is on.`)}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(c.quality.reasons.map(x => x.replace(/\s*\(.*\)$/, '')).join(', '))}</span>`] : []
+    const tags = [...aiChip, ...qChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
+    const hasHF = this.#canGenerate()
+    const noGen = viaOpenRouter(this.opts.genModel2) ? `Needs the ${this.#serviceName()} connection (the Forge's AI connection)` : `Pick an ${this.#serviceName()} model under Options → Generate with (Higgsfield has no credits)`
+    const revising = s.revise[c.id]
     const name = s.names[c.id] ?? (saved || this.state.scenario || c.title)
     const mtList = !!theaterApi()?.setList
     return `
- <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''} ${c.avoided ? 'is-avoided' : ''}" data-id="${esc(c.id)}">
+ <div class="sc-card vtmc-card ${saved ? 'is-active' : ''} ${s.ticked[c.id] ? 'is-ticked' : ''} ${c.avoided || (c.ai && c.ai.fit <= AI_REJECT) ? 'is-avoided' : ''}" data-id="${esc(c.id)}">
       <div class="sc-thumb" data-action="focus" data-id="${esc(c.id)}" title="Click to move the 16:9 crop">
         <img src="${esc(thumb)}" style="aspect-ratio:${c.width && c.height ? `${c.width}/${c.height}` : '16/9'}" ${fallback ? `data-fallback="${esc(fallback)}"` : ''} loading="lazy" decoding="async" alt="">
         ${ar < 16 / 9 - 0.01 || ar > 16 / 9 + 0.01 ? `<div class="sc-crop ${f ? '' : 'auto'}" style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH}%"></div>` : ''}
@@ -529,17 +672,25 @@ class SceneScout extends ApplicationV2 {
       </div>
       <div class="sc-meta">
         <div class="sc-title" title="${esc(c.prompt || c.title)}">${esc(c.title)}</div>
-        <div class="sc-sub">${esc(c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
+        <div class="sc-sub">${esc(c.source === 'openrouter' ? (c.credit || 'AI') : c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
         <div class="sc-tags">${tags}</div>
         <div class="sc-actions">
           <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(name)}" title="Scene name">
           <button class="vtmc-btn vtmc-btn--primary" data-action="save" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}><i class="fa-solid fa-floppy-disk"></i> ${saved ? 'Save again' : 'Save'}</button>
           ${mtList ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="saveTonight" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Save it to the Library and add it to Tonight's set list (the backdrop stays as it is)"><i class="fa-solid fa-list-ol"></i></button>` : ''}
-          <button class="vtmc-btn" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="Re-photograph this place with Higgsfield using your description and house style (~3-4 credits)"><i class="fa-solid fa-moon"></i></button>
+          <button class="vtmc-btn sc-fixup" data-action="fixup" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Fix it up: the same place made 16:9 (filling in past the edges), sharper, and deep night in your Always include style. Makes a new card; the original stays.' : noGen)}"><i class="fa-solid fa-moon"></i> Night fix</button>
+          <button class="vtmc-btn" data-action="touchup" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Touch up: the very same picture, sharper and cleaner, keeping its look, framing and light. With words in the Revise box, it makes that small change too.' : noGen)}"><i class="fa-solid fa-wand-magic-sparkles"></i> Touch up</button>
+          <button class="vtmc-btn ${revising != null ? 'is-on' : ''}" data-action="revise" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Change one thing in this picture (add rain, take out the cars, more neon) and keep the rest' : noGen)}"><i class="fa-solid fa-pen-to-square"></i> Revise</button>
+          <button class="vtmc-btn vtmc-btn--ghost" data-action="restyle" data-id="${esc(c.id)}" ${busy || !hasHF ? 'disabled' : ''} title="${esc(hasHF ? 'Re-photograph this place from scratch with your description and house style' : noGen)}"><i class="fa-solid fa-camera-rotate"></i></button>
           <button class="vtmc-btn ${s.refs.some(r => r.id === c.id) ? 'is-on' : 'vtmc-btn--ghost'}" data-action="matchLook" data-id="${esc(c.id)}" title="Make new generations match this picture's look (up to 3)"><i class="fa-solid fa-palette"></i></button>
           ${c.scene ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="editPrompt" data-id="${esc(c.id)}" title="Put this picture's description back in the box to refine it"><i class="fa-solid fa-pen"></i></button>` : ''}
           ${f ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="autofocus" data-id="${esc(c.id)}" title="Let Scout pick the crop again"><i class="fa-solid fa-crosshairs"></i></button>` : ''}
         </div>
+        ${revising != null && hasHF ? `<div class="sc-revise">
+          <input class="vtmc-input" type="text" data-revise-for="${esc(c.id)}" value="${esc(revising)}" placeholder="What to change, e.g. add rain and wet streets, take out the cars, more pink neon" ${busy ? 'disabled' : ''}>
+          <button class="vtmc-btn vtmc-btn--primary" data-action="reviseGo" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Make this change; the rest of the picture stays"><i class="fa-solid fa-pen-to-square"></i> Change it</button>
+          <button class="vtmc-btn" data-action="touchup" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''} title="Touch it up (sharper, cleaner, the same look) and make only this small change"><i class="fa-solid fa-wand-magic-sparkles"></i> Touch up</button>
+        </div>` : ''}
       </div>
     </div>`
   }
@@ -573,6 +724,7 @@ class SceneScout extends ApplicationV2 {
     if (query != null) this.state.scenario = String(query)
     const scenario = this.state.scenario.trim()
     if (!scenario) return toast('Describe the scene first, like "Fremont Street at 3 AM".', 'warn')
+    this.state.lastQuery = scenario
     this.searchCtl?.abort()
     const ctl = this.searchCtl = new AbortController()
     game.settings.set(MODULE_ID, 'recent', pushRecent(setting('recent'), scenario)).catch(() => {})
@@ -580,6 +732,7 @@ class SceneScout extends ApplicationV2 {
     this.state.focus = {}
     this.state.names = {}
     this.state.queries = []
+    this.state.place = null
     this.state.errors = []
     this.state.cached = false
     this.state.progress = { done: 0, total: 0 }
@@ -595,11 +748,13 @@ class SceneScout extends ApplicationV2 {
       if (ctl.signal.aborted) return
       await helperStream('/search', {
         query: scenario, city: this.opts.city, limit: 30, queries, stream: true, fresh, avoid: this.opts.avoid || '',
+        ...(this.#orReady() ? { orBase: this.#orBase(), orKey: this.#orKey() } : {}), // 0.13.0: the AI names the place ("Spectra Paradise Motel") and its address
         sources: ALL_SOURCES.filter(id => !String(this.opts.sourcesOff || '').split(',').includes(id) && (!KEYED.includes(id) || this.state.health?.keys?.[id]))
       }, ev => {
         if (this.searchCtl !== ctl) return
         if (ev.type === 'start') {
           this.state.queries = ev.queries ?? []
+          this.state.place = ev.place ?? null
           this.state.errors = ev.errors ?? []
           this.state.cached = !!ev.cached
           this.state.progress = { done: 0, total: ev.total ?? 0 }
@@ -621,12 +776,40 @@ class SceneScout extends ApplicationV2 {
     this.state.busy = ''
     this.state.progress = null
     this.render()
+    if (this.opts.aiLook && this.#orReady() && this.state.candidates.length) await this.#aiLook(scenario)
+  }
+
+  /** 0.11.0: a vision model looks at the results and marks each out of 10 for the scene; the list re-sorts by it. */
+  async #aiLook (scene) {
+    const list = this.state.candidates.filter(c => c.thumb && c.source !== 'openrouter' && c.source !== 'higgsfield' && !c.ai)
+    if (!list.length) return
+    const ctl = this.searchCtl
+    this.state.busy = `The AI is looking at ${list.length} picture${list.length === 1 ? '' : 's'}…`
+    this.render()
+    try {
+      const r = await helper('/vision', {
+        orBase: this.#orBase(), orKey: this.#orKey(), model: this.opts.visionModel || '', scene, place: this.state.place || null,
+        candidates: list.map(c => ({ id: c.id, thumb: c.thumb }))
+      }, { timeout: 180000 })
+      if (this.searchCtl !== ctl || this.state.lastQuery !== scene) return // a new search started meanwhile
+      this.state.visionModelUsed = r.model
+      for (const c of this.state.candidates) if (r.ratings?.[c.id]) c.ai = r.ratings[c.id]
+      this.state.candidates.sort(rankCompare)
+      const line = aiSummary(r.ratings)
+      if (line) toast(`${line}${r.cost ? ` ($${Number(r.cost).toFixed(3)})` : ''}`)
+      if (r.errors?.length) toast(`AI look: ${r.errors[0]}`, 'warn')
+    } catch (err) {
+      toast(`AI look: ${err.message}`, 'warn')
+    }
+    if (this.state.busy.startsWith('The AI is looking')) this.state.busy = ''
+    this.render()
   }
 
   #genBody () {
     return {
       city: this.opts.city,
       model: this.opts.genModel2,
+      ...(viaOpenRouter(this.opts.genModel2) ? { orKey: this.#orKey(), orBase: this.#orBase(), orSize: this.opts.orSize || '2K' } : {}),
       style: this.opts.houseStyle || this.state.health?.defaultStyle || null,
       avoid: this.opts.avoid || '',
       lookup: !!this.opts.lookup,
@@ -635,17 +818,37 @@ class SceneScout extends ApplicationV2 {
     }
   }
 
+  /** Where pictures go and with which key: this browser's own OpenRouter key, else the Forge's connection (the helper falls back to its config.json). */
+  #orKey () { return (this.opts.orKey || '').trim() || forgeConnection()?.key || '' }
+  #orBase () { return (this.opts.orKey || '').trim() ? OPENROUTER : (forgeConnection()?.base || '') }
+  #onOpenRouter () { const b = this.#orBase(); return !b ? !!this.state.health?.openrouter || !forgeConnection() : /openrouter\.ai/i.test(b) }
+  #serviceName () { return (this.opts.orKey || '').trim() || !forgeConnection() ? (this.state.health?.aiService || 'OpenRouter') : forgeConnection().host }
+  #orReady () { return !!(this.#orKey() || this.#orBase() || this.state.health?.openrouter) }
+  /** The proxy's picture models, for Options (asked once). */
+  #loadAiModels () {
+    if (this.aiModels !== undefined || this.#onOpenRouter() || !this.#orBase() || !this.state.health?.ok) return
+    this.aiModels = null
+    helper('/aimodels', { orBase: this.#orBase(), orKey: this.#orKey() }, { timeout: 30000 })
+      .then(r => { this.aiModels = r; this.render() })
+      .catch(err => { console.warn(MODULE_ID, 'AI service models', err); this.aiModels = { models: [] } })
+  }
+  #canGenerate () { return viaOpenRouter(this.opts.genModel2) ? this.#orReady() : !!this.state.health?.higgsfield }
+  #made (candidate) {
+    if (candidate?.cost != null) toast(`Made with ${candidate.credit || 'OpenRouter'} for $${Number(candidate.cost).toFixed(3)}.`)
+    else if (!viaOpenRouter(this.opts.genModel2)) this.#creditsLater()
+  }
+
   static async #onGenerate () {
     this.#readForm()
     const text = (this.state.genText || this.state.scenario).trim()
     if (!text) return toast('Describe the scene first.', 'warn')
-    this.state.busy = 'Higgsfield is making it (about a minute)…'
+    this.state.busy = `${viaOpenRouter(this.opts.genModel2) ? this.#serviceName() : 'Higgsfield'} is making it (about a minute)…`
     this.render()
     try {
       const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
-      this.#creditsLater()
+      this.#made(candidate)
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
     this.render()
@@ -669,10 +872,71 @@ class SceneScout extends ApplicationV2 {
       const { candidate } = await helper('/generate', body)
       const i = this.state.candidates.indexOf(c)
       this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
-      this.#creditsLater()
+      this.#made(candidate)
     } catch (err) { toast(err.message, 'danger') }
     delete this.state.cardBusy[c.id]
     this.render()
+  }
+
+  /** 0.12.0: change the picture itself (Night fix or Revise); the new picture lands just before the old one. */
+  async #edit (c, mode, extra = {}, label = 'Working…') {
+    this.#readForm()
+    this.state.cardBusy[c.id] = label
+    this.render()
+    let made = null
+    try {
+      const body = { ...this.#genBody(), mode, prompt: '', candidate: c, ...extra }
+      body.refs = mode === 'fixup' ? body.refs.filter(r => r.full !== c.full) : []
+      const { candidate } = await helper('/generate', body)
+      if (!candidate.title || candidate.title === 'photo') candidate.title = c.title
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      if (this.state.names[c.id]) this.state.names[candidate.id] = this.state.names[c.id]
+      this.#made(candidate)
+      made = candidate
+    } catch (err) { toast(err.message, 'danger') }
+    delete this.state.cardBusy[c.id]
+    this.render()
+    return made
+  }
+
+  static async #onFixup (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (c) await this.#edit(c, 'fixup', {}, 'Making it night…')
+  }
+
+  /** 0.13.0: the same picture, sharper and cleaner; with words in its Revise box, that small change too. */
+  static async #onTouchup (event, target) {
+    const c = this.#find(target.dataset.id)
+    if (!c) return
+    const change = String(this.state.revise[c.id] ?? '').trim()
+    const made = await this.#edit(c, 'touchup', { change }, 'Touching it up…')
+    if (made && change) {
+      delete this.state.revise[c.id]
+      this.state.revise[made.id] = ''
+      this.render()
+    }
+  }
+
+  static #onRevise (event, target) {
+    const id = target.dataset.id
+    if (this.state.revise[id] != null) delete this.state.revise[id]
+    else this.state.revise[id] = ''
+    this.render()
+    if (this.state.revise[id] != null) this.element?.querySelector(`[data-revise-for="${CSS.escape(id)}"]`)?.focus()
+  }
+
+  static async #onReviseGo (event, target) {
+    const c = this.#find(target?.dataset.id)
+    if (!c) return
+    const change = String(this.state.revise[c.id] ?? '').trim()
+    if (!change) return toast('Say what to change first, like "add rain" or "take out the cars".', 'warn')
+    const made = await this.#edit(c, 'revise', { change }, 'Changing it…')
+    if (made) {
+      delete this.state.revise[c.id]
+      this.state.revise[made.id] = ''   // the new card keeps a Revise box open, to change something else
+      this.render()
+    }
   }
 
   static #onMatchLook (event, target) {
@@ -696,6 +960,69 @@ class SceneScout extends ApplicationV2 {
     this.state.openGen = true
     this.render()
     this.element.querySelector('[name="genText"]')?.focus()
+  }
+
+  /* ---- 0.10.0: vibes, saved pairs of Always include + Never include (world setting "vibes") ---- */
+
+  #vibes () { const v = setting('vibes'); return Array.isArray(v) ? v.filter(x => x?.name) : [] }
+
+  #vibesHtml () {
+    const vibes = this.#vibes()
+    const cur = vibes.find(v => v.name === this.state.vibe)
+    const edited = cur && ((cur.always ?? '') !== (this.opts.houseStyle ?? '') || (cur.never ?? '') !== (this.opts.avoid ?? ''))
+    return `<div class="sc-vibes">
+      <label><i class="fa-solid fa-masks-theater"></i> Vibe
+        <select class="vtmc-input" name="vibe" title="Load a saved pair of Always include + Never include">
+          <option value="">${vibes.length ? '— pick a saved vibe —' : '— no saved vibes yet —'}</option>
+          ${vibes.map(v => `<option value="${esc(v.name)}" ${v.name === this.state.vibe ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+        </select>
+      </label>
+      ${edited ? '<span class="sc-hint sc-edited" title="The boxes differ from the saved vibe; Save vibe to keep the changes">edited</span>' : ''}
+      <input class="vtmc-input sc-vibename" name="vibeName" type="text" placeholder="${cur ? 'Save under this name, or a new one' : 'Name this vibe, e.g. Gritty noir'}" value="${esc(this.state.vibeName ?? cur?.name ?? '')}">
+      <button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveVibe" title="Save the Always include and Never include boxes as this vibe (for the whole world)"><i class="fa-solid fa-floppy-disk"></i> Save vibe</button>
+      ${cur ? '<button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="deleteVibe" title="Delete this saved vibe (the boxes stay as they are)"><i class="fa-solid fa-trash"></i></button>' : ''}
+    </div>`
+  }
+
+  /** Load a vibe into the two boxes (they are saved for the world as usual). */
+  #useVibe (name) {
+    this.state.vibe = name
+    this.state.vibeName = undefined
+    const v = this.#vibes().find(x => x.name === name)
+    if (v) {
+      this.opts.houseStyle = v.always ?? ''
+      this.opts.avoid = v.never ?? ''
+      if (game.user.isGM) {
+        game.settings.set(MODULE_ID, 'houseStyle', this.opts.houseStyle).catch(err => console.warn(MODULE_ID, err))
+        game.settings.set(MODULE_ID, 'avoid', this.opts.avoid).catch(err => console.warn(MODULE_ID, err))
+      }
+    }
+    this.render()
+  }
+
+  static async #onSaveVibe () {
+    this.#readForm()
+    const name = String(this.state.vibeName ?? this.state.vibe ?? '').trim()
+    if (!name) return toast('Give the vibe a name first.', 'warn')
+    const vibes = this.#vibes().filter(v => v.name.toLowerCase() !== name.toLowerCase())
+    const existed = vibes.length < this.#vibes().length
+    vibes.push({ name, always: this.opts.houseStyle ?? '', never: this.opts.avoid ?? '' })
+    vibes.sort((a, b) => a.name.localeCompare(b.name))
+    await game.settings.set(MODULE_ID, 'vibes', vibes)
+    this.state.vibe = name
+    this.state.vibeName = undefined
+    toast(existed ? `Vibe "${name}" updated.` : `Vibe "${name}" saved.`)
+    this.render()
+  }
+
+  static async #onDeleteVibe () {
+    const name = this.state.vibe
+    if (!name) return
+    await game.settings.set(MODULE_ID, 'vibes', this.#vibes().filter(v => v.name !== name))
+    this.state.vibe = ''
+    this.state.vibeName = undefined
+    toast(`Vibe "${name}" deleted.`)
+    this.render()
   }
 
   static #onResetStyle () {
@@ -729,8 +1056,12 @@ class SceneScout extends ApplicationV2 {
     this.state.busy = label
     this.render()
     try {
-      const { candidate } = await helper('/import', body, { timeout: 120000 })
-      this.state.candidates = [candidate, ...this.state.candidates.filter(c => c.id !== candidate.id)]
+      const r = await helper('/import', body, { timeout: 180000 })
+      const got = r.candidates ?? [r.candidate]
+      const ids = new Set(got.map(c => c.id))
+      this.state.candidates = [...got, ...this.state.candidates.filter(c => !ids.has(c.id))]
+      if (r.candidates) toast(`${got.length} picture${got.length === 1 ? '' : 's'} from "${r.title || r.page}"${r.skipped ? ` (${r.skipped} small or tall ones left out)` : ''}.`)
+      else if (r.candidate?.tags?.includes('full size found')) toast(`Found the full-size picture (${r.candidate.width}×${r.candidate.height}).`)
       ui16()?.sound?.('success')
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
@@ -740,8 +1071,8 @@ class SceneScout extends ApplicationV2 {
   static async #onAddLink () {
     const el = this.element.querySelector('[name="link"]')
     const url = (el?.value || '').trim()
-    if (!url) return toast('Paste an image address first (right-click an image → Copy image address).', 'warn')
-    await this.#importImage({ url }, 'Fetching that image…')
+    if (!url) return toast('Paste a picture or page address first (right-click a picture → Copy image address, or copy the page address).', 'warn')
+    await this.#importImage({ url }, 'Fetching it (a page can take a little while)…')
     if (el) el.value = ''
   }
 
@@ -764,9 +1095,82 @@ class SceneScout extends ApplicationV2 {
     toast('Could not read that. Try dragging the image itself, or paste its address.', 'warn')
   }
 
+  /** 0.15.0: Ctrl+V a copied picture (or a picture/page address, outside the text boxes) straight into Scout. */
+  async #onPaste (ev) {
+    const dt = ev.clipboardData
+    const file = [...(dt?.files ?? [])].find(f => f.type.startsWith('image/')) ??
+      [...(dt?.items ?? [])].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile()
+    if (file) {
+      ev.preventDefault()
+      const dataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file)
+      })
+      return this.#importImage({ dataUrl, name: file.name && file.name !== 'image.png' ? file.name : 'pasted picture' }, 'Reading the pasted picture…')
+    }
+    if (ev.target?.closest?.('input, textarea')) return
+    const text = (dt?.getData('text/plain') || '').trim()
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      ev.preventDefault()
+      return this.#importImage({ url: text }, 'Fetching it (a page can take a little while)…')
+    }
+  }
+
+  /** 0.15.0: pictures sent by the Send to Scout bookmark or saved in the Scout inbox folder arrive as cards. */
+  async #pollInbox () {
+    if (this._inboxBusy || !this.rendered || !this.state.health?.ok) return
+    this._inboxBusy = true
+    try {
+      const mark = this.inboxMark ?? setting('inboxMark') ?? {}
+      const r = await helper(`/inbox?after=${mark.seq ?? 0}&boot=${encodeURIComponent(mark.boot ?? '')}`, undefined, { timeout: 60000 })
+      this.inboxDir = r.dir
+      const fresh = inboxNew(this.state.candidates, r.candidates)
+      this.inboxMark = { boot: r.boot, seq: r.seq }
+      if (mark.boot !== r.boot || mark.seq !== r.seq) game.settings.set(MODULE_ID, 'inboxMark', this.inboxMark).catch(() => {})
+      if (fresh.length) {
+        this.state.candidates = [...fresh, ...this.state.candidates]
+        const sent = fresh.filter(c => c.tags?.[0] === 'sent').length
+        toast(`${fresh.length} picture${fresh.length === 1 ? '' : 's'} arrived ${sent === fresh.length ? 'from Send to Scout' : sent ? 'from Send to Scout and the inbox folder' : 'from the Scout inbox folder'}.`)
+        ui16()?.sound?.('success')
+        this.render()
+      }
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) clearInterval(this._inboxTimer)   // an older helper: no inbox
+    } finally { this._inboxBusy = false }
+  }
+
+  static #onSendHelp (event) {
+    event.preventDefault()
+    toast('Drag the Send to Scout button onto your browser\'s bookmarks bar (show it with Ctrl+Shift+B). On any web page, click that bookmark, tick the pictures you want and press Send: they show up here.')
+  }
+
+  static async #onOpenInbox () {
+    try {
+      const r = await helper('/inbox/open', {}, { timeout: 15000 })
+      this.inboxDir = r.dir
+      toast(`Save or drop pictures into ${r.dir}: they show up here as cards within a few seconds.`)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
+  static async #onSaveMlyKey () {
+    const box = this.element.querySelector('[name="mlyKey"]')
+    const value = (box?.value || '').trim()
+    if (!value) return toast('Paste your Mapillary Client Token first (it starts with MLY|).', 'warn')
+    try {
+      await helper('/setkey', { name: 'mapillaryKey', value }, { timeout: 15000 })
+      if (box) box.value = ''
+      toast('Mapillary token saved in the helper. Street photos are on for named places.', 'success')
+      SceneScout.#onRefresh.call(this)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
   _onRender () {
+    if (!this._inboxTimer) {
+      this._inboxTimer = setInterval(() => this.#pollInbox(), 4000)
+      setTimeout(() => this.#pollInbox(), 800)
+    }
     if (this._dropBound) return
     this._dropBound = true
+    this.element.addEventListener('paste', ev => this.#onPaste(ev))
     this.element.addEventListener('dragover', ev => { ev.preventDefault(); this.element.classList.add('sc-dragover') })
     this.element.addEventListener('dragleave', ev => { if (!this.element.contains(ev.relatedTarget)) this.element.classList.remove('sc-dragover') })
     this.element.addEventListener('drop', ev => this.#onDrop(ev))
@@ -774,6 +1178,8 @@ class SceneScout extends ApplicationV2 {
 
   _onClose (options) {
     this.searchCtl?.abort()
+    clearInterval(this._inboxTimer)
+    this._inboxTimer = null
     super._onClose?.(options)
   }
 
@@ -801,7 +1207,8 @@ class SceneScout extends ApplicationV2 {
     const nameEl = this.element?.querySelector(`[data-name-for="${CSS.escape(c.id)}"]`)
     const name = (nameEl?.value || this.state.names[c.id] || this.state.scenario || c.title).trim()
     const f = this.state.focus[c.id]
-    const job = { c, name, focus: f ? { ...f } : null, batch, tonight }
+    const folder = savePath(this.opts.saveFolder ?? '__guess__', { query: this.state.lastQuery || this.state.scenario, name, newName: this.newFolderName })
+    const job = { c, name, focus: f ? { ...f } : null, batch, tonight, folder }
     if (!this.queueRun.running && !this.jobs.length) this.queueRun = { done: 0, total: 0, running: false }
     if (front) this.jobs.unshift(job)
     else this.jobs.push(job)
@@ -822,12 +1229,69 @@ class SceneScout extends ApplicationV2 {
         this.render()
       }
     } finally {
+      if (this.upgradeCost) toast(`Auto upgrade touched up pictures for $${this.upgradeCost.toFixed(3)} in all.`)
+      this.upgradeCost = 0
       this.queueRun = { done: 0, total: 0, running: false }
       this.render()
     }
   }
 
-  async #saveOne ({ c, name, focus, batch, tonight }) {
+  /**
+   * 0.14.0 Auto upgrade: check the picture before it is saved (helper /quality: small, blurry, watermarked) and,
+   * if it needs it, Touch it up first. Returns the picture to save: the touched-up one, or the same one. Any
+   * failure saves the original, with a note.
+   */
+  async #upgraded (c, { quiet = false } = {}) {
+    const aim = upgradeAim(c, this.opts.autoUpgrade ?? 'needed')
+    if (!aim) return c
+    const done = c.upgradedTo && this.#find(c.upgradedTo)
+    if (done) return done                                     // touched up on an earlier save: no second picture
+    if (!this.#canGenerate()) return c
+    this.state.cardBusy[c.id] = 'Checking quality…'
+    this.render()
+    let q
+    try {
+      q = await helper('/quality', {
+        candidate: c, upTo: aim, model: this.opts.visionModel || '', watermark: this.#orReady(),
+        ...(this.#orReady() ? { orBase: this.#orBase(), orKey: this.#orKey() } : {})
+      }, { timeout: 180000 })
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) {
+        if (!this._oldHelperSaid) toast('Auto upgrade needs the new helper: close the Scene Scout helper window and start "Start Scene Scout.bat" again.', 'warn')
+        this._oldHelperSaid = true
+      } else console.warn(MODULE_ID, 'quality check', err)
+      return c
+    }
+    if (q.bigger?.full) {                                     // 0.15.0: the site keeps a bigger copy: use that
+      Object.assign(c, { full: q.bigger.full, width: q.bigger.width, height: q.bigger.height })
+      c.tags = ['full size found', ...(c.tags ?? []).filter(t => t !== 'full size found')]
+    }
+    c.quality = q
+    if (!q.needs) return c
+    this.state.cardBusy[c.id] = upgradeLabel(q.reasons)
+    this.render()
+    try {
+      const body = { ...this.#genBody(), mode: 'touchup', prompt: '', candidate: c, change: '', refs: [] }
+      const { candidate } = await helper('/generate', body)
+      if (!candidate.title || candidate.title === 'photo') candidate.title = c.title
+      candidate.upgradedFrom = c.id
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      if (this.state.names[c.id]) this.state.names[candidate.id] = this.state.names[c.id]
+      c.upgradedTo = candidate.id
+      if (!quiet) this.#made(candidate)
+      else if (candidate.cost != null) this.upgradeCost = (this.upgradeCost ?? 0) + Number(candidate.cost)
+      return candidate
+    } catch (err) {
+      toast(`Touch up failed, saving the original: ${err.message}`, 'warn')
+      return c
+    }
+  }
+
+  async #saveOne ({ c: picked, name, focus, batch, tonight, folder = '' }) {
+    const c = await this.#upgraded(picked, { quiet: batch })
+    const fixed = c !== picked
+    if (fixed) delete this.state.cardBusy[picked.id]
     const willUpscale = this.opts.upscale === 'higgsfield' ? 'Upscaling with Higgsfield…' : 'Cropping and upscaling…'
     this.state.cardBusy[c.id] = (this.opts.widen === 'ai' && c.width / c.height < 16 / 9 - 0.02) ? 'Widening with AI…' : willUpscale
     this.render()
@@ -842,29 +1306,35 @@ class SceneScout extends ApplicationV2 {
       const to = saveTarget(this.opts.saveTo, { batch: batch || tonight, theater: !!mt })
       let listItem = { kind: 'backdrop', src: res.path, name }
       if (to === 'theater' || to === 'library') {
-        await addPicture(mt, { src: res.path, name, tags: libraryTags(this.opts.city) })
+        await addPicture(mt, { src: res.path, name, tags: libraryTags(this.opts.city) }, folder)
         if (to === 'theater') {
           mt.setBackground(res.path, name)
           msg = `"${name}" is Mind's Theater's backdrop now, and in its Library`
         } else msg = `"${name}" added to Mind's Theater's Library`
+        if (folder && mt.folders) msg += ` (${folder})`
       } else if (to === 'scene') {
-        const folder = await sceneFolder(this.opts.sceneFolder, this.newFolderName)
-        const scene = await makeScene({ name, path: res.path, folder })
-        if (folder && this.opts.sceneFolder === '__new__') { this.opts.sceneFolder = folder.id; game.settings.set(MODULE_ID, 'sceneFolder', folder.id) }
-        msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}`
+        const sf = folder ? await sceneFolderAt(folder) : null
+        const scene = await makeScene({ name, path: res.path, folder: sf })
+        msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}${folder ? ` in ${folder}` : ''}`
         listItem = { kind: 'scene', sceneId: scene.id, src: res.path, name: scene.name }
       }
+      if (this.opts.saveFolder === '__new__' && folder) { this.opts.saveFolder = folder; this.newFolderName = ''; game.settings.set(MODULE_ID, 'saveFolder', folder).catch(() => {}) }
       if ((tonight || (batch && this.state.batchTonight)) && mt?.setList) {
         await mt.setList.add(listItem)
         msg += ", and on Tonight's set list"
       }
       this.state.saved[c.id] = name
+      if (fixed) {
+        this.state.saved[picked.id] = name
+        msg += ` (touched up first: ${picked.quality.reasons.join(', ')})`
+      }
       if (!batch) toast(msg, 'success')
       ui16()?.sound?.('success')
       if (this.opts.upscale === 'higgsfield' || this.opts.widen === 'ai') this.#creditsLater()
     } catch (err) { toast(`${name}: ${err.message}`, 'danger') }
     delete this.state.cardBusy[c.id]
-    delete this.state.ticked[c.id]
+    delete this.state.cardBusy[picked.id]
+    delete this.state.ticked[picked.id]
   }
 
   static async #onSave (event, target) {
@@ -901,12 +1371,14 @@ class SceneScout extends ApplicationV2 {
 function focusSelector (el) {
   if (!el?.matches?.('input, textarea, select')) return null
   if (el.dataset.nameFor) return `[data-name-for="${CSS.escape(el.dataset.nameFor)}"]`
+  if (el.dataset.reviseFor) return `[data-revise-for="${CSS.escape(el.dataset.reviseFor)}"]`
   const n = el.getAttribute('name')
   return n ? `[name="${CSS.escape(n)}"]` : null
 }
 
 /** Add a saved picture to Mind's Theater's Library with its name and tags (older Theaters take only the path). */
-async function addPicture (mt, entry) {
+async function addPicture (mt, entry, folder = '') {
+  if (mt.folders && mt.addPictures) return mt.addPictures([entry], { folderPath: folder || null })
   if (mt.addPictures) return mt.addPictures([entry], { folderName: 'Scene Scout' })
   return mt.addToLibrary(entry.src)
 }
@@ -944,13 +1416,21 @@ Hooks.once('init', () => {
   })
   reg('city', { scope: 'world', type: String, default: 'Las Vegas' })
   reg('sourcesOff', { scope: 'client', type: String, default: '' })
-  reg('sceneFolder', { scope: 'client', type: String, default: '' })
+  reg('sceneFolder', { scope: 'client', type: String, default: '' }) // before 0.8.0 (a Foundry folder id); Save into replaced it
+  reg('saveFolder', { scope: 'client', type: String, default: '__guess__' })
   reg('upscale', { scope: 'client', type: String, default: 'quick' })
   reg('widen', { scope: 'client', type: String, default: 'crop' })
   reg('genModel2', { scope: 'client', type: String, default: 'nano_banana_2_1' })
   reg('lookup', { scope: 'client', type: Boolean, default: true })
+  reg('orKey', { scope: 'client', type: String, default: '' }) // 0.9.0: this browser only, never in the world
+  reg('orSize', { scope: 'client', type: String, default: '2K' })
+  reg('aiLook', { scope: 'client', type: Boolean, default: true }) // 0.11.0
+  reg('visionModel', { scope: 'client', type: String, default: '' })
+  reg('autoUpgrade', { scope: 'client', type: String, default: 'needed' }) // 0.14.0: needed | under4k | off
+  reg('inboxMark', { scope: 'client', type: Object, default: {} }) // 0.15.0: { boot, seq } of the last inbox picture seen
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
+  reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
   reg('recent', { scope: 'client', type: Array, default: [] })

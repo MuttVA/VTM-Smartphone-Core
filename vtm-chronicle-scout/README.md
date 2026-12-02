@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.7.0)
+# VtM Chronicle Suite — Scene Scout (0.15.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,100 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Pictures from anywhere on the web (0.15.0)
+
+- **Send to Scout bookmark.** Drag the *Send to Scout* button (next to Add) onto your browser's bookmarks bar. On any web page, click it: a small window lists the page's pictures (the biggest version of each), big ones ticked. Press *Send ticked* and they arrive in Scout as cards within a few seconds, tagged *sent*. *+ whole page* also has Scout read the page itself.
+- **Paste a page.** Paste a page address (a hotel gallery, a Flickr album, a venue or Yelp page, an article) into the Add box: every big, wide picture on it comes in at full size, tagged *from the page*. Some sites refuse to show their page to programs; use the bookmark on those.
+- **Full size, found for you.** A picture you add by its address comes at the biggest size its site keeps (WordPress, Shopify, Cloudinary, Wikimedia, Flickr, Google, Pinterest, Yelp, TripAdvisor, Amazon, Twitter/X, Squarespace, Medium and ?w= image services), tagged *full size found*. Auto upgrade does the same before it calls a picture small, so it touches up less.
+- **Ctrl+V.** Paste a copied picture straight into Scout, or a picture or page address anywhere outside the text boxes.
+- **Scout inbox folder.** The inbox button opens `Pictures\Scout inbox`. Pictures you save or drop there show up as cards (each file once). Change the folder with `inboxDir` in the helper's config.json.
+- **Street photos (Mapillary).** Get a free Client Token (mapillary.com: make an account, then Developers, Register an application) and paste it under Options, Mapillary token. With *Street photos of a named place* ticked, a search that names a place found on the map adds street-level photos taken within about 100 m of it. They are mostly daytime: use Night fix. CC BY-SA.
+- Restart the helper after updating.
+
+## Auto upgrade on Save (0.14.0)
+
+Every found photo is checked when you press Save (or Save all, or the set-list button). If it is **small** (under 2K wide once cut to 16:9), **blurry** (a blown-up or out-of-focus picture), or **watermarked** (a stock-site photo, or a stamp or caption the AI look model spots), Scout gives it a **Touch up** first and saves the touched-up picture: the very same place, framing and light, sharper and cleaner, at the AI picture size, then upscaled to 4K as usual. Both cards stay in the list; the original shows why in a chip (small, blurry, watermark).
+
+- Pictures that are already good, and pictures an AI made (Generate, Night fix, Revise, Touch up), are saved as they are: no extra cost.
+- Each Touch up is one AI picture on your service (about $0.05 at 2K on OpenRouter). The watermark look is a fraction of a cent and is remembered. Save again reuses the touched-up picture.
+- **Options → Auto upgrade on Save**: *Small, blurry or watermarked photos* (default), *Every photo under 4K*, or *Off*.
+- Needs the AI service (the Forge's connection) picked under Generate with; without it, photos are saved as they are. If Touch up fails, the original is saved and you get a note.
+- The blur measure is guess-weighted, tuned on this chronicle's own saved Vegas backdrops (sharp photos 0.37-0.52, AI pictures 0.54-0.68, 2x blown-up ones 0.19-0.30; blurry below 0.33).
+- Restart the helper ("Start Scene Scout.bat") after updating: the check is new in the helper.
+
+## Named places and Touch up (0.13.0)
+
+**Named places.** A search that names one real place, such as "Spectra Paradise Motel at 3 AM" or "Caesars Palace", is treated as that place rather than as any motel or hotel:
+
+- Scout asks your Forge's AI service (UnoRouter) for the place's real name, other or older names, and address. It then checks the name on OpenStreetMap, which is free.
+- It searches for the place several ways: the name with the city, the exact name in quotes, the other names, the address, the name without "Motel", and the street with the kind of place. Brave gets two of these searches instead of one.
+- Photos whose title, page or file name carry the place's name (or its street number and street) are tagged **the place** and go first, even if they are small or not wide (Night fix widens them). Other motels drop below them, and the AI look is told which place it is.
+- A green chip above the results shows the place and address Scout settled on.
+- Without the AI service, a name in capitals (or "in quotes") still works. Searches for a kind of place ("a seedy motel", "police station") work as before. "An abandoned motel off Boulder Highway" uses the road for extra searches but still looks for a motel.
+
+**Touch up** (wand) on every card: the very same picture, sharper and cleaner, in its own shape (as near as the model allows). Its framing, light, colours and look stay as they are. With words in the card's Revise box, it also makes that one small change ("fix the broken sign"). It costs one picture, like Generate.
+
+## Night fix and Revise (0.12.0)
+
+Every card now has two buttons that change the picture itself rather than prompting a new one:
+
+- **Night fix** (moon): the same place, made a 16:9 backdrop. A tall or narrow photo is widened by filling in past its edges; it is made deep night (around 3 AM) in your Always include style, sharpened, and cleared of watermarks, captions and people in the foreground. Good for found photos that are nearly right.
+- **Revise** (pen): type one change ("add rain", "take out the cars", "more pink neon") and press Enter. Only that changes; the new card keeps its Revise box open so you can keep going.
+
+Both make a new card just before the old one, which stays. Both need a generator (your Forge's AI service, such as UnoRouter, picked under Options → Generate with) and cost one picture each. Re-photograph (camera) is the old moon button: it re-shoots the place from your description. Generated cards now name the service that made them (unorouter.com) instead of "openrouter".
+
+## AI look and more results (0.11.0)
+
+- **AI look** (Options, on by default when the Forge has an AI service). After each search, a vision model on your service (UnoRouter, OpenRouter…) looks at every picture.
+  - It marks each one out of 10 for your scene: the right kind of place, a wide view, no people, captions or watermarks.
+  - The list re-sorts by that mark. Pictures it turns down (3 or less) sink to the bottom, dimmed, with its reason.
+  - Scout picks a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini), or you can name one under *AI look model*.
+  - About a cent a search. A search repeated today is free, because the marks are remembered.
+- **More results:** the plain subject of the search ("Parking lot outside of Walmart") always goes along with the Forge's search terms. When fewer than 24 pictures come back, Scout searches again for the plain kind of place without names ("parking lot night"). Up to 90 pictures are scored, up from 60.
+- Fixed: a greyed-out tick box (AI look, Smarter search terms) no longer switches the setting off while the AI service isn't connected yet.
+
+**0.10.2:** whole-web (Brave) results no longer include TV news stills and social posts. Scout skips news, video and social sites, titles that read like a news story (breaking, shooting, arrest…), and pictures Brave gives no size for, which are almost always small article thumbnails.
+
+**0.10.1:** Never include now takes up to 60 items, up from 30, when the 31st was silently dropped. A leading "no" ("no people") is read as "people", because the generator is already told "Do not include:".
+
+## Vibes (0.10.0)
+
+At the top of the Prompt section, **Vibe** saves the Always include and Never include boxes together under a name ("Gritty noir", "Neon fever dream"…), for the whole world.
+- Pick a vibe to load both boxes.
+- Type a name and press **Save vibe** (or Enter). The same name updates that vibe.
+- An *edited* mark shows when the boxes differ from the loaded vibe.
+- The bin deletes the vibe and leaves the boxes as they are.
+
+**0.9.4:** UnoRouter sent pictures back at 1K through chat, although Scout asked for 2K. A Gemini model is now asked through Gemini's own API (`/v1beta`) first, where the size is honoured. Chat also sends the size the way Google's OpenAI form reads it. The helper window logs which route each picture took.
+
+**0.9.3:** the name box on a result card has its own row. In a narrow window, a generated card's extra buttons squeezed it to a sliver you couldn't type in.
+
+## Your Forge's AI service, such as UnoRouter (0.9.1)
+
+Generate and Restyle go through whatever service the Forge is connected to: OpenRouter, UnoRouter or another OpenAI-style proxy. Scout uses the Forge's address and key, so there is nothing to set up. The Nano Banana choices are named after the service ("Nano Banana Pro via unorouter.com"), and the service's own name for a model is found automatically (UnoRouter calls Pro `gemini-3-pro-image-preview`). Below them, Options lists every picture model the service offers.
+
+**Think hard (0.9.2):** Nano Banana 2.1 and Nano Banana 2 plan the picture before drawing it, as they did on Higgsfield. A service that refuses the setting is asked again without it. Pro always thinks.
+
+A proxy is asked through chat first, then through Gemini's own API at `/v1beta`, then through `/images/generations`. If a model only answers in words, Scout says so; try another model.
+
+## OpenRouter instead of Higgsfield (0.9.0)
+
+Generate and the moon (restyle) button can use **OpenRouter** instead of Higgsfield: you pay per picture from your OpenRouter balance, with no credits that reset. Options → **Generate with** has an *OpenRouter* group:
+- **Nano Banana 2.1** (~$0.05 at 2K, ~$0.08 at 4K)
+- **Nano Banana Pro** ($0.13 at 2K, $0.24 at 4K)
+- **Nano Banana 2** ($0.10 at 2K, $0.15 at 4K)
+
+Prices are OpenRouter's on 2026-12-01. Nano Banana 2.1's price is an estimate, because OpenRouter lists it per token. A toast shows what each picture actually cost.
+
+- **OpenRouter picture size**: 2K (default; Save's free Quick upscale takes it to 4K) or 4K.
+- **OpenRouter key**: if the Forge is connected to OpenRouter, Scout uses the Forge's key and the box says so. Otherwise paste a key (kept in this browser only), or put `"openrouterKey"` in the helper's `config.json`.
+- Higgsfield's upscale and Widen with AI still need Higgsfield. "Look up real photos first" is a Higgsfield-only feature.
+- Needs the 0.9.0 helper: restart *Start Scene Scout.bat*.
+
+## Save into (0.8.0)
+
+Under the search bar, **Save into** picks the folder saved pictures go in: a Foundry scene goes in the Scene folder with that path, a Library picture in the Library folder with that path, and Mind's Theater's Scenes tab shows both there. The list is the chronicle's master folders (numbered, Las Vegas by Night's fifteen) with your subfolders under them. **Best match for the search** (the default) guesses from the search words: "Fremont Street at 3 AM" goes to Downtown & Fremont Street, "motel off Boulder Highway" to the East Valley; with no match it goes in no folder. The folder is fixed when you press Save, so a queued batch keeps it even if you search again. Make subfolders in the Scenes tab, or choose **New folder…** (type "Parent / Child" for one inside another). Needs Mind's Theater 0.27.0 for the master folders and the guess; without it the list is the Foundry Scene folders. It replaces Options → "Put new scenes in". Also: saving no longer makes the result list jump to the top.
 
 ## The prompt: want, always, never (0.7.0)
 

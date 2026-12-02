@@ -41,18 +41,19 @@ All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
 
 ## Module versions
 
-Live = what is installed and running. Master = what `master` had before the
-2026-11-30 merge; `master` now has the live versions.
+Live = what is installed and running. Master = what `master` has (the
+2026-11-30 evening work was fast-forwarded into master at 23:45Z; the folders and
+moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
+| minds-theater | 0.27.2 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.0 | 0.12.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
+| vtm-chronicle-core | 0.6.0 | 0.5.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
@@ -70,6 +71,18 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
+| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
+| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
+| vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
+| vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
+| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
+| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
+| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
+| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -108,6 +121,82 @@ live (backup `Data/modules/_vtm-backup-20261202-feed-0.12.0-forge-0.48.0.tar`).
   FACES=<dir of face0..8.png> for nicer screenshots).
 
 ## What changed recently (2026-11-29 / 30)
+## What changed recently (2026-11-29 / 30 / 12-01)
+
+**2026-12-01, 0.9.1.** The Forge talks to Poorly's UnoRouter proxy
+(api.unorouter.com/v1), not OpenRouter. Scout now sends the Forge's
+`baseUrl` and `apiKey` as `orBase` / `orKey`. For a base that isn't
+openrouter.ai, the helper:
+- maps the model name to the proxy's own id from `/models` (tail match, or
+  with `-preview` added);
+- tries chat/completions with modalities and image_config, then Gemini-native
+  `/v1beta/models/{m}:generateContent`, then OpenAI `/images/generations`;
+- reads pictures from message.images, image parts, data URLs or markdown links
+  in the text, and Gemini inlineData.
+
+0.9.2: for the flash Nano Bananas, the helper sends think-hard (`reasoning.effort` high and `thinkingConfig.thinkingLevel` high). On a 400 it asks once more without them.
+0.9.4: UnoRouter's chat route returned 1376×768 when 2K was asked. Gemini models now try `/v1beta` generateContent first, and chat also sends `extra_body.google.image_config`. The helper prints `[scout] <service> <model> via <route>: HTTP <code>`.
+0.10.0: vibes (world setting `vibes` [{name, always, never}]): named presets of the houseStyle + avoid boxes, in a row at the top of the Prompt section.
+0.11.0: AI look (`POST /vision`). The helper sends thumbnails (448 px data URLs, 10 to a call, 4 calls at a time) to a vision model on the Forge's service (`pick_vision_model` prefers gemini-3-flash / 2.5-flash / claude-haiku / gpt mini, or the `visionModel` client setting). It reads JSON {ratings:[{n, fit, why}]} and keeps the marks in `cache/vision.json`. The panel runs it after each search (`aiLook` client setting) and re-sorts with `rankCompare` (`AI_REJECT` = 3 sinks). Search: the plain subject is always added to the Forge's queries (up to 4); a `broad_query` second round runs when fewer than 24 pictures pass; the scoring cap is 90. Tests: `tests/scout-vision-test.py`, scout-rules, browser smoke.
+
+0.12.0: Night fix and Revise. `/generate` takes mode `fixup` (`fixup_prompt`: 16:9 via `wider_note`, deep night, sharpen, house style + match-look refs) and `revise` (`revise_prompt`: body.change only, no style, no refs). Both send the card's picture as the first image, title "(fixed up)" / "(revised)" (marks don't pile up), `from` = source id. Panel: `#edit`, Night fix / Revise / Re-photograph buttons, per-card Revise box (`state.revise`). `service_name` drops a leading api./www. Tests: scout-openrouter, browser smoke. Untested against real UnoRouter edits.
+
+0.13.0: named places. `find_place` (cached in `cache/places.json` for 30 days) works like this: `ai_place` (a cheap model on the Forge's service, when the panel sends orBase/orKey), else `heuristic_place` (capitalised run or quoted). It then runs `osm_lookup` (Nominatim) and builds `place_queries`. If the place is `strict`, its queries lead, `ask_sources(most=7, paid=2, loose=True)` runs, `place_match` gives 1 for the place (tag "the place", relevance 1, small or tall photos kept), and the broad round is skipped when there are 6 or more of the place. A non-strict place (a road near a kind of place) only adds queries. Search events carry `place`; the panel shows a chip and passes `place` to `/vision` (`place_line`). Touch up: `/generate` mode `touchup` (`touchup_prompt`, `nearest_ratio`; `or_run(aspect=)`). Theater 0.27.2: the Scenes tab takes dropped files and web pictures (`picturesIn`, `addDropped`, `markBackdrops`); `addToLibrary` keeps `role`. Tests: `tests/scout-place-test.py`, scout-openrouter, browser smoke.
+
+0.14.0: Auto upgrade on Save (branch `claude/project-thread-wevzt2`, stacked on 8oqnnc). Helper `POST /quality` (`do_quality`): `crop_width` < `SMALL_W` 1920 (or 3840 with upTo 4K) = small; `sharpness` (fine detail lost by a 2x down/up, over detail lost by a 3 px blur, measured at ≤1920 wide) < `SOFT_BELOW` 0.33 = blurry; a `STOCK` domain or `ask_watermark` (the vision model, 1024 px, JSON {watermark, why}) = watermark. Answers memoised in `QUALITY_MEMO`. `fetch_full` keeps the last 3 full pictures so check, Touch up and Save download once. Panel: `#upgraded` runs before `/prepare` in `#saveOne` (rules `upgradeAim`/`upgradeLabel`), client setting `autoUpgrade` needed|under4k|off, the touched-up card is saved and the original gets a quality chip; `c.upgradedTo` stops a second AI picture. Skipped for AI-made cards and when the AI service isn't the Generate with choice. Tests: `tests/scout-quality-test.py`, scout-rules, browser smoke. Untested against real UnoRouter.
+
+0.15.0: pictures from anywhere on the web (same branch). Helper: `bigger_urls` (site thumbnail rules) + `upsize` (`fetch_quick` asks like a browser with the page as Referer; `FETCH_HEADERS` remembers that for later fetches); `/page` (`page_image_urls` via `_PageParser`: og/twitter, srcset, data-* lazy attributes, links to image files, image addresses in scripts; `grab_pictures` keeps ≥640 wide, ≥1:1); `/import` of a non-image address runs `do_page`; `/quality` returns `bigger` when the site keeps a larger copy. Inbox: `INBOX` {boot, seq, items}, `GET /inbox?after&boot` (also `scan_inbox` of `inboxDir`, default ~/Pictures/Scout inbox, seen files in cache/inbox-seen.json), `POST /inbox/add` from the `GET /send` window (SEND_PAGE), `/inbox/open`. Mapillary: source `mapillary` (KEYED mapillaryKey, set from the panel by `POST /setkey`), `mapillary_near` adds ≤12 non-pano photos within ~100 m of the place's OSM lat/lon (osm_lookup now returns lat/lon) as "the place" + "street photo". Panel: `sendToScoutHref` bookmark (rules), `#pollInbox` every 4 s (client setting `inboxMark`), `#onPaste`, Mapillary token box. Tests: `tests/scout-web-test.py`, browser smoke (bookmark on a page, Send window, inbox arrival, paste). Untested on real sites.
+`POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
+image endpoint is not documented (openapi.json is blocked to fetchers), so the
+first real Generate is the test.
+
+**2026-12-01, later (same branch).** Poorly: "our modules reset the scroll to
+the top whenever anything gets clicked (e.g. deleting scenes); fix every
+instance." Core 0.6.0 `scripts/scroll-keep.js`, installed at Core init: a
+global scroll keeper scoped to suite windows (ids/classes vtm*, minds-theater*,
+mt-*, nf-*; `<body>` itself excluded since it carries vtmc-ui). It records
+each scrolled box, restores a box that jumps up within 1.5 s of a DOM change
+inside it unless the user (wheel/touch/nav keys/scrollbar) or code (patched
+scrollTop setter, scrollTo/scroll/scrollBy, scrollIntoView) scrolled it, maps
+a replaced box to its replacement (nearest id ancestor + steady classes +
+index, same first-child view), and re-applies a scrollTop that code set before
+the content existed. Opt out: `data-scroll-reset`, `api.scroll.forget(el)`.
+Theater 0.27.1 also restores `.mt-body` after `_onRender` mounts a tab.
+Tests: `tests/browser/scroll-keep-test.mjs`, delete-keeps-scroll step in the
+scenes smoke (fails without the keeper).
+
+**2026-12-01, later (same branch).** Higgsfield went to 0 credits (the plan
+lapsed), so Poorly asked for Nano Banana without it. Scene Scout 0.9.0 can
+Generate or Restyle through OpenRouter. Model values `or:<slug>` go to
+`google/gemini-nano-banana-2.1`, `google/gemini-3-pro-image` or
+`google/gemini-3.1-flash-image`. The helper (`or_run`) posts to
+`/api/v1/images` with `resolution` and `aspect_ratio` 16:9, and sends pictures
+as `input_references` data URLs. If that endpoint is missing it falls back to
+chat/completions with `modalities` and `image_config`. The key comes from the
+window (Scout client setting `orKey`, else the Forge's `apiKey` when its
+`baseUrl` is openrouter.ai), else config.json `openrouterKey`. `orSize` is
+2K or 4K. The cost is returned as `candidate.cost` and shown in a toast.
+Tests: `tests/scout-openrouter-test.py` (stand-in OpenRouter) and an
+OpenRouter step in the browser smoke. Not yet tried against the real
+OpenRouter.
+
+**2026-12-01 (branch `claude/project-thread-8oqnnc`, on top of master
+8f9b9d4).** Poorly asked for a master folder structure for Las Vegas by Night
+in the Scenes tab, a folder dropdown when saving from Scout, and "a scene sets
+the mood" with Jukebox music and light tint but no weather. Mind's Theater
+0.27.0: the Scenes tab is one folder tree for scenes and backdrops (a folder is
+its path; `folder-rules.js` rules, `folders.js` store), master folders first
+(world setting `masterFolders`, default the fifteen Vegas regions, made once as
+Foundry Scene folders via `masterMade`, protected from rename/delete in the
+tab, "Restore" button if missing); a picture's mood (`moods.js`, world setting
+`moods`, keyed by picture path) applied in `panel.js setBackground` (light in
+the same commit, music via Jukebox `api.jukebox`, skipped in private preview).
+Scene Scout 0.8.0: "Save into" row under the search bar (`saveFolder` client
+setting, default `__guess__`: master folder guessed from the search words via
+`api.folders.guess`); folder fixed at enqueue time; `#patchCards` no longer
+uses replaceChildren (it reset the scroll). Jukebox (Ambiance) 0.13.0:
+`api.jukebox` (playlists, nowPlaying, play, stop). Tests:
+`tests/minds-theater-folders-moods-test.mjs`, browser smoke updated.
 
 **2026-12-02, Phone 0.33.0: easier moving (branch `claude/project-thread-v381xk`).**
 New `scripts/move.js`: one pointerdown (capture) on each frame moves it from
@@ -389,6 +478,18 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scenes tab 0.26 / Scout 0.6 / Tonight's set list.** Backdrops beside scenes,
   set list Next with preloading on players' screens, Scout live results and
   Save all. Only checked in a browser with Foundry stand-ins.
+- **Folders + moods (Theater 0.27 / Scout 0.8 / Jukebox 0.13).** First start
+  makes the 15 master Scene folders; moving a scene and a backdrop into one
+  path; Scout's Save into guess; a mood's light and music when a card, the set
+  list or Night Desk makes the picture the backdrop. Stand-ins only.
+- **Scout web pictures (0.15.0).** Drag Send to Scout to the bookmarks bar and use it on a few real sites; paste a hotel gallery page; try the inbox folder and a Mapillary token on a named place.
+- **Scout Auto upgrade (0.14.0).** Save a small web photo and a sharp 4K one with the UnoRouter model picked: only the small one gets a Touch up. Check the watermark look on a stock photo, and that blur flags look right.
+- **Scout via OpenRouter (0.9.0).** Generate and Restyle with each of the three
+  OpenRouter models at 2K and 4K. Check that the picture is 16:9, the cost toast
+  appears, and the Forge's key is picked up.
+- **Scroll keeper (Core 0.6.0).** Click around every suite window while
+  scrolled down (Scenes delete, Night Desk, Forge, phone apps, Battle Mode)
+  and check nothing jumps; also that tab switches still start at the top.
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.

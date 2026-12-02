@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>body{margin:0;font-family:sans-serif} .box{height:200px;overflow:auto;border:1px solid #999;width:300px} .row{height:40px}</style>
+</head><body class="vtmc-ui">
+<div id="vtm-test" class="vtmc-window"><div class="window-content box" id="wc"></div></div>
+<div id="chat-log" class="box"></div>
+<script type="module">
+import { installScrollKeeper } from "../../vtm-chronicle-core/scripts/scroll-keep.js";
+installScrollKeeper();
+const rows = (n, tab = "a") => `<div class="view" data-tab="${tab}"><div class="list">${Array.from({ length: n }, (_, i) => `<div class="row">row ${i}</div>`).join("")}</div></div>`;
+window.rows = rows;
+// a redraw the way the suite's windows do it: empty the box (the browser looks at it once, as a real render does), then fill it again
+window.redraw = (el, html) => { el.innerHTML = ""; void el.offsetHeight; el.innerHTML = html; };
+document.getElementById("wc").innerHTML = rows(50);
+document.getElementById("chat-log").innerHTML = rows(50);
+window.READY = true;
+</script></body></html>
