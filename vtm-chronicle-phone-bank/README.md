@@ -73,6 +73,12 @@ An NPC phone shows that NPC's own bank, so NPCs can pay characters.
 Besides `deposit`, the api now has `charge({ actorId, amount, from, meta })` (GM only): a charge from a merchant, like the Storyteller's own
 charge button. The Night Desk's timed drops use both.
 
+## Sideways phone (0.1.7)
+
+Turned wide, the home screen puts the balance and the Pay, Send and Activity
+buttons on the left and the lists on the right. Other screens are a centred
+column. Upright is unchanged.
+
 ## Under the hood
 
 - Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).

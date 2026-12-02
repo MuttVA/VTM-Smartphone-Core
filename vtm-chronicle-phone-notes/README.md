@@ -64,6 +64,9 @@ start. Tests: `tests/notes-rules-test.mjs`, `tests/browser/notes-smoke.mjs`.
 
 ## Changelog
 
+- **0.8.0** (2026-12-02): sideways phone. Turned wide, notes show in columns
+  with the search beside the title, and the editor is a centred page. Upright
+  is unchanged.
 - **0.7.0** (2026-12-01): rebuilt app. Checklists, autosave, pinned notes,
   folders, search, undo, Chronicle UI look with Notes' own amber. Storyteller
   handouts to players' phones (from a note, an NPC phone or a Journal entry)

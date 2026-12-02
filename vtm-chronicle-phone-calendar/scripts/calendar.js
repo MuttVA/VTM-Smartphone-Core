@@ -657,7 +657,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // Surfaces this app under "Chronicle Settings" in the GM Panel, since
     // it has GM-only controls (advancing/setting the date, pause/resume).
     adminAccess: true,
-    render: renderCalendarApp
+    render: renderCalendarApp,
+    // Phone 0.32+: sideways layout in calendar.css (clock panel on the left, cards on the right).
+    wide: true
   })
 
   phone.registerClockProvider(() => formatTime(getCurrentDate()))

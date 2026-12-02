@@ -407,7 +407,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // Surfaces this app under "Chronicle Settings" in the GM Panel, since
     // it has GM-only controls (temperature, condition, per-player location).
     adminAccess: true,
-    render: renderWeatherApp
+    render: renderWeatherApp,
+    // Phone 0.32+: sideways layout in weather.css (sky on the left, cards on the right).
+    wide: true
   })
 
   phone.registerWeatherProvider(getWeatherDisplay, { appId: MODULE_ID })

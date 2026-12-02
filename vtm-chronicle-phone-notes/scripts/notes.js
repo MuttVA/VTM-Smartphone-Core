@@ -1139,7 +1139,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // Unread handouts. Inside a GM's NPC Phone, Notes belongs to that NPC's Actor instead,
     // so every NPC phone doesn't share one Notes list (NPCs have no User of their own).
     badge: (user, pinnedActor) => (pinnedActor || user?.isGM ? 0 : unreadCount(user)),
-    render: (contentEl, context) => mountApp(contentEl, context)
+    render: (contentEl, context) => mountApp(contentEl, context),
+    // Phone 0.32+: sideways layout in notes.css (notes in columns, a centred page to write on).
+    wide: true
   })
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Notes' })
   console.log(`${MODULE_ID} | Registered with the phone`)

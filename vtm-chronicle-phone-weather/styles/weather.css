@@ -166,3 +166,29 @@
 .vwx :focus-visible { outline: 2px solid var(--vwx-accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .vwx-switch span, .vwx-switch span::after { transition: none; } }
 body.vtmc-reduce-motion .vwx-switch span, body.vtmc-reduce-motion .vwx-switch span::after { transition: none; }
+
+/* ---------- Sideways phone (0.5, Phone 0.32+): the sky and temperature on the left,
+   the hours, tiles and Storyteller card on the right. Pure layout, no re-render. ---------- */
+#vtm-phone-frame[data-orient="wide"] .vwx {
+  margin: -14px -14px -18px -44px;
+  min-height: calc(100% + 32px);
+  padding: 12px 14px 22px 56px;
+  display: grid;
+  grid-template-columns: minmax(210px, 38%) minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  column-gap: 18px;
+  row-gap: 10px;
+}
+#vtm-phone-frame[data-orient="wide"] .vwx > * { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .vwx > .vwx-hero {
+  grid-column: 1;
+  grid-row: 1 / span 30;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  padding-top: clamp(24px, calc(var(--vtm-wide-h, 440px) * 0.1), 80px);
+}
+#vtm-phone-frame[data-orient="wide"] .vwx-temp { font-size: clamp(64px, calc(var(--vtm-wide-h, 440px) * 0.2), 128px); }
+#vtm-phone-frame[data-orient="wide"] .vwx-blurb { max-width: 300px; }
+#vtm-phone-frame[data-orient="wide"] .vwx-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

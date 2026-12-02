@@ -255,7 +255,7 @@ try {
   // Apps opened from the home screen get the right flag each time.
   await p.evaluate(async () => { await PHONE.mainView.unlockAndShow(); await PHONE.mainView.openApp('vtm-chronicle-phone-notes') })
   await settle(p)
-  eq((await frame(p)).appWide, '0', 'Notes (no wide pass yet) uses the fallback column')
+  eq((await frame(p)).appWide, '1', 'Notes (own wide layout since 0.8) is flagged wide')
   await p.evaluate(() => PHONE.mainView.goHome())
   await settle(p)
   eq((await frame(p)).appWide, null, 'home has no app flag')

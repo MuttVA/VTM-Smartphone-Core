@@ -59,22 +59,37 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.32.1 | 0.30.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
-| vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
-| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
+| vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
 ## What changed recently (2026-11-29 / 30)
+
+**2026-12-02, sideways phase 5: Weather 0.5.0, Calendar 0.5.0, Notes 0.8.0,
+Bank 0.1.7, Bleedr 0.3.0 (branch `claude/project-thread-v381xk`).** All CSS
+under `#vtm-phone-frame[data-orient="wide"]` plus `wide: true`; nothing
+re-renders on a turn. Weather: hero sticky in a left column, tiles auto-fill.
+Calendar: hero is a full-height sticky left panel. Notes: title and search on
+one row, notes in columns, editor text centred at 720px (a note being typed
+keeps text and focus across turns). Bank: the home screen is wrapped in two
+`.mmb-col` divs that are `display: contents` upright (pixel-identical) and
+become balance/buttons left, lists right; other screens a centred 600px column.
+Bleedr: tab bar becomes a left rail, card beside vertical swipe buttons,
+profile photo beside the words, chats/lists capped. Harness gained
+`foundry.utils.hasProperty`; `phone-wide-smoke` now expects Notes to be wide.
+Test: `tests/browser/misc-wide-smoke.mjs` (48 checks). Upright screenshots
+diffed against the previous commit: identical apart from the clock and moon.
 
 **2026-12-02, sideways phase 4: Nightfeed 0.12.0 (branch
 `claude/project-thread-v381xk`).** CSS only, at the end of `feed.css`: `.nf`

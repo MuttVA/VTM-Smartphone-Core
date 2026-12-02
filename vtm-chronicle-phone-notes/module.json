@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-notes",
   "title": "VtM Chronicle Suite — Phone: Notes",
   "description": "Adds a Notes app to the VtM Chronicle Phone: rich-text notes with checklists, autosave, pinned notes, folders and search, plus Storyteller handouts sent to players' phones (from a note or a Journal entry) with read receipts. Requires vtm-chronicle-phone.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

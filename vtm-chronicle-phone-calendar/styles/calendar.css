@@ -139,3 +139,36 @@
 .vcal .vcal-set-btn { width: 100%; }
 
 .vcal :focus-visible { outline: 2px solid var(--vcal-accent); outline-offset: 2px; }
+
+/* ---------- Sideways phone (0.5, Phone 0.32+): the clock and night bar fill a panel on the
+   left, Tonight / Month and their cards scroll on the right. Pure layout, no re-render. ---------- */
+#vtm-phone-frame[data-orient="wide"] .vcal {
+  margin: -14px -14px -18px -44px;
+  min-height: calc(100% + 32px);
+  padding: 0 14px 22px 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 38%) minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+#vtm-phone-frame[data-orient="wide"] .vcal > * { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .vcal > .vcal-tabs { margin-top: 12px; }
+#vtm-phone-frame[data-orient="wide"] .vcal > .vcal-hero {
+  grid-column: 1;
+  grid-row: 1 / span 30;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(var(--vtm-wide-h, 440px) - 34px);
+  margin: 0;
+  padding: 0 18px 0 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-bottom: 0;
+  border-right: 1px solid var(--vcal-line);
+}
+#vtm-phone-frame[data-orient="wide"][data-wide-size="huge"] .vcal > .vcal-hero { height: calc(var(--vtm-wide-h, 700px) - 40px); }
+#vtm-phone-frame[data-orient="wide"] .vcal-time { font-size: clamp(44px, calc(var(--vtm-wide-h, 440px) * 0.13), 96px); }

@@ -1,4 +1,4 @@
-/* VtM Chronicle Suite — Phone: Notes (0.7.0)
+/* VtM Chronicle Suite — Phone: Notes (0.8.0)
    Notes keeps its own amber brand (the app icon's yellow pad) on the suite's dark glass.
    Handouts read like paper slipped under a door. Every rule is scoped under .vn
    (phone CSS is global). Reads Chronicle UI tokens (--vtmc-*) with fallbacks. */
@@ -249,3 +249,32 @@ body.vtmc-reduce-motion .vn *, body.vtmc-reduce-motion .vn { animation: none !im
 .vn-dialog fieldset { display: flex; flex-direction: column; gap: 4px; }
 .vn-dialog .vn-dialog-check { flex-direction: row; align-items: center; gap: 6px; }
 .vn-dialog .vn-dialog-check span { opacity: 0.65; }
+
+/* ---- Sideways phone (0.8, Phone 0.32+). The list spreads into columns of notes, the editor
+   and handouts read as a centred page. Pure layout: nothing re-renders on a turn, so a note
+   being written keeps its text, caret and pending save. */
+#vtm-phone-frame[data-orient="wide"][data-mode="app"][data-app-wide="1"] > .vtm-phone-screen:has(> .vn) { padding: 0; }
+#vtm-phone-frame[data-orient="wide"] .vn { padding-left: 40px; }
+/* list: title and search share a row, chips under them, notes in columns */
+#vtm-phone-frame[data-orient="wide"] .vn-view-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > .vn-head { grid-column: 1; grid-row: 1; padding-right: 4px; }
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > .vn-search { grid-column: 2; grid-row: 1; align-self: center; margin: 8px 14px 4px auto; width: min(100%, 420px); }
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > .vn-chips { grid-column: 1 / -1; grid-row: 2; }
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > .vn-body { grid-column: 1 / -1; grid-row: 3; padding-right: 14px; }
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > .vn-foot { grid-column: 1 / -1; grid-row: 4; padding-bottom: 18px; }
+#vtm-phone-frame[data-orient="wide"] .vn-view-list > :not(.vn-head, .vn-search, .vn-chips, .vn-body, .vn-foot) { grid-column: 1 / -1; grid-row: 1 / -1; }
+#vtm-phone-frame[data-orient="wide"] .vn-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(240px, calc(var(--vtm-wide-h, 440px) * 0.62), 380px), 1fr));
+}
+#vtm-phone-frame[data-orient="wide"] .vn-list > .vn-row { box-shadow: 1px 0 0 var(--vn-line); }
+/* editor and handouts: a page down the middle, tools under it */
+#vtm-phone-frame[data-orient="wide"] .vn-view-edit .vn-editable { padding-inline: max(18px, calc((100% - 720px) / 2)); }
+#vtm-phone-frame[data-orient="wide"] .vn-view-edit .vn-meta { padding-inline: 18px; }
+#vtm-phone-frame[data-orient="wide"] .vn-view-edit .vn-tools { justify-content: center; gap: 14px; padding-bottom: 20px; }
+#vtm-phone-frame[data-orient="wide"] :is(.vn-view-handout) .vn-letter { max-width: 600px; margin-inline: auto; }
+#vtm-phone-frame[data-orient="wide"] :is(.vn-view-handout) { padding-bottom: 14px; }

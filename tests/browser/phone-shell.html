@@ -41,6 +41,7 @@ window.foundry = {
     randomID: () => Math.random().toString(36).slice(2, 18),
     getRoute: (p) => '/' + p.replace(/^\//, ''),
     getProperty: getPath,
+    hasProperty: (o, k) => getPath(o, k) !== undefined,
     setProperty: setPath,
     deepClone: (o) => structuredClone(o),
     mergeObject: (a, b) => Object.assign(a, b),
