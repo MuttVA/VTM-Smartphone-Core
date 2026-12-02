@@ -59,6 +59,17 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.1.0 (2026-12-02): Nocturne Maps 2.0 preview
+
+- New screen, off by default: Game Settings > Phone: Maps > "Nocturne Maps 2.0 (preview)", per person.
+- MapLibre map on OpenFreeMap's free vector tiles: smooth zoom, rotate, 3D buildings. Looks: Auto (follows the in-game clock), Default, Night, Satellite.
+- One search for addresses, businesses, landmarks, your saved places and people. Geoapify (world setting "Geoapify key") finds exact house numbers; street-only results are marked "Approx." with a yellow pin.
+- A bottom card with three sizes (peek, half, full) you drag between. No tab bar.
+- Chips (Restaurants, Coffee, Gas...) from Geoapify Places, with hours, phone and website.
+- Directions: Car, Bus, Walk, Celerity, route on the map, Geoapify steps. A player's Go asks the Storyteller; a yes moves them (and the clock, if the GM picks that).
+- Storyteller tools behind the crown: key status, starting view, add a chronicle place, Move here.
+- tools/preview2.html: the new screen on a stand-in Foundry, for a look without a world. tools/geo-test.html: the address and places check.
+
 ## 1.0.2 (2026-12-02)
 
 - Maps now shows under Chronicle Settings on the GM's own phone, so the GM can open it without a player phone.

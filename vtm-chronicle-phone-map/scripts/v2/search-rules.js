@@ -81,12 +81,13 @@ const BY_LENGTH = [...GEO_CATS].sort((a, b) => b[0].length - a[0].length)
 /** { label, icon } for a list of Geoapify categories ("catering.restaurant.pizza", ...). */
 export function geoCategory (categories = []) {
   const list = Array.isArray(categories) ? categories : [categories]
-  let best = null
+  // The first category Geoapify lists is the main one; within it, the most specific label wins.
   for (const c of list) {
     const hit = BY_LENGTH.find(([p]) => c === p || String(c).startsWith(p + '.'))
-    if (hit && (!best || hit[0].length > best[0].length)) best = hit
+    if (hit && hit[0] !== 'building') return { label: hit[1], icon: hit[2] }
   }
-  return best ? { label: best[1], icon: best[2] } : null
+  const any = list.map(c => BY_LENGTH.find(([p]) => c === p || String(c).startsWith(p + '.'))).find(Boolean)
+  return any ? { label: any[1], icon: any[2] } : null
 }
 
 /**
