@@ -37,6 +37,11 @@ S.ask_watermark = lambda img, base, key, model: (False, '', 0.0004)
 S.ai_place = lambda query, city, base, key: {"specific": False}   # 0.13.0: no AI or map lookups in the smoke test
 S.osm_lookup = lambda name, city: {}
 S.do_ai_models = lambda body: dict(service='unorouter.com', models=['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1'], total=40)
+# 0.15.0: web pictures (Send to Scout, pages, paste) without the network; the inbox folder in a temp folder
+S.fetch_quick = lambda url, referer='': None if 'tiny' in url else Image.new('RGB', (1600, 900), (40, 20, 60))
+S.bigger_urls = lambda url: []
+S.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+S.CONFIG_FILE.write_text(json.dumps({'inboxDir': os.path.join(os.environ['LOCALAPPDATA'], 'inbox')}))
 srv = S.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), S.Handler)
 print('ready', flush=True)
 srv.serve_forever()

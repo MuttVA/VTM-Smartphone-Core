@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel } from './scout-rules.js'
+import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel, sendToScoutHref, inboxNew } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -144,7 +144,7 @@ function forgeConnection () {
 }
 const OPENROUTER = 'https://openrouter.ai/api/v1'
 const viaOpenRouter = model => String(model || '').startsWith('or:')
-const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
+const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr', 'mapillary']
 
 /**
  * The folders a save can go to, in the Scenes tab's order: Mind's Theater's folder tree (its master folders first, then the rest, with their subfolders), or without it the Foundry
@@ -248,7 +248,10 @@ class SceneScout extends ApplicationV2 {
       refresh: SceneScout.#onRefresh,
       focus: SceneScout.#onFocus,
       autofocus: SceneScout.#onAutofocus,
-      addLink: SceneScout.#onAddLink
+      addLink: SceneScout.#onAddLink,
+      sendHelp: SceneScout.#onSendHelp,
+      openInbox: SceneScout.#onOpenInbox,
+      saveMlyKey: SceneScout.#onSaveMlyKey
     }
   }
 
@@ -552,7 +555,7 @@ class SceneScout extends ApplicationV2 {
             <span class="sc-checks">
               <label><input type="checkbox" data-opt name="src-wikimedia" ${on('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
               <label><input type="checkbox" data-opt name="src-openverse" ${on('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
-              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr']].map(([id, label]) => {
+              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr'], ['mapillary', 'Street photos of a named place (Mapillary)']].map(([id, label]) => {
                 const has = !!h?.keys?.[id]
                 return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${on(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
               }).join('')}
@@ -595,6 +598,9 @@ class SceneScout extends ApplicationV2 {
           <label title="Kept in this browser only. Leave empty to use the Forge's connection (its address and key), or the helper's config.json (openrouterKey).">Own OpenRouter key (optional)
             <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeConnection()?.key ? `using the Forge's ${esc(forgeConnection().host)} key` : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
           </label>
+          <label title="Free: make a Mapillary account, then Developers → Register an application, and paste its Client Token here. Scout then adds street photos taken within about 100 m of a named place it finds on the map (they are daytime; Night fix them).">Mapillary token (street photos)
+            <span class="sc-keyrow"><input class="vtmc-input" name="mlyKey" type="password" autocomplete="off" placeholder="${h?.keys?.mapillary ? 'saved in the helper' : 'MLY|…'}"><button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveMlyKey" ${h?.ok ? '' : 'disabled'}>${h?.keys?.mapillary ? 'Replace' : 'Save'}</button></span>
+          </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
           <label>When I press Save
             <select class="vtmc-input" name="saveTo" data-opt>
@@ -620,8 +626,10 @@ class SceneScout extends ApplicationV2 {
         </div>
       </details>
       <div class="sc-bar sc-own" data-block="own">
-        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste an image address, or drag an image or file anywhere onto this window" autocomplete="off">
-        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
+        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste a picture or a whole page's address (Ctrl+V a copied picture works too), or drag pictures onto this window" autocomplete="off">
+        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''} title="A picture comes at the biggest size its site keeps; a page brings every big picture on it"><i class="fa-solid fa-plus"></i> Add</button>
+        <a class="vtmc-btn vtmc-btn--ghost sc-sendlink" href="${esc(sendToScoutHref(helperUrl()))}" data-action="sendHelp" draggable="true" title="Drag this to your browser's bookmarks bar. Then on any web page, click the bookmark: pick the pictures and they arrive here as cards."><i class="fa-solid fa-bookmark"></i> Send to Scout</a>
+        <button class="vtmc-btn vtmc-btn--ghost" data-action="openInbox" ${h?.ok ? '' : 'disabled'} title="${esc(`Pictures you save into this folder show up here as cards: ${this.inboxDir || 'Pictures\\Scout inbox'}`)}"><i class="fa-solid fa-inbox"></i></button>
       </div>
       ${busy}
       <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `${s.place?.name ? `<span class="vtmc-chip sc-place" title="${esc(s.place.mapped ? 'Found on the map (OpenStreetMap)' : s.place.by === 'ai' ? 'Named by the AI' : 'From your words')}${s.place.aka?.length ? `. Also known as ${s.place.aka.join(', ')}` : ''}"><i class="fa-solid fa-location-dot"></i> ${esc(s.place.name)}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</span> ` : ''}Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
@@ -1048,8 +1056,12 @@ class SceneScout extends ApplicationV2 {
     this.state.busy = label
     this.render()
     try {
-      const { candidate } = await helper('/import', body, { timeout: 120000 })
-      this.state.candidates = [candidate, ...this.state.candidates.filter(c => c.id !== candidate.id)]
+      const r = await helper('/import', body, { timeout: 180000 })
+      const got = r.candidates ?? [r.candidate]
+      const ids = new Set(got.map(c => c.id))
+      this.state.candidates = [...got, ...this.state.candidates.filter(c => !ids.has(c.id))]
+      if (r.candidates) toast(`${got.length} picture${got.length === 1 ? '' : 's'} from "${r.title || r.page}"${r.skipped ? ` (${r.skipped} small or tall ones left out)` : ''}.`)
+      else if (r.candidate?.tags?.includes('full size found')) toast(`Found the full-size picture (${r.candidate.width}×${r.candidate.height}).`)
       ui16()?.sound?.('success')
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
@@ -1059,8 +1071,8 @@ class SceneScout extends ApplicationV2 {
   static async #onAddLink () {
     const el = this.element.querySelector('[name="link"]')
     const url = (el?.value || '').trim()
-    if (!url) return toast('Paste an image address first (right-click an image → Copy image address).', 'warn')
-    await this.#importImage({ url }, 'Fetching that image…')
+    if (!url) return toast('Paste a picture or page address first (right-click a picture → Copy image address, or copy the page address).', 'warn')
+    await this.#importImage({ url }, 'Fetching it (a page can take a little while)…')
     if (el) el.value = ''
   }
 
@@ -1083,9 +1095,82 @@ class SceneScout extends ApplicationV2 {
     toast('Could not read that. Try dragging the image itself, or paste its address.', 'warn')
   }
 
+  /** 0.15.0: Ctrl+V a copied picture (or a picture/page address, outside the text boxes) straight into Scout. */
+  async #onPaste (ev) {
+    const dt = ev.clipboardData
+    const file = [...(dt?.files ?? [])].find(f => f.type.startsWith('image/')) ??
+      [...(dt?.items ?? [])].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile()
+    if (file) {
+      ev.preventDefault()
+      const dataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file)
+      })
+      return this.#importImage({ dataUrl, name: file.name && file.name !== 'image.png' ? file.name : 'pasted picture' }, 'Reading the pasted picture…')
+    }
+    if (ev.target?.closest?.('input, textarea')) return
+    const text = (dt?.getData('text/plain') || '').trim()
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      ev.preventDefault()
+      return this.#importImage({ url: text }, 'Fetching it (a page can take a little while)…')
+    }
+  }
+
+  /** 0.15.0: pictures sent by the Send to Scout bookmark or saved in the Scout inbox folder arrive as cards. */
+  async #pollInbox () {
+    if (this._inboxBusy || !this.rendered || !this.state.health?.ok) return
+    this._inboxBusy = true
+    try {
+      const mark = this.inboxMark ?? setting('inboxMark') ?? {}
+      const r = await helper(`/inbox?after=${mark.seq ?? 0}&boot=${encodeURIComponent(mark.boot ?? '')}`, undefined, { timeout: 60000 })
+      this.inboxDir = r.dir
+      const fresh = inboxNew(this.state.candidates, r.candidates)
+      this.inboxMark = { boot: r.boot, seq: r.seq }
+      if (mark.boot !== r.boot || mark.seq !== r.seq) game.settings.set(MODULE_ID, 'inboxMark', this.inboxMark).catch(() => {})
+      if (fresh.length) {
+        this.state.candidates = [...fresh, ...this.state.candidates]
+        const sent = fresh.filter(c => c.tags?.[0] === 'sent').length
+        toast(`${fresh.length} picture${fresh.length === 1 ? '' : 's'} arrived ${sent === fresh.length ? 'from Send to Scout' : sent ? 'from Send to Scout and the inbox folder' : 'from the Scout inbox folder'}.`)
+        ui16()?.sound?.('success')
+        this.render()
+      }
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) clearInterval(this._inboxTimer)   // an older helper: no inbox
+    } finally { this._inboxBusy = false }
+  }
+
+  static #onSendHelp (event) {
+    event.preventDefault()
+    toast('Drag the Send to Scout button onto your browser\'s bookmarks bar (show it with Ctrl+Shift+B). On any web page, click that bookmark, tick the pictures you want and press Send: they show up here.')
+  }
+
+  static async #onOpenInbox () {
+    try {
+      const r = await helper('/inbox/open', {}, { timeout: 15000 })
+      this.inboxDir = r.dir
+      toast(`Save or drop pictures into ${r.dir}: they show up here as cards within a few seconds.`)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
+  static async #onSaveMlyKey () {
+    const box = this.element.querySelector('[name="mlyKey"]')
+    const value = (box?.value || '').trim()
+    if (!value) return toast('Paste your Mapillary Client Token first (it starts with MLY|).', 'warn')
+    try {
+      await helper('/setkey', { name: 'mapillaryKey', value }, { timeout: 15000 })
+      if (box) box.value = ''
+      toast('Mapillary token saved in the helper. Street photos are on for named places.', 'success')
+      SceneScout.#onRefresh.call(this)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
   _onRender () {
+    if (!this._inboxTimer) {
+      this._inboxTimer = setInterval(() => this.#pollInbox(), 4000)
+      setTimeout(() => this.#pollInbox(), 800)
+    }
     if (this._dropBound) return
     this._dropBound = true
+    this.element.addEventListener('paste', ev => this.#onPaste(ev))
     this.element.addEventListener('dragover', ev => { ev.preventDefault(); this.element.classList.add('sc-dragover') })
     this.element.addEventListener('dragleave', ev => { if (!this.element.contains(ev.relatedTarget)) this.element.classList.remove('sc-dragover') })
     this.element.addEventListener('drop', ev => this.#onDrop(ev))
@@ -1093,6 +1178,8 @@ class SceneScout extends ApplicationV2 {
 
   _onClose (options) {
     this.searchCtl?.abort()
+    clearInterval(this._inboxTimer)
+    this._inboxTimer = null
     super._onClose?.(options)
   }
 
@@ -1174,6 +1261,10 @@ class SceneScout extends ApplicationV2 {
         this._oldHelperSaid = true
       } else console.warn(MODULE_ID, 'quality check', err)
       return c
+    }
+    if (q.bigger?.full) {                                     // 0.15.0: the site keeps a bigger copy: use that
+      Object.assign(c, { full: q.bigger.full, width: q.bigger.width, height: q.bigger.height })
+      c.tags = ['full size found', ...(c.tags ?? []).filter(t => t !== 'full size found')]
     }
     c.quality = q
     if (!q.needs) return c
@@ -1336,6 +1427,7 @@ Hooks.once('init', () => {
   reg('aiLook', { scope: 'client', type: Boolean, default: true }) // 0.11.0
   reg('visionModel', { scope: 'client', type: String, default: '' })
   reg('autoUpgrade', { scope: 'client', type: String, default: 'needed' }) // 0.14.0: needed | under4k | off
+  reg('inboxMark', { scope: 'client', type: Object, default: {} }) // 0.15.0: { boot, seq } of the last inbox picture seen
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]

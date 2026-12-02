@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.14.0)
+# VtM Chronicle Suite — Scene Scout (0.15.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,16 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Pictures from anywhere on the web (0.15.0)
+
+- **Send to Scout bookmark.** Drag the *Send to Scout* button (next to Add) onto your browser's bookmarks bar. On any web page, click it: a small window lists the page's pictures (the biggest version of each), big ones ticked. Press *Send ticked* and they arrive in Scout as cards within a few seconds, tagged *sent*. *+ whole page* also has Scout read the page itself.
+- **Paste a page.** Paste a page address (a hotel gallery, a Flickr album, a venue or Yelp page, an article) into the Add box: every big, wide picture on it comes in at full size, tagged *from the page*. Some sites refuse to show their page to programs; use the bookmark on those.
+- **Full size, found for you.** A picture you add by its address comes at the biggest size its site keeps (WordPress, Shopify, Cloudinary, Wikimedia, Flickr, Google, Pinterest, Yelp, TripAdvisor, Amazon, Twitter/X, Squarespace, Medium and ?w= image services), tagged *full size found*. Auto upgrade does the same before it calls a picture small, so it touches up less.
+- **Ctrl+V.** Paste a copied picture straight into Scout, or a picture or page address anywhere outside the text boxes.
+- **Scout inbox folder.** The inbox button opens `Pictures\Scout inbox`. Pictures you save or drop there show up as cards (each file once). Change the folder with `inboxDir` in the helper's config.json.
+- **Street photos (Mapillary).** Get a free Client Token (mapillary.com: make an account, then Developers, Register an application) and paste it under Options, Mapillary token. With *Street photos of a named place* ticked, a search that names a place found on the map adds street-level photos taken within about 100 m of it. They are mostly daytime: use Night fix. CC BY-SA.
+- Restart the helper after updating.
 
 ## Auto upgrade on Save (0.14.0)
 
