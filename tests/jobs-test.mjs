@@ -82,7 +82,7 @@ let rid = 0
 const modules = {
   'vtm-chronicle-phone': { active: true, api: { pushNotification: async (n, u) => notes.push({ ...n, user: u.id }), portraitOf: () => null } },
   'vtm-chronicle-phone-map': { active: true, api: { KINDS: { kill: { icon: 'fa-skull' }, transit: { icon: 'fa-car' } } } },
-  'vtm-chronicle-phone-messages': { active: true, api: { send: async (f, t, text) => texts.push({ f, t, text }) } },
+  'vtm-chronicle-phone-messages': { active: true, api: { send: async (f, t, text) => { texts.push({ f, t, text }); return { id: 'm' } } } },
   'vtm-chronicle-phone-bank': { active: true, api: { deposit: async (x) => { deposits.push(x); return { status: 'ok' } } } },
   'vtm-chronicle-phone-contacts': { active: true },
   'vtm-chronicle-core': { active: true, api: { wire: { emit: (type, data) => wire.push({ type, ...data }) } } }
@@ -106,7 +106,10 @@ ok((await S.request('offer', { jobId: 'zz' })).status === 'error', 'offer of a m
 res = await S.request('offer', { jobId: id })
 ok(res.job.status === 'offered' && res.job.offeredAt > 0, 'offer sends it out')
 ok(texts.length === 2 && texts[0].f === 'spc' && texts[0].text === 'Need a favor.', 'the SPC texts the pitch to both')
-ok(notes.filter(n => n.user === 'u1' || n.user === 'u2').length === 2 && notes[0].params.jobId === id && notes[0].appId === S.MODULE_ID, 'both players get a phone notification that opens the job')
+ok(notes.filter(n => n.user === 'u1' || n.user === 'u2').length === 0, 'texted players get one buzz (the text), not a second Hustle notification')
+ok(S.getJob(id).sentTo.length === 2, 'sentTo records who heard')
+res = await S.request('offer', { jobId: id })
+ok(res.sent === 0 && texts.length === 2, 'sending again does not re-text anyone')
 ok(wire.some(w => w.type === 'job.offered'), 'job.offered on the wire')
 
 // a player asks (simulate the allowed() check by calling as GM with actorId)
@@ -134,7 +137,8 @@ ok((await S.request('resolve', { jobId: id, outcome: 'failed' })).status === 'er
 res = await S.request('save', { job: { type: 'pickup', giverName: 'A stranger', offeredTo: ['a1'], heat: 1, place: R.VEGAS_SPOTS[3] } })
 const id2 = res.job.id
 await S.request('offer', { jobId: id2 })
-ok(texts.length === 2, 'no giver Actor, no text (notification only)')
+ok(texts.length === 2, 'no giver Actor, no text')
+ok(notes.some(n => n.user === 'u1' && n.title === 'A stranger has work' && n.params.jobId === id2 && n.params.actorId === 'a1' && n.appId === S.MODULE_ID), 'no text: a Hustle notification that opens the job instead')
 await S.request('accept', { jobId: id2, actorId: 'a1' })
 res = await S.request('resolve', { jobId: id2, outcome: 'failed', note: 'Cops everywhere.' })
 const f = wire.find(w => w.type === 'job.failed')
@@ -147,6 +151,9 @@ const id3 = res.job.id
 await S.request('offer', { jobId: id3 })
 await S.request('decline', { jobId: id3, actorId: 'a1' })
 ok(R.jobsFor(S.getJobs(), 'a1').offers.length === 0 && R.jobsFor(S.getJobs(), 'a2').offers.length === 1, 'pass hides it for that character only')
+const before = notes.length
+res = await S.request('offer', { jobId: id3, nudge: true })
+ok(res.sent === 1 && notes.length === before + 1 && notes.at(-1).user === 'u2' && /waiting/.test(notes.at(-1).title), 'nudge reaches only who has not answered (not who passed)')
 res = await S.request('expireDawn')
 ok(res.expired.join() === id3 && S.getJob(id3).status === 'expired', 'unanswered offer goes cold at dawn')
 ok((await S.request('remove', { jobId: id3 })).status === 'ok' && !S.getJob(id3), 'delete a closed job')
@@ -154,6 +161,37 @@ ok((await S.request('remove', { jobId: id3 })).status === 'ok' && !S.getJob(id3)
 // editing keeps who's on it
 res = await S.request('save', { job: { ...S.getJob(id), title: 'Renamed', status: 'draft', crew: [] } })
 ok(res.job.title === 'Renamed' && res.job.status === 'done' && res.job.crew.length === 2, 'edit cannot rewrite status or crew')
+
+// moving a running job moves its pins
+res = await S.request('save', { job: { type: 'pickup', giverName: 'X', offeredTo: ['a1'], place: R.VEGAS_SPOTS[0] } })
+const id4 = res.job.id
+await S.request('offer', { jobId: id4 })
+await S.request('accept', { jobId: id4, actorId: 'a1' })
+const pin1 = S.getJob(id4).pins.u1
+res = await S.request('save', { job: { ...S.getJob(id4), place: R.VEGAS_SPOTS[5] } })
+const pin2 = res.job.pins.u1
+ok(pin2 && pin2 !== pin1 && !journals[0].s.items[pin1] && journals[0].s.items[pin2].lat === R.VEGAS_SPOTS[5].lat, 'edit that moves a running job re-pins it')
+res = await S.request('save', { job: { ...S.getJob(id4), title: 'Same place' } })
+ok(res.job.pins.u1 === pin2, 'an edit that keeps the place keeps the pin')
+ok((await S.request('save', { job: { type: 'pickup', status: 'done', id: '' } })).job.status === 'draft', 'a new job always starts as a draft')
+
+// a player with two characters
+const bri = { id: 'u3', name: 'Bri', isGM: false, character: null, ...flagStore({}) }
+const nitro = actor('n1', 'Nitro', 'u3'); const velvet = actor('v1', 'Velvet', 'u3')
+actors.push(nitro, velvet, { ...actor('g1', 'Coterie', 'u3'), type: 'group' }); users.push(bri); bri.character = nitro
+const chars = S.charactersOf(bri)
+ok(chars.map(a => a.id).join() === 'n1,v1', 'charactersOf: assigned character first, other owned PCs, no group actors')
+ok(S.charactersOf(bri, velvet).map(a => a.id).join() === 'v1' && S.charactersOf(users[0]).length === 0, 'pinned NPC phone = that actor; GM = none')
+
+// a second GM's ops go to the lead GM (socket), not run locally
+const gm2 = { id: 'gm2', name: 'Yami', isGM: true, ...flagStore({}) }
+let emitted = null
+game.user = gm2
+game.socket.emit = (ch, msg) => { emitted = msg }
+const pending = S.request('resolve', { jobId: id4, outcome: 'cancelled' })
+ok(emitted?.op === 'resolve' && emitted.userId === 'gm2', 'a non-lead GM sends ops to the lead GM')
+game.user = users[0]
+void pending
 
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

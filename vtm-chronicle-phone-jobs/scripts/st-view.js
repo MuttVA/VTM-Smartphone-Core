@@ -81,7 +81,7 @@ function editScreen (state) {
       <div class="hj-pcs">${pcs.length ? pcs.map(a => `<label class="hj-pc"><input type="checkbox" name="offeredTo" value="${esc(a.id)}"${d.offeredTo.includes(a.id) ? ' checked' : ''}>${mugshot({ giverName: a.name, giverActorId: a.id }, 'is-s')}<span>${esc(a.name)}</span></label>`).join('') : '<p class="hj-muted">No player characters yet.</p>'}</div>
       <label class="hj-check"><input type="checkbox" name="expireAtDawn"${d.expireAtDawn ? ' checked' : ''}> The offer goes cold at dawn if nobody takes it</label>
       <div class="hj-actions">
-        <button type="button" class="hj-btn is-go" data-act="save-offer"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-paper-plane"></i> ${getJob(d.id)?.status === 'active' ? 'Save' : 'Save and send'}</button>
+        <button type="button" class="hj-btn is-go" data-act="save-offer"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-paper-plane"></i> ${getJob(d.id) && getJob(d.id).status !== 'draft' ? 'Save (and send to anyone new)' : 'Save and send'}</button>
         <button type="button" class="hj-btn is-ghost" data-act="save"${state.busy ? ' disabled' : ''}>Save as draft</button>
       </div>
     </form>`
@@ -120,7 +120,7 @@ function detailScreen (state) {
           <div class="hj-actions">
             ${job.status === 'draft' ? `<button class="hj-btn is-go" data-act="offer"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-paper-plane"></i> Send the offer</button>` : ''}
             ${job.status === 'active' ? `<button class="hj-btn is-go" data-act="done"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-sack-dollar"></i> Done, pay them</button><button class="hj-btn is-bad" data-act="failed"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-burst"></i> Blown</button>` : ''}
-            ${job.status === 'offered' ? `<button class="hj-btn is-ghost" data-act="offer"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-bell"></i> Nudge again</button>` : ''}
+            ${job.status === 'offered' && waiting.length ? `<button class="hj-btn is-ghost" data-act="nudge"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-bell"></i> Nudge ${waiting.length === 1 ? esc(actorName(waiting[0]).split(' ')[0]) : `the ${waiting.length} who haven't answered`}</button>` : ''}
             <div class="hj-actions is-row">
               <button class="hj-btn is-ghost" data-act="edit"><i class="fa-solid fa-pen"></i> Edit</button>
               ${job.status !== 'draft' ? `<button class="hj-btn is-ghost" data-act="cancelled"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-xmark"></i> Call it off</button>` : `<button class="hj-btn is-ghost" data-act="remove"><i class="fa-solid fa-trash"></i> Delete</button>`}
@@ -202,6 +202,11 @@ export function renderStoryteller (el, state, ctx) {
     const note = () => root.querySelector('.hj-note')?.value ?? ''
     root.querySelector('.hj-note')?.addEventListener('input', (e) => { state.note = e.target.value })
     act('offer', async () => { await run('offer', { jobId: state.jobId }); ctx.rerender() })
+    act('nudge', async () => {
+      const res = await run('offer', { jobId: state.jobId, nudge: true })
+      if (res?.status === 'ok') ui.notifications.info(`Nudged ${res.sent} character${res.sent === 1 ? '' : 's'}.`)
+      ctx.rerender()
+    })
     for (const outcome of ['done', 'failed', 'cancelled']) {
       act(outcome, async () => {
         const res = await run('resolve', { jobId: state.jobId, outcome, note: note() })
@@ -213,11 +218,12 @@ export function renderStoryteller (el, state, ctx) {
     act('again', () => {
       const j = getJob(state.jobId)
       if (!j) return
-      const copy = normalizeJob({ ...structuredClone(j), id: '', status: 'draft', crew: [], declined: [], pins: {}, paid: null, outcome: '', offeredAt: 0, acceptedAt: 0, resolvedAt: 0, createdAt: Date.now(), steps: j.steps.map(s => ({ ...s, done: false })) })
+      const copy = normalizeJob({ ...structuredClone(j), id: '', status: 'draft', crew: [], declined: [], sentTo: [], pins: {}, paid: null, outcome: '', offeredAt: 0, acceptedAt: 0, resolvedAt: 0, createdAt: Date.now(), steps: j.steps.map(s => ({ ...s, done: false })) })
       go({ screen: 'edit', draft: copy, results: [] })
     })
     act('remove', async () => {
-      const ok = await foundry.applications?.api?.DialogV2?.confirm?.({ window: { title: 'Delete job' }, content: '<p>Delete this job for good?</p>' }).catch(() => false)
+      const DialogV2 = foundry.applications?.api?.DialogV2
+      const ok = DialogV2 ? await DialogV2.confirm({ window: { title: 'Delete job' }, content: '<p>Delete this job for good? It disappears from everyone\'s Hustle history too.</p>' }).catch(() => false) : true
       if (!ok) return
       const res = await run('remove', { jobId: state.jobId })
       if (res?.status === 'ok') go({ screen: 'list' })
@@ -307,7 +313,10 @@ export function renderStoryteller (el, state, ctx) {
       const res = await run('save', { job: state.draft })
       if (res?.status !== 'ok') return ctx.rerender()
       const job = res.job
-      if (send && job.status !== 'active') await run('offer', { jobId: job.id })
+      if (send) {
+        const sent = await run('offer', { jobId: job.id })
+        if (sent?.status === 'ok') ui.notifications.info(sent.sent ? `Sent to ${sent.sent} character${sent.sent === 1 ? '' : 's'}.` : 'Saved. Everyone on the list already has it.')
+      }
       go({ screen: 'job', jobId: job.id, draft: null })
     }
     act('save', () => save(false))

@@ -64,7 +64,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-jobs (Hustle) | 0.1.0 | none | claude/project-thread-b0quev |
+| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 | none | claude/project-thread-b0quev |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
@@ -86,7 +86,9 @@ store (item has `jobId`); done = Bank api.deposit + boon in the player's
 Contacts user flag (`boonsOwing`); blown = wire `job.failed` with
 `data.actorIds` + `data.heat`, which the Heat module (`vtm-chronicle-heat`,
 another thread) listens for. Offers expire on wire `night.dawn`. Forge
-`api.ask` writes jobs. Test: `tests/jobs-test.mjs` (48 pass). Not tried in
+`api.ask` writes jobs. 0.1.1 (2026-12-02) review pass: multi-character
+players (`charactersOf`), offers buzz once (`sentTo`, nudge), re-pin on a moved
+job, every op routed to the lead GM. Test: `tests/jobs-test.mjs` (58 pass). Not tried in
 Foundry; checked in a browser with stand-ins.
 
 ## Earlier (2026-11-29 / 30)

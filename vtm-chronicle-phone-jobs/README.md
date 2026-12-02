@@ -9,6 +9,7 @@ Not yet tried in Foundry.
 
 ## Players
 
+- **Several characters:** a player who owns more than one character sees offers for all of them.
 - **Offers:** who's asking (their portrait as a mugshot), the job, the pay, the risk in blood drops,
   where and by when. **Take the job** or **Pass**. A crew job shows "Crew wanted" and a second player
   can **Join the crew** while it runs.
@@ -61,6 +62,14 @@ member's own Maps 0.5 store as private pins (`jobId` on the item), so nobody els
 without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 ## Changelog
+
+- 0.1.1 (2026-12-02): review pass. A player who owns two characters sees both characters' offers
+  (each card says whose). An offer buzzes once: the SPC's text, or a Hustle notification when no
+  text can be sent; re-saving never re-texts anyone, and "Nudge" reminds only who hasn't answered
+  (not who passed). Editing a running job's place moves its map pins. A second GM's actions go
+  through the lead GM, so wire events and Heat always land. Job cards show how long ago an offer
+  came and step progress; locked details say so; rep has a progress bar and a per-character switch.
+  The Forge reads the giver's clan, concept and ambition. Not yet tried in Foundry.
 
 - 0.1.0 (2026-12-01): first version. Offers, crews, shared steps, private map pins, bank + boon payout,
   Heat on a blown job via the wire, rep, Forge writing, dawn expiry. Not yet tried in Foundry.

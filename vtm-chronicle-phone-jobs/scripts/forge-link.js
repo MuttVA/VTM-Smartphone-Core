@@ -26,10 +26,17 @@ function city () {
 function giverSketch (actorId) {
   const a = game.actors.get(actorId)
   if (!a) return ''
-  const clan = a.system?.clan?.name ?? a.system?.headers?.clan ?? ''
-  const concept = a.system?.headers?.concept ?? a.system?.concept ?? ''
-  const bio = String(a.system?.biography ?? a.system?.description ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
-  return [clan && `Clan: ${clan}.`, concept && `Concept: ${concept}.`, bio].filter(Boolean).join(' ')
+  const sys = a.system ?? {}
+  const clan = a.items?.find?.(i => i.type === 'clan')?.name ?? ''
+  const kind = a.type === 'spc' ? (sys.spcType || 'mortal') : a.type
+  const plain = (html) => String(html ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const bio = plain(sys.biography || sys.description).slice(0, 500)
+  return [
+    `A ${clan ? `${clan} ` : ''}${kind}.`,
+    sys.headers?.concept && `Concept: ${plain(sys.headers.concept).slice(0, 200)}.`,
+    sys.headers?.ambition && `Ambition: ${plain(sys.headers.ambition).slice(0, 160)}.`,
+    bio
+  ].filter(Boolean).join(' ')
 }
 
 /** Writes title, pitch, brief, steps and secret for a draft. */

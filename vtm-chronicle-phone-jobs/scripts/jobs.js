@@ -12,7 +12,7 @@
  *   forge-link.js   optional AI writing through the Forge
  */
 
-import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn } from './store.js'
+import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn, charactersOf } from './store.js'
 import { jobsFor } from './rules.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
@@ -101,25 +101,28 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     color: '#d1105a',
     adminAccess: true,
     badge: (user, pinnedActor) => {
-      const actor = pinnedActor ?? (user?.isGM ? null : user?.character)
-      if (!actor) return 0
-      return jobsFor(getJobs(), actor.id).offers.length
+      const jobs = getJobs()
+      const ids = new Set()
+      for (const a of charactersOf(user, pinnedActor)) for (const j of jobsFor(jobs, a.id).offers) ids.add(j.id)
+      return ids.size
     },
     render: (contentEl, context) => {
       injectStylesheet()
       const storyteller = game.user.isGM && !context.isNpcPhone && context.user?.id === game.user.id
-      const actor = storyteller ? null : context.actor
+      // A player's phone stands for every character they own; a GM's NPC phone for that NPC.
+      const actors = storyteller ? [] : charactersOf(context.user, context.isNpcPhone ? context.actor : null)
+      if (!storyteller && !actors.length && context.actor) actors.push(context.actor)
       const token = foundry.utils.randomID()
       contentEl.dataset.hjMount = token
       const params = context.params ?? {}
-      const state = params.jobId ? { screen: 'job', jobId: params.jobId } : { screen: storyteller ? 'list' : 'home' }
+      const state = params.jobId ? { screen: 'job', jobId: params.jobId, asActor: params.actorId ?? null } : { screen: storyteller ? 'list' : 'home' }
       const mount = { el: contentEl, token, state, draw: null }
       const ctx = { phone, user: context.user, openApp: context.openApp, rerender: () => mount.draw() }
       mount.draw = () => {
         if (!contentEl.isConnected || contentEl.dataset.hjMount !== token) { mounts.delete(mount); return }
         try {
           if (storyteller) renderStoryteller(contentEl, state, ctx)
-          else renderPlayer(contentEl, actor, state, ctx)
+          else renderPlayer(contentEl, actors, state, ctx)
         } catch (err) {
           console.error(`${MODULE_ID} | render failed`, err)
         }

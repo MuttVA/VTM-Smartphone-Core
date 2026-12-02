@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-jobs",
   "title": "VtM Chronicle Suite — Phone: Hustle (jobs)",
   "description": "Mission jobs on the VtM Chronicle Phone. Storyteller characters text players with work (pickups, collections, tails, honey traps, wet work); players take or pass in the \"Hustle\" app, the spot lands privately on their map, and when the Storyteller settles it the money goes into their bank and the boon into their Contacts. A blown job can raise Heat. Rep grows with every job done. The Storyteller writes and settles jobs from their own phone, optionally with the Forge's AI. Requires vtm-chronicle-phone.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

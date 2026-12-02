@@ -121,7 +121,8 @@ function recordBody (stats, history, actor) {
   const givers = stats.givers.length
     ? stats.givers.map(g => `<li class="hj-giver">${mugshot({ giverName: g.name, giverImg: g.img, giverActorId: g.actorId }, 'is-s')}<span>${esc(g.name)}</span><b>${g.count}</b></li>`).join('')
     : '<li class="hj-muted">Nobody yet.</li>'
-  const pct = stats.rep.next ? Math.round(100 * (1 - stats.rep.toNext / (stats.rep.toNext + stats.done - (stats.rep.floor ?? 0) || 1))) : 100
+  const span = stats.rep.ceil - stats.rep.floor
+  const pct = stats.rep.next && span > 0 ? Math.round(100 * (stats.done - stats.rep.floor) / span) : 100
   return `<section class="hj-rep">
       <div class="hj-rep-name">${esc(actor.name)}</div>
       <div class="hj-rep-tier">${esc(stats.rep.label)}</div>

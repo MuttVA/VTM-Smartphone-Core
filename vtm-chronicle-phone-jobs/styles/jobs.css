@@ -166,3 +166,20 @@
 .hj-pcs { display: flex; flex-direction: column; gap: 4px; }
 .hj-pc { padding: 5px 8px; border-radius: 10px; background: var(--hj-card); cursor: pointer; }
 .hj-note { font-size: 13px; }
+
+/* ---- 0.1.1 review additions */
+.hj-when { font-size: 10px; color: var(--hj-muted); opacity: 0.8; }
+.hj-when::before { content: '·'; margin-right: 6px; }
+.hj-progress { display: block; height: 3px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.hj-progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--hj-gold), var(--hj-neon)); border-radius: 2px; }
+.hj-progress.is-wide { width: 70%; height: 4px; margin: 6px 0 2px; }
+.hj-for { font-size: 11px; color: var(--hj-gold); letter-spacing: 0.06em; }
+.hj-locked { display: flex; align-items: center; gap: 8px; justify-content: center; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--hj-line); color: var(--hj-muted); font-size: 12px; }
+.hj-center { text-align: center; }
+.hj-segs.is-inline { padding: 0; }
+.hj-pitch.is-last { border-radius: 16px 16px 4px 16px; background: rgba(var(--hj-neon-rgb), 0.12); font-style: italic; }
+.hj-title.is-small i { color: var(--hj-neon); font-size: 13px; }
+.hj-card-from .hj-chip { color: var(--hj-gold); background: rgba(242, 193, 78, 0.12); }
+.hj-card-from .hj-chip.is-hot { color: #fff; background: var(--hj-neon); }
+@media (prefers-reduced-motion: reduce) { .hj-card, .hj-btn { transition: none; } }
+body.vtmc-reduce-motion .hj-card, body.vtmc-reduce-motion .hj-btn { transition: none; }

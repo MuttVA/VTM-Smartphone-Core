@@ -269,7 +269,7 @@ export function repTier (done) {
   let tier = REP_TIERS[0]
   for (const t of REP_TIERS) if (done >= t.min) tier = t
   const next = REP_TIERS.find(t => t.min > done) ?? null
-  return { label: tier.label, next: next?.label ?? null, toNext: next ? next.min - done : 0 }
+  return { label: tier.label, next: next?.label ?? null, toNext: next ? next.min - done : 0, floor: tier.min, ceil: next?.min ?? tier.min }
 }
 
 /** A character's record: jobs done/failed, cash earned, boons earned, and who they've worked for. */
