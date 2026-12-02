@@ -5,13 +5,17 @@
  * Runs on Leaflet (vendored locally, see lib/leaflet/) with no API key.
  *
  * 0.5.0 (noir and Kindred-aware):
- * - Dark noir tiles (CARTO dark, free, no key) with a blood tint; Street look still a choice.
+ * - Dark noir tiles with a blood tint; Street look still a choice. (1.0: Esri tiles, see TILES.)
  * - Every pin has a kind (Elysium, feeding ground, haven, Heat hotspot, last seen, ...) and a
  *   visibility (everyone, my coterie, only me, Storyteller only).
  * - Storage: each player has a map store of their own that only they (and the GM) can write, so
  *   nobody can change or delete anyone else's pins. The GM store ("Chronicle Map") holds the GM's
  *   pins and the starting view. All stores are hidden from players' Journal sidebar.
  * - Search stays inside the city (the GM's starting view) unless you ask to look further.
+ *
+ * 1.0.0 ("Nocturne Maps"): the screen works like the big real-world maps app (see nocturne.js):
+ * search bar with real places, category chips, bottom sheets, a live dot for every character,
+ * directions with Car/Bus/Walk/Celerity times. Light "Default" look, plus Night, Satellite, Noir, Classic.
  *
  * Each client's own Leaflet map keeps its own pan/zoom: live sync only touches the data layer.
  * Rules with no Foundry in them live in map-rules.js.
@@ -22,28 +26,29 @@ import {
   kindOf, visOf, safeColor, clampHeat, canSee, canEdit,
   cityBox, shortPlaceName, matchPins, newestSightings, heatRadius, planMigration
 } from './map-rules.js'
+import * as NM from './nocturne.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-map'
 const MAP_MARKER = 'isMapStore'
 // Las Vegas, matching vtm-chronicle-phone-weather's own default location: a GM can overwrite this via "Set Current View as Default".
 const DEFAULT_VIEW = { lat: 36.1699, lng: -115.1398, zoom: 12 }
+const LOOKS = ['day', 'night', 'satellite', 'noir', 'street']
+const LIGHT_LOOKS = ['day', 'satellite', 'street']
 const DEFAULT_FILTERS = {
   marker: true, line: true, polygon: true, onlyMine: false, people: true, feed: true,
   elysium: true, feeding: true, haven: true, heat: true, seen: true
 }
+// 1.0: CARTO's free basemaps now answer every request with an "API KEY REQUIRED" picture (checked
+// 2026-12-02), so the looks use Esri's keyless tiles, with OpenStreetMap as the fallback.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/'
+const ESRI_ATTR = 'Tiles &copy; <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors'
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+const esriTile = (name) => `${ESRI}${name}/MapServer/tile/{z}/{y}/{x}`
 const TILES = {
-  dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
-    subdomains: 'abcd',
-    maxZoom: 20
-  },
-  street: {
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-    subdomains: 'abc',
-    maxZoom: 19
-  }
+  day: { url: esriTile('World_Street_Map'), attribution: ESRI_ATTR, maxNative: 19 },
+  dark: { url: esriTile('Canvas/World_Dark_Gray_Base'), attribution: ESRI_ATTR, maxNative: 16, labels: [esriTile('Canvas/World_Dark_Gray_Reference')] },
+  satellite: { url: esriTile('World_Imagery'), attribution: `Imagery ${ESRI_ATTR}, Maxar, Earthstar Geographics`, maxNative: 19, labels: [esriTile('Reference/World_Transportation'), esriTile('Reference/World_Boundaries_and_Places')] },
+  street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: OSM_ATTR, maxNative: 19 }
 }
 let phoneRef = null
 
@@ -269,29 +274,6 @@ async function confirmDelete (what) {
   return confirm(game.i18n.format(`${MODULE_ID}.ConfirmDelete`, { type: what.toLowerCase() }))
 }
 
-// -------------------------------------------------------------- geocoding
-
-let lastGeocodeAt = 0
-
-/**
- * OpenStreetMap's free Nominatim search, courtesy-throttled to 1 request a second.
- * `box` keeps results inside the city ("Fremont" finds Fremont Street, not Fremont, California).
- */
-async function geocodeSearch (query, box = null) {
-  const wait = Math.max(0, 1000 - (Date.now() - lastGeocodeAt))
-  if (wait) await new Promise(resolve => setTimeout(resolve, wait))
-  lastGeocodeAt = Date.now()
-  try {
-    const bounded = box ? `&viewbox=${box.join(',')}&bounded=1` : ''
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6${bounded}&q=${encodeURIComponent(query)}`
-    const res = await fetch(url)
-    return res.ok ? await res.json() : []
-  } catch (err) {
-    console.warn(`${MODULE_ID} | Geocode search failed`, err)
-    return []
-  }
-}
-
 // -------------------------------------------------------------- layers
 
 function visBadge (item) {
@@ -394,7 +376,6 @@ function buildPopupContent (instance, item) {
     editBtn.type = 'button'
     editBtn.innerHTML = '<i class="fa-solid fa-pen"></i> Edit'
     editBtn.addEventListener('click', () => {
-      instance.map.closePopup()
       openEditPanelForExisting(instance, item)
     })
 
@@ -403,9 +384,9 @@ function buildPopupContent (instance, item) {
     deleteBtn.className = 'is-danger'
     deleteBtn.innerHTML = '<i class="fa-solid fa-trash"></i> Delete'
     deleteBtn.addEventListener('click', async () => {
-      instance.map.closePopup()
       if (!(await confirmDelete(typeLabel))) return
       await deleteMapItemStore(item)
+      NM.closeSheet(instance)
     })
 
     actions.append(editBtn, deleteBtn)
@@ -459,7 +440,12 @@ function buildLayerForItem (instance, item) {
   } else {
     layer = L.polyline((item.points ?? []).map(p => [p.lat, p.lng]), { color, weight: 3.5, opacity: 0.9, className: 'vtm-map-shape' })
   }
-  layer.bindPopup(() => buildPopupContent(instance, item), { className: 'vtm-map-popup-shell' })
+  // 1.0: a tap opens the bottom sheet, like a place in the real app.
+  layer.on('click', (e) => {
+    if (instance.drawMode || instance.ui?.pick) return
+    L.DomEvent.stopPropagation(e)
+    NM.showItem(instance, instance.allItems.get(item.id) ?? item)
+  })
   return layer
 }
 
@@ -529,6 +515,7 @@ function checkForMapUpdates (instance) {
       instance.lastKnownItemVersions.delete(itemId)
     }
   }
+  if (instance.ui) NM.onItemsChanged(instance)
 }
 
 /** Coterie membership changed: who sees which coterie pins changes with it. */
@@ -746,26 +733,6 @@ function finishDraw (instance) {
 
 // ------------------------------------------------- people (Find My, 0.3)
 
-function personIcon (person) {
-  if (person.sos) {
-    return L.divIcon({
-      className: 'vtm-map-person vtm-map-sos',
-      html: `<div class="vtm-map-sos-ring"></div><div class="vtm-map-person-face">${person.img ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">` : '<span>!</span>'}</div><div class="vtm-map-person-name">SOS · ${foundry.utils.escapeHTML?.(person.name) ?? person.name}</div>`,
-      iconSize: [44, 56],
-      iconAnchor: [22, 22]
-    })
-  }
-  const face = person.img
-    ? `<img src="${foundry.utils.escapeHTML?.(person.img) ?? person.img}" alt="">`
-    : `<span>${(person.name || '?').charAt(0).toUpperCase()}</span>`
-  return L.divIcon({
-    className: `vtm-map-person ${person.mine ? 'is-mine' : ''}`,
-    html: `<div class="vtm-map-person-face">${face}</div><div class="vtm-map-person-name">${foundry.utils.escapeHTML?.(person.name) ?? person.name}</div>`,
-    iconSize: [44, 56],
-    iconAnchor: [22, 22]
-  })
-}
-
 function timeAgo (at) {
   if (!at) return ''
   const mins = Math.round((Date.now() - at) / 60000)
@@ -775,18 +742,9 @@ function timeAgo (at) {
   return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`
 }
 
-/** Redraw everyone this viewer may see: shared locations, your own, and (GM) every phone that isn't off grid. */
+/** 1.0: the people layer lives in nocturne.js (a live dot per character, draggable). */
 function refreshPeople (instance) {
-  if (!instance.peopleGroup) return
-  instance.peopleGroup.clearLayers()
-  if (!instance.filters.people || !phoneRef?.visibleLocations) return
-  for (const person of withSOS(phoneRef.visibleLocations(game.user))) {
-    const marker = L.marker([person.lat, person.lng], { icon: personIcon(person), zIndexOffset: person.sos ? 2000 : 1000 })
-    const note = person.sos ? '<br><strong style="color:#ff3b30">Sent an SOS.</strong>' : person.mine && !person.sharing ? '<br><em>Only you can see this (plus the GM).</em>' : ''
-    marker.bindPopup(`<strong>${foundry.utils.escapeHTML?.(person.name) ?? person.name}</strong><br>${foundry.utils.escapeHTML?.(person.label || '') ?? ''}<br><small>${person.source === 'scene' ? 'From the scene' : 'Checked in'} ${timeAgo(person.at)}</small>${note}`)
-    marker.addTo(instance.peopleGroup)
-  }
-  syncPeopleButtons(instance)
+  NM.refreshPeople(instance)
 }
 
 /**
@@ -825,17 +783,9 @@ body.vtmc-reduce-motion .vtm-map-sos-ring { animation: none; opacity: 0.6; }`
   document.head.appendChild(style)
 }
 
-function syncPeopleButtons (instance) {
-  const sharing = !!phoneRef?.isSharingLocation?.(game.user)
-  const btn = instance.contentEl.querySelector('[data-action="toggle-share"]')
-  btn?.classList.toggle('is-active', sharing)
-  if (btn) btn.title = sharing ? 'Sharing your location (tap to stop)' : 'Share your location with the table'
-}
-
 function focusOn (instance, focus) {
   if (!focus || !Number.isFinite(focus.lat) || !Number.isFinite(focus.lng)) return
-  instance.map.setView([focus.lat, focus.lng], Math.max(instance.map.getZoom(), 15))
-  L.popup().setLatLng([focus.lat, focus.lng]).setContent(foundry.utils.escapeHTML?.(focus.label || 'Here') ?? 'Here').openOn(instance.map)
+  NM.showPlace(instance, { id: `focus-${focus.lat},${focus.lng}`, name: focus.label || 'Here', lat: focus.lat, lng: focus.lng, category: 'Shared location', icon: 'fa-solid fa-location-dot', address: '', tags: {}, osm: null, source: 'focus', tagsLoaded: true })
 }
 
 function startPlaceMode (instance, mode) {
@@ -849,7 +799,7 @@ function startPlaceMode (instance, mode) {
 }
 
 function handleMapClick (instance, latlng) {
-  if (!instance.drawMode) return
+  if (!instance.drawMode) return NM.onMapClick(instance, latlng)
   if (instance.drawMode === 'here' || instance.drawMode === 'scene') {
     const mode = instance.drawMode
     cancelDraw(instance)
@@ -954,6 +904,11 @@ function showEditPanel (instance, values, isExisting) {
   const kind = values.type === 'marker' ? kindOf(values) : 'pin'
   panel.querySelector('.vtm-map-edit-title').textContent = `${isExisting ? 'Edit' : 'New'} ${values.type === 'marker' ? 'pin' : typeLabelFor(values.type).toLowerCase()}`
   panel.querySelector('.vtm-map-edit-label').value = values.label ?? ''
+  const addr = panel.querySelector('.vtm-map-edit-address')
+  if (addr) {
+    addr.value = values.address ?? ''
+    addr.style.display = values.type === 'marker' ? '' : 'none'
+  }
   panel.querySelector('.vtm-map-edit-description').value = values.description ?? ''
   panel.querySelector('.vtm-map-edit-color').value = safeColor(values.color, kind)
   const kindSelect = panel.querySelector('.vtm-map-edit-kind')
@@ -978,10 +933,10 @@ function showEditPanel (instance, values, isExisting) {
   panel.querySelector('.vtm-map-edit-label').focus()
 }
 
-function openEditPanelForNew (instance, draft) {
+function openEditPanelForNew (instance, draft, preset = {}) {
   instance.editingItem = null
   instance.editingDraft = draft
-  showEditPanel(instance, { type: draft.type, label: '', description: '', kind: 'pin' }, false)
+  showEditPanel(instance, { type: draft.type, label: preset.label ?? '', address: preset.address ?? '', description: '', kind: preset.kind ?? 'pin' }, false)
 }
 
 function openEditPanelForExisting (instance, item) {
@@ -1004,6 +959,7 @@ function readEditPanel (instance) {
   const vis = visValue.startsWith('coterie:') ? 'coterie' : visValue
   const out = {
     label: panel.querySelector('.vtm-map-edit-label').value.trim(),
+    address: type === 'marker' ? (panel.querySelector('.vtm-map-edit-address')?.value.trim() || null) : null,
     description: panel.querySelector('.vtm-map-edit-description').value.trim(),
     color: panel.querySelector('.vtm-map-edit-color').value,
     vis,
@@ -1081,102 +1037,6 @@ function wireEditPanel (instance) {
   })
 }
 
-// ----------------------------------------------------------------- search
-
-function toggleSearchBar (contentEl) {
-  const bar = contentEl.querySelector('.vtm-map-search-bar')
-  if (!bar) return
-  bar.classList.toggle('hidden')
-  if (!bar.classList.contains('hidden')) contentEl.querySelector('.vtm-map-search-input')?.focus()
-}
-
-function closeSearch (instance) {
-  const resultsEl = instance.contentEl.querySelector('.vtm-map-search-results')
-  if (resultsEl) resultsEl.innerHTML = ''
-  const input = instance.contentEl.querySelector('.vtm-map-search-input')
-  if (input) input.value = ''
-  instance.contentEl.querySelector('.vtm-map-search-bar')?.classList.add('hidden')
-}
-
-function resultButton (icon, title, detail, onClick, extraClass = '') {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = `vtm-map-search-result ${extraClass}`
-  button.innerHTML = `<i class="${icon}"></i><span><strong></strong><small></small></span>`
-  button.querySelector('strong').textContent = title
-  button.querySelector('small').textContent = detail
-  button.addEventListener('click', onClick)
-  return button
-}
-
-function renderSearchResults (instance, query, pins, places, { wide = false, pending = false } = {}) {
-  const resultsEl = instance.contentEl.querySelector('.vtm-map-search-results')
-  resultsEl.innerHTML = ''
-  for (const item of pins) {
-    const kind = kindOf(item)
-    resultsEl.append(resultButton(KINDS[kind].icon, item.label, `${KINDS[kind].label} on your map`, () => {
-      closeSearch(instance)
-      instance.map.setView([item.lat, item.lng], Math.max(instance.map.getZoom(), 16))
-      instance.activeLayers.get(item.id)?.openPopup?.()
-    }, 'is-pin'))
-  }
-  for (const place of places) {
-    const { title, detail } = shortPlaceName(place.display_name)
-    resultsEl.append(resultButton('fa-solid fa-location-crosshairs', title, detail, () => {
-      closeSearch(instance)
-      instance.map.setView([Number(place.lat), Number(place.lon)], 16)
-    }))
-  }
-  if (pending) {
-    const p = document.createElement('p')
-    p.className = 'vtm-map-search-note'
-    p.textContent = `Searching ${wide ? 'everywhere' : cityName()}…`
-    resultsEl.append(p)
-    return
-  }
-  if (!pins.length && !places.length) {
-    const p = document.createElement('p')
-    p.className = 'vtm-map-search-note'
-    p.textContent = wide ? 'Nothing found anywhere.' : `Nothing in ${cityName()}.`
-    resultsEl.append(p)
-  }
-  if (!wide) {
-    resultsEl.append(resultButton('fa-solid fa-earth-americas', `Search beyond ${cityName()}`, `"${query}" anywhere`, () => runSearch(instance, query, true), 'is-wide'))
-  }
-}
-
-async function runSearch (instance, query, wide = false) {
-  const token = (instance.searchToken = (instance.searchToken ?? 0) + 1)
-  const visible = [...instance.allItems.values()].filter(i => canSee(i, instance.viewer))
-  const pins = wide ? [] : matchPins(visible, query)
-  renderSearchResults(instance, query, pins, [], { wide, pending: true })
-  const places = await geocodeSearch(query, wide ? null : cityBox(getDefaultView()))
-  if (token !== instance.searchToken) return
-  renderSearchResults(instance, query, pins, places, { wide })
-}
-
-function wireSearch (instance) {
-  const contentEl = instance.contentEl
-  const input = contentEl.querySelector('.vtm-map-search-input')
-  if (input) input.placeholder = `Search ${cityName()} or your pins…`
-  contentEl.querySelector('[data-action="search-close"]')?.addEventListener('click', () => closeSearch(instance))
-
-  let searchTimeout = null
-  input?.addEventListener('input', () => {
-    clearTimeout(searchTimeout)
-    const query = input.value.trim()
-    if (!query) {
-      contentEl.querySelector('.vtm-map-search-results').innerHTML = ''
-      return
-    }
-    searchTimeout = setTimeout(() => runSearch(instance, query), 450)
-  })
-  input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSearch(instance)
-    if (e.key === 'Enter') { clearTimeout(searchTimeout); if (input.value.trim()) runSearch(instance, input.value.trim()) }
-  })
-}
-
 // ----------------------------------------------------------- view controls
 
 function syncFilterCheckboxes (instance) {
@@ -1185,6 +1045,7 @@ function syncFilterCheckboxes (instance) {
   }
   const look = instance.contentEl.querySelector('.vtm-map-look')
   if (look) look.value = mapLook()
+  if (instance.ui) NM.syncLookTiles(instance)
 }
 
 function toggleFiltersPanel (instance) {
@@ -1217,28 +1078,35 @@ function toggleExpanded (instance) {
 // ------------------------------------------------------------------ tiles
 
 function mapLook () {
-  try { return game.settings.get(MODULE_ID, 'look') || 'noir' } catch { return 'noir' }
+  try {
+    const look = game.settings.get(MODULE_ID, 'look')
+    return LOOKS.includes(look) ? look : 'day'
+  } catch { return 'day' }
 }
 
 /**
- * noir: CARTO's dark map with a blood tint and a vignette. night: the same dark map, untinted.
- * street: the old daytime OpenStreetMap. If the dark tiles can't load (blocked, offline), the
- * street tiles are used with an inverting filter, so the map stays dark.
+ * day: Esri's street map, light like the big maps apps. night: Esri's dark gray map tinted navy.
+ * satellite: Esri imagery with roads and place names on top. noir: the dark map with a blood tint.
+ * street (Classic): plain OpenStreetMap. If Esri can't be reached, OpenStreetMap's own tiles stand
+ * in (inverted for the dark looks, so the map stays dark).
  */
 function applyLook (instance, look = mapLook()) {
   instance.tileLayer?.remove()
-  const source = look === 'street' ? 'street' : (instance.darkFailed ? 'street' : 'dark')
+  for (const l of instance.labelLayers ?? []) l.remove()
+  instance.labelLayers = []
+  const wanted = look === 'street' ? 'street' : look === 'satellite' ? 'satellite' : look === 'day' ? 'day' : 'dark'
+  const source = wanted !== 'street' && instance.esriFailed ? 'street' : wanted
   const cfg = TILES[source]
-  const layer = L.tileLayer(cfg.url, { attribution: cfg.attribution, subdomains: cfg.subdomains, maxZoom: cfg.maxZoom, detectRetina: false, className: 'vtm-map-tiles' })
-  if (source === 'dark') {
+  const layer = L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: 20, maxNativeZoom: cfg.maxNative, detectRetina: false, className: 'vtm-map-tiles' })
+  if (source !== 'street') {
     let loaded = 0
     let failed = 0
     layer.on('tileload', () => { loaded++ })
     layer.on('tileerror', () => {
       failed++
-      if (!loaded && failed >= 4 && !instance.darkFailed) {
-        instance.darkFailed = true
-        console.warn(`${MODULE_ID} | Dark map tiles failed to load; using inverted street tiles instead`)
+      if (!loaded && failed >= 4 && !instance.esriFailed) {
+        instance.esriFailed = true
+        console.warn(`${MODULE_ID} | Esri map tiles failed to load; using OpenStreetMap tiles instead`)
         applyLook(instance, mapLook())
       }
     })
@@ -1246,10 +1114,14 @@ function applyLook (instance, look = mapLook()) {
   layer.addTo(instance.map)
   layer.bringToBack()
   instance.tileLayer = layer
+  for (const url of cfg.labels ?? []) {
+    instance.labelLayers.push(L.tileLayer(url, { maxZoom: 20, maxNativeZoom: cfg.maxNative, className: 'nm-label-tiles' }).addTo(instance.map))
+  }
   const screen = instance.screenEl
-  screen.classList.remove('look-noir', 'look-night', 'look-street', 'is-inverted')
-  screen.classList.add(`look-${look}`)
-  if (look !== 'street' && source === 'street') screen.classList.add('is-inverted')
+  screen.classList.remove(...LOOKS.map(l => `look-${l}`), 'is-inverted', 'nm-light', 'nm-dark')
+  screen.classList.add(`look-${look}`, LIGHT_LOOKS.includes(look) ? 'nm-light' : 'nm-dark')
+  if ((look === 'night' || look === 'noir') && source === 'street') screen.classList.add('is-inverted')
+  if (instance.ui) NM.syncLookTiles(instance)
 }
 
 // ------------------------------------------------------------------ render
@@ -1259,7 +1131,6 @@ function wireToolbar (instance) {
   contentEl.querySelector('[data-action="tool-pin"]')?.addEventListener('click', () => toggleDrawMode(instance, 'marker'))
   contentEl.querySelector('[data-action="tool-line"]')?.addEventListener('click', () => toggleDrawMode(instance, 'line'))
   contentEl.querySelector('[data-action="tool-area"]')?.addEventListener('click', () => toggleDrawMode(instance, 'polygon'))
-  contentEl.querySelector('[data-action="tool-search"]')?.addEventListener('click', () => toggleSearchBar(contentEl))
 
   contentEl.querySelector('[data-action="draw-finish"]')?.addEventListener('click', () => finishDraw(instance))
   contentEl.querySelector('[data-action="draw-cancel"]')?.addEventListener('click', () => cancelDraw(instance))
@@ -1284,17 +1155,15 @@ function wireToolbar (instance) {
   contentEl.querySelector('[data-action="trail-close"]')?.addEventListener('click', () => showTrail(instance, null))
   contentEl.querySelector('[data-action="im-here"]')?.addEventListener('click', () => startPlaceMode(instance, 'here'))
   contentEl.querySelector('[data-action="pin-scene"]')?.addEventListener('click', () => startPlaceMode(instance, 'scene'))
-  contentEl.querySelector('[data-action="toggle-share"]')?.addEventListener('click', async () => {
-    await phoneRef?.setSharingLocation?.(!phoneRef?.isSharingLocation?.(game.user))
-    syncPeopleButtons(instance)
-  })
 }
 
 function initializeMap (contentEl, context) {
   const mapEl = contentEl.querySelector('.vtm-map-canvas')
   // Zoom buttons bottom-right: top-left is the Layers/Expand buttons, which they used to sit under.
   const map = L.map(mapEl, { zoomControl: false, attributionControl: true })
+  // Zoom buttons only show in the big view (CSS); on the phone you pinch or scroll like the real app.
   L.control.zoom({ position: 'bottomright' }).addTo(map)
+  map.attributionControl.setPrefix(false)
   const defaultView = getDefaultView()
   map.setView([defaultView.lat, defaultView.lng], defaultView.zoom)
 
@@ -1306,7 +1175,8 @@ function initializeMap (contentEl, context) {
     viewer: viewerOf(context),
     map,
     tileLayer: null,
-    darkFailed: false,
+    esriFailed: false,
+    labelLayers: [],
     layerGroup: L.layerGroup().addTo(map),
     peopleGroup: L.layerGroup().addTo(map),
     feedGroup: L.layerGroup().addTo(map),
@@ -1330,6 +1200,7 @@ function initializeMap (contentEl, context) {
   vignette.className = 'vtm-map-vignette'
   mapEl.appendChild(vignette)
 
+  NM.initUI(instance)
   applyLook(instance)
   syncFilterCheckboxes(instance)
   checkForMapUpdates(instance)
@@ -1337,7 +1208,6 @@ function initializeMap (contentEl, context) {
   refreshFeed(instance)
   if (context.params?.focus) setTimeout(() => focusOn(instance, context.params.focus), 250)
   wireToolbar(instance)
-  wireSearch(instance)
   map.on('click', (e) => handleMapClick(instance, e.latlng))
 
   // Leaflet measures its container at construction; nudge it once the phone frame has settled.
@@ -1427,6 +1297,32 @@ function wirePins () {
   }
 }
 
+// ------------------------------------------------------------------ host for nocturne.js
+
+const itemColor = (item) => safeColor(item.color, item.type === 'marker' ? kindOf(item) : 'pin')
+const itemIcon = (item) => item.type === 'marker' ? KINDS[kindOf(item)].icon : item.type === 'polygon' ? 'fa-solid fa-draw-polygon' : 'fa-solid fa-route'
+
+const host = {
+  MODULE_ID,
+  esc,
+  phone: () => phoneRef,
+  withSOS,
+  timeAgo,
+  canSee,
+  matchPins,
+  itemLabel: itemLabelFor,
+  itemIcon,
+  itemColor,
+  cityName,
+  cityBox: () => cityBox(getDefaultView()),
+  mapLook,
+  buildPinCard: buildPopupContent,
+  openEditForNew: (instance, draft, preset) => openEditPanelForNew(instance, draft, preset),
+  toggleDrawMode,
+  startPlaceMode,
+  saveDefaultView
+}
+
 // ------------------------------------------------------------------ hooks
 
 Hooks.once('init', () => {
@@ -1444,13 +1340,27 @@ Hooks.once('init', () => {
     config: true,
     type: String,
     choices: {
-      noir: `${MODULE_ID}.settings.Look.Noir`,
+      day: `${MODULE_ID}.settings.Look.Day`,
       night: `${MODULE_ID}.settings.Look.Night`,
+      satellite: `${MODULE_ID}.settings.Look.Satellite`,
+      noir: `${MODULE_ID}.settings.Look.Noir`,
       street: `${MODULE_ID}.settings.Look.Street`
     },
-    default: 'noir',
+    default: 'day',
     onChange: (look) => { for (const instance of liveInstances()) { applyLook(instance, look); syncFilterCheckboxes(instance) } }
   })
+  // 1.0: every character's dot on every player's map (off: only those who share, like before).
+  game.settings.register(MODULE_ID, 'everyoneSeen', {
+    name: `${MODULE_ID}.settings.EveryoneSeen.Name`,
+    hint: `${MODULE_ID}.settings.EveryoneSeen.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => { for (const instance of liveInstances()) refreshPeople(instance) }
+  })
+  // Recent searches, per player.
+  game.settings.register(MODULE_ID, 'recent', { scope: 'client', config: false, type: Object, default: { list: [] } })
 })
 
 function onStoreChange (journal) {
@@ -1489,6 +1399,7 @@ Hooks.on('updateUser', (user, changes) => {
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
+  NM.setHost(host)
   ensureSOSStyle()
   ensureFeedStyle()
   if (typeof window.L === 'undefined') {
@@ -1537,6 +1448,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
         creatorUserId: game.user.id,
         label: String(spec.label ?? KINDS[kind].label),
         description: String(spec.description ?? ''),
+        address: spec.address ? String(spec.address) : null,
         kind,
         icon: KINDS[kind].icon,
         color: safeColor(spec.color, kind),

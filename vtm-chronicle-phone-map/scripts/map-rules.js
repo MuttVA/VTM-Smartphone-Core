@@ -129,7 +129,7 @@ export function matchPins (items, query, limit = 5) {
   for (const item of items) {
     if (item.type !== 'marker') continue
     const label = String(item.label ?? '').toLowerCase()
-    const note = `${item.description ?? ''} ${item.spcName ?? ''}`.toLowerCase()
+    const note = `${item.description ?? ''} ${item.spcName ?? ''} ${item.address ?? ''}`.toLowerCase()
     const score = label.startsWith(q) ? 0 : label.includes(q) ? 1 : note.includes(q) ? 2 : -1
     if (score >= 0) scored.push({ item, score })
   }

@@ -7,46 +7,27 @@ and everyone else sees them appear instantly. Runs on real streets (Leaflet
 + OpenStreetMap) rather than a fictional overlay — no API key, no billing,
 unlike Google's own map tiles.
 
-## How it works
+## How it works (1.0)
 
-- **Add Pin** drops a marker where you tap next, then asks what it is (a
-  Kindred kind such as Elysium or Heat hotspot, or a plain place kind), a
-  name, optional notes, who can see it, and a color.
-- **Draw Route** / **Draw Area** work the same way — tap the map to add
-  points one at a time, then **Finish** to name it (a route needs 2+
-  points, an area effectively closes itself as a polygon).
-- **Search** looks up a place or address (OpenStreetMap's free Nominatim
-  geocoder) and recenters your own view on it — it doesn't add anything to
-  the map, it's just navigation.
-- **Tap any existing pin/route/area** to see its label, description, and
-  who added it. **Edit** and **Delete** only show up for whoever created it,
-  or the GM.
-- Everything syncs live to every connected player the moment it's saved —
-  same shared-journal approach the rest of the suite already uses for
-  Messages/Calls/Calendar. Your own pan and zoom are never disturbed by
-  someone else's edit landing; only the pins/routes/areas themselves update.
-- If Contacts is installed, each item's "added by" line shows through your
-  own Contacts nickname for that person instead of their raw character
-  name.
-
-## Decluttering and expanding
-
-The two small buttons in the top-left corner:
-
-- **Layers** (the sliders icon) opens a short list of checkboxes — Pins,
-  Routes, Areas, and **Only show mine**. Uncheck whatever's making the map
-  feel too busy; it's purely a personal display filter (nothing gets
-  hidden from anyone else, and nothing gets deleted), and it's remembered
-  for you the next time you open the map.
-- **Expand** (the expand-arrows icon) breaks the map out of the phone's own
-  narrow frame into a much bigger, wider view that floats over everything
-  else — tap it again (now showing a compress icon) to shrink back down.
-
-## GM: default starting view
-
-The small pin button in the top-right corner (GM only) saves your current
-pan/zoom as the view everyone's map opens to by default — set it once
-you've centered on wherever your chronicle is actually set.
+- **Explore:** the search bar finds real places and addresses and your
+  table's pins; the chips under it find kinds of places around you; tap a
+  place for its sheet (Directions, I'm here, Save). Tap an empty spot to
+  drop a pin with its address; tap anywhere else to close the sheet.
+- **People:** where every character is. Your blue dot can be dragged, or
+  set with the locate button the first time. The GM can drag anyone.
+- **Directions:** Car, Bus, Walk and Celerity times, the route on the map,
+  steps, and Start to travel.
+- **Saved:** every pin, route and area you can see. Tap one to go there.
+- **Contribute:** Add a place, Draw a route (tap points, then Finish),
+  Draw an area. A pin has a kind, a name, an address, notes, who can see it
+  and a color; only its maker or the GM can change or delete it.
+- **Layers** (top right): map type and which pins show. **Expand** breaks
+  the map out of the phone into a big floating view with zoom buttons.
+- **GM:** Contribute > *Set the starting view* saves where everyone's map
+  opens; *Pin this scene to a place* puts everyone with a token in the
+  scene there.
+- If Contacts is installed, a pin's "added by" line uses your own Contacts
+  nickname for that person.
 
 Requires `vtm-chronicle-phone`, which requires `vtm-chronicle-core`. Install
 all three.
@@ -59,10 +40,15 @@ suite under **Game Settings → Manage Modules**.
 
 ## Scope notes
 
-- Map tiles are CARTO's free dark basemap (Noir/Night) or OpenStreetMap's
-  standard tile server (Street), no API key, no billing, with the
-  "© OpenStreetMap, © CARTO" attribution shown in the corner. This is the free alternative to Google Maps' own tiles, which
-  require a billed API key.
+- Map tiles are Esri's keyless street, dark gray and satellite maps
+  (Default, Night, Noir, Satellite) or OpenStreetMap's standard tile server
+  (Classic), no API key, no billing, with the attribution shown in the
+  corner. CARTO's basemaps, used up to 0.5, now need a key. This is the
+  free alternative to Google Maps' own tiles, which require a billed API key.
+- Search, places, hours and bus stops come from OpenStreetMap through
+  Photon, Nominatim and Overpass; routes from the OSRM servers run by
+  FOSSGIS (routing.openstreetmap.de). All free, no key, called from each
+  player's browser. Real places have no photos, star ratings or reviews.
 - Address search uses OpenStreetMap's free Nominatim geocoder. Its usage
   policy technically asks for a custom User-Agent header, which a browser
   won't let a webpage set — in practice this is exactly how a huge number
@@ -72,6 +58,51 @@ suite under **Game Settings → Manage Modules**.
   browser side alone.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
+
+## 1.0.0 (2026-12-02): Nocturne Maps
+
+The app now works like the big real-world maps apps, in character, over the
+real Las Vegas. Our own name and logo (Nocturne Maps), no Google branding.
+
+- **Search bar and chips.** Type any real place or address in the valley:
+  results come as you type, nearest first, with your own table's pins on
+  top. Under the bar: Restaurants, Coffee, Bars, Casinos, Hotels, Gas,
+  Groceries, Pharmacies, Hospitals, Bus stops, Parking, ATMs, Police,
+  Churches. A chip lists and marks what is on screen around you. Your
+  recent searches show when you tap the empty bar.
+- **Bottom sheet for a place.** Name, kind, distance, address, opening
+  hours, phone, website, and buttons: Directions (with the drive time on
+  it), I'm here, Save (makes a pin with the address filled in). Tap an
+  empty spot (or right-click) to drop a pin: it looks up the street
+  address. Table pins open in the same sheet.
+- **Everyone's dot.** Your character is the blue dot; everyone else is
+  their portrait with their name. Drag your own dot to move; the GM can
+  drag anyone, and on any place sheet gets *Move here* (one character or
+  Everyone). New world setting *Everyone sees every character* (on): off
+  goes back to only those who share their location. Airplane mode, a dead
+  battery or a seized phone still hides a dot from players. Moves glide on
+  everyone's screen.
+- **Directions.** From and To pick from you, other characters, table pins,
+  recent places or a spot on the map. Tabs with real times: **Car** and
+  **Walk** on real streets (OSRM), **Bus** estimated from the street route
+  (walk to the nearest real stop by name, a night-service wait, the ride,
+  the walk at the end), **Celerity** for characters with the Discipline
+  (the walking route at walking time / (1 + dots)). Arrival time comes from
+  the chronicle clock. Steps lists turn-by-turn. **Start** runs the
+  traveller's dot along the route and puts them there. The GM also gets
+  *+N min* to move the clock on by the trip. If a service is down, times
+  are estimated and say so.
+- **Tabs:** Explore, People (where everyone is), Saved (the table's pins),
+  Contribute (add a place, draw a route or area, GM starting view, pin the
+  scene). Layers picks Default, Night, Satellite, Noir or Classic and the
+  old layer switches.
+- Pins can carry an address (`address`, also in `api.addPin`) and search
+  finds it.
+
+**Not checked:** in Foundry. Tested with `tests/nocturne-rules-test.mjs`,
+`tests/map-rules-test.mjs` and the Playwright stand-ins
+`tests/browser/nocturne-smoke.mjs` and `tests/browser/maps-smoke.mjs`; the
+services were checked to answer a browser on the GM's PC.
 
 ## 0.5.0 (2026-12-01): noir and Kindred-aware
 

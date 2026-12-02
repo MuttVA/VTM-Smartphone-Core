@@ -18,10 +18,16 @@
     "settings": {
       "Look": {
         "Name": "Map look",
-        "Hint": "Noir: the dark night map with a blood tint. Night: the dark map, untinted. Street: the old daytime map.",
-        "Noir": "Noir",
+        "Hint": "Default: a light street map like the big maps apps. Night: the dark map. Satellite: aerial photos with street names. Noir: the dark map with a blood tint. Classic: plain OpenStreetMap.",
+        "Day": "Default",
         "Night": "Night",
-        "Street": "Street (daytime)"
+        "Satellite": "Satellite",
+        "Noir": "Noir",
+        "Street": "Classic"
+      },
+      "EveryoneSeen": {
+        "Name": "Everyone sees every character",
+        "Hint": "On: every character's dot shows on every player's map (a phone in airplane mode, dead or taken still hides it). Off: players only see those who turned on Share Location."
       }
     }
   }

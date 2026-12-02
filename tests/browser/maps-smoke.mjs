@@ -1,4 +1,4 @@
-// Maps 0.5.0 browser smoke test: Playwright + Foundry stand-ins (not Foundry).
+// Maps 0.5.0 browser smoke test (kept working under 1.0.0's Nocturne screen; see nocturne-smoke.mjs for the new screen): Playwright + Foundry stand-ins (not Foundry).
 //   node tests/browser/maps-smoke.mjs [outDir]
 // Map tiles and Nominatim are answered locally (set MAP_TILES=<dir of dark*.png/light*.png> for
 // street-like stand-in tiles; otherwise flat tiles). Screenshots go to outDir.
@@ -194,8 +194,8 @@ async function open (scenario, { darkFails = false, look = null } = {}) {
   let n = 0
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.hostname.endsWith('basemaps.cartocdn.com') || url.hostname.endsWith('tile.openstreetmap.org')) {
-      const dark = url.hostname.includes('carto')
+    if (url.hostname === 'server.arcgisonline.com' || url.hostname.endsWith('tile.openstreetmap.org')) {
+      const dark = url.hostname.includes('arcgis')
       if (dark && darkFails) return route.fulfill({ status: 404, body: '' })
       const file = TILE_DIR ? path.join(TILE_DIR, `${dark ? 'dark' : 'light'}${n++ % 8}.png`) : null
       return route.fulfill({ contentType: 'image/png', body: file ? fs.readFileSync(file) : FLAT })
@@ -260,10 +260,10 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
 
 // ---- 1. a player's map
 {
-  const { page, errors, searches } = await open(playerWorld)
+  const { page, errors, searches } = await open(playerWorld, { look: 'noir' })
   await shot(page, '1-player-noir')
-  ok(await page.evaluate(() => document.querySelector('.vtm-map-screen').classList.contains('look-noir')), 'noir look by default')
-  ok(await page.evaluate(() => [...document.querySelectorAll('.leaflet-tile')].some(t => t.src.includes('basemaps.cartocdn.com/dark_all'))), 'dark CARTO tiles requested')
+  ok(await page.evaluate(() => document.querySelector('.vtm-map-screen').classList.contains('look-noir')), 'noir look when picked')
+  ok(await page.evaluate(() => [...document.querySelectorAll('.leaflet-tile')].some(t => t.src.includes('Dark_Gray_Base'))), 'dark Esri tiles requested')
   const ids = await page.evaluate(() => [...document.querySelectorAll('.vtm-map-pin')].map(el => el.className))
   ok(await markerCount(page) === 7, `player sees 7 pins (got ${await markerCount(page)})`)
   // hover each pin and read its tooltip text: simpler to read the instance list via tooltips bound
@@ -282,17 +282,18 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
     // leaflet tooltips are created on hover; find the marker by hovering each until tooltip matches
     const handles = await page.$$('.leaflet-marker-icon.vtm-map-pin')
     for (const h of handles) {
-      await h.hover({ force: true })
+      // Events go straight to the marker: 1.0's search bar and chips can sit over a pin.
+      await h.dispatchEvent('mouseover')
       await page.waitForTimeout(40)
       const tips = await labels(page)
-      if (tips.includes(label)) { await h.click({ force: true }); await page.waitForTimeout(150); return true }
+      await h.dispatchEvent('mouseout')
+      if (tips.includes(label)) { await h.dispatchEvent('click'); await page.waitForTimeout(150); return true }
     }
     return false
   }
   ok(await clickPin('Dez public bar'), 'found another player\'s public pin')
   ok(await page.evaluate(() => !!document.querySelector('.vtm-map-popup') && !document.querySelector('.vtm-map-popup-actions')), 'no Edit/Delete on someone else\'s pin')
-  await page.keyboard.press('Escape')
-  await page.evaluate(() => document.querySelector('.leaflet-popup-close-button')?.click())
+  await page.evaluate(() => document.querySelector('.nm-sheet-close')?.click())
   ok(await clickPin('Back alley feed'), 'found own feeding ground')
   await shot(page, '2-own-feeding-popup')
   ok(await page.evaluate(() => !!document.querySelector('.vtm-map-popup-actions') && document.querySelector('.vtm-map-popup').textContent.includes('Sanguine') && document.querySelector('.vtm-map-popup').textContent.includes('Only me')), 'own pin: Edit/Delete, resonance, Only me')
@@ -305,8 +306,12 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
   ok(log.some(l => l[0] === 'update' && l[1] === 'Map pins: u1'), 'delete went to the player\'s own store')
   ok(await markerCount(page) === 6, 'pin gone')
 
-  // new Heat pin, defaults follow the kind
-  await page.click('[data-action="tool-pin"]')
+  // new Heat pin, defaults follow the kind (1.0: Contribute > Add a place)
+  const addPlace = async () => {
+    await page.click('.nm-nav [data-tab="contribute"]')
+    await page.evaluate(() => [...document.querySelectorAll('.nm-list-row')].find(r => r.textContent.includes('Add a place')).click())
+  }
+  await addPlace()
   await page.mouse.click(200, 300)
   await page.waitForTimeout(100)
   await page.selectOption('.vtm-map-edit-kind', 'heat')
@@ -321,7 +326,7 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
   ok(saved && saved.kind === 'heat' && saved.vis === 'coterie' && saved.coterieId === 'c1' && saved.creatorUserId === 'u1', 'Heat pin saved in own store with coterie visibility')
 
   // last seen
-  await page.click('[data-action="tool-pin"]')
+  await addPlace()
   await page.mouse.click(160, 420)
   await page.waitForTimeout(100)
   await page.selectOption('.vtm-map-edit-kind', 'seen')
@@ -333,14 +338,13 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
   ok(await page.evaluate(() => document.querySelectorAll('.vtm-map-pin.kind-seen.is-stale').length === 2), 'the new sighting fades both older ones')
 
   // search
-  await page.click('[data-action="tool-search"]')
-  await page.fill('.vtm-map-search-input', 'Fremont')
+  await page.fill('.nm-search-input', 'Fremont')
   await page.waitForTimeout(1600)
   await shot(page, '4-search-fremont')
-  ok(searches.length >= 1 && searches[0].includes('bounded=1') && searches[0].includes('viewbox='), `search bounded to the city (${searches[0]})`)
-  const res = await page.evaluate(() => [...document.querySelectorAll('.vtm-map-search-result')].map(b => b.textContent))
-  ok(res.some(t => t.includes('Heat on Fremont')) && res.some(t => t.includes('Fremont Street Experience')) && res.some(t => t.includes('Search beyond Las Vegas')), 'your pins first, Vegas places, then a beyond button')
-  await page.evaluate(() => document.querySelector('[data-action="search-close"]').click())
+  ok(searches.length >= 1 && searches[0].includes('bounded=1') && searches[0].includes('viewbox='), `Photon down: Nominatim fallback bounded to the city (${searches[0]})`)
+  const res = await page.evaluate(() => [...document.querySelectorAll('.nm-suggest-row')].map(b => b.textContent))
+  ok(res[0]?.includes('Heat on Fremont') && res.some(t => t.includes('Fremont Street Experience')), 'your pins first, then Vegas places')
+  await page.evaluate(() => document.querySelector('[data-action="search-clear"]').click())
 
   // layers
   await page.click('[data-action="toggle-filters"]')
@@ -348,10 +352,10 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
   await shot(page, '5-layers')
   await page.uncheck('[data-filter="seen"]')
   ok(await page.evaluate(() => document.querySelectorAll('.vtm-map-pin.kind-seen').length === 0), 'Last seen layer can be hidden')
-  await page.selectOption('.vtm-map-look', 'street')
+  await page.click('[data-look="street"]')
   await page.waitForTimeout(400)
   ok(await page.evaluate(() => document.querySelector('.vtm-map-screen').classList.contains('look-street') && [...document.querySelectorAll('.leaflet-tile')].some(t => t.src.includes('tile.openstreetmap.org'))), 'Street look still available')
-  await page.click('[data-action="toggle-filters"]')
+  await page.click('[data-action="layers-close"]')
   await shot(page, '6-street-look')
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`)
   await page.close()
@@ -386,7 +390,7 @@ const markerCount = (page) => page.evaluate(() => document.querySelectorAll('.le
 
 // ---- 3. dark tiles blocked -> inverted street tiles
 {
-  const { page, errors } = await open(playerWorld, { darkFails: true })
+  const { page, errors } = await open(playerWorld, { darkFails: true, look: 'noir' })
   await page.waitForTimeout(800)
   ok(await page.evaluate(() => document.querySelector('.vtm-map-screen').classList.contains('is-inverted') && [...document.querySelectorAll('.leaflet-tile')].some(t => t.src.includes('tile.openstreetmap.org'))), 'falls back to inverted street tiles')
   await shot(page, '8-fallback-inverted')
