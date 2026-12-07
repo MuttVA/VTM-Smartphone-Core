@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.7.0)
+# VtM Chronicle Suite — Scene Scout (0.10.2)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,48 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+**0.10.2:** whole-web (Brave) results no longer include TV news stills and social posts. Scout skips news, video and social sites, titles that read like a news story (breaking, shooting, arrest…), and pictures Brave gives no size for, which are almost always small article thumbnails.
+
+**0.10.1:** Never include now takes up to 60 items, up from 30, when the 31st was silently dropped. A leading "no" ("no people") is read as "people", because the generator is already told "Do not include:".
+
+## Vibes (0.10.0)
+
+At the top of the Prompt section, **Vibe** saves the Always include and Never include boxes together under a name ("Gritty noir", "Neon fever dream"…), for the whole world.
+- Pick a vibe to load both boxes.
+- Type a name and press **Save vibe** (or Enter). The same name updates that vibe.
+- An *edited* mark shows when the boxes differ from the loaded vibe.
+- The bin deletes the vibe and leaves the boxes as they are.
+
+**0.9.4:** UnoRouter sent pictures back at 1K through chat, although Scout asked for 2K. A Gemini model is now asked through Gemini's own API (`/v1beta`) first, where the size is honoured. Chat also sends the size the way Google's OpenAI form reads it. The helper window logs which route each picture took.
+
+**0.9.3:** the name box on a result card has its own row. In a narrow window, a generated card's extra buttons squeezed it to a sliver you couldn't type in.
+
+## Your Forge's AI service, such as UnoRouter (0.9.1)
+
+Generate and Restyle go through whatever service the Forge is connected to: OpenRouter, UnoRouter or another OpenAI-style proxy. Scout uses the Forge's address and key, so there is nothing to set up. The Nano Banana choices are named after the service ("Nano Banana Pro via unorouter.com"), and the service's own name for a model is found automatically (UnoRouter calls Pro `gemini-3-pro-image-preview`). Below them, Options lists every picture model the service offers.
+
+**Think hard (0.9.2):** Nano Banana 2.1 and Nano Banana 2 plan the picture before drawing it, as they did on Higgsfield. A service that refuses the setting is asked again without it. Pro always thinks.
+
+A proxy is asked through chat first, then through Gemini's own API at `/v1beta`, then through `/images/generations`. If a model only answers in words, Scout says so; try another model.
+
+## OpenRouter instead of Higgsfield (0.9.0)
+
+Generate and the moon (restyle) button can use **OpenRouter** instead of Higgsfield: you pay per picture from your OpenRouter balance, with no credits that reset. Options → **Generate with** has an *OpenRouter* group:
+- **Nano Banana 2.1** (~$0.05 at 2K, ~$0.08 at 4K)
+- **Nano Banana Pro** ($0.13 at 2K, $0.24 at 4K)
+- **Nano Banana 2** ($0.10 at 2K, $0.15 at 4K)
+
+Prices are OpenRouter's on 2026-12-01. Nano Banana 2.1's price is an estimate, because OpenRouter lists it per token. A toast shows what each picture actually cost.
+
+- **OpenRouter picture size**: 2K (default; Save's free Quick upscale takes it to 4K) or 4K.
+- **OpenRouter key**: if the Forge is connected to OpenRouter, Scout uses the Forge's key and the box says so. Otherwise paste a key (kept in this browser only), or put `"openrouterKey"` in the helper's `config.json`.
+- Higgsfield's upscale and Widen with AI still need Higgsfield. "Look up real photos first" is a Higgsfield-only feature.
+- Needs the 0.9.0 helper: restart *Start Scene Scout.bat*.
+
+## Save into (0.8.0)
+
+Under the search bar, **Save into** picks the folder saved pictures go in: a Foundry scene goes in the Scene folder with that path, a Library picture in the Library folder with that path, and Mind's Theater's Scenes tab shows both there. The list is the chronicle's master folders (numbered, Las Vegas by Night's fifteen) with your subfolders under them. **Best match for the search** (the default) guesses from the search words: "Fremont Street at 3 AM" goes to Downtown & Fremont Street, "motel off Boulder Highway" to the East Valley; with no match it goes in no folder. The folder is fixed when you press Save, so a queued batch keeps it even if you search again. Make subfolders in the Scenes tab, or choose **New folder…** (type "Parent / Child" for one inside another). Needs Mind's Theater 0.27.0 for the master folders and the guess; without it the list is the Foundry Scene folders. It replaces Options → "Put new scenes in". Also: saving no longer makes the result list jump to the top.
 
 ## The prompt: want, always, never (0.7.0)
 

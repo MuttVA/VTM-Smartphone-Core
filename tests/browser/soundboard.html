@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Soundboard harness: serve the repo root over http and open this page. Stubs just enough of Foundry to draw and drive the board. -->
+<link rel="stylesheet" href="/vtm-chronicle-core/styles/chronicle-ui.css">
+<link rel="stylesheet" href="/vtm-chronicle-soundboard/styles/soundboard.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>body{background:#0b0709;margin:0;height:100vh} .app{position:absolute;left:20px;top:20px;width:820px;height:640px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden} .window-content{flex:1;min-height:0}</style>
+</head><body class="vtmc-ui">
+<script>
+const store = {}; const sent = []; const hooks = {}; const reg = {}
+window.__sent = sent; window.__hooks = hooks
+window.Hooks = { on (n, f) { (hooks[n] ??= []).push(f); return f }, once (n, f) { (hooks[n] ??= []).push(f) }, off (n, f) { hooks[n] = (hooks[n] || []).filter(x => x !== f) }, callAll (n, ...a) { (hooks[n] || []).forEach(f => f(...a)) } }
+const users = [{ id: 'gm', name: 'Storyteller', isGM: true, active: true, color: '#c33' }, { id: 'p1', name: 'Mara', isGM: false, active: true, color: '#3c9' }, { id: 'p2', name: 'Vic', isGM: false, active: false, color: '#39c' }]
+users.get = id => users.find(u => u.id === id)
+users.activeGM = users[0]
+window.game = {
+  user: users[0], users, socket: { emit: (n, m) => sent.push(m), on () {} },
+  settings: {
+    register (m, k, d) { reg[`${m}.${k}`] = d; if (!(`${m}.${k}` in store)) store[`${m}.${k}`] = structuredClone(d.default) },
+    get (m, k) { return structuredClone(store[`${m}.${k}`]) },
+    async set (m, k, v) { store[`${m}.${k}`] = structuredClone(v); reg[`${m}.${k}`]?.onChange?.(v); return v }
+  },
+  keybindings: { register () {} }, modules: new Map([['vtm-chronicle-soundboard', {}]]), actors: new Map()
+}
+window.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 1 } }
+window.ui = { notifications: { info: console.log, warn: console.warn, error: console.error } }
+class ApplicationV2 {
+  get element () { return this._el }
+  async render () {
+    if (!this._el) {
+      this._el = document.createElement('div'); this._el.className = 'app ' + this.constructor.DEFAULT_OPTIONS.classes.join(' ')
+      this._c = document.createElement('section'); this._c.className = 'window-content'; this._el.append(this._c); document.body.append(this._el)
+    }
+    this._replaceHTML(await this._renderHTML(), this._c); this.rendered = true; this._onRender?.(); return this
+  }
+  close () { this._el?.remove(); this._el = null; this.rendered = false; this._onClose?.() }
+}
+window.foundry = { applications: { api: { ApplicationV2 }, apps: { FilePicker: { implementation: class {} } } }, utils: { randomID: () => Math.random().toString(36).slice(2, 12), getRoute: s => '/' + s.replace(/^modules\//, ''), deepClone: structuredClone } }
+</script>
+<script type="module">
+await import('/vtm-chronicle-soundboard/scripts/main.js')
+Hooks.callAll('init')
+for (const f of window.__hooks.ready || []) await f()
+await game.modules.get('vtm-chronicle-soundboard').api.open()
+window.__ready = true
+</script>
+</body></html>

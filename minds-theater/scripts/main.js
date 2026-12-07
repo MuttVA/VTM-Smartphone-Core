@@ -24,6 +24,9 @@ import { trackRecent } from "./lib-view.js";
 import { getSetList, addToSetList, goToItem, stepSetList, saveSetList, removeItem } from "./setlist.js";
 import { getFolders } from "./state.js";
 import { createFolder } from "./library.js";
+import { VEGAS_MASTER } from "./folder-rules.js";
+import { getMaster, allFolderChoices, sceneFolderFor, libFolderFor, ensureMasterFolders, masterFoldersOnce, guessFolder, resolveSaveFolder } from "./folders.js";
+import { moodOf, setMood } from "./moods.js";
 
 let PANEL = null;
 
@@ -117,8 +120,13 @@ Hooks.once("init", () => {
     scope: "world", config: false, type: Array, default: [],
     onChange: () => {
       if (PANEL?.rendered && PANEL.mtv.tab === "library") PANEL.render();
+      follow("scenes")(); // the Scenes tab shows Library folders that hold backdrops
     }
   });
+  // 0.27.0: the chronicle's master scene folders (folders.js; Las Vegas by Night's fifteen by default), made once; and each picture's mood (moods.js)
+  game.settings.register(MODULE_ID, "masterFolders", { scope: "world", config: false, type: Array, default: VEGAS_MASTER.map((m) => m.name), onChange: () => follow("scenes")() });
+  game.settings.register(MODULE_ID, "masterMade", { scope: "world", config: false, type: Number, default: 0 });
+  game.settings.register(MODULE_ID, "moods", { scope: "world", config: false, type: Object, default: {}, onChange: () => follow("scenes")() });
   // The scene settings every new scene gets (no page for them any more since 0.24.0: whatever was ticked keeps being given, e.g. gridless)
   game.settings.register(MODULE_ID, "sceneConfig", { scope: "world", config: false, type: Object, default: DEFAULT_CONFIG() });
   game.settings.register(MODULE_ID, "sceneUseSettings", { scope: "client", config: false, type: Boolean, default: true });
@@ -220,6 +228,7 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
+  masterFoldersOnce().catch((err) => console.warn(`${MODULE_ID} | master folders`, err));
   // Pick up an unfinished private preview after a reload
   const draft = game.user.isGM ? game.settings.get(MODULE_ID, "draft") : null;
   if (draft && typeof draft === "object" && Object.keys(draft).length) startPreview({ fromDraft: draft });
@@ -400,12 +409,13 @@ Hooks.once("ready", () => {
     addToStage: (src, name) => addToStage({ src, name }),
     addToLibrary: (srcs) => addToLibrary((Array.isArray(srcs) ? srcs : [srcs]).map((src) => ({ src }))),
     /**
-     * Add pictures with their names and tags: addPictures([{ src, name, tags }], { folderName }). With folderName they are filed in that Library folder (made if needed).
+     * Add pictures with their names and tags: addPictures([{ src, name, tags }], { folderName, folderPath }). With folderPath ("Downtown & Fremont Street / Casinos") or a top-level folderName they are filed in that Library folder (made if needed).
      * Returns how many were added (ones already in the Library are skipped).
      */
-    addPictures: async (entries, { folderName = null } = {}) => {
+    addPictures: async (entries, { folderName = null, folderPath = null } = {}) => {
       let folder = null;
-      if (folderName && game.user.isGM) folder = getFolders().find((f) => !f.parent && f.name === folderName)?.id ?? (await createFolder(folderName, null))?.id ?? null;
+      if (folderPath && game.user.isGM) folder = await libFolderFor(folderPath);
+      else if (folderName && game.user.isGM) folder = getFolders().find((f) => !f.parent && f.name === folderName)?.id ?? (await createFolder(folderName, null))?.id ?? null;
       return addToLibrary((Array.isArray(entries) ? entries : [entries]).filter((e) => e?.src).map((e) => ({ src: e.src, name: e.name, tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })), { folder });
     },
     /** Tonight's set list: get(), add(item | items) with { src, name, kind: "backdrop" | "scene", sceneId? }, go(index), next(), prev(), remove(id), clear(), open(). */
@@ -419,6 +429,22 @@ Hooks.once("ready", () => {
       clear: async () => saveSetList({ items: [], at: -1 }),
       open: () => openPanel({ tab: "scenes" })
     },
+    /**
+     * The Scenes tab's folders (one tree for Foundry scenes and Library backdrops; a folder is its path, "Downtown & Fremont Street / Casinos"):
+     * list() [{ path, name, depth, master }] in order · master() [{ name, words }] · guess(text) the master folder a search belongs in, or "" ·
+     * resolve(choice, { query, name }) "__guess__" or a path to a path · sceneFolder(path) / libraryFolder(path) the folder's id there, made if needed · ensureMaster()
+     */
+    folders: {
+      list: () => allFolderChoices(),
+      master: () => getMaster(),
+      guess: (text) => guessFolder(text, getMaster()),
+      resolve: (choice, opts = {}) => resolveSaveFolder(choice, { ...opts, master: getMaster() }),
+      sceneFolder: (path) => sceneFolderFor(path),
+      libraryFolder: (path) => libFolderFor(path),
+      ensureMaster: () => ensureMasterFolders()
+    },
+    /** A picture's mood (its Jukebox music and light, applied when it becomes the backdrop): get(src), set(src, { time, tint, strength, music } | null). */
+    moods: { get: (src) => moodOf(src), set: (src, mood) => setMood(src, mood) },
     library: getLibrary
   });
   API.ready = true;

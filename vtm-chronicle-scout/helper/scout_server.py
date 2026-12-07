@@ -14,11 +14,12 @@ Endpoints (all JSON):
                  -> {candidates:[...]}, or with stream: one JSON event per line (start, card..., done)
   POST /prepare  {candidate, outDir, name, focusX, focusY, upscale, widen}
                                                            -> {path, width, height, bytes}
-  POST /generate {mode:'new'|'restyle', prompt, candidate?, model?, style?, avoid?}
+  POST /generate {mode:'new'|'restyle', prompt, candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
 
+import base64
 import hashlib
 import io
 import json
@@ -186,6 +187,12 @@ _brave_last = 0.0
 # Stock-photo sites only expose small watermarked previews; skip them
 STOCK = ('istockphoto', 'gettyimages', 'shutterstock', 'dreamstime', 'alamy', '123rf', 'depositphotos',
          'stock.adobe', 'adobestock', 'pinterest', 'etsy', 'vecteezy', 'freepik', 'agefotostock', 'pond5')
+# News and social sites: TV stills with captions, people and police tape, never a clean backdrop (0.10.2)
+NEWS = ('news', 'ktnv', 'fox5vegas', 'kvvu', 'klas', 'reviewjournal', 'lasvegassun', 'kolotv', 'cnn.', 'nypost', 'dailymail',
+        'apnews', 'reuters', 'usatoday', 'arcpublishing', 'gannett', 'nexstar', 'graydc', 'scrippsdigital', 'brightspotcdn',
+        'youtube', 'ytimg', 'tiktok', 'facebook', 'fbcdn', 'instagram', 'twimg', 'twitter', 'reddit', 'redd.it', 'patch.com')
+NEWS_TITLE = re.compile(r'\b(breaking|shooting|shots fired|killed|stabbing|arrest(ed)?|police (say|said|investigat\w*)|'
+                        r'suspect|crash|fire crews?|briefing|covid|vigil|lawsuit|news|reports?|watch:|video:|live:)\b', re.I)
 STOCK_EXCLUDE = ' '.join(f'-site:{d}' for d in ('istockphoto.com', 'gettyimages.com', 'shutterstock.com',
                                                  'dreamstime.com', 'stock.adobe.com', 'alamy.com', 'pinterest.com'))
 
@@ -211,13 +218,16 @@ def search_brave(q, limit):
         full = props.get('url') or x.get('url')
         if not full:
             continue
-        where = f"{x.get('source', '')} {full}".lower()
-        if any(k in where for k in STOCK):
+        where = f"{x.get('source', '')} {full} {x.get('url', '')}".lower()
+        if any(k in where for k in STOCK) or any(k in where for k in NEWS):
             continue
+        if NEWS_TITLE.search(x.get('title') or ''):
+            continue                         # a news story's photo: people, captions, crime scenes
+        if not (props.get('width') and props.get('height')):
+            continue                         # no size given: almost always a small article or video thumbnail
         out.append(dict(
             source='web', title=x.get('title') or x.get('source') or 'Web image',
             full=full, thumb=th.get('src') or full,
-            # Brave doesn't always know the original size; 0 = unknown (not filtered out)
             width=int(props.get('width') or 0), height=int(props.get('height') or 0),
             page=x.get('url', ''), license='', credit=(x.get('source') or '')[:80]))
     return out
@@ -445,6 +455,237 @@ def hf_run(model, prompt=None, image_path=None, extra=None, timeout='15m'):
     return job
 
 
+# ----------------------------------------------------------------------------
+# An AI service instead of Higgsfield: OpenRouter, or the GM's own proxy (the one the Forge talks to).
+# OpenRouter has an Images API; other OpenAI-style services are asked through chat (Gemini image models answer
+# with a picture) and then through OpenAI's /images/generations.
+# ----------------------------------------------------------------------------
+
+OR_URL = 'https://openrouter.ai/api/v1'
+OR_SIZES = {'1K', '2K', '4K'}
+B64_IN_TEXT = re.compile(r'data:image/[a-z+]+;base64,([A-Za-z0-9+/=\s]+)')
+URL_IN_TEXT = re.compile(r'!\[[^\]]*\]\((https?://[^)\s]+)\)')
+
+
+def or_key(body=None):
+    """The key: the one the Scout window sends (its own, or the Forge's), else config.json's openrouterKey."""
+    return ((body or {}).get('orKey') or load_config().get('openrouterKey') or '').strip()
+
+
+def or_base(body=None):
+    """The service's address: the one the Scout window sends (the Forge's), else config.json's aiBaseUrl, else OpenRouter."""
+    b = ((body or {}).get('orBase') or load_config().get('aiBaseUrl') or OR_URL).strip().rstrip('/')
+    if b.endswith('/chat/completions'):
+        b = b[:-len('/chat/completions')]
+    return b
+
+
+def is_openrouter(base):
+    return 'openrouter.ai' in (base or '')
+
+
+def service_name(base):
+    return 'OpenRouter' if is_openrouter(base) else (urlparse(base).hostname or 'your AI service')
+
+
+def data_url(img_or_path, max_side=3072):
+    img = Image.open(img_or_path) if isinstance(img_or_path, (str, Path)) else img_or_path
+    img = ImageOps.exif_transpose(img).convert('RGB')
+    if max(img.size) > max_side:
+        img.thumbnail((max_side, max_side))
+    buf = io.BytesIO()
+    img.save(buf, 'JPEG', quality=90)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+
+
+def or_image_from(item):
+    """One picture out of an answer: base64, a data: URL, or a download link."""
+    if isinstance(item, dict):
+        b64 = item.get('b64_json')
+        url = item.get('url') or (item.get('image_url') or {}).get('url')
+    else:
+        b64, url = None, str(item)
+    if not b64 and url and url.startswith('data:'):
+        b64 = url.split(',', 1)[1]
+    if b64:
+        return Image.open(io.BytesIO(base64.b64decode(re.sub(r'\s', '', b64)))).convert('RGB')
+    if url:
+        return fetch_image(url)
+    raise RuntimeError('No picture came back.')
+
+
+def chat_pictures(msg):
+    """Pictures in a chat answer, wherever the service put them: message.images, image parts, or inside the text."""
+    out = list(msg.get('images') or [])
+    content = msg.get('content')
+    parts = content if isinstance(content, list) else [{'type': 'text', 'text': content or ''}]
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        if part.get('type') in ('image_url', 'output_image', 'image') and (part.get('image_url') or part.get('url') or part.get('b64_json')):
+            out.append(part)
+        text = part.get('text') or ''
+        out += [{'b64_json': m} for m in B64_IN_TEXT.findall(text)]
+        out += [{'url': u} for u in URL_IN_TEXT.findall(text)]
+    return out
+
+
+def or_error(r, base=OR_URL):
+    name = service_name(base)
+    try:
+        e = r.json().get('error') or {}
+        msg = e.get('message') if isinstance(e, dict) else str(e)
+    except Exception:
+        msg = (r.text or '')[:200]
+    if r.status_code == 401:
+        return f'{name}: the key was refused. Check the Forge connection (or the key in Scout\'s Options).'
+    if r.status_code == 402:
+        return f'{name}: not enough credit on the account.'
+    return f'{name} ({r.status_code}): {msg or "it refused the request"}'
+
+
+MODELS_CACHE = {}
+
+
+def service_models(base, key):
+    """The model ids the service offers (kept 10 minutes)."""
+    hit = MODELS_CACHE.get(base)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    r = requests.get(f'{base}/models', headers={'Authorization': f'Bearer {key}'} if key else {}, timeout=20)
+    if not r.ok:
+        raise RuntimeError(or_error(r, base))
+    j = r.json()
+    rows = j.get('data') if isinstance(j, dict) else j
+    ids = [str(m.get('id') if isinstance(m, dict) else m) for m in (rows or [])]
+    MODELS_CACHE[base] = (time.time(), ids)
+    return ids
+
+
+IMAGE_WORDS = ('image', 'banana', 'imagen', 'flux', 'seedream', 'dall', 'gpt-image', 'recraft')
+
+
+def do_ai_models(body):
+    """POST /aimodels {orBase, orKey}: the service's picture models, for the Options list."""
+    base, key = or_base(body), or_key(body)
+    ids = service_models(base, key)
+    pics = [i for i in ids if any(w in i.lower() for w in IMAGE_WORDS) and 'vision' not in i.lower()]
+    return dict(service=service_name(base), models=sorted(set(pics)), total=len(ids))
+
+
+def proxy_model(slug, base, key):
+    """A model named the OpenRouter way (google/gemini-3-pro-image) as this service calls it, when it lists it otherwise."""
+    if is_openrouter(base):
+        return slug
+    try:
+        ids = service_models(base, key)
+    except Exception:
+        return slug
+    if slug in ids:
+        return slug
+    tail = slug.split('/')[-1]
+    for want in (tail, f'{tail}-preview'):
+        for i in ids:
+            if i.split('/')[-1] == want:
+                return i
+    near = [i for i in ids if tail in i]
+    return min(near, key=len) if near else slug
+
+
+def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None):
+    """Make one 16:9 picture with an AI service's image model. Returns (PIL image, cost in USD or None)."""
+    base = (base or OR_URL).rstrip('/')
+    name = service_name(base)
+    if not key and is_openrouter(base):
+        raise RuntimeError('No OpenRouter key. Paste one under Options, or connect the Forge first.')
+    size = size if size in OR_SIZES else '2K'
+    model = proxy_model(slug, base, key)
+    # "Think hard" (what Higgsfield turned on): the flash Nano Bananas plan the picture before drawing it. Pro always thinks.
+    if think is None:
+        think = any(w in model.lower() for w in ('nano-banana-2', 'flash-image'))
+    hard = {'on': bool(think)}
+    head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    if key:
+        head['Authorization'] = f'Bearer {key}'
+    refs = [{'type': 'image_url', 'image_url': {'url': data_url(f)}} for f in images]
+
+    def via_images():
+        body = {'model': model, 'prompt': prompt, 'aspect_ratio': '16:9', 'resolution': size, 'n': 1, 'response_format': 'b64_json'}
+        if refs:
+            body['input_references'] = refs
+        return requests.post(f'{base}/images', headers=head, json=body, timeout=600)
+
+    def via_chat():
+        content = [{'type': 'text', 'text': prompt}] + refs
+        chat = {'model': model, 'modalities': ['image', 'text'], 'messages': [{'role': 'user', 'content': content}],
+                'image_config': {'aspect_ratio': '16:9', 'image_size': size},
+                # Google's own OpenAI-style endpoint and Gemini proxies read these
+                'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+        # Google's OpenAI-compatible form (what Gemini gateways often pass on): extra_body.google
+        chat['extra_body'] = {'google': {'image_config': {'aspect_ratio': '16:9', 'image_size': size}}}
+        if hard['on']:
+            chat['reasoning'] = {'effort': 'high'}
+            chat['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
+            chat['extra_body']['google']['thinking_config'] = {'thinking_level': 'high'}
+        return requests.post(f'{base}/chat/completions', headers=head, json=chat, timeout=600)
+
+    def via_openai_images():
+        body = {'model': model, 'prompt': prompt, 'n': 1, 'size': '1536x1024', 'response_format': 'b64_json'}
+        return requests.post(f'{base}/images/generations', headers=head, json=body, timeout=600)
+
+    def via_gemini():
+        # Gemini's own API, which many proxies pass through at <root>/v1beta (UnoRouter does)
+        root = re.sub(r'/v1$', '', base)
+        parts = [{'text': prompt}] + [{'inline_data': {'mime_type': 'image/jpeg', 'data': x['image_url']['url'].split(',', 1)[1]}} for x in refs]
+        g = {'contents': [{'role': 'user', 'parts': parts}],
+             'generationConfig': {'responseModalities': ['TEXT', 'IMAGE'], 'imageConfig': {'aspectRatio': '16:9', 'imageSize': size}}}
+        if hard['on']:
+            g['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'high'}
+        h = dict(head, **({'x-goog-api-key': key} if key else {}))
+        return requests.post(f'{root}/v1beta/models/{model.split("/")[-1]}:generateContent', headers=h, json=g, timeout=600)
+
+    missing = lambda r: r.status_code in (404, 405) or (r.status_code == 400 and 'not' in (r.text or '').lower() and ('support' in (r.text or '').lower() or 'found' in (r.text or '').lower()))
+    if is_openrouter(base):
+        order = [via_images, via_chat]
+    elif 'gemini' in model.lower() or 'banana' in model.lower():
+        # Gemini's own API first: it is the one route where the picture size (2K / 4K) is sure to arrive. A proxy turning
+        # chat into Gemini tends to drop it (UnoRouter sent 1K back through chat).
+        order = [via_gemini, via_chat] + ([] if refs else [via_openai_images])
+    else:
+        order = [via_chat, via_gemini] + ([] if refs else [via_openai_images])
+    said = ''
+    last = None
+    for ask in order:
+        r = ask()
+        print(f'[scout] {name} {model} via {ask.__name__}: HTTP {r.status_code}')
+        if not r.ok and r.status_code == 400 and hard['on'] and not missing(r):
+            hard['on'] = False                  # the service refused the thinking setting: ask again without it
+            r = ask()
+        last = r
+        if not r.ok:
+            if missing(r):
+                continue
+            raise RuntimeError(or_error(r, base))
+        j = r.json()
+        cost = (j.get('usage') or {}).get('cost')
+        if j.get('data'):
+            return or_image_from(j['data'][0]), cost
+        for cand in j.get('candidates') or []:     # Gemini's own answer
+            for part in (cand.get('content') or {}).get('parts') or []:
+                inline = part.get('inlineData') or part.get('inline_data')
+                if inline and inline.get('data'):
+                    return or_image_from({'b64_json': inline['data']}), cost
+        msg = ((j.get('choices') or [{}])[0].get('message') or {})
+        pics = chat_pictures(msg)
+        if pics:
+            return or_image_from(pics[0]), cost
+        said = str(msg.get('content') or '')[:160]
+    if last is not None and not last.ok:
+        raise RuntimeError(or_error(last, base))
+    raise RuntimeError(f'{name}: {model} answered without a picture' + (f': "{said}"' if said else '.') +
+                       ' The service may not pass pictures through for this model; try another one in Options.')
+
+
 def to_cache(img, prefix):
     name = f'{prefix}-{int(time.time() * 1000)}.png'
     img.save(CACHE / name)
@@ -458,7 +699,7 @@ def cache_candidate(img, title, source, extra=None):
     tname = name.replace('.png', '-thumb.jpg')
     th.save(CACHE / tname, quality=85)
     c = dict(source=source, title=title, full=f'cache:{name}', thumb=f'/cache/{tname}',
-             width=img.width, height=img.height, page='', license='generated', credit='Higgsfield')
+             width=img.width, height=img.height, page='', license='generated', credit=(extra or {}).get('service') or {'openrouter': 'OpenRouter'}.get(source, 'Higgsfield'))
     c.update(extra or {})
     c.update(score_image(img, img.width, img.height))
     c['auto'] = [round(v, 3) for v in focus_point(img)]
@@ -516,9 +757,10 @@ def avoid_list(text):
     out = []
     for part in re.split(r'[,;\n]+', str(text or '')):
         p = re.sub(r'\s+', ' ', part).strip(' .-').strip()
+        p = re.sub(r'^(no|without|not any)\s+', '', p, flags=re.I)   # "no people" reads as "people" (the sentence already says "Do not include")
         if p and p.lower() not in [x.lower() for x in out]:
             out.append(p)
-    return out[:30]
+    return out[:60]
 
 
 def avoided_in(c, avoid):
@@ -840,12 +1082,25 @@ def do_generate(body):
     if city and city.lower() not in scene.lower() and len(scene) < 200:
         scene = f'{scene.rstrip(". ")}, {city}'
     model = body.get('model') or 'nano_banana_2_1'
-    extra = dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
+    via_or = model.startswith('or:')
+    extra = {} if via_or else dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
     if model == 'nano_banana_2_1' and body.get('lookup', True):
         extra['enable_image_search'] = 'true'      # look up real photos of the place first
-    refs = ref_files(body.get('refs'), 'gen') if model in TAKES_IMAGES else []
+    refs = ref_files(body.get('refs'), 'gen') if (via_or or model in TAKES_IMAGES) else []
     match = (' Match the lighting, color grade and photographic style of the reference image'
              + ('s' if len(refs) > 1 else '') + ' that follow the first.') if refs else ''
+    key = or_key(body) if via_or else ''
+    base = or_base(body) if via_or else ''
+
+    def make(prompt, images):
+        nonlocal model, extra
+        if via_or:
+            img, cost = or_run(model[3:], prompt, images, size=body.get('orSize') or '2K', key=key, base=base)
+            return img, cost
+        if mode == 'restyle' and model not in TAKES_IMAGES:
+            model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
+        job = hf_run(model, prompt=prompt, image_path=images, extra=extra)
+        return fetch_image(job['result_url']), None
 
     if mode == 'restyle':
         c = body.get('candidate') or {}
@@ -856,18 +1111,19 @@ def do_generate(body):
         img.save(tmp)
         full_prompt = (f'Re-photograph the place in the first image as: {scene}. Keep its architecture, layout, '
                        f'signage and camera angle.{match} {style}').strip()
-        if model not in TAKES_IMAGES:
-            model, extra = 'nano_banana_2_1', dict(MODEL_EXTRA['nano_banana_2_1'])
-        job = hf_run(model, prompt=full_prompt, image_path=[tmp] + refs, extra=extra)
+        out, cost = make(full_prompt, [tmp] + refs)
         title = f'{c.get("title", "photo")} (restyled)'
     else:
         lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
         full_prompt = f'{scene}. {style}{match} {lead}'.strip()
-        job = hf_run(model, prompt=full_prompt, image_path=refs, extra=extra)
+        out, cost = make(full_prompt, refs)
         title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
-    img = fetch_image(job['result_url'])
-    return dict(candidate=cache_candidate(img, title, 'higgsfield', {
-        'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}))
+    info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip()}
+    if cost is not None:
+        info['cost'] = cost
+    if via_or:
+        info['service'] = service_name(base)
+    return dict(candidate=cache_candidate(out, title, 'openrouter' if via_or else 'higgsfield', info))
 
 
 HEALTH_CACHE = {'at': 0, 'hf': None}
@@ -875,7 +1131,7 @@ HEALTH_CACHE = {'at': 0, 'hf': None}
 
 def do_health(fresh=False):
     info = dict(defaultStyle=DEFAULT_STYLE, ok=True, version=VERSION, dataRoot=str(DATA_ROOT), higgsfield=bool(higgsfield_bin()),
-                keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
+                openrouter=bool(or_key()), aiService=service_name(or_base()) if or_key() else '', keys={s: bool(load_config().get(k)) for s, k in KEYED.items()},
                 pexels=bool(load_config().get('pexelsKey')), credits=None)
     if info['higgsfield']:
         # Asking the Higgsfield CLI takes a few seconds, so its answer is kept for a minute (opening Scout is instant)
@@ -980,7 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
-            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import}.get(path)
+            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -989,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.7.0'
+VERSION = '0.10.2'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

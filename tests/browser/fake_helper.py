@@ -21,6 +21,13 @@ def prepare(body):
     time.sleep(0.4)
     return dict(path=f"{body['outDir']}/{body['name'].lower().replace(' ', '-')}.webp", width=3840, height=2160, bytes=1)
 S.do_prepare = prepare
+def or_run(slug, prompt, images=(), size='2K', key='', base=''):
+    # 0.9.0: stand-in OpenRouter: only the Forge's key works, and the model, size and key are written into the title for the test
+    if key != 'sk-or-forge':
+        raise RuntimeError('OpenRouter: the key was refused.')
+    return Image.new('RGB', (1920, 1080), (12, 10, 30)), 0.134
+S.or_run = or_run
+S.do_ai_models = lambda body: dict(service='unorouter.com', models=['gemini-3-pro-image-preview', 'gemini-nano-banana-2.1'], total=40)
 srv = S.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), S.Handler)
 print('ready', flush=True)
 srv.serve_forever()

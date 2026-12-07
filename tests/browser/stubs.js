@@ -74,7 +74,18 @@ window.game = {
   }
 };
 game.modules.get = Map.prototype.get.bind(game.modules);
-window.Scene = { updateDocuments: async (u) => LOG.push(["sceneUpdates", u]), deleteDocuments: async (ids) => LOG.push(["sceneDelete", ids]), create: async (d) => ({ id: "NEW", ...d, createThumbnail: async () => null, update: async () => {} }), metadata: {} };
-window.Folder = { create: async (d) => ({ id: "NF", ...d }), deleteDocuments: async () => {} };
+window.Scene = { updateDocuments: async (u) => { LOG.push(["sceneUpdates", u]); for (const x of u) { const sc = SCENES.get(x._id); if (sc && "folder" in x) sc.folder = x.folder ? game.folders.get(x.folder) : null; } Hooks.callAll("updateScene"); }, deleteDocuments: async (ids) => { LOG.push(["sceneDelete", ids]); for (const id of ids) { const i = SCENES.findIndex((x) => x.id === id); if (i >= 0) SCENES.splice(i, 1); } Hooks.callAll("deleteScene"); }, create: async (d) => ({ id: "NEW", ...d, createThumbnail: async () => null, update: async () => {} }), metadata: {} };
+let nf = 0;
+const makeFolder = (d) => {
+  const f = { id: `NF${++nf}`, name: d.name, type: d.type, sort: d.sort ?? 0, color: d.color ?? "", folder: d.folder ? game.folders.get(d.folder) : null, contents: [], update: async (u) => { Object.assign(f, u); Hooks.callAll("updateFolder"); } };
+  game.folders.push(f);
+  return f;
+};
+window.Folder = {
+  create: async (d) => { LOG.push(["folderCreate", d.name, d.folder ?? null]); const f = makeFolder(d); Hooks.callAll("createFolder"); return f; },
+  createDocuments: async (list) => { LOG.push(["folderCreateMany", list.map((d) => d.name)]); const out = list.map(makeFolder); Hooks.callAll("createFolder"); return out; },
+  updateDocuments: async (u) => LOG.push(["folderUpdates", u]),
+  deleteDocuments: async (ids) => { LOG.push(["folderDelete", ids]); for (const id of ids) { const i = game.folders.findIndex((f) => f.id === id); if (i >= 0) game.folders.splice(i, 1); } Hooks.callAll("deleteFolder"); }
+};
 window.CONST = { GRID_TYPES: { GRIDLESS: 0 } };
 window.fromUuidSync = () => null;

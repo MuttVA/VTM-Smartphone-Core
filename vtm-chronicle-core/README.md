@@ -98,6 +98,10 @@ Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
 
+## 0.6.0 (2026-12-01): windows keep their scroll place
+
+Clicking anything in a suite window (deleting a scene, ticking a box, saving) used to throw the list back to the top, because the window redrew itself and the browser forgot where it was. Core now keeps the place for every suite window at once (`scripts/scroll-keep.js`): it notes where each scrolling box was, and when a redraw throws that away it puts it back (a box drawn again as a new element starts where the old one was). Scrolling you do yourself, and code that scrolls on purpose (setting `scrollTop`, `scrollTo`, `scrollIntoView`), is respected; another tab or view in the same box starts at its own top. Only the suite's windows are touched (ids or classes starting vtm, minds-theater, mt-, nf-), never Foundry's own chat, sidebar or sheets. A box can opt out with `data-scroll-reset`; `api.scroll.forget(el)` forgets a box's place. Test: `tests/browser/scroll-keep-test.mjs`. Not yet tried in Foundry.
+
 ## 0.5.0 (2026-11-26): Suite links
 
 The apps now react to each other. Each link is a world setting in Core's

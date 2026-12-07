@@ -41,18 +41,19 @@ All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
 
 ## Module versions
 
-Live = what is installed and running. Master = what `master` had before the
-2026-11-30 merge; `master` now has the live versions.
+Live = what is installed and running. Master = what `master` has (the
+2026-11-30 evening work was fast-forwarded into master at 23:45Z; the folders and
+moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
+| minds-theater | 0.27.1 | 0.26.0 | claude/project-thread-8oqnnc |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.1 | 0.12.1 | claude/project-thread-9cb8j1 (0.13.0 + Soundboard ducking; stacked on claude/project-thread-8oqnnc) |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
+| vtm-chronicle-core | 0.6.0 | 0.5.1 | claude/project-thread-8oqnnc |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
@@ -73,7 +74,8 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.7.0 | 0.6.0 | claude/project-thread-mhq1lm |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.10.2 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-soundboard (new) | 0.1.0 | none | claude/project-thread-9cb8j1 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -103,6 +105,86 @@ Heat, mission jobs and properties).
   CSS and templates only; not yet tried in Foundry.
 
 ## What changed recently (2026-11-29 / 30)
+## What changed recently (2026-11-29 / 30 / 12-01)
+
+**2026-12-01, 0.9.1.** The Forge talks to Poorly's UnoRouter proxy
+(api.unorouter.com/v1), not OpenRouter. Scout now sends the Forge's
+`baseUrl` and `apiKey` as `orBase` / `orKey`. For a base that isn't
+openrouter.ai, the helper:
+- maps the model name to the proxy's own id from `/models` (tail match, or
+  with `-preview` added);
+- tries chat/completions with modalities and image_config, then Gemini-native
+  `/v1beta/models/{m}:generateContent`, then OpenAI `/images/generations`;
+- reads pictures from message.images, image parts, data URLs or markdown links
+  in the text, and Gemini inlineData.
+
+0.9.2: for the flash Nano Bananas, the helper sends think-hard (`reasoning.effort` high and `thinkingConfig.thinkingLevel` high). On a 400 it asks once more without them.
+0.9.4: UnoRouter's chat route returned 1376×768 when 2K was asked. Gemini models now try `/v1beta` generateContent first, and chat also sends `extra_body.google.image_config`. The helper prints `[scout] <service> <model> via <route>: HTTP <code>`.
+0.10.0: vibes (world setting `vibes` [{name, always, never}]): named presets of the houseStyle + avoid boxes, in a row at the top of the Prompt section.
+`POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
+image endpoint is not documented (openapi.json is blocked to fetchers), so the
+first real Generate is the test.
+
+**2026-12-01, later (same branch).** Poorly: "our modules reset the scroll to
+the top whenever anything gets clicked (e.g. deleting scenes); fix every
+instance." Core 0.6.0 `scripts/scroll-keep.js`, installed at Core init: a
+global scroll keeper scoped to suite windows (ids/classes vtm*, minds-theater*,
+mt-*, nf-*; `<body>` itself excluded since it carries vtmc-ui). It records
+each scrolled box, restores a box that jumps up within 1.5 s of a DOM change
+inside it unless the user (wheel/touch/nav keys/scrollbar) or code (patched
+scrollTop setter, scrollTo/scroll/scrollBy, scrollIntoView) scrolled it, maps
+a replaced box to its replacement (nearest id ancestor + steady classes +
+index, same first-child view), and re-applies a scrollTop that code set before
+the content existed. Opt out: `data-scroll-reset`, `api.scroll.forget(el)`.
+Theater 0.27.1 also restores `.mt-body` after `_onRender` mounts a tab.
+Tests: `tests/browser/scroll-keep-test.mjs`, delete-keeps-scroll step in the
+scenes smoke (fails without the keeper).
+
+**2026-12-01, later (same branch).** Higgsfield went to 0 credits (the plan
+lapsed), so Poorly asked for Nano Banana without it. Scene Scout 0.9.0 can
+Generate or Restyle through OpenRouter. Model values `or:<slug>` go to
+`google/gemini-nano-banana-2.1`, `google/gemini-3-pro-image` or
+`google/gemini-3.1-flash-image`. The helper (`or_run`) posts to
+`/api/v1/images` with `resolution` and `aspect_ratio` 16:9, and sends pictures
+as `input_references` data URLs. If that endpoint is missing it falls back to
+chat/completions with `modalities` and `image_config`. The key comes from the
+window (Scout client setting `orKey`, else the Forge's `apiKey` when its
+`baseUrl` is openrouter.ai), else config.json `openrouterKey`. `orSize` is
+2K or 4K. The cost is returned as `candidate.cost` and shown in a toast.
+Tests: `tests/scout-openrouter-test.py` (stand-in OpenRouter) and an
+OpenRouter step in the browser smoke. Not yet tried against the real
+OpenRouter.
+
+**2026-12-01 (branch `claude/project-thread-8oqnnc`, on top of master
+8f9b9d4).** Poorly asked for a master folder structure for Las Vegas by Night
+in the Scenes tab, a folder dropdown when saving from Scout, and "a scene sets
+the mood" with Jukebox music and light tint but no weather. Mind's Theater
+0.27.0: the Scenes tab is one folder tree for scenes and backdrops (a folder is
+its path; `folder-rules.js` rules, `folders.js` store), master folders first
+(world setting `masterFolders`, default the fifteen Vegas regions, made once as
+Foundry Scene folders via `masterMade`, protected from rename/delete in the
+tab, "Restore" button if missing); a picture's mood (`moods.js`, world setting
+`moods`, keyed by picture path) applied in `panel.js setBackground` (light in
+the same commit, music via Jukebox `api.jukebox`, skipped in private preview).
+Scene Scout 0.8.0: "Save into" row under the search bar (`saveFolder` client
+setting, default `__guess__`: master folder guessed from the search words via
+`api.folders.guess`); folder fixed at enqueue time; `#patchCards` no longer
+uses replaceChildren (it reset the scroll). Jukebox (Ambiance) 0.13.0:
+`api.jukebox` (playlists, nowPlaying, play, stop). Tests:
+`tests/minds-theater-folders-moods-test.mjs`, browser smoke updated.
+
+**2026-12-01 (branch `claude/project-thread-9cb8j1`, stacked on `claude/project-thread-8oqnnc`).** New
+module **Soundboard 0.1.0** (`vtm-chronicle-soundboard`), Poorly picked
+"board + auto cues". GM pad window (Playlists tab button, Alt+S), category
+tabs, one-shot / loop / random-take pads, who-hears row (everyone, GM only,
+chosen players), drop audio to add (uploads to
+`assets/Sound Clips/Soundboard/`), Alt+1-9 and Alt+0, loops kept in a world
+setting so late joiners hear them, auto cues from the Chronicle Wire (lead GM
+only), and a 46-clip CC0 Freesound starter kit in `sounds/` (credits in
+`sounds/CREDITS.md`, rebuilt with `tools/make_kit.py`). Jukebox 0.13.1 listens
+to the `vtm-chronicle-soundboard.duck` hook. Harness:
+`node tests/browser/soundboard-smoke.cjs <dir>` (no server needed).
+
 
 **2026-12-02 (branch `claude/project-thread-3845jr`, stacked on
 `claude/project-thread-7078ui` = Maps 0.5.0).** Maps 1.0.0 "Nocturne Maps":
@@ -316,9 +398,21 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Scenes tab 0.26 / Scout 0.6 / Tonight's set list.** Backdrops beside scenes,
   set list Next with preloading on players' screens, Scout live results and
   Save all. Only checked in a browser with Foundry stand-ins.
+- **Folders + moods (Theater 0.27 / Scout 0.8 / Jukebox 0.13).** First start
+  makes the 15 master Scene folders; moving a scene and a backdrop into one
+  path; Scout's Save into guess; a mood's light and music when a card, the set
+  list or Night Desk makes the picture the backdrop. Stand-ins only.
+- **Scout via OpenRouter (0.9.0).** Generate and Restyle with each of the three
+  OpenRouter models at 2K and 4K. Check that the picture is 16:9, the cost toast
+  appears, and the Forge's key is picked up.
+- **Scroll keeper (Core 0.6.0).** Click around every suite window while
+  scrolled down (Scenes delete, Night Desk, Forge, phone apps, Battle Mode)
+  and check nothing jumps; also that tab switches still start at the top.
 - **Scene Scout save to Mind's Theater.** Search, upscale, Save, and check the
   picture lands as the Theater backdrop and in its Library (not as a Foundry
   scene). The panel itself has not been opened in a real game either.
+- **Soundboard 0.1.0** with real players: who-hears targeting, loops for a late
+  joiner, Jukebox ducking, auto cues from a real Messy Critical / SOS / dawn.
 - Mind's Theater 0.24/0.25 (and 0.25.1 scene delete), Night Desk 0.6, Jukebox 0.11/0.12 (and the 0.12.1 seek fix), Bleedr, Beast
   0.2.1: built and tested with stand-ins and Node tests only.
 

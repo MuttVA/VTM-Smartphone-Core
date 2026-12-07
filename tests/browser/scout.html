@@ -5,12 +5,18 @@
 </head><body>
 <script type="module">
 const HELPER = new URLSearchParams(location.search).get("helper");
+const FR = await import("../../minds-theater/scripts/folder-rules.js");
 game.modules.set("vtm-chronicle-scout", { active: true });
 game.modules.set("minds-theater", { active: true, api: {
   setBackground: (src, name) => LOG.push(["bg", src, name]),
   addToLibrary: (src) => LOG.push(["addToLibrary", src]),
   addPictures: async (entries, o) => { LOG.push(["addPictures", entries, o]); return entries.length; },
-  setList: { add: async (it) => LOG.push(["setListAdd", it]) }
+  setList: { add: async (it) => LOG.push(["setListAdd", it]) },
+  folders: {
+    list: () => FR.folderChoices({ sceneFolders: [], libFolders: [], cards: [], master: FR.masterOf() }),
+    guess: (t) => FR.guessFolder(t, FR.masterOf()),
+    sceneFolder: async (p) => { LOG.push(["sceneFolder", p]); return null; }
+  }
 } });
 await import("../../vtm-chronicle-scout/scripts/scout.js");
 Hooks.call("init");
