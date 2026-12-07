@@ -58,7 +58,7 @@ function header (title, { back = false, sub = '' } = {}) {
 
 function tabbar (screen, ready) {
   const tab = (id, icon, label, badge = 0) => `<button class="hx-tab${screen === id ? ' on' : ''}" data-hx="tab" data-tab="${id}"><i class="${icon}"></i><span>${label}</span>${badge ? `<b class="hx-dot">${badge}</b>` : ''}</button>`
-  return `<nav class="hx-tabs">${tab('browse', 'fa-solid fa-magnifying-glass-location', 'For sale')}${tab('mine', 'fa-solid fa-key', 'My places', ready)}</nav>`
+  return `<nav class="hx-tabs">${tab('mine', 'fa-solid fa-key', 'My places', ready)}${tab('browse', 'fa-solid fa-magnifying-glass-location', 'For sale')}</nav>`
 }
 
 /** How many of this character's places have something waiting (takings or regulars). */
@@ -236,7 +236,7 @@ export function renderPlayer (el, actor, ui, ctx) {
     return
   }
   const state = getState()
-  const screen = ui.screen ?? 'browse'
+  const screen = ui.screen ?? 'mine'
   let body
   let head
   if (screen === 'listing') { body = listingHtml(actor, state, ui.id); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Holdings', { sub: `Listings by ${realtorName()}` }) }
@@ -260,7 +260,7 @@ function wire (el, actor, ui, ctx) {
       case 'filter': return go({ filter: b.dataset.f })
       case 'listing': return go({ screen: 'listing', id, back: ui.screen })
       case 'prop': return go({ screen: 'prop', id, back: ui.screen === 'listing' ? 'mine' : ui.screen })
-      case 'back': return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'prop' ? 'mine' : 'browse'), id: null, back: null })
+      case 'back': return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'listing' ? 'browse' : 'mine'), id: null, back: null })
       case 'map': return ctx.openApp?.(MAP_ID, { focus: { lat: Number(b.dataset.lat), lng: Number(b.dataset.lng), label: b.dataset.label } })
     }
     ui.busy = true

@@ -137,7 +137,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const params = context.params ?? {}
       const state = storyteller
         ? { tab: params.screen === 'inbox' ? 'inbox' : null }
-        : params.propId ? { screen: 'prop', id: params.propId, back: 'mine' } : { screen: 'browse' }
+        : params.propId ? { screen: 'prop', id: params.propId, back: 'mine' } : { screen: 'mine' }
       const mount = { el: contentEl, token, state, draw: null }
       const ctx = { phone, user: context.user, isNpcPhone: context.isNpcPhone, openApp: context.openApp, rerender: () => mount.draw() }
       mount.draw = () => {
