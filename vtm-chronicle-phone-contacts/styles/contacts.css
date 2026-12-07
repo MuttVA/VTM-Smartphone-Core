@@ -1,0 +1,328 @@
+/* VtM Chronicle Suite — Phone: Contacts 0.14.0.
+   Every rule sits under .vcx (phone CSS is global). Colours follow the phone's own accent
+   (--vtm-phone-accent*), type and motion follow Chronicle UI tokens with fallbacks. */
+
+.vcx {
+  --vcx-text: var(--vtmc-text, #f1e8e8);
+  --vcx-dim: rgba(241, 232, 232, 0.58);
+  --vcx-faint: rgba(241, 232, 232, 0.36);
+  --vcx-line: rgba(255, 255, 255, 0.07);
+  --vcx-surface: rgba(255, 255, 255, 0.045);
+  --vcx-surface-2: rgba(255, 255, 255, 0.085);
+  --vcx-accent: var(--vtm-phone-accent, #8a2a3a);
+  --vcx-accent-rgb: var(--vtm-phone-accent-rgb, 138, 42, 58);
+  --vcx-accent-soft: var(--vtm-phone-accent-soft, rgb(230, 190, 197));
+  --vcx-accent-dark: var(--vtm-phone-accent-dark, rgb(90, 27, 38));
+  --vcx-green: #34c759;
+  --vcx-red: #ff4d5e;
+  --vcx-dur: var(--vtmc-dur, 220ms);
+  --vcx-ease: var(--vtmc-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  color: var(--vcx-text);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.vcx *, .vcx *::before, .vcx *::after { box-sizing: border-box; }
+/* The phone screen is a flex column; nothing in here should be squeezed. */
+.vcx > *, .vcx-body > * { flex-shrink: 0; }
+
+/* Foundry styles every button, input and select globally; reset ours (the vcx- ones) inside the app.
+   The older phone.css classes reused on the card (droplets, tabs, boon forms) keep their own rules. */
+.vcx :where(button[class*="vcx-"]) {
+  font: inherit; color: inherit; margin: 0; padding: 0; width: auto; height: auto; min-height: 0;
+  line-height: inherit; background: none; border: 0; box-shadow: none; text-shadow: none; cursor: pointer;
+}
+.vcx :where(input[class*="vcx-"], select[class*="vcx-"], textarea[class*="vcx-"]) { font: inherit; color: inherit; margin: 0; box-shadow: none; }
+.vcx :where(p[class*="vcx-"]) { margin: 0; }
+.vcx .hidden { display: none !important; }
+.vcx :where(button, [role="button"]):focus-visible,
+.vcx :where(input, select, textarea):focus-visible {
+  outline: 2px solid rgba(var(--vcx-accent-rgb), 0.9);
+  outline-offset: 2px;
+}
+
+/* ---------- top: search + add ---------- */
+
+.vcx-top { display: flex; gap: 8px; align-items: center; }
+.vcx-search {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0;
+  height: 34px; padding: 0 11px; border-radius: 11px;
+  background: var(--vcx-surface-2); color: var(--vcx-faint);
+  transition: box-shadow var(--vcx-dur) var(--vcx-ease);
+}
+.vcx-search:focus-within { box-shadow: 0 0 0 1px rgba(var(--vcx-accent-rgb), 0.7), 0 0 14px rgba(var(--vcx-accent-rgb), 0.25); }
+.vcx-search i { font-size: 12px; }
+.vcx .vcx-search-input {
+  flex: 1 1 auto; min-width: 0; height: 100%; border: 0; background: none; outline: none;
+  color: var(--vcx-text); font-size: 13px; padding: 0;
+}
+.vcx .vcx-search-input::placeholder { color: var(--vcx-faint); }
+.vcx .vcx-search-input::-webkit-search-cancel-button { filter: invert(0.7); }
+
+.vcx .vcx-round-btn {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 14px; color: #fff;
+  background: linear-gradient(160deg, var(--vcx-accent), var(--vcx-accent-dark));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 4px 14px rgba(var(--vcx-accent-rgb), 0.35);
+  transition: transform var(--vcx-dur) var(--vcx-ease), filter var(--vcx-dur);
+}
+.vcx .vcx-round-btn:hover { filter: brightness(1.15); }
+.vcx .vcx-round-btn.is-on { transform: rotate(90deg); background: var(--vcx-surface-2); box-shadow: none; }
+
+/* ---------- segmented control ---------- */
+
+.vcx-seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px;
+  border-radius: 10px; background: var(--vcx-surface);
+}
+.vcx .vcx-seg-btn {
+  height: 28px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--vcx-dim);
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: background var(--vcx-dur) var(--vcx-ease), color var(--vcx-dur);
+}
+.vcx .vcx-seg-btn:hover { color: var(--vcx-text); }
+.vcx .vcx-seg-btn.is-active {
+  color: #fff; background: rgba(var(--vcx-accent-rgb), 0.55);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.vcx-seg-dot {
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 16px;
+  background: var(--vcx-red); color: #fff; text-align: center;
+}
+
+/* ---------- sheets (add contact, edit) ---------- */
+
+.vcx-sheet {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  border-radius: 14px; background: rgba(20, 16, 17, 0.88);
+  border: 1px solid rgba(var(--vcx-accent-rgb), 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 18px rgba(var(--vcx-accent-rgb), 0.12);
+  animation: vcx-rise var(--vcx-dur) var(--vcx-ease);
+}
+.vcx-sheet-title {
+  font-family: var(--vtmc-font-display, 'Cinzel', serif); font-size: 14px; letter-spacing: 0.04em; color: #fff;
+}
+.vcx .vcx-input {
+  width: 100%; height: 34px; padding: 0 10px; border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--vcx-text); font-size: 13px;
+}
+.vcx select.vcx-input option { background: #1a1416; color: #f1e8e8; }
+.vcx .vcx-input:focus { border-color: rgba(var(--vcx-accent-rgb), 0.85); outline: none; }
+.vcx .vcx-input--slim { height: 28px; font-size: 12px; }
+.vcx-or { display: flex; align-items: center; gap: 8px; color: var(--vcx-faint); font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; }
+.vcx-or::before, .vcx-or::after { content: ''; flex: 1; height: 1px; background: var(--vcx-line); }
+.vcx-sheet-actions { display: flex; gap: 8px; }
+.vcx-sheet-actions > * { flex: 1 1 0; }
+.vcx-hint { font-size: 11px; color: var(--vcx-faint); }
+
+.vcx .vcx-btn {
+  height: 34px; padding: 0 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  transition: filter var(--vcx-dur), background var(--vcx-dur);
+}
+.vcx .vcx-btn--primary { color: #fff; background: linear-gradient(160deg, var(--vcx-accent), var(--vcx-accent-dark)); }
+.vcx .vcx-btn--primary:hover { filter: brightness(1.15); }
+.vcx .vcx-btn--ghost { color: var(--vcx-text); background: var(--vcx-surface-2); }
+.vcx .vcx-btn--ghost:hover { background: rgba(255, 255, 255, 0.13); }
+.vcx .vcx-btn--danger { color: #fff; background: #b3263a; }
+.vcx .vcx-btn--danger-text { color: var(--vcx-red); }
+
+/* ---------- avatars ---------- */
+
+.vcx-avatar {
+  position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+  background: linear-gradient(160deg, var(--vcx-accent), var(--vcx-accent-dark));
+}
+.vcx-avatar img {
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; border: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.vcx-avatar--lg { width: 52px; height: 52px; }
+.vcx-avatar--me { width: 46px; height: 46px; }
+.vcx-avatar--hero { width: 92px; height: 92px; }
+.vcx-avatar--hero img {
+  box-shadow: 0 0 0 2px rgba(var(--vcx-accent-rgb), 0.85), 0 0 0 5px rgba(0, 0, 0, 0.5), 0 0 28px rgba(var(--vcx-accent-rgb), 0.45);
+}
+.vcx-avatar-star {
+  position: absolute; right: -3px; bottom: -2px; font-size: 9px; color: #ffd166;
+  width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+  background: #171213; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- rows ---------- */
+
+.vcx-row {
+  display: flex; align-items: center; gap: 10px; padding: 7px 8px; margin: 0 -8px;
+  border-radius: 12px; cursor: pointer;
+  transition: background var(--vcx-dur) var(--vcx-ease);
+}
+.vcx-row:hover { background: var(--vcx-surface); }
+.vcx-row.is-dim { cursor: default; }
+.vcx-row.is-dim .vcx-avatar { opacity: 0.55; filter: grayscale(0.6); }
+.vcx-row.is-dim .vcx-row-name { color: var(--vcx-dim); }
+.vcx-row-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vcx-row-name { font-size: 13.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vcx-row-sub { font-size: 11.5px; color: var(--vcx-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vcx-row-sub i { font-size: 10px; margin-right: 2px; }
+.vcx-row-quick { display: flex; gap: 4px; flex: 0 0 auto; opacity: 0.7; transition: opacity var(--vcx-dur); }
+.vcx-row:hover .vcx-row-quick, .vcx-row:focus-within .vcx-row-quick { opacity: 1; }
+
+.vcx .vcx-icon-btn {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; color: var(--vcx-dim); background: var(--vcx-surface);
+  transition: background var(--vcx-dur), color var(--vcx-dur);
+}
+.vcx .vcx-icon-btn:hover { background: var(--vcx-surface-2); color: #fff; }
+.vcx .vcx-row .vcx-icon-btn[data-action="message"],
+.vcx .vcx-row .vcx-icon-btn[data-action="call"] { color: var(--vcx-green); }
+.vcx .vcx-icon-btn--accent { color: #fff; background: rgba(var(--vcx-accent-rgb), 0.7); }
+
+.vcx .vcx-pill-btn {
+  flex: 0 0 auto; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 11px; font-weight: 600;
+  color: var(--vcx-accent-soft); background: rgba(var(--vcx-accent-rgb), 0.22);
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.vcx .vcx-pill-btn:hover { background: rgba(var(--vcx-accent-rgb), 0.4); color: #fff; }
+
+.vcx-unread {
+  flex: 0 0 auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--vcx-red); color: #fff; font-size: 10px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.vcx-unread--float { position: absolute; top: -4px; right: -6px; box-shadow: 0 0 0 2px #120e0f; }
+
+/* ---------- my card ---------- */
+
+.vcx-me {
+  display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(var(--vcx-accent-rgb), 0.28), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(var(--vcx-accent-rgb), 0.3);
+}
+.vcx-eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--vcx-accent-soft); opacity: 0.85; }
+.vcx-faint { color: var(--vcx-faint); font-weight: 500; }
+.vcx-me-form { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+
+/* ---------- favourites strip ---------- */
+
+.vcx-label { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--vcx-faint); margin: 2px 0 -4px; }
+.vcx-favs { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; }
+.vcx-favs::-webkit-scrollbar { display: none; }
+.vcx .vcx-fav { flex: 0 0 auto; width: 58px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.vcx .vcx-fav .vcx-avatar img { box-shadow: 0 0 0 2px rgba(var(--vcx-accent-rgb), 0.6); transition: box-shadow var(--vcx-dur); }
+.vcx .vcx-fav:hover .vcx-avatar img { box-shadow: 0 0 0 2px rgba(var(--vcx-accent-rgb), 1), 0 0 14px rgba(var(--vcx-accent-rgb), 0.5); }
+.vcx-fav-name { max-width: 100%; font-size: 10.5px; color: var(--vcx-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- A-Z sections ---------- */
+
+.vcx-section { display: flex; flex-direction: column; }
+.vcx-letter {
+  position: sticky; top: -14px; z-index: 1; margin: 0 -14px 2px; padding: 4px 14px;
+  font-family: var(--vtmc-font-display, 'Cinzel', serif); font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
+  color: var(--vcx-accent-soft);
+  background: linear-gradient(180deg, rgba(18, 14, 15, 0.97), rgba(18, 14, 15, 0.86));
+  border-bottom: 1px solid var(--vcx-line);
+}
+.vcx-count { text-align: center; font-size: 11px; color: var(--vcx-faint); padding: 6px 0 2px; }
+
+/* ---------- recent ---------- */
+
+.vcx-recent-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: 0 0 auto; }
+.vcx-time { font-size: 10.5px; color: var(--vcx-faint); font-variant-numeric: tabular-nums; }
+.vcx-recent.is-missed .vcx-row-name, .vcx-recent.is-missed .vcx-row-sub { color: var(--vcx-red); }
+
+/* ---------- groups ---------- */
+
+.vcx-group {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 6px; border-radius: 14px;
+  background: var(--vcx-surface); border: 1px solid var(--vcx-line);
+}
+.vcx-group-head { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--vcx-line); }
+.vcx-group-img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; border: 0; background: rgba(0, 0, 0, 0.35); }
+.vcx-group-name { font-family: var(--vtmc-font-display, 'Cinzel', serif); font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vcx-group .vcx-row { margin: 0 -6px; padding: 6px; }
+.vcx-group .vcx-hint { padding: 6px 0; }
+
+.vcx-chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+.vcx-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px;
+  font-size: 10.5px; font-weight: 600; color: var(--vcx-dim); background: var(--vcx-surface-2);
+}
+.vcx-chip--accent { color: #fff; background: rgba(var(--vcx-accent-rgb), 0.6); }
+
+/* ---------- empty states ---------- */
+
+.vcx-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px; text-align: center; color: var(--vcx-dim); }
+.vcx-empty > i { font-size: 30px; color: rgba(var(--vcx-accent-rgb), 0.8); filter: drop-shadow(0 0 10px rgba(var(--vcx-accent-rgb), 0.5)); }
+.vcx-empty p { font-size: 12.5px; max-width: 220px; }
+
+/* ---------- the contact card ---------- */
+
+.vcx-hero {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  margin: -14px -14px 0; padding: 10px 14px 14px; text-align: center;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(var(--vcx-accent-rgb), 0.45), transparent 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.2), transparent);
+}
+.vcx-hero-bar { align-self: stretch; display: flex; justify-content: space-between; margin-bottom: 2px; }
+.vcx .vcx-star.is-on { color: #ffd166; background: rgba(255, 209, 102, 0.14); }
+.vcx-hero-name {
+  margin-top: 8px; max-width: 100%;
+  font-family: var(--vtmc-font-display, 'Cinzel', serif); font-size: 21px; font-weight: 700; letter-spacing: 0.02em; color: #fff;
+  text-shadow: 0 0 18px rgba(var(--vcx-accent-rgb), 0.55);
+  overflow-wrap: anywhere;
+}
+.vcx-hero-titles { font-size: 12px; color: var(--vcx-accent-soft); }
+.vcx-hero-actor { font-size: 11px; color: var(--vcx-faint); }
+.vcx-hero .vcx-chips { margin-top: 4px; }
+.vcx-hero-last { margin-top: 4px; font-size: 11px; color: var(--vcx-dim); }
+.vcx-hero-last i { font-size: 10px; margin-right: 3px; }
+
+.vcx-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vcx .vcx-quick-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px 8px;
+  border-radius: 13px; background: var(--vcx-surface-2); color: var(--vcx-accent-soft);
+  font-size: 15px; transition: background var(--vcx-dur), color var(--vcx-dur), transform var(--vcx-dur) var(--vcx-ease);
+}
+.vcx .vcx-quick-btn span { font-size: 10.5px; font-weight: 600; color: var(--vcx-text); }
+.vcx .vcx-quick-btn:hover:not(:disabled) { background: rgba(var(--vcx-accent-rgb), 0.35); color: #fff; }
+.vcx .vcx-quick-btn:active:not(:disabled) { transform: scale(0.96); }
+.vcx .vcx-quick-btn.is-on { background: rgba(var(--vcx-accent-rgb), 0.55); color: #fff; }
+.vcx .vcx-quick-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.vcx .vcx-quick-btn .vcx-unread--float { top: 4px; right: 16%; }
+
+/* The private Relationship tabs, in the same look (the markup still uses the old class names). */
+.vcx .vtm-relationship-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 2px; margin: 2px 0 0;
+  border-radius: 10px; background: var(--vcx-surface); border: 0;
+}
+.vcx .vtm-relationship-tab {
+  height: 28px; border-radius: 8px; font-size: 11px; font-weight: 600; color: var(--vcx-dim);
+  background: none; border: 0; padding: 0 2px; white-space: nowrap;
+}
+.vcx .vtm-relationship-tab:hover { color: #fff; }
+.vcx .vtm-relationship-tab.is-active { color: #fff; background: rgba(var(--vcx-accent-rgb), 0.55); border: 0; }
+.vcx .vtm-relationship-body { padding: 4px 0 0; }
+
+/* Relationship tab fields */
+.vcx .vtm-customize-field { gap: 5px; font-size: 11px; font-weight: 600; color: var(--vcx-dim); margin-bottom: 8px; }
+.vcx .vtm-customize-field select,
+.vcx .vtm-phone-compose select,
+.vcx .vtm-phone-compose input {
+  height: 34px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--vcx-text);
+}
+.vcx .vtm-customize-field select option, .vcx .vtm-phone-compose select option { background: #1a1416; color: #f1e8e8; }
+.vcx .vtm-customize-field select:focus, .vcx .vtm-phone-compose select:focus, .vcx .vtm-phone-compose input:focus { border-color: rgba(var(--vcx-accent-rgb), 0.85); outline: none; }
+.vcx .vtm-relationship-body .vtm-phone-empty { text-align: left; font-size: 11.5px; color: var(--vcx-faint); margin: 0 0 10px; }
+.vcx .vtm-relationship-bond-col { background: var(--vcx-surface); border: 1px solid var(--vcx-line); border-radius: 14px; }
+.vcx .vtm-relationship-droplet.is-filled { color: var(--vtmc-blood-bright, #e0213a); filter: drop-shadow(0 0 6px rgba(224, 33, 58, 0.6)); }
+.vcx .vtm-relationship-notes-input { border-radius: 12px; background: rgba(0, 0, 0, 0.35); }
+
+@keyframes vcx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.vtmc-reduce-motion .vcx * { animation: none !important; transition: none !important; }
