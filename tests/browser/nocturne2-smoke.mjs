@@ -35,7 +35,8 @@ const actors = [
   { id: 'a1', name: 'Mara Vex', type: 'vampire', hasPlayerOwner: true, img: '', system: { disciplines: { celerity: { value: 3 } } } },
   { id: 'a2', name: 'Dez', type: 'vampire', hasPlayerOwner: true, img: '', system: { disciplines: {} } },
   { id: 'a3', name: 'Lou', type: 'vampire', hasPlayerOwner: true, img: '', system: { disciplines: {} } },
-  { id: 'c1', name: 'The Night Shift', type: 'group', members: ['a1'] }
+  { id: 'c1', name: 'The Night Shift', type: 'group', members: ['a1'] },
+  { id: 's1', name: 'Vincent Moreau', type: 'vampire', hasPlayerOwner: false, img: '', system: { disciplines: {} } }
 ]
 const item = (id, o) => ({ id, type: 'marker', label: id, description: '', createdAt: 1, updatedAt: 1, ...o })
 const store = (owner, items, extra = {}) => ({
@@ -462,6 +463,92 @@ const typeSearch = async (page, q, wait = 700) => { await page.click('.n2-q'); a
   ok((await flagOf(page, 'u3'))?.label === 'The Mob Museum', 'Arrive now: Lou is there at once')
   const ahead = await page.evaluate(() => window.APP_HOST.peopleList().find(x => x.userId === 'u3')?.ahead)
   ok(ahead === 25, `and is 25 min ahead of the clock (${ahead})`)
+  ok(errors.length === 0, `no page errors ${errors.slice(0, 3).join(' | ')}`)
+  await page.close()
+}
+
+// ---- 2c. the GM: SPCs, riding together, stacks, ETA tags, arrival lines, quick places, hide
+{
+  const { page, errors } = await open(world('gm'), { look: 'night' })
+  await page.evaluate(async () => { await window.APP_HOST.addSpc('s1', 36.1420, -115.1570, 'Sahara Avenue') })
+  await page.waitForTimeout(500)
+  ok(await page.evaluate(() => !!document.querySelector('.n2-person.is-spc.is-hidden')), 'an SPC is on the map, hidden from players (dimmed for you)')
+  await page.click('.n2-me.is-gm')
+  await page.waitForTimeout(400)
+  let panel = await text(page, '.n2-sheet')
+  ok(panel.includes('Vincent Moreau (SPC)') && panel.includes('hidden from players') && panel.includes('Add an SPC') && panel.includes('Riding together') && panel.includes('Quick places'), 'panel: the SPC, Add an SPC, Riding together, Quick places')
+  await shot(page, '14-gm-spc-panel')
+  await page.evaluate(async () => { await window.APP_HOST.setHidden('a:s1', false) })
+  await page.waitForTimeout(300)
+  ok(await page.evaluate(() => !!document.querySelector('.n2-person.is-spc') && !document.querySelector('.n2-person.is-spc.is-hidden')), 'Show: the SPC is visible')
+  // Ride together: Dez and Lou gather at Dez's spot and show as one stack
+  await page.evaluate(async () => { await window.APP_HOST.rideTogether(['u2', 'u3'], "Dez's car") })
+  await page.waitForTimeout(600)
+  const together = await page.evaluate(() => [game.users.get('u2').flags['vtm-chronicle-phone'].here, game.users.get('u3').flags['vtm-chronicle-phone']?.here])
+  ok(together[1] && together[0].lat === together[1].lat && together[0].lng === together[1].lng, 'Ride together: Lou joins Dez at their spot')
+  ok(await page.evaluate(() => document.querySelector('.n2-stack.is-group')?.textContent.includes("Dez's car")), 'one stacked blip named "Dez\'s car"')
+  await shot(page, '15-stack')
+  // A hand move of one moves both
+  await page.evaluate(async () => { await window.APP_HOST.setLocationFor('u3', 36.1126, -115.1767, 'Bellagio', { via: 'gm' }) })
+  await page.waitForTimeout(300)
+  ok(await page.evaluate(() => game.users.get('u2').flags['vtm-chronicle-phone'].here.label === 'Bellagio'), 'moving Lou moves Dez too')
+  // One trip for the group, an ETA tag on the stack
+  await page.evaluate(async () => { await window.APP_HOST.startTripFor('u2', { to: { lat: 36.1699, lng: -115.1398, label: 'The Mob Museum' }, from: { lat: 36.1126, lng: -115.1767 }, mode: 'car', duration: 900, distance: 7000, path: [[36.1126, -115.1767], [36.1699, -115.1398]] }) })
+  await page.waitForTimeout(600)
+  const trips = await page.evaluate(() => ['u2', 'u3'].map(id => game.users.get(id).flags['vtm-chronicle-phone-map'].trip))
+  ok(trips[0].status === 'road' && trips[1].status === 'road' && trips[0].id === trips[1].id, 'Go for one: the whole group is on the road, one trip')
+  ok(await page.evaluate(() => !!document.querySelector('.n2-stack.is-moving .n2-person-eta')), 'the moving stack carries an arrival-time tag')
+  await shot(page, '16-group-on-the-road')
+  panel = await (async () => { await page.click('.n2-me.is-gm'); await page.waitForTimeout(400); return text(page, '.n2-sheet') })()
+  ok(panel.includes('Dez and Lou to The Mob Museum'), 'On the road lists the group once')
+  await page.evaluate(async () => { await window.APP_HOST.arriveNow('u3') })
+  await page.waitForTimeout(400)
+  ok(await page.evaluate(() => ['u2', 'u3'].every(id => game.users.get(id).flags['vtm-chronicle-phone'].here.label === 'The Mob Museum')), 'Arrive now lands the group')
+  const wire = await page.evaluate(() => WIRE.filter(w => w.type === 'map.arrived'))
+  ok(wire.length === 1 && wire[0].title.startsWith('Dez and Lou arrived at The Mob Museum'), `an arrival line on the Wire (${wire[0]?.title})`)
+  // Quick places: star one, then Place uses it
+  await page.evaluate(async () => { await window.APP_HOST.toggleQuick({ name: 'The Neon Boneyard', lat: 36.1767, lng: -115.1355, address: '770 Las Vegas Blvd N' }) })
+  await page.click('.n2-me.is-gm')
+  await page.waitForTimeout(400)
+  await page.evaluate(() => [...document.querySelectorAll('.n2-trip-line')].find(l => l.textContent.includes('Vincent')).querySelector('.n2-chipbtn').click())
+  await page.waitForTimeout(400)
+  ok((await text(page, '.n2-sheet')).includes('Where is Vincent Moreau?') && (await text(page, '.n2-sheet')).includes('The Neon Boneyard'), 'Place offers your quick places')
+  await page.evaluate(() => [...document.querySelectorAll('.n2-sheet .n2-row')].find(r => r.textContent.includes('Neon Boneyard')).click())
+  await page.waitForTimeout(500)
+  ok(await page.evaluate(() => game.settings.get('vtm-chronicle-phone-map', 'spcs').s1.label === 'The Neon Boneyard'), 'one tap: the SPC is at the quick place')
+  // Hide a player
+  await page.evaluate(async () => { await window.APP_HOST.setHidden('u1', true) })
+  ok(await page.evaluate(() => game.users.get('u1').flags['vtm-chronicle-phone-map'].hidden === true), 'Hide sets the player hidden')
+  ok(errors.length === 0, `no page errors ${errors.slice(0, 3).join(' | ')}`)
+  await page.close()
+}
+
+// ---- 2d. a player: hidden people and SPCs stay hidden; Send a place
+{
+  const { page, errors } = await open(world('u1'))
+  await page.evaluate(async () => {
+    await game.settings.set('vtm-chronicle-phone-map', 'spcs', { s1: { lat: 36.1707, lng: -115.1446, label: 'Fremont', at: 1, hidden: true } })
+    await game.users.get('u2').setFlag('vtm-chronicle-phone-map', 'hidden', true)
+  })
+  await page.waitForTimeout(400)
+  ok(await page.evaluate(() => !document.querySelector('.n2-person.is-spc') && ![...document.querySelectorAll('.n2-person-name')].some(n => n.textContent.includes('Dez'))), 'players do not see a hidden SPC or a hidden player')
+  await page.evaluate(async () => { await game.settings.set('vtm-chronicle-phone-map', 'spcs', { s1: { lat: 36.1707, lng: -115.1446, label: 'Fremont', at: 1, hidden: false } }) })
+  await page.waitForTimeout(400)
+  ok(await page.evaluate(() => !!document.querySelector('.n2-person.is-spc')), 'once shown, players see the SPC')
+  await page.evaluate(() => {
+    const get = game.modules.get
+    game.modules.get = (id) => id === 'vtm-chronicle-phone-messages' ? { active: true, api: { sendPlace: async (...a) => { LOG.push(['sendPlace', ...a]); return { id: 'm' } } } } : get(id)
+  })
+  await typeSearch(page, 'bell')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(800)
+  await page.evaluate(() => [...document.querySelectorAll('.n2-sheet .n2-btn')].find(b => b.textContent.includes('Send')).click())
+  await page.waitForTimeout(300)
+  ok((await text(page, '.n2-sheet')).includes('Dez') && (await text(page, '.n2-sheet')).includes('Lou'), 'Send lists the other characters')
+  await page.evaluate(() => [...document.querySelectorAll('.n2-sheet .n2-row')].find(r => r.textContent.includes('Lou')).click())
+  await page.waitForTimeout(300)
+  const sent = await page.evaluate(() => LOG.find(l => l[0] === 'sendPlace'))
+  ok(sent && sent[1] === 'a1' && sent[2] === 'a3' && sent[3].label.includes('Bellagio') && Number.isFinite(sent[3].lat), `Send texts the place from Mara to Lou (${sent?.[3]?.label})`)
   ok(errors.length === 0, `no page errors ${errors.slice(0, 3).join(' | ')}`)
   await page.close()
 }

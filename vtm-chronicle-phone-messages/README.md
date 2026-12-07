@@ -96,12 +96,23 @@ Opening a player's phone via the GM Panel's **Player Phones** always
 behaves exactly as it does for that player — it speaks as their own
 character, not as an NPC.
 
+## Sideways phone (0.14.0)
+
+With the phone turned sideways (Phone 0.32+), Messages shows your conversations on the left and the open chat on the right, like a
+tablet. Pick a chat or start one from the list and it opens beside it. Turning the phone keeps the chat you're in and anything half-typed.
+Upright is unchanged. New stylesheet `styles/messages-wide.css`. Test: `tests/browser/comms-wide-smoke.mjs`.
+
 ## Forge drafts (0.13.0)
 
 When the GM is texting as an NPC (an NPC phone, or the "speaking as" picker) and the Forge is set up, the compose bar has a wand. It
 asks the Forge for the NPC's next text, in their voice, from the last few messages, the NPC's own notes and the Chronicle Memory, and puts
 it in the box. Nothing is sent until you press send, so edit away. For macros and the Night Desk's timed drops:
 `game.modules.get('vtm-chronicle-phone-messages').api.send(fromActorId, toActorId, text)` (GM only).
+
+## Places from Maps (0.14.1)
+
+Maps' **Send** button texts a place to another character. It shows as a card with the name and
+address; tapping it opens Maps at that spot. API: `api.sendPlace(fromActorId, toActorId, { lat, lng, label, address })`.
 
 ## Sending images and videos
 

@@ -10,6 +10,7 @@ import { KINDS, VISIBILITY, KINDRED_KINDS, kindOf, visOf, safeColor, clampHeat }
 import { formatDuration, MODES } from '../travel-rules.js'
 import { tokenOf, TOKEN_STYLES, COLORS, PIN_GLYPHS, isGlyph, isColor } from './me-rules.js'
 import { startedTrip, arrivedEarly, isOnRoad, positionOn, isDue, minutesAhead, onTheRoad, untilText } from './trip-rules.js'
+import { spcKey, isSpcKey, actorIdOf, spcOf, cleanGroups, groupOf, partyOf, withGroup, withoutGroup, withoutMember, namesText, quickOf, quickMatch } from './people-rules.js'
 
 const PHONE_ID = 'vtm-chronicle-phone'
 
@@ -24,9 +25,129 @@ export function makeHost (deps) {
     itemColor: (item) => item?.type === 'marker' && isColor(item.color) && item.colorPicked ? item.color : deps.itemColor(item),
 
     /** How someone's blip looks: { style, color, img, set } (set = they chose it themselves). */
-    tokenFor (userId) {
-      const raw = game.users.get(userId)?.getFlag(MODULE_ID, 'token')
+    tokenFor (key) {
+      const raw = isSpcKey(key) ? host.spcRecord(key)?.token : game.users.get(key)?.getFlag(MODULE_ID, 'token')
       return { ...tokenOf(raw), set: !!raw }
+    },
+
+    // ---------------------------------------------------------------- who: players and SPCs
+
+    /** SPCs the Storyteller put on the map: { actorId: record } (cleaned). */
+    spcs () {
+      let raw = {}
+      try { raw = game.settings.get(MODULE_ID, 'spcs') ?? {} } catch { /* not registered */ }
+      const out = {}
+      for (const [id, r] of Object.entries(raw)) {
+        const rec = spcOf(r)
+        if (rec && game.actors?.get(id)) out[id] = rec
+      }
+      return out
+    },
+    spcRecord (key) { return host.spcs()[actorIdOf(key)] ?? null },
+    /** GM: change SPC records in one write. fn(records) returns the new records. */
+    async updateSpcs (fn) {
+      if (!game.user.isGM) return
+      spcWrite = spcWrite.then(async () => {
+        const next = fn({ ...host.spcs() })
+        await game.settings.set(MODULE_ID, 'spcs', next)
+      }).catch(err => console.warn(`${MODULE_ID} | SPCs`, err))
+      return spcWrite
+    },
+
+    /** A person by key: { key, spc, user, actor, name, img }. */
+    who (key) {
+      if (isSpcKey(key)) {
+        const actor = game.actors?.get(actorIdOf(key))
+        if (!actor) return null
+        return { key, spc: true, user: null, actor, name: actor.name, img: deps.phone()?.portraitOf?.(actor) || actor.img || '' }
+      }
+      const user = game.users.get(key)
+      if (!user) return null
+      const actor = user.character
+      return { key, spc: false, user, actor, name: actor?.name ?? user.name, img: (actor && (deps.phone()?.portraitOf?.(actor) || actor.img)) || '' }
+    },
+    /** Every key that can be on the map: players with a character, then placed SPCs. */
+    allKeys () {
+      return [...game.users.filter(u => !u.isGM).map(u => u.id), ...Object.keys(host.spcs()).map(spcKey)]
+    },
+
+    isHidden (key) {
+      return isSpcKey(key) ? !!host.spcRecord(key)?.hidden : !!game.users.get(key)?.getFlag(MODULE_ID, 'hidden')
+    },
+    /** GM: hide someone from everyone but you (and themselves), or show them again. */
+    async setHidden (key, hidden) {
+      if (!game.user.isGM) return
+      if (isSpcKey(key)) {
+        const id = actorIdOf(key)
+        await host.updateSpcs(r => r[id] ? { ...r, [id]: { ...r[id], hidden: !!hidden } } : r)
+      } else await game.users.get(key)?.setFlag(MODULE_ID, 'hidden', !!hidden)
+    },
+
+    /** GM: put an SPC on the map (hidden until you show them). */
+    async addSpc (actorId, lat, lng, label) {
+      await host.updateSpcs(r => ({ ...r, [actorId]: { ...(r[actorId] ?? { hidden: true }), lat, lng, label: label ?? '', at: Date.now(), via: 'gm' } }))
+    },
+    async removeSpc (key) {
+      const id = actorIdOf(key)
+      await host.saveGroups(withoutMember(host.groups(), key))
+      await host.updateSpcs(r => { const n = { ...r }; delete n[id]; return n })
+    },
+
+    // ---------------------------------------------------------------- riding together
+
+    groups () {
+      let raw = []
+      try { raw = game.settings.get(MODULE_ID, 'groups') ?? [] } catch { /* not registered */ }
+      return cleanGroups(raw, new Set(host.allKeys()))
+    },
+    groupOf (key) { return groupOf(host.groups(), key) },
+    partyOf (key) { return partyOf(host.groups(), key) },
+    async saveGroups (list) {
+      if (!game.user.isGM) return
+      await game.settings.set(MODULE_ID, 'groups', cleanGroups(list))
+    },
+    /** GM: these people ride together. They gather at the first one's spot and leave any trip. */
+    async rideTogether (keys, name = '') {
+      if (!game.user.isGM || keys.length < 2) return null
+      const id = foundry.utils.randomID()
+      await host.saveGroups(withGroup(host.groups(), id, keys, name))
+      const lead = host.peopleList().find(p => p.userId === keys[0] && !p.onRoad)
+      if (lead) await host.setLocationFor(keys[0], lead.lat, lead.lng, lead.label, { via: 'gm' })
+      return id
+    },
+    async splitGroup (id) { await host.saveGroups(withoutGroup(host.groups(), id)) },
+    async leaveGroup (key) { await host.saveGroups(withoutMember(host.groups(), key)) },
+    groupName (g) {
+      return g?.name || namesText(g?.members?.map(k => host.who(k)?.name?.split(' ')[0]) ?? [])
+    },
+
+    // ---------------------------------------------------------------- quick places (the Storyteller's stars)
+
+    quickPlaces () { return quickOf(game.user.getFlag(MODULE_ID, 'quick')) },
+    isQuick (place) { return !!quickMatch(host.quickPlaces(), place) },
+    async toggleQuick (place) {
+      const list = host.quickPlaces()
+      const hit = quickMatch(list, place)
+      const next = hit ? list.filter(q => q.id !== hit.id) : [{ id: foundry.utils.randomID(), name: place.name || place.label || '', address: place.address || '', lat: place.lat, lng: place.lng }, ...list]
+      await game.user.setFlag(MODULE_ID, 'quick', quickOf(next))
+      return !hit
+    },
+
+    // ---------------------------------------------------------------- send a place to someone (Messages)
+
+    /** People this player can text a place to: other players' characters. */
+    sendTargets () {
+      const mine = game.user.character?.id
+      return game.users.filter(u => !u.isGM && u.character && u.character.id !== mine).map(u => ({ actorId: u.character.id, name: u.character.name, img: deps.phone()?.portraitOf?.(u.character) || u.character.img }))
+    },
+    canSendPlaces () {
+      return !!game.user.character && typeof game.modules.get('vtm-chronicle-phone-messages')?.api?.sendPlace === 'function'
+    },
+    async sendPlace (toActorId, place) {
+      const api = game.modules.get('vtm-chronicle-phone-messages')?.api
+      const from = game.user.character?.id
+      if (!api?.sendPlace || !from) return null
+      return api.sendPlace(from, toActorId, { lat: place.lat, lng: place.lng, label: place.name || place.label || 'A place', address: place.address || '' })
     },
     async setMyToken (patch) {
       const cur = host.tokenFor(game.user.id)
@@ -107,23 +228,63 @@ export function makeHost (deps) {
       const d = new Date(ms)
       try { return game.modules.get('vtm-chronicle-phone-calendar')?.api?.formatTime?.(d) ?? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } catch { return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
     },
-    tripOf (userId) { return game.users.get(userId)?.getFlag(MODULE_ID, 'trip') ?? null },
+    tripOf (key) { return isSpcKey(key) ? host.spcRecord(key)?.trip ?? null : game.users.get(key)?.getFlag(MODULE_ID, 'trip') ?? null },
+    async setTrip (key, trip) {
+      if (isSpcKey(key)) {
+        const id = actorIdOf(key)
+        await host.updateSpcs(r => r[id] ? { ...r, [id]: { ...r[id], trip } } : r)
+      } else await game.users.get(key)?.setFlag(MODULE_ID, 'trip', trip)
+    },
 
-    /** A hand move (drag, Move here, I'm here) ends any trip that person was on. */
-    async setLocationFor (userId, lat, lng, label, opts) {
-      await deps.setLocationFor(userId, lat, lng, label, opts)
-      const trip = host.tripOf(userId)
-      if (isOnRoad(trip) && (game.user.isGM || userId === game.user.id)) {
-        await game.users.get(userId)?.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
+    /** Just the spot, no trip handling: a player's phone flag, or an SPC record. */
+    async placeOne (key, lat, lng, label, opts = {}) {
+      if (isSpcKey(key)) {
+        if (!game.user.isGM) return
+        const id = actorIdOf(key)
+        let name = String(label ?? '').trim()
+        if (!name) {
+          const r = await Promise.race([G.reverse(lat, lng).catch(() => null), new Promise(resolve => setTimeout(() => resolve(null), 3500))])
+          name = r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : ''
+        }
+        await host.updateSpcs(rs => rs[id] ? { ...rs, [id]: { ...rs[id], lat, lng, label: name.slice(0, 80), at: Date.now(), via: opts.via ?? 'gm' } } : rs)
+        return
+      }
+      await deps.setLocationFor(key, lat, lng, label, opts)
+    },
+
+    /**
+     * A hand move (drag, Move here, Place, I'm here) ends any trip. The Storyteller moves a whole
+     * group at once; a player moving themselves just moves themselves.
+     */
+    async setLocationFor (key, lat, lng, label, opts = {}) {
+      const keys = game.user.isGM && opts.group !== false ? host.partyOf(key) : [key]
+      let name = label
+      for (const k of keys) {
+        await host.placeOne(k, lat, lng, name, opts)
+        // The first lookup names the spot for the rest.
+        if (!name) name = (isSpcKey(k) ? host.spcRecord(k)?.label : game.users.get(k)?.getFlag(PHONE_ID, 'here')?.label) || ''
+        const trip = host.tripOf(k)
+        if (isOnRoad(trip) && (game.user.isGM || k === game.user.id)) await host.setTrip(k, { ...trip, status: 'done', early: false })
       }
     },
 
-    /** People, with travellers placed along their route by the clock. */
+    /** People, with travellers placed along their route by the clock. SPCs included; hidden ones only for the GM. */
     peopleList () {
       const now = host.chronicleNow()
-      return deps.peopleList().map(p0 => {
+      const gm = game.user.isGM
+      const groups = host.groups()
+      const players = deps.peopleList().map(p0 => ({ ...p0, hidden: host.isHidden(p0.userId) }))
+        .filter(p => gm || p.mine || !p.hidden)
+      const spcs = Object.entries(host.spcs())
+        .filter(([, r]) => gm || !r.hidden)
+        .map(([id, r]) => {
+          const actor = game.actors.get(id)
+          return { userId: spcKey(id), actorId: id, spc: true, name: actor.name, img: deps.phone()?.portraitOf?.(actor) || actor.img || '', mine: false, hidden: r.hidden, lat: r.lat, lng: r.lng, label: r.label, at: r.at, via: r.via }
+        })
+      return [...players, ...spcs].map(p0 => {
         const token = host.tokenFor(p0.userId)
-        const p = { ...p0, token, img: token.img || p0.img }
+        const g = groupOf(groups, p0.userId)
+        const p = { ...p0, token, img: token.img || p0.img, group: g ? { id: g.id, name: host.groupName(g), members: g.members } : null }
         const trip = host.tripOf(p.userId)
         if (isOnRoad(trip)) {
           const pos = positionOn(trip, now)
@@ -136,7 +297,19 @@ export function makeHost (deps) {
 
     /** Everyone on the road, soonest arrival first: [{ userId, name, trip }] */
     travellers () {
-      return onTheRoad(game.users.filter(u => !u.isGM).map(u => ({ userId: u.id, name: u.character?.name ?? u.name, trip: u.getFlag(MODULE_ID, 'trip') })))
+      return onTheRoad(host.allKeys().map(k => ({ userId: k, name: host.who(k)?.name ?? 'Someone', trip: host.tripOf(k) })))
+    },
+    /** Travellers as trips, one row per group: [{ userId, name, trip, keys }] */
+    tripsOnRoad () {
+      const out = []
+      const seen = new Set()
+      for (const t of host.travellers()) {
+        if (seen.has(t.trip.id)) continue
+        seen.add(t.trip.id)
+        const keys = host.travellers().filter(x => x.trip.id === t.trip.id).map(x => x.userId)
+        out.push({ ...t, keys, name: namesText(keys.map(k => host.who(k)?.name)) })
+      }
+      return out
     },
 
     /** A player's Go: ask the Storyteller. Resolves false when no GM is online. */
@@ -146,30 +319,57 @@ export function makeHost (deps) {
       return true
     },
 
-    /** GM: put someone on the road. The clock does not move. */
-    async startTripFor (userId, trip) {
+    /** GM: put someone on the road, with everyone riding with them. The clock does not move. */
+    async startTripFor (key, trip) {
       const t = startedTrip({ id: trip.id ?? foundry.utils.randomID(), ...trip }, host.chronicleNow())
-      await game.users.get(userId)?.setFlag(MODULE_ID, 'trip', { ...t, answer: 'yes' })
+      for (const k of host.partyOf(key)) await host.setTrip(k, { ...t, answer: 'yes' })
       return t
     },
 
-    /** GM: land a traveller (or a request) at the destination now. They're ahead of the clock until it catches up. */
-    async arriveNow (userId) {
-      const user = game.users.get(userId)
-      const trip = host.tripOf(userId)
-      if (!user || !trip?.to) return
-      await deps.setLocationFor(userId, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
-      await user.setFlag(MODULE_ID, 'trip', { ...arrivedEarly(trip, host.chronicleNow()), answer: 'yes' })
+    /** GM: land a traveller (or a request) and their group at the destination now. They're ahead of the clock until it catches up. */
+    async arriveNow (key) {
+      const trip = host.tripOf(key)
+      if (!trip?.to) return
+      const now = host.chronicleNow()
+      for (const k of host.partyOf(key)) {
+        await host.placeOne(k, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
+        await host.setTrip(k, { ...arrivedEarly(trip, now), answer: 'yes' })
+      }
+      host.announceArrival(host.partyOf(key), trip, { early: true })
     },
 
-    /** GM: stop a trip where the traveller is right now. */
-    async stopTrip (userId) {
-      const user = game.users.get(userId)
-      const trip = host.tripOf(userId)
-      if (!user || !isOnRoad(trip)) return
+    /** GM: stop a trip (and the group's) where they are right now. */
+    async stopTrip (key) {
+      const trip = host.tripOf(key)
+      if (!isOnRoad(trip)) return
       const pos = positionOn(trip, host.chronicleNow())
-      if (pos) await deps.setLocationFor(userId, pos.lat, pos.lng, '', { via: 'gm' })
-      await user.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
+      for (const k of host.partyOf(key)) {
+        const kt = host.tripOf(k)
+        if (!isOnRoad(kt) || kt.id !== trip.id) continue
+        if (pos) await host.placeOne(k, pos.lat, pos.lng, '', { via: 'gm' })
+        await host.setTrip(k, { ...kt, status: 'done', early: false })
+      }
+    },
+
+    /** Lead GM: "Dez arrived at Bellagio, 11:45" on your phone and the Chronicle Wire. */
+    announceArrival (keys, trip, { early = false } = {}) {
+      if (!game.user.isGM) return
+      const names = namesText(keys.map(k => host.who(k)?.name))
+      const where = trip.to?.label || 'their stop'
+      const time = host.clockText(early ? host.chronicleNow() : trip.arriveAt)
+      const title = `${names} arrived at ${where}, ${time}`
+      try {
+        game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('map.arrived', {
+          title,
+          detail: early ? 'Arrived early: ahead of the clock' : `${MODES[trip.mode]?.label ?? 'Trip'}${trip.via?.length ? ` via ${trip.via.join(', ')}` : ''}`,
+          icon: MODES[trip.mode]?.icon ?? 'fa-solid fa-flag-checkered',
+          severity: 'info',
+          source: MODULE_ID,
+          actorId: host.who(keys[0])?.actor?.id ?? null,
+          location: trip.to ? { lat: trip.to.lat, lng: trip.to.lng, label: where } : null
+        })
+      } catch { /* the wire is optional */ }
+      deps.phone()?.pushNotification?.({ title: 'Arrived', body: title, icon: 'fa-solid fa-flag-checkered', appId: 'vtm-chronicle-phone-map', params: trip.to ? { focus: { lat: trip.to.lat, lng: trip.to.lng, label: where } } : null })?.catch?.(() => {})
     },
 
     /** GM: move the clock to the next arrival (the hook then lands them). */
@@ -187,15 +387,20 @@ export function makeHost (deps) {
     async checkArrivals () {
       if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return
       const now = host.chronicleNow()
-      for (const user of game.users) {
-        const trip = user.getFlag(MODULE_ID, 'trip')
-        if (!isDue(trip, now) || landing.has(trip.id)) continue
-        landing.add(trip.id)
+      const landed = new Map()
+      for (const key of host.allKeys()) {
+        const trip = host.tripOf(key)
+        const tag = `${key}|${trip?.id}`
+        if (!isDue(trip, now) || landing.has(tag)) continue
+        landing.add(tag)
         try {
-          await deps.setLocationFor(user.id, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
-          await user.setFlag(MODULE_ID, 'trip', { ...trip, status: 'done', early: false })
-        } catch (err) { console.warn(`${MODULE_ID} | arrival`, err) } finally { landing.delete(trip.id) }
+          await host.placeOne(key, trip.to.lat, trip.to.lng, trip.to.label, { via: trip.mode })
+          await host.setTrip(key, { ...trip, status: 'done', early: false })
+          if (!landed.has(trip.id)) landed.set(trip.id, { trip, keys: [] })
+          landed.get(trip.id).keys.push(key)
+        } catch (err) { console.warn(`${MODULE_ID} | arrival`, err) } finally { landing.delete(tag) }
       }
+      for (const { trip, keys } of landed.values()) host.announceArrival(keys, trip)
     },
 
     // ---------------------------------------------------------------- the Storyteller panel
@@ -208,7 +413,18 @@ export function makeHost (deps) {
       head.append(el('div', 'n2-head-text', '<h3>Storyteller</h3><div class="n2-sub">Only you see this</div>'))
       head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => App.closeSheet(inst), 'Close'))
       wrap.append(head)
-      const road = host.travellers()
+      const redo = () => { App.api.refreshPeople(inst); host.openGmPanel(inst) }
+      const line = (r, ...btns) => {
+        const l = el('div', 'n2-trip-line')
+        l.append(r)
+        const acts = el('div', 'n2-row-acts')
+        acts.append(...btns)
+        l.append(acts)
+        return l
+      }
+      const chip = (html, fn, title) => button('n2-chipbtn', html, (ev) => { ev.stopPropagation(); fn() }, title)
+
+      const road = host.tripsOnRoad()
       const now = host.chronicleNow()
       if (road.length) {
         wrap.append(el('div', 'n2-section', 'On the road'))
@@ -223,19 +439,59 @@ export function makeHost (deps) {
         }
         for (const t of road) {
           const r = row(MODES[t.trip.mode]?.icon ?? 'fa-solid fa-route', `${t.name} to ${t.trip.to?.label || 'a pin'}`, `Arrives ${host.clockText(t.trip.arriveAt)} (${untilText(t.trip.arriveAt - now)})`, () => App.showPerson(inst, t.userId, { fly: true }))
-          const line = el('div', 'n2-trip-line')
-          line.append(r)
-          const acts = el('div', 'n2-row-acts')
-          acts.append(button('n2-chipbtn', 'Arrive now', async (ev) => { ev.stopPropagation(); await host.arriveNow(t.userId); App.toast(inst, `${t.name} is there, ahead of the clock`); host.openGmPanel(inst) }, 'Land them now; the clock stays put'))
-          acts.append(button('n2-chipbtn', 'Stop', async (ev) => { ev.stopPropagation(); await host.stopTrip(t.userId); host.openGmPanel(inst) }, 'Stop the trip where they are'))
-          line.append(acts)
-          wrap.append(line)
+          wrap.append(line(r,
+            chip('Arrive now', async () => { await host.arriveNow(t.userId); App.toast(inst, `${t.name} ${t.keys.length > 1 ? 'are' : 'is'} there, ahead of the clock`); host.openGmPanel(inst) }, 'Land them now; the clock stays put'),
+            chip('Stop', async () => { await host.stopTrip(t.userId); host.openGmPanel(inst) }, 'Stop the trip where they are')))
         }
       }
       const st = G.status()
       wrap.append(el('div', `n2-hint${st.on ? ' is-ok' : ''}`, st.on
         ? `<i class="fa-solid fa-circle-check"></i><span>Geoapify is on: exact addresses and places. ${st.calls} lookups this session.</span>`
         : `<i class="fa-solid fa-key"></i><span>${esc(st.why)}. Add the key in Game Settings &gt; Phone: Maps.</span>`))
+
+      // People: players and SPCs, each with Place and Hide/Show.
+      wrap.append(el('div', 'n2-section', 'People'))
+      wrap.append(el('div', 'n2-empty is-left', 'Place drops someone where you tap (or at a quick place). The eye hides them from the players. You can also drag a blip, or open a place and pick faces under "Move here".'))
+      const placed = new Map(host.peopleList().map(p => [p.userId, p]))
+      const keys = [...game.users.filter(u => !u.isGM && (u.character || placed.has(u.id))).map(u => u.id), ...Object.keys(host.spcs()).map(spcKey)]
+      for (const key of keys) {
+        const w = host.who(key)
+        if (!w) continue
+        const p = placed.get(key)
+        const hidden = host.isHidden(key)
+        const g = host.groupOf(key)
+        const sub = !p ? 'Not on the map yet'
+          : [p.onRoad ? p.label : p.label, g ? `with ${host.groupName({ ...g, members: g.members.filter(k => k !== key) })}` : '', p.ahead ? `${p.ahead} min ahead of the clock` : '', hidden ? 'hidden from players' : '', !p.onRoad && !p.ahead ? deps.timeAgo(p.at) : ''].filter(Boolean).join(' · ')
+        const r = row(w.spc ? 'fa-solid fa-user-secret' : 'fa-solid fa-user', `${w.name}${w.spc ? ' (SPC)' : ''}`, sub, () => { if (p) App.showPerson(inst, key, { fly: true }); else host.pickPlaceFor(inst, key, w.name) }, { img: w.img })
+        const btns = [
+          chip('<i class="fa-solid fa-location-crosshairs"></i> Place', () => host.pickPlaceFor(inst, key, w.name), `Place ${w.name} on the map`),
+          chip(hidden ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>', async () => { await host.setHidden(key, !hidden); App.toast(inst, hidden ? `Players can see ${w.name} again` : `${w.name} is hidden from the players`); redo() }, hidden ? `Show ${w.name} to the players` : `Hide ${w.name} from the players`)
+        ]
+        if (w.spc) btns.push(chip('<i class="fa-solid fa-xmark"></i>', async () => { await host.removeSpc(key); App.toast(inst, `${w.name} is off the map`); redo() }, `Take ${w.name} off the map`))
+        const l = line(r, ...btns)
+        if (hidden) l.classList.add('is-hidden')
+        wrap.append(l)
+      }
+      wrap.append(row('fa-solid fa-user-plus', 'Add an SPC', 'Hidden from players until you show them', () => host.addSpcDialog(inst)))
+
+      // Riding together.
+      wrap.append(el('div', 'n2-section', 'Riding together'))
+      for (const g of host.groups()) {
+        const r = row('fa-solid fa-car-side', host.groupName(g), `${g.members.length} people move and travel as one`, () => App.showPerson(inst, g.members[0], { fly: true }))
+        wrap.append(line(r, chip('Split up', async () => { await host.splitGroup(g.id); App.toast(inst, 'They go their own ways'); redo() }, 'End the group')))
+      }
+      if (placed.size >= 2) wrap.append(row('fa-solid fa-people-group', 'Ride together', 'Pick people who move and travel as one', () => host.rideDialog(inst)))
+      else if (!host.groups().length) wrap.append(el('div', 'n2-empty is-left', 'Put two or more people on the map to group them.'))
+
+      // Quick places.
+      wrap.append(el('div', 'n2-section', 'Quick places'))
+      const quick = host.quickPlaces()
+      if (!quick.length) wrap.append(el('div', 'n2-empty is-left', 'Star a place from its card (havens, Elysium, the usual spots) and it shows here and in Place.'))
+      for (const q of quick) {
+        const r = row('fa-solid fa-star', q.name, q.address, () => App.showPlace(inst, { id: `quick-${q.id}`, name: q.name, address: q.address, lat: q.lat, lng: q.lng, precision: 'exact', source: 'quick', icon: 'fa-solid fa-star' }, { fly: true }))
+        wrap.append(line(r, chip('<i class="fa-solid fa-star-half-stroke"></i>', async () => { await host.toggleQuick(q); redo() }, 'Unstar')))
+      }
+
       wrap.append(el('div', 'n2-section', 'Map'))
       wrap.append(row('fa-solid fa-house-flag', 'Make this everyone\'s starting view', 'What players see when they open Maps', async () => {
         const c = inst.map.getCenter()
@@ -247,24 +503,57 @@ export function makeHost (deps) {
         App.closeSheet(inst)
         App.toast(inst, 'Tap the map where the place goes')
       }))
-      wrap.append(el('div', 'n2-section', 'People'))
-      wrap.append(el('div', 'n2-empty is-left', 'Place on map drops someone where you tap. You can also drag a dot, or open a place and pick faces under "Move here". Trips from Directions run on the clock instead.'))
-      const placed = new Map(host.peopleList().map(p => [p.userId, p]))
-      for (const user of game.users.filter(u => !u.isGM && (u.character || placed.has(u.id)))) {
-        const p = placed.get(user.id)
-        const actor = user.character
-        const name = p?.name ?? actor?.name ?? user.name
-        const img = p?.img ?? (actor ? (deps.phone()?.portraitOf?.(actor) || actor.img) : null)
-        const sub = !p ? 'Not on the map yet' : p.onRoad ? p.label : [p.label, p.ahead ? `${p.ahead} min ahead of the clock` : deps.timeAgo(p.at)].filter(Boolean).join(' · ')
-        const r = row('fa-solid fa-user', name, sub, () => { if (p) App.showPerson(inst, user.id, { fly: true }); else host.pickPlaceFor(inst, user.id, name) }, { img })
-        const line = el('div', 'n2-trip-line')
-        line.append(r)
-        const acts = el('div', 'n2-row-acts')
-        acts.append(button('n2-chipbtn', '<i class="fa-solid fa-location-crosshairs"></i> Place', (ev) => { ev.stopPropagation(); host.pickPlaceFor(inst, user.id, name) }, `Place ${name} on the map: tap where they are`))
-        line.append(acts)
-        wrap.append(line)
-      }
       App.openSheet(inst, 'gm', wrap, 'half')
+    },
+
+    /** GM: choose an SPC (any actor that isn't a player's character), then where they are. */
+    async addSpcDialog (inst) {
+      const D = DialogV2()
+      if (!D) return
+      const taken = new Set([...game.users.map(u => u.character?.id).filter(Boolean), ...Object.keys(host.spcs())])
+      const actors = game.actors.filter(a => !taken.has(a.id) && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+      if (!actors.length) { ui.notifications.info('Every character is already on the map.'); return }
+      const content = `<div class="n2-form"><label>Find <input name="q" type="search" placeholder="Name" autocomplete="off"></label>
+        <div class="n2-form-actors">${actors.map((a, i) => `<label class="n2-form-actor" data-name="${esc(a.name.toLowerCase())}"><input type="radio" name="actor" value="${a.id}"${i === 0 ? ' checked' : ''}><img src="${esc(deps.phone()?.portraitOf?.(a) || a.img || '')}" alt=""><span>${esc(a.name)}</span></label>`).join('')}</div></div>`
+      const id = await D.wait({
+        window: { title: 'Add an SPC to the map', icon: 'fa-solid fa-user-plus' },
+        content,
+        rejectClose: false,
+        render: (ev, dialog) => {
+          const root = dialog?.element ?? ev?.target?.element
+          const q = root?.querySelector?.('input[name="q"]')
+          q?.addEventListener('input', () => {
+            const t = q.value.trim().toLowerCase()
+            root.querySelectorAll('.n2-form-actor').forEach(l => { l.hidden = !!t && !l.dataset.name.includes(t) })
+          })
+        },
+        buttons: [{ action: 'ok', label: 'Next: where are they?', icon: 'fa-solid fa-location-crosshairs', default: true, callback: (ev, b) => new FormData(b.form).get('actor') }]
+      })
+      const actor = typeof id === 'string' ? game.actors.get(id) : null
+      if (actor) host.pickPlaceFor(inst, spcKey(actor.id), actor.name, { add: true })
+    },
+
+    /** GM: pick who rides together. */
+    async rideDialog (inst, preset = []) {
+      const D = DialogV2()
+      if (!D) return
+      const people = host.peopleList()
+      if (people.length < 2) return
+      const content = `<div class="n2-form"><label>Name (optional) <input name="name" type="text" maxlength="40" placeholder="Dez's car"></label>
+        <div class="n2-form-actors">${people.map(p => `<label class="n2-form-actor"><input type="checkbox" name="who" value="${esc(p.userId)}"${preset.includes(p.userId) ? ' checked' : ''}><img src="${esc(p.img || '')}" alt=""><span>${esc(p.name)}</span></label>`).join('')}</div>
+        <p class="n2-form-note">They gather at the first one's spot. Moving or sending any of them moves them all.</p></div>`
+      const res = await D.wait({
+        window: { title: 'Ride together', icon: 'fa-solid fa-car-side' },
+        content,
+        rejectClose: false,
+        buttons: [{ action: 'ok', label: 'Ride together', icon: 'fa-solid fa-people-group', default: true, callback: (ev, b) => { const f = new FormData(b.form); return { name: String(f.get('name') ?? '').trim(), who: f.getAll('who') } } }]
+      })
+      if (!res || typeof res !== 'object') return
+      if (res.who.length < 2) { ui.notifications.warn('Pick at least two people.'); return }
+      await host.rideTogether(res.who, res.name)
+      App.toast(inst, `${namesText(res.who.map(k => host.who(k)?.name))} ride together`)
+      App.api.refreshPeople(inst)
+      if (inst.sheet.kind === 'gm') host.openGmPanel(inst)
     },
 
     // ---------------------------------------------------------------- Your map (a player's own card)
@@ -343,26 +632,66 @@ export function makeHost (deps) {
       App.openSheet(inst, 'mine', wrap, 'half')
     },
 
-    /** GM: the next tap on the map puts this person there. */
-    pickPlaceFor (inst, userId, name) {
-      inst.gmPick = 'put'
-      inst.gmPickUser = { userId, name }
-      inst.root.classList.add('is-picking')
-      App.closeSheet(inst)
-      App.toast(inst, `Tap the map where ${name} is`)
+    /** GM: where is this person? A quick place, or the next tap on the map. add = a new SPC. */
+    pickPlaceFor (inst, key, name, { add = false } = {}) {
+      const { el, row, button } = App.api
+      const tapMap = () => {
+        inst.gmPick = 'put'
+        inst.gmPickUser = { userId: key, name, add }
+        inst.root.classList.add('is-picking')
+        App.closeSheet(inst)
+        App.toast(inst, `Tap the map where ${name} is`)
+      }
+      const quick = host.quickPlaces()
+      if (!quick.length) return tapMap()
+      const wrap = el('div', 'n2-list')
+      const head = el('div', 'n2-head')
+      head.append(el('div', 'n2-head-text', `<h3>Where is ${esc(name)}?</h3><div class="n2-sub">${host.partyOf(key).length > 1 ? 'Their group comes along' : 'Pick a spot'}</div>`))
+      head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => App.closeSheet(inst), 'Close'))
+      wrap.append(head)
+      wrap.append(row('fa-solid fa-hand-pointer', 'Tap the map', 'Anywhere', tapMap))
+      wrap.append(el('div', 'n2-section', 'Quick places'))
+      for (const q of quick) {
+        wrap.append(row('fa-solid fa-star', q.name, q.address, async () => {
+          await host.putAt(key, q.lat, q.lng, q.name, { add })
+          App.closeSheet(inst)
+          App.toast(inst, `${name} is at ${q.name}`)
+          App.api.refreshPeople(inst)
+        }))
+      }
+      App.openSheet(inst, 'pick', wrap, 'half')
+    },
+    /** GM: put someone (or a new SPC) at a spot. */
+    async putAt (key, lat, lng, label, { add = false } = {}) {
+      if (add && isSpcKey(key)) return host.addSpc(actorIdOf(key), lat, lng, label)
+      return host.setLocationFor(key, lat, lng, label, { via: 'gm' })
     },
 
     /** GM: a tap after "Add a chronicle place". */
     onGmMapClick (inst, e) {
       if (inst.gmPick === 'put' && inst.gmPickUser) {
-        const { userId, name } = inst.gmPickUser
+        const { userId, name, add } = inst.gmPickUser
         inst.gmPick = null
         inst.gmPickUser = null
         inst.root.classList.remove('is-picking')
         const { lat, lng } = e.lngLat
         G.reverse(lat, lng).catch(() => null)
-          .then(r => host.setLocationFor(userId, lat, lng, r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : '', { via: 'gm' }))
-          .then(() => { App.toast(inst, `${name} is on the map`); App.api.refreshPeople?.(inst) })
+          .then(r => host.putAt(userId, lat, lng, r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : '', { add }))
+          .then(() => { App.toast(inst, add ? `${name} is on the map. Only you see them until you tap the eye.` : `${name} is on the map`); App.api.refreshPeople?.(inst) })
+        return true
+      }
+      if (inst.gmPick === 'moveAll' && inst.gmPickKeys?.length) {
+        const keys = inst.gmPickKeys
+        inst.gmPick = null
+        inst.gmPickKeys = null
+        inst.root.classList.remove('is-picking')
+        const { lat, lng } = e.lngLat
+        G.reverse(lat, lng).catch(() => null).then(async r => {
+          const label = r ? (r.precision === 'exact' ? r.name : r.street || r.name || '') : ''
+          for (const k of keys) await host.setLocationFor(k, lat, lng, label, { via: 'gm' })
+          App.toast(inst, 'They all moved')
+          App.api.refreshPeople?.(inst)
+        })
         return true
       }
       if (inst.gmPick === 'here') {
@@ -412,18 +741,27 @@ export function makeHost (deps) {
       box.append(el('div', 'n2-section', 'Storyteller'))
       const faces = el('div', 'n2-move')
       const labelText = place.name === 'Dropped pin' ? (place.address || '').split(',')[0] : place.name
-      for (const user of game.users.filter(u => !u.isGM && u.character)) {
-        const actor = user.character
-        const img = deps.phone()?.portraitOf?.(actor) || actor.img
-        faces.append(button('n2-move-face', img ? `<img src="${esc(img)}" alt="">` : `<span>${esc(actor.name.charAt(0))}</span>`, async () => {
-          await host.setLocationFor(user.id, place.lat, place.lng, labelText, { via: 'gm' })
-          App.toast(inst, `${actor.name} is now at ${labelText || 'the pin'}`)
-        }, `Move ${actor.name} here`))
+      const keys = [...game.users.filter(u => !u.isGM && u.character).map(u => u.id), ...Object.keys(host.spcs()).map(spcKey)]
+      for (const key of keys) {
+        const w = host.who(key)
+        if (!w) continue
+        const party = host.partyOf(key)
+        faces.append(button(`n2-move-face${w.spc ? ' is-spc' : ''}`, w.img ? `<img src="${esc(w.img)}" alt="">` : `<span>${esc(w.name.charAt(0))}</span>`, async () => {
+          await host.setLocationFor(key, place.lat, place.lng, labelText, { via: 'gm' })
+          App.toast(inst, `${namesText(party.map(k => host.who(k)?.name))} ${party.length > 1 ? 'are' : 'is'} now at ${labelText || 'the pin'}`)
+        }, `Move ${w.name}${party.length > 1 ? ' and their group' : ''} here`))
       }
       if (faces.childElementCount) {
         box.append(el('div', 'n2-move-label', 'Move here'))
         box.append(faces)
       }
+      const starred = host.isQuick(place)
+      box.append(button(`n2-btn${starred ? ' is-on' : ''}`, `<i class="fa-${starred ? 'solid' : 'regular'} fa-star"></i><span>${starred ? 'Quick place' : 'Star as quick place'}</span>`, async (ev) => {
+        const on = await host.toggleQuick({ ...place, name: labelText })
+        App.toast(inst, on ? 'Starred: it shows in Place and your panel' : 'Unstarred')
+        const b = ev.currentTarget ?? ev.target?.closest?.('button')
+        if (b) { b.classList.toggle('is-on', on); b.innerHTML = `<i class="fa-${on ? 'solid' : 'regular'} fa-star"></i><span>${on ? 'Quick place' : 'Star as quick place'}</span>` }
+      }))
       box.append(button('n2-btn', '<i class="fa-solid fa-map-pin"></i><span>Add as chronicle place</span>', () => {
         const now = Date.now()
         host.editItem(inst, {
@@ -442,6 +780,7 @@ export function makeHost (deps) {
 // ------------------------------------------------------------------ trip approval (hooks)
 
 const asked = new Set()
+let spcWrite = Promise.resolve()
 const landing = new Set()
 
 /** Lead GM: a player asked to travel. Players: hear the answer. */
@@ -466,7 +805,8 @@ const told = new Set()
 
 async function askGm (user, trip, MODULE_ID, host) {
   const D = foundry.applications?.api?.DialogV2
-  const who = user.character?.name ?? user.name
+  const party = host.partyOf(user.id)
+  const who = party.length > 1 ? namesText(party.map(k => host.who(k)?.name)) : (user.character?.name ?? user.name)
   const how = MODES[trip.mode]?.verb?.toLowerCase() ?? 'go'
   const time = formatDuration(trip.duration)
   const eta = host.clockText(host.chronicleNow() + (trip.duration ?? 0) * 1000)
@@ -475,7 +815,7 @@ async function askGm (user, trip, MODULE_ID, host) {
   if (D) {
     r = await D.wait({
       window: { title: 'Trip request', icon: 'fa-solid fa-route' },
-      content: `<p><b>${esc(who)}</b> wants to ${esc(how)} to <b>${esc(trip.to.label)}</b>. About ${esc(time)}.</p>
+      content: `<p><b>${esc(who)}</b> ${party.length > 1 ? 'want' : 'wants'} to ${esc(how)} to <b>${esc(trip.to.label)}</b>. About ${esc(time)}.</p>
         <p>Start the trip and they arrive when the clock reaches ${esc(eta)}; everyone else plays on. Arrive now puts them there at once, ahead of the clock.</p>`,
       rejectClose: false,
       buttons: [

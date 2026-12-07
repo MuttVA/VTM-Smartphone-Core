@@ -329,8 +329,14 @@ function appendPendingRows (messages, opts) {
   return [...messages, ...pending]
 }
 
-async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text' } = {}, { force = false } = {}) {
-  if (!force && shouldQueue()) return queueOutgoing({ myActorId, otherActorId, payload: { text, imageUrl, videoUrl, kind } })
+/** 0.14: a place sent from Maps, made safe: { lat, lng, label, address } or null. */
+function placeOf (p) {
+  if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return null
+  return { lat: p.lat, lng: p.lng, label: String(p.label ?? '').slice(0, 80) || 'A place', address: String(p.address ?? '').slice(0, 120) }
+}
+
+async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = null, videoUrl = null, kind = 'text', place = null } = {}, { force = false } = {}) {
+  if (!force && shouldQueue()) return queueOutgoing({ myActorId, otherActorId, payload: { text, imageUrl, videoUrl, kind, place } })
   const journal = await ensureStoreJournal()
   if (!journal) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
@@ -350,6 +356,7 @@ async function sendMessage (myActorId, otherActorId, { text = '', imageUrl = nul
     imageUrl: imageUrl || null,
     videoUrl: videoUrl || null,
     kind,
+    place: placeOf(place),
     timestamp: Date.now(),
     editedAt: null,
     reactions: {}
@@ -1003,7 +1010,77 @@ function keepScrolledToBottomAsImagesLoad (contentEl, wasNearBottom) {
   })
 }
 
+// ------------------------------------------------------------------ sideways (Phone 0.32+)
+
+/** Per phone view: how far the conversation list was scrolled, so picking a chat doesn't jump it back. */
+const splitListScroll = new WeakMap()
+
+/**
+ * Sideways the app is two panes: the conversation list on the left and the open chat (or group,
+ * or group info) on the right. Each pane is rendered by the same functions as upright, into its
+ * own element, and refreshes on its own.
+ */
+async function renderSplit (contentEl, context) {
+  const params = context.params ?? {}
+  contentEl.innerHTML = `<div class="vtm-msg-split">
+    <div class="vtm-msg-pane vtm-msg-pane--list"></div>
+    <div class="vtm-msg-pane vtm-msg-pane--main"></div>
+  </div>`
+  contentEl.classList.add('vtm-msg-split-host')
+  const listEl = contentEl.querySelector('.vtm-msg-pane--list')
+  const mainEl = contentEl.querySelector('.vtm-msg-pane--main')
+  const selected = { actorId: params.actorId ?? null, groupId: params.groupId ?? params.groupInfoId ?? null }
+  const listContext = { ...context, params: {}, split: { selected, params } }
+  await renderList(listEl, listContext)
+  const view = context.view
+  const top = view ? splitListScroll.get(view) : null
+  if (top) listEl.scrollTop = top
+  listEl.addEventListener('scroll', () => { if (view) splitListScroll.set(view, listEl.scrollTop) }, { passive: true })
+
+  const mainContext = { ...context, split: { selected, params } }
+  if (params.groupInfoId) await renderGroupInfo(mainEl, mainContext, params.groupInfoId)
+  else if (params.groupId) await renderGroupThread(mainEl, mainContext, params.groupId)
+  else if (params.actorId) await renderThread(mainEl, mainContext, params.actorId)
+  else {
+    mainEl.classList.add('is-empty')
+    mainEl.innerHTML = `<div class="vtm-msg-pick"><i class="fa-regular fa-comments"></i><span>${escapeHtml(game.i18n.localize(`${MODULE_ID}.PickChat`))}</span></div>`
+  }
+}
+
+/** Marks the open chat in the list (sideways). */
+function markSelectedRow (contentEl, context) {
+  const sel = context.split?.selected
+  if (!sel) return
+  contentEl.querySelectorAll('.vtm-messages-row').forEach(row => {
+    const on = (sel.actorId && row.dataset.actorId === sel.actorId) || (sel.groupId && row.dataset.groupId === sel.groupId)
+    row.classList.toggle('is-selected', !!on)
+  })
+}
+
+/** The open chat's draft survives a turn (the screen is rebuilt sideways, and fields move). */
+function saveMessagesState (screen) {
+  const input = screen.querySelector('.vtm-messages-compose-input')
+  if (!input) return null
+  const focused = screen.ownerDocument.activeElement === input
+  return { draft: input.value, focused, sel: [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length] }
+}
+
+function restoreMessagesState (screen, state) {
+  const input = screen.querySelector('.vtm-messages-compose-input')
+  if (!input || !state) return
+  if (state.draft && input.value !== state.draft) {
+    input.value = state.draft
+    autoResizeTextarea(input)
+  }
+  if (state.focused) {
+    try { input.focus({ preventScroll: true }) } catch { input.focus() }
+    try { input.setSelectionRange(...state.sel) } catch { /* ignore */ }
+  }
+  scrollThreadToBottom(screen)
+}
+
 async function renderMessagesApp (contentEl, context) {
+  if (context.isWide?.()) return renderSplit(contentEl, context)
   const groupInfoId = context.params?.groupInfoId ?? null
   const groupId = context.params?.groupId ?? null
   const otherActorId = context.params?.actorId ?? null
@@ -1079,6 +1156,7 @@ async function renderList (contentEl, context) {
   )
   contentEl.innerHTML = html
   wireListListeners(contentEl, context)
+  markSelectedRow(contentEl, context)
 }
 
 function formatGroupPreview (message, user) {
@@ -1104,6 +1182,7 @@ function wireListListeners (contentEl, context) {
 
   contentEl.querySelector('[data-action="gm-speaking-as"]')?.addEventListener('change', async (event) => {
     await setGmSpeakingAsActorId(event.currentTarget.value)
+    if (context.split) return openApp(MODULE_ID, context.split.params)
     await renderList(contentEl, context)
   })
 
@@ -1342,6 +1421,16 @@ function wireThreadListeners (contentEl, context, otherActorId) {
     img.addEventListener('click', (event) => {
       event.stopPropagation()
       phoneRef?.openImageViewer(img.src)
+    })
+  })
+
+  // ---- 0.14: tap a place sent from Maps to open it there ----
+  contentEl.querySelectorAll('[data-action="open-place"]').forEach(b => {
+    b.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const lat = Number(b.dataset.lat)
+      const lng = Number(b.dataset.lng)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) phoneRef?.openMapAt?.({ lat, lng, label: b.dataset.label || '' })
     })
   })
 
@@ -1644,6 +1733,16 @@ function wireGroupThreadListeners (contentEl, context, groupId) {
     img.addEventListener('click', (event) => {
       event.stopPropagation()
       phoneRef?.openImageViewer(img.src)
+    })
+  })
+
+  // ---- 0.14: tap a place sent from Maps to open it there ----
+  contentEl.querySelectorAll('[data-action="open-place"]').forEach(b => {
+    b.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const lat = Number(b.dataset.lat)
+      const lng = Number(b.dataset.lng)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) phoneRef?.openMapAt?.({ lat, lng, label: b.dataset.label || '' })
     })
   })
 
@@ -2152,6 +2251,14 @@ Hooks.on('updateUser', (user, changes) => {
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
 
+  // Foundry reads a module's `styles` only at server start: put the sideways sheet on the page ourselves too.
+  if (!document.querySelector('link[href*="modules/${MODULE_ID}/styles/messages-wide.css"]')) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = `modules/${MODULE_ID}/styles/messages-wide.css`
+    document.head.appendChild(link)
+  }
+
   phone.registerApp({
     id: MODULE_ID,
     // Plain Messages everywhere (0.12.3: the old chronicle-specific TORPOR branding is gone).
@@ -2163,7 +2270,13 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const actorId = pinnedActor?.id ?? user.character?.id
       return actorId ? getTotalUnread(actorId) : 0
     },
-    render: renderMessagesApp
+    render: renderMessagesApp,
+    // Sideways (Phone 0.32+): list and chat side by side. The screen is rebuilt on a turn,
+    // keeping the chat you're in and its half-typed draft.
+    wide: true,
+    rerenderOnRotate: true,
+    saveState: saveMessagesState,
+    restoreState: restoreMessagesState
   })
 
   primeMessageTracking()
@@ -2191,6 +2304,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   // this module's own data, not shared world state).
   game.modules.get(MODULE_ID).api = {
     getGroup,
+    /** 0.14: text a place from one character to another (Maps' Send). Queues with no signal, like any text. */
+    sendPlace: (fromActorId, toActorId, place) => {
+      const p = placeOf(place)
+      if (!p || !fromActorId || !toActorId) return Promise.resolve(null)
+      return sendMessage(fromActorId, toActorId, { text: `📍 ${p.label}${p.address ? `, ${p.address}` : ''}`, kind: 'place', place: p })
+    },
     /**
      * 0.13 (GM): send a text from one Actor to another, as if typed on the sender's phone (Night Desk's timed drops use this).
      * Resolves to the message, or null.
@@ -2204,7 +2323,22 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   console.log(`${MODULE_ID} | Registered with the phone`)
 })
 
+/** 0.14: the look of a place sent from Maps (kept here so the phone's stylesheet needn't change). */
+function ensurePlaceStyle () {
+  if (document.getElementById('vtm-messages-place-style')) return
+  const st = document.createElement('style')
+  st.id = 'vtm-messages-place-style'
+  st.textContent = `.vtm-messages-place{display:flex;align-items:center;gap:9px;margin:0;padding:2px 2px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;width:auto;height:auto;line-height:1.25;box-shadow:none}
+.vtm-messages-place>i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);font-size:14px}
+.vtm-messages-row-wrap:not(.is-mine) .vtm-messages-place>i{background:rgba(240,106,134,.18);color:#f06a86}
+.vtm-messages-place-text{display:flex;flex-direction:column;min-width:0}
+.vtm-messages-place-text small{opacity:.8;font-size:11px}
+.vtm-messages-place-text em{font-style:normal;font-size:11px;font-weight:600;opacity:.9;margin-top:2px}`
+  document.head.append(st)
+}
+
 Hooks.once('ready', () => {
+  ensurePlaceStyle()
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
   }

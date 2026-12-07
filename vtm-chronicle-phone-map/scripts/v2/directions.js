@@ -8,6 +8,7 @@
 
 import * as G from './geo2.js'
 import { simplifyPath, isOnRoad, joinLegs } from './trip-rules.js'
+import { namesText } from './people-rules.js'
 import { MODES, MODE_ORDER, BUS, haversine, busPlan, celerityPlan, celerityDots, formatDuration, formatDistance, stepRows, isNight } from '../travel-rules.js'
 
 let H = null
@@ -35,13 +36,19 @@ function arriveText (seconds) {
 
 const label = (p) => p?.name === 'Dropped pin' ? ((p.address || '').split(',')[0] || 'Dropped pin') : (p?.name || p?.label || 'Somewhere')
 
+/** Who would travel: { id, name, actor } for a player or an SPC the trip starts from. */
 function travellerOf (dir) {
   const id = dir?.from?.userId
-  return id ? game.users.get(id) : null
+  const w = id ? H.who?.(id) : null
+  return w ? { id: w.key, name: w.name, actor: w.actor } : null
 }
+/** Celerity: a group goes at its slowest member's pace. */
 function dotsFor (dir) {
-  const actor = travellerOf(dir)?.character
-  return actor ? celerityDots(actor) : 0
+  const t = travellerOf(dir)
+  if (!t) return 0
+  const party = H.partyOf?.(t.id) ?? [t.id]
+  const dots = party.map(k => H.who?.(k)?.actor).map(a => a ? celerityDots(a) : 0)
+  return dots.length ? Math.min(...dots) : 0
 }
 function canMove (userId) { return game.user.isGM || userId === game.user.id }
 
@@ -376,7 +383,8 @@ async function startTrip (inst) {
     path: simplifyPath(geom, 120),
     via: dir.stops.filter(Boolean).map(label)
   }
-  const name = traveller.character?.name ?? traveller.name
+  const party = H.partyOf?.(traveller.id) ?? [traveller.id]
+  const name = party.length > 1 ? namesText(party.map(k => H.who?.(k)?.name)) : traveller.name
   if (!game.user.isGM) {
     const sent = await H.requestTrip?.(trip)
     A.toast(inst, sent ? 'Asked the Storyteller. You\'ll set off when they say yes.' : 'No Storyteller is online to approve the trip.')
@@ -386,5 +394,5 @@ async function startTrip (inst) {
   const t = await H.startTripFor(traveller.id, trip)
   close(inst)
   A.closeSheet(inst)
-  A.toast(inst, `${name} is on the road. Arrives ${H.clockText(t.arriveAt)}.`)
+  A.toast(inst, `${name} ${party.length > 1 ? 'are' : 'is'} on the road. Arrives ${H.clockText(t.arriveAt)}.`)
 }

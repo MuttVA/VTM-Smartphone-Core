@@ -1424,6 +1424,9 @@ Hooks.once('init', () => {
     onChange: () => phoneRef?.refreshHomeScreens?.()
   })
   // 2.0: map type and layer switches, per person.
+  // 1.5.0: SPCs on the map and people riding together (the Storyteller writes these).
+  game.settings.register(MODULE_ID, 'spcs', { scope: 'world', config: false, type: Object, default: {}, onChange: () => V2.onPeopleChanged() })
+  game.settings.register(MODULE_ID, 'groups', { scope: 'world', config: false, type: Array, default: [], onChange: () => V2.onPeopleChanged() })
   game.settings.register(MODULE_ID, 'prefs2', { scope: 'client', config: false, type: Object, default: {}, onChange: () => V2.onLookChanged() })
 })
 
@@ -1459,7 +1462,8 @@ Hooks.on('vtm-chronicle-phone.locationsChanged', () => {
 // 0.3.1: an SOS sent or cancelled redraws the people layer too.
 Hooks.on('updateUser', (user, changes) => {
   if (v2Host) v2UserUpdate(user, changes, MODULE_ID, v2Host)
-  if (changes?.flags?.[MODULE_ID]?.trip) V2.onPeopleChanged()
+  // A trip, a blip's look or Hide/Show changed.
+  if (changes?.flags?.[MODULE_ID]) V2.onPeopleChanged()
   const f = changes?.flags?.['vtm-chronicle-phone']
   if (!f || !Object.keys(f).some(k => k.includes('sos'))) return
   for (const [contentEl, instance] of mapInstances) if (contentEl.isConnected) refreshPeople(instance)

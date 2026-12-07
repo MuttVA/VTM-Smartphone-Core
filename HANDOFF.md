@@ -65,8 +65,8 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.4.3 | 1.4.3 | claude/project-thread-3845jr |
-| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
+| vtm-chronicle-phone-map | 1.5.0 | 1.5.0 | claude/project-thread-3845jr |
+| vtm-chronicle-phone-messages | 0.14.1 | 0.14.1 | claude/project-thread-3845jr (on v381xk 0.14.0) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
@@ -110,6 +110,15 @@ tiles (Overpass takes 30+ s from the PC). Look at it without a world:
 Still to do: people/saved places/GM panel polish, secret places (a journal
 with no permission is still sent to every client, so it does not hide
 anything; needs another way), old areas and routes in 2.0, then switch on.
+**Maps 1.5.0: SPCs, groups, stacks** (Poorly's picks 2026-12-07). People are keyed by a
+"who" key: a user id, or `a:<actorId>` for an SPC. SPCs live in world setting
+`spcs` ({actorId: {lat,lng,label,hidden,trip,token}}), groups in world setting
+`groups` ([{id,name,members}]), both GM-written; pure rules in
+`scripts/v2/people-rules.js` (`tests/people-rules-test.mjs`). Hide = user flag
+`hidden` (map-level, not the phone's off-grid). Quick places = GM user flag `quick`.
+A group shares one trip id, so `stacksOf` keeps it one blip on the road. Arrivals
+emit wire `map.arrived`. Send uses Messages 0.14.1 `api.sendPlace` (built on the sideways 0.14.0 from v381xk, which is live) (message `place`).
+
 **Maps 1.4.0: 2.0 is the default** (Poorly, 2026-12-02). Client setting
 `nocturne2` (opt-in) replaced by `classicMap` (opt-out, default false); a new
 key so stale preview "off" values don't hold anyone on 1.0. The 1.0 code

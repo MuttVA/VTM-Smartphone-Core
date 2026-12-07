@@ -59,6 +59,17 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.5.0 (2026-12-07): SPCs, riding together, and more
+
+- **SPCs on the map.** Storyteller panel > Add an SPC: any character from your Actors gets a blip. New SPCs are hidden from players until you tap the eye. They can travel, be moved and ride with others.
+- **Ride together.** Pick people in the panel (or tap a pile of blips) and they move and travel as one: Place, Move here, a drag or a trip for one of them takes them all. A player's Go asks for the whole group. Split up ends it.
+- **Stacked blips.** People at the same spot show as one pile of faces; tap it to see who's there, Move all, or Ride together.
+- **Arrival time tag** under anyone on the road.
+- **Arrival lines.** "Dez and Lou arrived at Bellagio, 11:45" on the Storyteller's phone and the Chronicle Wire.
+- **Quick places.** Star a place from its card; starred places show in the panel and are one tap in Place.
+- **Hide or show** anyone with the eye in the panel or on their card. Hidden people only show for you (and themselves).
+- **Send.** A player's place card has Send: it texts the place to another character (needs Messages 0.14.1), and tapping it opens Maps there.
+
 ## 1.4.3 (2026-12-02)
 
 - Storyteller panel: every player character is listed under People, including anyone not on the map yet, each with a Place button. Tap Place, then tap the map, and they're there.

@@ -20,6 +20,7 @@ import { haversine, formatDuration, formatDistance, isNight } from '../travel-ru
 import { hoursText, websiteOf, phoneOf } from '../place-rules.js'
 import * as Dir from './directions.js'
 import { isOnRoad, progress, splitPath } from './trip-rules.js'
+import { stacksOf, namesText } from './people-rules.js'
 
 let H = null
 export function setHost (host) { H = host; Dir.setHost(host) }
@@ -942,6 +943,7 @@ function renderPlaceSheet (inst, place, { keepState = false } = {}) {
   }
   const saved = isSaved(inst, place)
   actions.append(button(`n2-btn${saved ? ' is-on' : ''}`, `<i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i><span>${saved ? 'Saved' : 'Save'}</span>`, () => toggleSave(inst, place)))
+  if (H.canSendPlaces?.()) actions.append(button('n2-btn', '<i class="fa-solid fa-paper-plane"></i><span>Send</span>', () => sendPlaceSheet(inst, place)))
   peek.append(actions)
   wrap.append(peek)
 
@@ -1128,8 +1130,8 @@ function personEl (person, onClick) {
   }
   const dot = tok.set && tok.style === 'dot'
   const face = dot ? '' : person.img ? `<img src="${esc(person.img)}" alt="">` : `<span>${esc((person.name || '?').charAt(0).toUpperCase())}</span>`
-  const cls = `n2-person${dot ? ' is-dot' : ''}${person.sos ? ' is-sos' : ''}${person.offGrid ? ' is-off' : ''}${person.onRoad ? ' is-moving' : ''}${person.mine ? ' is-mine' : ''}`
-  const d = el('button', cls, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${esc(person.mine ? 'You' : person.name.split(' ')[0])}</span>`)
+  const cls = `n2-person${dot ? ' is-dot' : ''}${person.sos ? ' is-sos' : ''}${person.offGrid ? ' is-off' : ''}${person.hidden ? ' is-hidden' : ''}${person.spc ? ' is-spc' : ''}${person.onRoad ? ' is-moving' : ''}${person.mine ? ' is-mine' : ''}`
+  const d = el('button', cls, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${person.hidden ? '<i class="fa-solid fa-eye-slash"></i> ' : ''}${esc(person.mine ? 'You' : person.name.split(' ')[0])}</span>${etaTag(person)}`)
   d.type = 'button'
   d.title = person.name
   if (tok.set) d.style.setProperty('--ring', tok.color)
@@ -1137,18 +1139,25 @@ function personEl (person, onClick) {
   return d
 }
 
-/** People at the same spot fan out a little so every face shows. */
-function fanOut (people) {
-  const at = new Map()
-  return people.map(p => {
-    const key = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`
-    const n = at.get(key) ?? 0
-    at.set(key, n + 1)
-    if (!n) return p
-    const angle = n * 2.4
-    const r = 0.00016 * Math.sqrt(n)
-    return { ...p, lat: p.lat + Math.sin(angle) * r, lng: p.lng + Math.cos(angle) * r * 1.25 }
-  })
+/** "11:45" riding under a traveller's blip. */
+function etaTag (person) {
+  return person.onRoad && Number.isFinite(person.trip?.arriveAt) ? `<span class="n2-person-eta"><i class="fa-solid fa-flag-checkered"></i> ${esc(H.clockText(person.trip.arriveAt))}</span>` : ''
+}
+
+/** People together: one pile of faces, with the group's name or "Dez +2". */
+function stackEl (stack, onClick) {
+  const m = stack.members
+  const g = m[0].group && m.every(p => p.group?.id === m[0].group.id) ? m[0].group : null
+  const faces = m.slice(0, 3).map((p, i) => `<span class="n2-stack-face" style="--i:${i}${p.token?.set ? `;--ring:${p.token.color}` : ''}">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<span>${esc((p.name || '?').charAt(0))}</span>`}</span>`).join('')
+  const more = m.length > 3 ? `<span class="n2-stack-more">+${m.length - 3}</span>` : ''
+  const first = m.find(p => p.mine) ? 'You' : m[0].name.split(' ')[0]
+  const label = g?.name && m.length === g.members.length ? g.name : `${first} +${m.length - 1}`
+  const cls = `n2-stack${m.some(p => p.onRoad) ? ' is-moving' : ''}${g ? ' is-group' : ''}${m.some(p => p.sos) ? ' is-sos' : ''}${m.every(p => p.hidden) ? ' is-hidden' : ''}`
+  const d = el('button', cls, `<span class="n2-stack-faces" style="--n:${Math.min(3, m.length)}">${faces}${more}</span><span class="n2-person-name">${g ? '<i class="fa-solid fa-car-side"></i> ' : ''}${esc(label)}</span>${etaTag(m[0])}`)
+  d.type = 'button'
+  d.title = namesText(m.map(p => p.name), 6)
+  d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
+  return d
 }
 
 function glide (marker, to, ms = 1100) {
@@ -1169,32 +1178,49 @@ function glide (marker, to, ms = 1100) {
 export function refreshPeople (inst) {
   if (!inst.map) return
   const show = prefs().people
-  const people = show ? fanOut(H.peopleList()) : []
+  const people = show ? H.peopleList() : []
+  const stacks = stacksOf(people)
   const seen = new Set()
-  for (const person of people) {
-    seen.add(person.userId)
-    const sig = `${person.name}|${person.img}|${person.mine}|${!!person.sos}|${!!person.offGrid}|${person.token?.set ? `${person.token.style}${person.token.color}` : ''}|${!!person.onRoad}`
-    let m = inst.peopleMarkers.get(person.userId)
-    if (m && m._sig !== sig) { m.remove(); inst.peopleMarkers.delete(person.userId); m = null }
+  inst.markerOf = new Map()
+  inst.stacks = new Map()
+  for (const stack of stacks) {
+    seen.add(stack.key)
+    inst.stacks.set(stack.key, stack)
+    const solo = stack.members.length === 1 ? stack.members[0] : null
+    const sig = solo
+      ? `${solo.name}|${solo.img}|${solo.mine}|${!!solo.sos}|${!!solo.offGrid}|${!!solo.hidden}|${solo.token?.set ? `${solo.token.style}${solo.token.color}` : ''}|${!!solo.onRoad}|${solo.trip?.arriveAt ?? ''}`
+      : `${stack.members.map(p => `${p.userId}${p.img}${p.token?.color ?? ''}${p.hidden ? 'h' : ''}`).join(',')}|${stack.members[0].group?.name ?? ''}|${!!stack.onRoad}|${stack.members[0].trip?.arriveAt ?? ''}`
+    let m = inst.peopleMarkers.get(stack.key)
+    if (m && m._sig !== sig) { m.remove(); inst.peopleMarkers.delete(stack.key); m = null }
     if (!m) {
-      const canDrag = game.user.isGM || person.userId === game.user.id
-      m = new (ml().Marker)({ element: personEl(person, () => showPerson(inst, person.userId)), anchor: person.mine && !person.sos && (!person.token?.set || person.token.style === 'dot') ? 'center' : 'bottom', draggable: canDrag })
-        .setLngLat([person.lng, person.lat]).addTo(inst.map)
+      const canDrag = game.user.isGM || (solo && solo.userId === game.user.id)
+      const centered = solo && solo.mine && !solo.sos && (!solo.token?.set || solo.token.style === 'dot')
+      const elx = solo ? personEl(solo, () => showPerson(inst, solo.userId)) : stackEl(stack, () => showStack(inst, stack.key))
+      m = new (ml().Marker)({ element: elx, anchor: centered ? 'center' : 'bottom', draggable: !!canDrag })
+        .setLngLat([stack.lng, stack.lat]).addTo(inst.map)
       m._sig = sig
-      m.getElement().style.zIndex = person.sos ? 30 : person.mine ? 25 : 20
+      m.getElement().style.zIndex = stack.members.some(p => p.sos) ? 30 : stack.members.some(p => p.mine) ? 25 : 20
       if (canDrag) {
         m.on('dragstart', () => { m._dragging = true })
         m.on('dragend', async () => {
           m._dragging = false
           const ll = m.getLngLat()
-          await H.setLocationFor(person.userId, ll.lat, ll.lng, '', { via: game.user.isGM && person.userId !== game.user.id ? 'gm' : 'moved' })
+          const now = inst.stacks.get(stack.key) ?? stack
+          // A pile moves together; a group moves as one anyway.
+          const keys = [...new Set(now.members.map(p => p.group?.id ? p.group.members[0] : p.userId))]
+          let label = ''
+          for (const k of keys) {
+            await H.setLocationFor(k, ll.lat, ll.lng, label, { via: game.user.isGM && k !== game.user.id ? 'gm' : 'moved' })
+            if (!label) label = H.peopleList().find(p => p.userId === k)?.label ?? ''
+          }
         })
       }
-      inst.peopleMarkers.set(person.userId, m)
-    } else if (!m._dragging && !m._gliding && !person.onRoad) {
+      inst.peopleMarkers.set(stack.key, m)
+    } else if (!m._dragging && !m._gliding && !stack.onRoad) {
       const cur = m.getLngLat()
-      if (Math.abs(cur.lat - person.lat) > 1e-7 || Math.abs(cur.lng - person.lng) > 1e-7) glide(m, [person.lng, person.lat])
+      if (Math.abs(cur.lat - stack.lat) > 1e-7 || Math.abs(cur.lng - stack.lng) > 1e-7) glide(m, [stack.lng, stack.lat])
     }
+    for (const p of stack.members) inst.markerOf.set(p.userId, m)
   }
   for (const [id, m] of [...inst.peopleMarkers]) {
     if (seen.has(id)) continue
@@ -1202,6 +1228,11 @@ export function refreshPeople (inst) {
     inst.peopleMarkers.delete(id)
   }
   if (inst.sheet.kind === 'person' && inst.personId) renderPersonSheet(inst, inst.personId, { keepState: true })
+  if (inst.sheet.kind === 'stack' && inst.stackKey) {
+    const st = inst.stacks.get(inst.stackKey)
+    if (st) renderStackSheet(inst, st, { keepState: true })
+    else closeSheet(inst)
+  }
   renderTrail(inst)
   renderTripPill(inst)
   drawTrips(inst)
@@ -1240,16 +1271,19 @@ function updateTrips (inst) {
   if (!src) return
   const now = H.chronicleNow()
   const features = []
-  for (const user of game.users) {
-    const trip = H.tripOf(user.id)
-    if (!isOnRoad(trip)) continue
-    const m = inst.peopleMarkers.get(user.id)
-    if (!m) continue
+  const drawn = new Set()
+  for (const t of H.travellers()) {
+    const trip = t.trip
+    const key = t.userId
+    const m = inst.markerOf?.get(key)
+    if (!m || drawn.has(trip.id)) continue
+    drawn.add(trip.id)
     const path = trip.path?.length > 1 ? trip.path : [[trip.from?.lat, trip.from?.lng], [trip.to?.lat, trip.to?.lng]]
     const [done, left] = splitPath(path, progress(trip, now))
     const here = left[0]
     if (here && !m._dragging) m.setLngLat([here[1], here[0]])
-    const color = H.tokenFor(user.id).set ? H.tokenFor(user.id).color : (user.id === game.user.id ? '#4d8dff' : '#f06a86')
+    const tok = H.tokenFor(key)
+    const color = tok.set ? tok.color : (key === game.user.id ? '#4d8dff' : '#f06a86')
     const ll = (pts) => pts.map(([a, b]) => [b, a])
     if (done.length > 1) features.push({ type: 'Feature', properties: { part: 'done', color }, geometry: { type: 'LineString', coordinates: ll(done) } })
     if (left.length > 1) features.push({ type: 'Feature', properties: { part: 'left', color }, geometry: { type: 'LineString', coordinates: ll(left) } })
@@ -1293,11 +1327,71 @@ function renderTripPill (inst) {
 
 function timeAgo (at) { return H.timeAgo(at) }
 
+/** A pile of people: who's here, and (GM) move them all or group them. */
+function showStack (inst, key) {
+  const stack = inst.stacks?.get(key)
+  if (!stack) return
+  clearPlace(inst)
+  inst.stackKey = key
+  inst.personId = null
+  renderStackSheet(inst, stack)
+}
+
+function renderStackSheet (inst, stack, { keepState = false } = {}) {
+  const m = stack.members
+  const g = m[0].group && m.every(p => p.group?.id === m[0].group.id) && m.length === m[0].group.members.length ? m[0].group : null
+  const wrap = el('div', 'n2-list')
+  const head = el('div', 'n2-head')
+  head.append(el('div', 'n2-head-text', `<h3>${esc(g?.name || `${m.length} people here`)}</h3><div class="n2-sub">${esc(m[0].onRoad ? m[0].label : (m.find(p => p.label)?.label || 'Together'))}${g ? ' · riding together' : ''}</div>`))
+  head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => closeSheet(inst), 'Close'))
+  wrap.append(head)
+  if (game.user.isGM) {
+    const acts = el('div', 'n2-actions')
+    acts.append(button('n2-btn is-primary', '<i class="fa-solid fa-location-crosshairs"></i><span>Move all</span>', () => {
+      inst.gmPick = 'moveAll'
+      inst.gmPickKeys = [...new Set(m.map(p => p.group?.id ? p.group.members[0] : p.userId))]
+      inst.root.classList.add('is-picking')
+      closeSheet(inst)
+      toast(inst, 'Tap the map where they all go')
+    }))
+    if (!g) acts.append(button('n2-btn', '<i class="fa-solid fa-car-side"></i><span>Ride together</span>', () => H.rideDialog?.(inst, m.map(p => p.userId))))
+    else acts.append(button('n2-btn', '<i class="fa-solid fa-people-arrows"></i><span>Split up</span>', async () => { await H.splitGroup(g.id); toast(inst, 'They go their own ways'); refreshPeople(inst) }))
+    wrap.append(acts)
+  }
+  if (m[0].onRoad && m[0].trip) wrap.append(el('div', 'n2-hint', `<i class="fa-solid fa-flag-checkered"></i><span>Arrives ${esc(H.clockText(m[0].trip.arriveAt))} at ${esc(m[0].trip.to?.label || 'their stop')}</span>`))
+  wrap.append(el('div', 'n2-section', 'Here'))
+  for (const p of m) {
+    wrap.append(row('fa-solid fa-user', p.mine ? `${p.name} (you)` : p.name, [p.spc ? 'SPC' : '', p.hidden ? 'hidden from players' : '', p.group && !g ? `with ${p.group.name}` : ''].filter(Boolean).join(' · '), () => { inst.stackKey = null; showPerson(inst, p.userId) }, { img: p.img }))
+  }
+  if (keepState) setSheetBody(inst, wrap)
+  else openSheet(inst, 'stack', wrap, 'half')
+}
+
+/** Text a place to another character (Messages). */
+function sendPlaceSheet (inst, place) {
+  const wrap = el('div', 'n2-list')
+  const head = el('div', 'n2-head')
+  head.append(el('div', 'n2-head-text', `<h3>Send ${esc(place.name || 'this place')}</h3><div class="n2-sub">It arrives as a message they can open in Maps</div>`))
+  head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => renderPlaceSheet(inst, place), 'Back'))
+  wrap.append(head)
+  const targets = H.sendTargets?.() ?? []
+  if (!targets.length) wrap.append(el('div', 'n2-empty is-left', 'Nobody else has a phone to send it to.'))
+  for (const t of targets) {
+    wrap.append(row('fa-solid fa-user', t.name, 'Send as a message', async () => {
+      const sent = await H.sendPlace(t.actorId, place)
+      toast(inst, sent ? `Sent to ${t.name}` : 'Not sent. Your phone may have no signal.')
+      renderPlaceSheet(inst, place)
+    }, { img: t.img }))
+  }
+  openSheet(inst, 'send', wrap, 'half')
+}
+
 export function showPerson (inst, userId, { fly = false } = {}) {
   const person = H.peopleList().find(p => p.userId === userId)
   if (!person) { toast(inst, "Can't see where they are."); return }
   clearPlace(inst)
   inst.personId = userId
+  inst.stackKey = null
   if (fly) flyTo(inst, person, 16)
   renderPersonSheet(inst, userId)
 }
@@ -1322,12 +1416,20 @@ function renderPersonSheet (inst, userId, { keepState = false } = {}) {
     const me = myLocation()
     if (me) driveTime(inst, go, me, person)
   }
-  if (person.mine || game.user.isGM) actions.append(button('n2-btn', '<i class="fa-solid fa-arrows-up-down-left-right"></i><span>Move</span>', () => toast(inst, 'Drag the dot to move it, or tap a place and choose "I\'m here".')))
+  if (game.user.isGM) {
+    actions.append(button('n2-btn', '<i class="fa-solid fa-location-crosshairs"></i><span>Move</span>', () => H.pickPlaceFor(inst, person.userId, person.name)))
+    actions.append(button('n2-btn', `<i class="fa-solid fa-eye${person.hidden ? '-slash' : ''}"></i><span>${person.hidden ? 'Show' : 'Hide'}</span>`, async () => { await H.setHidden(person.userId, !person.hidden); toast(inst, person.hidden ? 'Players can see them again' : 'Hidden from the players') }))
+    if (person.group) actions.append(button('n2-btn', '<i class="fa-solid fa-person-walking-arrow-right"></i><span>Leave group</span>', async () => { await H.leaveGroup(person.userId); toast(inst, `${person.name} goes their own way`) }))
+    else actions.append(button('n2-btn', '<i class="fa-solid fa-car-side"></i><span>Ride with…</span>', () => H.rideDialog?.(inst, [person.userId])))
+  } else if (person.mine) actions.append(button('n2-btn', '<i class="fa-solid fa-arrows-up-down-left-right"></i><span>Move</span>', () => toast(inst, 'Drag the dot to move it, or tap a place and choose "I\'m here".')))
   peek.append(actions)
   wrap.append(peek)
   const rows = el('div', 'n2-infos')
   if (person.label) rows.append(infoRow('fa-solid fa-location-dot', esc(person.label)))
+  if (person.onRoad && person.trip) rows.append(infoRow('fa-solid fa-flag-checkered', `Arrives ${esc(H.clockText(person.trip.arriveAt))}`))
+  if (person.group) rows.append(infoRow('fa-solid fa-car-side', `Riding together: ${esc(namesText(person.group.members.filter(k => k !== person.userId).map(k => H.who?.(k)?.name)))}`))
   if (person.offGrid) rows.append(infoRow('fa-solid fa-eye-slash', 'Off the grid: only the Storyteller sees this.', { cls: 'is-dim' }))
+  if (person.hidden && game.user.isGM) rows.append(infoRow('fa-solid fa-eye-slash', 'Hidden: only you see them.', { cls: 'is-dim' }))
   rows.append(infoRow('fa-solid fa-crosshairs', `${person.lat.toFixed(5)}, ${person.lng.toFixed(5)}`, { cls: 'is-dim' }))
   wrap.append(rows)
   if (keepState) setSheetBody(inst, wrap)
