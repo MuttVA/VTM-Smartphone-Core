@@ -65,6 +65,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
 | vtm-chronicle-phone-contacts | 0.13.3 | 0.13.3 | master |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-holdings (Holdings, new) | 0.1.1 | — | claude/project-thread-4vflub |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 1.5.0 | 1.5.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.14.1 | 0.14.1 | claude/project-thread-3845jr (on v381xk 0.14.0) |
@@ -277,6 +278,29 @@ Notes is now `adminAccess` (GM panel). The old `templates/notes-app.hbs` is
 gone (a stale copy in the live folder is harmless). Tests:
 `tests/notes-rules-test.mjs`, `tests/browser/notes-smoke.mjs` (stand-ins).
 
+**2026-12-01 (branch `claude/project-thread-4vflub`, from master).** New module
+**Holdings 0.1.0** (`vtm-chronicle-phone-holdings`), idea #5 of Poorly's
+"vampire GTA" list: players buy or claim havens, fronts, clubs and blood
+sources around Las Vegas on the phone. Fronts fill a safe with cash each night
+(collect = Bank deposit), clubs/blood sources bring back regulars (Herd) to
+feed on (one Hunger, never below 1), havens add Haven dots. Offers, claims,
+upgrades and sales go to the Storyteller's inbox on the GM phone (charged or
+paid through the Bank). Hits empty the safe and close a business 2 nights.
+Night Desk's Dusk runs the night (dedupes by night number; the lead GM also
+watches the `vtm-chronicle-nightdesk.desk` setting). Map pins are written
+straight into the Maps 0.5 stores (private haven pins in the owner's store,
+coterie pins for coterie places, public business/nightlife pins in the GM
+store; item flag `holdingsId`). Sheet: Haven/Herd backgrounds named
+"Haven (<place>)", removed on sale. State: world setting `state`. Needs
+`"socket": true`, so enable + relaunch once. `api.havensOf(actorId)` is for
+the Heat module (lay low at a haven). Test: `tests/holdings-test.mjs` (68
+pass); screenshots checked in a headless browser with stand-ins only.
+0.1.1 (review pass, same branch): checked against the real world data
+(read from a copy of the LevelDB): groups The Camarilla / Touchstones /
+Mortals / The Anarchs are `groupType: organization` and are now excluded
+from owning places; several PCs already have Haven backgrounds (some typed
+`merit`, e.g. Graves), so the inbox warns before adding a second. 72 tests.
+
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
 plan items 1-5, A, C, D, F). Mind's Theater 0.26.0: the Scenes tab shows Library
@@ -388,6 +412,9 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Notes 0.7.0**: write a checklist, send a handout to a player, and a
   Journal entry from the sidebar (the v14 context-menu hook name is assumed).
 
+- **Holdings 0.1.0.** Enable, relaunch, have a player make an offer, answer
+  it on the GM phone, check the Bank charge, the Haven background and the map
+  pin; press Dusk on Night Desk and collect.
 - **Battle Mode in a real fight.** Restart the world (for Messages' socket
   flag), then run one GM + one player fight: defense prompts, player targets,
   SPC and ghoul pools, auto damage, mob attacks. The 0.21.0 UI was never
