@@ -73,6 +73,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-contacts | 0.14.0 | 0.13.3 | claude/project-thread-5m9nya |
 | vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
 | vtm-chronicle-phone-holdings (Holdings, new) | 0.1.1 | — | claude/project-thread-4vflub |
+| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 | none | claude/project-thread-b0quev |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 1.5.0 | 1.5.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.14.1 | 0.14.1 | claude/project-thread-3845jr (on v381xk 0.14.0) |
@@ -486,6 +487,23 @@ pass, 2026-12-02): rendered fang PNGs (`tools/heat-fangs/render-fangs.py`), a
 non-lead GM relays Heat-relevant wire events to the lead GM (socket op
 `wire`; Core only saves the lead GM's events), player log uses Heat's own
 words, PC types only, no island activity (it hid call timers).
+## What changed recently
+
+**2026-12-01 (branch `claude/project-thread-b0quev`, from master).** New module
+Phone: Hustle 0.1.0 (`vtm-chronicle-phone-jobs`), mission jobs for the "vampire
+GTA" round. Jobs in world setting `jobs`; player ops (accept, decline, step)
+go to the lead GM over the module socket. Offer = SPC text (Messages api.send)
++ phone notification; accept = private pin in each crew member's own Maps 0.5
+store (item has `jobId`); done = Bank api.deposit + boon in the player's
+Contacts user flag (`boonsOwing`); blown = wire `job.failed` with
+`data.actorIds` + `data.heat`, which the Heat module (`vtm-chronicle-heat`,
+another thread) listens for. Offers expire on wire `night.dawn`. Forge
+`api.ask` writes jobs. 0.1.1 (2026-12-02) review pass: multi-character
+players (`charactersOf`), offers buzz once (`sentTo`, nudge), re-pin on a moved
+job, every op routed to the lead GM. Test: `tests/jobs-test.mjs` (58 pass). Not tried in
+Foundry; checked in a browser with stand-ins.
+
+## Earlier (2026-11-29 / 30)
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
