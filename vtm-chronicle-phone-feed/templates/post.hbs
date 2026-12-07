@@ -1,4 +1,4 @@
-<article class="nf-post {{#if isFresh}}is-fresh{{/if}} {{#if isBreaking}}is-breaking{{/if}} {{#if isScrubbed}}is-scrubbed{{/if}} {{#if isBreach}}is-breach{{/if}} {{#if isTrending}}is-trending{{/if}} {{#if sponsored}}is-sponsored{{/if}}" data-id="{{id}}">
+<article class="nf-post {{#if isFresh}}is-fresh{{/if}} {{#if isBreaking}}is-breaking{{/if}} {{#if isScrubbed}}is-scrubbed{{/if}} {{#if isBreach}}is-breach{{/if}} {{#if isTrending}}is-trending{{/if}} {{#if sponsored}}is-sponsored{{/if}} {{#if isSpicy}}is-spicy{{/if}}" data-id="{{id}}">
   {{#if hidden}}
   <p class="nf-scrubbed"><i class="fa-solid fa-ban"></i> {{localize "vtm-chronicle-phone-feed.Post.Scrubbed"}}</p>
   {{else}}
@@ -17,6 +17,8 @@
       {{#if isBreaking}}<span class="nf-chip nf-chip--breaking"><i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</span>{{/if}}
       {{#if isBreach}}<span class="nf-chip nf-chip--breach"><i class="fa-solid fa-eye"></i> {{localize "vtm-chronicle-phone-feed.Post.BreachTag"}}</span>{{/if}}
       {{#if isTrending}}<span class="nf-chip nf-chip--trending"><i class="fa-solid fa-fire"></i> {{localize "vtm-chronicle-phone-feed.Post.TrendingTag"}}</span>{{/if}}
+      {{#if isSpicy}}<span class="nf-chip nf-chip--afterdark"><i class="fa-solid fa-pepper-hot"></i> {{localize "vtm-chronicle-phone-feed.Post.AfterDarkTag"}}</span>{{/if}}
+      {{#if blindAbout}}<span class="nf-chip nf-chip--blind" title="{{localize "vtm-chronicle-phone-feed.Post.BlindAbout"}}"><i class="fa-solid fa-user-secret"></i> {{blindAbout}}</span>{{/if}}
     </div>
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost" data-action="menu" data-id="{{id}}" title="{{localize "vtm-chronicle-phone-feed.Post.More"}}"><i class="fa-solid fa-ellipsis"></i></button>
   </header>

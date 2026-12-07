@@ -58,7 +58,7 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
 | vtm-chronicle-forge | 0.47.0 | 0.41.0 | forge-json-blueprints |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.30.2 | 0.30.2 | master |
+| vtm-chronicle-phone | 0.31.0 | 0.30.2 | master |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
 | vtm-chronicle-phone-calendar | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
@@ -67,12 +67,40 @@ Live = what is installed and running. Master = what `master` had before the
 | vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
 | vtm-chronicle-phone-map | 1.5.0 | 1.5.0 | claude/project-thread-3845jr |
 | vtm-chronicle-phone-messages | 0.14.1 | 0.14.1 | claude/project-thread-3845jr (on v381xk 0.14.0) |
+| vtm-chronicle-phone-dating (Bleedr) | 0.2.0 | 0.1.0 | rename-nightcap-bleedr |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.11.0 | 0.10.0 | master |
+| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
+| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-01): sexier, more Vegas phone
+
+Branch `claude/project-thread-2lfd0w` (from master). Poorly wanted a
+"bloodier, sexier, vampiric GTA" vibe; this is idea 7 (sibling threads do
+Heat, mission jobs and properties).
+
+- **Phone 0.31.0: Neon Strip skin.** Customize > Skin (Classic / Neon Strip /
+  Table default), world setting `defaultSkin` (classic). `styles/strip.css`
+  (injected by `ensureSystemStyles`, so a world relaunch is enough), frame
+  `data-skin`, customization key `skin`, `device.js SKINS/resolveSkin`, new
+  built-in wallpaper `builtin:strip` used when no wallpaper is picked.
+- **Nightfeed 0.11.0: After Dark.** `scripts/after-dark.js` (pure): 14
+  invented night-life accounts post thirst traps (blurred described photos,
+  `post.spicy`) and gossip on their own from the active GM (world setting
+  `afterDark` off/slow/lively, default slow); City panel buttons Thirst trap /
+  Gossip / Blind item (`post.blindAbout`, GM-only chip); thirsty crowd
+  comments on PC photo posts (world setting `thirstyFans`). `api.post()` takes
+  `photos` and `spicy`.
+- **Bleedr 0.2.0: Spice.** World setting `spice` (sweet/flirty/steamy,
+  default steamy) steers Random profiles, openers, prompts, date answers and
+  the Forge tone; profiles have an `intent` ("Here for") chip.
+- Test: `node tests/after-dark-test.mjs`. Looked at in a browser with the real
+  CSS and templates only; not yet tried in Foundry.
 
 ## What changed recently (2026-11-29 / 30)
 

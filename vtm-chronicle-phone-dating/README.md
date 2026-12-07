@@ -41,6 +41,14 @@ lead GM's client. Anything that happens while no GM is online is answered when o
 App name (default Bleedr), how players see Resonance (vibes / plainly / hidden), the Beast swiping at
 Hunger 5, Forge replies (off / draft / automatic), answer instantly.
 
+## Spice (0.2.0)
+
+World setting **Spice**: Sweet, Flirty or Steamy (the default). It sets how the built-in Random profiles,
+their openers, their prompts and the automatic date answers read, and tells the Forge how much heat to put in
+its writing. Steamy is confident and full of innuendo, never explicit. Profiles also have a **Here for** line
+("Just tonight", "No names, no strings") shown as a glowing chip on the card and profile, editable in the
+Roster. Profiles you already wrote keep their words. Not yet tried in Foundry.
+
 ## Chronicle Wire
 
 `dating.match`, `dating.date`, `dating.fed`, `dating.drained` (danger: a missing person with an app trail).

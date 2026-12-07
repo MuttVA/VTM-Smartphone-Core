@@ -1,0 +1,163 @@
+/* ==========================================================================
+   VtM Chronicle Suite — Phone 0.31: the Neon Strip skin
+   Las Vegas at 2 AM: neon-tube edges on the body, glowing icons, a marquee
+   dock with chasing bulbs, a neon-sign lock-screen clock and hot-pink glass.
+   Only applies to frames with data-skin="strip" (Customize > Skin, or the
+   world setting "Default phone skin"). Loaded after device.css.
+   Motion stops with Reduce motion (Chronicle UI) or the OS setting.
+   ========================================================================== */
+
+#vtm-phone-frame[data-skin="strip"] {
+  --vtm-neon-a: #ff2d95;
+  --vtm-neon-b: #29e6ff;
+  --vtm-neon-gold: #ffd36b;
+  --vtm-rim: linear-gradient(145deg, #ff6fb8 0%, #4a0a33 22%, #ff2d95 46%, #1a0b3d 70%, #29e6ff 100%);
+}
+
+/* ---------- The body: a neon tube around the phone ---------- */
+
+body #vtm-phone-frame[data-finish][data-skin="strip"]:not(.vtm-phone-frame-popup) {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    0 0 6px 1px rgba(255, 45, 149, 0.85),
+    0 0 18px 3px rgba(255, 45, 149, 0.45),
+    0 0 42px 8px rgba(41, 230, 255, 0.18),
+    0 30px 80px rgba(0, 0, 0, 0.75);
+}
+
+/* ---------- Status bar & home clock ---------- */
+
+#vtm-phone-frame[data-skin="strip"]:not([data-tone="light"]) .vtm-phone-hero-time {
+  font-weight: 400;
+  color: #fff0f8;
+  text-shadow: 0 0 4px var(--vtm-neon-a), 0 0 12px var(--vtm-neon-a), 0 0 26px rgba(255, 45, 149, 0.6);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-hero-date-pill {
+  background: rgba(20, 4, 24, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(41, 230, 255, 0.55), 0 0 10px rgba(41, 230, 255, 0.35);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-hero-date { color: #bff7ff; text-shadow: 0 0 6px rgba(41, 230, 255, 0.8); }
+
+/* ---------- Lock screen: a neon sign ---------- */
+
+#vtm-phone-frame[data-skin="strip"]:not([data-tone="light"]) .vtm-lock-clock:not([style]) .vtm-lock-time {
+  color: #fff3fa;
+  -webkit-text-fill-color: #fff3fa;
+  font-weight: 400;
+  text-shadow:
+    0 0 3px #fff,
+    0 0 8px var(--vtm-neon-a),
+    0 0 18px var(--vtm-neon-a),
+    0 0 36px rgba(255, 45, 149, 0.7),
+    0 0 64px rgba(255, 45, 149, 0.45);
+  animation: vtm-strip-flicker 9s linear infinite;
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-lock-clock[style] .vtm-lock-time {
+  text-shadow: 0 0 8px var(--vtm-lock-color), 0 0 24px var(--vtm-lock-color);
+}
+#vtm-phone-frame[data-skin="strip"]:not([data-tone="light"]) .vtm-lock-date {
+  color: #c9f9ff;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 12px;
+  text-shadow: 0 0 6px var(--vtm-neon-b), 0 0 14px rgba(41, 230, 255, 0.6);
+}
+@keyframes vtm-strip-flicker {
+  0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; }
+  19%, 21% { opacity: 0.55; }
+  63% { opacity: 0.75; }
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-lock-widget,
+#vtm-phone-frame[data-skin="strip"] .vtm-lock-weather {
+  background: rgba(24, 4, 30, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 45, 149, 0.5), 0 0 14px rgba(255, 45, 149, 0.25);
+}
+
+/* ---------- Icons: lit from the edge ---------- */
+
+#vtm-phone-frame[data-skin="strip"] :is(.vtm-phone-app-icon, .vtm-phone-dock-app) {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 8px rgba(255, 45, 149, 0.55),
+    0 0 18px rgba(255, 45, 149, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -10px 16px rgba(0, 0, 0, 0.12);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-app:nth-child(3n + 2) .vtm-phone-app-icon,
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-dock-app:nth-child(2n) {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 8px rgba(41, 230, 255, 0.55),
+    0 0 18px rgba(41, 230, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -10px 16px rgba(0, 0, 0, 0.12);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-app:hover .vtm-phone-app-icon { filter: brightness(1.12) saturate(1.15); }
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-app-label {
+  font-weight: 600;
+  text-shadow: 0 0 6px rgba(255, 45, 149, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-app-badge {
+  background: var(--vtm-neon-a);
+  box-shadow: 0 0 8px var(--vtm-neon-a);
+}
+
+/* ---------- Marquee dock: chasing bulbs ---------- */
+
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-dock {
+  position: relative;
+  background: rgba(30, 4, 30, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 107, 0.55), 0 0 16px rgba(255, 211, 107, 0.25);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-dock::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 34px;
+  pointer-events: none;
+  padding: 3px;
+  background:
+    radial-gradient(circle, #fff3c4 0 1.4px, rgba(255, 211, 107, 0.9) 1.8px, transparent 2.6px) 0 0 / 10px 10px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 3px rgba(255, 211, 107, 0.9));
+  animation: vtm-strip-chase 1.2s steps(2) infinite;
+}
+@keyframes vtm-strip-chase {
+  to { background-position: 10px 0; }
+}
+
+/* ---------- Page dots, footer pills ---------- */
+
+#vtm-phone-frame[data-skin="strip"] .vtm-phone-page-dot.is-active {
+  background: var(--vtm-neon-a);
+  box-shadow: 0 0 6px var(--vtm-neon-a);
+}
+#vtm-phone-frame[data-skin="strip"] :is(.vtm-phone-search-pill, .vtm-widget-add) {
+  background: rgba(30, 4, 30, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(41, 230, 255, 0.5), 0 0 10px rgba(41, 230, 255, 0.25);
+  color: #d6fbff;
+}
+
+/* ---------- Widgets and banners: hot-pink glass ---------- */
+
+#vtm-phone-frame[data-skin="strip"] .vtm-widget {
+  box-shadow: 0 0 0 1px rgba(255, 45, 149, 0.45), 0 0 16px rgba(255, 45, 149, 0.22), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-banner {
+  background: linear-gradient(135deg, rgba(40, 6, 34, 0.92), rgba(16, 6, 40, 0.92));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 45, 149, 0.7), 0 0 18px rgba(255, 45, 149, 0.4);
+}
+#vtm-phone-frame[data-skin="strip"] .vtm-sys-island {
+  box-shadow: 0 0 0 1px rgba(255, 45, 149, 0.35), 0 0 10px rgba(255, 45, 149, 0.25);
+}
+
+/* ---------- Motion off ---------- */
+
+body.vtmc-reduce-motion #vtm-phone-frame[data-skin="strip"] .vtm-lock-time,
+body.vtmc-reduce-motion #vtm-phone-frame[data-skin="strip"] .vtm-phone-dock::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #vtm-phone-frame[data-skin="strip"] .vtm-lock-time,
+  #vtm-phone-frame[data-skin="strip"] .vtm-phone-dock::before { animation: none !important; }
+}

@@ -3,7 +3,7 @@
  * Without Forge, the built-in generator and the GM's own words do the job.
  */
 
-import { MODULE_ID, profileById, secretOf, matchOf, myProfile, appName } from './store.js'
+import { MODULE_ID, profileById, secretOf, matchOf, myProfile, appName, spice } from './store.js'
 import { normalizeProfile, RESONANCE_INFO, RESONANCES } from './data.js'
 
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -25,7 +25,15 @@ export function chronicleCity () {
 
 const system = () => `You write for a Vampire: The Masquerade 5th edition chronicle set in ${chronicleCity()} in 2024. ` +
   `You play ordinary mortals on a dating app called ${appName()}. They have no idea vampires exist. ` +
-  'Write like real people on a dating app: casual, specific to the city, a little messy, no purple prose, no mention of vampires or blood. Answer in JSON only.'
+  'Write like real people on a dating app: casual, specific to the city, a little messy, no purple prose, no mention of vampires or blood. ' +
+  TONE[spice()] + ' Answer in JSON only.'
+
+/** Bleedr 0.2: how much heat the writing carries. Never explicit at any setting. */
+const TONE = {
+  sweet: 'Keep it warm and sweet.',
+  flirty: 'Keep it flirty: teasing, playful, a little suggestive.',
+  steamy: 'Make it steamy: confident, seductive, full of innuendo and late-night tension, Vegas after midnight. Suggestive only: nothing sexually explicit, no graphic descriptions.'
+}
 
 /**
  * A batch of new profiles. `brief` is the GM's own steer ("nurses off night shift", "lonely tourists").
@@ -45,6 +53,7 @@ Return {"profiles":[{
  "bio": 1-2 sentences in their own voice,
  "prompts": [{"q": a dating-app prompt, "a": their answer}, {"q":..., "a":...}],
  "opener": their first message after a match, lower case and casual,
+ "intent": what they are here for in a few words (e.g. Just tonight, Something real),
  "resonance": one of sanguine|choleric|melancholic|phlegmatic|animal|none (the emotion behind them),
  "intensity": fleeting|intense|acute (most fleeting, acute is rare),
  "interest": 0-100 how keen they are to meet a stranger tonight,

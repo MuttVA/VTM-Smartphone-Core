@@ -60,6 +60,64 @@ const CRACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 640"
 </g></svg>`
 export const CRACK_URL = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(CRACK_SVG)}")`
 
+/**
+ * Phone 0.31: "The Strip". Original art: a neon boulevard at 2 AM, casino
+ * towers outlined in pink, cyan and gold, a marquee sign of bulbs, palms,
+ * and light trails on wet asphalt. No real casino, sign or logo.
+ */
+function stripSVG () {
+  let seed = 23
+  const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280 }
+  const neon = ['#ff2d95', '#29e6ff', '#ffc94a', '#b04dff']
+  const towers = []
+  const windows = []
+  let x = -6
+  while (x < 306) {
+    const w = 22 + Math.floor(rand() * 30)
+    const h = 90 + Math.floor(rand() * 150)
+    const top = 520 - h
+    const c = neon[Math.floor(rand() * neon.length)]
+    const crown = rand() < 0.35
+    towers.push(`<path d="M${x} 520 V${top + 8} ${crown ? `L${x + w / 2} ${top - 10} L${x + w} ${top + 8}` : `Q${x + w / 2} ${top - 6} ${x + w} ${top + 8}`} V520 Z" fill="#0a0612" stroke="${c}" stroke-width="1.2" stroke-opacity="0.85" filter="url(#g)"/>`)
+    for (let wy = top + 16; wy < 512; wy += 9) {
+      for (let wx = x + 4; wx < x + w - 4; wx += 6) {
+        if (rand() < 0.2) windows.push(`<rect x="${wx}" y="${wy}" width="2.5" height="4" fill="${rand() < 0.6 ? '#ffd9a0' : c}" opacity="${(0.3 + rand() * 0.6).toFixed(2)}"/>`)
+      }
+    }
+    x += w + 2 + Math.floor(rand() * 6)
+  }
+  const bulbs = []
+  for (let i = 0; i < 14; i++) bulbs.push(`<circle cx="${62 + i * 6}" cy="416" r="1.6" fill="#ffe7a8"/><circle cx="${62 + i * 6}" cy="464" r="1.6" fill="#ffe7a8"/>`)
+  for (let j = 0; j < 8; j++) bulbs.push(`<circle cx="58" cy="${420 + j * 6}" r="1.6" fill="#ffe7a8"/><circle cx="146" cy="${420 + j * 6}" r="1.6" fill="#ffe7a8"/>`)
+  const palm = (px, s) => `<g transform="translate(${px} 520) scale(${s})" fill="#05030a"><path d="M-2 0 Q4 -60 0 -120 L4 -120 Q9 -60 3 0 Z"/><path d="M2 -120 Q-30 -132 -52 -110 Q-28 -124 2 -116 Z"/><path d="M2 -120 Q34 -134 56 -108 Q30 -124 2 -116 Z"/><path d="M2 -120 Q-14 -150 -40 -152 Q-12 -140 0 -116 Z"/><path d="M2 -120 Q22 -152 46 -150 Q18 -138 4 -116 Z"/><path d="M2 -120 Q-34 -112 -46 -84 Q-26 -108 2 -114 Z"/></g>`
+  const trails = []
+  for (let i = 0; i < 9; i++) {
+    const y = 548 + i * 11
+    trails.push(`<path d="M-10 ${y} Q150 ${y - 30 - i * 2} 310 ${y + 6}" stroke="${i % 2 ? '#ff2d95' : '#ffc94a'}" stroke-width="${(1 + rand() * 1.4).toFixed(1)}" stroke-opacity="${(0.35 + rand() * 0.4).toFixed(2)}" fill="none" filter="url(#g)"/>`)
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 640" preserveAspectRatio="xMidYMax slice">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090418"/><stop offset="0.5" stop-color="#2a0a3d"/><stop offset="0.74" stop-color="#7a1257"/><stop offset="0.82" stop-color="#ff4f8b"/></linearGradient>
+      <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0624"/><stop offset="1" stop-color="#050208"/></linearGradient>
+      <filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <rect width="300" height="640" fill="url(#sky)"/>
+    <path d="M0 470 L40 444 L78 460 L120 430 L170 456 L214 436 L262 454 L300 440 V520 H0 Z" fill="#1b0828" opacity="0.9"/>
+    ${towers.join('')}${windows.join('')}
+    <rect x="54" y="410" width="96" height="60" rx="6" fill="#120616" stroke="#ff2d95" stroke-width="2" filter="url(#g)"/>
+    <path d="M100 470 V520 M104 470 V520" stroke="#29e6ff" stroke-width="2" filter="url(#g)"/>
+    <text x="102" y="438" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="15" fill="#ffd36b" filter="url(#g)">Open</text>
+    <text x="102" y="457" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" letter-spacing="2" font-size="9.5" fill="#29e6ff" filter="url(#g)">ALL NIGHT</text>
+    ${bulbs.join('')}
+    ${palm(22, 1)}${palm(262, 1.15)}${palm(196, 0.75)}
+    <rect y="520" width="300" height="120" fill="url(#road)"/>
+    <rect y="520" width="300" height="40" fill="#ff2d95" opacity="0.08"/>
+    ${trails.join('')}
+  </svg>`
+  return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}") center bottom / cover no-repeat`
+}
+
+let stripCache = null
 let skylineCache = null
 
 /** Built-in wallpapers: id -> { label, css (a CSS background shorthand), tone }. */
@@ -144,6 +202,11 @@ export const WALLPAPERS = {
       'linear-gradient(180deg, #0e0d10, #050506)'
     ].join(', ')
   },
+  strip: {
+    label: 'The Strip',
+    tone: 'dark',
+    css: () => (stripCache ??= stripSVG())
+  },
   dawn: {
     label: 'False Dawn',
     tone: 'light',
@@ -217,6 +280,25 @@ export const FINISHES = {
   crimson: { label: 'Crimson' },
   midnight: { label: 'Midnight Blue' },
   cracked: { label: 'Cracked' }
+}
+
+/**
+ * Phone 0.31: skins restyle the whole device (see styles/strip.css). An empty
+ * saved skin follows the table's default (world setting defaultSkin).
+ */
+export const SKINS = {
+  classic: { label: 'Classic' },
+  strip: { label: 'Neon Strip' }
+}
+
+export function resolveSkin (saved) {
+  if (saved && SKINS[saved]) return saved
+  try {
+    const world = game.settings.get(MODULE_ID, 'defaultSkin')
+    return SKINS[world] ? world : 'classic'
+  } catch (err) {
+    return 'classic'
+  }
 }
 
 export const ICON_STYLES = {

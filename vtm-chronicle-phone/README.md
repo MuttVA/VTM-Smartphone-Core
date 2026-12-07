@@ -116,6 +116,24 @@ does), the phone skips its animations.
 - **Battery.** Each player's battery drains slowly while their phone is open (about 1% every 4 minutes) and the GM can set it from the GM Panel: level, and plug it in to charge. At 0% the phone shows an empty battery and won't open until it's charged.
 - **Signal.** The GM Panel sets each player's bars (Auto, or 0 to 4, where 0 is No Service). Other modules can supply signal by location (see below).
 
+## Neon Strip skin (0.31)
+
+A Las Vegas look for the whole phone, picked under **Customize → Skin**
+(Classic, Neon Strip, or Table default). The GM sets the table default in
+the module settings (**Default phone skin**, Classic out of the box).
+
+- A hot-pink neon tube around the body, with a cyan haze.
+- Icons lit from the edge in alternating pink and cyan; glowing labels and badges.
+- A marquee dock framed by chasing gold bulbs.
+- The lock-screen clock as a flickering neon sign, the date in cyan capitals.
+  A lock-screen color you picked yourself still wins.
+- Hot-pink glass on widgets, banners and the camera island.
+- Its own wallpaper, **The Strip** (original art: casino towers in neon,
+  an "Open All Night" marquee, palms and light trails), used whenever you
+  haven't picked one. It is also in the wallpaper gallery for any skin.
+
+Reduce motion stops the bulbs and the flicker. Not yet tried in Foundry.
+
 ## Pictures, widgets, burners and more (0.27)
 
 - **Drag or paste pictures.** Drag an image onto the phone (from your desktop, a browser, Foundry's Tiles or Actors, a journal) or press **Ctrl+V** while the phone has focus or the mouse is over it. It goes where it makes sense: a Messages thread sends it, a contact's edit panel uses it as their photo, Nightfeed starts a post with it, Customize sets it as a wallpaper. Anywhere else it's saved to **Photos** with a "Saved to Photos" banner. Big images are shrunk before they're uploaded.

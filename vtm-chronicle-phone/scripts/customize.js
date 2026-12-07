@@ -8,7 +8,7 @@
  * GM's own main phone doesn't route through Customize at all anymore.
  */
 
-import { WALLPAPERS, FINISHES, ICON_STYLES, wallpaperBackground, wallpaperLabel } from './device.js'
+import { WALLPAPERS, FINISHES, ICON_STYLES, SKINS, resolveSkin, wallpaperBackground, wallpaperLabel } from './device.js'
 import { LOCK_FONTS, LOCK_COLORS, LOCK_WIDGETS } from './widgets.js'
 
 const MODULE_ID = 'vtm-chronicle-phone'
@@ -24,6 +24,12 @@ const FINISH_DOTS = {
   crimson: 'linear-gradient(145deg, #c04456, #2c0710)',
   midnight: 'linear-gradient(145deg, #4a5c88, #090d1a)',
   cracked: 'linear-gradient(145deg, #6b6b70, #1c1c1f)'
+}
+
+// Phone 0.31: swatches for the Skin chips.
+const SKIN_DOTS = {
+  classic: 'linear-gradient(145deg, #3a3a40, #0e0e10)',
+  strip: 'linear-gradient(135deg, #ff2d95 0 45%, #29e6ff 55%)'
 }
 
 /** Gallery entries: the built-ins, plus the player's own image if they set one. */
@@ -81,13 +87,14 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       ...customization,
       wallpaperName: wallpaperLabel(customization.wallpaper),
       lockWallpaperName: wallpaperLabel(customization.lockWallpaper),
-      homeGallery: gallery(customization.wallpaper || 'builtin:nocturne', { includeCustom: customization.wallpaper }),
+      homeGallery: gallery(customization.wallpaper || (resolveSkin(customization.skin) === 'strip' ? 'builtin:strip' : 'builtin:nocturne'), { includeCustom: customization.wallpaper }),
       lockGallery: gallery(customization.lockWallpaper, { includeCustom: customization.lockWallpaper }),
       finishes: Object.entries(FINISHES).map(([id, f]) => ({ id, label: f.label, dot: FINISH_DOTS[id], selected: id === (customization.finish || 'graphite') })),
       wallMotion: !!customization.wallMotion,
       lockFonts: Object.entries(LOCK_FONTS).map(([id, label]) => ({ id, label, selected: id === (customization.lockFont || 'thin') })),
       lockColors: Object.entries(LOCK_COLORS).map(([id, color]) => ({ id, swatch: color === 'accent' ? customization.accentColor : color, label: id || 'white', selected: id === (customization.lockColor || '') })),
       lockWidgetChoices: Object.entries(LOCK_WIDGETS).map(([id, w]) => ({ id, label: w.label, icon: w.icon, selected: (customization.lockWidgets ?? []).includes(id) })),
+      skins: [{ id: '', label: 'Table default', dot: 'conic-gradient(#888 0 50%, #ff2d95 0)' }, ...Object.entries(SKINS).map(([id, k]) => ({ id, label: k.label, dot: SKIN_DOTS[id] }))].map(k => ({ ...k, selected: k.id === (customization.skin || '') })),
       iconStyles: Object.entries(ICON_STYLES).map(([id, st]) => ({ id, label: st.label, selected: id === (customization.iconStyle || 'default') })),
       ringtoneName: fileName(customization.ringtone),
       textToneName: fileName(customization.textTone),
@@ -129,6 +136,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     const pickers = {
       'set-finish': 'finish',
       'set-icon-style': 'iconStyle',
+      'set-skin': 'skin',
       'set-lock-font': 'lockFont',
       'set-lock-color': 'lockColor',
       'pick-wallpaper': 'wallpaper',

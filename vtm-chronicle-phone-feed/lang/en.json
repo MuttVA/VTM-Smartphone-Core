@@ -71,7 +71,9 @@
       "FirstPost": "Post the first one",
       "FindPeople": "Find people to follow",
       "CaughtUp": "You're all caught up",
-      "CaughtUpHint": "Scroll up at the top to refresh."
+      "CaughtUpHint": "Scroll up at the top to refresh.",
+      "AfterDarkTag": "After Dark",
+      "BlindAbout": "Blind item about this character (only you see this)"
     },
     "Notify": {
       "NewPost": "{name} posted",
@@ -216,6 +218,17 @@
       "hunters": {
         "Name": "Hunters notice famous characters",
         "Hint": "When the Watchlist is at 3 or more, a character with exposure incidents may pick up a hunter: a harmless-looking account that follows them, likes their old posts, turns up where they post and finally makes contact. Only the GM sees who the hunter is. You can always start one by hand from a profile's GM tools."
+      },
+      "AfterDark": {
+        "Name": "Nightfeed: After Dark posts",
+        "Hint": "The city's night-life accounts (gossip pages, dancers, promoters, bartenders) post thirst traps and gossip on their own while a GM is logged in. Photos are always shown blurred. Suggestive, never explicit.",
+        "Off": "Off",
+        "Slow": "Now and then (about every 25 minutes)",
+        "Lively": "Lively (about every 10 minutes)"
+      },
+      "ThirstyFans": {
+        "Name": "Nightfeed: thirsty comments",
+        "Hint": "Photos posted by player characters (and After Dark posts) get flirtier fan comments from the crowd."
       }
     },
     "City": {
@@ -610,6 +623,16 @@
       "Add": "Add to highlights",
       "Remove": "Remove from this highlight",
       "Pinned": "Pinned to their profile"
+    },
+    "AfterDark": {
+      "Title": "After Dark",
+      "Hint": "Built in, no AI needed. Posts as one of the city's night-life accounts.",
+      "Thirst": "Thirst trap",
+      "Gossip": "Gossip",
+      "BlindWho": "Who the blind item is about (only you see this)",
+      "BlindAnyone": "About: no one in particular",
+      "BlindHint": "Hint, e.g. the new face in the leather jacket",
+      "Blind": "Blind item"
     }
   }
 }

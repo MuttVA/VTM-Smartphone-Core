@@ -39,6 +39,7 @@ import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
 import { fanHandle } from './fame.js'
+import { thirstTrap, gossipPost, blindItem, afterDarkPost, nextAfterDark, THIRSTY_LINES } from './after-dark.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -68,6 +69,8 @@ let tickTimer = null
 /** City-reaction drafts waiting to be dripped onto the feed one at a time (GM client only, lost on reload). */
 const dripQueue = []
 let dripTimer = null
+/** Nightfeed 0.11: when the After Dark cast posts next (active GM only). */
+let afterDarkAt = null
 const DRIP_MS = 2 * 60 * 1000
 /** Posts with an AI fan-comment request in flight. */
 const aiFanInFlight = new Set()
@@ -990,6 +993,8 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     location: hidden ? '' : post.location ?? '',
     hasGeo: !hidden && Number.isFinite(post.geo?.lat) && mapsOn(),
     sponsored: !!post.sponsored && !hidden,
+    isSpicy: !!post.spicy && !hidden,
+    blindAbout: isGM && post.blindAbout ? game.actors.get(post.blindAbout)?.name ?? '' : '',
     timeLabel: timeLabel(post),
     isBreaking: post.kind === 'news',
     isBreach: !!post.breach && isGM,
@@ -1581,7 +1586,10 @@ function cityContext (screen) {
     busy: c.busy,
     error: c.error,
     drafts: c.drafts.map((d, i) => ({ ...d, i })),
-    queued: dripQueue.length
+    queued: dripQueue.length,
+    // Nightfeed 0.11: After Dark buttons work without the Forge.
+    blindHint: c.blindHint ?? '',
+    blindTargets: game.actors.filter(a => a.hasPlayerOwner).map(a => ({ id: a.id, name: a.name, selected: a.id === c.blindTarget }))
   }
 }
 
@@ -2807,6 +2815,23 @@ async function cityAction (action, button, contentEl, context, screen) {
       if (dripTimer) clearInterval(dripTimer)
       dripTimer = null
       return rerender()
+    case 'city-thirst':
+      await postAfterDark(thirstTrap())
+      return rerender()
+    case 'city-gossip':
+      await postAfterDark(gossipPost(getHeat().level))
+      return rerender()
+    case 'city-blind': {
+      const root = contentEl.querySelector('.vtm-feed')
+      city.blindTarget = root?.querySelector('[data-field="city-blind-target"]')?.value || ''
+      city.blindHint = root?.querySelector('[data-field="city-blind-hint"]')?.value.trim() ?? ''
+      const draft = blindItem(city.blindHint)
+      const id = await postAfterDark(draft)
+      // The GM can see who it was about; players only see the hint.
+      if (id && city.blindTarget) await writeStore({ [`posts.${id}.blindAbout`]: city.blindTarget }, { quiet: true })
+      city.blindHint = ''
+      return rerender()
+    }
     case 'city-memory': {
       if (city.busy) return
       city.busy = true
@@ -3173,6 +3198,28 @@ function offerSetup (actor, options, userId) {
 
 const growth = () => Number(game.settings.get(MODULE_ID, 'growth')) || 1
 const fansOn = () => !!game.settings.get(MODULE_ID, 'fanComments')
+const thirstyOn = () => !!game.settings.get(MODULE_ID, 'thirstyFans')
+const afterDarkPace = () => String(game.settings.get(MODULE_ID, 'afterDark') ?? 'slow')
+
+/** Nightfeed 0.11: the After Dark cast posts on its own now and then (active GM only, never with no store). */
+async function afterDarkTick () {
+  if (!isActiveGM() || !findStore()) return
+  const now = Date.now()
+  if (!afterDarkAt) { afterDarkAt = nextAfterDark(afterDarkPace(), now); return }
+  if (now < afterDarkAt) return
+  afterDarkAt = nextAfterDark(afterDarkPace(), now)
+  await postAfterDark(afterDarkPost(getHeat().level))
+}
+
+async function postAfterDark (draft) {
+  // The cast are the city's night-life names: give an account a following the first time it posts.
+  const key = `p_${draft.persona.handle}`
+  if (!getProfiles()[key]?.crowdFollowers) {
+    const big = draft.spicy ? 12000 + Math.random() * 140000 : 30000 + Math.random() * 220000
+    await writeStore({ [`profiles.${key}.crowdFollowers`]: Math.round(big) }, { quiet: true })
+  }
+  return apiPost({ persona: draft.persona, text: draft.text, photos: draft.photos, location: draft.location, spicy: draft.spicy })
+}
 
 function crowdNow (crowd) {
   return { likes: crowd?.likes ?? 0, reposts: crowd?.reposts ?? 0, followers: crowd?.followers ?? 0 }
@@ -3184,6 +3231,10 @@ function waveRecord (post, target, duration, extraFans = true) {
   const fans = extraFans && fansOn() && !post.repostOf
     ? planFans(post, Math.max(0, target.likes - current.likes))
     : []
+  // Nightfeed 0.11: a character's photo (or an After Dark post) draws a thirstier crowd.
+  if (fans.length && thirstyOn() && post.kind !== 'news' && (post.spicy || (imagesOf(post).length && isPlayerKey(profileKeyOf(post))))) {
+    for (const fan of fans) if (Math.random() < 0.6) fan.text = pick(THIRSTY_LINES)
+  }
   // Some of the new audience votes in the poll, if there is one.
   let pollTarget = post.crowd?.pollTarget ?? null
   if (post.poll?.options?.length) {
@@ -3416,6 +3467,7 @@ function startTicker () {
   if (tickTimer) clearInterval(tickTimer)
   tickTimer = setInterval(() => {
     crowdTick().catch(err => console.error(`${MODULE_ID} | crowd tick failed`, err))
+    afterDarkTick().catch(err => console.error(`${MODULE_ID} | After Dark post failed`, err))
   }, TICK_MS)
 }
 
@@ -3946,12 +3998,14 @@ async function addToHighlight (key, story) {
  *     breaking: true
  *   })
  */
-async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false } = {}) {
+async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false, photos = null, spicy = false } = {}) {
   images = (images ?? (image ? [image] : [])).filter(Boolean).slice(0, MAX_IMAGES)
   image = images[0] ?? null
   if (!game.user.isGM) throw new Error(`${MODULE_ID} | api.post() is GM-only`)
   text = String(text ?? '').trim().slice(0, MAX_LEN)
-  if (!text && !image) return null
+  // Nightfeed 0.11: described photos (drawn blurred, like an account's history) for the After Dark cast.
+  photos = (Array.isArray(photos) ? photos : []).map(d => String(d ?? '').trim().slice(0, 200)).filter(Boolean).slice(0, MAX_IMAGES)
+  if (!text && !image && !photos.length) return null
   const actor = actorId ? game.actors.get(actorId) : null
   if (actorId && !actor) throw new Error(`${MODULE_ID} | No Actor with id ${actorId}`)
   const name = persona?.name?.trim() || 'Anonymous'
@@ -3964,7 +4018,9 @@ async function apiPost ({ text = '', image = null, images = null, persona = null
     location: String(location ?? '').slice(0, 60),
     sponsored: !!sponsored,
     kind: breaking && !actor ? 'news' : 'post',
-    breach: !!breach
+    breach: !!breach,
+    ...(photos.length ? { photos } : {}),
+    ...(spicy ? { spicy: true } : {})
   }
   knownPostIds.add(post.id)
   if (!await writeStore({ [`posts.${post.id}`]: post })) return null
@@ -4199,6 +4255,30 @@ Hooks.once('init', () => {
     icon: 'fa-solid fa-pen-nib',
     type: PromptEditor,
     restricted: true
+  })
+
+  // Nightfeed 0.11: After Dark.
+  game.settings.register(MODULE_ID, 'afterDark', {
+    name: `${MODULE_ID}.Settings.AfterDark.Name`,
+    hint: `${MODULE_ID}.Settings.AfterDark.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: {
+      off: `${MODULE_ID}.Settings.AfterDark.Off`,
+      slow: `${MODULE_ID}.Settings.AfterDark.Slow`,
+      lively: `${MODULE_ID}.Settings.AfterDark.Lively`
+    },
+    default: 'slow',
+    onChange: () => { afterDarkAt = null }
+  })
+  game.settings.register(MODULE_ID, 'thirstyFans', {
+    name: `${MODULE_ID}.Settings.ThirstyFans.Name`,
+    hint: `${MODULE_ID}.Settings.ThirstyFans.Hint`,
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true
   })
 
   game.settings.register(MODULE_ID, 'fanComments', {
