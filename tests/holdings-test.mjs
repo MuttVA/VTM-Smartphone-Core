@@ -1,4 +1,4 @@
-// Phone: Holdings 0.1.0: the property rules, plus the ops run against a mocked Foundry as the lead GM.
+// Phone: Holdings 0.1.0-0.2.0: the property rules, plus the ops run against a mocked Foundry as the lead GM.
 //   node tests/holdings-test.mjs
 let pass = 0
 let fail = 0
@@ -78,9 +78,10 @@ function makeActor (id, name, { type = 'vampire', hunger = 3, owner = 'p1', memb
     items: { get: (iid) => items.get(iid), contents: [] },
     testUserPermission: (u) => !!owner && u.id === owner,
     async update (u) { if ('system.hunger.value' in u) a.system.hunger.value = u['system.hunger.value'] },
-    async createEmbeddedDocuments (_t, docs) { return docs.map((d, i) => { const iid = `${id}-i${items.size + i}`; items.set(iid, d); return { id: iid } }) },
+    async createEmbeddedDocuments (_t, docs) { return docs.map((d) => { const iid = `${id}-i${++a._n}`; items.set(iid, d); return { id: iid } }) },
     async deleteEmbeddedDocuments (_t, ids) { ids.forEach(i => items.delete(i)) },
-    _items: items
+    _items: items,
+    _n: 0
   }
   return a
 }
@@ -143,7 +144,7 @@ ok(r.status === 'ok' && condo && condo.ownerId === 'a1' && condo.how === 'bought
 ok(bankCalls.some(b => b.op === 'charge' && b.amount === 600000 && b.actorId === 'a1'), 'charged through the Bank')
 ok([...nadia._items.values()].some(i => i.name === 'Haven (Paradise Road, 31st floor)' && i.system.points === 2), 'Haven 2 on the sheet')
 ok(condo.pin && condo.pin.store === 'p1' && journals[1]._items()[condo.pin.id]?.vis === 'private' && journals[1]._items()[condo.pin.id]?.kind === 'haven', 'haven pin is private, in the owner\'s own map store')
-ok(st.requests.length === 0 && notes.some(x => x.user === 'p1' && /accepted/.test(x.body)), 'owner told')
+ok(st.requests.length === 0 && notes.some(x => x.user === 'p1' && x.title === 'Keys' && /yours/.test(x.body)), 'owner told')
 ok((await O.ask({ kind: 'buy', actorId: 'a2', listingId: 'paradise-condo' }, p2)).status === 'taken', 'a held place cannot be offered on')
 
 // a coterie claim: a coterie pin in the GM store
@@ -167,7 +168,7 @@ r = await O.stRunNight({ night: 5 })
 ok(r.status === 'ok' && r.earned === 210 + 620, 'night: pawn $210 + club $620')
 ok((await O.stRunNight({ night: 5 })).status === 'already', 'the same night never pays twice')
 ok(wire.some(w => w.type === 'holdings.night' && /830/.test(w.title)), 'overnight total on the wire (Dawn recap)')
-ok(notes.some(x => x.user === 'p1' && x.title === 'Overnight' && /\$830/.test(x.body)), 'one overnight notification per owner')
+ok(notes.some(x => x.user === 'p1' && x.title === 'Takings ready' && /\$830/.test(x.body)), 'one overnight notification per owner')
 r = await O.collect({ propId: pawn.id, actorId: 'a1' }, p1)
 ok(r.status === 'ok' && r.amount === 210 && bankCalls.some(b => b.op === 'deposit' && b.amount === 210 && b.from === 'Fremont Gold & Pawn'), 'collect deposits the safe into the bank')
 ok(S.getState().props.find(x => x.id === pawn.id).take === 0, 'safe emptied')
@@ -225,6 +226,8 @@ ok((await O.feed({ propId: bloom.id, actorId: 'a9' }, p1)).status === 'notKindre
 nadia.items.contents = [{ type: 'feature', name: 'Haven 2 (The Ogden)', system: { points: 2 } }, { type: 'feature', name: 'Herd background(PT)', system: { points: 1 } }]
 const bg = S.sheetBackgrounds(nadia)
 ok(bg.haven === 2 && bg.herd === 1, 'reads Haven and Herd already on the sheet, whatever they are called')
+
+await import('./holdings-02-test.mjs').then(m => m.run({ ok, S, O, R, nadia, theo, actors, users, settings, wire, notes, chats, journals, makeActor }))
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

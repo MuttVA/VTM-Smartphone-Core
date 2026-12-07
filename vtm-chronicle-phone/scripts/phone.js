@@ -30,7 +30,7 @@ import { installWide } from './wide.js'
 import { installMove } from './move.js'
 import { installBurners, installFlipKeys, patchActorLookup, ensureBurnerStore, isBurnerStore, isBurnerId } from './burners.js'
 import {
-  getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS,
+  getWidgets, pageWidgets, widgetCells, widgetHTML, lockWidgetItems, LOCK_COLORS, WIDGET_KINDS, registerWidget,
   validAnchor, snapAnchor, overlaps, findFreeAnchor, gridPlacement, L
 } from './widgets.js'
 // Built-in apps added in 0.27. Imported here (not listed in module.json)
@@ -1676,6 +1676,13 @@ class ChroniclePhone {
   // ------------------------------------------------------------ widgets
 
   getWidgets (identity = game.user) { return getWidgets(this, identity) }
+
+  /** 0.35.0: a home screen (and lock screen) widget from another module. See scripts/widgets.js. */
+  registerWidget (kind, spec) {
+    const ok = registerWidget(kind, spec)
+    if (ok) this.refreshHomeScreens?.()
+    return ok
+  }
 
   /** The widgets that can be added right now, for the (+) gallery. */
   widgetKinds () {

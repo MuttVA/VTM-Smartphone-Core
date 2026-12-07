@@ -20,7 +20,7 @@ import { haversine, formatDuration, formatDistance, isNight } from '../travel-ru
 import { hoursText, websiteOf, phoneOf } from '../place-rules.js'
 import * as Dir from './directions.js'
 import { isOnRoad, progress, splitPath } from './trip-rules.js'
-import { stacksOf, namesText } from './people-rules.js'
+import { stacksOf, namesText, meters } from './people-rules.js'
 
 let H = null
 export function setHost (host) { H = host; Dir.setHost(host) }
@@ -1131,12 +1131,26 @@ function personEl (person, onClick) {
   const dot = tok.set && tok.style === 'dot'
   const face = dot ? '' : person.img ? `<img src="${esc(person.img)}" alt="">` : `<span>${esc((person.name || '?').charAt(0).toUpperCase())}</span>`
   const cls = `n2-person${dot ? ' is-dot' : ''}${person.sos ? ' is-sos' : ''}${person.offGrid ? ' is-off' : ''}${person.hidden ? ' is-hidden' : ''}${person.spc ? ' is-spc' : ''}${person.onRoad ? ' is-moving' : ''}${person.mine ? ' is-mine' : ''}`
-  const d = el('button', cls, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${person.hidden ? '<i class="fa-solid fa-eye-slash"></i> ' : ''}${esc(person.mine ? 'You' : person.name.split(' ')[0])}</span>${etaTag(person)}`)
+  const d = el('button', cls, `${person.sos ? '<span class="n2-sos-ring"></span>' : ''}<span class="n2-person-face">${face}</span><span class="n2-person-name">${person.sos ? 'SOS · ' : ''}${person.hidden ? '<i class="fa-solid fa-eye-slash"></i> ' : ''}${esc(person.mine ? 'You' : person.name.split(' ')[0])}</span>${etaTag(person)}${homeTag(person)}`)
   d.type = 'button'
   d.title = person.name
   if (tok.set) d.style.setProperty('--ring', tok.color)
   d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
   return d
+}
+
+/** 1.5.1: a little house on the blip when someone is at one of their Holdings havens. */
+function homeOf (person) {
+  if (person.onRoad || !Number.isFinite(person.lat)) return null
+  const api = game.modules.get('vtm-chronicle-phone-holdings')?.api
+  if (typeof api?.havensOf !== 'function') return null
+  const actorId = person.actorId ?? game.users.get(person.userId)?.character?.id
+  if (!actorId) return null
+  try { return api.havensOf(actorId).find(h => Number.isFinite(h.lat) && meters(h, person) <= 120) ?? null } catch { return null }
+}
+function homeTag (person) {
+  const h = homeOf(person)
+  return h ? `<span class="n2-person-home" title="${esc(`At ${h.name}`)}"><i class="fa-solid fa-house-chimney"></i></span>` : ''
 }
 
 /** "11:45" riding under a traveller's blip. */
@@ -1188,7 +1202,7 @@ export function refreshPeople (inst) {
     inst.stacks.set(stack.key, stack)
     const solo = stack.members.length === 1 ? stack.members[0] : null
     const sig = solo
-      ? `${solo.name}|${solo.img}|${solo.mine}|${!!solo.sos}|${!!solo.offGrid}|${!!solo.hidden}|${solo.token?.set ? `${solo.token.style}${solo.token.color}` : ''}|${!!solo.onRoad}|${solo.trip?.arriveAt ?? ''}`
+      ? `${solo.name}|${solo.img}|${solo.mine}|${!!solo.sos}|${!!solo.offGrid}|${!!solo.hidden}|${solo.token?.set ? `${solo.token.style}${solo.token.color}` : ''}|${!!solo.onRoad}|${solo.trip?.arriveAt ?? ''}|${homeOf(solo)?.id ?? ''}`
       : `${stack.members.map(p => `${p.userId}${p.img}${p.token?.color ?? ''}${p.hidden ? 'h' : ''}`).join(',')}|${stack.members[0].group?.name ?? ''}|${!!stack.onRoad}|${stack.members[0].trip?.arriveAt ?? ''}`
     let m = inst.peopleMarkers.get(stack.key)
     if (m && m._sig !== sig) { m.remove(); inst.peopleMarkers.delete(stack.key); m = null }

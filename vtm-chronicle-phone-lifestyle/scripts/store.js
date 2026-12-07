@@ -238,7 +238,7 @@ export async function runActor (actor, today = todayKey()) {
   for (const b of warn) {
     const fiction = kindOf(b.kind).overdue
     await notify(actor, 'Final notice', `${b.name}: ${money(b.owed)} overdue. ${fiction}`)
-    wire('lifestyle.overdue', { title: `${actor.name}: ${b.name} is ${b.missed} payments behind (${money(b.owed)})`, detail: fiction, actorId: actor.id, severity: 'warn', data: { billId: b.id, kind: b.kind, owed: b.owed } })
+    wire('lifestyle.overdue', { title: `${actor.name}: ${b.name} is ${b.missed} payments behind (${money(b.owed)})`, detail: fiction, actorId: actor.id, severity: 'warn', data: { billId: b.id, kind: b.kind, owed: b.owed, missed: b.missed, source: b.source } })
     await alertStoryteller(actor, `${actor.name} is behind on ${b.name}`, `${money(b.owed)} owed to ${b.payee || b.name}, ${b.missed} payments missed. ${fiction}`)
   }
   return { paid, missed }

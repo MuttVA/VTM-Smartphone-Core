@@ -59,6 +59,11 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.5.1 (2026-12-07): home badge
+
+- A player's blip shows a little gold house when they're standing at one of their Holdings havens
+  (within about 120 m). Needs Holdings 0.2. Not yet tried in Foundry.
+
 ## 1.5.0 (2026-12-07): SPCs, riding together, and more
 
 - **SPCs on the map.** Storyteller panel > Add an SPC: any character from your Actors gets a blip. New SPCs are hidden from players until you tap the eye. They can travel, be moved and ride with others.

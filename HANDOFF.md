@@ -18,7 +18,7 @@ without the earlier conversations.
   fix on unrelated history, long superseded).
 - One stale live file was left out: `vtm-chronicle-phone-notes/templates/notes-app.hbs`
   (Notes 0.7 stopped using it; it can be deleted from the live folder by hand).
-- Start new work from master. Heat, Hustle and Holdings are paused by Poorly.
+- Start new work from master. Heat and Hustle are paused by Poorly; Holdings was unpaused 2026-12-07 (0.2.0).
 - Most of the newest features have **not been tried in a real Foundry game**
   yet (see "Untested").
 
@@ -39,17 +39,17 @@ without the earlier conversations.
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
-| vtm-chronicle-phone | 0.34.0 |
+| vtm-chronicle-phone | 0.35.0 |
 | vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 |
-| vtm-chronicle-phone-holdings (Holdings) | 0.1.1 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.2.0 (branch claude/project-thread-4vflub) |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
-| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.0 |
-| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.0 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
@@ -59,7 +59,35 @@ without the earlier conversations.
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-07): Lifestyle 0.1.0 bills app + Bank 0.4.0
+## What changed recently (2026-12-07): Holdings 0.2.0, the big pass
+
+Poorly asked for every Holdings proposal plus AI-made listings, a Finance roll
+and merits/flaws on the sheet. Branch `claude/project-thread-4vflub`.
+- **Holdings 0.2.0**: tenure (rent / mortgage / own / squat) and uses (live /
+  run / rent out) in `rules.js` (`terms`, `financeCheck`, `mortgagePayment`,
+  `raidChance`, `cleanRoom`, `fromAi`). A mortgage over the Bank money table's
+  `noRollBelow` for the buyer's Resources rolls Finance + Resources on the
+  player client (`store.financeRoll`) before the offer goes in; a fail bars
+  that listing for the night. Listings carry `comes` merits/flaws; on approval
+  `addSheetItems` copies them by name from world items, then Item packs
+  (`vtm-chronicle-library` first), else a stub, named `Name (Place)` with
+  flags `{propId, comes}`; `removeSheetItems` on sale/loss. Bills go into
+  Lifestyle with source `holdings:<propId>` (locked); `lifestyle.overdue` with
+  2 misses evicts/forecloses, upkeep closes 3 nights. Raids at Dusk from Heat
+  (settings `raids`, `raidScale`). Collect goes to the Bank Cash wallet; Bank it
+  launders with Heat +1 above 3 nights' takings. GM: AI listings via Forge
+  `api.ask` (json), map-click pin (`citymap.js`), Scout/FilePicker picture,
+  Duplicate, city filter, Import havens, Hustle protect/collect jobs, Empire
+  tab. Player: deal screen, For sale map, empire card, keys overlay, widget.
+- **Lifestyle 0.1.1**: kinds tax/upkeep, bills keep `source`, api
+  `addBill`/`removeBill`/`removeBySource`, overdue wire carries `missed`, `source`.
+- **Phone 0.35.0**: `phone.registerWidget(kind, {label, html, lockLabel, lock})`
+  for other modules' home and lock widgets.
+- **Maps 1.5.1**: gold house badge on a person within 120 m of their haven.
+- Tests: `tests/holdings-test.mjs` + `tests/holdings-02-test.mjs` (158),
+  lifestyle 42. Not yet tried in Foundry.
+
+## Earlier (2026-12-07): Lifestyle 0.1.0 bills app + Bank 0.4.0
 
 Branch `claude/project-thread-eeorp8`, merged to master. Poorly asked for a
 Lifestyle app that draws rent, car payments etc. from the Bank on its own.
@@ -733,9 +761,11 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
 - **Notes 0.7.0**: write a checklist, send a handout to a player, and a
   Journal entry from the sidebar (the v14 context-menu hook name is assumed).
 
-- **Holdings 0.1.0.** Enable, relaunch, have a player make an offer, answer
-  it on the GM phone, check the Bank charge, the Haven background and the map
-  pin; press Dusk on Night Desk and collect.
+- **Holdings 0.2.0.** Relaunch the world (new settings and the phone widget).
+  Rent the Desert Rose, apply for a mortgage big enough to roll Finance,
+  answer on the GM phone and check the Bank charge, the Lifestyle bills and
+  the merits/flaws on the sheet; ask the AI for listings (needs the Forge);
+  press Dusk, Collect into Cash, Bank it; miss two rent bills and see eviction.
 - **Battle Mode in a real fight.** Restart the world (for Messages' socket
   flag), then run one GM + one player fight: defense prompts, player targets,
   SPC and ghoul pools, auto damage, mob attacks. The 0.21.0 UI was never

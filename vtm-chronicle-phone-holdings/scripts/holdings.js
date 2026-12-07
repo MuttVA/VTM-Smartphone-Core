@@ -1,19 +1,23 @@
 /**
  * VtM Chronicle Suite — Phone: Holdings
  *
- * Own the city one building at a time. Players buy or claim havens, fronts, clubs and blood
- * sources on their phone; fronts fill a safe with cash every night, clubs and blood sources bring
- * back regulars to feed on, havens put Haven dots on the sheet. The Storyteller answers offers,
- * hits places, and runs the night (Night Desk's Dusk runs it by itself).
+ * Own the city one building at a time. Players rent, mortgage, buy or claim havens, fronts, clubs
+ * and blood sources on their phone; fronts fill a safe with cash every night, clubs and blood
+ * sources bring back regulars to feed on, havens put Haven dots on the sheet, and every place brings
+ * its merits and flaws. Rent, mortgages, tax and running costs are Lifestyle bills. The Storyteller
+ * answers offers, writes listings (by hand or with the Forge's AI), hits places, and runs the night
+ * (Night Desk's Dusk runs it by itself, with raids for owners who are running hot).
  *
  *   rules.js        pure rules and the starting Las Vegas catalog
- *   store.js        the world state, ops through the lead GM, Bank / Maps / sheet / wire links
+ *   citymap.js      the drawn city map (For sale map, placing a listing)
+ *   store.js        the world state, ops through the lead GM, Bank / Lifestyle / Maps / sheet / Heat / Hustle / wire links
  *   player-view.js  the player's app
  *   st-view.js      the Storyteller's side
  */
 
-import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, propsOf, isLeadGM } from './store.js'
-import { renderPlayer, readyCount } from './player-view.js'
+import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, propsOf, isLeadGM, onOverdue, onJob, esc } from './store.js'
+import { renderPlayer, readyCount, widgetFacts, sparkline } from './player-view.js'
+import { usd, shortUsd } from './rules.js'
 import { renderStoryteller } from './st-view.js'
 
 const mounts = new Set()
@@ -54,6 +58,26 @@ Hooks.once('init', () => {
     hint: 'When Night Desk starts a new night, every place earns its takings and its regulars come back. Off: use Run night on the Storyteller\'s Holdings app.',
     scope: 'world', config: true, type: Boolean, default: true
   })
+  game.settings.register(MODULE_ID, 'raids', {
+    name: 'Raids at Dusk',
+    hint: 'When the night runs, a place whose owner has Heat may be raided (Heat 1: 1%, up to Heat 5: 20% a night; security and a ghoul on the door lower it). A raided business loses its safe and closes; a haven is tossed and loses a Haven dot until fixed. Needs the Heat module.',
+    scope: 'world', config: true, type: Boolean, default: true
+  })
+  game.settings.register(MODULE_ID, 'raidScale', {
+    name: 'Raid odds',
+    hint: 'Multiplies the raid chance. 1 is normal, 0.5 half as often, 2 twice as often.',
+    scope: 'world', config: true, type: Number, default: 1, range: { min: 0, max: 3, step: 0.25 }
+  })
+  game.settings.register(MODULE_ID, 'autoApprove', {
+    name: 'Close deals without the Storyteller',
+    hint: 'A rent, a mortgage the player rolled for, a cash purchase or a claim goes through as soon as it is made (charged, keys handed over, sheet and bills added). Off: every deal waits in your Holdings inbox.',
+    scope: 'world', config: true, type: Boolean, default: false
+  })
+  game.settings.register(MODULE_ID, 'sounds', {
+    name: 'Cash register sound',
+    hint: 'A short ka-ching when you collect the takings.',
+    scope: 'client', config: true, type: Boolean, default: true
+  })
   game.settings.register(MODULE_ID, 'herdSlakes', {
     name: 'Feeding on regulars slakes Hunger',
     hint: 'Feed lowers the character\'s Hunger by one (never below 1). Off: Feed only posts to chat and you change Hunger yourself.',
@@ -83,7 +107,12 @@ Hooks.once('ready', () => {
     request('stRunNight', { night: lastSeenNight, force: true }).catch(() => {})
   }
   // Dusk on Night Desk: from the wire (any GM pressing it on this client) and from the desk setting changing (any GM anywhere).
-  game.modules.get('vtm-chronicle-core')?.api?.wire?.on?.('night.dusk', (e) => maybeRunNight(Number(e?.data?.night) || deskNight()))
+  const w = game.modules.get('vtm-chronicle-core')?.api?.wire
+  w?.on?.('night.dusk', (e) => maybeRunNight(Number(e?.data?.night) || deskNight()))
+  // Lifestyle: two missed rent or mortgage payments evict. Hustle: a job at a place, done or blown.
+  w?.on?.('lifestyle.overdue', (e) => onOverdue(e).catch(err => console.warn(`${MODULE_ID} | eviction failed`, err)))
+  w?.on?.('job.done', (e) => onJob(e, 'done').catch(() => {}))
+  w?.on?.('job.failed', (e) => onJob(e, 'failed').catch(() => {}))
   game.modules.get(MODULE_ID).api = {
     /** Where a character can lie low: [{ id, name, lat, lng, haven, upgrades, ownerId }] (their own and their coteries'). */
     havensOf,
@@ -93,8 +122,10 @@ Hooks.once('ready', () => {
     state: getState,
     /** GM: a raid, robbery or shakedown on a place. { propId, why, closeFor } */
     hit: (spec) => request('stHit', spec),
-    /** GM: hand a listing to a character or coterie. */
-    grant: (listingId, ownerId, { sheet = true } = {}) => request('stGrant', { listingId, ownerId, sheet }),
+    /** GM: hand a listing to a character or coterie. tenure own | rent | mortgage | squat; bills: put its bills on Lifestyle. */
+    grant: (listingId, ownerId, { sheet = true, tenure = 'own', bills = false } = {}) => request('stGrant', { listingId, ownerId, sheet, tenure, bills }),
+    /** GM: bring in the havens already on player sheets. */
+    importHavens: () => request('stImport', {}),
     /** GM: run a night by hand. */
     runNight: () => request('stRunNight', { force: true })
   }
@@ -151,6 +182,27 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       }
       mounts.add(mount)
       mount.draw()
+    }
+  })
+  // 0.2.0: a "My empire" home screen widget, and "Takings ready" under the lock screen clock (Phone 0.35).
+  phone.registerWidget?.('holdings', {
+    label: 'My empire',
+    icon: 'fa-solid fa-key',
+    opens: MODULE_ID,
+    html: ({ actor, wide }) => {
+      if (!actor) return '<div class="hxw"><div class="hxw-kicker">My empire</div><div class="hxw-quiet">No character</div></div>'
+      const { e, ready, state } = widgetFacts(actor)
+      if (!e.count) return '<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> Holdings</div><div class="hxw-quiet">Nothing yet. Every vampire needs somewhere to sleep.</div></div>'
+      return `<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> My empire</div>
+        <div class="hxw-value">${esc(usd(e.safes))}</div><div class="hxw-sub">${ready ? `in ${ready} safe${ready === 1 ? '' : 's'}` : 'in the safes'}</div>
+        ${wide ? `<div class="hxw-row"><span>${esc(shortUsd(e.value))} held</span><span>${esc(usd(e.nightly))}/night</span><span>${e.count} place${e.count === 1 ? '' : 's'}</span></div>${sparkline(state.history, [actor.id])}` : `<div class="hxw-sub">${esc(usd(e.nightly))} a night</div>`}</div>`
+    },
+    lockLabel: 'Takings ready',
+    lock: ({ actor }) => {
+      if (!actor) return null
+      const { e, ready } = widgetFacts(actor)
+      if (!e.count) return null
+      return { icon: 'fa-solid fa-sack-dollar', value: shortUsd(e.safes), label: ready ? 'Takings ready' : 'In the safes' }
     }
   })
   game.modules.get('vtm-chronicle-core')?.api?.registerModule?.(MODULE_ID, { title: 'Phone: Holdings' })

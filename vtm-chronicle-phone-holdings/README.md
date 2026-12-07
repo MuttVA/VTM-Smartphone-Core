@@ -9,74 +9,106 @@ Requires `vtm-chronicle-phone`. Works best with the Bank (`vtm-chronicle-phone-b
 
 ## What players see
 
-- **For sale**: listings by *Silver State Realty* (the name is a world setting), filtered by
-  Havens, Fronts, Clubs, Blood. Each card shows what the place gives: Haven dots, regulars a night,
-  cash a night, and a price tag (or **Free to claim** for squats nobody sells).
-- **Make an offer** / **Stake a claim**, in the character's name or a coterie's, with a note.
-  The Storyteller answers; until then it says "Offer sent".
-- **My places**: what's in the safes, what comes in a night, regulars waiting. Each place has a
-  **Collect** button (the safe goes into their Bank account, or their Ledger) and a **Feed**
-  button (one regular, one Hunger slaked, never below 1).
-- Each place's page: **upgrades** (asked for, then charged), **Sell** (about 60% back),
-  **Show on map**.
+- **My places** (first tab): a **My Empire** card (places, value on paper, takings a night, a
+  sparkline of the last nights), then each place with its picture, a SOLD / EVICTED stamp when one
+  is gone, and a panel for its type: a club's **guest list** (regulars tinted by Resonance), a blood
+  source's **cooler** (bags), a haven's **security** line. **Collect** puts the safe into the
+  character's **Cash** wallet in the Bank (with a ka-ching and coins; Sounds is a client setting).
+- **For sale**: listings by *Silver State Realty*, filtered by Havens, Fronts, Clubs, Blood, **To
+  rent**, and by city, as a **List** or on a night **Map** of Vegas with price-tag pins.
+- **The deal screen** for each listing: pick how to hold it and what to do with it.
+  - **Renting** (pay 2 rent periods up front, then a weekly or monthly rent bill), **Paying it
+    off** (20% down, a 30-year mortgage at 7% as a monthly bill), **Owned outright** (pay in full),
+    or **Stake a claim** for squats.
+  - **Live in** (Haven dots, the place goes on the sheet as a Haven), **Run it** (takings, regulars,
+    upkeep bill), **Rent it out** (rent comes in as takings, no regulars).
+  - A terms box shows every number before you sign, and a funds line shows what you can pay from.
+- **The Finance roll**: a mortgage too big for your Resources (the Bank's money table, "no roll
+  below") rolls **Finance + Resources** against a difficulty from the loan size (plus any money
+  strain) before the offer goes in. The dice post to chat. A failed roll means no bank will lend
+  tonight. Paying in full never rolls if you have the money.
+- **What it comes with**: each listing can carry merits and flaws (Postern, Haunted, Hidden Armory,
+  Compromised...). When the Storyteller says yes they're **added to the character sheet**, copied
+  from the world or a compendium (the Chronicle Library first), named after the place, and they
+  come off again when the place is sold or lost. Upgrades that are merits (Security System,
+  Postern, Watchmen) go on the sheet too.
+- Each place's page: tenure and bills, **Bank it** (launder cash from the wallet through a front;
+  more than 3 nights' worth tonight raises Heat), switch uses, **Fix it up** after a raid,
+  **Pay it off** early, upgrades, **Sell** (about 60% back, less what's still owed) or end the lease.
+- The first time a place is yours you get the **keys** moment, and the phone's home and lock
+  screen can show a **My empire** widget and "Takings ready".
 
 ## The rules
 
 | Type | Gives | Examples in the catalog |
 |---|---|---|
-| Haven | Haven dots (put on the sheet as a Haven background) | Desert Rose motel room, the storm drains under Flamingo, a Scotch 80s ranch |
-| Front | Cash a night into the safe | Lucky Spin Laundromat, Fremont Gold & Pawn, Silver Bells Wedding Chapel, Sunset Cab & Limo |
+| Haven | Haven dots (put on the sheet as a Haven background) | Desert Rose motel room (for rent), the storm drains under Flamingo, a Scotch 80s ranch |
+| Front | Cash a night into the safe, a place to launder | Lucky Spin Laundromat, Fremont Gold & Pawn, Silver Bells Wedding Chapel, Sunset Cab & Limo |
 | Club | Cash plus regulars (Herd) | The Velvet Rope, Desert Bloom Gentlemen's Club |
 | Blood source | Bags of blood a night (Herd), a little cash | Mojave Plasma Center |
 
-- **A night**: every place earns its cash into the safe and its regulars come back. The safe holds
-  5 nights (10 with a Bigger safe); after that the night's takings are lost. Night Desk's **Dusk**
-  runs the night by itself (once per night number); the Storyteller's **Run night** button does it
-  by hand.
-- **Hits** (Storyteller): a raid, robbery or shakedown empties the safe and closes a business for
-  2 nights. A Security system halves the loss, a Ghoul on the door keeps the safe.
+- **A night**: every place that is run earns into the safe (rented-out places earn their rent), and
+  its regulars come back. The safe holds 5 nights (10 with a Bigger safe). Night Desk's **Dusk**
+  runs the night by itself; the Storyteller's **Run night** does it by hand.
+- **Bills** go through Lifestyle: rent, mortgage, property tax (owned places) and upkeep (places
+  you run) are drawn automatically and locked in the Lifestyle app. **Two missed rent or mortgage
+  payments** and the place is taken (evicted / foreclosed); missed upkeep closes it for 3 nights.
+- **Raids**: with the Heat app, each night a place can be raided, more likely at higher Heat (none
+  at 0, up to 20% at 5; Security and a Ghoul on the door cut it). The **Raid odds** setting scales
+  it, 0 turns it off. A raid empties the safe and closes the place; a haven gets tossed (damaged
+  until fixed).
+- **Hits** (Storyteller): a raid, robbery or shakedown by hand, any time.
 - **Upgrades**: Blackout shutters, A back way out (Postern), Security system, Ghoul on the door
   (Watchmen), Bigger safe, Better staff (+40%), VIP room (+1 regular), Walk-in cooler (+1 bag).
-- **The sheet**: when the Storyteller says yes to a place, Haven and Herd backgrounds named after
-  it ("Haven (Paradise Road, 31st floor)") are added to the owner (a tick box on each offer). They
-  go away when the place is sold or taken.
-- **Money**: offers and upgrades are charged through the Bank at the price (the Storyteller can
-  change it, or make it 0). A big buy can still call for a Resources roll at the table; the app
-  doesn't force one.
 
 ## The Storyteller's side (the GM's own phone)
 
-- **Inbox**: offers, claims, upgrades, sales. Charge (or pay) amount, the sheet tick box, Yes / No
-  with a reason.
-- **Places**: every owned place by owner: **Hit it**, **Edit** (safe, regulars, closed nights,
-  numbers, upgrades, a note the owner sees), **Take away**.
-- **Listings**: add, edit, hide, delete, or **Give** a place to anyone outright. Latitude and
-  longitude place the map pin.
+- **Inbox**: offers, claims, upgrades, sales. Each shows the buyer's money, the deal, the Finance
+  roll and what comes with it, with tick boxes for **Add to the sheet** and **Add the bills**.
+- **Places**: every place by owner: **Hit**, **Edit** (tenure, uses, safe, loan, damaged, numbers,
+  upgrades, map position, a note), **Remove**, **Import havens** already on character sheets, and a
+  **Hustle job** to protect a place or collect from it.
+- **Listings**: a city filter; **Ask the AI** ("five dive bars off Boulder Highway, cheap") makes
+  drafts through the Forge, each with type, price, rent, Haven, regulars, cash, a spot on the map
+  and merits/flaws, to **List it**, **Edit** or drop; **Duplicate**; the listing form has rent and
+  rent period, upkeep, a merits/flaws editor, a picture (file picker or Scout), and **click the map
+  to place the pin**.
+- **Empire**: the city's totals, a chart of the nights, and every owner's breakdown.
 
 ## Links
 
-- **Bank**: charges for buys and upgrades, deposits for takings and sales.
-- **Maps 0.5**: a pin for each place. Havens and blood sources are private pins in the owner's
-  own map (coterie pins for coterie places); fronts and clubs are public business/nightlife pins.
-- **Chronicle Wire**: `holdings.offer`, `.bought`, `.claimed`, `.granted`, `.collected`, `.fed`,
-  `.upgraded`, `.hit`, `.sold`, `.lost`, `.night`. They show on Night Desk's City tab and in the
-  Dawn recap.
-- **API** (`game.modules.get('vtm-chronicle-phone-holdings').api`): `havensOf(actorId)` (for Heat:
-  where a character can lie low), `propsOf(actor)`, `state()`, and for the GM `hit({ propId, why })`,
-  `grant(listingId, ownerId)`, `runNight()`.
+- **Bank**: charges, the Cash wallet, deposits, the money table for the Finance roll.
+- **Lifestyle 0.1.1**: the rent, mortgage, tax and upkeep bills; overdue bills evict or close.
+- **Heat**: raid odds, and laundering too much raises Heat.
+- **Hustle**: Storyteller-made jobs to protect or collect from a place; failing a protect job is a hit.
+- **Maps**: a pin for each place; Maps 1.5.1 puts a gold house badge on a character who is home.
+- **Phone 0.35**: the My empire widget.
+- **Chronicle Wire**: `holdings.offer`, `.bought`, `.claimed`, `.rented`, `.granted`, `.collected`, `.laundered`,
+  `.fed`, `.upgraded`, `.hit`, `.raided`, `.denied`, `.sold`, `.lost`, `.night` and more.
+- **API** (`game.modules.get('vtm-chronicle-phone-holdings').api`): `havensOf(actorId)`,
+  `propsOf(actor)`, `state()`, and for the GM `hit({ propId, why })`,
+  `grant(listingId, ownerId, { tenure, bills })`, `runNight()`, `importHavens()`.
 
 ## Settings
 
-Realtor name; Run the night at Dusk (on); Feeding on regulars slakes Hunger (on).
+Realtor name; Run the night at Dusk (on); Raids from Heat (on); Raid odds (1, 0 to 3); Say yes
+to offers by itself (off); Sounds (client, on); Feeding on regulars slakes Hunger (on).
 
 ## Under the hood
 
-One world setting (`state`) holds the listings, the places and the inbox. Players' changes go over
-the module socket to the lead GM (like the Bank), so the module needs `"socket": true`: **enable it
-and relaunch the world once**.
+One world setting (`state`) holds the listings, the places, the inbox and the night history.
+Players' changes go over the module socket to the lead GM, so the module needs `"socket": true`:
+**enable it and relaunch the world once**.
 
 ## Changelog
 
+- 0.2.0 (2026-12-07): the big pass. Rent / Paying it off / Owned outright with Live in / Run it /
+  Rent it out; a Finance + Resources roll for big mortgages; listings carry merits and flaws that go
+  on the sheet; the Storyteller can ask the AI for new listings; For sale map and To rent filter;
+  My Empire card, type panels, SOLD stamps, keys moment, phone widget; Lifestyle bills (rent,
+  mortgage, tax, upkeep) with eviction after 2 missed payments; Heat-scaled raids; Bank it
+  (laundering, Heat); Import havens; Hustle jobs; listing editor with map click, pictures,
+  Duplicate and city filter; Empire tab. Not yet tried in Foundry.
 - 0.1.2 (2026-12-07): the app opens on My places (first tab), For sale second. Not yet tried in Foundry.
 - 0.1.1 (2026-12-01): review pass against the real world data. Only coterie-type groups can own places (not The Camarilla, Touchstones or other organizations); the Storyteller's inbox shows the buyer's balance and Resources and warns when the charge would put them in the red or when Haven/Herd is already on the sheet (then the sheet box starts unticked); Give has its own sheet tick box (off by default); the owner list shows player characters and coteries only; offers show the player's balance; ghouls can't Feed; a player with no assigned character gets their only one; Run night asks before paying a second night; a hit on a haven no longer talks about a safe; one GM alert instead of two; app badge counts only takings waiting. Not yet tried in Foundry.
 - 0.1.0 (2026-12-01): first version. Not yet tried in Foundry.

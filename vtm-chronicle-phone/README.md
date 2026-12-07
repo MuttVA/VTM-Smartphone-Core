@@ -553,6 +553,12 @@ weather, clock, sunrise, calendar, messages, nightfeed, battery, photos.
 The calendar widget reads `getEvents()` from the Calendar module's api, and
 the Nightfeed widget reads `getPosts()` from Nightfeed's.
 
+**Widgets from your module (0.35):** `phone.registerWidget(kind, { label, icon, opens, html, lock, available })`
+adds a widget to the (+) gallery. `html({ phone, user, identity, actor, wide })` returns its inside
+(style it yourself under `.vtm-widget--<kind>`); `opens` is the app id a tap opens; `lock(...)`
+returning `{ icon, value, label, urgent }` (or null) also offers it under the lock screen clock.
+Holdings uses it for "My empire". Not yet tried in Foundry.
+
 ### Showing a badge on your app's icon
 
 ```js

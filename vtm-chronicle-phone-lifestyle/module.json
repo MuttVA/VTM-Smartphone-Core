@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-lifestyle",
   "title": "VtM Chronicle Suite — Phone: Lifestyle",
   "description": "A Lifestyle app for the VtM Chronicle Phone: each character's recurring bills (rent, mortgage, car payment, insurance, utilities, phone, staff, someone on the payroll) drawn automatically from their Bank account on the chronicle date they're due. Missed payments are owed with a late fee, and enough of them send a final notice and tell the Storyteller. The Storyteller can start a character with a set of bills that fits their Resources. Requires vtm-chronicle-phone and vtm-chronicle-phone-bank 0.4.0; uses the Calendar's date when it's installed.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

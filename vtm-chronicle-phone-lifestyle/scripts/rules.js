@@ -27,6 +27,8 @@ export const KINDS = {
   membership: { label: 'Gym / club', icon: 'fa-solid fa-champagne-glasses', group: 'fun', overdue: 'Membership suspended.' },
   staff: { label: 'Staff / services', icon: 'fa-solid fa-user-tie', group: 'people', overdue: 'Staff walked out unpaid. They talk.' },
   retainer: { label: 'Someone on the payroll', icon: 'fa-solid fa-handshake', group: 'people', overdue: 'Someone on the payroll stopped getting paid. They are unhappy.' },
+  tax: { label: 'Property tax', icon: 'fa-solid fa-landmark', group: 'home', overdue: 'The county has filed a tax lien on the place.' },
+  upkeep: { label: 'Business running costs', icon: 'fa-solid fa-cash-register', group: 'people', overdue: 'Suppliers stopped delivering and the staff stopped showing up.' },
   loan: { label: 'Loan / debt', icon: 'fa-solid fa-file-invoice-dollar', group: 'other', overdue: 'Collections are calling. Or worse.' },
   other: { label: 'Other', icon: 'fa-solid fa-receipt', group: 'other', overdue: 'A bill has gone unpaid for a while.' }
 }
@@ -170,7 +172,9 @@ export function normalizeBill (raw, today) {
     warned: !!b.warned,
     lastPaid: normKey(b.lastPaid),
     retried: normKey(b.retried),
-    note: String(b.note ?? '').trim().slice(0, 140)
+    note: String(b.note ?? '').trim().slice(0, 140),
+    // 0.1.1: who made it ('holdings:<placeId>' for a Holdings place), so it can be found and removed again.
+    source: String(b.source ?? '').trim().slice(0, 80)
   }
 }
 

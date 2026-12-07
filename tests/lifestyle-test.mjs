@@ -17,6 +17,10 @@ ok(R.firstDue('2024-11-01', 'month', 1) === '2024-12-01', 'never due the same da
 ok(R.daysBetween('2024-11-28', '2024-12-01') === 3 && R.dueLabel('2024-12-01', '2024-11-28') === 'Due in 3 days', 'due labels')
 ok(R.dueLabel('2024-11-28', '2024-11-28') === 'Due today' && /^Was due/.test(R.dueLabel('2024-11-20', '2024-11-28')), 'today / past')
 
+// --- 0.1.1: bills other modules make
+ok(R.normalizeBill({ kind: 'tax', amount: 400, source: 'holdings:abc' }, '2024-11-01').source === 'holdings:abc' && R.KINDS.tax && R.KINDS.upkeep, 'source kept; tax and running-cost kinds')
+ok(R.normalizeBill({ kind: 'upkeep', amount: 1 }, '2024-11-01').kind === 'upkeep' && R.normalizeBill({ amount: 1 }, '2024-11-01').source === '', 'upkeep kind; no source by default')
+
 // --- money
 ok(R.monthly({ amount: 300, every: 'week' }) === 1300 && R.monthly({ amount: 1200, every: 'year' }) === 100, 'monthly equivalents')
 ok(R.lateFee(1150, 5) === 57.5, 'late fee percent')

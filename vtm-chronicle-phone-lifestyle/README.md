@@ -65,8 +65,10 @@ notice (2).
 
 ## Holdings
 
-Holdings (havens and fronts) is a separate app and is not changed here. A rented haven from
-Holdings can be added as a Rent bill by hand; nothing links the two yet.
+Holdings 0.2 puts its own bills here: rent, a mortgage, property tax and a business's running
+costs, one set per place. They are locked (the player can pay them but not change or cancel them)
+and tagged with the place, so selling or losing the place takes them off again. Two missed payments
+on a Holdings rent or mortgage bill end in eviction or foreclosure there.
 
 ## Under the hood
 
@@ -74,12 +76,18 @@ Holdings can be added as a Rent bill by hand; nothing links the two yet.
   write their own character's flag; money only moves through the Bank's `api.payBill` (op `bill`,
   run on the lead GM).
 - Bill: `{ id, kind, name, payee, amount, every, day, nextDue 'YYYY-MM-DD', autopay, from, paused,
-  locked, owed, missed, warned, lastPaid, retried, note }`.
+  locked, owed, missed, warned, lastPaid, retried, note, source }`. `source` (0.1.1) tags bills
+  another module made, like `holdings:<placeId>`.
 - Wire events: `lifestyle.missed`, `lifestyle.overdue`. Bank lines say "Autopay · <bill>".
-- `api`: `plan(actor)`, `facts(actor)`, `runNow()`, `today()`.
+- `api`: `plan(actor)`, `facts(actor)`, `runNow()`, `today()`, and from 0.1.1 `addBill(actor, bill)`,
+  `removeBill(actor, billId)`, `removeBySource(actor, source)`.
+- `lifestyle.overdue` carries `data { billId, kind, owed, missed, source }`.
 - Tests: `node tests/lifestyle-test.mjs`, `node tests/browser/lifestyle-smoke.mjs` (Playwright +
   handlebars on NODE_PATH).
 
 ## Changelog
 
+- 0.1.1 (2026-12-07): bills can carry a `source`; new kinds Property tax and Business running
+  costs; `api.addBill`, `api.removeBill`, `api.removeBySource` for Holdings 0.2. Not yet tried in
+  Foundry.
 - 0.1.0 (2026-12-07): first version.

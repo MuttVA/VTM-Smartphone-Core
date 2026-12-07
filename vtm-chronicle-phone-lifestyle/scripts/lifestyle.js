@@ -11,7 +11,7 @@
  *   view.js    the phone screens
  */
 
-import { MODULE_ID, runAll, getPlan, planFacts, todayKey } from './store.js'
+import { MODULE_ID, runAll, getPlan, planFacts, todayKey, upsertBill, removeBill, savePlan } from './store.js'
 import { renderPlan, renderList } from './view.js'
 
 const mounts = new Set()
@@ -72,7 +72,25 @@ Hooks.once('ready', () => {
     facts: (actorOrId) => planFacts(typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId),
     /** GM: draw every bill that's due now. */
     runNow: () => runAll({ force: true }),
-    today: todayKey
+    today: todayKey,
+    /**
+     * 0.1.1: add (or replace, by id) one bill on a character's plan; returns the saved bill. Other
+     * modules tag theirs with `source` (Holdings uses 'holdings:<placeId>') and lock them.
+     */
+    addBill: (actorOrId, bill) => { const a = typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId; return a ? upsertBill(a, bill ?? {}) : null },
+    /** 0.1.1: take one bill off a plan. */
+    removeBill: (actorOrId, billId) => { const a = typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId; return a ? removeBill(a, billId) : null },
+    /** 0.1.1: take off every bill a module added with this source. Returns how many went. */
+    async removeBySource (actorOrId, source) {
+      const a = typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId
+      if (!a || !source) return 0
+      const plan = getPlan(a)
+      const gone = plan.bills.filter(b => b.source === source)
+      if (!gone.length) return 0
+      plan.bills = plan.bills.filter(b => b.source !== source)
+      await savePlan(a, plan)
+      return gone.length
+    }
   }
   if (!game.user.isGM) return
   lastKey = todayKey()

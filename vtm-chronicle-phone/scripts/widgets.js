@@ -49,6 +49,29 @@ export const WIDGET_KINDS = {
   photos: { label: 'Photos', icon: 'fa-solid fa-images', available: phone => phone.apps.has(PHOTOS_APP_ID), opens: () => PHOTOS_APP_ID }
 }
 
+/**
+ * 0.35.0: widgets from other modules (Holdings' "My empire", for one). A widget kind needs a label, an
+ * icon and html({ phone, user, identity, actor, wide }); `opens` is the app id a tap opens, and
+ * `lock({ phone, user, identity, actor })` -> { icon, value, label, urgent? } | null puts it under the
+ * lock screen clock as well. Call phone.registerWidget(kind, spec) from your vtm-chronicle-phone.ready hook.
+ */
+export function registerWidget (kind, spec = {}) {
+  if (!kind || typeof spec.html !== 'function') return false
+  if (WIDGET_KINDS[kind] && !WIDGET_KINDS[kind].external) return false
+  WIDGET_KINDS[kind] = {
+    label: String(spec.label ?? kind),
+    icon: spec.icon ?? 'fa-solid fa-square',
+    external: true,
+    available: (phone) => { try { return spec.available ? !!spec.available(phone) : true } catch { return false } },
+    opens: () => spec.opens ?? null,
+    html: spec.html
+  }
+  if (typeof spec.lock === 'function') LOCK_WIDGETS[kind] = { label: String(spec.lockLabel ?? spec.label ?? kind), icon: spec.icon ?? 'fa-solid fa-square', external: true, lock: spec.lock }
+  return true
+}
+
+const actorFor = (view) => view.pinnedActor ?? view.viewingUser?.character ?? null
+
 export function widgetCells ({ slot, size }) {
   const width = size === 'wide' ? 4 : 2
   const cells = []
@@ -242,6 +265,10 @@ export function widgetHTML (phone, view, widget) {
       return `<div class="vtm-wphoto-img" style="background-image:url('${esc(photo.src)}')"></div>${photo.caption ? `<div class="vtm-wphoto-cap">${esc(photo.caption)}</div>` : ''}`
     }
   }
+  const ext = WIDGET_KINDS[widget.kind]
+  if (ext?.external) {
+    try { return String(ext.html({ phone, user, identity, actor: actorFor(view), wide }) ?? '') } catch (err) { console.warn(`${MODULE_ID} | ${widget.kind} widget failed`, err) }
+  }
   return ''
 }
 
@@ -302,6 +329,11 @@ export function lockWidgetItems (phone, view, kinds = []) {
     } else if (kind === 'alarm') {
       const next = phone.nextAlarm(identity)
       items.push({ kind, icon: 'fa-solid fa-bell', value: next ? next.time : L('widgets.Off', 'Off'), label: next?.label || L('widgets.Alarm', 'Alarm') })
+    } else if (LOCK_WIDGETS[kind]?.external) {
+      try {
+        const it = LOCK_WIDGETS[kind].lock({ phone, user, identity, actor: actorFor(view) })
+        if (it) items.push({ kind, icon: it.icon ?? LOCK_WIDGETS[kind].icon, value: String(it.value ?? ''), label: String(it.label ?? ''), urgent: !!it.urgent })
+      } catch (err) { console.warn(`${MODULE_ID} | ${kind} lock widget failed`, err) }
     }
   }
   return items

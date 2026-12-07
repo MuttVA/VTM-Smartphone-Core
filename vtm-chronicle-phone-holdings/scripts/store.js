@@ -7,25 +7,33 @@
  * runs it and answers (the same relay the Bank uses).
  *
  * The lead GM is also where the links to the rest of the suite happen: the Bank (a purchase is a
- * charge, collected takings are a deposit), Maps (a pin for each place), the sheet (Haven and Herd
- * backgrounds), the phone (notifications), chat, and the Chronicle Wire.
+ * payment, collected takings go to the Cash wallet, banking them goes through a front), Lifestyle
+ * (rent, mortgage, tax and running costs as bills; missed ones evict), Maps (a pin for each place),
+ * the sheet (Haven, Herd and the merits and flaws a place comes with), Heat (raids at Dusk, big cash
+ * deposits), Hustle (jobs at a place), the phone (notifications), chat, and the Chronicle Wire.
  */
 
 import {
-  normalizeState, normalizeListing, normalizeProp, accrue, hit, feedFrom, resaleValue, nightSummary,
-  canManage, TYPES, UPGRADES, usd, CLOSED_NIGHTS
+  normalizeState, normalizeListing, normalizeProp, accrue, hit, raid, raidChance, feedFrom, resaleValue, nightSummary,
+  canManage, TYPES, UPGRADES, TENURES, USES, usd, CLOSED_NIGHTS, terms, financeCheck, cleanRoom, effectiveHaven,
+  repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-holdings'
 export const SOCKET = `module.${MODULE_ID}`
 const MAP_ID = 'vtm-chronicle-phone-map'
 const BANK_ID = 'vtm-chronicle-phone-bank'
+const LIFE_ID = 'vtm-chronicle-phone-lifestyle'
+const HEAT_ID = 'vtm-chronicle-heat'
+const JOBS_ID = 'vtm-chronicle-phone-jobs'
+const FORGE_ID = 'vtm-chronicle-forge'
 
 /* ------------------------------------------------------------------ settings */
 
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
 export const getState = () => normalizeState(setting('state'))
 export const realtorName = () => setting('realtorName') || 'Silver State Realty'
+const lenderName = () => 'Silver State Mortgage'
 
 async function saveState (state) {
   await game.settings.set(MODULE_ID, 'state', {
@@ -34,11 +42,16 @@ async function saveState (state) {
     requests: state.requests.slice(0, 100),
     lastNight: state.lastNight,
     lastRunAt: state.lastRunAt,
-    log: state.log.slice(0, 60)
+    log: state.log.slice(0, 60),
+    history: state.history.slice(0, 30),
+    denials: state.denials.slice(0, 60),
+    recent: state.recent.slice(0, 12),
+    jobs: state.jobs
   })
 }
 
 const rid = () => foundry.utils.randomID()
+const modApi = (id) => { const m = game.modules.get(id); return m?.active ? (m.api ?? null) : null }
 
 /* ------------------------------------------------------------- who owns what */
 
@@ -47,7 +60,6 @@ const coteriesApi = () => {
   return mod?.active ? (mod.api ?? game.coteries ?? null) : null
 }
 
-/** The coteries (group Actors) this character is in. */
 /** The coteries (wod5e group Actors of type "coterie") this character is in. Factions and organizations don't count. */
 export function coteriesOf (actor) {
   if (!actor) return []
@@ -85,21 +97,99 @@ export function propsOf (actor, state = getState()) {
   return state.props.filter(p => ids.has(p.ownerId))
 }
 
-/** The players who should hear about a place: owners of the Actor, or of the coterie's members. */
-function audience (ownerId) {
+/** The characters behind an owner: the Actor itself, or a coterie's members. */
+function membersOf (ownerId) {
   const a = game.actors.get(ownerId)
   if (!a) return []
-  const actors = a.type === 'group'
+  return a.type === 'group'
     ? (a.system?.members ?? []).map(u => { try { return fromUuidSync(u) } catch { return null } }).filter(Boolean)
     : [a]
+}
+
+/** The players who should hear about a place: owners of the Actor, or of the coterie's members. */
+function audience (ownerId) {
+  const actors = membersOf(ownerId)
   return game.users.filter(u => !u.isGM && actors.some(x => x.testUserPermission?.(u, 'OWNER')))
 }
 
-/** For the Heat module (and anyone else): where this character can lie low. */
+/** For the Heat module and Maps: where this character can lie low (their own havens and their coteries'). */
 export function havensOf (actorId) {
   const actor = game.actors.get(actorId)
-  return propsOf(actor).filter(p => p.haven > 0 || p.type === 'haven')
-    .map(p => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, haven: p.haven, upgrades: [...p.upgrades], ownerId: p.ownerId }))
+  return propsOf(actor).filter(p => (p.haven > 0 || p.type === 'haven') && p.uses.includes('live'))
+    .map(p => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, haven: effectiveHaven(p), upgrades: [...p.upgrades], ownerId: p.ownerId, damaged: p.damaged }))
+}
+
+/* ------------------------------------------------------------- money facts */
+
+/** The Bank's view of a character: { funds (checking + savings), checking, savings, cash, dots, finance, strain, style }, or null with no Bank. */
+export function moneyFacts (actor) {
+  const bank = modApi(BANK_ID)
+  if (!bank?.summary || !actor) return null
+  let sum = null
+  try { sum = bank.summary(actor) } catch { sum = null }
+  if (!sum) return null
+  const acct = actor.getFlag?.(BANK_ID, 'account') ?? {}
+  const cash = sum.style === 'ledger' ? 0 : Math.max(0, Number(sum.cash ?? acct.cash) || 0)
+  return {
+    funds: Math.max(0, (Number(sum.balance) || 0) + (Number(sum.savings) || 0)),
+    checking: Number(sum.balance) || 0,
+    savings: Number(sum.savings) || 0,
+    cash,
+    dots: Number(sum.dots) || 0,
+    finance: Math.max(0, Number(actor.system?.skills?.finance?.value) || 0),
+    strain: Number(sum.strain) || 0,
+    style: sum.style,
+    frozen: !!sum.frozen
+  }
+}
+
+/** The Bank's money table ("no roll below" per Resources dot), or the default. */
+export function noRollBelow () {
+  try {
+    const t = game.settings.get(BANK_ID, 'moneyTable')
+    const levels = Array.isArray(t?.levels) ? t.levels : null
+    if (levels && levels.length === 6) return levels.map((l, i) => Math.max(1, Number(l?.noRollBelow) || NO_ROLL_BELOW[i]))
+  } catch { /* no Bank */ }
+  return [...NO_ROLL_BELOW]
+}
+
+/** Everything a deal needs to know for one character and one listing. */
+export function dealFor (actor, listing, tenure, useList = null) {
+  const t = terms(listing, tenure, { useList })
+  const m = moneyFacts(actor)
+  const check = financeCheck({ tenure: t.tenure, upfront: t.upfront, loan: t.loan, funds: m ? m.funds : null, dots: m?.dots ?? 0, finance: m?.finance ?? 0, strain: m?.strain ?? 0, noRollBelow: noRollBelow() })
+  return { ...t, money: m, check }
+}
+
+/**
+ * The Finance + Resources roll for a mortgage, made on the player's own client so the dice are theirs.
+ * Plain d10s, posted to chat. Returns { pool, difficulty, values, successes, ok }.
+ */
+export async function financeRoll (actor, { pool, difficulty, rating, listing, loan }) {
+  const roll = await new Roll(`${Math.max(1, pool)}d10`).evaluate()
+  const values = roll.dice[0]?.results?.map(r => r.result) ?? []
+  const v = values.map(Number)
+  const tens = v.filter(x => x === 10).length
+  const successes = v.filter(x => x >= 6).length + Math.floor(tens / 2) * 2
+  const ok = successes >= difficulty
+  const dice = values.map(x => `<span class="hx-die${x === 10 ? ' crit' : x >= 6 ? ' hit' : ''}">${x}</span>`).join('')
+  try {
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      content: `<div class="hx-chat hx-chat-roll">
+        <div class="hx-chat-head"><i class="fa-solid fa-building-columns"></i> Mortgage application</div>
+        <div>${esc(listing)}: a loan of ${esc(usd(loan))} (cost ${rating})</div>
+        <div class="hx-chat-foot">Finance + Resources: ${pool} ${pool === 1 ? 'die' : 'dice'} · Difficulty ${difficulty}</div>
+        <div class="hx-chat-dice">${dice}</div>
+        <div class="hx-chat-result ${ok ? 'ok' : 'fail'}">${successes} ${successes === 1 ? 'success' : 'successes'}: ${ok ? 'Approved. The offer goes to the seller.' : `${lenderName()} turned it down. Try again tomorrow night, or pay in full.`}</div>
+      </div>`,
+      rolls: [roll],
+      flags: { [MODULE_ID]: { financeRoll: true } }
+    })
+  } catch (err) {
+    console.warn(`${MODULE_ID} | couldn't post the roll to chat`, err)
+  }
+  return { pool, difficulty, values, successes, ok }
 }
 
 /* ------------------------------------------------------------- side effects */
@@ -140,7 +230,16 @@ async function alertStoryteller (title, body) {
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-const bank = () => { const m = game.modules.get(BANK_ID); return m?.active ? m.api : null }
+const locOf = (prop) => Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null
+
+/** Take money for a deal: checking first, savings covering the rest (the Bank's bill payment). */
+async function takePayment (actorId, amount, payee, meta) {
+  const bank = modApi(BANK_ID)
+  if (!(amount > 0) || !bank) return { status: 'paid' }
+  if (bank.payBill) return bank.payBill({ actorId, payee, amount, meta, from: 'checking' })
+  if (bank.charge) { await bank.charge({ actorId, amount, from: payee, meta }); return { status: 'paid' } }
+  return { status: 'paid' }
+}
 
 /* ----- Maps: one pin per place, written straight into the Maps stores (the lead GM may write any). */
 
@@ -211,11 +310,12 @@ async function removePin (prop) {
   try { await journal.update({ [`flags.${MAP_ID}.items.-=${prop.pin.id}`]: null }) } catch { /* already gone */ }
 }
 
+/* ----- the sheet */
+
 /** The Haven / Herd ratings already on a sheet (backgrounds or merits named so), to warn before adding more. */
 export function sheetBackgrounds (actor) {
   const out = { haven: 0, herd: 0 }
-  const list = actor?.items?.contents ?? actor?.items
-  for (const i of (Array.isArray(list) ? list : (list?.[Symbol.iterator] ? [...list] : []))) {
+  for (const i of itemsOf(actor)) {
     if (i.type !== 'feature') continue
     const pts = Number(i.system?.points) || 0
     if (/^\s*haven/i.test(i.name ?? '')) out.haven = Math.max(out.haven, pts)
@@ -224,30 +324,158 @@ export function sheetBackgrounds (actor) {
   return out
 }
 
-/* ----- the sheet: Haven and Herd backgrounds, named after the place so they can be found again. */
+function itemsOf (actor) {
+  const list = actor?.items?.contents ?? actor?.items
+  return Array.isArray(list) ? list : (list?.[Symbol.iterator] ? [...list] : [])
+}
 
-async function addSheetBackgrounds (prop) {
+const featureCache = new Map()
+
+/**
+ * A merit, flaw or background by name, as item data to copy: from the world's Items, then from any
+ * Item compendium (the chronicle library first). null when nobody has one by that name.
+ */
+async function findFeature (name, kind) {
+  const want = String(name ?? '').trim().toLowerCase()
+  if (!want) return null
+  const key = `${kind}:${want}`
+  if (featureCache.has(key)) return featureCache.get(key)
+  const fits = (e) => e.type === 'feature' && String(e.name ?? '').trim().toLowerCase() === want
+  const better = (list) => list.find(e => (e.system?.featuretype ?? e['system.featuretype']) === kind) ?? list[0] ?? null
+  let found = null
+  try {
+    const world = better((game.items?.contents ?? []).filter(fits))
+    if (world) found = world.toObject()
+  } catch { /* fine */ }
+  if (!found) {
+    const packs = (game.packs?.contents ?? [...(game.packs ?? [])]).filter(p => p.documentName === 'Item')
+      .sort((a, b) => (b.collection.startsWith('vtm-chronicle-library') ? 1 : 0) - (a.collection.startsWith('vtm-chronicle-library') ? 1 : 0))
+    for (const pack of packs) {
+      try {
+        const index = await pack.getIndex({ fields: ['type', 'system.featuretype'] })
+        const hitEntry = better([...index].filter(fits))
+        if (!hitEntry) continue
+        const doc = await pack.getDocument(hitEntry._id)
+        if (doc) { found = doc.toObject(); break }
+      } catch { /* a broken pack */ }
+    }
+  }
+  if (found) featureCache.set(key, found)
+  return found
+}
+
+/** Item data for one merit, flaw or background a place puts on the sheet, named after the place. */
+async function featureData (prop, { name, kind, dots, note }) {
+  const base = await findFeature(name, kind)
+  const tail = `<p><em>Comes with ${esc(prop.name)}${prop.area ? `, ${esc(prop.area)}` : ''}.${note ? ` ${esc(note)}` : ''} Added by Holdings.</em></p>`
+  const data = base ? foundry.utils.deepClone(base) : { name, type: 'feature', system: { description: '' } }
+  delete data._id
+  delete data._stats
+  delete data.folder
+  delete data.sort
+  data.name = `${name} (${prop.name})`
+  data.type = 'feature'
+  data.system = { ...(data.system ?? {}), featuretype: kind, points: dots, description: `${data.system?.description ?? ''}${tail}` }
+  data.flags = { ...(data.flags ?? {}), [MODULE_ID]: { propId: prop.id, comes: name } }
+  return data
+}
+
+/** Put a place on its owner's sheet: Haven, Herd, and everything it comes with. Returns the new item ids. */
+async function addSheetItems (prop, { comes = true } = {}) {
   const actor = game.actors.get(prop.ownerId)
   if (!actor || typeof actor.createEmbeddedDocuments !== 'function') return []
   const items = []
   const desc = `<p>${esc(prop.name)}${prop.area ? `, ${esc(prop.area)}` : ''}. Added by Holdings.</p>`
-  if (prop.haven > 0) items.push({ name: `Haven (${prop.name})`, type: 'feature', system: { featuretype: 'background', points: prop.haven, description: desc }, flags: { [MODULE_ID]: { propId: prop.id } } })
+  const haven = effectiveHaven(prop)
+  if (haven > 0 && prop.uses.includes('live')) items.push({ name: `Haven (${prop.name})`, type: 'feature', system: { featuretype: 'background', points: haven, description: desc }, flags: { [MODULE_ID]: { propId: prop.id, haven: true } } })
   if (prop.herd > 0) items.push({ name: `Herd (${prop.name})`, type: 'feature', system: { featuretype: 'background', points: prop.herd, description: desc }, flags: { [MODULE_ID]: { propId: prop.id } } })
+  if (comes) for (const c of prop.comes) items.push(await featureData(prop, c))
   if (!items.length) return []
   try {
     const made = await actor.createEmbeddedDocuments('Item', items)
     return made.map(i => i.id)
   } catch (err) {
-    console.warn(`${MODULE_ID} | could not add backgrounds to ${actor.name}`, err)
+    console.warn(`${MODULE_ID} | could not add to ${actor.name}'s sheet`, err)
     return []
   }
 }
 
-async function removeSheetBackgrounds (prop) {
+/** One more item on the sheet for a place (an upgrade's merit). */
+async function addSheetFeature (prop, spec) {
+  const actor = game.actors.get(prop.ownerId)
+  if (!actor || typeof actor.createEmbeddedDocuments !== 'function') return []
+  try {
+    const made = await actor.createEmbeddedDocuments('Item', [await featureData(prop, spec)])
+    return made.map(i => i.id)
+  } catch { return [] }
+}
+
+async function removeSheetItems (prop) {
   const actor = game.actors.get(prop.ownerId)
   if (!actor || !prop.sheetItemIds.length) return
   const ids = prop.sheetItemIds.filter(id => actor.items?.get?.(id))
   if (ids.length) { try { await actor.deleteEmbeddedDocuments('Item', ids) } catch { /* fine */ } }
+}
+
+/** Keep the Haven background Holdings added in step with a damaged or repaired haven. */
+async function syncHavenDots (prop) {
+  const actor = game.actors.get(prop.ownerId)
+  if (!actor) return
+  const ids = prop.sheetItemIds.filter(id => {
+    const item = actor.items?.get?.(id)
+    return item && (item.getFlag?.(MODULE_ID, 'haven') ?? item.flags?.[MODULE_ID]?.haven)
+  })
+  if (!ids.length || typeof actor.updateEmbeddedDocuments !== 'function') return
+  try { await actor.updateEmbeddedDocuments('Item', ids.map(_id => ({ _id, 'system.points': Math.max(0, effectiveHaven(prop)) }))) } catch { /* fine */ }
+}
+
+/* ----- Lifestyle: rent, mortgage, tax and running costs as bills */
+
+const billSource = (prop) => `holdings:${prop.id}`
+
+async function addBills (prop, actorId, costs) {
+  const life = modApi(LIFE_ID)
+  if (!life?.addBill || !actorId || !costs.length) return []
+  const out = []
+  for (const c of costs) {
+    try {
+      const bill = await life.addBill(actorId, {
+        kind: c.kind,
+        name: c.name,
+        payee: c.kind === 'rent' ? realtorName() : c.kind === 'mortgage' ? lenderName() : c.kind === 'tax' ? 'Clark County Treasurer' : prop.name,
+        amount: c.amount,
+        every: c.every,
+        autopay: true,
+        from: 'checking',
+        locked: true,
+        source: billSource(prop),
+        note: `Holdings: ${prop.name}`.slice(0, 140)
+      })
+      if (bill?.id) out.push({ id: bill.id, kind: c.kind })
+    } catch (err) { console.warn(`${MODULE_ID} | could not add a bill`, err) }
+  }
+  return out
+}
+
+async function removeBills (prop, { kind = null } = {}) {
+  const life = modApi(LIFE_ID)
+  const actorId = prop.billActorId
+  if (!life || !actorId) return
+  try {
+    if (!kind && life.removeBySource) await life.removeBySource(actorId, billSource(prop))
+    else for (const b of prop.bills.filter(x => !kind || x.kind === kind)) await life.removeBill?.(actorId, b.id)
+  } catch { /* fine */ }
+}
+
+/* ----- Heat */
+
+/** An owner's Heat (0-5): the character's own, or the hottest member of a coterie. */
+function heatOf (ownerId) {
+  const heat = modApi(HEAT_ID)
+  if (!heat?.get) return 0
+  let level = 0
+  for (const a of membersOf(ownerId)) { try { level = Math.max(level, Number(heat.get(a.id)?.level) || 0) } catch { /* fine */ } }
+  return level
 }
 
 /* ------------------------------------------------------------------ the ops */
@@ -256,21 +484,47 @@ function logLine (state, text) {
   state.log.unshift({ at: Date.now(), text: String(text).slice(0, 200) })
 }
 
-/** Make a place from a listing (or an existing request) and do everything that comes with it. */
-async function acquire (state, { listing, ownerId, how, paid, sheet = true, pin = true }) {
-  const prop = normalizeProp({ ...listing, id: rid(), listingId: listing.id, ownerId, how, paid, at: Date.now(), take: 0, vessels: 0, upgrades: [] })
+function remember (state, prop, how, amount = 0) {
+  state.recent.unshift({ at: Date.now(), name: prop.name, type: prop.type, ownerId: prop.ownerId, how, amount })
+}
+
+/** Make a place from a listing and do everything that comes with it. */
+async function acquire (state, { listing, ownerId, how, tenure = 'own', useList = null, paid, loan = 0, costs = [], billActorId = null, sheet = true, bills = true, pin = true }) {
+  const prop = normalizeProp({
+    ...listing, id: rid(), listingId: listing.id, ownerId, how, tenure, uses: useList ?? defaultUses(listing.type),
+    paid, loan, costs, at: Date.now(), take: 0, vessels: 0, upgrades: [], billActorId
+  })
   prop.vessels = prop.herd
   if (pin) prop.pin = await placePin(prop)
-  if (sheet) prop.sheetItemIds = await addSheetBackgrounds(prop)
+  if (sheet) prop.sheetItemIds = await addSheetItems(prop)
+  if (bills && billActorId) prop.bills = await addBills(prop, billActorId, prop.costs)
   state.props.push(prop)
   return prop
 }
 
 const ownerName = (id) => game.actors.get(id)?.name ?? 'Someone'
+const nightNow = (state) => state.lastNight ?? Math.floor((state.lastRunAt || 0) / 86400000)
+
+/** Let a place go: map pin, sheet items and bills go with it. */
+async function letGo (state, idx, how, amount = 0) {
+  const prop = state.props[idx]
+  await removePin(prop)
+  await removeSheetItems(prop)
+  await removeBills(prop)
+  state.props.splice(idx, 1)
+  state.requests = state.requests.filter(r => r.propId !== prop.id)
+  for (const [jobId, j] of Object.entries(state.jobs)) if (j?.propId === prop.id) delete state.jobs[jobId]
+  remember(state, prop, how, amount)
+  return prop
+}
 
 const OPS = {
-  /** A player makes an offer, stakes a claim, asks for an upgrade, or puts a place up for sale. */
-  async ask ({ kind, actorId, ownerId = null, listingId = null, propId = null, upgradeId = null, note = '' }, user) {
+  /**
+   * A player makes an offer (rent, mortgage, buy outright), stakes a claim, asks for an upgrade, a
+   * repair or to pay off the mortgage, or puts a place up for sale. A mortgage carries the roll the
+   * player's client made.
+   */
+  async ask ({ kind, actorId, ownerId = null, listingId = null, propId = null, upgradeId = null, note = '', tenure = null, uses: useList = null, roll = null }, user) {
     const state = getState()
     const actor = game.actors.get(actorId)
     if (!actor) return { status: 'error' }
@@ -283,34 +537,72 @@ const OPS = {
       if (state.requests.some(r => r.listingId === listing.id && r.actorId === actorId)) return { status: 'already' }
       const owner = ownerId && ownerId !== actorId ? game.actors.get(ownerId) : actor
       if (!owner || (owner.id !== actor.id && !coteriesOf(actor).some(c => c.id === owner.id))) return { status: 'error' }
-      Object.assign(req, { listingId: listing.id, ownerId: owner.id, price: listing.price, name: listing.name })
-      what = kind === 'claim'
-        ? `${actor.name} wants to claim ${listing.name}${owner.id !== actor.id ? ` for ${owner.name}` : ''}`
-        : `${actor.name} made an offer on ${listing.name}, ${usd(listing.price)}${owner.id !== actor.id ? `, for ${owner.name}` : ''}`
-    } else if (kind === 'upgrade' || kind === 'sell') {
+      const t = kind === 'claim' ? 'squat' : tenureOf(tenure ?? (listing.price ? 'own' : 'rent'))
+      const okUses = Array.isArray(useList) ? useList.filter(u => USES[u]) : null
+      const deal = dealFor(actor, listing, t, okUses?.length ? okUses : null)
+      if (!deal.check.ok) return { status: deal.check.reason }
+      if (deal.check.needsRoll) {
+        const night = nightNow(state)
+        if (state.denials.some(d => d.actorId === actorId && d.listingId === listing.id && d.night === night)) return { status: 'deniedTonight' }
+        if (!roll || !Number.isFinite(Number(roll.successes))) return { status: 'needRoll' }
+        if (Number(roll.successes) < deal.check.difficulty) {
+          state.denials.unshift({ actorId, listingId: listing.id, night, at: Date.now() })
+          await saveState(state)
+          wire('holdings.denied', { title: `${actor.name} was turned down for a mortgage on ${listing.name}`, actorId, severity: 'warn', data: { listingId: listing.id } })
+          return { status: 'denied' }
+        }
+      }
+      Object.assign(req, {
+        listingId: listing.id, ownerId: owner.id, price: deal.upfront, name: listing.name, tenure: t,
+        uses: okUses?.length ? okUses : defaultUses(listing.type), loan: deal.loan, costs: deal.costs,
+        roll: roll ? { pool: Number(roll.pool) || 0, difficulty: Number(roll.difficulty) || 0, successes: Number(roll.successes) || 0, values: (roll.values ?? []).slice(0, 20) } : null
+      })
+      const forWho = owner.id !== actor.id ? ` for ${owner.name}` : ''
+      what = t === 'squat'
+        ? `${actor.name} wants to claim ${listing.name}${forWho}`
+        : t === 'rent'
+          ? `${actor.name} wants to rent ${listing.name}${forWho}, ${usd(deal.costs[0]?.amount ?? 0)} a ${listing.rentEvery}`
+          : t === 'mortgage'
+            ? `${actor.name} wants to buy ${listing.name} with a mortgage${forWho}: ${usd(deal.upfront)} down, ${usd(deal.loan)} loan (approved on the roll)`
+            : `${actor.name} wants to buy ${listing.name} outright${forWho}, ${usd(deal.upfront)}`
+    } else if (['upgrade', 'sell', 'repair', 'payoff'].includes(kind)) {
       const prop = state.props.find(p => p.id === propId)
       if (!prop || !mayManage(prop, user, actor)) return { status: 'error' }
-      if (state.requests.some(r => r.propId === prop.id && r.kind === kind && r.upgradeId === upgradeId)) return { status: 'already' }
+      if (state.requests.some(r => r.propId === prop.id && r.kind === kind && (kind !== 'upgrade' || r.upgradeId === upgradeId))) return { status: 'already' }
       if (kind === 'upgrade') {
         const up = UPGRADES[upgradeId]
         if (!up || !up.types.includes(prop.type) || prop.upgrades.includes(upgradeId)) return { status: 'error' }
         Object.assign(req, { propId: prop.id, upgradeId, price: up.cost, name: `${up.label}, ${prop.name}` })
         what = `${actor.name} asked for ${up.label} at ${prop.name}, ${usd(up.cost)}`
+      } else if (kind === 'repair') {
+        if (!prop.damaged) return { status: 'error' }
+        Object.assign(req, { propId: prop.id, price: repairCost(prop), name: `Repairs, ${prop.name}` })
+        what = `${actor.name} wants ${prop.name} fixed up, ${usd(req.price)}`
+      } else if (kind === 'payoff') {
+        if (prop.tenure !== 'mortgage' || !prop.loan) return { status: 'error' }
+        const m = moneyFacts(actor)
+        if (m && m.funds < prop.loan) return { status: 'short' }
+        Object.assign(req, { propId: prop.id, price: prop.loan, name: `Pay off ${prop.name}` })
+        what = `${actor.name} wants to pay off the mortgage on ${prop.name}, ${usd(prop.loan)}`
       } else {
         Object.assign(req, { propId: prop.id, price: resaleValue(prop), name: prop.name })
-        what = `${actor.name} wants to sell ${prop.name}${req.price ? ` (about ${usd(req.price)})` : ''}`
+        what = prop.tenure === 'rent' ? `${actor.name} wants to give up the lease on ${prop.name}` : `${actor.name} wants to sell ${prop.name}${req.price ? ` (about ${usd(req.price)})` : ''}`
       }
     } else return { status: 'error' }
     req.title = what
     state.requests.unshift(req)
     await saveState(state)
-    wire('holdings.offer', { title: what, detail: req.note, actorId, data: { kind, amount: req.price ?? 0 } })
+    wire('holdings.offer', { title: what, detail: req.note, actorId, data: { kind, tenure: req.tenure ?? null, amount: req.price ?? 0 } })
+    if (setting('autoApprove') && (kind === 'buy' || kind === 'claim')) {
+      const res = await OPS.stApprove({ requestId: req.id, sheet: true, bills: true })
+      if (res.status === 'ok') return { status: 'closed', propId: res.propId }
+    }
     await alertStoryteller('Holdings', what)
     return { status: 'sent', requestId: req.id }
   },
 
   /** A player takes back an offer they made. */
-  async withdraw ({ requestId, actorId }, user) {
+  async withdraw ({ requestId }, user) {
     const state = getState()
     const req = state.requests.find(r => r.id === requestId)
     if (!req) return { status: 'error' }
@@ -321,7 +613,7 @@ const OPS = {
     return { status: 'ok' }
   },
 
-  /** Collect the takings: the safe goes into the collector's bank account (or ledger). */
+  /** Collect the takings: the safe goes into the collector's Cash wallet (a ledger: their cash on hand). */
   async collect ({ propId, actorId }, user) {
     const state = getState()
     const prop = state.props.find(p => p.id === propId)
@@ -329,16 +621,47 @@ const OPS = {
     if (!prop || !actor || !mayManage(prop, user, actor)) return { status: 'error' }
     const amount = prop.take
     if (!(amount > 0)) return { status: 'empty' }
-    const b = bank()
+    const b = modApi(BANK_ID)
     if (b?.deposit) {
-      const res = await b.deposit({ actorId: actor.id, amount, from: prop.name, meta: 'Takings' })
+      const res = await b.deposit({ actorId: actor.id, amount, from: prop.name, meta: 'Takings', account: 'cash' })
       if (res?.status && res.status !== 'ok') return { status: 'error' }
     }
     prop.take = 0
     logLine(state, `${actor.name} collected ${usd(amount)} from ${prop.name}`)
     await saveState(state)
-    wire('holdings.collected', { title: `${actor.name} collected ${usd(amount)} from ${prop.name}`, actorId: actor.id, severity: 'good', location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null, data: { amount, propId: prop.id, banked: !!b?.deposit } })
+    wire('holdings.collected', { title: `${actor.name} collected ${usd(amount)} from ${prop.name}`, actorId: actor.id, severity: 'good', location: locOf(prop), data: { amount, propId: prop.id, banked: !!b?.deposit, cash: true } })
     return { status: 'ok', amount, banked: !!b?.deposit }
+  },
+
+  /**
+   * Put cash from the wallet into Checking through a front or a club, as the business's takings.
+   * Up to three nights of its takings a night is clean; more than that gets reported (Heat +1).
+   */
+  async bankIt ({ propId, actorId, amount }, user) {
+    const state = getState()
+    const prop = state.props.find(p => p.id === propId)
+    const actor = game.actors.get(actorId)
+    if (!prop || !actor || !mayManage(prop, user, actor)) return { status: 'error' }
+    if (!['front', 'club'].includes(prop.type) || !prop.uses.includes('run')) return { status: 'error' }
+    const bank = modApi(BANK_ID)
+    const m = moneyFacts(actor)
+    if (!bank?.payBill || !bank?.deposit || !m || m.style === 'ledger') return { status: 'noBank' }
+    const want = Math.round(Number(amount) || 0)
+    if (!(want > 0)) return { status: 'error' }
+    if (want > m.cash) return { status: 'shortCash' }
+    const room = cleanRoom(prop)
+    const out = await bank.payBill({ actorId: actor.id, payee: prop.name, amount: want, meta: 'Into the register', from: 'cash' })
+    if (!['paid', 'covered'].includes(out?.status)) return { status: 'error' }
+    await bank.deposit({ actorId: actor.id, amount: want, from: prop.name, meta: 'Business deposit', account: 'checking' })
+    prop.laundered = (prop.laundered || 0) + want
+    const flagged = want > room
+    logLine(state, `${actor.name} banked ${usd(want)} through ${prop.name}${flagged ? ' (reported)' : ''}`)
+    await saveState(state)
+    if (flagged) {
+      try { await modApi(HEAT_ID)?.raise?.(actor.id, 1, `A cash deposit through ${prop.name} the bank had to report`, { source: MODULE_ID }) } catch { /* no Heat */ }
+    }
+    wire('holdings.laundered', { title: `${actor.name} banked ${usd(want)} through ${prop.name}`, detail: flagged ? 'Too much in one night: the bank filed a report.' : 'Clean.', actorId: actor.id, severity: flagged ? 'warn' : 'good', data: { amount: want, propId: prop.id, flagged } })
+    return { status: 'ok', amount: want, flagged }
   },
 
   /** Feed on one of the regulars (the Herd): one Hunger slaked, never below 1. */
@@ -369,61 +692,116 @@ const OPS = {
         })
       }
     } catch { /* chat optional */ }
-    wire('holdings.fed', { title: `${actor.name} fed at ${prop.name}`, detail: bagged ? 'Bagged blood.' : 'One of the regulars.', actorId: actor.id, icon: 'fa-solid fa-droplet', location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null })
+    wire('holdings.fed', { title: `${actor.name} fed at ${prop.name}`, detail: bagged ? 'Bagged blood.' : 'One of the regulars.', actorId: actor.id, icon: 'fa-solid fa-droplet', location: locOf(prop) })
     return { status: 'ok', hungerAfter: res.hungerAfter, left: prop.vessels }
+  },
+
+  /** What a place is for (live in, run, rent out). Running a business carries its running costs. */
+  async setUses ({ propId, actorId, uses: useList }, user) {
+    const state = getState()
+    const prop = state.props.find(p => p.id === propId)
+    const actor = game.actors.get(actorId)
+    if (!prop || !actor || !mayManage(prop, user, actor)) return { status: 'error' }
+    const next = [...new Set((Array.isArray(useList) ? useList : []).filter(u => USES[u]))]
+    if (!next.length) return { status: 'error' }
+    const wasRun = prop.uses.includes('run')
+    prop.uses = next
+    const nowRun = next.includes('run')
+    if (prop.type !== 'haven' && wasRun !== nowRun) {
+      const upkeep = upkeepOf(prop)
+      if (nowRun && upkeep) {
+        const cost = { kind: 'upkeep', name: `Running costs: ${prop.name}`, amount: upkeep, every: 'month' }
+        prop.costs = [...prop.costs.filter(c => c.kind !== 'upkeep'), cost]
+        if (prop.billActorId) prop.bills = [...prop.bills, ...(await addBills(prop, prop.billActorId, [cost]))]
+      } else if (!nowRun) {
+        await removeBills(prop, { kind: 'upkeep' })
+        prop.costs = prop.costs.filter(c => c.kind !== 'upkeep')
+        prop.bills = prop.bills.filter(b => b.kind !== 'upkeep')
+      }
+    }
+    await saveState(state)
+    return { status: 'ok' }
   },
 
   /* ----- Storyteller only from here ----- */
 
-  /** Say yes to a request. charge: what to take from the bank (0 = free). sheet: add backgrounds. */
-  async stApprove ({ requestId, charge = null, sheet = true }) {
+  /** Say yes to a request. charge: what to take (default: the request's amount). sheet: Haven, Herd and what it comes with. bills: put them on Lifestyle. */
+  async stApprove ({ requestId, charge = null, sheet = true, bills = true }) {
     const state = getState()
     const req = state.requests.find(r => r.id === requestId)
     if (!req) return { status: 'error' }
     const amount = Math.max(0, Math.round(Number(charge ?? req.price) || 0))
-    const b = bank()
     const payer = req.actorId
     if (req.kind === 'buy' || req.kind === 'claim') {
       const listing = state.listings.find(l => l.id === req.listingId)
       if (!listing || state.props.some(p => p.listingId === listing.id)) { state.requests = state.requests.filter(r => r.id !== requestId); await saveState(state); return { status: 'taken' } }
-      if (amount > 0 && b?.charge) await b.charge({ actorId: payer, amount, from: realtorName(), meta: listing.name })
-      const prop = await acquire(state, { listing, ownerId: req.ownerId ?? payer, how: req.kind === 'claim' ? 'claimed' : 'bought', paid: amount, sheet })
-      // Anyone else waiting on this listing loses out.
+      const tenure = req.kind === 'claim' ? 'squat' : tenureOf(req.tenure ?? 'own')
+      const costs = Array.isArray(req.costs) ? req.costs : terms(listing, tenure).costs
+      if (amount > 0) {
+        const paid = await takePayment(payer, amount, tenure === 'rent' ? realtorName() : realtorName(), tenure === 'rent' ? `First payment and deposit, ${listing.name}` : tenure === 'mortgage' ? `Down payment, ${listing.name}` : listing.name)
+        if (paid?.status === 'declined' || paid?.status === 'offline' || paid?.status === 'error') return { status: 'declined', reason: paid?.reason ?? paid?.status }
+      }
+      const how = tenure === 'squat' ? 'claimed' : tenure === 'rent' ? 'rented' : 'bought'
+      const prop = await acquire(state, {
+        listing, ownerId: req.ownerId ?? payer, how, tenure, useList: req.uses, paid: tenure === 'mortgage' ? (listing.price || amount) : amount,
+        loan: tenure === 'mortgage' ? (req.loan ?? Math.max(0, listing.price - amount)) : 0, costs, billActorId: payer, sheet, bills
+      })
       const losers = state.requests.filter(r => r.listingId === listing.id && r.id !== requestId)
       state.requests = state.requests.filter(r => r.listingId !== listing.id)
-      logLine(state, `${ownerName(prop.ownerId)} ${prop.how === 'claimed' ? 'claimed' : 'bought'} ${prop.name}`)
+      logLine(state, `${ownerName(prop.ownerId)} ${how} ${prop.name}`)
       await saveState(state)
-      await notify(prop.ownerId, prop.how === 'claimed' ? 'It\'s yours' : 'Offer accepted', prop.how === 'claimed' ? `${prop.name} is yours now. Nobody is going to argue.` : `${realtorName()}: your offer on ${prop.name} was accepted. Keys are under the mat.`, { propId: prop.id })
+      const body = tenure === 'squat'
+        ? `${prop.name} is yours now. Nobody is going to argue.`
+        : tenure === 'rent'
+          ? `${realtorName()}: the lease on ${prop.name} is signed. Here are your keys.`
+          : `${realtorName()}: ${prop.name} is yours. Here are your keys.`
+      await notify(prop.ownerId, tenure === 'squat' ? 'It\'s yours' : 'Keys', body, { propId: prop.id })
       for (const l of losers) await notify(l.ownerId ?? l.actorId, 'Listing closed', `${listing.name} went to someone else.`)
-      wire(prop.how === 'claimed' ? 'holdings.claimed' : 'holdings.bought', { title: `${ownerName(prop.ownerId)} ${prop.how === 'claimed' ? 'claimed' : 'bought'} ${prop.name}${amount ? `, ${usd(amount)}` : ''}`, detail: TYPES[prop.type].label, actorId: payer, severity: 'good', location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null, data: { amount, propId: prop.id, type: prop.type } })
+      wire(`holdings.${how}`, { title: `${ownerName(prop.ownerId)} ${how} ${prop.name}${amount ? `, ${usd(amount)}` : ''}`, detail: `${TYPES[prop.type].label} · ${TENURES[tenure].label}`, actorId: payer, severity: 'good', location: locOf(prop), data: { amount, propId: prop.id, type: prop.type, tenure } })
       return { status: 'ok', propId: prop.id }
     }
     const idx = state.props.findIndex(p => p.id === req.propId)
     if (idx < 0) { state.requests = state.requests.filter(r => r.id !== requestId); await saveState(state); return { status: 'error' } }
     const prop = state.props[idx]
-    if (req.kind === 'upgrade') {
-      if (amount > 0 && b?.charge) await b.charge({ actorId: payer, amount, from: UPGRADES[req.upgradeId]?.label ?? 'Contractor', meta: prop.name })
-      prop.upgrades = [...new Set([...prop.upgrades, req.upgradeId])]
-      state.requests = state.requests.filter(r => r.id !== requestId)
-      logLine(state, `${prop.name}: ${UPGRADES[req.upgradeId]?.label}`)
-      await saveState(state)
-      await notify(prop.ownerId, prop.name, `${UPGRADES[req.upgradeId]?.label} is in.`, { propId: prop.id })
-      wire('holdings.upgraded', { title: `${prop.name}: ${UPGRADES[req.upgradeId]?.label}${amount ? `, ${usd(amount)}` : ''}`, actorId: payer, data: { amount, propId: prop.id } })
-      return { status: 'ok' }
-    }
     if (req.kind === 'sell') {
+      const b = modApi(BANK_ID)
       if (amount > 0 && b?.deposit) await b.deposit({ actorId: payer, amount, from: realtorName(), meta: `Sale of ${prop.name}` })
-      await removePin(prop)
-      await removeSheetBackgrounds(prop)
-      state.props.splice(idx, 1)
-      state.requests = state.requests.filter(r => r.propId !== prop.id)
-      logLine(state, `${ownerName(prop.ownerId)} sold ${prop.name}`)
+      await letGo(state, idx, prop.tenure === 'rent' ? 'leaseEnded' : 'sold', amount)
+      logLine(state, `${ownerName(prop.ownerId)} ${prop.tenure === 'rent' ? 'gave up' : 'sold'} ${prop.name}`)
       await saveState(state)
-      await notify(prop.ownerId, 'Sold', `${prop.name} is sold${amount ? ` for ${usd(amount)}` : ''}.`)
-      wire('holdings.sold', { title: `${ownerName(prop.ownerId)} sold ${prop.name}${amount ? `, ${usd(amount)}` : ''}`, actorId: payer, data: { amount, propId: prop.id } })
+      await notify(prop.ownerId, prop.tenure === 'rent' ? 'Lease ended' : 'Sold', prop.tenure === 'rent' ? `You handed back the keys to ${prop.name}.` : `${prop.name} is sold${amount ? ` for ${usd(amount)}` : ''}.`)
+      wire('holdings.sold', { title: `${ownerName(prop.ownerId)} ${prop.tenure === 'rent' ? 'gave up the lease on' : 'sold'} ${prop.name}${amount ? `, ${usd(amount)}` : ''}`, actorId: payer, data: { amount, propId: prop.id } })
       return { status: 'ok' }
     }
-    return { status: 'error' }
+    if (amount > 0) {
+      const paid = await takePayment(payer, amount, req.kind === 'payoff' ? lenderName() : req.kind === 'repair' ? 'Contractor' : (UPGRADES[req.upgradeId]?.label ?? 'Contractor'), prop.name)
+      if (paid?.status === 'declined' || paid?.status === 'offline' || paid?.status === 'error') return { status: 'declined', reason: paid?.reason ?? paid?.status }
+    }
+    let line = ''
+    if (req.kind === 'upgrade') {
+      prop.upgrades = [...new Set([...prop.upgrades, req.upgradeId])]
+      const merit = UPGRADES[req.upgradeId]?.merit
+      if (merit && sheet) prop.sheetItemIds = [...prop.sheetItemIds, ...(await addSheetFeature(prop, { name: merit, kind: 'merit', dots: 1, note: UPGRADES[req.upgradeId].label }))]
+      line = `${UPGRADES[req.upgradeId]?.label} is in.`
+    } else if (req.kind === 'repair') {
+      prop.damaged = false
+      await syncHavenDots(prop)
+      line = 'Fixed up. It\'s home again.'
+    } else if (req.kind === 'payoff') {
+      await removeBills(prop, { kind: 'mortgage' })
+      prop.bills = prop.bills.filter(b => b.kind !== 'mortgage')
+      prop.costs = prop.costs.filter(c => c.kind !== 'mortgage')
+      prop.paid = (prop.paid || 0)
+      prop.loan = 0
+      prop.tenure = 'own'
+      line = 'Paid off. It\'s all yours.'
+    } else return { status: 'error' }
+    state.requests = state.requests.filter(r => r.id !== requestId)
+    logLine(state, `${prop.name}: ${req.name}`)
+    await saveState(state)
+    await notify(prop.ownerId, prop.name, line, { propId: prop.id })
+    wire(`holdings.${req.kind === 'upgrade' ? 'upgraded' : req.kind === 'repair' ? 'repaired' : 'paidOff'}`, { title: `${prop.name}: ${req.name}${amount ? `, ${usd(amount)}` : ''}`, actorId: payer, data: { amount, propId: prop.id } })
+    return { status: 'ok' }
   },
 
   async stDecline ({ requestId, reason = '' }) {
@@ -437,63 +815,63 @@ const OPS = {
     return { status: 'ok' }
   },
 
-  /** Hand a listing to a character or coterie with no offer. */
-  async stGrant ({ listingId, ownerId, sheet = true }) {
+  /** Hand a listing to a character or coterie with no offer (free, owned outright, no bills unless asked). */
+  async stGrant ({ listingId, ownerId, sheet = true, tenure = 'own', bills = false }) {
     const state = getState()
     const listing = state.listings.find(l => l.id === listingId)
     if (!listing || !game.actors.get(ownerId) || state.props.some(p => p.listingId === listing.id)) return { status: 'error' }
-    const prop = await acquire(state, { listing, ownerId, how: 'granted', paid: 0, sheet })
+    const owner = game.actors.get(ownerId)
+    const billActor = owner.type === 'group' ? null : owner.id
+    const t = tenureOf(tenure)
+    const prop = await acquire(state, { listing, ownerId, how: 'granted', tenure: t, paid: 0, loan: t === 'mortgage' ? Math.round(listing.price * 0.8) : 0, costs: terms(listing, t).costs, billActorId: billActor, sheet, bills: bills && !!billActor })
     state.requests = state.requests.filter(r => r.listingId !== listing.id)
     logLine(state, `${ownerName(ownerId)} was given ${prop.name}`)
     await saveState(state)
-    await notify(ownerId, 'Holdings', `${prop.name} is yours now.`, { propId: prop.id })
-    wire('holdings.granted', { title: `${ownerName(ownerId)} now holds ${prop.name}`, actorId: ownerId, location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null, data: { propId: prop.id } })
+    await notify(ownerId, 'Keys', `${prop.name} is yours now.`, { propId: prop.id })
+    wire('holdings.granted', { title: `${ownerName(ownerId)} now holds ${prop.name}`, actorId: ownerId, location: locOf(prop), data: { propId: prop.id } })
     return { status: 'ok', propId: prop.id }
   },
 
-  /** Take a place away (lost, seized, burned down). Sheet backgrounds and the pin go with it. */
-  async stRemove ({ propId, why = '' }) {
+  /** Take a place away (lost, seized, burned down, evicted). Sheet items, bills and the pin go with it. */
+  async stRemove ({ propId, why = '', how = 'lost' }) {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const prop = state.props[idx]
-    await removePin(prop)
-    await removeSheetBackgrounds(prop)
-    state.props.splice(idx, 1)
-    state.requests = state.requests.filter(r => r.propId !== propId)
+    const prop = await letGo(state, idx, how)
     logLine(state, `${ownerName(prop.ownerId)} lost ${prop.name}`)
     await saveState(state)
     await notify(prop.ownerId, prop.name, why ? `Gone. ${why}` : 'It isn\'t yours anymore.')
-    wire('holdings.lost', { title: `${ownerName(prop.ownerId)} lost ${prop.name}`, detail: why, actorId: prop.ownerId, severity: 'warn', data: { propId } })
+    wire('holdings.lost', { title: `${ownerName(prop.ownerId)} lost ${prop.name}`, detail: why, actorId: prop.ownerId, severity: 'warn', data: { propId, how } })
     return { status: 'ok' }
   },
 
-  /** A raid, a robbery, a shakedown. Empties the safe (security halves it, a ghoul keeps it) and closes the place. */
+  /** A raid, a robbery, a shakedown. Empties the safe (security halves it, a ghoul keeps it); a business closes, a haven is damaged. */
   async stHit ({ propId, why = '', closeFor = CLOSED_NIGHTS }) {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const res = hit(state.props[idx], { closeFor })
+    const before = state.props[idx]
+    const res = before.type === 'haven' ? raid(before) : hit(before, { closeFor })
     state.props[idx] = res.prop
     const prop = res.prop
+    if (res.damaged) await syncHavenDots(prop)
     const reason = String(why || '').slice(0, 160)
     logLine(state, `${prop.name} was hit${res.lost ? `, ${usd(res.lost)} gone` : ''}`)
     await saveState(state)
-    const safeText = prop.cash > 0 || res.lost ? (res.lost ? `${usd(res.lost)} gone from the safe.` : 'The safe held.') : (reason ? '' : 'Someone got in.')
-    const body = `${reason ? `${reason} ` : ''}${safeText}${prop.closed ? ` Closed for ${prop.closed} night${prop.closed === 1 ? '' : 's'}.` : ''}`
-    await notify(prop.ownerId, `${prop.name} was hit`, body, { propId: prop.id })
-    wire('holdings.hit', { title: `${prop.name} was hit${res.lost ? `: ${usd(res.lost)} taken` : ''}`, detail: reason, actorId: prop.ownerId, severity: 'danger', location: Number.isFinite(prop.lat) ? { lat: prop.lat, lng: prop.lng, label: prop.name } : null, data: { propId, lost: res.lost } })
+    await tellHit(prop, res, reason)
     return { status: 'ok', lost: res.lost }
   },
 
-  /** Change a place by hand (takings, regulars, closed nights, name, note, the numbers). */
+  /** Change a place by hand (takings, regulars, closed nights, name, note, the numbers, tenure, damage). */
   async stEditProp ({ propId, patch = {} }) {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const keep = ['name', 'area', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng']
+    const keep = ['name', 'area', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes']
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => keep.includes(k)))
-    state.props[idx] = normalizeProp({ ...state.props[idx], ...clean })
+    const was = state.props[idx]
+    state.props[idx] = normalizeProp({ ...was, ...clean })
+    if (was.damaged !== state.props[idx].damaged || was.haven !== state.props[idx].haven) await syncHavenDots(state.props[idx])
     await saveState(state)
     return { status: 'ok' }
   },
@@ -516,52 +894,195 @@ const OPS = {
     return { status: 'ok' }
   },
 
+  /** Bring in the havens already on player sheets (Haven backgrounds and merits), without touching the sheets. */
+  async stImport () {
+    const state = getState()
+    const linked = new Set(state.props.map(p => p.sheetLinkId).filter(Boolean))
+    const made = []
+    for (const actor of game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group')) {
+      for (const item of itemsOf(actor)) {
+        if (item.type !== 'feature' || !/^\s*haven/i.test(item.name ?? '') || /no haven/i.test(item.name ?? '')) continue
+        const pts = Number(item.system?.points) || 0
+        if (pts < 1 || linked.has(item.id) || item.getFlag?.(MODULE_ID, 'propId')) continue
+        const inside = /\(([^)]+)\)/.exec(item.name ?? '')?.[1]?.trim()
+        const name = inside && inside.length > 2 ? inside : `${actor.name.split(' ')[0]}'s haven`
+        const prop = normalizeProp({ id: rid(), name, type: 'haven', haven: pts, ownerId: actor.id, how: 'imported', tenure: 'own', uses: ['live'], at: Date.now(), sheetLinkId: item.id, note: 'Brought in from the character sheet. Edit it to set where it is.' })
+        state.props.push(prop)
+        made.push(`${actor.name}: ${name}`)
+      }
+    }
+    if (made.length) {
+      logLine(state, `Imported ${made.length} haven${made.length === 1 ? '' : 's'} from sheets`)
+      await saveState(state)
+    }
+    return { status: 'ok', count: made.length, names: made }
+  },
+
+  /** Hustle: a job at a place. protect = trouble on the way (fail: it gets hit); collect = someone owes the place (done: cash into the safe). */
+  async stJob ({ propId, kind = 'protect', pay = 0 }) {
+    const state = getState()
+    const prop = state.props.find(p => p.id === propId)
+    const jobs = modApi(JOBS_ID)
+    if (!prop || !jobs?.create) return { status: 'noJobs' }
+    const crew = membersOf(prop.ownerId).map(a => a.id)
+    const place = { label: prop.name, area: prop.area, lat: prop.lat, lng: prop.lng }
+    const job = kind === 'collect'
+      ? { type: 'collect', title: `${prop.name} is owed`, giverName: `${prop.name}, the night manager`, pitch: `A regular ran up a tab at ${prop.name} and stopped answering. Go remind them. Bring it back to the safe.`, place, pay: { cash: Math.round(Number(pay) || 0) }, offeredTo: crew, risk: 2 }
+      : { type: 'custom', title: `Trouble at ${prop.name}`, giverName: `${prop.name}, the night manager`, pitch: `Some people came by ${prop.name} asking who owns it. They said they'd be back tonight. Be there.`, steps: [`Get to ${prop.name}`, 'Deal with the visitors', 'Make sure they don\'t come back'], place, pay: { cash: Math.round(Number(pay) || 0) }, offeredTo: crew, risk: 3 }
+    const made = await jobs.create(job, { send: true })
+    if (!made?.id) return { status: 'error' }
+    state.jobs[made.id] = { propId: prop.id, kind, at: Date.now() }
+    await saveState(state)
+    return { status: 'ok', jobId: made.id }
+  },
+
   /**
-   * A night passes for every place: takings pile up, regulars come back, closed places count down.
+   * A night passes for every place: takings pile up, regulars come back, closed places count down,
+   * and (with raids on) a place whose owner is hot may be raided.
    * `night` (Night Desk's counter) keeps one night from paying twice.
    */
-  async stRunNight ({ night = null, force = false } = {}) {
+  async stRunNight ({ night = null, force = false, rng = Math.random } = {}) {
     const state = getState()
     if (!force && night != null && state.lastNight != null && Number(night) <= state.lastNight) return { status: 'already' }
     if (!force && night == null && Date.now() - state.lastRunAt < 6 * 3600 * 1000) return { status: 'already', lastRunAt: state.lastRunAt }
     const results = state.props.map(p => accrue(p))
     state.props = results.map(r => r.prop)
+    const raids = []
+    const scale = Number(setting('raidScale') ?? 1)
+    if (setting('raids') !== false && modApi(HEAT_ID)) {
+      for (let i = 0; i < state.props.length; i++) {
+        const p = state.props[i]
+        if (typeof rng === 'function' && rng() < raidChance(p, heatOf(p.ownerId), scale)) {
+          const r = raid(p)
+          state.props[i] = r.prop
+          raids.push(r)
+        }
+      }
+    }
     if (night != null) state.lastNight = Number(night)
     state.lastRunAt = Date.now()
     const sum = nightSummary(results)
-    logLine(state, `Night ran: ${usd(sum.earned)} across ${sum.earners} place${sum.earners === 1 ? '' : 's'}`)
+    const byOwner = {}
+    for (const r of results) if (r.earned) byOwner[r.prop.ownerId] = (byOwner[r.prop.ownerId] ?? 0) + r.earned
+    state.history.unshift({ night: state.lastNight, at: state.lastRunAt, earned: sum.earned, byOwner })
+    logLine(state, `Night ran: ${usd(sum.earned)} across ${sum.earners} place${sum.earners === 1 ? '' : 's'}${raids.length ? `, ${raids.length} raid${raids.length === 1 ? '' : 's'}` : ''}`)
     await saveState(state)
+    for (const r of raids) {
+      if (r.damaged) await syncHavenDots(r.prop)
+      await tellHit(r.prop, r, r.prop.type === 'haven' ? 'Someone came in while you slept.' : 'Police raid at closing time.', true)
+    }
     // One notification per owner, not per place.
-    const byOwner = new Map()
+    const per = new Map()
     for (const r of results) {
       if (!r.earned && !r.reopened && !r.prop.vessels) continue
-      const o = byOwner.get(r.prop.ownerId) ?? { earned: 0, names: [], regulars: 0, reopened: [] }
+      const o = per.get(r.prop.ownerId) ?? { earned: 0, names: [], regulars: 0, reopened: [] }
       o.earned += r.earned
       o.regulars += r.prop.vessels
       if (r.earned) o.names.push(r.prop.name)
       if (r.reopened) o.reopened.push(r.prop.name)
-      byOwner.set(r.prop.ownerId, o)
+      per.set(r.prop.ownerId, o)
     }
-    for (const [ownerId, o] of byOwner) {
+    for (const [ownerId, o] of per) {
       const bits = []
       if (o.earned) bits.push(`${usd(o.earned)} came in while you slept${o.names.length === 1 ? ` at ${o.names[0]}` : ''}.`)
       if (o.regulars) bits.push(`${o.regulars} regular${o.regulars === 1 ? '' : 's'} waiting.`)
       if (o.reopened.length) bits.push(`${o.reopened.join(', ')} open${o.reopened.length === 1 ? 's' : ''} again.`)
-      if (bits.length) await notify(ownerId, 'Overnight', bits.join(' '))
+      if (bits.length) await notify(ownerId, 'Takings ready', bits.join(' '))
     }
     if (results.length) {
       wire('holdings.night', {
         title: sum.earned ? `Overnight takings: ${usd(sum.earned)} across ${sum.earners} place${sum.earners === 1 ? '' : 's'}` : 'Overnight: nothing came in',
-        detail: [sum.wasted ? `${usd(sum.wasted)} lost to full safes.` : '', sum.reopened.length ? `Open again: ${sum.reopened.join(', ')}.` : ''].filter(Boolean).join(' '),
-        severity: 'good',
-        data: { amount: sum.earned }
+        detail: [sum.wasted ? `${usd(sum.wasted)} lost to full safes.` : '', sum.reopened.length ? `Open again: ${sum.reopened.join(', ')}.` : '', raids.length ? `Raided: ${raids.map(r => r.prop.name).join(', ')}.` : ''].filter(Boolean).join(' '),
+        severity: raids.length ? 'warn' : 'good',
+        data: { amount: sum.earned, raids: raids.length }
       })
     }
-    return { status: 'ok', ...sum }
+    return { status: 'ok', ...sum, raids: raids.length }
   }
 }
 
-const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed'])
+/** Tell the owner and the wire about a hit or a raid. */
+async function tellHit (prop, res, reason, raided = false) {
+  const safeText = prop.type === 'haven'
+    ? (res.held ? 'Your ghoul was awake. They found nothing.' : `The place is tossed: Haven down a dot until you fix it.${res.lost ? ` ${usd(res.lost)} gone.` : ''}`)
+    : (prop.cash > 0 || res.lost ? (res.lost ? `${usd(res.lost)} gone from the safe.` : 'The safe held.') : 'Someone got in.')
+  const body = `${reason ? `${reason} ` : ''}${safeText}${prop.closed ? ` Closed for ${prop.closed} night${prop.closed === 1 ? '' : 's'}.` : ''}`
+  await notify(prop.ownerId, `${prop.name} was ${raided ? 'raided' : 'hit'}`, body, { propId: prop.id })
+  wire(raided ? 'holdings.raided' : 'holdings.hit', { title: `${prop.name} was ${raided ? 'raided' : 'hit'}${res.lost ? `: ${usd(res.lost)} taken` : ''}`, detail: reason, actorId: prop.ownerId, severity: 'danger', location: locOf(prop), data: { propId: prop.id, lost: res.lost, damaged: !!res.damaged } })
+}
+
+const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed', 'bankIt', 'setUses'])
+
+/* ------------------------------------------------------------ the rest of the suite talking back */
+
+/** Lifestyle: two missed payments on a Holdings rent or mortgage evict; on running costs, the place closes. */
+export async function onOverdue (event) {
+  if (!isLeadGM()) return
+  const source = String(event?.data?.source ?? '')
+  if (!source.startsWith('holdings:')) return
+  const propId = source.slice(9)
+  const state = getState()
+  const prop = state.props.find(p => p.id === propId)
+  if (!prop) return
+  const kind = event.data.kind
+  if (kind === 'rent' || kind === 'mortgage') {
+    await runQueued(() => OPS.stRemove({ propId, how: kind === 'rent' ? 'evicted' : 'foreclosed', why: kind === 'rent' ? 'Evicted. The locks were changed while you slept.' : 'Foreclosed. The bank has taken it back.' }))
+  } else if (kind === 'upkeep') {
+    await runQueued(() => OPS.stEditProp({ propId, patch: { closed: Math.max(prop.closed, 3) } }))
+    await notify(prop.ownerId, prop.name, 'The suppliers stopped coming and the staff walked. Closed until the bills are paid.', { propId })
+  } else if (kind === 'tax') {
+    await notify(prop.ownerId, prop.name, 'The county filed a tax lien. Pay it before they take the place.', { propId })
+  }
+}
+
+/** Hustle: a job at a place was done or blown. */
+export async function onJob (event, outcome) {
+  if (!isLeadGM()) return
+  const jobId = event?.data?.jobId
+  const state = getState()
+  const link = jobId ? state.jobs[jobId] : null
+  if (!link) return
+  const prop = state.props.find(p => p.id === link.propId)
+  delete state.jobs[jobId]
+  await saveState(state)
+  if (!prop) return
+  if (link.kind === 'protect' && outcome === 'failed') await runQueued(() => OPS.stHit({ propId: prop.id, why: 'The visitors came back and nobody stopped them.' }))
+  if (link.kind === 'collect' && outcome === 'done') {
+    const bonus = Math.max(500, grossPerNight(prop) * 3)
+    await runQueued(() => OPS.stEditProp({ propId: prop.id, patch: { take: prop.take + bonus } }))
+    await notify(prop.ownerId, prop.name, `The tab is settled: ${usd(bonus)} back in the safe.`, { propId: prop.id })
+  }
+}
+
+/* ------------------------------------------------------------ AI listings (GM) */
+
+const KNOWN_FEATURES = [
+  'Merits: Business Establishment, Cell, Furcus, Hidden Armory, Holy Ground, House of Leaves, Laboratory, Library, Location, Luxury, Machine Shop, Mobile Shelter, Nightspot, Postern, Security System, Shrine, Stomping Grounds, Surgery, Terrific Acoustics, Warding, Watchmen, Watering Hole, Resilient, Spawning Pool, Guardian, Unusual, Steady Income',
+  'Flaws: Compromised (2), Creepy, Haunted, Shared, Secret Lair (2), Total Eyesore, Red-flagged, Obvious Predator (2)'
+].join('\n')
+
+/** GM: ask the Forge's AI for new listings from a prompt. Returns checked drafts (not saved). */
+export async function askAiListings ({ prompt, count = 3, city = 'Las Vegas' }) {
+  const forge = modApi(FORGE_ID)
+  if (!forge?.ask) throw new Error('The Forge is not active.')
+  if (forge.isConfigured && !forge.isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+  const n = Math.max(1, Math.min(6, Math.round(Number(count) || 3)))
+  const b = CITY_BOUNDS[city]
+  const system = `You write property listings for a Vampire: The Masquerade 5th edition chronicle set in ${city} in 2024. Places are invented but sit in real neighborhoods at real coordinates. Prices are 2024 ${city} dollars. Write like a slick realtor who knows what the buyer really is: short, sensual, a little dangerous. Never mention vampires, blood or the Masquerade outright.`
+  const ask = `${String(prompt ?? '').trim() || 'A mix of places.'}
+
+Write ${n} listing${n === 1 ? '' : 's'}. Reply as JSON: {"listings":[{...}]} where each listing has:
+- name (string, under 60 characters), type ("haven" | "front" | "club" | "blood"), area (the real neighborhood)
+- blurb (2 sentences, under 300 characters)
+- price (number, 0 if it can't be bought), rent (number a month, or a week with "rentEvery":"week"; 0 if not for rent), claim (true only for squats nobody sells)
+- haven (0-5 Haven dots, havens only), herd (0-5 regulars a night), cash (dollars a night it takes in; havens 0, fronts 80-400, clubs 300-900)
+- lat, lng (real coordinates${b ? ` between latitude ${b.south} and ${b.north}, longitude ${b.west} and ${b.east}` : ''})
+- comes: 0-3 of [{"name","kind":"merit"|"flaw","dots":1-2,"note":"why, in under 15 words"}], names from this list:
+${KNOWN_FEATURES}`
+  const out = await forge.ask(ask, { system, json: true, temperature: 0.95, withMemory: true, timeout: 120000 })
+  const list = Array.isArray(out?.listings) ? out.listings : Array.isArray(out) ? out : []
+  return list.map(raw => fromAi(raw, { city, makeId: () => `ai-${rid()}` })).filter(Boolean).slice(0, n)
+}
 
 /* ------------------------------------------------------------ the relay */
 
@@ -590,7 +1111,7 @@ export async function request (op, payload = {}) {
   if (!game.users.activeGM) return { status: 'offline' }
   const reqId = rid()
   return new Promise(resolve => {
-    const timer = setTimeout(() => { waiting.delete(reqId); resolve({ status: 'offline' }) }, 12000)
+    const timer = setTimeout(() => { waiting.delete(reqId); resolve({ status: 'offline' }) }, 15000)
     waiting.set(reqId, (result) => { clearTimeout(timer); resolve(result) })
     game.socket.emit(SOCKET, { type: 'op', op, payload, reqId, userId: game.user.id })
   })
@@ -609,8 +1130,10 @@ export function listenSocket () {
       const user = game.users.get(msg.userId)
       let result
       try {
-        result = allowed(user, msg.op, msg.payload ?? {}) && OPS[msg.op]
-          ? await runQueued(() => OPS[msg.op](msg.payload ?? {}, user))
+        const payload = { ...(msg.payload ?? {}) }
+        delete payload.rng
+        result = allowed(user, msg.op, payload) && OPS[msg.op]
+          ? await runQueued(() => OPS[msg.op](payload, user))
           : { status: 'error' }
       } catch (err) {
         console.error(`${MODULE_ID} | ${msg.op} failed`, err)
