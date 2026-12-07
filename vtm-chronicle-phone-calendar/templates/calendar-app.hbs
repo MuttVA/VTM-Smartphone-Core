@@ -1,90 +1,128 @@
-<div class="vtm-calendar-app">
-  <div class="vtm-calendar-display">
-    <div class="vtm-calendar-time">{{timeLabel}}</div>
-    <div class="vtm-calendar-date">{{dateLabel}}</div>
-  </div>
+<div class="vcal {{#if nightBar.dark}}is-dark{{else}}is-day{{/if}}">
+  <section class="vcal-hero">
+    <div class="vcal-time">{{timeLabel}}</div>
+    <div class="vcal-date">{{dateLabel}}</div>
+    <div class="vcal-night {{#if nightBar.urgent}}is-urgent{{/if}}">
+      <div class="vcal-night-ends"><span><i class="fa-solid fa-moon"></i> {{nightBar.dusk}}</span><span class="vcal-night-status">{{nightBar.status}}</span><span>{{nightBar.dawn}} <i class="fa-solid fa-sun"></i></span></div>
+      <div class="vcal-night-track"><div class="vcal-night-fill" style="width: {{nightBar.progress}}%"></div>{{#if nightBar.dark}}<div class="vcal-night-now" style="left: {{nightBar.progress}}%"></div>{{/if}}</div>
+    </div>
+    {{#unless running}}<div class="vcal-paused"><i class="fa-solid fa-pause"></i> Time is paused</div>{{/unless}}
+  </section>
 
-  {{#if isGM}}
-  <div class="vtm-calendar-quick">
-    <button type="button" data-action="toggle-running" class="vtm-calendar-run-toggle">
-      {{#if running}}<i class="fa-solid fa-pause"></i> Pause{{else}}<i class="fa-solid fa-play"></i> Resume{{/if}}
-    </button>
-    <button type="button" data-advance="hour:1">+1h</button>
-    <button type="button" data-advance="day:1">+1d</button>
-    <button type="button" data-advance="week:1">+1w</button>
-    <button type="button" data-advance="hour:-1">-1h</button>
-  </div>
+  <nav class="vcal-tabs" role="tablist">
+    <button type="button" role="tab" class="vcal-tab {{#if isTonight}}is-active{{/if}}" data-tab="tonight" aria-selected="{{isTonight}}"><i class="fa-solid fa-moon"></i> Tonight</button>
+    <button type="button" role="tab" class="vcal-tab {{#if isMonth}}is-active{{/if}}" data-tab="month" aria-selected="{{isMonth}}"><i class="fa-regular fa-calendar"></i> Month</button>
+  </nav>
+
+  {{#if isTonight}}
+  <section class="vcal-card">
+    <header class="vcal-card-head"><span>Tonight</span><span class="vcal-muted">{{nightBar.dusk}} to {{nightBar.dawn}}</span></header>
+    <div class="vcal-list">
+      {{#each tonight}}
+      {{> vcalRow this}}
+      {{else}}
+      <p class="vcal-empty">Nothing planned tonight. The city is yours.</p>
+      {{/each}}
+    </div>
+    <form class="vcal-add vcal-add-tonight">
+      <input type="text" name="text" placeholder="Add to tonight…" required maxlength="140">
+      <div class="vcal-add-row">
+        <input type="time" name="time" aria-label="Time">
+        <input type="text" name="place" placeholder="Where" maxlength="80">
+      </div>
+      <div class="vcal-add-row">
+        <select name="remind" aria-label="Reminder">
+          {{#each remindOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+        </select>
+        <label class="vcal-check"><input type="checkbox" name="private"> <i class="fa-solid fa-lock"></i> Only me</label>
+        <button type="submit" class="vcal-add-btn" title="Add"><i class="fa-solid fa-plus"></i></button>
+      </div>
+    </form>
+  </section>
+
+  {{#if upcoming.length}}
+  <section class="vcal-card">
+    <header class="vcal-card-head"><span>Coming up</span><span class="vcal-muted">next two weeks</span></header>
+    {{#each upcoming}}
+    <div class="vcal-day-label">{{this.label}}</div>
+    <div class="vcal-list">
+      {{#each this.items}}{{> vcalRow this}}{{/each}}
+    </div>
+    {{/each}}
+  </section>
+  {{/if}}
   {{/if}}
 
-  <div class="vtm-calendar-month">
-    <div class="vtm-calendar-month-header">
-      <button type="button" class="vtm-phone-icon-btn" data-action="prev-month" title="Previous month">
-        <i class="fa-solid fa-chevron-left"></i>
-      </button>
+  {{#if isMonth}}
+  <section class="vcal-card">
+    <div class="vcal-month-head">
+      <button type="button" class="vcal-icon-btn" data-action="prev-month" title="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
       <span>{{monthLabel}}</span>
-      <button type="button" class="vtm-phone-icon-btn" data-action="next-month" title="Next month">
-        <i class="fa-solid fa-chevron-right"></i>
-      </button>
+      <button type="button" class="vcal-icon-btn" data-action="next-month" title="Next month"><i class="fa-solid fa-chevron-right"></i></button>
     </div>
-    <div class="vtm-calendar-grid">
-      {{#each weekdayLabels}}
-      <div class="vtm-calendar-weekday">{{this}}</div>
-      {{/each}}
+    <div class="vcal-grid">
+      {{#each weekdayLabels}}<div class="vcal-weekday">{{this}}</div>{{/each}}
       {{#each cells}}
         {{#if this}}
-        <button type="button" class="vtm-calendar-cell {{#if this.isToday}}is-today{{/if}} {{#if this.hasEvents}}has-events{{/if}} {{#if this.isSelected}}is-selected{{/if}}" data-action="select-day" data-key="{{this.key}}">
-          {{this.day}}
-        </button>
+        <button type="button" class="vcal-cell {{#if this.isToday}}is-today{{/if}} {{#if this.hasEvents}}has-events{{/if}} {{#if this.isSelected}}is-selected{{/if}}" data-action="select-day" data-key="{{this.key}}">{{this.day}}</button>
         {{else}}
-        <span class="vtm-calendar-cell vtm-calendar-cell--empty"></span>
+        <span class="vcal-cell is-empty"></span>
         {{/if}}
       {{/each}}
     </div>
-  </div>
+  </section>
 
   {{#if selectedDateKey}}
-  <div class="vtm-calendar-day-panel">
-    <div class="vtm-phone-item-title">{{selectedLabel}}</div>
-    <div class="vtm-phone-list">
+  <section class="vcal-card">
+    <header class="vcal-card-head"><span>{{selectedLabel}}</span></header>
+    <div class="vcal-list">
       {{#each selectedEvents}}
-      <div class="vtm-phone-list-item">
-        <div class="vtm-phone-item-body">
-          <div class="vtm-phone-item-title">{{this.text}}</div>
-          <div class="vtm-phone-item-subtitle">{{this.authorName}}</div>
-        </div>
-        {{#if this.canDelete}}
-        <button type="button" class="vtm-phone-item-action" data-action="delete-event" data-id="{{this.id}}" title="Delete">
-          <i class="fa-solid fa-trash"></i>
-        </button>
-        {{/if}}
-      </div>
+      {{> vcalRow this}}
       {{else}}
-      <p class="vtm-phone-empty">No events on this day yet.</p>
+      <p class="vcal-empty">No events on this day yet.</p>
       {{/each}}
     </div>
-    <form class="vtm-phone-compose vtm-calendar-event-form">
-      <input type="text" name="text" placeholder="Add an event..." required>
-      <button type="submit" title="Add"><i class="fa-solid fa-plus"></i></button>
+    <form class="vcal-add vcal-add-day">
+      <input type="text" name="text" placeholder="Add an event…" required maxlength="140">
+      <div class="vcal-add-row">
+        <input type="time" name="time" aria-label="Time">
+        <input type="text" name="place" placeholder="Where" maxlength="80">
+      </div>
+      <div class="vcal-add-row">
+        <select name="remind" aria-label="Reminder">
+          {{#each remindOptions}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+        </select>
+        <label class="vcal-check"><input type="checkbox" name="private"> <i class="fa-solid fa-lock"></i> Only me</label>
+        <button type="submit" class="vcal-add-btn" title="Add"><i class="fa-solid fa-plus"></i></button>
+      </div>
     </form>
-  </div>
+  </section>
+  {{/if}}
   {{/if}}
 
   {{#if isGM}}
-  <details class="vtm-calendar-set-details">
-    <summary>Set exact date &amp; time</summary>
-    <form class="vtm-calendar-form vtm-calendar-set-form">
-      <div class="vtm-calendar-form-row">
+  <details class="vcal-card vcal-st" {{#if stOpen}}open{{/if}}>
+    <summary class="vcal-card-head"><span><i class="fa-solid fa-crown"></i> Storyteller clock</span><span class="vcal-muted">{{#if running}}running{{else}}paused{{/if}}</span></summary>
+    <div class="vcal-st-grid">
+      <button type="button" class="vcal-chip is-accent" data-action="toggle-running">{{#if running}}<i class="fa-solid fa-pause"></i> Pause{{else}}<i class="fa-solid fa-play"></i> Resume{{/if}}</button>
+      <button type="button" class="vcal-chip" data-advance="sec:600">+10m</button>
+      <button type="button" class="vcal-chip" data-advance="hour:1">+1h</button>
+      <button type="button" class="vcal-chip" data-advance="sun:dusk"><i class="fa-solid fa-moon"></i> To sunset</button>
+      <button type="button" class="vcal-chip" data-advance="sun:dawn"><i class="fa-solid fa-sun"></i> To sunrise</button>
+      <button type="button" class="vcal-chip" data-advance="hour:-1">−1h</button>
+      <button type="button" class="vcal-chip" data-advance="hour:4">+4h</button>
+      <button type="button" class="vcal-chip" data-advance="day:1">+1 day</button>
+      <button type="button" class="vcal-chip" data-advance="week:1">+1 week</button>
+    </div>
+    <form class="vcal-set-form">
+      <div class="vcal-set-row">
         <label>Year<input type="number" name="year" value="{{year}}"></label>
         <label>Month<input type="number" name="month" min="1" max="12" value="{{month}}"></label>
         <label>Day<input type="number" name="day" min="1" max="31" value="{{day}}"></label>
-      </div>
-      <div class="vtm-calendar-form-row">
         <label>Hour<input type="number" name="hour" min="0" max="23" value="{{hour}}"></label>
-        <label>Minute<input type="number" name="minute" min="0" max="59" value="{{minute}}"></label>
+        <label>Min<input type="number" name="minute" min="0" max="59" value="{{minute}}"></label>
       </div>
-      <button type="submit" class="vtm-phone-new-btn">
-        <i class="fa-solid fa-check"></i> Set Date &amp; Time
-      </button>
+      <button type="submit" class="vcal-chip is-accent vcal-set-btn"><i class="fa-solid fa-check"></i> Set date and time</button>
     </form>
   </details>
   {{/if}}

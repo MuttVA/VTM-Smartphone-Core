@@ -7,13 +7,26 @@
  * chronicle date rather than the real date; the GM can pause it (e.g.
  * between sessions) so it doesn't silently run away in the background.
  *
- * Also provides a month-grid calendar where anyone can add events to a
- * date. Events live as a flag on a dedicated JournalEntry (created once by
- * a GM) rather than a world setting, because Journal permissions — unlike
- * settings — can be opened up so players can write to it directly.
+ * Since 0.4.0 the app opens on **Tonight**: the night from sunset to sunrise
+ * (from the Weather app's Las Vegas sun times when it's on), tonight's events
+ * by time, what's coming up, and reminders that pop on the phone as the
+ * chronicle clock reaches them. Events can have a time, a place, be private,
+ * and remind just you or everyone. The month grid is the second tab.
+ *
+ * Events live as a flag on a dedicated JournalEntry (created once by a GM)
+ * rather than a world setting, because Journal permissions — unlike settings —
+ * can be opened up so players can write to it directly. Each player's own
+ * reminder choices are a flag on their User.
  */
 
+import {
+  dateKey, dateKeyOf, parseDateKey, parseTime, eventStart, fallbackNight, tonightDateKeyFor,
+  visibleTo, tonightAgenda, comingUp, reminderFor, nextReminder, reminderLabel, dueReminders,
+  relativeLabel, REMIND_CHOICES
+} from './agenda.js'
+
 const MODULE_ID = 'vtm-chronicle-phone-calendar'
+const WEATHER_ID = 'vtm-chronicle-phone-weather'
 const EVENTS_STORE_MARKER = 'isEventStore'
 
 let phoneRef = null
@@ -21,6 +34,19 @@ let browseYear = null
 let browseMonth = null // 1-12
 let selectedDateKey = null
 let openContentEl = null
+let tab = 'tonight'
+let stOpen = false
+
+// One agenda row, shared by Tonight, Coming up and the Month day panel.
+const ROW_PARTIAL = `<div class="vcal-row is-{{state}} {{#if isPrivate}}is-private{{/if}}">
+  <div class="vcal-row-time"><span>{{timeLabel}}</span>{{#if rel}}<small>{{rel}}</small>{{/if}}</div>
+  <div class="vcal-row-body">
+    <div class="vcal-row-text">{{text}}</div>
+    <div class="vcal-row-meta">{{#if place}}<span><i class="fa-solid fa-location-dot"></i> {{place}}</span>{{/if}}<span>{{author}}</span>{{#if isPrivate}}<span><i class="fa-solid fa-lock"></i> only you</span>{{/if}}{{#if everyone}}<span><i class="fa-solid fa-users"></i> everyone</span>{{/if}}</div>
+  </div>
+  <button type="button" class="vcal-bell {{#if bellOn}}is-on{{/if}}" data-action="bell" data-id="{{id}}" title="{{bellTitle}}" aria-label="{{bellTitle}}"><i class="fa-{{#if bellOn}}solid{{else}}regular{{/if}} fa-bell"></i>{{#if bellOn}}<small>{{bellLabel}}</small>{{/if}}</button>
+  {{#if canDelete}}<button type="button" class="vcal-del" data-action="delete-event" data-id="{{id}}" title="Delete" aria-label="Delete"><i class="fa-solid fa-xmark"></i></button>{{/if}}
+</div>`
 
 // ------------------------------------------------------------- time model
 
@@ -103,6 +129,18 @@ async function advanceToHour (hour, minute = 0) {
   await setState({ anchor: fromDate(target), anchorReal: Date.now() })
 }
 
+/** 0.4.0: jump to the next sunset ('dusk') or sunrise ('dawn'), from the Weather app's Las Vegas sun times when it's on. */
+async function advanceToSun (which) {
+  const now = getCurrentDate()
+  const night = getNight(now)
+  let target = which === 'dawn' ? night.dawn : night.dusk
+  if (target <= now) {
+    const later = getNight(new Date(now.getTime() + 86400000))
+    target = which === 'dawn' ? later.dawn : later.dusk
+  }
+  await setState({ anchor: fromDate(target), anchorReal: Date.now() })
+}
+
 async function toggleRunning () {
   const state = getState()
   // Re-anchor to "now" first so pausing/resuming never causes a jump.
@@ -111,6 +149,10 @@ async function toggleRunning () {
 
 function formatTime (date) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')
+}
+
+function formatClock (date) {
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
 function formatDateFull (date) {
@@ -125,16 +167,26 @@ function formatDateShort (date) {
   return `${weekday} ${month} ${date.getDate()}`
 }
 
+/** The night `now` belongs to (sunset to sunrise). Las Vegas sun times from the Weather app, else 6 PM to 6 AM. */
+function getNight (now = getCurrentDate()) {
+  const wx = game.modules.get(WEATHER_ID)
+  try {
+    if (wx?.active && wx.api?.getSunTimes) {
+      const s = wx.api.getSunTimes(now)
+      if (s?.dusk && s?.dawn) return { dusk: s.dusk, dawn: s.dawn, dark: !!s.dark, real: true }
+    }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | weather sun times failed`, err)
+  }
+  return { ...fallbackNight(now), real: false }
+}
+
+function duskOf (date) {
+  const n = getNight(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12))
+  return n.dusk
+}
+
 // ----------------------------------------------------------------- events
-
-function dateKey (year, month, day) {
-  return `${year}-${month}-${day}`
-}
-
-function parseDateKey (key) {
-  const [year, month, day] = key.split('-').map(Number)
-  return { year, month, day }
-}
 
 function formatDateKeyLabel (key) {
   const { year, month, day } = parseDateKey(key)
@@ -159,21 +211,29 @@ async function ensureEventsJournal () {
   return journal
 }
 
-function getEvents () {
+function allEvents () {
   return findEventsJournal()?.getFlag(MODULE_ID, 'events') ?? []
 }
 
-async function addEvent (key, text) {
+/** Events this user can see (private ones only by their author). */
+function getEvents (user = game.user) {
+  return allEvents().filter(e => visibleTo(e, user?.id))
+}
+
+async function addEvent (key, text, extra = {}) {
   const journal = await ensureEventsJournal()
   if (!journal) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
-    return
+    return null
   }
+  const event = { id: foundry.utils.randomID(), dateKey: key, text, authorId: game.user.id, authorName: game.user.name }
+  if (parseTime(extra.time) !== null) event.time = extra.time
+  if (extra.place) event.place = String(extra.place).slice(0, 80)
+  if (extra.private) event.private = true
+  if (!event.private && typeof extra.remindAll === 'number') event.remindAll = extra.remindAll
   const events = journal.getFlag(MODULE_ID, 'events') ?? []
-  await journal.setFlag(MODULE_ID, 'events', [
-    ...events,
-    { id: foundry.utils.randomID(), dateKey: key, text, authorId: game.user.id, authorName: game.user.name }
-  ])
+  await journal.setFlag(MODULE_ID, 'events', [...events, event])
+  return event
 }
 
 async function deleteEvent (id) {
@@ -183,130 +243,326 @@ async function deleteEvent (id) {
   const event = events.find(e => e.id === id)
   if (!event || (event.authorId !== game.user.id && !game.user.isGM)) return
   await journal.setFlag(MODULE_ID, 'events', events.filter(e => e.id !== id))
+  if (myReminders()[id] !== undefined) await game.user.update({ [`flags.${MODULE_ID}.reminders.-=${id}`]: null })
+}
+
+// -------------------------------------------------------------- reminders
+
+function myReminders () {
+  return game.user.getFlag(MODULE_ID, 'reminders') ?? {}
+}
+
+/** Set this user's own reminder for an event: minutes before, or null for none. */
+async function setMyReminder (event, minutes) {
+  const wantMute = minutes === null && !event.private && typeof event.remindAll === 'number'
+  if (minutes === null && !wantMute) {
+    await game.user.update({ [`flags.${MODULE_ID}.reminders.-=${event.id}`]: null })
+  } else {
+    await game.user.setFlag(MODULE_ID, 'reminders', { [event.id]: wantMute ? -1 : minutes })
+  }
+}
+
+const storeKey = (what) => `${MODULE_ID}.${what}.${game.world?.id ?? 'world'}.${game.user?.id ?? 'user'}`
+
+function readStore (what, fallback) {
+  try {
+    const raw = localStorage.getItem(storeKey(what))
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStore (what, value) {
+  try { localStorage.setItem(storeKey(what), JSON.stringify(value)) } catch { /* private mode: reminders just restart */ }
+}
+
+/** Runs on each client for its own user: fire the reminders the chronicle clock just passed. */
+async function checkReminders () {
+  if (!phoneRef || !game.user) return
+  const nowMs = getCurrentDate().getTime()
+  const lastMs = readStore('lastCheck', null)
+  // First run, or the clock went backwards: start watching from here, fire nothing.
+  if (typeof lastMs !== 'number' || nowMs < lastMs - 60000) {
+    writeStore('lastCheck', nowMs)
+    return
+  }
+  if (nowMs <= lastMs) return
+  writeStore('lastCheck', nowMs)
+  const fired = new Set(readStore('fired', []))
+  const due = dueReminders({ events: getEvents(), mine: myReminders(), lastMs, nowMs, duskOf, fired })
+  for (const d of due) {
+    fired.add(d.key)
+    const when = d.untimed ? 'Tonight, all night' : formatClock(d.start)
+    const left = d.start.getTime() - nowMs
+    const lead = d.untimed ? 'The night is starting' : left > 30000 ? relativeLabel(left).replace(/^in/, 'In') : 'Now'
+    const body = [lead, when, d.event.place].filter(Boolean).join(' · ')
+    try {
+      await phoneRef.pushNotification({ title: d.event.text, body, icon: 'fa-solid fa-calendar-days', appId: MODULE_ID })
+    } catch (err) {
+      console.warn(`${MODULE_ID} | reminder failed`, err)
+    }
+  }
+  if (due.length) writeStore('fired', [...fired].slice(-200))
 }
 
 // ------------------------------------------------------------- rendering
 
+function injectStylesheet () {
+  // Foundry only reads a module's `styles` at server start; make sure ours is on the page anyway.
+  const href = `modules/${MODULE_ID}/styles/calendar.css`
+  if (document.querySelector(`link[href$="${href}"]`)) return
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = href
+  document.head.appendChild(link)
+}
+
+/** Is the Calendar still what's on that screen? (The phone reuses one screen element for every app.) */
+function calendarShowing () {
+  return !!openContentEl?.isConnected && !!openContentEl.querySelector(':scope > .vcal')
+}
+
 function refreshOpenCalendarNow () {
-  if (openContentEl?.isConnected) renderCalendarContent(openContentEl)
+  if (!calendarShowing()) return
+  // Don't wipe a half-typed event.
+  if (openContentEl.contains(document.activeElement) && document.activeElement?.matches?.('input, select')) return
+  renderCalendarContent(openContentEl)
 }
 
-function startLiveClock (contentEl) {
-  const tick = () => {
-    if (!contentEl.isConnected) return // view was navigated away from — stop ticking
+let tickTimer = null
+let lastTickMinute = null
+
+/** While the Calendar is open: keep the clock face live every 15 s, and redraw once a minute so countdowns move. */
+function startLiveClock () {
+  if (tickTimer) return
+  tickTimer = setInterval(() => {
+    if (!calendarShowing()) { clearInterval(tickTimer); tickTimer = null; return }
     const now = getCurrentDate()
-    const timeEl = contentEl.querySelector('.vtm-calendar-time')
-    const dateEl = contentEl.querySelector('.vtm-calendar-date')
-    if (timeEl) timeEl.textContent = formatTime(now)
+    const timeEl = openContentEl.querySelector('.vcal-time')
+    const dateEl = openContentEl.querySelector('.vcal-date')
+    if (timeEl) timeEl.textContent = formatClock(now)
     if (dateEl) dateEl.textContent = formatDateFull(now)
-    setTimeout(tick, 15000)
-  }
-  setTimeout(tick, 15000)
+    const minute = Math.floor(now.getTime() / 60000)
+    if (minute !== lastTickMinute) { lastTickMinute = minute; refreshOpenCalendarNow() }
+  }, 15000)
 }
 
-async function renderCalendarContent (contentEl) {
+function eventRow (event, start, { now, mine, userId, showDate = false }) {
+  const lead = reminderFor(event, mine)
+  const inMs = start ? start - now : null
+  return {
+    id: event.id,
+    text: event.text,
+    place: event.place ?? '',
+    author: event.authorId === userId ? 'You' : (event.authorName ?? ''),
+    timeLabel: start ? formatClock(start) : 'All night',
+    dateLabel: showDate && start ? formatDateShort(start) : '',
+    rel: start ? relativeLabel(inMs) : '',
+    isPrivate: !!event.private,
+    everyone: !event.private && typeof event.remindAll === 'number',
+    bellOn: lead !== null,
+    bellLabel: lead === null ? 'Remind me' : (lead === 0 ? 'At the time' : lead >= 60 ? `${lead / 60}h before` : `${lead}m before`),
+    bellTitle: lead === null ? 'Remind me' : `Reminder ${reminderLabel(lead)} (tap to change)`,
+    canDelete: event.authorId === userId || game.user.isGM
+  }
+}
+
+function buildView () {
   const now = getCurrentDate()
   const state = getState()
+  const night = getNight(now)
+  const userId = game.user.id
   const events = getEvents()
+  const mine = myReminders()
+  const ctx = { now, mine, userId }
 
+  // ---- night bar
+  const span = night.dawn - night.dusk
+  const progress = night.dark ? Math.min(100, Math.max(0, ((now - night.dusk) / span) * 100)) : 0
+  const nightBar = {
+    dusk: formatClock(night.dusk),
+    dawn: formatClock(night.dawn),
+    dark: night.dark,
+    progress: progress.toFixed(1),
+    status: night.dark
+      ? `Sunrise in ${relativeLabel(night.dawn - now).replace(/^in /, '')}`
+      : `Sunset in ${relativeLabel(night.dusk - now).replace(/^in /, '')}`,
+    urgent: night.dark && (night.dawn - now) <= 3600000,
+    real: night.real
+  }
+
+  // ---- tonight
+  const tonight = tonightAgenda(events, now, night).map(item => ({
+    ...eventRow(item.event, item.start, ctx),
+    state: item.state
+  }))
+  const upcoming = comingUp(events, now, night, 14).map(g => ({
+    label: g.date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }),
+    items: g.items.map(i => eventRow(i.event, i.start, ctx))
+  }))
+
+  // ---- month
   const monthDate = new Date(browseYear, browseMonth - 1, 1)
   const daysInMonth = new Date(browseYear, browseMonth, 0).getDate()
   const firstWeekday = monthDate.getDay()
-
   const cells = []
   for (let i = 0; i < firstWeekday; i++) cells.push(null)
   for (let day = 1; day <= daysInMonth; day++) {
     const key = dateKey(browseYear, browseMonth, day)
+    const count = events.filter(e => e.dateKey === key).length
     cells.push({
       day,
       key,
       isToday: browseYear === now.getFullYear() && browseMonth === (now.getMonth() + 1) && day === now.getDate(),
-      hasEvents: events.some(e => e.dateKey === key),
+      hasEvents: count > 0,
       isSelected: key === selectedDateKey
     })
   }
-
   const selectedEvents = selectedDateKey
     ? events
       .filter(e => e.dateKey === selectedDateKey)
-      .map(e => ({ ...e, canDelete: e.authorId === game.user.id || game.user.isGM }))
+      .map(e => ({ e, start: eventStart(e) }))
+      .sort((a, b) => (a.start?.getTime() ?? -Infinity) - (b.start?.getTime() ?? -Infinity))
+      .map(({ e, start }) => eventRow(e, start, ctx))
     : []
 
-  const html = await foundry.applications.handlebars.renderTemplate(
-    `modules/${MODULE_ID}/templates/calendar-app.hbs`,
-    {
-      isGM: game.user.isGM,
-      running: state.running,
-      timeLabel: formatTime(now),
-      dateLabel: formatDateFull(now),
-      monthLabel: monthDate.toLocaleDateString([], { month: 'long', year: 'numeric' }),
-      weekdayLabels: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
-      cells,
-      selectedDateKey,
-      selectedLabel: selectedDateKey ? formatDateKeyLabel(selectedDateKey) : null,
-      selectedEvents,
-      ...fromDate(now)
-    }
-  )
+  const remindOptions = [
+    { value: '', label: 'No reminder' },
+    ...REMIND_CHOICES.map(m => ({ value: `me:${m}`, label: `Remind me ${reminderLabel(m)}`, selected: m === 15 })),
+    ...[15, 60].map(m => ({ value: `all:${m}`, label: `Remind everyone ${reminderLabel(m)}` }))
+  ]
+
+  return {
+    isGM: game.user.isGM,
+    running: state.running,
+    stOpen,
+    timeLabel: formatClock(now),
+    dateLabel: formatDateFull(now),
+    nightBar,
+    isTonight: tab === 'tonight',
+    isMonth: tab === 'month',
+    tonight,
+    upcoming,
+    monthLabel: monthDate.toLocaleDateString([], { month: 'long', year: 'numeric' }),
+    weekdayLabels: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+    cells,
+    selectedDateKey,
+    selectedLabel: selectedDateKey ? formatDateKeyLabel(selectedDateKey) : null,
+    selectedEvents,
+    remindOptions,
+    ...fromDate(now)
+  }
+}
+
+async function renderCalendarContent (contentEl) {
+  injectStylesheet()
+  const html = await foundry.applications.handlebars.renderTemplate(`modules/${MODULE_ID}/templates/calendar-app.hbs`, buildView())
+  const scroller = contentEl.closest('.vtm-phone-screen') ?? contentEl
+  const scroll = scroller.scrollTop
   contentEl.innerHTML = html
+  scroller.scrollTop = scroll
   wireCalendarListeners(contentEl)
 }
 
+/** Read the add-event form: { text, time, place, private, remind: {me|all, minutes} }. */
+function readEventForm (form) {
+  const data = new FormData(form)
+  const text = (data.get('text') ?? '').toString().trim()
+  const time = (data.get('time') ?? '').toString().trim()
+  const place = (data.get('place') ?? '').toString().trim()
+  const isPrivate = data.get('private') === 'on'
+  const [who, mins] = (data.get('remind') ?? '').toString().split(':')
+  const remind = who ? { who, minutes: Number(mins) } : null
+  return { text, time, place, isPrivate, remind }
+}
+
+async function submitEvent (key, form) {
+  const f = readEventForm(form)
+  if (!f.text || !key) return
+  const event = await addEvent(key, f.text, {
+    time: f.time,
+    place: f.place,
+    private: f.isPrivate,
+    remindAll: f.remind?.who === 'all' && !f.isPrivate ? f.remind.minutes : undefined
+  })
+  if (event && f.remind?.who === 'me') await setMyReminder(event, f.remind.minutes)
+  game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('success')
+}
+
 function wireCalendarListeners (contentEl) {
-  contentEl.querySelectorAll('[data-advance]').forEach(button => {
-    button.addEventListener('click', async () => {
-      const [unit, amountStr] = button.dataset.advance.split(':')
-      await advanceTime(unit, Number(amountStr))
-      await renderCalendarContent(contentEl)
-    })
+  const rerender = () => renderCalendarContent(contentEl)
+  const on = (sel, type, fn) => contentEl.querySelectorAll(sel).forEach(el => el.addEventListener(type, fn))
+
+  on('[data-tab]', 'click', async (e) => {
+    tab = e.currentTarget.dataset.tab
+    await rerender()
   })
 
-  contentEl.querySelector('[data-action="toggle-running"]')?.addEventListener('click', async () => {
+  on('[data-advance]', 'click', async (e) => {
+    const [unit, amountStr] = e.currentTarget.dataset.advance.split(':')
+    if (unit === 'sec') await advanceSeconds(Number(amountStr))
+    else if (unit === 'sun') await advanceToSun(amountStr)
+    else await advanceTime(unit, Number(amountStr))
+    await rerender()
+  })
+
+  on('[data-action="toggle-running"]', 'click', async () => {
     await toggleRunning()
-    await renderCalendarContent(contentEl)
+    await rerender()
   })
 
-  contentEl.querySelector('[data-action="prev-month"]')?.addEventListener('click', async () => {
+  on('.vcal-st', 'toggle', (e) => { stOpen = e.currentTarget.open })
+
+  on('[data-action="prev-month"]', 'click', async () => {
     browseMonth -= 1
     if (browseMonth < 1) { browseMonth = 12; browseYear -= 1 }
-    await renderCalendarContent(contentEl)
+    await rerender()
   })
 
-  contentEl.querySelector('[data-action="next-month"]')?.addEventListener('click', async () => {
+  on('[data-action="next-month"]', 'click', async () => {
     browseMonth += 1
     if (browseMonth > 12) { browseMonth = 1; browseYear += 1 }
-    await renderCalendarContent(contentEl)
+    await rerender()
   })
 
-  contentEl.querySelectorAll('[data-action="select-day"]').forEach(cell => {
-    cell.addEventListener('click', async () => {
-      const key = cell.dataset.key
-      selectedDateKey = selectedDateKey === key ? null : key
-      await renderCalendarContent(contentEl)
-    })
+  on('[data-action="select-day"]', 'click', async (e) => {
+    const key = e.currentTarget.dataset.key
+    selectedDateKey = selectedDateKey === key ? null : key
+    await rerender()
   })
 
-  const eventForm = contentEl.querySelector('.vtm-calendar-event-form')
-  eventForm?.addEventListener('submit', async (event) => {
+  on('.vcal-add-tonight', 'submit', async (event) => {
     event.preventDefault()
-    const data = new FormData(eventForm)
-    const text = (data.get('text') ?? '').toString().trim()
-    if (!text || !selectedDateKey) return
-    await addEvent(selectedDateKey, text)
-    await renderCalendarContent(contentEl)
+    const form = event.currentTarget
+    const night = getNight()
+    const time = (new FormData(form).get('time') ?? '').toString()
+    await submitEvent(tonightDateKeyFor(time, night), form)
+    await rerender()
   })
 
-  contentEl.querySelectorAll('[data-action="delete-event"]').forEach(button => {
-    button.addEventListener('click', async (event) => {
-      await deleteEvent(event.currentTarget.dataset.id)
-      await renderCalendarContent(contentEl)
-    })
-  })
-
-  const setForm = contentEl.querySelector('.vtm-calendar-set-form')
-  setForm?.addEventListener('submit', async (event) => {
+  on('.vcal-add-day', 'submit', async (event) => {
     event.preventDefault()
-    const data = new FormData(setForm)
+    await submitEvent(selectedDateKey, event.currentTarget)
+    await rerender()
+  })
+
+  on('[data-action="bell"]', 'click', async (e) => {
+    const event = getEvents().find(ev => ev.id === e.currentTarget.dataset.id)
+    if (!event) return
+    await setMyReminder(event, nextReminder(reminderFor(event, myReminders())))
+    game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('tap')
+    await rerender()
+  })
+
+  on('[data-action="delete-event"]', 'click', async (e) => {
+    await deleteEvent(e.currentTarget.dataset.id)
+    await rerender()
+  })
+
+  on('.vcal-set-form', 'submit', async (event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
     await setExactDate({
       year: Number(data.get('year')),
       month: Number(data.get('month')),
@@ -314,24 +570,27 @@ function wireCalendarListeners (contentEl) {
       hour: Number(data.get('hour')),
       minute: Number(data.get('minute'))
     })
-    await renderCalendarContent(contentEl)
+    await rerender()
   })
 }
 
-async function renderCalendarApp (contentEl) {
+async function renderCalendarApp (contentEl, context = null) {
   const now = getCurrentDate()
   browseYear = now.getFullYear()
   browseMonth = now.getMonth() + 1
   selectedDateKey = null
   openContentEl = contentEl
+  if (context?.params?.tab === 'month' || context?.params?.tab === 'tonight') tab = context.params.tab
 
   await renderCalendarContent(contentEl)
-  startLiveClock(contentEl)
+  startLiveClock()
 }
 
 // ------------------------------------------------------------------ hooks
 
 Hooks.once('init', () => {
+  Handlebars.registerPartial('vcalRow', ROW_PARTIAL)
+
   // Shared world state — only a GM can write it, every client reads the same value.
   game.settings.register(MODULE_ID, 'chronicleTime', {
     scope: 'world',
@@ -341,6 +600,7 @@ Hooks.once('init', () => {
     onChange: () => {
       phoneRef?.refreshClock()
       refreshOpenCalendarNow()
+      checkReminders()
     }
   })
 
@@ -359,12 +619,30 @@ Hooks.once('init', () => {
     formatDateFull,
     formatDateShort,
     // 0.3.2: shared events ({ id, dateKey: 'Y-M-D', text, authorName }) for the phone's Up Next widget.
-    getEvents
+    // 0.4.0: only the ones this user may see; events may also carry time 'HH:MM', place, private, remindAll.
+    getEvents,
+    // 0.4.0
+    advanceToSun,
+    getNight,
+    getTonight: () => {
+      const now = getCurrentDate()
+      return tonightAgenda(getEvents(), now, getNight(now))
+    },
+    addEvent: (key, text, extra) => addEvent(key, text, extra)
   }
 })
 
 Hooks.on('updateJournalEntry', (journal) => {
   if (journal.getFlag(MODULE_ID, EVENTS_STORE_MARKER)) refreshOpenCalendarNow()
+})
+
+Hooks.on('updateUser', (user, changes) => {
+  if (user.id === game.user.id && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) refreshOpenCalendarNow()
+})
+
+// The Weather app's sun times feed the night bar.
+Hooks.on('updateSetting', (setting) => {
+  if (setting?.key === `${WEATHER_ID}.weatherState`) refreshOpenCalendarNow()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
@@ -394,5 +672,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 Hooks.once('ready', () => {
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
+    return
   }
+  // Reminders: every 15 seconds of real time, and whenever the GM moves the clock (onChange above).
+  checkReminders()
+  setInterval(checkReminders, 15000)
 })
+
+export { dateKeyOf }

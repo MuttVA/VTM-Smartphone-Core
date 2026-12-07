@@ -1,0 +1,168 @@
+/* VtM Chronicle Suite — Phone: Weather (0.4.0).
+   A desert-night weather app in the Chronicle UI look: glass cards on a sky
+   that changes with the condition and with day/night. Every rule is scoped
+   under .vwx (phone CSS is global). Tokens fall back so it still looks right
+   without vtm-chronicle-core. */
+
+.vwx {
+  --vwx-accent: var(--vtm-phone-accent, var(--vtmc-accent, #ff2f55));
+  --vwx-accent-rgb: var(--vtm-phone-accent-rgb, var(--vtmc-accent-rgb, 255, 47, 85));
+  --vwx-text: var(--vtmc-text, #f3ebed);
+  --vwx-dim: var(--vtmc-text-dim, rgba(243, 235, 237, 0.64));
+  --vwx-faint: var(--vtmc-text-faint, rgba(243, 235, 237, 0.4));
+  --vwx-line: var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  --vwx-card: rgba(12, 9, 14, 0.46);
+  --vwx-warn: var(--vtmc-warn, #f5b83d);
+  --vwx-danger: var(--vtmc-danger, #ff4d5e);
+  --vwx-gold: var(--vtmc-gold, #d2ab45);
+  /* the sky: night by default, each condition repaints it */
+  --vwx-sky-top: #0b1030;
+  --vwx-sky-mid: #2a1440;
+  --vwx-sky-low: #6b2342;
+  --vwx-glow: rgba(255, 140, 70, 0.28);
+
+  position: relative;
+  margin: -14px;
+  min-height: calc(100% + 28px);
+  padding: 14px 12px 22px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--vwx-text);
+  font-family: var(--vtmc-font-ui, 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  font-size: 13px;
+  line-height: 1.35;
+  background:
+    radial-gradient(120% 60% at 50% 100%, var(--vwx-glow), transparent 70%),
+    linear-gradient(180deg, var(--vwx-sky-top) 0%, var(--vwx-sky-mid) 55%, var(--vwx-sky-low) 100%);
+  background-attachment: local;
+}
+.vwx *, .vwx *::before, .vwx *::after { box-sizing: border-box; }
+.vwx :where(button, input, select) { font: inherit; color: inherit; margin: 0; box-shadow: none; text-shadow: none; }
+.vwx :where(button) { background: none; border: 0; width: auto; height: auto; line-height: inherit; padding: 0; cursor: pointer; }
+.vwx :where(p) { margin: 0; }
+
+/* ---------- sky per condition ---------- */
+.vwx.vwx--day { --vwx-sky-top: #2f6db5; --vwx-sky-mid: #6aa0d4; --vwx-sky-low: #e9b77e; --vwx-glow: rgba(255, 220, 150, 0.25); }
+.vwx--partlyCloudy.vwx--night { --vwx-sky-mid: #2b2040; }
+.vwx--cloudy { --vwx-sky-top: #1d2029; --vwx-sky-mid: #343845; --vwx-sky-low: #5a4a52; --vwx-glow: rgba(255, 150, 90, 0.18); }
+.vwx--cloudy.vwx--day { --vwx-sky-top: #5d6675; --vwx-sky-mid: #8a93a0; --vwx-sky-low: #b4aaa2; }
+.vwx--windy { --vwx-sky-mid: #3a1f3f; --vwx-sky-low: #8a4a3a; }
+.vwx--dustStorm { --vwx-sky-top: #3b2614; --vwx-sky-mid: #7a4a22; --vwx-sky-low: #b8834a; --vwx-glow: rgba(255, 170, 80, 0.35); }
+.vwx--heat { --vwx-sky-top: #2a0d1c; --vwx-sky-mid: #6b1a2a; --vwx-sky-low: #d2582e; --vwx-glow: rgba(255, 110, 50, 0.45); }
+.vwx--heat.vwx--day { --vwx-sky-top: #c26a2e; --vwx-sky-mid: #e59a4a; --vwx-sky-low: #f6d38c; }
+.vwx--thunderstorm { --vwx-sky-top: #0a0d1a; --vwx-sky-mid: #1d2338; --vwx-sky-low: #3d3256; --vwx-glow: rgba(160, 120, 255, 0.3); }
+.vwx--rain { --vwx-sky-top: #0d1420; --vwx-sky-mid: #1f2c3d; --vwx-sky-low: #3a3f55; --vwx-glow: rgba(255, 60, 120, 0.25); }
+.vwx--flashFlood { --vwx-sky-top: #071018; --vwx-sky-mid: #14283a; --vwx-sky-low: #2b4656; --vwx-glow: rgba(80, 180, 255, 0.22); }
+.vwx--smoke { --vwx-sky-top: #2a1410; --vwx-sky-mid: #5a2a1a; --vwx-sky-low: #a0522d; --vwx-glow: rgba(255, 90, 40, 0.4); }
+.vwx--snow { --vwx-sky-top: #1a2033; --vwx-sky-mid: #3b4660; --vwx-sky-low: #8b93ab; --vwx-glow: rgba(220, 230, 255, 0.25); }
+
+/* stars on clear-ish nights */
+.vwx-sky { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.vwx--night.vwx--clear .vwx-sky, .vwx--night.vwx--partlyCloudy .vwx-sky, .vwx--night.vwx--windy .vwx-sky, .vwx--night.vwx--heat .vwx-sky {
+  opacity: 0.7;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #fff, transparent),
+    radial-gradient(1px 1px at 28% 8%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 46% 22%, #fff, transparent),
+    radial-gradient(1px 1px at 64% 12%, #fff, transparent),
+    radial-gradient(1px 1px at 78% 26%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 88% 6%, #fff, transparent),
+    radial-gradient(1px 1px at 36% 32%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 92% 34%, rgba(255, 255, 255, 0.6), transparent);
+  background-size: 100% 260px;
+  background-repeat: no-repeat;
+}
+
+/* ---------- hero ---------- */
+.vwx-hero { position: relative; text-align: center; padding: 18px 8px 8px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45); }
+.vwx-place { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+.vwx-place i { font-size: 10px; opacity: 0.8; margin-right: 2px; }
+.vwx-temp { font-size: 64px; font-weight: 200; line-height: 1; margin: 4px 0 2px 14px; letter-spacing: -0.03em; color: #fff; }
+.vwx-cond { font-size: 15px; font-weight: 500; }
+.vwx-cond i { margin-right: 4px; }
+.vwx-hilo { font-size: 13px; color: rgba(255, 255, 255, 0.85); margin-top: 2px; }
+.vwx-blurb { margin: 8px auto 0; max-width: 240px; font-size: 11.5px; color: rgba(255, 255, 255, 0.78); font-style: italic; }
+
+/* ---------- advisory ---------- */
+.vwx-advisory { display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px; border-radius: 14px; background: rgba(40, 10, 8, 0.55); border: 1px solid rgba(255, 120, 80, 0.45); color: #ffd9c7; font-size: 11.5px; backdrop-filter: blur(10px); }
+.vwx-advisory i { color: var(--vwx-warn); margin-top: 2px; }
+
+/* ---------- cards ---------- */
+.vwx-card { position: relative; background: var(--vwx-card); border: 1px solid var(--vwx-line); border-radius: 16px; padding: 10px 11px; backdrop-filter: blur(var(--vtmc-blur, 16px)) saturate(var(--vtmc-saturate, 140%)); display: flex; flex-direction: column; gap: 9px; }
+.vwx-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vwx-dim); padding-bottom: 7px; border-bottom: 1px solid var(--vwx-line); }
+.vwx-card-head i { margin-right: 4px; }
+.vwx-countdown { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.vwx-countdown strong { color: var(--vwx-text); }
+.vwx-countdown.is-urgent strong { color: var(--vwx-danger); text-shadow: 0 0 10px rgba(255, 77, 94, 0.6); }
+
+.vwx-hours { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.vwx-hours::-webkit-scrollbar { display: none; }
+.vwx-hour { flex: 0 0 auto; min-width: 44px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px 2px; border-radius: 10px; }
+.vwx-hour-label { font-size: 11px; font-weight: 600; color: var(--vwx-text); white-space: nowrap; }
+.vwx-hour i { font-size: 15px; color: #fff; height: 16px; }
+.vwx-hour-temp { font-size: 13px; font-weight: 600; }
+.vwx-hour.is-sun .vwx-hour-temp { font-size: 10px; font-weight: 500; color: var(--vwx-dim); }
+.vwx-hour.is-sunrise { background: rgba(255, 180, 60, 0.14); }
+.vwx-hour.is-sunrise i { color: var(--vwx-gold); }
+.vwx-hour.is-sunset i { color: #c9b8ff; }
+
+/* ---------- tiles ---------- */
+.vwx-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.vwx-tile { background: var(--vwx-card); border: 1px solid var(--vwx-line); border-radius: 16px; padding: 9px 11px; backdrop-filter: blur(var(--vtmc-blur, 16px)); display: flex; flex-direction: column; gap: 3px; min-height: 78px; }
+.vwx-tile-label { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vwx-dim); }
+.vwx-tile-label i { margin-right: 3px; }
+.vwx-tile-value { font-size: 20px; font-weight: 500; color: #fff; }
+.vwx-tile-value.small { font-size: 13px; font-weight: 600; }
+.vwx-tile-sub { font-size: 10.5px; color: var(--vwx-dim); margin-top: auto; }
+.vwx-tile.is-sunrise { border-color: rgba(210, 171, 69, 0.4); }
+.vwx-tile.is-sunrise .vwx-tile-value { color: var(--vwx-gold); }
+.vwx-tile-moon { display: flex; align-items: center; gap: 8px; }
+.vwx-moon-dark { fill: rgba(255, 255, 255, 0.1); stroke: rgba(255, 255, 255, 0.18); stroke-width: 0.5; }
+.vwx-moon-lit { fill: #f2ead7; filter: drop-shadow(0 0 3px rgba(255, 240, 200, 0.6)); }
+.vwx--smoke .vwx-moon-lit { fill: #e8805a; }
+
+/* ---------- Storyteller ---------- */
+.vwx-st { background: rgba(8, 6, 10, 0.62); }
+.vwx-muted { font-size: 10.5px; color: var(--vwx-faint); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vwx .vwx-btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; border-radius: 12px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(160deg, var(--vwx-accent), rgba(var(--vwx-accent-rgb), 0.55)); box-shadow: 0 4px 18px rgba(var(--vwx-accent-rgb), 0.3); }
+.vwx .vwx-btn:hover { filter: brightness(1.12); }
+.vwx-temp-form { display: flex; gap: 5px; align-items: center; }
+.vwx-temp-form input { flex: 1 1 auto; min-width: 0; width: 100%; height: 32px; text-align: center; font-size: 15px; font-weight: 600; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--vwx-line); border-radius: 10px; color: #fff; }
+.vwx .vwx-chip { flex: 0 0 auto; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--vwx-line); font-size: 12px; font-weight: 600; }
+.vwx .vwx-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.vwx .vwx-chip.is-accent { background: var(--vwx-accent); border-color: transparent; color: #fff; }
+.vwx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.vwx .vwx-link { font-size: 11.5px; font-weight: 600; color: var(--vwx-accent); filter: brightness(1.4); }
+.vwx-switch { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--vwx-dim); }
+.vwx-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.vwx-switch span { position: relative; flex: 0 0 auto; width: 30px; height: 18px; border-radius: 999px; background: rgba(255, 255, 255, 0.15); transition: background 0.15s; }
+.vwx-switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.vwx-switch input:checked + span { background: var(--vwx-accent); }
+.vwx-switch input:checked + span::after { transform: translateX(12px); }
+.vwx-switch input:focus-visible + span { outline: 2px solid var(--vwx-accent); outline-offset: 2px; }
+
+.vwx-conds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.vwx .vwx-cond-btn { position: relative; display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--vwx-line); font-size: 11.5px; text-align: left; }
+.vwx .vwx-cond-btn i { width: 14px; text-align: center; color: var(--vwx-dim); }
+.vwx .vwx-cond-btn:hover { background: rgba(255, 255, 255, 0.11); }
+.vwx .vwx-cond-btn.is-active { background: linear-gradient(160deg, var(--vwx-accent), rgba(var(--vwx-accent-rgb), 0.5)); border-color: transparent; color: #fff; }
+.vwx .vwx-cond-btn.is-active i { color: #fff; }
+.vwx-cond-btn.in-season::after, .vwx-dot { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--vwx-gold); }
+.vwx-cond-btn.in-season::after { position: absolute; top: 6px; right: 6px; }
+.vwx-legend { display: flex; align-items: center; gap: 6px; }
+
+.vwx-more { font-size: 11.5px; color: var(--vwx-dim); border-top: 1px solid var(--vwx-line); padding-top: 7px; }
+.vwx-more summary { cursor: pointer; padding: 2px 0; font-weight: 600; }
+.vwx-more[open] summary { margin-bottom: 7px; }
+.vwx-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
+.vwx-list-row { display: flex; align-items: center; gap: 6px; }
+.vwx-list-row > span { flex: 0 0 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vwx-text); }
+.vwx-list-row select, .vwx-list-row input { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 7px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--vwx-line); color: var(--vwx-text); font-size: 11.5px; }
+.vwx-list-row select option { background: #151014; }
+.vwx-list-row .vwx-chip { height: 28px; min-width: 28px; }
+
+.vwx :focus-visible { outline: 2px solid var(--vwx-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .vwx-switch span, .vwx-switch span::after { transition: none; } }
+body.vtmc-reduce-motion .vwx-switch span, body.vtmc-reduce-motion .vwx-switch span::after { transition: none; }

@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-weather",
   "title": "VtM Chronicle Suite — Phone: Weather",
-  "description": "Adds a Weather app to the VtM Chronicle Phone: the GM sets a current temperature and condition (rain, thunderstorm, hurricane, etc), and the High/Low for the day are calculated automatically from typical Las Vegas climate for the chronicle's current month. Every player sees the same shared weather, shown on the phone's lock screen. Can optionally trigger a Foundry Playlist per condition for ambient weather sound. Requires vtm-chronicle-phone.",
-  "version": "0.3.2",
+  "description": "Adds a Weather app to the VtM Chronicle Phone with Las Vegas desert weather: the Storyteller picks a condition (clear, wind, dust storm, extreme heat, monsoon storm, flash flood, wildfire smoke, rare snow) or rolls one that fits the month, and the temperature follows a typical Las Vegas day along the chronicle clock. Everyone sees the same weather, hour by hour until sunrise, sunset and sunrise times, hours of darkness and the moon. Can trigger a Foundry Playlist per condition. Requires vtm-chronicle-phone.",
+  "version": "0.4.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -30,7 +30,7 @@
       {
         "id": "vtm-chronicle-phone-calendar",
         "type": "module",
-        "reason": "Uses the chronicle's current month for seasonal Las Vegas temperature ranges; falls back to the real-world month without it."
+        "reason": "Weather follows the chronicle clock (temperature through the night, sunrise and sunset for the chronicle date); falls back to the real-world date without it."
       }
     ]
   },
@@ -48,5 +48,8 @@
     {
       "name": "genny"
     }
+  ],
+  "styles": [
+    "styles/weather.css"
   ]
 }
