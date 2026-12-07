@@ -40,7 +40,7 @@ without the earlier conversations.
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
 | vtm-chronicle-phone | 0.34.0 |
-| vtm-chronicle-phone-bank | 0.1.7 |
+| vtm-chronicle-phone-bank | 0.2.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
@@ -57,6 +57,20 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-07): Bank 0.2.0 Checking and Savings
+
+Branch `claude/project-thread-pmt4qi`, merged to master. Every account has a
+real `savings` balance next to checking (`balance`), seeded from a new money
+table column "Starting savings" (0 / 3k / 15k / 50k / 200k / 1M). Player home
+shows two account cards, a Transfer button (new player op `move`), and
+Checking / Savings tabs on Activity; savings-side transactions carry
+`acct: 'savings'`. A buy past checking drains savings first, then a "Transfer
+from Investments" covers the rest (0 dots: declined). Losing a dot also moves
+excess savings out to investments. Storyteller page: both balances, post to
+either, set both. Ledger: savings = The stash. `api.summary` adds `savings`;
+`deposit`/`charge` take `account`. Tests `tests/bank-test.mjs` (166 pass).
+Not yet tried in Foundry.
 
 ## What changed recently (2026-12-07): Calls 0.9 phone numbers and wiretaps
 

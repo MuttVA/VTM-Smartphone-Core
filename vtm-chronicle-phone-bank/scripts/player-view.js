@@ -5,15 +5,15 @@
  *   Resources       -> the account name (Everyday Checking ... Private Client)
  *   needs a roll    -> "For your security, verify this payment"
  *   strain          -> a "Spending insight" card
- *   buying past the -> a "Transfer from Savings" line before the charge
- *   balance
+ *   buying past the -> a "Transfer from Savings" line before the charge (savings is a real
+ *   balance             second balance since 0.2.0; past it, a "Transfer from Investments")
  */
 
 import { needsRoll, money, signedMoney, parseAmount } from './money.js'
 import {
   MODULE_ID, getAccount, resourcesDots, financeDots, request, bankName, rollTrigger, table, styleOf
 } from './store.js'
-import { words, TIER_NAMES, RESERVE_LINES } from './words.js'
+import { words, TIER_NAMES, RESERVE_LINES, SAVINGS_NAMES } from './words.js'
 import { resourcesRoll } from './roll.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -93,6 +93,9 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   const serviceOk = style === 'ledger' || !phone?.hasService || phone.hasService(ctx.user, ctx.isNpcPhone ? actor : null) !== false
   const dots = resourcesDots(actor)
   const tier = TIER_NAMES[style][dots]
+  const savingsName = SAVINGS_NAMES[style][dots]
+  const ledger = style === 'ledger'
+  const isSavings = (t) => t.acct === 'savings'
   const first = (actor.name || '').split(/\s+/)[0]
   const go = (screen, extra = {}) => { Object.assign(state, { screen, ...extra }); ctx.rerender() }
   const txRow = (t) => txRowHtml(t, W)
@@ -105,8 +108,29 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   } else if (screen === 'offline') {
     body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div>${W.offline}<button class="mmb-btn ghost" data-act="home">${esc(W.back)}</button></div>`
   } else if (screen === 'activity') {
+    const which = state.acct === 'savings' ? 'savings' : 'checking'
+    const list = acct.tx.filter(t => (which === 'savings') === isSavings(t))
+    const bal = which === 'savings' ? acct.savings : acct.balance
     body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.activityTitle)}</h2>
-      <ul class="mmb-card mmb-list">${acct.tx.length ? acct.tx.map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}</ul>`
+      <div class="mmb-tabs" role="tablist">
+        <button role="tab" class="mmb-tab${which === 'checking' ? ' on' : ''}" aria-selected="${which === 'checking'}" data-act="activity" data-acct="checking">${esc(W.checkingTitle)}</button>
+        <button role="tab" class="mmb-tab${which === 'savings' ? ' on' : ''}" aria-selected="${which === 'savings'}" data-act="activity" data-acct="savings">${esc(W.savingsTitle)}</button>
+      </div>
+      <div class="mmb-row-between mmb-tab-head"><span class="mmb-sub">${esc(which === 'savings' ? (ledger ? W.savingsBalance : `${savingsName} ••${acct.savingsLast4}`) : (ledger ? W.balanceLabel : `${tier} ••${acct.last4}`))}</span><strong>${esc(money(bal))}</strong></div>
+      <ul class="mmb-card mmb-list">${list.length ? list.map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}</ul>`
+  } else if (screen === 'move') {
+    const toSavings = state.moveTo !== 'checking'
+    body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.moveTitle)}</h2>
+      <p class="mmb-sub">${esc(W.moveSub)}</p>
+      <form class="mmb-card mmb-form" data-form="move">
+        <div class="mmb-seg mmb-seg-stack" role="radiogroup" aria-label="${esc(W.moveTitle)}">
+          <label><input type="radio" name="to" value="savings"${toSavings ? ' checked' : ''}> <span>${esc(W.moveToSavings(acct.last4, acct.savingsLast4))}</span></label>
+          <label><input type="radio" name="to" value="checking"${toSavings ? '' : ' checked'}> <span>${esc(W.moveToChecking(acct.last4, acct.savingsLast4))}</span></label>
+        </div>
+        <div class="mmb-move-bal"><span>${esc(W.checkingTitle)}<strong>${esc(money(acct.balance))}</strong></span><span>${esc(W.savingsTitle)}<strong>${esc(money(acct.savings))}</strong></span></div>
+        <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00" value="${esc(state.moveDraft ?? '')}"></label>
+        <button class="mmb-btn" type="submit"${state.busy ? ' disabled' : ''}>${esc(state.busy ? W.sending : W.moveBtn)}</button>
+      </form>`
   } else if (screen === 'pay') {
     body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.payTitle)}</h2>
       <p class="mmb-sub">${esc(W.payFrom(tier, acct.last4))}</p>
@@ -129,11 +153,12 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   } else if (screen === 'done') {
     const r = state.result ?? {}
     const declined = r.status === 'declined'
+    const moved = !!state.moved
     body = `<div class="mmb-center">
       <div class="mmb-badge-icon ${declined ? 'bad' : 'good'}" aria-hidden="true">${declined ? '×' : '✓'}</div>
-      <h3>${esc(declined ? W.declinedTitle : state.sentTo ? W.sentTitle : W.paidTitle)}</h3>
-      <p>${esc(money(state.sel?.amount))} · ${esc(state.sentTo ?? state.sel?.merchant)}</p>
-      ${declined ? `<p class="mmb-sub">${esc(acct.frozen ? W.declinedFrozen : W.declinedBroke)}</p>` : ''}
+      <h3>${esc(declined ? W.declinedTitle : moved ? W.moveDone : state.sentTo ? W.sentTitle : W.paidTitle)}</h3>
+      <p>${esc(money(state.sel?.amount))} · ${esc(moved ? state.moved : (state.sentTo ?? state.sel?.merchant))}</p>
+      ${declined ? `<p class="mmb-sub">${esc(acct.frozen ? W.declinedFrozen : r.reason === 'short' ? W.moveShort : W.declinedBroke)}</p>` : ''}
       ${r.status === 'covered' ? `<div class="mmb-note">${esc(W.covered)}</div>` : ''}
       <button class="mmb-btn ghost" data-act="home">${esc(W.done)}</button></div>`
   } else if (screen === 'send') {
@@ -152,27 +177,34 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const review = acct.pending.filter(p => p.status !== 'prompted')
     const insight = W.insight[Math.min(acct.strain, 3)]
     const pill = style === 'ledger' ? '' : `<span class="mmb-pill">${dots >= 4 ? 'PRIVATE' : dots === 3 ? 'PREMIER' : 'MEMBER'}</span>`
-    const reserve = style === 'ledger' ? `${tier}. ${RESERVE_LINES.ledger[dots]}.` : RESERVE_LINES.bank[dots]
+    const reserve = ledger ? `${tier}. ${RESERVE_LINES.ledger[dots]}.` : RESERVE_LINES.bank[dots]
+    const checkingTx = acct.tx.filter(t => !isSavings(t))
     // Two wrappers that vanish upright (display: contents) and become the two columns sideways.
     body = `<div class="mmb-col mmb-col-a">
       ${acct.frozen ? `<div class="mmb-note bad">${W.frozen}</div>` : ''}
       ${prompted.map(p => `<div class="mmb-note info"><span>${W.actionNeeded(esc(money(p.amount)), esc(p.merchant))}</span><button class="mmb-btn small" data-act="open-verify" data-id="${p.id}">${esc(W.actionBtn)}</button></div>`).join('')}
-      <div class="mmb-card mmb-account">
-        <div class="mmb-row-between"><span class="mmb-acct-name">${esc(style === 'ledger' ? W.balanceLabel : `${tier} ••${acct.last4}`)}</span>${pill}</div>
+      <button class="mmb-card mmb-account" data-act="activity" data-acct="checking" aria-label="${esc(W.checkingTitle)} ${esc(W.activity)}">
+        <span class="mmb-row-between"><span class="mmb-acct-name">${esc(ledger ? W.balanceLabel : `${tier} ••${acct.last4}`)}</span>${pill}</span>
         <span class="mmb-balance">${esc(money(acct.balance))}</span>
-        ${style === 'ledger' ? '' : `<span class="mmb-sub">${esc(W.balanceLabel)}</span>`}
-      </div>
-      <div class="mmb-actions">
+        ${ledger ? '' : `<span class="mmb-sub">${esc(W.balanceLabel)}</span>`}
+      </button>
+      <button class="mmb-card mmb-account mmb-savings" data-act="activity" data-acct="savings" aria-label="${esc(W.savingsTitle)} ${esc(W.activity)}">
+        <span class="mmb-row-between"><span class="mmb-acct-name">${esc(ledger ? W.savingsTitle : `${savingsName} ••${acct.savingsLast4}`)}</span><span class="mmb-chev" aria-hidden="true">›</span></span>
+        <span class="mmb-balance small">${esc(money(acct.savings))}</span>
+        <span class="mmb-sub">${esc(W.savingsBalance)}</span>
+      </button>
+      <div class="mmb-actions four">
         <button class="mmb-btn" data-act="pay"${acct.frozen ? ' disabled' : ''}>${esc(W.pay)}</button>
         <button class="mmb-btn ghost" data-act="send"${acct.frozen ? ' disabled' : ''}>${esc(W.send)}</button>
-        <button class="mmb-btn ghost" data-act="activity">${esc(W.activity)}</button>
+        <button class="mmb-btn ghost" data-act="move"${acct.frozen ? ' disabled' : ''}>${esc(W.move)}</button>
+        <button class="mmb-btn ghost" data-act="activity" data-acct="checking">${esc(W.activity)}</button>
       </div></div><div class="mmb-col mmb-col-b">
       ${review.length ? `<ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.processing)}</li>${review.map(p => `<li class="mmb-tx"><span class="mmb-tx-icon pending" aria-hidden="true">◷</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(p.merchant)}</span><span class="mmb-tx-meta">${esc(W.pendingMeta)}</span></span><span class="mmb-tx-amt">${esc(signedMoney(-p.amount))}</span></li>`).join('')}</ul>` : ''}
       <div class="mmb-card mmb-list"><div class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(W.reserveTitle)}</span><span class="mmb-tx-meta mmb-wrap">${esc(reserve)}</span></span></div></div>
       ${insight ? `<div class="mmb-note warn"><span><strong>${esc(W.insightTitle)}</strong><br>${esc(insight)}</span></div>` : ''}
       <ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.recent)}</li>
-        ${acct.tx.length ? acct.tx.slice(0, 4).map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}
-        ${acct.tx.length > 4 ? `<li><button class="mmb-link-btn" data-act="activity">${esc(W.seeAll)}</button></li>` : ''}
+        ${checkingTx.length ? checkingTx.slice(0, 4).map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}
+        ${checkingTx.length > 4 ? `<li><button class="mmb-link-btn" data-act="activity" data-acct="checking">${esc(W.seeAll)}</button></li>` : ''}
       </ul></div>`
   }
 
@@ -204,7 +236,15 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       if (!Number.isFinite(amount)) { ui.notifications.warn('Enter an amount.'); return }
       state.sel = { amount }
       const toName = knownName(actor, state.toId, ctx)
-      run('transfer', { fromId: actor.id, toId: state.toId, amount, memo: data.memo }, (r) => go('done', { result: r, sentTo: toName }))
+      run('transfer', { fromId: actor.id, toId: state.toId, amount, memo: data.memo }, (r) => go('done', { result: r, sentTo: toName, moved: null }))
+    } else if (form.dataset.form === 'move') {
+      const amount = parseAmount(data.amount)
+      const to = data.to === 'checking' ? 'checking' : 'savings'
+      state.moveTo = to; state.moveDraft = data.amount
+      if (!Number.isFinite(amount)) { ui.notifications.warn('Enter an amount.'); return }
+      state.sel = { amount }
+      const label = to === 'savings' ? W.moveToSavings(acct.last4, acct.savingsLast4) : W.moveToChecking(acct.last4, acct.savingsLast4)
+      run('move', { actorId: actor.id, to, amount }, (r) => go('done', { result: r, sentTo: null, moved: label, moveDraft: r.status === 'ok' ? null : state.moveDraft }))
     }
   })
 
@@ -212,10 +252,11 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const btn = ev.target.closest('[data-act]')
     if (!btn || btn.disabled) return
     const act = btn.dataset.act
-    if (act === 'home') return go('home', { sel: null, result: null, sentTo: null, draft: null })
+    if (act === 'home') return go('home', { sel: null, result: null, sentTo: null, draft: null, moved: null })
     if (act === 'pay') return go('pay', { draft: null })
     if (act === 'send') return go('send')
-    if (act === 'activity') return go('activity')
+    if (act === 'activity') return go('activity', { acct: btn.dataset.acct === 'savings' ? 'savings' : 'checking' })
+    if (act === 'move') return go('move', { moveDraft: null })
     if (act === 'send-to') return go('send-amount', { toId: btn.dataset.id })
     if (act === 'open-verify') {
       const p = getAccount(actor).pending.find(x => x.id === btn.dataset.id)
@@ -226,7 +267,7 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       const sel = state.sel
       return run('purchase', { actorId: actor.id, merchant: sel.merchant, amount: sel.amount, pendingId: sel.pendingId }, (r) => {
         if (r.status === 'pending') go('processing')
-        else go('done', { result: r, sentTo: null })
+        else go('done', { result: r, sentTo: null, moved: null })
       })
     }
     if (act === 'verify') {
@@ -238,7 +279,7 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       const r = await request('purchase', { actorId: actor.id, merchant: sel.merchant, amount: sel.amount, roll, pendingId: sel.pendingId })
       state.busy = false
       if (r?.status === 'offline') return go('offline')
-      go('done', { result: r ?? {}, sentTo: null })
+      go('done', { result: r ?? {}, sentTo: null, moved: null })
     }
   })
 }

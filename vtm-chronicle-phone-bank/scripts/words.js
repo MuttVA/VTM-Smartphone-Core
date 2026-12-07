@@ -14,12 +14,19 @@ export const TIER_NAMES = {
   ledger: ['Pocket change', 'A coffee can of bills', 'A shoebox of cash', 'A floor safe', 'Safe-deposit boxes under other names', 'Caches across the city']
 }
 
+/** The savings account (0.2.0): a real second balance next to checking. */
+export const SAVINGS_NAMES = {
+  bank: ['Basic Savings', 'Everyday Savings', 'Plus Savings', 'Premier Savings', 'Private Banking Savings', 'Private Client Reserve'],
+  ledger: ['The stash', 'The stash', 'The stash', 'The stash', 'The stash', 'The stash']
+}
+
+/** What sits beyond checking and savings: the rest of the net worth, as words only. */
 export const RESERVE_LINES = {
   bank: [
-    'No linked accounts',
-    'Linked savings',
-    'Savings and a brokerage account',
-    'Savings, brokerage and a home equity line',
+    'No investments on file',
+    'No investments on file',
+    'A brokerage account',
+    'Brokerage and a home equity line',
     'Managed portfolio with a personal advisor',
     'Trusts and holdings, private banker on call'
   ],
@@ -44,7 +51,13 @@ const BANK = {
   color: '#0b5c63',
   greeting: true,
   balanceLabel: 'Available balance',
-  reserveTitle: 'Savings & investments',
+  checkingTitle: 'Checking', savingsTitle: 'Savings', savingsBalance: 'Savings balance',
+  reserveTitle: 'Investments',
+  move: 'Transfer', moveTitle: 'Transfer between accounts', moveSub: 'Move money between your checking and savings. Transfers are instant.',
+  moveToSavings: (c, s) => `Checking ••${c} → Savings ••${s}`, moveToChecking: (c, s) => `Savings ••${s} → Checking ••${c}`,
+  moveBtn: 'Transfer now', moveDone: 'Transfer complete', moveShort: "There isn't enough in that account for this transfer.",
+  txToSavings: 'Transfer to Savings', txToChecking: 'Transfer to Checking', txFromChecking: 'Transfer from Checking', txMoveMeta: 'Internal transfer',
+  txInvest: 'Transfer from Investments', txInvestMeta: 'Brokerage sale', txInvestOut: 'Transfer to Investments',
   home: 'Accounts',
   pay: 'Pay', payTitle: 'Pay', payTo: 'Pay to', payPlaceholder: 'Merchant or business',
   payFrom: (tier, last4) => `Pay a merchant from ${tier} ••${last4}.`,
@@ -93,7 +106,13 @@ const LEDGER = {
   color: '#6b4a2b',
   greeting: false,
   balanceLabel: 'Cash on hand',
-  reserveTitle: 'The stash',
+  checkingTitle: 'Cash on hand', savingsTitle: 'The stash', savingsBalance: 'Put away',
+  reserveTitle: "What it's in",
+  move: 'Stash', moveTitle: 'Move cash', moveSub: 'Put cash away in the stash, or dig some out.',
+  moveToSavings: () => 'Pocket → the stash', moveToChecking: () => 'The stash → pocket',
+  moveBtn: 'Move it', moveDone: 'Done', moveShort: "There isn't that much there.",
+  txToSavings: 'Put away in the stash', txToChecking: 'Took out of the stash', txFromChecking: 'From cash on hand', txMoveMeta: 'Stash',
+  txInvest: 'Sold off valuables', txInvestMeta: 'Through a fence', txInvestOut: 'Turned into valuables',
   home: 'Ledger',
   pay: 'Spend', payTitle: 'Spend', payTo: 'Paid to', payPlaceholder: 'Who, or what for',
   payFrom: () => 'Cash only. Nothing with your name on it.',

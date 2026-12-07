@@ -9,7 +9,7 @@
  */
 
 import {
-  normalizeTable, costRating, needsRoll, rollOutcome, coverAmount, clampDots, money
+  normalizeTable, costRating, needsRoll, rollOutcome, coverPlan, clampDots, money
 } from './money.js'
 import { words, TIER_NAMES, INCOME_SOURCES } from './words.js'
 
@@ -56,12 +56,18 @@ function last4 (id) {
   return String(h).padStart(4, '0')
 }
 
-/** The account as stored, or a fresh one seeded from the Resources dots (not saved until something changes). */
+/**
+ * The account as stored, or a fresh one seeded from the Resources dots (not saved until something changes).
+ * `balance` is checking; `savings` (0.2.0) is the second account. An account from before 0.2.0 gets the
+ * table's starting savings for its dots the first time it is read, and keeps it from its next save on.
+ */
 export function getAccount (actor) {
   const stored = actor?.getFlag?.(MODULE_ID, 'account')
   if (stored && typeof stored === 'object' && Number.isFinite(Number(stored.balance))) {
     return {
       balance: Number(stored.balance),
+      savings: stored.savings != null && Number.isFinite(Number(stored.savings)) ? Number(stored.savings) : table().levels[resourcesDots(actor)].savings,
+      savingsLast4: stored.savingsLast4 || last4(`${actor.id}:savings`),
       strain: Number(stored.strain) || 0,
       frozen: !!stored.frozen,
       last4: stored.last4 || last4(actor.id),
@@ -76,6 +82,8 @@ export function getAccount (actor) {
   const dots = resourcesDots(actor)
   return {
     balance: table().levels[dots].checking,
+    savings: table().levels[dots].savings,
+    savingsLast4: last4(`${actor?.id ?? ''}:savings`),
     strain: 0,
     frozen: false,
     last4: last4(actor?.id ?? ''),
@@ -97,6 +105,29 @@ async function saveAccount (actor, acct) {
 }
 
 const newTx = (name, amount, kind, meta = '') => ({ id: foundry.utils.randomID(), at: Date.now(), name: String(name).slice(0, 80), amount, kind, meta: String(meta).slice(0, 80) })
+/** A savings-side entry (0.2.0). Entries without `acct` are checking. */
+const savingsTx = (name, amount, kind, meta = '') => ({ ...newTx(name, amount, kind, meta), acct: 'savings' })
+const cents = (n) => Math.round(Number(n) * 100) / 100
+
+/**
+ * Top up checking so `amount` can leave it: savings first, then investments (0.2.0). Writes the
+ * transfer lines on both sides. Returns false (nothing changed) when the money isn't there at all.
+ */
+function coverFromSavings (actor, acct, amount, W) {
+  const plan = coverPlan(amount, acct.balance, acct.savings, resourcesDots(actor))
+  if (!plan.ok) return false
+  if (plan.fromSavings > 0) {
+    acct.savings = cents(acct.savings - plan.fromSavings)
+    acct.tx.unshift(savingsTx(W.txToChecking, -plan.fromSavings, 'out', W.txMoveMeta))
+    acct.tx.unshift(newTx(W.txCover, plan.fromSavings, 'in', W.txCoverMeta))
+    acct.balance = cents(acct.balance + plan.fromSavings)
+  }
+  if (plan.fromInvest > 0) {
+    acct.tx.unshift(newTx(W.txInvest, plan.fromInvest, 'in', W.txInvestMeta))
+    acct.balance = cents(acct.balance + plan.fromInvest)
+  }
+  return plan.fromSavings + plan.fromInvest > 0 ? 'covered' : true
+}
 
 /* ------------------------------------------------------------- side effects */
 
@@ -156,27 +187,22 @@ function wireLarge (actor, amount, what) {
 
 /** Post a purchase (no roll left to make). Returns 'paid' | 'declined'. */
 async function postPurchase (actor, acct, { merchant, amount, note = '' }) {
-  const dots = resourcesDots(actor)
   const W = words(styleOf(actor))
   if (acct.frozen) {
     acct.tx.unshift(newTx(merchant, 0, 'declined', W.txDeclinedFrozen))
     return 'declined'
   }
-  const cover = coverAmount(amount, acct.balance)
-  if (cover > 0 && dots === 0) {
+  const cover = coverFromSavings(actor, acct, amount, W)
+  if (!cover) {
     acct.tx.unshift(newTx(merchant, 0, 'declined', W.txDeclinedBroke))
     return 'declined'
-  }
-  if (cover > 0) {
-    acct.tx.unshift(newTx(W.txCover, cover, 'in', W.txCoverMeta))
-    acct.balance += cover
   }
   acct.balance = Math.round((acct.balance - amount) * 100) / 100
   acct.tx.unshift(newTx(merchant, -amount, 'out', note || W.txCard))
   const ledger = styleOf(actor) === 'ledger'
   wire('bank.purchase', { title: `${actor.name} paid ${merchant}, ${money(amount)}${ledger ? ' (cash)' : ''}`, detail: ledger ? 'Cash from their ledger: no paper trail.' : '', actorId: actor.id, data: { amount, merchant, cash: ledger } })
   wireLarge(actor, amount, `paid ${merchant}`)
-  return cover > 0 ? 'covered' : 'paid'
+  return cover === 'covered' ? 'covered' : 'paid'
 }
 
 function applyRoll (actor, acct, roll, merchant, amount) {
@@ -235,13 +261,12 @@ const OPS = {
       await saveAccount(from, a)
       return { status: 'declined' }
     }
-    const cover = coverAmount(amount, a.balance)
-    if (cover > 0 && resourcesDots(from) === 0) {
+    const cover = coverFromSavings(from, a, amount, WA)
+    if (!cover) {
       a.tx.unshift(newTx(to.name, 0, 'declined', WA.txDeclinedBroke))
       await saveAccount(from, a)
       return { status: 'declined' }
     }
-    if (cover > 0) { a.tx.unshift(newTx(WA.txCover, cover, 'in', WA.txCoverMeta)); a.balance += cover }
     const note = String(memo || '').trim().slice(0, 60)
     a.balance = Math.round((a.balance - amount) * 100) / 100
     a.tx.unshift(newTx(to.name, -amount, 'out', note ? `${WA.txSent} · "${note}"` : WA.txSent))
@@ -252,7 +277,31 @@ const OPS = {
     await notify(to, bankName(), WB.nGot(from.name, money(amount), note))
     wire('bank.transfer', { title: `${from.name} sent ${to.name} ${money(amount)}`, detail: note, actorId: from.id, data: { amount, toId: to.id } })
     wireLarge(from, amount, `sent money to ${to.name}`)
-    return { status: cover > 0 ? 'covered' : 'paid' }
+    return { status: cover === 'covered' ? 'covered' : 'paid' }
+  },
+
+  /** 0.2.0: a player moves money between their own checking and savings. */
+  async move ({ actorId, to, amount }) {
+    const actor = game.actors.get(actorId)
+    if (!actor) return { status: 'error' }
+    amount = cents(amount)
+    if (!(amount > 0) || (to !== 'savings' && to !== 'checking')) return { status: 'error' }
+    const acct = getAccount(actor)
+    const W = words(styleOf(actor))
+    if (acct.frozen) return { status: 'declined', reason: 'frozen' }
+    const source = to === 'savings' ? acct.balance : acct.savings
+    if (amount > source + 0.001) return { status: 'declined', reason: 'short' }
+    if (to === 'savings') {
+      acct.balance = cents(acct.balance - amount); acct.savings = cents(acct.savings + amount)
+      acct.tx.unshift(newTx(W.txToSavings, -amount, 'out', W.txMoveMeta))
+      acct.tx.unshift(savingsTx(W.txFromChecking, amount, 'in', W.txMoveMeta))
+    } else {
+      acct.savings = cents(acct.savings - amount); acct.balance = cents(acct.balance + amount)
+      acct.tx.unshift(savingsTx(W.txToChecking, -amount, 'out', W.txMoveMeta))
+      acct.tx.unshift(newTx(W.txCover, amount, 'in', W.txMoveMeta))
+    }
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
   },
 
   /* ----- Storyteller-only from here (GM clients only) ----- */
@@ -300,12 +349,21 @@ const OPS = {
       const dots = resourcesDots(actor)
       if (top && dots > 0) await top.update({ 'system.points': dots - 1 })
       const newDots = Math.max(dots - 1, 0)
-      const income = table().levels[newDots].checking
-      // A balance far above what the new level supports gets trimmed back into "savings".
-      if (acct.balance > income * 3) {
-        const trim = Math.round((acct.balance - income * 2) * 100) / 100
-        acct.balance -= trim
-        acct.tx.unshift(newTx(words(styleOf(actor)).txTrim, -trim, 'out', words(styleOf(actor)).txCoverMeta))
+      const level = table().levels[newDots]
+      const WL = words(styleOf(actor))
+      // A checking balance far above what the new level supports is swept into savings...
+      if (acct.balance > level.checking * 3) {
+        const trim = cents(acct.balance - level.checking * 2)
+        acct.balance = cents(acct.balance - trim)
+        acct.savings = cents(acct.savings + trim)
+        acct.tx.unshift(newTx(WL.txTrim, -trim, 'out', WL.txCoverMeta))
+        acct.tx.unshift(savingsTx(WL.txFromChecking, trim, 'in', WL.txMoveMeta))
+      }
+      // ...and savings far above it is tied up in investments, out of reach (0.2.0).
+      if (acct.savings > Math.max(level.savings, 1000) * 3) {
+        const trim = cents(acct.savings - Math.max(level.savings, 1000) * 2)
+        acct.savings = cents(acct.savings - trim)
+        acct.tx.unshift(savingsTx(WL.txInvestOut, -trim, 'out', WL.txInvestMeta))
       }
       await notify(actor, bankName(), words(styleOf(actor)).nLower(TIER_NAMES[styleOf(actor)][newDots]))
       wire('bank.resourcesLost', { title: `${actor.name} lost a dot of Resources (now ${newDots})`, actorId: actor.id, severity: 'warn' })
@@ -315,15 +373,17 @@ const OPS = {
     return { status: 'ok' }
   },
 
-  async stPost ({ actorId, kind, name, amount, meta = '' }) {
+  async stPost ({ actorId, kind, name, amount, meta = '', account = 'checking' }) {
     const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
     amount = Math.round(Number(amount) * 100) / 100
     if (!(amount > 0)) return { status: 'error' }
     const acct = getAccount(actor)
     const signed = kind === 'deposit' ? amount : -amount
-    acct.balance = Math.round((acct.balance + signed) * 100) / 100
+    const toSavings = account === 'savings'
+    if (toSavings) acct.savings = cents(acct.savings + signed)
+    else acct.balance = cents(acct.balance + signed)
     const W = words(styleOf(actor))
-    acct.tx.unshift(newTx(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
+    acct.tx.unshift((toSavings ? savingsTx : newTx)(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
     await saveAccount(actor, acct)
     if (kind === 'deposit') await notify(actor, bankName(), W.nDeposit(money(amount)))
     const cash = styleOf(actor) === 'ledger'
@@ -331,10 +391,11 @@ const OPS = {
     return { status: 'ok' }
   },
 
-  async stSetBalance ({ actorId, balance }) {
+  async stSetBalance ({ actorId, balance, savings }) {
     const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
     const acct = getAccount(actor)
-    acct.balance = Math.round(Number(balance) * 100) / 100 || 0
+    if (balance != null && Number.isFinite(Number(balance))) acct.balance = cents(balance) || 0
+    if (savings != null && Number.isFinite(Number(savings))) acct.savings = cents(savings) || 0
     await saveAccount(actor, acct)
     return { status: 'ok' }
   },
@@ -342,7 +403,9 @@ const OPS = {
   async stReseed ({ actorId }) {
     const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
     const acct = getAccount(actor)
-    acct.balance = table().levels[resourcesDots(actor)].checking
+    const level = table().levels[resourcesDots(actor)]
+    acct.balance = level.checking
+    acct.savings = level.savings
     await saveAccount(actor, acct)
     return { status: 'ok' }
   },

@@ -4,7 +4,8 @@ A banking app for the VtM Chronicle Phone, called **Mojave Mutual** by default (
 
 ## What players see
 
-- **Accounts:** the balance, the account name, a "Savings & investments" line, recent transactions, and anything still processing.
+- **Accounts:** two accounts, **Checking** (the account name, e.g. Plus Checking ••9783) and **Savings** (Plus Savings ••7254), each with its own balance and its own activity (tap a card). Below them an "Investments" line, recent checking transactions, and anything still processing.
+- **Transfer:** move money between checking and savings, instantly, both ways.
 - **Pay:** type a merchant and an amount. Small payments just go through.
 - **Verify this payment:** a large payment for the account asks the player to verify it. That button is really the Resources roll (below). The dice appear in Foundry chat, not on the phone.
 - **Send:** send money to any player character, or to anyone saved in the phone's Contacts (SPCs included, shown by their contact name). They get a notification.
@@ -17,21 +18,21 @@ The game shows through bank language only:
 | Resources dots | The account name: Basic, Everyday, Plus or Premier Checking, Private Banking, Private Client |
 | A roll is needed | "For your security, verify this payment" |
 | Strain | A "Spending insight" card |
-| Paying more than checking holds | A "Transfer from Savings" line right before the charge |
+| Paying more than checking holds | A "Transfer from Savings" line right before the charge, out of the real savings balance; once savings is empty, a "Transfer from Investments" for the rest (Resources 1+; at 0 dots it's declined) |
 | A lost dot | A notification: "Your account has changed to …" |
 | Restricted by the Storyteller | "Your account is temporarily restricted" |
 | No GM online | "We can't reach our servers" |
 
 ## The money table (2024 dollars)
 
-| Dots | Net worth it stands for | Income / month | Typical checking | No roll below |
-|---|---|---|---|---|
-| 0 | under $1,000 | none | $150 | $100 |
-| 1 | $1k to $20k | $2,200 | $1,500 | $100 |
-| 2 | $20k to $100k | $4,500 | $6,000 | $1,000 |
-| 3 | $100k to $400k | $8,000 | $15,000 | $5,000 |
-| 4 | $400k to $2M | $20,000 | $60,000 | $25,000 |
-| 5 | $2M and up | $100,000 | $300,000 | $250,000 |
+| Dots | Net worth it stands for | Income / month | Typical checking | Starting savings | No roll below |
+|---|---|---|---|---|---|
+| 0 | under $1,000 | none | $150 | $0 | $100 |
+| 1 | $1k to $20k | $2,200 | $1,500 | $3,000 | $100 |
+| 2 | $20k to $100k | $4,500 | $6,000 | $15,000 | $1,000 |
+| 3 | $100k to $400k | $8,000 | $15,000 | $50,000 | $5,000 |
+| 4 | $400k to $2M | $20,000 | $60,000 | $200,000 | $25,000 |
+| 5 | $2M and up | $100,000 | $300,000 | $1,000,000 | $250,000 |
 
 Every row is editable in the Storyteller's app (Edit the money table): net worth, income, starting checking and "no roll below" for each dot. A purchase's cost rating, the Difficulty before strain, is the highest dot level whose "no roll below" the price reaches. With the defaults that's cost 1 from $100, 2 from $1,000, 3 from $5,000, 4 from $25,000 and 5 from $250,000.
 
@@ -79,9 +80,19 @@ Turned wide, the home screen puts the balance and the Pay, Send and Activity
 buttons on the left and the lists on the right. Other screens are a centred
 column. Upright is unchanged.
 
+## Checking and Savings (0.2.0, not yet tried in Foundry)
+
+- Every account now has a real savings balance next to checking. New accounts start with the table's "Starting savings" for their dots; an account from before 0.2.0 gets that amount the first time it's opened.
+- Players: two account cards, a **Transfer** button (checking to savings and back), and Checking / Savings tabs on Activity. Pay and Send always come out of checking.
+- A payment bigger than checking pulls from savings first. When savings runs dry, the rest comes from "Investments" (the rest of the net worth the dots stand for), so the Resources roll still decides what a character can afford.
+- Losing a dot: checking far above the new level is swept into savings (as before), and savings far above it is moved out to investments, out of reach.
+- Storyteller: Checking and Savings on the account page, charge or deposit into either, set both balances, "Reset to Resources" resets both, and the money table has a Starting savings field per dot.
+- Ledger characters: savings is **The stash**, a real amount of cash put away; Transfer reads **Stash**. Past the stash they "sell off valuables through a fence".
+- `api.summary()` adds `savings` and `savingsText`; `api.deposit()` and `api.charge()` take `account: 'savings'`.
+
 ## Under the hood
 
-- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`).
+- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`): `balance` is checking, `savings` the savings balance, and transactions with `acct: 'savings'` belong to savings.
 - Every change runs on one client: a GM's own, or the lead GM's for a player (over the module socket), so a transfer between two characters is never half done.
 - Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default, bank accounts only), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
 - Tests: `node tests/bank-test.mjs`.

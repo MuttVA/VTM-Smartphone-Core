@@ -1,4 +1,4 @@
-// Phone: Bank 0.1.0 ("Mojave Mutual"): the money rules, plus the account ops run against a mocked Foundry as the GM.
+// Phone: Bank 0.1.0-0.2.0 ("Mojave Mutual"): the money rules, plus the account ops run against a mocked Foundry as the GM.
 //   node tests/bank-test.mjs
 let pass = 0
 let fail = 0
@@ -146,6 +146,56 @@ ok(S.getAccount(marisol).tx[0].meta.startsWith('Got') && S.getAccount(nadia).tx[
 ok(notes.some(n => n.title === 'Ledger' && /handed you/.test(n.body)), 'ledger notifications')
 ok(W.TIER_NAMES.ledger.length === 6 && W.RESERVE_LINES.ledger.length === 6 && W.INCOME_SOURCES.ledger.length === 6, 'ledger word lists complete')
 for (const k of Object.keys(W.WORDS.bank)) ok(k in W.WORDS.ledger, `ledger has "${k}"`)
+
+// --- 0.2.0: Checking and Savings
+ok(M.coverPlan(500, 800, 1000, 2).fromSavings === 0, 'no cover needed: nothing from savings')
+let cp = M.coverPlan(1000, 800, 5000, 2)
+ok(cp.ok && cp.fromSavings === 500 && cp.fromInvest === 0, 'short checking drawn from savings first')
+cp = M.coverPlan(10000, 800, 2000, 2)
+ok(cp.ok && cp.fromSavings === 2000 && cp.fromInvest === 7500, 'savings emptied, the rest sold from investments')
+ok(!M.coverPlan(10000, 800, 2000, 0).ok && M.coverPlan(1000, 800, 2000, 0).ok, 'at 0 dots only savings can cover')
+ok(M.DEFAULT_TABLE.levels.every(l => Number.isFinite(l.savings)) && M.normalizeTable({ levels: [{}, { savings: 'x' }] }).levels[1].savings === 3000, 'table has starting savings')
+const saver = makeActor('a4', 'Jo Saver', 1, 1)
+actors.push(saver)
+let sa = S.getAccount(saver)
+ok(sa.balance === 1500 && sa.savings === 3000 && sa.savingsLast4 !== sa.last4, 'new account: checking and savings from the table')
+r = await S.request('move', { actorId: 'a4', to: 'savings', amount: 500 })
+sa = S.getAccount(saver)
+ok(r.status === 'ok' && sa.balance === 1000 && sa.savings === 3500, 'move checking -> savings')
+ok(sa.tx[0].acct === 'savings' && sa.tx[0].amount === 500 && !sa.tx[1].acct && sa.tx[1].amount === -500, 'move writes both sides')
+r = await S.request('move', { actorId: 'a4', to: 'checking', amount: 9999 })
+ok(r.status === 'declined' && r.reason === 'short' && S.getAccount(saver).savings === 3500, 'cannot move more than savings holds')
+r = await S.request('move', { actorId: 'a4', to: 'checking', amount: 0 })
+ok(r.status === 'error', 'zero move refused')
+r = await S.request('purchase', { actorId: 'a4', merchant: 'Rent', amount: 1800, roll: { successes: 5, difficulty: 2 } })
+sa = S.getAccount(saver)
+ok(r.status === 'covered' && sa.savings < 3500 && sa.savings >= 0 && sa.balance >= 0, 'purchase past checking pulls from real savings')
+ok(sa.tx.some(t => t.acct === 'savings' && t.name === 'Transfer to Checking'), 'savings shows the transfer out')
+const sBefore = sa.savings
+r = await S.request('purchase', { actorId: 'a4', merchant: 'Used car', amount: 9000, roll: { successes: 5, difficulty: 2 } })
+sa = S.getAccount(saver)
+ok(r.status === 'covered' && sa.savings === 0 && sa.tx.some(t => t.name === 'Transfer from Investments') && sBefore > 0, 'savings runs dry, investments cover the rest')
+await S.request('stPost', { actorId: 'a4', kind: 'deposit', name: 'Inheritance', amount: 2500, account: 'savings' })
+ok(S.getAccount(saver).savings === 2500 && S.getAccount(saver).tx[0].acct === 'savings', 'Storyteller deposit into savings')
+await S.request('stSetBalance', { actorId: 'a4', balance: 100, savings: 42 })
+ok(S.getAccount(saver).balance === 100 && S.getAccount(saver).savings === 42, 'Storyteller sets both balances')
+await S.request('stReseed', { actorId: 'a4' })
+ok(S.getAccount(saver).balance === 1500 && S.getAccount(saver).savings === 3000, 'reset to Resources resets both')
+await S.request('stFreeze', { actorId: 'a4', frozen: true })
+ok((await S.request('move', { actorId: 'a4', to: 'savings', amount: 10 })).status === 'declined', 'restricted account cannot move money')
+await S.request('stFreeze', { actorId: 'a4', frozen: false })
+// an account saved before 0.2.0 has no savings field: it gets the table's savings for its dots
+const legacy = makeActor('a5', 'Old Timer', 3, 1)
+actors.push(legacy)
+await legacy.setFlag('vtm-chronicle-phone-bank', 'account', { balance: 777, strain: 0, tx: [{ id: 'x', at: 1, name: 'Transfer from Savings', amount: 100, kind: 'in', meta: '' }] })
+ok(S.getAccount(legacy).savings === 50000 && S.getAccount(legacy).balance === 777, 'old account gets starting savings')
+await S.request('move', { actorId: 'a5', to: 'checking', amount: 1000 })
+ok(legacy.getFlag('vtm-chronicle-phone-bank', 'account').savings === 49000, 'and keeps it once saved')
+// losing a dot sweeps excess savings into investments
+await legacy.setFlag('vtm-chronicle-phone-bank', 'account', { ...legacy.getFlag('vtm-chronicle-phone-bank', 'account'), savings: 900000, lowerAsk: { from: 3, to: 2 } })
+await S.request('stLower', { actorId: 'a5', confirm: true })
+ok(S.getAccount(legacy).savings === 30000 && S.getAccount(legacy).tx[0].name === 'Transfer to Investments', 'lost dot ties up excess savings')
+ok(W.SAVINGS_NAMES.bank.length === 6 && W.SAVINGS_NAMES.ledger.length === 6, 'savings names per dot')
 
 console.log(`bank: ${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

@@ -17,15 +17,16 @@ export const DEFAULT_TABLE = {
   // One row per Resources dot, 0-5, all editable by the Storyteller. Dollars are 2024 dollars.
   //  netWorth     what the dots stand for (Storyteller-only text)
   //  income       monthly payday deposit
-  //  checking     the balance a new account starts with
+  //  checking     the checking balance a new account starts with
+  //  savings      the savings balance a new account starts with (0.2.0)
   //  noRollBelow  purchases under this go through with no roll at this many dots
   levels: [
-    { netWorth: 'under $1,000', income: 0, checking: 150, noRollBelow: 100 },
-    { netWorth: '$1,000 to $20,000', income: 2200, checking: 1500, noRollBelow: 100 },
-    { netWorth: '$20,000 to $100,000', income: 4500, checking: 6000, noRollBelow: 1000 },
-    { netWorth: '$100,000 to $400,000', income: 8000, checking: 15000, noRollBelow: 5000 },
-    { netWorth: '$400,000 to $2 million', income: 20000, checking: 60000, noRollBelow: 25000 },
-    { netWorth: '$2 million and up', income: 100000, checking: 300000, noRollBelow: 250000 }
+    { netWorth: 'under $1,000', income: 0, checking: 150, savings: 0, noRollBelow: 100 },
+    { netWorth: '$1,000 to $20,000', income: 2200, checking: 1500, savings: 3000, noRollBelow: 100 },
+    { netWorth: '$20,000 to $100,000', income: 4500, checking: 6000, savings: 15000, noRollBelow: 1000 },
+    { netWorth: '$100,000 to $400,000', income: 8000, checking: 15000, savings: 50000, noRollBelow: 5000 },
+    { netWorth: '$400,000 to $2 million', income: 20000, checking: 60000, savings: 200000, noRollBelow: 25000 },
+    { netWorth: '$2 million and up', income: 100000, checking: 300000, savings: 1000000, noRollBelow: 250000 }
   ]
 }
 
@@ -46,6 +47,7 @@ export function normalizeTable (raw) {
       netWorth: typeof row.netWorth === 'string' && row.netWorth.trim() ? row.netWorth.trim().slice(0, 60) : def.netWorth,
       income: num(row.income, def.income),
       checking: num(row.checking, def.checking),
+      savings: num(row.savings, def.savings),
       noRollBelow: Math.max(1, num(row.noRollBelow ?? fromBands, def.noRollBelow))
     }
   })
@@ -102,6 +104,21 @@ export function coverAmount (price, balance) {
   const short = Number(price) - Number(balance)
   if (short <= 0) return 0
   return Math.ceil((short + 250) / 100) * 100
+}
+
+/**
+ * Where the money for a short checking balance comes from (0.2.0). Savings first, all of it if need be;
+ * whatever savings can't cover is sold out of investments (the net worth the Resources dots stand for),
+ * rounded up to the next $100. At 0 dots there are no investments, so `ok` is false and the payment is declined.
+ */
+export function coverPlan (price, checking, savings, dots) {
+  const need = coverAmount(price, checking)
+  if (need <= 0) return { ok: true, fromSavings: 0, fromInvest: 0 }
+  const have = Math.max(0, Math.floor((Number(savings) || 0) * 100) / 100)
+  if (have >= need) return { ok: true, fromSavings: need, fromInvest: 0 }
+  const short = Number(price) - Number(checking) - have
+  if (clampDots(dots) === 0) return { ok: false, fromSavings: 0, fromInvest: 0 }
+  return { ok: true, fromSavings: have, fromInvest: Math.ceil((short + 250) / 100) * 100 }
 }
 
 /** The "Spending insight" line a player sees for their strain, or '' for none. */

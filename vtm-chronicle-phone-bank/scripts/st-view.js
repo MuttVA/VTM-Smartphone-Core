@@ -38,7 +38,8 @@ export function renderStoryteller (contentEl, state, ctx) {
         <div><span>Finance</span><strong>${financeDots(actor)}</strong></div>
         <div><span>Strain</span><strong>+${acct.strain}</strong></div>
         <div><span>${styleOf(actor) === 'ledger' ? 'Ledger' : 'Account'}</span><strong>${esc(TIER_NAMES[styleOf(actor)][dots])}</strong></div>
-        <div><span>Balance</span><strong>${esc(money(acct.balance))}</strong></div>
+        <div><span>Checking</span><strong>${esc(money(acct.balance))}</strong></div>
+        <div><span>Savings</span><strong>${esc(money(acct.savings))}</strong></div>
         <div><span>No roll below</span><strong>${esc(money(freeBelow(dots, table())))}</strong></div>
         <div class="wide"><span>Net worth (Resources ${dots})</span><strong>${esc(table().levels[dots].netWorth)}</strong></div>
       </div>
@@ -55,6 +56,10 @@ export function renderStoryteller (contentEl, state, ctx) {
         <div class="mmb-seg" role="group" aria-label="Charge or deposit">
           <label><input type="radio" name="kind" value="charge" checked> Charge</label>
           <label><input type="radio" name="kind" value="deposit"> Deposit</label>
+        </div>
+        <div class="mmb-seg" role="group" aria-label="Which account">
+          <label><input type="radio" name="account" value="checking" checked> Checking</label>
+          <label><input type="radio" name="account" value="savings"> Savings</label>
         </div>
         <label>From or to<input name="name" required maxlength="80" placeholder="Room 1412, a Strip hotel"></label>
         <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00"></label>
@@ -73,8 +78,9 @@ export function renderStoryteller (contentEl, state, ctx) {
         <button class="mmb-btn" type="submit">Send transfer</button>
       </form>
       <form class="mmb-card mmb-form" data-form="balance">
-        <label>Set balance<input name="balance" inputmode="decimal" value="${esc(acct.balance.toFixed(2))}"></label>
-        <button class="mmb-btn ghost" type="submit">Save balance</button>
+        <label>Checking balance<input name="balance" inputmode="decimal" value="${esc(acct.balance.toFixed(2))}"></label>
+        <label>Savings balance<input name="savings" inputmode="decimal" value="${esc(acct.savings.toFixed(2))}"></label>
+        <button class="mmb-btn ghost" type="submit">Save balances</button>
       </form>
       <div class="mmb-actions two">
         <button class="mmb-btn ghost" data-act="reseed">Reset to Resources</button>
@@ -83,7 +89,7 @@ export function renderStoryteller (contentEl, state, ctx) {
         <button class="mmb-btn ${acct.frozen ? '' : 'danger'}" data-act="freeze">${acct.frozen ? 'Lift restriction' : 'Restrict account'}</button>
       </div>
       <ul class="mmb-card mmb-list"><li class="mmb-list-title">Recent activity</li>
-        ${acct.tx.slice(0, 12).map(t => `<li class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(t.name)}</span><span class="mmb-tx-meta">${esc(t.meta)}</span></span><span class="mmb-tx-amt">${t.kind === 'declined' ? 'Declined' : esc(money(t.amount))}</span></li>`).join('') || '<li class="mmb-none">Nothing yet.</li>'}
+        ${acct.tx.slice(0, 12).map(t => `<li class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(t.name)}</span><span class="mmb-tx-meta">${esc(t.meta)}</span></span><span class="mmb-tx-amt">${t.kind === 'declined' ? 'Declined' : esc(money(t.amount))}${t.acct === 'savings' ? ' <span class="mmb-sub">sav</span>' : ''}</span></li>`).join('') || '<li class="mmb-none">Nothing yet.</li>'}
       </ul>`
   } else if (screen === 'table') {
     const t = table()
@@ -97,6 +103,7 @@ export function renderStoryteller (contentEl, state, ctx) {
           <label>Income / month<input name="income${i}" inputmode="numeric" value="${row.income}"></label>
           <label>No roll below<input name="noRollBelow${i}" inputmode="numeric" value="${row.noRollBelow}"></label>
           <label>Starting checking<input name="checking${i}" inputmode="numeric" value="${row.checking}"></label>
+          <label>Starting savings<input name="savings${i}" inputmode="numeric" value="${row.savings}"></label>
         </fieldset>`).join('')}
         <p class="mmb-sub">A purchase at or above a character's "no roll below" needs a roll. Its cost rating (the Difficulty before strain) is the highest dot level whose "no roll below" the price reaches.</p>
         <div class="mmb-actions two"><button class="mmb-btn" type="submit">Save table</button><button class="mmb-btn ghost" type="button" data-act="table-default">Back to defaults</button></div>
@@ -139,7 +146,7 @@ export function renderStoryteller (contentEl, state, ctx) {
       <ul class="mmb-card mmb-list">
         ${actors.length ? actors.map(a => {
           const acct = getAccount(a); const d = resourcesDots(a)
-          const flags = [styleOf(a) === 'ledger' ? 'Ledger' : '', acct.frozen ? 'Restricted' : '', acct.pending.length ? `${acct.pending.length} pending` : '', acct.strain ? `strain +${acct.strain}` : ''].filter(Boolean).join(' · ')
+          const flags = [`savings ${money(acct.savings)}`, styleOf(a) === 'ledger' ? 'Ledger' : '', acct.frozen ? 'Restricted' : '', acct.pending.length ? `${acct.pending.length} pending` : '', acct.strain ? `strain +${acct.strain}` : ''].filter(Boolean).join(' · ')
           return `<li><button class="mmb-person" data-act="open" data-id="${a.id}"><span class="mmb-avatar" aria-hidden="true">${esc(a.name.charAt(0))}</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(a.name)}</span><span class="mmb-tx-meta"><span class="gold">${dotsText(d)}</span>${flags ? ` · ${esc(flags)}` : ''}</span></span><span class="mmb-tx-amt">${esc(money(acct.balance))}</span></button></li>`
         }).join('') : '<li class="mmb-none">No player characters yet.</li>'}
       </ul>
@@ -163,7 +170,7 @@ export function renderStoryteller (contentEl, state, ctx) {
     if (form.dataset.form === 'post') {
       const amount = parseAmount(data.amount)
       if (!Number.isFinite(amount) || !String(data.name).trim()) return ui.notifications.warn('Enter a name and an amount.')
-      await act('stPost', { actorId: state.actorId, kind: data.kind, name: String(data.name).trim(), amount, meta: String(data.meta || '').trim() })
+      await act('stPost', { actorId: state.actorId, kind: data.kind, name: String(data.name).trim(), amount, meta: String(data.meta || '').trim(), account: data.account === 'savings' ? 'savings' : 'checking' })
     } else if (form.dataset.form === 'move') {
       const amount = parseAmount(data.amount)
       if (!Number.isFinite(amount) || !data.other) return ui.notifications.warn('Pick a character and an amount.')
@@ -172,12 +179,13 @@ export function renderStoryteller (contentEl, state, ctx) {
       if (r?.status === 'declined') ui.notifications.warn('Declined: the sender has no savings to cover it, or the account is restricted.')
     } else if (form.dataset.form === 'balance') {
       const n = Number(String(data.balance).replace(/[$,\s]/g, ''))
-      if (!Number.isFinite(n)) return ui.notifications.warn('Enter a number.')
-      await act('stSetBalance', { actorId: state.actorId, balance: n })
+      const sv = Number(String(data.savings).replace(/[$,\s]/g, ''))
+      if (!Number.isFinite(n) || !Number.isFinite(sv)) return ui.notifications.warn('Enter a number.')
+      await act('stSetBalance', { actorId: state.actorId, balance: n, savings: sv })
     } else if (form.dataset.form === 'table') {
       const num = (k) => Math.max(0, Math.round(Number(String(data[k]).replace(/[$,\s]/g, '')) || 0))
       const next = {
-        levels: [0, 1, 2, 3, 4, 5].map(i => ({ netWorth: String(data[`netWorth${i}`] || '').trim(), income: num(`income${i}`), checking: num(`checking${i}`), noRollBelow: Math.max(1, num(`noRollBelow${i}`)) }))
+        levels: [0, 1, 2, 3, 4, 5].map(i => ({ netWorth: String(data[`netWorth${i}`] || '').trim(), income: num(`income${i}`), checking: num(`checking${i}`), savings: num(`savings${i}`), noRollBelow: Math.max(1, num(`noRollBelow${i}`)) }))
       }
       const nrb = next.levels.map(l => l.noRollBelow)
       if (nrb.some((v, i) => i > 1 && v < nrb[i - 1])) ui.notifications.warn('Heads up: "no roll below" goes down somewhere between dots. Saved anyway.')

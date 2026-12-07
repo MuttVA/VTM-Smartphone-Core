@@ -210,3 +210,27 @@
 #vtm-phone-frame[data-orient="wide"] .mmb-body:has(> .mmb-col) { max-width: none; margin: 0; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: start; gap: 12px 16px; }
 #vtm-phone-frame[data-orient="wide"] .mmb-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 #vtm-phone-frame[data-orient="wide"] .mmb-col-a { position: sticky; top: 0; }
+
+/* ---------- Bank 0.2.0: Checking and Savings ----------
+   Two account cards (each opens its own activity), a 2 x 2 button grid with Transfer, tabs on the
+   activity screen, and the transfer form. */
+.mmb .mmb-account { width: 100%; text-align: left; align-items: stretch; }
+.mmb .mmb-account:hover { background: #fbfcfd; }
+.mmb .mmb-account:focus-visible, .mmb .mmb-tab:focus-visible { outline: 2px solid var(--mmb-brand); outline-offset: 2px; }
+.mmb-balance.small { font-size: 22px; }
+.mmb-chev { font-size: 20px; line-height: 1; color: var(--mmb-muted); }
+.mmb-actions.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mmb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: #e4e9ec; }
+.mmb .mmb-tab { min-height: 36px; border-radius: 9px; font-weight: 600; font-size: 13px; color: var(--mmb-muted); }
+.mmb .mmb-tab.on { background: var(--mmb-card); color: var(--mmb-brand); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12); }
+.mmb-tab-head { padding: 0 4px; }
+.mmb-seg-stack { flex-direction: column; gap: 8px; }
+.mmb-move-bal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mmb-move-bal span { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--mmb-bg); font-size: 11px; color: var(--mmb-muted); }
+.mmb-move-bal strong { font-size: 15px; color: var(--mmb-ink); }
+.mmb.mmb-ledger .mmb-account:hover { background: none; }
+.mmb-ledger .mmb-balance.small { font-size: 26px; }
+.mmb-ledger .mmb-tabs { background: none; border-bottom: 1px solid rgba(59, 42, 26, 0.45); border-radius: 0; padding: 0; }
+.mmb.mmb-ledger .mmb-tab { border-radius: 0; font-family: var(--mmb-hand); font-weight: 400; font-size: 15px; color: #6b5a45; }
+.mmb.mmb-ledger .mmb-tab.on { background: none; box-shadow: inset 0 -2px 0 #3b2a1a; color: #3b2a1a; }
+.mmb-ledger .mmb-move-bal span { background: rgba(255, 250, 238, 0.6); border-radius: 2px; font-family: var(--mmb-hand); }
