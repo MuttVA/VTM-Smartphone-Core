@@ -471,7 +471,7 @@ body.vtmc-reduce-motion #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-sbox { 
   font: 600 9.5px/1 var(--vtmc-font-ui, "Signika", sans-serif); letter-spacing: var(--vtmc-tracking-caps, 0.14em); text-transform: uppercase; color: var(--c-dim);
 }
 .mt-bm-dmg-label { margin-bottom: 6px; }
-.mt-bm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; }
+.mt-bm-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; }
 .mt-bm-seg button {
   margin: 0; padding: 5px 2px; border: 0; border-radius: 0; background: transparent; color: var(--c-dim); cursor: pointer; line-height: 1.1;
   font: 600 10.5px/1.1 var(--vtmc-font-ui, "Signika", sans-serif); white-space: nowrap; box-shadow: none;
@@ -480,6 +480,7 @@ body.vtmc-reduce-motion #minds-theater .mt-actor:has(.mt-bm-np-hold) .mt-sbox { 
 .mt-bm-seg button:hover { color: var(--c-text); background: rgba(255, 255, 255, 0.05); }
 .mt-bm-seg button.is-on { color: #fff; background: color-mix(in srgb, var(--c-accent) 70%, transparent); }
 .mt-bm-seg button.mt-bm-seg-aggravated.is-on { background: linear-gradient(180deg, #8c1022, #5e0a17); }
+.mt-bm-seg button.mt-bm-seg-fire.is-on { background: linear-gradient(180deg, #c2410c, #7c1d06); }
 .mt-bm-wd { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
 .mt-bm-wd-label { flex: 1; }
 .mt-bm-wd button {
@@ -577,6 +578,7 @@ body.vtmc-reduce-motion #mt-bm-defend, body.vtmc-reduce-motion .mt-bm-def-card {
 }
 .mt-bm-card-dmg-n { font: 600 26px/1 var(--vtmc-font-display, "Modesto Condensed", serif); color: var(--c-accent); min-width: 22px; text-align: center; }
 .mt-bm-card-dmg-aggravated .mt-bm-card-dmg-n { color: #c01a33; text-shadow: 0 0 10px rgba(192, 26, 51, 0.45); }
+.mt-bm-card-dmg-fire .mt-bm-card-dmg-n { color: #f26b1d; text-shadow: 0 0 10px rgba(242, 107, 29, 0.5); }
 .mt-bm-card-dmg-t { display: flex; flex-direction: column; font-weight: 600; font-size: 12px; }
 .mt-bm-card-dmg-t small { font-weight: 400; font-size: 10px; color: var(--c-dim); }
 .mt-bm-card-none { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--vtmc-line, rgba(255, 255, 255, 0.08)); font-size: 11px; color: var(--c-dim); font-style: italic; }

@@ -2,7 +2,7 @@
   "id": "minds-theater-wod5e",
   "title": "Mind's Theater — Battle Mode (WoD5e)",
   "description": "A restrained, noir combat companion for Mind's Theater, for Vampire/Werewolf/Hunter 5th Edition (wod5e). One turn strip across the top shows the round and the fighters in order; the GM drags to reorder and presses Next. While someone has the turn, every other portrait drops toward black-and-white. Brawl strikes: Punch, Claw, Grapple or Bite, and after wod5e rolls, the attacker's portrait lunges to its target and lands (or misses) with a real sound, an impact frame and a result word, including Messy Critical and Bestial Failure; a landed Grapple keeps the attacker on its target until released. Click a portrait for its dock: native resources, Attack and Disciplines/Gifts/Edges with an editable dice pool, Rouse/Frenzy/Form actions and a Willpower reroll, all through wod5e's own rolls. The GM sets sides (Coterie, Opposition, Bystander) with one click in the dock. A successful Discipline roll leaves a colored aura on the portrait until it's clicked off. Dropping an unlinked portrait onto the stage offers to link it to an Actor or create one.",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "authors": [
     {
       "name": "genny"

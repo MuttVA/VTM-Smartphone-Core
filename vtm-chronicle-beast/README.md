@@ -4,6 +4,10 @@ Hunger, Frenzy, Stains and Compulsions, played out at the table instead of track
 
 `wod5e-impairment` still handles Impaired penalties. This module covers the parts around it.
 
+## Fixed in 0.2.2
+
+- Rouse checks are recognised again. wod5e titles them "Rousing Blood", which the old check missed, so a failed Rouse with a 1 on the die was carded as a Bestial Failure, and the "Rouse failed at Hunger 5" card never showed.
+
 ## What it does on its own
 
 - **Messy Criticals and Bestial Failures.** Every vampire roll with Hunger dice is read on the GM's side. A crit with a Hunger 10 posts a *Messy Critical* card, and a failure with a Hunger 1 posts a *Bestial Failure* card. Each has a **Roll Compulsion** button for the GM (or set it to roll on its own).

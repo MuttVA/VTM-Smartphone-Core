@@ -16,7 +16,14 @@ const announced = new Map()
 const lastHunger = new Map()
 
 const isOurs = (message) => !!message.getFlag(MODULE_ID, 'event')
-const isRouse = (roll) => /rouse/i.test(String(roll?.options?.title ?? ''))
+// 0.2.2: wod5e titles its Rouse checks "Rousing Blood - ..." (WOD5E.VTM.RousingBlood), which /rouse/ never matched, so a failed Rouse check with a 1 on a
+// Hunger die was carded as a Bestial Failure and the Rouse-at-Hunger-5 card never fired.
+const ROUSE_RE = /\brous(e|ing)\b/i
+const isRouse = (roll) => {
+  const title = String(roll?.options?.title ?? '')
+  const label = game.i18n?.localize?.('WOD5E.VTM.RousingBlood')
+  return ROUSE_RE.test(title) || (!!label && label !== 'WOD5E.VTM.RousingBlood' && title.startsWith(label))
+}
 
 function readMessage (message) {
   const roll = message.rolls?.[0]

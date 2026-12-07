@@ -38,6 +38,8 @@ async function onChatMessage (message) {
   if (!game.settings.get(MODULE_ID, 'enabled')) return
   const read = readCombatRoll(message)
   if (!read) return
+  // 0.3.1: in play wod5e's Rouse check message usually lands just BEFORE the power's own roll, so give the main roll a moment to arrive first.
+  if (read.subRoll) await new Promise(resolve => setTimeout(resolve, 1500))
   if (!firstOfPair(read)) return
   if (battleModeHandles(message)) return
   if (!read.sourceToken) return
