@@ -302,7 +302,7 @@ function authorOf (entry) {
       key,
       name,
       handle: entry.persona.handle || slugHandle(name),
-      avatar: (stored?.city && stored.avatar) || entry.persona.avatar || null,
+      avatar: stored?.pfp || (stored?.city && stored.avatar) || entry.persona.avatar || null,
       initials: initialsOf(name),
       verified: !!key && isVerified(key),
       isFan: entry.crowd === true
@@ -311,15 +311,22 @@ function authorOf (entry) {
   const actor = game.actors.get(entry.authorActorId)
   const name = actor?.name ?? entry.authorName ?? 'Unknown'
   // Phone 0.28+: their default Mind's Theater portrait, if they have one.
-  const img = (actor && phoneRef?.portraitOf?.(actor)) || actor?.img
+  // 0.13.3: a Nightfeed profile picture set on the profile wins over the sheet portrait
+  const own = getProfiles()[entry.authorActorId]
+  const img = own?.pfp || (actor && phoneRef?.portraitOf?.(actor)) || actor?.img
   return {
     key: entry.authorActorId,
     name,
-    handle: getProfiles()[entry.authorActorId]?.handle || slugHandle(name),
+    handle: own?.handle || slugHandle(name),
     avatar: img && img !== DEFAULT_IMG ? img : null,
     initials: initialsOf(name),
     verified: isVerified(entry.authorActorId)
   }
+}
+
+/** 0.13.3: who may change a profile's picture and banner: the GM, or a player on their own character's account. */
+function canEditProfile (key, identity) {
+  return !!game.user.isGM || (!!identity?.actorId && identity.actorId === key)
 }
 
 function isMine (entry, identity) {
@@ -362,7 +369,7 @@ function buildProfile (key) {
   const latest = posts.slice().sort((a, b) => b.created - a.created)[0]
   let author
   if (key.startsWith('p_')) {
-    author = latest ? authorOf(latest) : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.avatar || null }
+    author = latest ? authorOf(latest) : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.pfp || stored.avatar || null }
   } else {
     author = authorOf({ authorActorId: key, authorName: latest?.authorName })
   }
@@ -488,7 +495,7 @@ function accountOf (key, cache = null) {
     const latest = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key).sort((a, b) => b.created - a.created)[0]
       ?? getAllStories().filter(s => profileKeyOf(s) === key).sort((a, b) => b.created - a.created)[0]
     const stored = getProfiles()[key] ?? {}
-    author = latest ? authorOf(latest) : { key, name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.avatar || null, verified: isVerified(key) }
+    author = latest ? authorOf(latest) : { key, name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.pfp || stored.avatar || null, verified: isVerified(key) }
   } else {
     author = authorOf({ authorActorId: key })
   }
@@ -1394,6 +1401,7 @@ async function renderFeed (contentEl, context) {
         followsYou: !!myKey && !isMe && isFollowing(key, myKey),
         mutuals: mutuals.length ? (mutuals.length > 2 ? L('Profile.MutualsMany', { a: mutuals[0].name, b: mutuals[1].name, n: mutuals.length - 2 }) : L('Profile.Mutuals', { names: mutuals.map(m => m.name).join(' & ') })) : '',
         canEdit: isGM || (isMe && !!identity?.actorId),
+        hasPfp: !!stored.pfp,
         editing: screen.editingProfile,
         bioDraft: screen.bioDraft ?? profile.bio,
         handleDraft: screen.handleDraft ?? profile.handle,
@@ -1877,7 +1885,13 @@ function wireImageDrops (contentEl, context, screen, identity, root) {
     await game.user.setFlag(MODULE_ID, 'persona', { ...getSavedPersona(), avatar: cropped })
     renderFeed(contentEl, context)
   }, 'Drop for the avatar')
-  if (screen.editingProfile && screen.profileKey) {
+  if (screen.profileKey && canEditProfile(screen.profileKey, identity)) {
+    accept(root.querySelector('[data-action="profile-avatar"]'), async (path) => {
+      const cropped = await phoneRef.openImageCropper?.(path, AVATAR_CROP) ?? path
+      if (!cropped) return
+      captureDrafts(contentEl, screen)
+      writeStore({ [`profiles.${screen.profileKey}.pfp`]: cropped })
+    }, 'Drop for the profile picture')
     accept(root.querySelector('.nf-banner'), async (path) => {
       const cropped = await phoneRef.openImageCropper?.(path, BANNER_CROP) ?? path
       if (!cropped) return
@@ -2394,13 +2408,23 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'save-profile':
         return saveProfile(contentEl, screen)
       case 'banner':
-        if (!screen.profileKey) return
+        if (!screen.profileKey || !canEditProfile(screen.profileKey, identity)) return
         return pickImage((path) => {
           captureDrafts(contentEl, screen)
           writeStore({ [`profiles.${screen.profileKey}.banner`]: path })
-        }, { title: 'Banner', crop: BANNER_CROP })
+        }, { title: L('Profile.Banner'), crop: BANNER_CROP })
+      // 0.13.3: the profile picture, for the GM on any account and a player on their own
+      case 'profile-avatar':
+        if (!screen.profileKey || !canEditProfile(screen.profileKey, identity)) return
+        return pickImage((path) => {
+          captureDrafts(contentEl, screen)
+          writeStore({ [`profiles.${screen.profileKey}.pfp`]: path })
+        }, { title: L('Profile.Picture'), crop: AVATAR_CROP })
+      case 'remove-avatar':
+        if (!screen.profileKey || !canEditProfile(screen.profileKey, identity)) return
+        return writeStore({ [`profiles.${screen.profileKey}.pfp`]: '' })
       case 'remove-banner':
-        if (!screen.profileKey) return
+        if (!screen.profileKey || !canEditProfile(screen.profileKey, identity)) return
         return writeStore({ [`profiles.${screen.profileKey}.banner`]: '' })
       case 'ai-profile':
         if (!game.user.isGM || !screen.profileKey || screen.profileKey.startsWith('p_')) return
