@@ -44,3 +44,19 @@ insertRanked(av, { id: "x", relevance: 1, score: 99, avoided: "people" });
 insertRanked(av, { id: "y", relevance: 0.1, score: 10 });
 assert.deepEqual(av.map((c) => c.id), ["y", "x"], "a picture showing something on the Avoid list sinks below everything");
 console.log("scout avoid: ok");
+
+// 0.11.0: the AI look's mark sorts first; a turned-down picture sinks (but stays above the Avoid ones)
+{
+  const { rankCompare, aiSummary } = await import('../vtm-chronicle-scout/scripts/scout-rules.js')
+  const list = [
+    { id: 'a', relevance: 1, score: 90, ai: { fit: 2 } },
+    { id: 'b', relevance: 0, score: 40, ai: { fit: 9 } },
+    { id: 'c', relevance: 1, score: 70 },
+    { id: 'd', relevance: 1, score: 99, avoided: 'people', ai: { fit: 10 } },
+    { id: 'e', relevance: 1, score: 50, ai: { fit: 6 } }
+  ].sort(rankCompare)
+  assert.deepEqual(list.map(x => x.id), ['b', 'e', 'c', 'a', 'd'])
+  assert.equal(aiSummary({ a: { fit: 2 }, b: { fit: 9 }, e: { fit: 6 } }), 'The AI looked at 3 pictures: 1 fit well, 1 set aside.')
+  assert.equal(aiSummary({}), '')
+  console.log('scout ai look rules: ok')
+}

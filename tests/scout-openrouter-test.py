@@ -94,6 +94,48 @@ assert body['prompt'].startswith('Re-photograph the place in the first image')
 assert out['candidate']['title'] == 'Daytime street (restyled)'
 print('restyle sends the photo: ok')
 
+# ---- 0.12.0 Night fix: a portrait photo is widened to 16:9, made night, the house style goes along
+tall = S.to_cache(Image.new('RGB', (800, 1200), (200, 200, 220)), 'test')
+out = S.do_generate({'mode': 'fixup', 'prompt': '', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+                     'style': 'Gritty neon noir.', 'avoid': 'people, logos',
+                     'candidate': {'id': 'abc', 'full': f'cache:{tall}', 'title': 'Old motel (restyled)'}})
+body = SEEN[-1][2]
+assert len(body['input_references']) == 1 and body['aspect_ratio'] == '16:9'
+assert 'extend the scene past its left and right edges' in body['prompt'] and '3 AM' in body['prompt']
+assert 'Gritty neon noir.' in body['prompt'] and 'people' in body['prompt']
+assert out['candidate']['title'] == 'Old motel (fixed up)' and out['candidate']['from'] == 'abc' and out['candidate']['scene'] == ''
+print('night fix: ok')
+
+# ---- 0.12.0 Revise: only the change, no house style, the same place
+out = S.do_generate({'mode': 'revise', 'change': 'add rain', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+                     'style': 'Gritty neon noir.', 'refs': [{'full': f'cache:{tall}'}],
+                     'candidate': {'id': 'abc', 'full': f'cache:{name}', 'title': 'Daytime street (fixed up)'}})
+body = SEEN[-1][2]
+assert body['prompt'].startswith('Edit the first image: add rain. Change only that.')
+assert 'Gritty' not in body['prompt'] and len(body['input_references']) == 1, 'no style, no match-look pictures'
+assert 'Keep the same 16:9 framing' in body['prompt']
+assert out['candidate']['title'] == 'Daytime street (revised)'
+try:
+    S.do_generate({'mode': 'revise', 'change': ' ', 'model': 'or:x', 'orKey': 'sk-or-good', 'candidate': {'full': f'cache:{name}'}})
+    raise AssertionError('an empty change should be refused')
+except ValueError:
+    pass
+print('revise: ok')
+
+# ---- 0.13.0 Touch up: the same picture, its own shape, sharper; a small change only when asked
+four3 = S.to_cache(Image.new('RGB', (1024, 768), (200, 200, 220)), 'test')
+out = S.do_generate({'mode': 'touchup', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good', 'style': 'Gritty neon noir.',
+                     'refs': [{'full': f'cache:{tall}'}], 'candidate': {'id': 'q', 'full': f'cache:{four3}', 'title': 'Old diner (touched up)'}})
+body = SEEN[-1][2]
+assert body['aspect_ratio'] == '4:3', 'keeps its own shape'
+assert 'exactly the same picture' in body['prompt'] and 'Change nothing else' in body['prompt'] and 'Gritty' not in body['prompt']
+assert len(body['input_references']) == 1 and out['candidate']['title'] == 'Old diner (touched up)' and out['candidate']['aspect'] == '4:3'
+S.do_generate({'mode': 'touchup', 'change': 'fix the broken sign', 'model': 'or:google/gemini-nano-banana-2.1', 'orKey': 'sk-or-good',
+               'candidate': {'id': 'q', 'full': f'cache:{name}', 'title': 'x'}})
+assert 'The only change: fix the broken sign.' in SEEN[-1][2]['prompt'] and SEEN[-1][2]['aspect_ratio'] == '16:9'
+assert S.nearest_ratio(800, 1200) == '2:3' and S.nearest_ratio(2560, 1080) == '21:9'
+print('touch up: ok')
+
 # ---- An OpenRouter without the Images API: asked through chat instead
 MODE['images'] = 'missing'
 out = S.do_generate({'mode': 'new', 'prompt': 'a motel', 'model': 'or:google/gemini-3.1-flash-image', 'orKey': 'sk-or-good'})

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.10.2)
+# VtM Chronicle Suite — Scene Scout (0.13.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,37 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Named places and Touch up (0.13.0)
+
+**Named places.** A search that names one real place, such as "Spectra Paradise Motel at 3 AM" or "Caesars Palace", is treated as that place rather than as any motel or hotel:
+
+- Scout asks your Forge's AI service (UnoRouter) for the place's real name, other or older names, and address. It then checks the name on OpenStreetMap, which is free.
+- It searches for the place several ways: the name with the city, the exact name in quotes, the other names, the address, the name without "Motel", and the street with the kind of place. Brave gets two of these searches instead of one.
+- Photos whose title, page or file name carry the place's name (or its street number and street) are tagged **the place** and go first, even if they are small or not wide (Night fix widens them). Other motels drop below them, and the AI look is told which place it is.
+- A green chip above the results shows the place and address Scout settled on.
+- Without the AI service, a name in capitals (or "in quotes") still works. Searches for a kind of place ("a seedy motel", "police station") work as before. "An abandoned motel off Boulder Highway" uses the road for extra searches but still looks for a motel.
+
+**Touch up** (wand) on every card: the very same picture, sharper and cleaner, in its own shape (as near as the model allows). Its framing, light, colours and look stay as they are. With words in the card's Revise box, it also makes that one small change ("fix the broken sign"). It costs one picture, like Generate.
+
+## Night fix and Revise (0.12.0)
+
+Every card now has two buttons that change the picture itself rather than prompting a new one:
+
+- **Night fix** (moon): the same place, made a 16:9 backdrop. A tall or narrow photo is widened by filling in past its edges; it is made deep night (around 3 AM) in your Always include style, sharpened, and cleared of watermarks, captions and people in the foreground. Good for found photos that are nearly right.
+- **Revise** (pen): type one change ("add rain", "take out the cars", "more pink neon") and press Enter. Only that changes; the new card keeps its Revise box open so you can keep going.
+
+Both make a new card just before the old one, which stays. Both need a generator (your Forge's AI service, such as UnoRouter, picked under Options → Generate with) and cost one picture each. Re-photograph (camera) is the old moon button: it re-shoots the place from your description. Generated cards now name the service that made them (unorouter.com) instead of "openrouter".
+
+## AI look and more results (0.11.0)
+
+- **AI look** (Options, on by default when the Forge has an AI service). After each search, a vision model on your service (UnoRouter, OpenRouter…) looks at every picture.
+  - It marks each one out of 10 for your scene: the right kind of place, a wide view, no people, captions or watermarks.
+  - The list re-sorts by that mark. Pictures it turns down (3 or less) sink to the bottom, dimmed, with its reason.
+  - Scout picks a quick, cheap model that can see (a Gemini Flash, Claude Haiku or GPT mini), or you can name one under *AI look model*.
+  - About a cent a search. A search repeated today is free, because the marks are remembered.
+- **More results:** the plain subject of the search ("Parking lot outside of Walmart") always goes along with the Forge's search terms. When fewer than 24 pictures come back, Scout searches again for the plain kind of place without names ("parking lot night"). Up to 90 pictures are scored, up from 60.
+- Fixed: a greyed-out tick box (AI look, Smarter search terms) no longer switches the setting off while the AI service isn't connected yet.
 
 **0.10.2:** whole-web (Brave) results no longer include TV news stills and social posts. Scout skips news, video and social sites, titles that read like a news story (breaking, shooting, arrest…), and pictures Brave gives no size for, which are almost always small article thumbnails.
 
