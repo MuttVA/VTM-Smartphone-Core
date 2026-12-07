@@ -1,44 +1,201 @@
+/* VtM Chronicle Suite — Combat FX rules window (0.3.0).
+   Reads Chronicle UI tokens with fallbacks, so it still looks right without Core. */
+
 .vtm-cfx-root {
+  --cfx-accent: var(--vtmc-accent, #e0263f);
+  --cfx-accent-rgb: var(--vtmc-accent-rgb, 224, 38, 63);
+  --cfx-line: var(--vtmc-line, rgba(255, 255, 255, 0.08));
+  --cfx-line-strong: var(--vtmc-line-strong, rgba(255, 255, 255, 0.16));
+  --cfx-text: var(--vtmc-text, #f3ebed);
+  --cfx-dim: var(--vtmc-text-dim, rgba(243, 235, 237, 0.7));
+  --cfx-faint: var(--vtmc-text-faint, rgba(243, 235, 237, 0.45));
+  --cfx-ok: var(--vtmc-success, #5fd08a);
+  --cfx-bad: var(--vtmc-danger, #ff6f7a);
+  --cfx-warn: var(--vtmc-warn, #f2b84b);
+  --cfx-dur: var(--vtmc-dur, 220ms);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
+  padding: 14px;
   height: 100%;
   overflow-y: auto;
+  font-family: var(--vtmc-font-ui, inherit);
+  color: var(--cfx-text);
 }
 
-.vtm-cfx-intro {
-  margin: 0;
-  font-size: 12px;
-  opacity: 0.8;
-  line-height: 1.5;
-}
+/* ---------- header ---------- */
 
 .vtm-cfx-header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-border-light-tertiary, #782e22);
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cfx-line-strong);
 }
 
-.vtm-cfx-header-actions {
+.vtm-cfx-head-row {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vtm-cfx-head-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  flex-wrap: wrap;
 }
 
 .vtm-cfx-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
+  width: auto;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--vtmc-text-sm, 12px);
+  white-space: nowrap;
 }
 
-.vtm-cfx-btn-primary {
-  font-weight: 600;
+.vtm-cfx-btn-primary { font-weight: 600; }
+
+.vtm-cfx-btn.is-armed,
+.vtm-cfx-icon-btn.is-armed {
+  color: var(--cfx-bad) !important;
+  border-color: var(--cfx-bad) !important;
+  box-shadow: 0 0 0 3px rgba(255, 111, 122, 0.18);
 }
+
+.vtm-cfx-intro {
+  margin: 0;
+  font-size: var(--vtmc-text-sm, 12px);
+  line-height: 1.55;
+  color: var(--cfx-dim);
+}
+
+.vtm-cfx-intro code {
+  font-family: var(--vtmc-font-mono, monospace);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: var(--vtmc-radius-xs, 4px);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- switches ---------- */
+
+.vtm-cfx-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+.vtm-cfx-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.vtm-cfx-switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--cfx-line-strong);
+  transition: background var(--cfx-dur), border-color var(--cfx-dur), box-shadow var(--cfx-dur);
+}
+
+.vtm-cfx-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cfx-dim);
+  transition: transform var(--cfx-dur) var(--vtmc-ease-out, ease-out), background var(--cfx-dur);
+}
+
+.vtm-cfx-switch.is-on .vtm-cfx-switch-track {
+  background: rgba(var(--cfx-accent-rgb), 0.35);
+  border-color: var(--cfx-accent);
+  box-shadow: 0 0 10px rgba(var(--cfx-accent-rgb), 0.35);
+}
+
+.vtm-cfx-switch.is-on .vtm-cfx-switch-knob { transform: translateX(16px); background: #fff; }
+.vtm-cfx-switch input:focus-visible + .vtm-cfx-switch-track { box-shadow: 0 0 0 3px rgba(var(--cfx-accent-rgb), 0.3); }
+
+.vtm-cfx-switch-label {
+  font-family: var(--vtmc-font-display, inherit);
+  font-size: var(--vtmc-text-md, 13px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vtm-cfx-switch-sm .vtm-cfx-switch-track { width: 30px; height: 17px; }
+.vtm-cfx-switch-sm .vtm-cfx-switch-knob { width: 11px; height: 11px; }
+.vtm-cfx-switch-sm.is-on .vtm-cfx-switch-knob { transform: translateX(13px); }
+
+/* ---------- Battle Mode strip ---------- */
+
+.vtm-cfx-battle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--vtmc-radius-m, 11px);
+  border: 1px solid var(--cfx-line);
+  background: linear-gradient(90deg, rgba(var(--cfx-accent-rgb), 0.08), rgba(0, 0, 0, 0.2) 60%);
+}
+
+.vtm-cfx-battle.is-fighting { border-color: rgba(var(--cfx-accent-rgb), 0.55); }
+.vtm-cfx-battle > i { font-size: 18px; color: var(--cfx-accent); flex: 0 0 auto; }
+
+.vtm-cfx-battle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vtm-cfx-battle-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--vtmc-font-display, inherit);
+  letter-spacing: 0.05em;
+}
+
+.vtm-cfx-battle-hint { font-size: 11px; color: var(--cfx-dim); line-height: 1.4; }
+.vtm-cfx-battle select { flex: 0 0 auto; width: auto; max-width: 260px; }
+
+/* ---------- chips ---------- */
+
+.vtm-cfx-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--cfx-line-strong);
+  font-family: var(--vtmc-font-ui, inherit);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--cfx-dim);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.vtm-cfx-chip-live { color: #fff; border-color: var(--cfx-accent); background: rgba(var(--cfx-accent-rgb), 0.3); }
+.vtm-cfx-chip-warn { color: var(--cfx-warn); border-color: var(--cfx-warn); }
+
+/* ---------- rule cards ---------- */
 
 .vtm-cfx-list {
   display: flex;
@@ -49,12 +206,19 @@
 .vtm-cfx-rule {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 4px;
-  border: 1px solid var(--color-border-light-tertiary, #782e22);
-  background: rgba(0, 0, 0, 0.06);
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: var(--vtmc-radius-m, 11px);
+  border: 1px solid var(--cfx-line);
+  background: var(--vtmc-surface, rgba(255, 255, 255, 0.03));
+  box-shadow: var(--vtmc-inset, none);
+  transition: border-color var(--cfx-dur), opacity var(--cfx-dur);
 }
+
+.vtm-cfx-rule:hover,
+.vtm-cfx-rule:focus-within { border-color: var(--vtmc-line-accent, rgba(var(--cfx-accent-rgb), 0.5)); }
+.vtm-cfx-rule.is-off { opacity: 0.5; }
+.vtm-cfx-rule.is-off:hover, .vtm-cfx-rule.is-off:focus-within { opacity: 0.85; }
 
 .vtm-cfx-rule-top {
   display: flex;
@@ -62,10 +226,27 @@
   gap: 8px;
 }
 
-.vtm-cfx-name {
-  flex: 1 1 auto;
-  font-weight: 600;
+.vtm-cfx-order {
+  flex: 0 0 auto;
+  width: 20px;
+  text-align: center;
+  font-family: var(--vtmc-font-display, inherit);
+  font-size: 13px;
+  color: var(--cfx-faint);
 }
+
+.vtm-cfx-root input.vtm-cfx-name {
+  flex: 1 1 auto;
+  min-width: 80px;
+  font-family: var(--vtmc-font-display, inherit);
+  font-size: var(--vtmc-text-lg, 15px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.vtm-cfx-root input.vtm-cfx-name:hover { border-color: var(--cfx-line); }
 
 .vtm-cfx-rule-controls {
   display: flex;
@@ -74,23 +255,29 @@
 }
 
 .vtm-cfx-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--vtmc-radius-s, 7px);
   border: 1px solid transparent;
   background: none;
+  color: var(--cfx-dim);
   cursor: pointer;
-  padding: 4px 6px;
+  line-height: 1;
+  transition: color var(--cfx-dur), border-color var(--cfx-dur);
 }
 
-.vtm-cfx-icon-btn:hover {
-  border-color: var(--color-border-light-tertiary, #782e22);
-}
-
-.vtm-cfx-delete:hover {
-  color: var(--vtmc-danger, #ff6f7a);
-}
+.vtm-cfx-icon-btn:hover:not(:disabled) { border-color: var(--vtmc-line-accent, var(--cfx-accent)); color: var(--vtmc-text-bright, #fff); }
+.vtm-cfx-icon-btn:disabled { opacity: 0.3; cursor: default; }
+.vtm-cfx-icon-btn[data-action="test-rule"]:hover:not(:disabled) { color: var(--cfx-accent); }
+.vtm-cfx-delete:hover:not(:disabled) { color: var(--cfx-bad); border-color: var(--cfx-bad); }
 
 .vtm-cfx-rule-grid {
   display: grid;
-  grid-template-columns: 2fr 2fr 1fr;
+  grid-template-columns: 2fr 2fr 0.8fr;
   gap: 8px;
 }
 
@@ -98,58 +285,85 @@
 .vtm-cfx-effects-label {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  opacity: 0.75;
+  letter-spacing: var(--vtmc-tracking-caps, 0.08em);
+  color: var(--cfx-faint);
+}
+
+.vtm-cfx-effects-label small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 10px;
+  opacity: 0.85;
 }
 
 .vtm-cfx-effects-label textarea {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--vtmc-font-mono, monospace);
   font-size: 11px;
   resize: vertical;
+  min-height: 30px;
 }
 
+.vtm-cfx-root :is(input, select, textarea) {
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--cfx-text);
+  border: 1px solid var(--cfx-line-strong);
+  border-radius: var(--vtmc-radius-s, 7px);
+}
+
+.vtm-cfx-root :is(input, select, textarea):focus {
+  outline: none;
+  border-color: var(--cfx-accent);
+  box-shadow: 0 0 0 3px rgba(var(--cfx-accent-rgb), 0.2);
+}
+
+.vtm-cfx-root select option { background: #141014; color: var(--cfx-text); }
+
+/* ---------- path checks ---------- */
+
 .vtm-cfx-validation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -4px;
+}
+
+.vtm-cfx-validation:empty { display: none; }
+
+.vtm-cfx-path {
+  font-family: var(--vtmc-font-mono, monospace);
   font-size: 10px;
-  font-family: var(--font-mono, monospace);
-  opacity: 0.8;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid;
   word-break: break-all;
 }
 
-.vtm-cfx-validation.has-error {
-  color: var(--vtmc-danger, #ff6f7a);
-  opacity: 1;
-}
+.vtm-cfx-path.is-ok { color: var(--cfx-ok); border-color: rgba(95, 208, 138, 0.35); background: rgba(95, 208, 138, 0.07); }
+.vtm-cfx-path.is-bad { color: var(--cfx-bad); border-color: rgba(255, 111, 122, 0.45); background: rgba(255, 111, 122, 0.08); }
+
+/* ---------- empty ---------- */
 
 .vtm-cfx-empty {
-  opacity: 0.7;
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 12px;
+  color: var(--cfx-dim);
+  text-align: center;
+  border: 1px dashed var(--cfx-line-strong);
+  border-radius: var(--vtmc-radius-m, 11px);
 }
 
-/* Chronicle UI integration (Chronicle Suite Core 0.3+, body.vtmc-ui):
-   the rules window uses the shared glass frame, so swap Foundry's light
-   parchment borders for the suite's lines and accent. */
-body.vtmc-ui .vtm-cfx-root { font-family: var(--vtmc-font-ui); color: var(--vtmc-text); }
-body.vtmc-ui .vtm-cfx-header { border-bottom-color: var(--vtmc-line-strong); }
-body.vtmc-ui .vtm-cfx-rule {
-  border-color: var(--vtmc-line);
-  border-radius: var(--vtmc-radius-m);
-  background: var(--vtmc-surface);
-  box-shadow: var(--vtmc-inset);
-  transition: border-color var(--vtmc-dur) var(--vtmc-ease-out);
+.vtm-cfx-empty i { font-size: 26px; color: var(--cfx-accent); opacity: 0.7; }
+.vtm-cfx-empty p { margin: 0; font-size: 12px; }
+
+@media (max-width: 620px) {
+  .vtm-cfx-rule-grid { grid-template-columns: 1fr 1fr; }
+  .vtm-cfx-rule-top .vtm-cfx-chip { display: none; }
 }
-body.vtmc-ui .vtm-cfx-rule:hover, body.vtmc-ui .vtm-cfx-rule:focus-within { border-color: var(--vtmc-line-accent); }
-body.vtmc-ui .vtm-cfx-name { font-family: var(--vtmc-font-display); letter-spacing: 0.04em; }
-body.vtmc-ui .vtm-cfx-icon-btn { border-radius: var(--vtmc-radius-s); color: var(--vtmc-text-dim); }
-body.vtmc-ui .vtm-cfx-icon-btn:hover { border-color: var(--vtmc-line-accent); color: var(--vtmc-text-bright); }
-body.vtmc-ui .vtm-cfx-btn { border-radius: var(--vtmc-radius-s); }
-body.vtmc-ui .vtm-cfx-btn-primary {
-  color: var(--vtmc-text-on-accent);
-  background: linear-gradient(180deg, var(--vtmc-accent-strong), var(--vtmc-accent) 55%, var(--vtmc-accent-deep) 160%);
-  border-color: rgba(var(--vtmc-accent-rgb), 0.9);
-}
-body.vtmc-ui .vtm-cfx-root :is(input, select, textarea) { background: rgba(0, 0, 0, 0.35); color: var(--vtmc-text); border-color: var(--vtmc-line-strong); }
-body.vtmc-ui .vtm-cfx-root :is(input, select, textarea):focus { outline: none; border-color: var(--vtmc-accent); box-shadow: 0 0 0 3px rgba(var(--vtmc-accent-rgb), 0.2); }
-body.vtmc-ui .vtm-cfx-rule-grid label, body.vtmc-ui .vtm-cfx-effects-label { color: var(--vtmc-text-faint); opacity: 1; letter-spacing: var(--vtmc-tracking-caps); }
+
+body.vtmc-reduce-motion .vtm-cfx-root * { transition: none !important; }

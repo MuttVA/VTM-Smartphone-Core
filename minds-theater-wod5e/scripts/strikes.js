@@ -13,6 +13,7 @@ const lineForResult = (actor, roll = null) => (actor ? (isKindred(actor) ? "kind
 import { broadcastStrike, onStrike, requestGrapple, broadcastDefend, onDefend } from "./relay.js";
 import { rollItem } from "./rolls.js";
 import { titleCard, tick } from "./feel.js";
+import { claimRoll, registerPeek } from "./claims.js";
 
 export const MOVES = {
   punch: { label: "Punch", icon: "fa-hand-fist", reach: 0.62, tilt: 9, hold: 0, hit: ["punch-1", "punch-2"], word: "Hit" },
@@ -131,12 +132,14 @@ function handleChatMessage(message) {
   if (!actor) return;
   const dIdx = pendingDefense.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (dIdx >= 0) {
+    claimRoll(message);
     const [d] = pendingDefense.splice(dIdx, 1);
     resolveContest(d.contest, countSuccesses(roll), d.title, d.counterMove, readResult(roll, lineForResult(actor)), d.counterDamage);
     return;
   }
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (idx < 0) return;
+  claimRoll(message);
   const [entry] = pending.splice(idx, 1);
   const result = readResult(roll, lineForResult(actor));
   const potence = entry.potence || /potence/i.test(`${roll.options?.title ?? ""} ${message.flavor ?? ""}`);
@@ -565,7 +568,20 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   });
 }
 
+/** True while this message would match a pending strike or defense on this client (claims.js). */
+function wouldTake(message) {
+  const authorId = message.author?.id ?? message.user?.id;
+  if (authorId !== game.userId) return false;
+  const title = message.rolls?.[0]?.options?.title ?? "";
+  const actor = ChatMessage.getSpeakerActor(message.speaker);
+  if (!actor || !title) return false;
+  const now = Date.now();
+  const hit = (p) => p.expiresAt > now && p.actorId === actor.id && matchTitle(p.title, title);
+  return pending.some(hit) || pendingDefense.some(hit);
+}
+
 export function initStrikes() {
+  registerPeek(wouldTake);
   Hooks.on("createChatMessage", (message) => {
     try { handleChatMessage(message); } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });

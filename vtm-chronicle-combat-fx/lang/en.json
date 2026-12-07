@@ -5,6 +5,19 @@
       "Label": "Configure Rules",
       "Hint": "Decide which Sequencer/JB2A effect plays for which weapon, Discipline, Gift or Edge."
     },
+    "Settings": {
+      "Enabled": {
+        "Name": "Combat FX: play effects",
+        "Hint": "Off stops every Combat FX effect for everyone, without touching the rules."
+      },
+      "WithBattleMode": {
+        "Name": "Combat FX: with Battle Mode",
+        "Hint": "Mind's Theater Battle Mode animates its own strikes, defenses and Discipline auras on the stage. Choose whether Combat FX also plays on the canvas.",
+        "Defer": "Let Battle Mode handle its own rolls (recommended)",
+        "Fights": "Stay quiet while a Battle Mode fight is running",
+        "Always": "Always play, even on Battle Mode's rolls"
+      }
+    },
     "errors": {
       "CoreMissing": "VtM Chronicle Suite — Combat FX requires the VtM Chronicle Suite — Core module to be active.",
       "WrongSystem": "VtM Chronicle Suite — Combat FX requires the wod5e game system (this world is running \"{actual}\").",

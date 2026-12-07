@@ -6,6 +6,7 @@ import { initFeel } from "./feel.js";
 import { registerRelay } from "./relay.js";
 import { initActorSetup } from "./actor-setup.js";
 import { initChronicle } from "./chronicle.js";
+import { handlesRoll } from "./claims.js";
 
 Hooks.once("init", () => {
   // Toggling this doesn't touch the stage itself, so mindsTheater.stateChanged never fires for it — redraw() has to be wired here explicitly, or the button would update
@@ -51,6 +52,9 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
+  // 0.22.0: lets Combat FX (and anything else that animates rolls) skip the rolls Battle Mode already plays on the stage. See claims.js.
+  const self = game.modules.get(MODULE_ID);
+  if (self) self.api = Object.assign(self.api ?? {}, { handlesRoll, fighting: () => !!game.settings.get(MODULE_ID, "active") });
   const theater = game.modules.get("minds-theater");
   if (!theater?.active) {
     console.warn("Mind's Theater — Battle Mode | Mind's Theater isn't active; Battle Mode needs it and will stay dormant.");

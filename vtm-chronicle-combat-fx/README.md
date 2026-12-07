@@ -11,6 +11,32 @@ Requires **VtM Chronicle Suite — Core**, the **wod5e** game system, and
 — isn't a hard requirement of this module itself, but without one there's
 nothing for a rule's effect paths to actually point at.
 
+## New in 0.3.0: works with Battle Mode, nicer rules window
+
+- **No more double effects with Battle Mode.** Mind's Theater Battle Mode
+  plays its own strikes, defenses and Discipline auras on the stage, from
+  the same wod5e rolls this module reads, so a dock strike also fired a
+  Combat FX effect on the canvas. Combat FX now asks Battle Mode (0.22.0+)
+  which rolls it is handling and stays quiet for those. Rolls made from a
+  character sheet still play. The world setting **Combat FX: with Battle
+  Mode** (also at the top of the rules window) can instead keep Combat FX
+  quiet for a whole fight, or play everything as before.
+- **A power plays once.** A Discipline with a dice pool posts its roll and
+  then a Rouse check ("Rouse the Blood - Claws"); both matched the same
+  item, so the effect played twice. The Rouse check now only plays for a
+  power that has no roll of its own.
+- **Broken paths don't eat rolls.** A rule with several effects picks only
+  among the ones your Sequencer database has, instead of silently playing
+  nothing when it picks a broken one.
+- **Rules window.** Chronicle UI look; a master **Effects on/off** switch
+  (also world setting *Combat FX: play effects*); an on/off switch per rule;
+  **Test** buttons (hit and miss) that play the rule from your selected token
+  toward your target; Match Value suggestions; the saved Match type now shows
+  (it always showed the first option, and saving any field could reset it);
+  paths are checked as you type, as green/red chips; delete and **Reset**
+  (back to the six starting rules) ask for a second click instead of a
+  browser popup; editing a field no longer redraws the window under you.
+
 ## How it decides what to play
 
 This is the part worth understanding before configuring anything: **wod5e

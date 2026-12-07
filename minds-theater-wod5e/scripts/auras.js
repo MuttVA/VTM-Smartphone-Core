@@ -6,6 +6,7 @@
 
 import { activePowersOf } from "./adapter.js";
 import { requestSetActivePowers } from "./relay.js";
+import { claimRoll, registerPeek } from "./claims.js";
 
 /** One color per Discipline (wod5e's own system.discipline keys), with a few Gift/Edge fallbacks. Anything unknown uses the neutral steel-blue. */
 const AURA_COLORS = {
@@ -88,6 +89,7 @@ function handleChatMessage(message) {
   if (!actor) return;
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (idx < 0) return;
+  claimRoll(message);
   const [entry] = pending.splice(idx, 1);
   if (!wasSuccessful(roll)) return;
   const current = activePowersOf(entry.figureId);
@@ -96,6 +98,14 @@ function handleChatMessage(message) {
 }
 
 export function initAuras() {
+  registerPeek((message) => {
+    const authorId = message.author?.id ?? message.user?.id;
+    if (authorId !== game.userId) return false;
+    const title = message.rolls?.[0]?.options?.title ?? "";
+    const actor = ChatMessage.getSpeakerActor(message.speaker);
+    const now = Date.now();
+    return !!actor && !!title && pending.some((p) => p.expiresAt > now && p.actorId === actor.id && matchTitle(p.title, title));
+  });
   Hooks.on("createChatMessage", (message) => {
     try { handleChatMessage(message); } catch (err) { console.error("Mind's Theater — Battle Mode | aura check failed", err); }
   });
