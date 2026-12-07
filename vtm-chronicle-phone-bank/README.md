@@ -99,6 +99,12 @@ column. Upright is unchanged.
 - Ledger characters: their "Cash on hand" already is their cash. Tapping it opens the same screen with *Came in* and *Paid out*; the Stash button puts it away.
 - Storyteller: the account page shows the wallet, charges or deposits can go to Cash (handing over an envelope), and the wallet can be set directly.
 
+## Bills from Lifestyle (0.4.0, not yet tried in Foundry)
+
+- New op `bill` and `api.payBill({ actorId, payee, amount, meta, from })` for the Lifestyle app (vtm-chronicle-phone-lifestyle). A player may ask for their own character; it runs on the lead GM.
+- From checking, topped up from savings when short; from savings only; or from the cash wallet. Bills never sell investments and never need a Resources roll. Not enough money (or a restricted account): a declined line on Activity and `status: 'declined'`.
+- Bills post no wire event (so rent doesn't count toward a spending spree); Lifestyle posts its own when a bill goes unpaid.
+
 ## Under the hood
 
 - Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`): `balance` is checking, `savings` the savings balance, `cash` the wallet (0.3.0); transactions with `acct: 'savings'` or `acct: 'cash'` belong to those, the rest to checking.
@@ -108,4 +114,4 @@ column. Upright is unchanged.
 
 ## Not in this version
 
-Cards and cash, ATM trails, recurring charges, Payday at Dawn through Night Desk, Nightfeed sponsorship deposits, casino markers, a Debts view with boons, a coterie account, and the spending trail on Maps. See the design doc for the plan.
+Cards and cash, ATM trails, Payday at Dawn through Night Desk, Nightfeed sponsorship deposits, casino markers, a Debts view with boons, a coterie account, and the spending trail on Maps. See the design doc for the plan.

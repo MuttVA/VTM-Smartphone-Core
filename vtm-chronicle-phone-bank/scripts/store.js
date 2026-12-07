@@ -9,7 +9,7 @@
  */
 
 import {
-  normalizeTable, costRating, needsRoll, rollOutcome, coverPlan, clampDots, money
+  normalizeTable, costRating, needsRoll, rollOutcome, coverPlan, coverAmount, clampDots, money
 } from './money.js'
 import { words, TIER_NAMES, INCOME_SOURCES } from './words.js'
 
@@ -357,6 +357,62 @@ const OPS = {
     }
     await saveAccount(actor, acct)
     return { status: 'ok' }
+  },
+
+  /**
+   * 0.4.0: a recurring bill (the Lifestyle app's autopay, or its "Pay now"). No Resources roll and
+   * no wire event: bills are the character's ordinary cost of living. `from`:
+   *   checking  checking, topped up from savings when short (never investments: autopay can't sell them)
+   *   savings   savings only
+   *   cash      the wallet only (a ledger character's bills always come out of Cash on hand)
+   * Returns { status: 'paid' | 'covered' | 'declined', reason?: 'frozen' | 'short' }.
+   */
+  async bill ({ actorId, payee, amount, meta = '', from = 'checking' }) {
+    const actor = game.actors.get(actorId)
+    if (!actor) return { status: 'error' }
+    amount = cents(amount)
+    if (!(amount > 0)) return { status: 'error' }
+    const acct = getAccount(actor)
+    const ledger = styleOf(actor) === 'ledger'
+    const W = words(styleOf(actor))
+    payee = String(payee || 'Bill').trim().slice(0, 80)
+    meta = String(meta || 'Autopay').trim().slice(0, 80)
+    if (ledger && from === 'cash') from = 'checking'
+    const lineFor = from === 'cash' ? cashTx : from === 'savings' ? savingsTx : newTx
+    const decline = async (reason) => {
+      acct.tx.unshift(lineFor(payee, 0, 'declined', reason === 'frozen' ? W.txDeclinedFrozen : W.txDeclinedBroke))
+      await saveAccount(actor, acct)
+      return { status: 'declined', reason }
+    }
+    if (acct.frozen) return decline('frozen')
+    if (from === 'cash') {
+      if (amount > acct.cash + 0.001) return decline('short')
+      acct.cash = cents(acct.cash - amount)
+      acct.tx.unshift(cashTx(payee, -amount, 'out', meta))
+      await saveAccount(actor, acct)
+      return { status: 'paid' }
+    }
+    if (from === 'savings') {
+      if (amount > acct.savings + 0.001) return decline('short')
+      acct.savings = cents(acct.savings - amount)
+      acct.tx.unshift(savingsTx(payee, -amount, 'out', meta))
+      await saveAccount(actor, acct)
+      return { status: 'paid' }
+    }
+    let covered = false
+    if (amount > acct.balance + 0.001) {
+      if (amount > acct.balance + acct.savings + 0.001) return decline('short')
+      const move = Math.min(cents(acct.savings), Math.max(coverAmount(amount, acct.balance), cents(amount - acct.balance)))
+      acct.savings = cents(acct.savings - move)
+      acct.tx.unshift(savingsTx(W.txToChecking, -move, 'out', W.txMoveMeta))
+      acct.tx.unshift(newTx(W.txCover, move, 'in', W.txCoverMeta))
+      acct.balance = cents(acct.balance + move)
+      covered = true
+    }
+    acct.balance = cents(acct.balance - amount)
+    acct.tx.unshift(newTx(payee, -amount, 'out', meta))
+    await saveAccount(actor, acct)
+    return { status: covered ? 'covered' : 'paid' }
   },
 
   /* ----- Storyteller-only from here (GM clients only) ----- */

@@ -237,5 +237,28 @@ await S.request('cash', { actorId: 'a2', action: 'got', amount: 100, note: 'Shak
 ok(S.getAccount(marisol).balance === lb + 100 && !S.getAccount(marisol).tx[0].acct, 'ledger: cash in goes to cash on hand')
 ok((await S.request('cash', { actorId: 'a2', action: 'deposit', amount: 10 })).status === 'error', 'ledger has no bank deposits')
 
+// --- 0.4.0 bills (Lifestyle autopay)
+const biller = makeActor('a7', 'Renter', 1, 0)
+actors.push(biller)
+await S.request('stSetBalance', { actorId: 'a7', balance: 1000, savings: 500, cash: 50 })
+const wb = wire.length
+let br = await S.request('bill', { actorId: 'a7', payee: 'Sahara Palms', amount: 400, meta: 'Autopay · Rent' })
+ok(br.status === 'paid' && S.getAccount(biller).balance === 600 && S.getAccount(biller).tx[0].name === 'Sahara Palms' && S.getAccount(biller).tx[0].amount === -400, 'bill from checking')
+br = await S.request('bill', { actorId: 'a7', payee: 'Silver State Auto', amount: 900 })
+ok(br.status === 'covered' && S.getAccount(biller).savings === 0 && S.getAccount(biller).balance === 200, 'short checking pulls savings (capped at what savings has)')
+const billBefore = S.getAccount(biller)
+br = await S.request('bill', { actorId: 'a7', payee: 'Desert Wireless', amount: 5000 })
+ok(br.status === 'declined' && br.reason === 'short' && S.getAccount(biller).balance === billBefore.balance && S.getAccount(biller).tx[0].kind === 'declined', 'bills never sell investments: declined')
+br = await S.request('bill', { actorId: 'a7', payee: 'Corner store', amount: 30, from: 'cash' })
+ok(br.status === 'paid' && S.getAccount(biller).cash === 20 && S.getAccount(biller).tx[0].acct === 'cash', 'bill from the wallet')
+ok((await S.request('bill', { actorId: 'a7', payee: 'X', amount: 30, from: 'cash' })).reason === 'short', 'wallet too light')
+ok((await S.request('bill', { actorId: 'a7', payee: 'X', amount: 30, from: 'savings' })).reason === 'short', 'savings too light')
+ok(wire.length === wb, 'bills post no wire events')
+await S.request('stFreeze', { actorId: 'a7', frozen: true })
+ok((await S.request('bill', { actorId: 'a7', payee: 'X', amount: 1 })).reason === 'frozen', 'restricted account declines bills')
+await S.request('stFreeze', { actorId: 'a7', frozen: false })
+const lb2 = S.getAccount(marisol).balance
+ok((await S.request('bill', { actorId: 'a2', payee: 'Motel', amount: 100, from: 'cash' })).status === 'paid' && S.getAccount(marisol).balance === lb2 - 100, 'ledger: a cash bill comes out of cash on hand')
+
 console.log(`bank: ${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

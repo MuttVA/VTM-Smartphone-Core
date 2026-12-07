@@ -40,7 +40,7 @@ without the earlier conversations.
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
 | vtm-chronicle-phone | 0.34.0 |
-| vtm-chronicle-phone-bank | 0.3.0 |
+| vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
@@ -48,6 +48,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.1.1 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.0 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.0 |
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
@@ -57,6 +58,25 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-07): Lifestyle 0.1.0 bills app + Bank 0.4.0
+
+Branch `claude/project-thread-eeorp8`, merged to master. Poorly asked for a
+Lifestyle app that draws rent, car payments etc. from the Bank on its own.
+New module `vtm-chronicle-phone-lifestyle` (see its README): plan on the Actor
+flag `plan` {bills, log}; bills weekly/monthly/yearly with a `nextDue`
+'YYYY-MM-DD' chronicle date (Calendar's `getCurrentDate`, else the real date);
+the lead GM's autopay (`runAll`: on load, on calendar `chronicleTime` change,
+every minute) pays through Bank 0.4.0's new op `bill` / `api.payBill`
+(checking topped up from savings, never investments, no roll, no wire). Missed
+= owed + late fee (setting, 5%), retried each new day; after `strikes` (2)
+misses a final notice, GM toast/phone note and wire `lifestyle.overdue`.
+Storyteller page: Resources starting sets (`PACKAGES` in rules.js), lock,
+forgive, draw now. Holdings untouched (paused); its rented havens could feed
+Lifestyle later. Tests `tests/lifestyle-test.mjs` (40),
+`tests/browser/lifestyle-smoke.mjs` (20), bank-test 213. Live and md5-checked,
+backup `Data/modules/_vtm-backup-20261207-bank-0.3.0.tar`. Needs enabling +
+a world reload. Not yet tried in Foundry.
 
 ## What changed recently (2026-12-07): Bank 0.3.0 physical cash
 

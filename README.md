@@ -31,6 +31,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | [vtm-chronicle-phone-dating](vtm-chronicle-phone-dating/README.md) | Bleedr (formerly Nightcap), a swipe-dating app for hunting vessels: Resonance shows as profile vibes, Hunger changes the app, a set date unlocks a hunt roll, and the Storyteller writes (or Forge-generates) profiles, answers as them and resolves the feeding |
 | [vtm-chronicle-phone-holdings](vtm-chronicle-phone-holdings/README.md) | Holdings, a property app: buy or claim havens, fronts, clubs and blood sources around Vegas; fronts fill a safe with cash each night to collect into the Bank, clubs bring back regulars to feed on (Herd), havens add Haven dots; upgrades, hits, sales and map pins |
 | [vtm-chronicle-phone-jobs](vtm-chronicle-phone-jobs/README.md) | Hustle 0.1.0, mission jobs: SPCs text offers, players take or pass, the spot lands privately on their map, the Storyteller settles it and the money goes to the bank and the boon to Contacts; a blown job raises Heat (not yet tried in Foundry) |
+| [vtm-chronicle-phone-lifestyle](vtm-chronicle-phone-lifestyle/README.md) | Lifestyle 0.1.0, recurring bills: rent, mortgage, car payment, insurance, utilities, phone, staff, people on the payroll, drawn from the Bank on the chronicle date they fall due; missed payments owed with a late fee, final notices, Resources starting sets for the Storyteller (not yet tried in Foundry) |
 
 ## Beyond the phone
 

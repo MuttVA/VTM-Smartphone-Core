@@ -116,6 +116,12 @@ Hooks.once('ready', () => {
     deposit: ({ actorId, amount, from = '', meta = '', account = 'checking' }) => (game.user.isGM ? request('stPost', { actorId, kind: 'deposit', name: from, amount, meta, account }) : Promise.resolve({ status: 'error' })),
     /** 0.1.6 (GM): a charge from a merchant on a character's account (Night Desk's timed drops). */
     charge: ({ actorId, amount, from = '', meta = '', account = 'checking' }) => (game.user.isGM ? request('stPost', { actorId, kind: 'charge', name: from, amount, meta, account }) : Promise.resolve({ status: 'error' })),
+    /**
+     * 0.4.0: pay a recurring bill (the Lifestyle app). Anyone may ask for a character they own; a
+     * player's request goes to the lead GM. { actorId, payee, amount, meta, from: checking|savings|cash }
+     * -> { status: 'paid' | 'covered' | 'declined' | 'offline' | 'error', reason? }
+     */
+    payBill: (spec) => request('bill', spec ?? {}),
     /** GM: a bank message on the character's owners' phones. */
     notice: (actorId, body, title) => noticeOwner(actorId, body, title)
   }
