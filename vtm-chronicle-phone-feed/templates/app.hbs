@@ -279,19 +279,23 @@
     {{!-- ===================== Profile --}}
     <section class="nf-profile nf-profile--tier{{profile.tier}}">
       <div class="nf-banner" {{#if profile.banner}}style="background-image: url(&quot;{{profile.banner}}&quot;)"{{/if}}>
-        {{#if editing}}<div class="nf-banner-tools">
+        {{#if canEdit}}<div class="nf-banner-tools">
           <button type="button" class="nf-icon-btn nf-icon-btn--glass" data-action="banner" title="{{localize "vtm-chronicle-phone-feed.Profile.Banner"}}"><i class="fa-regular fa-image"></i></button>
           {{#if profile.banner}}<button type="button" class="nf-icon-btn nf-icon-btn--glass" data-action="remove-banner" title="{{localize "vtm-chronicle-phone-feed.Profile.RemoveBanner"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}
         </div>{{/if}}
       </div>
       <div class="nf-profile-head">
-        {{#if liveId}}
-        <button type="button" class="nf-ring nf-ring--lg nf-ring--live" data-action="live-open" data-id="{{liveId}}"><span class="nf-avatar nf-avatar--xl">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span><em class="nf-live-badge nf-live-badge--rail">{{localize "vtm-chronicle-phone-feed.Live.Badge"}}</em></button>
-        {{else if profile.hasStory}}
-        <button type="button" class="nf-ring nf-ring--lg" data-action="story-open" data-key="{{profile.key}}"><span class="nf-avatar nf-avatar--xl">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span></button>
-        {{else}}
-        <span class="nf-avatar nf-avatar--xl nf-avatar--framed">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span>
-        {{/if}}
+        <div class="nf-pfp-wrap">
+          {{#if liveId}}
+          <button type="button" class="nf-ring nf-ring--lg nf-ring--live" data-action="live-open" data-id="{{liveId}}"><span class="nf-avatar nf-avatar--xl">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span><em class="nf-live-badge nf-live-badge--rail">{{localize "vtm-chronicle-phone-feed.Live.Badge"}}</em></button>
+          {{else if profile.hasStory}}
+          <button type="button" class="nf-ring nf-ring--lg" data-action="story-open" data-key="{{profile.key}}"><span class="nf-avatar nf-avatar--xl">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span></button>
+          {{else}}
+          <span class="nf-avatar nf-avatar--xl nf-avatar--framed">{{#if profile.avatar}}<img src="{{profile.avatar}}" alt="">{{else}}<span>{{profile.initials}}</span>{{/if}}</span>
+          {{/if}}
+          {{#if canEdit}}<button type="button" class="nf-pfp-edit" data-action="profile-avatar" title="{{localize "vtm-chronicle-phone-feed.Profile.ChangePicture"}}"><i class="fa-solid fa-camera"></i></button>
+          {{#if hasPfp}}<button type="button" class="nf-pfp-reset" data-action="remove-avatar" title="{{localize "vtm-chronicle-phone-feed.Profile.ResetPicture"}}"><i class="fa-solid fa-rotate-left"></i></button>{{/if}}{{/if}}
+        </div>
         <div class="nf-profile-actions">
           {{#if canTrail}}<button type="button" class="nf-icon-btn" data-action="trail" title="{{localize "vtm-chronicle-phone-feed.Geo.Trail"}}"><i class="fa-solid fa-map-location-dot"></i></button>{{/if}}
           {{#if canAi}}<button type="button" class="nf-icon-btn" data-action="ai-profile" title="{{localize "vtm-chronicle-phone-feed.Npc.Write"}}" {{#if aiBusy}}disabled{{/if}}><i class="fa-solid {{#if aiBusy}}fa-spinner fa-spin{{else}}fa-moon{{/if}}"></i></button>{{/if}}

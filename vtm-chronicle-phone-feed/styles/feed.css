@@ -3957,3 +3957,16 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 
 /* 0.13.1: the City accounts SPC portraits button */
 .nf-cm-drop-text button.is-active { border-color: var(--cm-brand) !important; color: #ffc5dc !important; background: rgba(255, 61, 139, 0.14) !important; }
+
+/* 0.13.3: change a profile's picture right on the profile (GM: any account; player: their own) */
+.nf-pfp-wrap { position: relative; flex: none; }
+.nf .nf-pfp-edit, .nf .nf-pfp-reset {
+  position: absolute; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; margin: 0;
+  border: 2px solid var(--nf-bg, #0c080b); border-radius: 50%; background: var(--nf-text, #f3ebed); color: #0c080b;
+  font-size: 12px; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.nf .nf-pfp-edit { right: -2px; bottom: 0; }
+.nf .nf-pfp-reset { left: -2px; bottom: 0; width: 24px; height: 24px; font-size: 10px; background: rgba(20, 12, 18, 0.92); color: var(--nf-text, #f3ebed); border-color: rgba(255, 255, 255, 0.25); }
+.nf .nf-pfp-edit:hover { filter: brightness(1.1); }
+/* the banner buttons sit top-right, clear of the profile head that overlaps the banner's bottom */
+.nf-banner-tools { top: 10px; bottom: auto; z-index: 3; }

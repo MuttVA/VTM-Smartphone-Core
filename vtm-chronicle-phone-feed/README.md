@@ -404,6 +404,18 @@ Not yet tried in Foundry (browser stand-in tests only).
   `api.fillFeed({count, hours, source: 'builtin'|'ai', theme})`,
   `api.scheduleFeed({count, hours, source, theme})`.
 
+### Profile pictures and banners (0.13.3)
+
+Profiles had no way to change the picture (characters always showed their
+sheet portrait, made-up accounts their last post's avatar) and the banner
+button only appeared after pressing Edit profile. Now a camera on the profile
+picture and a banner button sit on the profile itself: the GM can change any
+account (SPCs, PCs, made-up accounts), a player only their own character's.
+The picture is stored as `profiles.<key>.pfp` and wins everywhere the account
+shows; the round arrow next to it goes back to the character portrait. Drops
+work on both. The GM gets the SPC portrait picker through the phone's picture
+sheet. Test: `tests/browser/profile-pictures-smoke.mjs`.
+
 ### SPC portraits (0.13.2)
 
 0.13.2: City accounts' **SPC portraits** button opens the suite's portrait

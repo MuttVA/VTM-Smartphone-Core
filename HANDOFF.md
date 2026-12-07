@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.13.3 | 0.13.3 | master (2026-12-07) |
 | vtm-chronicle-phone-holdings (Holdings) | 0.1.1 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.0 |
@@ -160,6 +160,12 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-07, later): Nightfeed profile pictures
+
+Nightfeed 0.13.3: camera on the profile picture and an always-visible banner
+button (GM: any account, player: own). New profile field `pfp` overrides the
+avatar in `authorOf`/`buildProfile`/`accountOf`. See the Nightfeed README.
+
 ## What changed recently (2026-12-07): the portrait picker rebuilt
 
 Poorly: the 0.7 drawer was "ass" (tiny pictures, no preview, sorting or
