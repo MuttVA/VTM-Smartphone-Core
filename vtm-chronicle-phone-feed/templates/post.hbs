@@ -11,7 +11,7 @@
     <button type="button" class="nf-avatar" data-action="profile" data-key="{{author.key}}">{{#if author.avatar}}<img src="{{author.avatar}}" alt="">{{else}}<span>{{author.initials}}</span>{{/if}}</button>
     <button type="button" class="nf-who" data-action="profile" data-key="{{author.key}}">
       <strong>{{author.name}}{{#if author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>
-      <span>@{{author.handle}} · {{timeLabel}}{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
+      <span>@{{author.handle}} · <time title="{{timeFull}}">{{timeLabel}}</time>{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
     </button>
     <div class="nf-chips">
       {{#if isBreaking}}<span class="nf-chip nf-chip--breaking"><i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</span>{{/if}}
@@ -92,7 +92,7 @@
     <button type="button" class="nf-embed-head" data-action="profile" data-key="{{embed.author.key}}">
       <span class="nf-avatar nf-avatar--xs">{{#if embed.author.avatar}}<img src="{{embed.author.avatar}}" alt="">{{else}}<span>{{embed.author.initials}}</span>{{/if}}</span>
       <strong>{{embed.author.name}}{{#if embed.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>
-      <span>@{{embed.author.handle}} · {{embed.timeLabel}}</span>
+      <span>@{{embed.author.handle}} · <time title="{{embed.timeFull}}">{{embed.timeLabel}}</time></span>
     </button>
     {{#if embed.html}}<div class="nf-body">{{{embed.html}}}</div>{{/if}}
     {{#if embed.image}}<button type="button" class="nf-slide nf-slide--embed" data-action="image" data-src="{{embed.image}}"><img src="{{embed.image}}" alt="" loading="lazy"></button>
@@ -131,7 +131,7 @@
       <span class="nf-avatar nf-avatar--sm">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
       {{/if}}
       <div class="nf-reply-body">
-        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><span>{{this.timeLabel}}</span>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
+        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
         <div class="nf-body">{{{this.html}}}</div>
       </div>
       {{#if this.canDelete}}

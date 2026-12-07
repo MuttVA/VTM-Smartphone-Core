@@ -1524,6 +1524,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     // Also list Maps under "Chronicle Settings" in the GM Panel: the GM moves
     // people, sets the starting view and adds places from here.
     adminAccess: true,
+    // Sideways (Phone 0.32+): the 2.0 map has its own wide layout, a side panel instead of the bottom
+    // sheet. Classic 1.0 shows in the phone-width column. A turn keeps the same map, route and card.
+    wide: () => useV2(),
+    onOrientationChange: (screen, info) => { if (useV2()) V2.onOrientation(screen, info) },
     render: renderMapApp
   })
 

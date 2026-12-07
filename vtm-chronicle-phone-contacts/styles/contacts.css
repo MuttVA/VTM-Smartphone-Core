@@ -1,4 +1,4 @@
-/* VtM Chronicle Suite — Phone: Contacts 0.14.0.
+/* VtM Chronicle Suite — Phone: Contacts 0.15.0.
    Every rule sits under .vcx (phone CSS is global). Colours follow the phone's own accent
    (--vtm-phone-accent*), type and motion follow Chronicle UI tokens with fallbacks. */
 
@@ -326,3 +326,26 @@
 
 @keyframes vcx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 body.vtmc-reduce-motion .vcx * { animation: none !important; transition: none !important; }
+
+/* ---------------------------------------------------------------- sideways (0.15, Phone 0.32+)
+   The list on the left, the open contact's card on the right. Each pane scrolls on its own. */
+#vtm-phone-frame[data-orient="wide"] .vtm-phone-screen.vcx-split-host { overflow: hidden; padding-top: 10px; }
+.vcx-split {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: minmax(230px, 38%) 1fr;
+}
+#vtm-phone-frame[data-wide-size="huge"] .vcx-split { grid-template-columns: minmax(320px, 32%) 1fr; }
+.vcx-pane { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.vcx-pane--list { padding-right: 12px; border-right: 1px solid rgba(255, 255, 255, 0.07); }
+.vcx-pane--main { padding-left: 14px; display: flex; flex-direction: column; }
+.vcx-pane .vcx { min-height: 0; }
+/* the card's hero bleeds to the pane edges, not the screen's */
+.vcx-pane--main .vcx-hero { margin: 0 0 0 -14px; border-radius: 0 0 16px 0; }
+.vcx-pane--main [data-action="back-to-contacts"] { visibility: hidden; }
+.vcx-pane--list .vcx-row.is-selected,
+.vcx-pane--list [data-action="open-contact"].is-selected {
+  background: rgba(var(--vtm-phone-accent-rgb, 138, 42, 58), 0.26);
+  box-shadow: inset 3px 0 0 var(--vtm-phone-accent, #8a2a3a);
+}
+.vcx.vcx-pick { flex: 1; align-items: center; justify-content: center; color: rgba(241, 232, 232, 0.42); gap: 10px; }
+.vcx.vcx-pick i { font-size: 34px; opacity: 0.6; }

@@ -139,6 +139,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     order: 35,
     color: (user, pinnedActor) => words(styleFor(user, pinnedActor)).color,
     adminAccess: true,
+    wide: true,
     badge: (user, pinnedActor) => {
       const actor = pinnedActor ?? user?.character
       const acct = actor?.getFlag?.(MODULE_ID, 'account')

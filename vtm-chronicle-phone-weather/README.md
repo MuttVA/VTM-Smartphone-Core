@@ -71,6 +71,8 @@ folder's `Data\modules\`, restart Foundry, and enable it under
 
 ## Changelog
 
+- **0.5.0** — Sideways phone: turned wide, today's weather stays on the left
+  and the forecast tiles fill the rest. Upright is unchanged.
 - **0.4.0** — Las Vegas desert weather. Miami's Hurricane and Tropical Storm
   replaced by Extreme Heat, Monsoon Storm, Flash Flood, Wildfire Smoke and
   Snow (old saves read as their nearest desert weather). Temperature follows a

@@ -86,6 +86,17 @@ moods round below is on the branch only).
 | vtm-chronicle-soundboard (new) | 0.1.0 | none | claude/project-thread-9cb8j1 |
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
+| vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
 
@@ -202,6 +213,89 @@ only), and a 46-clip CC0 Freesound starter kit in `sounds/` (credits in
 to the `vtm-chronicle-soundboard.duck` hook. Harness:
 `node tests/browser/soundboard-smoke.cjs <dir>` (no server needed).
 
+
+**2026-12-02, Phone 0.33.0: easier moving (branch `claude/project-thread-v381xk`).**
+New `scripts/move.js`: one pointerdown (capture) on each frame moves it from
+the top strip (top 28px upright, 34/40 sideways, or any status/nav bar),
+the rim (target is the frame itself) or Alt + anywhere; buttons, inputs,
+`[data-action]` and system hotspots are left alone, and a drag swallows the
+click after it. `vtm-can-grab` (hover) shows the grab cursor and a
+`.vtm-phone-grip` line, re-added after each render. Main phone saves its spot
+per computer: `uprightPosition` (new, client) and `widePosition`. Double-click
+the strip resets; dragging the toggle button clears `uprightPosition` so the
+phone docks to it again; Customize Reset Position clears both. The old
+navbar-only drags (`_wireFrameDrag` for secondaries, `_wireWideMainDrag`) are
+no longer wired. Test: `tests/browser/phone-move-smoke.mjs` (25 checks);
+upright and sideways screenshots identical to before.
+Live and md5-checked 2026-12-02 ~16:18Z, backup `Data/modules/_vtm-backup-20261202-phone-0.32.1.tar`.
+
+**2026-12-02, sideways phase 5: Weather 0.5.0, Calendar 0.5.0, Notes 0.8.0,
+Bank 0.1.7, Bleedr 0.3.0 (branch `claude/project-thread-v381xk`).** All CSS
+under `#vtm-phone-frame[data-orient="wide"]` plus `wide: true`; nothing
+re-renders on a turn. Weather: hero sticky in a left column, tiles auto-fill.
+Calendar: hero is a full-height sticky left panel. Notes: title and search on
+one row, notes in columns, editor text centred at 720px (a note being typed
+keeps text and focus across turns). Bank: the home screen is wrapped in two
+`.mmb-col` divs that are `display: contents` upright (pixel-identical) and
+become balance/buttons left, lists right; other screens a centred 600px column.
+Bleedr: tab bar becomes a left rail, card beside vertical swipe buttons,
+profile photo beside the words, chats/lists capped. Harness gained
+`foundry.utils.hasProperty`; `phone-wide-smoke` now expects Notes to be wide.
+Test: `tests/browser/misc-wide-smoke.mjs` (48 checks). Upright screenshots
+diffed against the previous commit: identical apart from the clock and moon.
+
+**2026-12-02, sideways phase 4: Nightfeed 0.12.0 (branch
+`claude/project-thread-v381xk`).** CSS only, at the end of `feed.css`: `.nf`
+becomes a grid sideways (tab rail column + top bar/main), the rail is sticky
+with the screen's height (`--vtm-wide-h` less the top row), posts column
+capped, Explore/profile wider with auto-fill grids, stories pillarboxed at
+9:16. `.nf` needs `flex-shrink: 0` sideways or the sticky rail scrolls away.
+Nightfeed hides the phone navbar, so it got its own `shell-rotate` button
+(proxies `phone-rotate`). The test harness gained Foundry's `localize`
+helper. Test: `tests/browser/feed-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:32Z, backup `Data/modules/_vtm-backup-20261202-feed-0.11.1.tar`.
+
+**2026-12-02, sideways phase 3: Messages 0.14.0, Contacts 0.15.0, Calls 0.8.0
+(branch `claude/project-thread-v381xk`).** Messages and Contacts render two panes
+sideways (`renderSplit`: list left, chat/card right, each pane drawn by the
+upright functions into its own element and refreshed on its own); they set
+`rerenderOnRotate` with `saveState`/`restoreState` so drafts, the open chat or
+card, the search, the card tab and an open edit survive the rebuild (Contacts
+carries its per-element state across via `turnCarry`, keyed by the frame).
+Calls is CSS only (`styles/calls-wide.css`): side tab rail, wide keypad, wide
+call screen; nothing re-renders, so calls and timers are untouched. Upright
+screenshots are pixel-identical to before. Test:
+`tests/browser/comms-wide-smoke.mjs` (37 checks).
+Live and md5-checked 2026-12-02 ~11:25Z, backup
+`Data/modules/_vtm-backup-20261202-msg-0.13.0-calls-0.7.0-contacts-0.14.0.tar`.
+
+**2026-12-02, Maps 1.5.0 + Phone 0.32.1: Maps sideways (phase 2, branch
+`claude/project-thread-v381xk`).** In `scripts/v2/app.js` the bottom sheet
+becomes a left side panel when the frame has `data-orient="wide"`
+(`isWide`, `layoutSide`, `sideWidth`; 33% of the screen, 280 to 460px), with a
+fold tab (`.n2-side-tab`, `inst.sideCollapsed`). `sheetPadding`/`flyTo` pad
+around the panel; sheet drag/wheel are off sideways. `onOrientation(screen)`
+resizes the same map, relays out the card and reframes the place or route
+(`Dir.redraw` after `dir.fitted = false`); nothing is rebuilt. Maps registers
+`wide: () => useV2()` (Phone 0.32.1 accepts a function). CSS at the end of
+`nocturne2.css` under `.n2.n2-wide`. Test: `tests/browser/maps-wide-smoke.mjs`.
+Live and md5-checked 2026-12-02 ~11:15Z, backup
+`Data/modules/_vtm-backup-20261202-maps-1.4.2-phone-0.32.0.tar`. Master not moved
+(the branch also carries the non-Maps phone suite).
+
+**2026-12-02, Phone 0.32.0 sideways (wide-screen) mode (branch
+`claude/project-thread-v381xk`).** The branch's first commit brings every
+phone-suite module up to the live install (master lagged: Phone 0.31.1,
+Contacts 0.14.0, Notes 0.7.0, Calendar/Weather 0.4.0, Hustle/Holdings/Heat
+0.1.1, Core 0.6.0). Then Phone 0.32.0: `scripts/wide.js` + `styles/wide.css`,
+rotate button / Control Center tile / Alt+R, Large and Huge sizes, turning
+never re-renders (state survives), apps opt in with `registerApp({ wide: true })`
+and otherwise sit in a portrait-width column. Plan with phases (Maps next,
+then Messages/Calls/Contacts, Nightfeed, Notes/Calendar/Weather/Bank/Bleedr):
+https://claude.ai/artifact/WULrWiTVt62kVSspUxewWG. Live and md5-checked
+2026-12-02 ~11:05Z, backup `Data/modules/_vtm-backup-20261202-phone-0.31.1.tar`.
+Test: `tests/browser/phone-wide-smoke.mjs` (full-phone stand-in page
+`tests/browser/phone-shell.html`). Untested in real Foundry.
 
 **2026-12-02 (branch `claude/project-thread-3845jr`, stacked on
 `claude/project-thread-7078ui` = Maps 0.5.0).** Maps 1.0.0 "Nocturne Maps":

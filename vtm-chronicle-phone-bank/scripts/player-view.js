@@ -153,7 +153,8 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const insight = W.insight[Math.min(acct.strain, 3)]
     const pill = style === 'ledger' ? '' : `<span class="mmb-pill">${dots >= 4 ? 'PRIVATE' : dots === 3 ? 'PREMIER' : 'MEMBER'}</span>`
     const reserve = style === 'ledger' ? `${tier}. ${RESERVE_LINES.ledger[dots]}.` : RESERVE_LINES.bank[dots]
-    body = `
+    // Two wrappers that vanish upright (display: contents) and become the two columns sideways.
+    body = `<div class="mmb-col mmb-col-a">
       ${acct.frozen ? `<div class="mmb-note bad">${W.frozen}</div>` : ''}
       ${prompted.map(p => `<div class="mmb-note info"><span>${W.actionNeeded(esc(money(p.amount)), esc(p.merchant))}</span><button class="mmb-btn small" data-act="open-verify" data-id="${p.id}">${esc(W.actionBtn)}</button></div>`).join('')}
       <div class="mmb-card mmb-account">
@@ -165,14 +166,14 @@ export function renderPlayer (contentEl, actor, state, ctx) {
         <button class="mmb-btn" data-act="pay"${acct.frozen ? ' disabled' : ''}>${esc(W.pay)}</button>
         <button class="mmb-btn ghost" data-act="send"${acct.frozen ? ' disabled' : ''}>${esc(W.send)}</button>
         <button class="mmb-btn ghost" data-act="activity">${esc(W.activity)}</button>
-      </div>
+      </div></div><div class="mmb-col mmb-col-b">
       ${review.length ? `<ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.processing)}</li>${review.map(p => `<li class="mmb-tx"><span class="mmb-tx-icon pending" aria-hidden="true">◷</span><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(p.merchant)}</span><span class="mmb-tx-meta">${esc(W.pendingMeta)}</span></span><span class="mmb-tx-amt">${esc(signedMoney(-p.amount))}</span></li>`).join('')}</ul>` : ''}
       <div class="mmb-card mmb-list"><div class="mmb-tx"><span class="mmb-tx-main"><span class="mmb-tx-name">${esc(W.reserveTitle)}</span><span class="mmb-tx-meta mmb-wrap">${esc(reserve)}</span></span></div></div>
       ${insight ? `<div class="mmb-note warn"><span><strong>${esc(W.insightTitle)}</strong><br>${esc(insight)}</span></div>` : ''}
       <ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.recent)}</li>
         ${acct.tx.length ? acct.tx.slice(0, 4).map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}
         ${acct.tx.length > 4 ? `<li><button class="mmb-link-btn" data-act="activity">${esc(W.seeAll)}</button></li>` : ''}
-      </ul>`
+      </ul></div>`
   }
 
   const sub = W.greeting ? `${greetingWord()}, ${first}` : actor.name

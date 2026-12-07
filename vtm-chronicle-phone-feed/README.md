@@ -335,6 +335,26 @@ The city's sultry side. Suggestive, never explicit. Not yet tried in Foundry.
 
 `api.post()` takes `photos` (descriptions, drawn blurred) and `spicy`.
 
+## Spacing fixes (0.11.1)
+
+- **Comments.** The name and time sit on one line. Times are short: just
+  "9:36 AM" on the in-game day a comment was written, "Sep 14" after that
+  (hover for the full stamp). Long names trim instead of squeezing the row,
+  and the delete X is small and quiet until you hover the comment.
+- **Heat strip.** Heat and Watchlist no longer overlap or clip at the edge;
+  on a very narrow phone the Watchlist drops to a second line.
+- **Post menu.** Solid instead of see-through, and it no longer hides under
+  the bottom tab bar on a short page (a profile with one post).
+
+## Sideways phone (0.12.0)
+
+With the phone turned sideways (Phone 0.32+), Nightfeed lays out like the app on a tablet: the tab bar becomes a rail down the left
+(New post on top), posts sit in a centred column that stays easy to read, Explore and profiles use the full width for their photo
+grids, and a story keeps its tall shape in the middle of the screen. A live stream fills the width with its chat on the left. Nothing
+is redrawn on a turn, so what you were typing, an open story or live, and where you were scrolled all stay. Nightfeed hides the
+phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
+`tests/browser/feed-wide-smoke.mjs`.
+
 ## For macros and other modules
 
 ```js

@@ -80,6 +80,12 @@ floating portrait bubble with a red alert dot near the top of the screen.
 Click the bubble to pop the phone back open, still on the same screen; it
 disappears the moment you open that NPC's phone through any means.
 
+## Sideways phone (0.8.0)
+
+With the phone turned sideways (Phone 0.32+), the tabs run down the left, the keypad sits beside the contact picker, and a call shows
+the caller on the left with the buttons on the right. Nothing is redrawn on a turn, so a ringing or running call and its timer carry on
+untouched. Upright is unchanged. New stylesheet `styles/calls-wide.css`. Test: `tests/browser/comms-wide-smoke.mjs`.
+
 ## For macros (0.7.0)
 
 GM only: `api.ring(fromActorId, toActorId, { voicemail })` rings a character from another Actor, and leaves `voicemail` as a voicemail if

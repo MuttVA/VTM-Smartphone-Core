@@ -391,7 +391,33 @@ function chronicleStamp () {
 /** "now", "5m", "3h", "4d", then weeks and years for an account's older history. */
 const relativeTime = ms => shortAge(ms)
 
-const timeLabel = entry => entry.chronicleLabel || relativeTime(entry.created)
+/** The in-game date ("Sat Sep 14"), cached for a second so a whole render asks the calendar once. */
+let todayCache = { at: 0, value: null }
+function chronicleToday () {
+  if (Date.now() - todayCache.at < 1000) return todayCache.value
+  let value = null
+  const cal = game.modules.get(CALENDAR_ID)
+  const api = cal?.active ? cal.api : null
+  try { if (api?.getCurrentDate && api.formatDateShort) value = api.formatDateShort(api.getCurrentDate()) } catch (err) { value = null }
+  todayCache = { at: Date.now(), value }
+  return value
+}
+
+/**
+ * 0.11.1: chronicle stamps are stored as "Sat Sep 14 · 9:36 AM", which wrapped
+ * into a tall column beside comment names. Show just "9:36 AM" on the in-game
+ * day it was written and just "Sep 14" after that; the full stamp goes in the
+ * hover title (timeFull).
+ */
+function compactStamp (label, today = chronicleToday()) {
+  const [date, time] = String(label).split(' · ')
+  if (time && today && date === today) return time
+  const parts = date.split(' ')
+  return parts.length === 3 ? `${parts[1]} ${parts[2]}` : date
+}
+
+const timeLabel = entry => entry.chronicleLabel ? compactStamp(entry.chronicleLabel) : relativeTime(entry.created)
+const timeFull = entry => entry.chronicleLabel || ''
 
 /** Escapes, then lights up #tags and @handles. The only HTML in the result is the spans this adds. */
 function richText (text) {
@@ -923,7 +949,7 @@ function reelView (post) {
 /** A compact view of a reposted/quoted post. */
 function buildEmbed (post, isGM) {
   if (!post || post.deleted || (post.scrubbed && !isGM)) return { missing: true }
-  return { id: post.id, author: authorOf(post), html: richText(post.text), image: imagesOf(post)[0] ?? null, ghost: imagesOf(post).length ? null : ghostView(post), timeLabel: timeLabel(post) }
+  return { id: post.id, author: authorOf(post), html: richText(post.text), image: imagesOf(post)[0] ?? null, ghost: imagesOf(post).length ? null : ghostView(post), timeLabel: timeLabel(post), timeFull: timeFull(post) }
 }
 
 function pollView (post, myKey, isGM) {
@@ -996,6 +1022,7 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     isSpicy: !!post.spicy && !hidden,
     blindAbout: isGM && post.blindAbout ? game.actors.get(post.blindAbout)?.name ?? '' : '',
     timeLabel: timeLabel(post),
+    timeFull: timeFull(post),
     isBreaking: post.kind === 'news',
     isBreach: !!post.breach && isGM,
     // Players never see the GM's "breach" label, only that the city has latched onto the post.
@@ -1024,6 +1051,7 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
       author: authorOf(r),
       html: richText(r.text),
       timeLabel: timeLabel(r),
+      timeFull: timeFull(r),
       canDelete: isGM || isMine(r, identity),
       isNpc: !!r.npc && isGM
     })),
@@ -1044,7 +1072,20 @@ function keepMenuInView (contentEl) {
   const bar = contentEl.querySelector('.nf-tabbar')
   const limit = (bar?.getBoundingClientRect().top ?? contentEl.getBoundingClientRect().bottom) - 8
   const over = menu.getBoundingClientRect().bottom - limit
-  if (over > 0) contentEl.scrollTop += over
+  if (over <= 0) return
+  const before = contentEl.scrollTop
+  contentEl.scrollTop += over
+  // 0.11.1: near the end of a short page (a profile with one post) there is
+  // nothing left to scroll, so the menu stayed under the tab bar. Add just
+  // enough room below the posts for it, then scroll again.
+  const short = over - (contentEl.scrollTop - before)
+  if (short > 1) {
+    const main = contentEl.querySelector('.nf-main')
+    if (main) {
+      main.style.paddingBottom = `${(parseFloat(getComputedStyle(main).paddingBottom) || 0) + short + 4}px`
+      contentEl.scrollTop += short + 4
+    }
+  }
 }
 
 function sortPosts (posts) {
@@ -2096,8 +2137,9 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'shell-back':
       case 'shell-close':
       case 'shell-min':
-      case 'shell-popout': {
-        const target = { 'shell-back': 'phone-back', 'shell-close': 'phone-close', 'shell-min': 'phone-minimize', 'shell-popout': 'phone-popout' }[action]
+      case 'shell-popout':
+      case 'shell-rotate': {
+        const target = { 'shell-back': 'phone-back', 'shell-close': 'phone-close', 'shell-min': 'phone-minimize', 'shell-popout': 'phone-popout', 'shell-rotate': 'phone-rotate' }[action]
         const real = contentEl.closest('#vtm-phone-frame, .vtm-phone-frame')?.querySelector(`[data-action="${target}"]`)
         if (real) return real.click()
         if (action === 'shell-back') return context.goHome?.()
@@ -4342,7 +4384,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     render: renderFeed,
     // Phone 0.27+: drop or paste a picture on Nightfeed to post it.
     onImage: onFeedImage,
-    imageHint: 'Drop to post'
+    imageHint: 'Drop to post',
+    // Phone 0.32+: sideways layout in styles/feed.css (tab rail on the left, centred posts,
+    // tall stories in the middle). Nothing re-renders on a turn.
+    wide: true
   })
 
   primeTracking()

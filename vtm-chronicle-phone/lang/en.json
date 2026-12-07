@@ -142,6 +142,12 @@
     },
     "gm": {
       "NoCharacter": "No character assigned"
+    },
+    "wide": {
+      "KeyName": "Turn the phone sideways",
+      "KeyHint": "Switches the open phone between upright and sideways (wide-screen).",
+      "TurnSideways": "Turn sideways (wide screen)",
+      "TurnUpright": "Turn upright"
     }
   }
 }

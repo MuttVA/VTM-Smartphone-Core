@@ -735,6 +735,8 @@ export class SystemLayer {
           <div class="vtm-cc-block vtm-cc-row">
             ${tile('autolock', 'fa-solid fa-lock', autoLockLabel, state.autoLock > 0, 'vtm-cc-square')}
             ${this.view.mode !== 'lock' && this.view.canLock ? tile('lock', 'fa-solid fa-mobile-screen-button', 'Lock Now', false, 'vtm-cc-square') : ''}
+            ${this.view.canRotate ? tile('rotate', 'fa-solid fa-rotate', this.view.wide ? 'Sideways' : 'Rotate', !!this.view.wide, 'vtm-cc-square vtm-cc-rotate') : ''}
+            ${this.view.canRotate && this.view.wide ? tile('wideSize', 'fa-solid fa-up-right-and-down-left-from-center', this.phone.getWideSizeKey?.() === 'huge' ? 'Size: Huge' : 'Size: Large', this.phone.getWideSizeKey?.() === 'huge', 'vtm-cc-square') : ''}
           </div>
           ${phone._ccExtraTilesHTML?.(this.view) ?? ''}
           ${shortcuts ? `<div class="vtm-cc-block vtm-cc-apps">${shortcuts}</div>` : ''}
@@ -748,6 +750,13 @@ export class SystemLayer {
         const key = button.dataset.cc
         const current = getDeviceState()
         if (key === 'lock') { this.closeSheet(); this.view.lockNow(); return }
+        // Phone 0.32: sideways (wide-screen) mode and its size.
+        if (key === 'rotate') { await this.view.toggleOrientation?.(); return }
+        if (key === 'wideSize') {
+          await phone.setWideSizeKey?.(phone.getWideSizeKey?.() === 'huge' ? 'large' : 'huge')
+          this._renderControlCenter()
+          return
+        }
         if (key === 'autolock') {
           const i = AUTO_LOCK_STEPS.indexOf(current.autoLock)
           await phone.setDeviceState({ autoLock: AUTO_LOCK_STEPS[(i + 1) % AUTO_LOCK_STEPS.length] })

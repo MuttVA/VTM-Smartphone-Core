@@ -1416,6 +1416,14 @@ Hooks.on('updateJournalEntry', (journal) => {
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
 
+  // Foundry reads a module's `styles` only at server start: put the sideways sheet on the page ourselves too.
+  if (!document.querySelector('link[href*="modules/${MODULE_ID}/styles/calls-wide.css"]')) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = `modules/${MODULE_ID}/styles/calls-wide.css`
+    document.head.appendChild(link)
+  }
+
   phone.registerApp({
     id: MODULE_ID,
     label: `${MODULE_ID}.AppLabel`,
@@ -1428,7 +1436,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       if (findLiveCallForActor(actorId) || findLiveGroupCallForActor(actorId)) return 1
       return unheardVoicemails(actorId)
     },
-    render: renderCallsApp
+    render: renderCallsApp,
+    // Sideways (Phone 0.32+): styles/calls-wide.css lays the tabs, keypad and call screen out wide.
+    // Nothing re-renders on a turn, so a call in progress and its timer are untouched.
+    wide: true
   })
 
   primeCallTracking()

@@ -88,6 +88,8 @@ folder's `Data\modules\`, restart Foundry, and enable it under
 
 ## Changelog
 
+- **0.5.0** — Sideways phone: turned wide, tonight's card is a panel on the
+  left and the tabs and month sit beside it. Upright is unchanged.
 - **0.4.0** — Tonight tab (night bar from sunset to sunrise, tonight's events
   by time, Coming up), event time / place / private, reminders that pop on the
   phone as the chronicle clock reaches them (just you or everyone, mutable),

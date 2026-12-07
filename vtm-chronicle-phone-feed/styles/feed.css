@@ -771,6 +771,9 @@
 }
 
 .nf .nf-who span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   color: var(--nf-faint);
   white-space: nowrap;
@@ -1088,6 +1091,7 @@
   padding: 5px;
   border-radius: var(--nf-r-m);
   background: var(--vtmc-surface-2, rgba(34, 22, 28, 0.97));
+  background-color: rgba(24, 15, 20, 0.97);
   backdrop-filter: blur(var(--nf-blur));
   border: 1px solid var(--nf-line-strong);
   box-shadow: var(--vtmc-shadow-2, 0 10px 28px rgba(0, 0, 0, 0.55));
@@ -1150,9 +1154,17 @@
 
 .nf-reply.is-fan .nf-avatar { background: linear-gradient(135deg, #2a2440, #182030); }
 .nf-reply-body { flex: 1 1 auto; min-width: 0; }
-.nf-reply-who { display: flex; align-items: baseline; gap: 6px; }
-.nf-reply-who strong { font-size: 12px; color: var(--nf-bright); }
-.nf-reply-who span { font-size: 10.5px; color: var(--nf-faint); }
+/* 0.11.1: name and time share one line; a long name trims instead of squeezing the time into a column */
+.nf-reply-who { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.nf-reply-who strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--nf-bright); }
+.nf-reply-who > time,
+.nf-reply-who > span { flex: none; white-space: nowrap; font-size: 10.5px; color: var(--nf-faint); }
+.nf-reply-who > i { flex: none; }
+.nf-reply .nf-body { overflow-wrap: anywhere; }
+/* The delete X: small, quiet, out of the text's way until hovered */
+.nf .nf-reply > .nf-icon-btn { flex: none; width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 0; margin-top: -1px; font-size: 10px; opacity: 0.45; background: transparent; border: 0; box-shadow: none; }
+.nf .nf-reply:hover > .nf-icon-btn,
+.nf .nf-reply > .nf-icon-btn:focus-visible { opacity: 1; }
 .nf-reply .nf-body { font-size: 12px; }
 
 .nf-reply-compose {
@@ -2462,8 +2474,9 @@ body.vtmc-reduce-motion .nf .nf-float { display: none; }
 
 .nf-status-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px 10px;
   min-height: 28px;
   padding: 2px 4px;
 }
@@ -2474,10 +2487,11 @@ body.vtmc-reduce-motion .nf .nf-float { display: none; }
 .nf-meter {
   --heat: #6f8a9a;
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 4px;
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .nf-meter.nf-heat--1, .nf-status-row.nf-heat--1 { --heat: #7fb37a; }
@@ -2487,14 +2501,15 @@ body.vtmc-reduce-motion .nf .nf-float { display: none; }
 .nf-meter.nf-heat--5, .nf-status-row.nf-heat--5 { --heat: #ff1f4b; }
 .nf-meter--watch { --heat: #9fb0bf; }
 
-.nf-meter > i { color: var(--heat); font-size: 11px; }
+.nf-meter > i { flex: none; width: 12px; text-align: center; color: var(--heat); font-size: 11px; }
 .nf-meter--watch > i { color: var(--nf-gold); }
 .nf-meter > b { font-weight: 700; color: var(--heat); white-space: nowrap; }
 
-.nf-meter-bar { display: inline-flex; gap: 2px; }
+.nf-meter-bar { display: inline-flex; flex: none; gap: 2px; }
 
 .nf-meter-bar > span {
-  width: 9px;
+  flex: none;
+  width: 6px;
   height: 4px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.1);
@@ -3165,6 +3180,8 @@ body.vtmc-ui .nf-menu,
 body.vtmc-ui .nf-shell-menu,
 body.vtmc-ui .nf-sheet {
   background: var(--vtmc-glass-sheen), var(--vtmc-glass-strong);
+  /* 0.11.1: a solid base under the glass, so the post text no longer shows through the menu */
+  background-color: rgba(20, 12, 17, 0.96);
   backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
   -webkit-backdrop-filter: blur(var(--vtmc-blur)) saturate(var(--vtmc-saturate));
   border-color: var(--vtmc-line-strong);
@@ -3238,7 +3255,7 @@ body.vtmc-ui .nf-check--gold i { color: var(--vtmc-accent-strong); }
 body.vtmc-ui .nf-meter > b {
   font-size: var(--vtmc-text-xs);
   font-weight: 600;
-  letter-spacing: var(--vtmc-tracking-caps);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -3719,3 +3736,84 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 .nf-afterdark .nf-note { margin: 0; }
 .nf-afterdark .nf-row { gap: 6px; flex-wrap: wrap; }
 .nf-afterdark .nf-row > .nf-input { flex: 1 1 140px; min-width: 0; }
+
+/* ======================================================================
+   Sideways phone (Nightfeed 0.12, Phone 0.32+). Like the app on a tablet:
+   the tab bar becomes a rail down the left, posts sit in a centred column
+   that stays a comfortable width, grids (Explore, profiles) use the room,
+   and stories keep their tall shape in the middle. Pure layout: nothing is
+   re-rendered on a turn, so drafts, an open story or live and the scroll
+   position stay as they were.
+   ====================================================================== */
+
+#vtm-phone-frame[data-orient="wide"][data-mode="app"][data-app-wide="1"] > .vtm-phone-screen:has(> .vtm-feed) { padding: 0; }
+
+#vtm-phone-frame[data-orient="wide"] .nf:not([data-view="story"], [data-view="story-compose"], [data-view="live"], [data-view="live-setup"]) {
+  --nf-rail-w: 92px;
+  display: grid;
+  grid-template-columns: var(--nf-rail-w) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  /* grow with the posts (the rail sticks inside this box, so it must be as tall as the feed) */
+  flex-shrink: 0;
+}
+#vtm-phone-frame[data-orient="wide"] .nf .nf-top { grid-column: 2; grid-row: 1; padding-left: 16px; }
+#vtm-phone-frame[data-orient="wide"] .nf .nf-main {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  width: 100%;
+  max-width: clamp(460px, calc(var(--vtm-wide-h, 440px) * 1.25), 760px);
+  padding-bottom: 22px;
+  border-left: 1px solid var(--nf-line);
+  border-right: 1px solid var(--nf-line);
+  min-height: 100%;
+  box-sizing: border-box;
+}
+/* Grids and the profile use more of the width. */
+#vtm-phone-frame[data-orient="wide"] .nf:is([data-view="explore"], [data-view="profile"]) .nf-main { max-width: min(100%, calc(var(--vtm-wide-h, 440px) * 2)); }
+#vtm-phone-frame[data-orient="wide"] .nf .nf-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(120px, calc(var(--vtm-wide-h, 440px) * 0.3), 220px), 1fr)); }
+
+#vtm-phone-frame[data-orient="wide"] .nf .nf-tabbar {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  align-self: start;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  /* the screen's height: the frame less its top bar */
+  height: calc(var(--vtm-wide-h, 440px) - 34px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 6px 12px 38px;
+  background: rgba(12, 8, 11, 0.94);
+  backdrop-filter: none;
+  border-top: 0;
+  border-right: 1px solid var(--nf-line);
+}
+#vtm-phone-frame[data-orient="wide"][data-wide-size="huge"] .nf .nf-tabbar { height: calc(var(--vtm-wide-h, 700px) - 40px); }
+#vtm-phone-frame[data-orient="wide"] .nf .nf-tabbar > button { width: 44px; height: 42px; }
+#vtm-phone-frame[data-orient="wide"] .nf .nf-tabbar > .nf-tab-create { order: -1; width: 44px; height: 36px; margin-bottom: 8px; }
+
+/* DMs: the reply bar sits on the bottom edge now that the tabs are gone from there. */
+#vtm-phone-frame[data-orient="wide"] .nf .nf-dm-compose { bottom: 0; padding-bottom: 18px; }
+
+/* Pictures stay a sensible height on the short screen. */
+#vtm-phone-frame[data-orient="wide"] .nf .nf-slide img { max-height: calc(var(--vtm-wide-h, 440px) * 0.66); }
+#vtm-phone-frame[data-orient="wide"] .nf .nf-carousel.is-multi .nf-slide img { max-height: calc(var(--vtm-wide-h, 440px) * 0.7); }
+
+/* Stories keep their tall shape, centred, with the rest dark like the real app turned sideways. */
+#vtm-phone-frame[data-orient="wide"] .vtm-phone-screen:has(> .nf[data-view="story"], > .nf[data-view="story-compose"]) { background: #000; }
+#vtm-phone-frame[data-orient="wide"] .nf:is([data-view="story"], [data-view="story-compose"]) { background: #000; align-items: center; }
+#vtm-phone-frame[data-orient="wide"] .nf:is([data-view="story"], [data-view="story-compose"]) > .nf-story {
+  width: min(100%, calc((var(--vtm-wide-h, 440px) - 34px) * 0.6));
+  border-radius: 14px;
+  box-shadow: 0 0 60px rgba(255, 45, 111, 0.12);
+}
+/* A live stream fills the width; its chat keeps to the left like a chat column. */
+#vtm-phone-frame[data-orient="wide"] .nf:is([data-view="live"], [data-view="live-setup"]) .nf-story-foot { max-width: min(420px, 60%); padding-left: 52px; }
+#vtm-phone-frame[data-orient="wide"] .nf:is([data-view="live"], [data-view="live-setup"]) .nf-story-head { padding-left: 52px; }
+#vtm-phone-frame[data-orient="wide"] .nf[data-view="live"] .nf-live-chat { max-height: calc(var(--vtm-wide-h, 440px) * 0.42); }

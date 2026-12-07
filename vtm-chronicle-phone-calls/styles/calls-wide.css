@@ -1,0 +1,76 @@
+/* Calls 0.8: sideways phone (Phone 0.32+). Pure layout: nothing is re-rendered on a turn, so a
+   ringing or running call, its timer and a half-dialled number stay exactly as they were. */
+
+/* ---- tabs down the left like a tablet, the tab's page on the right ---- */
+#vtm-phone-frame[data-orient="wide"] .vtm-phone-screen:has(> .vtm-calls-tabbar) {
+  flex-direction: row;
+  gap: 14px;
+  overflow: hidden;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-tabbar {
+  order: -1;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 76px;
+  margin: 0;
+  padding: 2px 10px 0 0;
+  border-top: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-y: auto;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-tab { flex: 0 0 auto; padding: 6px 2px; border-radius: 10px; position: relative; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-tab.is-active { background: rgba(255, 255, 255, 0.07); }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-body { min-width: 0; min-height: 0; }
+
+/* ---- keypad: who to call on the left, the keys on the right ---- */
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-body:has(> .vtm-calls-keypad-wrap) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  column-gap: 18px;
+  align-content: start;
+  overflow: hidden;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-body:has(> .vtm-calls-keypad-wrap) > :not(.vtm-calls-keypad-wrap) { grid-column: 1; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-body > .vtm-calls-contact-picker { max-height: 300px; overflow-y: auto; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-keypad-wrap {
+  grid-column: 2;
+  grid-row: 1 / span 20;
+  align-self: stretch;
+  justify-content: center;
+  gap: 2px;
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-keypad-display { min-height: 22px; margin-bottom: 4px; font-size: 20px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-keypad-grid {
+  grid-template-columns: repeat(3, var(--vtm-key, 52px));
+  justify-content: center;
+  gap: 7px 20px;
+  max-width: none;
+  --vtm-key: clamp(46px, calc(var(--vtm-wide-h, 440px) * 0.118), 82px);
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-keypad-grid button { font-size: calc(var(--vtm-key) * 0.4); }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-dial-row { margin-top: 10px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-dial-row .vtm-calls-circle-btn { width: var(--vtm-key, 52px); height: var(--vtm-key, 52px); font-size: 19px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-keypad-wrap { --vtm-key: clamp(46px, calc(var(--vtm-wide-h, 440px) * 0.118), 82px); }
+
+/* ---- a call: who on the left, the buttons on the right ---- */
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen {
+  margin: -14px -14px -18px -44px;
+  padding: 18px 28px 22px 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  grid-auto-rows: min-content;
+  align-content: center;
+  justify-items: center;
+  column-gap: 28px;
+  background: radial-gradient(circle at 25% 40%, rgba(var(--vtm-phone-accent-rgb), 0.5), rgba(15, 13, 13, 0.95) 60%);
+}
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen > :is(.vtm-calls-avatar-wrap, .vtm-calls-name, .vtm-calls-status, .vtm-calls-timer, .vtm-calls-group-participants) { grid-column: 1; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen > :not(.vtm-calls-avatar-wrap, .vtm-calls-name, .vtm-calls-status, .vtm-calls-timer, .vtm-calls-group-participants) { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen > .vtm-calls-actions-grid { grid-row: 1 / span 3; align-self: center; margin-top: 0; max-width: 260px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen > :is(.vtm-calls-ring-buttons, .vtm-calls-single) { grid-row: 4 / span 2; margin-top: 18px; }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-avatar-wrap { width: clamp(84px, calc(var(--vtm-wide-h, 440px) * 0.26), 170px); height: clamp(84px, calc(var(--vtm-wide-h, 440px) * 0.26), 170px); }
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-screen > .vtm-calls-group-participants { width: 100%; max-height: 150px; overflow-y: auto; margin-top: 10px; }
+#vtm-phone-frame[data-orient="wide"][data-wide-size="huge"] .vtm-calls-name { font-size: 30px; }

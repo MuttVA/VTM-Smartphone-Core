@@ -113,6 +113,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     order: 42,
     color: 'linear-gradient(135deg, #ff5470, #b0134a)',
     adminAccess: true,
+    wide: true,
     badge: (user, pinnedActor) => {
       if (user?.isGM && !pinnedActor) return inboxItems().length
       const actor = pinnedActor ?? user?.character
