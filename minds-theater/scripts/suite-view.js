@@ -245,7 +245,7 @@ export function mountSuite(root, state, actor, api) {
     return `<details class="su-add" ${state.addOpen || state.pickBack ? "open" : ""}>
       <summary><i class="fa-solid fa-plus"></i> Add portraits ${state.pickBack ? `<b class="su-picking">— choosing a background: click a picture</b>` : ""}</summary>
       <div class="su-addbar">
-        <button type="button" class="su-btn" data-file><i class="fa-solid fa-file-image"></i> From Foundry's files…</button>
+        <button type="button" class="su-btn" data-file><i class="fa-solid fa-images"></i> SPC portraits or files…</button>
         <input type="search" data-search placeholder="Search the Library…" value="${esc(state.search ?? "")}">
         ${state.pickBack ? "" : `<label class="su-theirs" title="Pictures named after them (the Athenaeum names art after the person: ${esc(firstName)}, ${esc(firstName)} 2…)"><input type="checkbox" data-theirs ${state.theirs ? "checked" : ""}> Only ${esc(firstName)}'s art</label>`}
         <span class="su-hint">or drop pictures, actors or tokens anywhere in this window</span>
@@ -591,6 +591,12 @@ export function mountSuite(root, state, actor, api) {
     root.querySelector("[data-allback]")?.addEventListener("click", async () => { list = setAllBacks(list, currentBack()); await save(); draw(); });
     root.querySelector(".su-add")?.addEventListener("toggle", (e) => { state.addOpen = e.currentTarget.open; });
     root.querySelector("[data-file]")?.addEventListener("click", async () => {
+      // 0.28.0: the SPC portraits drawer, docked to this window
+      if (api.pickPortraits) {
+        const srcs = await api.pickPortraits(root.closest(".application, .app") ?? root, { title: "Add looks" });
+        if (srcs.length) await add(srcs.map((src) => ({ src })));
+        return;
+      }
       const src = await api.pickFile();
       if (src) await add([{ src }]);
     });

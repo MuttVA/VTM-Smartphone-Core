@@ -280,6 +280,12 @@ export function pasteTargetIn (root, hintEl = null) {
  * The shared "choose a picture" sheet: recent Photos, Browse files, and a
  * drop/paste zone. Resolves a path (cropped if `crop` is given) or null.
  */
+/** Core 0.7's SPC portraits drawer, when it's there and this user may browse files (the GM). */
+function spcPortraits () {
+  const api = game.modules.get('vtm-chronicle-core')?.api?.portraits
+  return api?.available?.() ? api : null
+}
+
 export function openImagePicker (phone, view, { title = '', crop = null, current = '', portraitsOf = null } = {}) {
   return new Promise((resolve) => {
     const frame = view?.frameEl
@@ -315,6 +321,7 @@ export function openImagePicker (phone, view, { title = '', crop = null, current
              <div class="vtm-picker-grid">${photos.map(p => `<button type="button" class="vtm-picker-photo" data-src="${esc(p.src)}" style="background-image:url('${esc(p.src)}')"></button>`).join('')}</div>`
           : ''}
         <div class="vtm-picker-actions">
+          ${spcPortraits() ? `<button type="button" data-act="spc"><i class="fa-solid fa-images"></i> ${esc(L('media.SpcPortraits', "SPC portraits"))}</button>` : ''}
           <button type="button" data-act="browse"><i class="fa-solid fa-folder-open"></i> ${esc(L('media.BrowseFiles', "Files"))}</button>
           ${phone.canUseCamera?.() ? `<button type="button" data-act="camera"><i class="fa-solid fa-camera"></i> ${esc(L('media.TakePhoto', "Camera"))}</button>` : ''}
         </div>
@@ -323,9 +330,11 @@ export function openImagePicker (phone, view, { title = '', crop = null, current
     if (!frame) overlay.classList.add('is-floating')
 
     let done = false
+    let drawer = null
     const finish = async (path) => {
       if (done) return
       done = true
+      if (drawer) { drawer = null; spcPortraits()?.close() }
       doc.removeEventListener('paste', onPaste, true)
       doc.removeEventListener('keydown', onKey, true)
       overlay.remove()
@@ -355,6 +364,22 @@ export function openImagePicker (phone, view, { title = '', crop = null, current
       if (!btn) return
       if (btn.dataset.act === 'cancel') return finish(null)
       if (btn.dataset.src) return finish(btn.dataset.src)
+      if (btn.dataset.act === 'spc') {
+        // Phone 0.34: the SPC portraits drawer (Core 0.7), docked to the phone (or this sheet when it floats)
+        const api = spcPortraits()
+        if (!api) return
+        if (drawer) { drawer = null; api.close(); btn.classList.remove('is-active'); return }
+        btn.classList.add('is-active')
+        const anchor = frame ? (frame.closest('.application, .app') ?? frame) : overlay.querySelector('.vtm-picker-card')
+        drawer = api.pick({ anchor, title: title || L('media.SpcPortraits', 'SPC portraits') })
+        drawer.then(path => {
+          if (done) return
+          drawer = null
+          btn.classList.remove('is-active')
+          if (path) finish(path)
+        })
+        return
+      }
       if (btn.dataset.act === 'browse') {
         const FP = filePickerImpl()
         new FP({ type: 'image', current: current && !current.startsWith('data:') && !current.startsWith('builtin:') ? current : '', callback: (path) => finish(path) }).render(true)

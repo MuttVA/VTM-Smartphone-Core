@@ -23,6 +23,11 @@ import { readAttachment } from './attachments.js'
 
 export const SPC_PORTRAIT_DIR = 'tokenizer/npc-images/SPCs'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
+/** Chronicle Core 0.8's SPC portrait picker, when it's there and this user may browse files; null = the Forge's own grid. */
+const corePicker = () => {
+  const api = game.modules.get('vtm-chronicle-core')?.active ? game.modules.get('vtm-chronicle-core')?.api?.portraits : null
+  return api?.available?.() && typeof api.pick === 'function' && api.registerUsed ? api : null
+}
 const IMAGE_RE = /\.(png|jpe?g|webp|gif|avif|svg)$/i
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -114,9 +119,10 @@ export function portraitPanel (state, { busy = false, compact = false } = {}) {
     <img class="vtm-forge-portrait-thumb" src="${esc(c.src)}" alt="" title="${esc(c.label)}">
     <div class="vtm-forge-portrait-actions">
       <span class="vtm-forge-quiet vtm-forge-portrait-label">${compact ? 'Portrait: ' : ''}${esc(c.label)}</span>
-      <button type="button" data-act="portrait-browse" ${dis}><i class="fa-solid fa-images"></i> ${g?.open ? 'Hide SPC portraits' : 'Browse SPC portraits'}</button>
+      <button type="button" data-act="portrait-browse" ${dis}><i class="fa-solid fa-images"></i> ${g?.open && !corePicker() ? 'Hide SPC portraits' : 'Browse SPC portraits'}</button>
       <button type="button" data-act="pick-portrait" ${dis}><i class="fa-solid fa-folder-open"></i> Other file…</button>
       ${swapBack}
+      ${corePicker() && !state.prepared ? `<label class="vtm-forge-check" title="The AI reads the picked portrait and writes their appearance from it"><input type="checkbox" data-portrait-toai ${state.portraitToAi === false ? '' : 'checked'} ${dis}> The AI writes their looks from it</label>` : ''}
       ${c.from !== 'default' ? `<button type="button" data-act="clear-portrait" ${dis}>Use default</button>` : ''}
       ${state.prepared && c.from !== 'default' ? `<button type="button" data-act="portrait-describe" class="${state.portraitChanged ? 'vtm-forge-primary' : ''}" ${dis} title="Have the AI rewrite only their appearance so it matches this portrait"><i class="fa-solid fa-eye"></i> Describe looks from this portrait</button>` : ''}
     </div>
@@ -204,7 +210,15 @@ export function bindPortrait (state, on, redraw) {
     }
     redraw()
   }
-  on('[data-act="portrait-browse"]', async () => {
+  on('[data-act="portrait-browse"]', async (e, n) => {
+    // 0.48.2: the suite's SPC portrait picker (Chronicle Core 0.8), docked to the Forge window
+    const core = corePicker()
+    if (core) {
+      if (state.portraitGallery) state.portraitGallery.open = false
+      const path = await core.pick({ anchor: n?.closest?.('.application, .app') ?? null, title: 'Portrait', dir: state.portraitPath && String(state.portraitPath).startsWith(SPC_PORTRAIT_DIR) ? String(state.portraitPath).split('/').slice(0, -1).join('/') : null })
+      if (path) await pick(path)
+      return
+    }
     const g = (state.portraitGallery ??= newGallery())
     g.open = !g.open
     if (g.open && !g.files) {

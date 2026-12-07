@@ -13,7 +13,7 @@ import { registerSocket, requestOp, myCaps } from "./player-socket.js";
 import { registerDraggableSetting, makeDraggable } from "./draggable.js";
 import { defaultArrivals } from "./state.js";
 import { dropEntries } from "./drop.js";
-import { pickFile } from "./library.js";
+import { pickFile, pickPortraits } from "./library.js";
 import { DEFAULT_CONFIG } from "./scenes/settings-core.js";
 import { registerApplyAll } from "./scenes/apply-all.js";
 import { addToShelf, normalizeShelf, shelvesItself } from "./actors.js";
@@ -675,6 +675,7 @@ function openSuite(actorOrUuid) {
       library: () => getLibrary(),
       entriesFromDrop: (ev) => dropEntries(ev),
       pickFile: () => pickFile(),
+      pickPortraits: (anchor, opts) => pickPortraits(anchor, opts),
       // a player's screen cannot write the stage: it asks the GM's (which checks the portrait is theirs)
       useOnStage: (uuid, portrait) => {
         if (game.user.isGM) return commit((s) => s.fg.filter((f) => f.actorUuid === uuid).forEach((f) => applyPortrait(f, portrait)), { delay: 0 });

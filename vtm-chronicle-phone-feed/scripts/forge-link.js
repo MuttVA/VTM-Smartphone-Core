@@ -302,3 +302,67 @@ export async function tryPrompt (id, text, vars, voiceText, withMemory = false) 
   const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides, { city: chronicleCity() }) }), json, temperature: 1, withMemory, timeout: 60000 })
   return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
 }
+
+// ------------------------------------------------------------------ 0.13: the city feed
+
+const heatLine = heat => heat ? `How much the city is talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}.` : ''
+
+/**
+ * A batch of everyday posts from the GM's city accounts.
+ * @param {object[]} accounts - roster entries {name, handle, voice, bio, personality, voiceLabel}
+ * @returns {Promise<{handle: string, text: string, photo: string, location: string}[]>}
+ */
+export async function writeCityFeed ({ count = 10, accounts = [], heat = null, theme = '', when = 'over the next few hours' } = {}) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const n = Math.max(1, Math.min(20, Math.round(count)))
+  const lines = accounts.map(a => `- ${a.name} @${a.handle} (${a.voiceLabel || a.voice})${a.bio ? ` — ${a.bio}` : ''}${a.personality ? ` — How they post: ${a.personality}` : ''}`)
+  const prompt = build('cityfeed', {
+    count: n,
+    accounts: lines.join('\n'),
+    heat: heatLine(heat),
+    theme: String(theme ?? '').trim() ? `Note from the Storyteller for this batch: ${String(theme).trim()}` : '',
+    when
+  })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('cityfeed'), timeout: 150000 })
+  const known = new Set(accounts.map(a => a.handle))
+  return (Array.isArray(reply?.posts) ? reply.posts : [])
+    .map(p => ({
+      handle: String(p?.handle ?? '').replace(/^@/, '').trim().toLowerCase(),
+      text: String(p?.text ?? '').trim().slice(0, 500),
+      photo: String(p?.photo ?? '').trim().slice(0, 200),
+      location: String(p?.location ?? '').trim().slice(0, 60)
+    }))
+    .filter(p => p.text && known.has(p.handle))
+    .slice(0, n)
+}
+
+/**
+ * Who the person in a picture is on Nightfeed: an account and their first posts.
+ * @param {string} imageUrl - a data: URL the model can see
+ * @param {object} opts - notes (free text), voices [{id, label}], count
+ */
+export async function writeAccountFromImage (imageUrl, { notes = '', voices = [], count = 3 } = {}) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const prompt = build('castimage', {
+    notes: String(notes ?? '').trim() ? `Notes from the Storyteller: ${String(notes).trim()}` : '',
+    voices: voices.map(v => `- ${v.id}: ${v.label}`).join('\n'),
+    count: Math.max(0, Math.min(6, Math.round(count)))
+  })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.95, withMemory: mem('castimage'), timeout: 150000, images: [imageUrl] })
+  if (!reply || typeof reply !== 'object') throw new Error('The AI sent back nothing usable.')
+  return {
+    name: String(reply.name ?? '').trim(),
+    handle: String(reply.handle ?? '').replace(/^@/, '').trim(),
+    voice: String(reply.voice ?? '').trim(),
+    bio: String(reply.bio ?? '').trim(),
+    personality: [String(reply.personality ?? '').trim(), reply.looks ? `Looks: ${String(reply.looks).trim()}` : ''].filter(Boolean).join(' '),
+    followers: Number(reply.followers) || 0,
+    posts: (Array.isArray(reply.posts) ? reply.posts : []).map(p => ({
+      text: String(p?.text ?? '').trim().slice(0, 500),
+      photo: String(p?.photo ?? '').trim().slice(0, 200),
+      location: String(p?.location ?? '').trim().slice(0, 60)
+    })).filter(p => p.text)
+  }
+}

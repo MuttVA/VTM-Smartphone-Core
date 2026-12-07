@@ -816,6 +816,12 @@ function wireCardListeners (contentEl, context, contactId) {
       setContactImage(await phoneRef.pickImage({ title: 'Contact photo', portraitsOf: actorId ? [actorId] : null }))
       return
     }
+    // 0.15.1: older phones: the suite's SPC portraits drawer (Core 0.7) when the GM can browse, else Foundry's picker
+    const portraits = game.modules.get('vtm-chronicle-core')?.api?.portraits
+    if (portraits?.available?.()) {
+      const anchor = contentEl.closest('.application, .app') ?? contentEl
+      return setContactImage(await portraits.pick({ anchor, title: 'Contact photo' }))
+    }
     const FilePickerImpl = foundry.applications?.apps?.FilePicker ?? FilePicker
     new FilePickerImpl({ type: 'image', callback: setContactImage }).render(true)
   })

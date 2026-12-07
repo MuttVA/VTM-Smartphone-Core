@@ -31,7 +31,7 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost } from './forge-link.js'
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
@@ -39,7 +39,9 @@ import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
 import { fanHandle } from './fame.js'
-import { thirstTrap, gossipPost, blindItem, afterDarkPost, nextAfterDark, THIRSTY_LINES } from './after-dark.js'
+import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
+import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
+import { CityManager } from './city-manager.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -70,7 +72,11 @@ let tickTimer = null
 const dripQueue = []
 let dripTimer = null
 /** Nightfeed 0.11: when the After Dark cast posts next (active GM only). */
-let afterDarkAt = null
+let pulseAt = null
+let lastDueScan = Date.now()
+let lastCityPing = 0
+/** The last few built-in lines each city account posted, so it doesn't repeat itself. */
+const recentLines = new Map()
 const DRIP_MS = 2 * 60 * 1000
 /** Posts with an AI fan-comment request in flight. */
 const aiFanInFlight = new Set()
@@ -174,8 +180,14 @@ async function ensureStore () {
 
 const isActiveGM = () => game.user.isGM && game.user.id === game.users.activeGM?.id
 
-function getAllPosts () {
+function getAllPostsRaw () {
   return Object.values(findStore()?.getFlag(MODULE_ID, 'posts') ?? {})
+}
+
+/** Nightfeed 0.13: a scheduled post stays out of sight (for the GM too) until its time comes. */
+function getAllPosts () {
+  const now = Date.now()
+  return getAllPostsRaw().filter(p => !(p.scheduled && (p.created ?? 0) > now))
 }
 
 function getPost (id) {
@@ -282,13 +294,15 @@ function myProfileKey (identity) {
 
 function authorOf (entry) {
   if (entry.persona) {
-    const name = entry.persona.name || 'Anonymous'
     const key = profileKeyOf(entry)
+    // 0.13: a city account's name and picture live on its profile, so editing them updates every post.
+    const stored = key && entry.crowd !== true ? getProfiles()[key] : null
+    const name = (stored?.city && stored.name) || entry.persona.name || 'Anonymous'
     return {
       key,
       name,
       handle: entry.persona.handle || slugHandle(name),
-      avatar: entry.persona.avatar || null,
+      avatar: (stored?.city && stored.avatar) || entry.persona.avatar || null,
       initials: initialsOf(name),
       verified: !!key && isVerified(key),
       isFan: entry.crowd === true
@@ -382,6 +396,19 @@ function chronicleStamp () {
   if (!api?.getCurrentDate) return null
   try {
     const d = api.getCurrentDate()
+    return `${api.formatDateShort(d)} · ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  } catch (err) {
+    return null
+  }
+}
+
+/** 0.13: the chronicle's date and time for another real moment (a backfilled or late post). */
+function chronicleStampAt (ms) {
+  const cal = game.modules.get(CALENDAR_ID)
+  const api = cal?.active ? cal.api : null
+  if (!api?.getCurrentDate || !api.formatDateShort) return null
+  try {
+    const d = new Date(api.getCurrentDate().getTime() - (Date.now() - ms))
     return `${api.formatDateShort(d)} · ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
   } catch (err) {
     return null
@@ -2857,6 +2884,30 @@ async function cityAction (action, button, contentEl, context, screen) {
       if (dripTimer) clearInterval(dripTimer)
       dripTimer = null
       return rerender()
+    case 'city-one': {
+      const acc = pickAccount(getRoster(), { afterDark: afterDarkShare() })
+      if (acc) await postCity(acc, cityDraft(acc))
+      return rerender()
+    }
+    case 'city-fill': {
+      if (city.busy) return
+      city.busy = true
+      city.error = ''
+      await rerender()
+      try {
+        const n = await fillFeed({ count: 10, hours: 6, source: forgeReady() ? 'ai' : 'builtin' })
+        ui.notifications.info(L('CityApp.Filled', { count: n }))
+      } catch (err) {
+        console.error(`${MODULE_ID} | fill the feed failed`, err)
+        city.error = err.message
+      } finally {
+        city.busy = false
+      }
+      return rerender()
+    }
+    case 'city-accounts':
+      openCityManager('accounts')
+      return
     case 'city-thirst':
       await postAfterDark(thirstTrap())
       return rerender()
@@ -3241,26 +3292,350 @@ function offerSetup (actor, options, userId) {
 const growth = () => Number(game.settings.get(MODULE_ID, 'growth')) || 1
 const fansOn = () => !!game.settings.get(MODULE_ID, 'fanComments')
 const thirstyOn = () => !!game.settings.get(MODULE_ID, 'thirstyFans')
-const afterDarkPace = () => String(game.settings.get(MODULE_ID, 'afterDark') ?? 'slow')
+const afterDarkShare = () => String(game.settings.get(MODULE_ID, 'afterDarkShare') ?? 'little')
+const PULSE_MINUTES = { off: 0, slow: 30, normal: 15, lively: 7 }
+const pulsePace = () => String(game.settings.get(MODULE_ID, 'cityPulse') ?? 'normal')
 
-/** Nightfeed 0.11: the After Dark cast posts on its own now and then (active GM only, never with no store). */
-async function afterDarkTick () {
-  if (!isActiveGM() || !findStore()) return
-  const now = Date.now()
-  if (!afterDarkAt) { afterDarkAt = nextAfterDark(afterDarkPace(), now); return }
-  if (now < afterDarkAt) return
-  afterDarkAt = nextAfterDark(afterDarkPace(), now)
-  await postAfterDark(afterDarkPost(getHeat().level))
+/** Next pulse post time, with some wobble so it never feels scheduled. */
+function nextPulse (now = Date.now()) {
+  const mins = PULSE_MINUTES[pulsePace()] ?? 0
+  return mins ? now + Math.round(mins * (0.6 + Math.random() * 0.8) * 60 * 1000) : null
 }
 
+/** Nightfeed 0.13: the city posts on its own now and then (active GM only, never with no store). */
+async function cityPulseTick () {
+  if (!isActiveGM() || !findStore()) return
+  const now = Date.now()
+  if (!pulseAt) { pulseAt = nextPulse(now); return }
+  if (now < pulseAt) return
+  pulseAt = nextPulse(now)
+  const acc = pickAccount(getRoster(), { afterDark: afterDarkShare() })
+  if (acc) await postCity(acc, cityDraft(acc))
+}
+
+/** A built-in post for one roster account, in its voice. */
+function cityDraft (acc) {
+  const heat = getHeat().level
+  if (acc.voice === 'afterdark') return { ...thirstTrap(), persona: { name: acc.name, handle: acc.handle } }
+  if (acc.voice === 'gossip') return { ...gossipPost(heat), persona: { name: acc.name, handle: acc.handle } }
+  const recent = recentLines.get(acc.id) ?? []
+  const draft = voicePost(acc, { heat, recent })
+  recentLines.set(acc.id, [draft.template, ...recent].slice(0, 6))
+  return draft
+}
+
+/** The City panel's After Dark buttons still post from the After Dark cast. */
 async function postAfterDark (draft) {
-  // The cast are the city's night-life names: give an account a following the first time it posts.
-  const key = `p_${draft.persona.handle}`
-  if (!getProfiles()[key]?.crowdFollowers) {
-    const big = draft.spicy ? 12000 + Math.random() * 140000 : 30000 + Math.random() * 220000
-    await writeStore({ [`profiles.${key}.crowdFollowers`]: Math.round(big) }, { quiet: true })
+  const acc = getRoster().find(a => a.handle === draft.persona.handle) ?? normalizeAccount({ id: `ad_${draft.persona.handle}`, name: draft.persona.name, handle: draft.persona.handle, voice: draft.spicy ? 'afterdark' : 'gossip', followers: draft.spicy ? 30000 : 90000 })
+  return postCity(acc, draft)
+}
+
+// ------------------------------------------------------------------ the city's accounts (0.13)
+
+function getCastEdits () {
+  return findStore()?.getFlag(MODULE_ID, 'cast') ?? {}
+}
+
+/** The starter cast and the After Dark cast with the GM's edits, plus the GM's own accounts. */
+function getRoster () {
+  return mergeRoster(getCastEdits(), { afterDarkCast: CAST })
+}
+
+/** Writes an account's name, picture, banner and bio onto its profile, so every post shows them. */
+function cityProfileChanges (acc, { followers = false } = {}) {
+  const key = `p_${acc.handle}`
+  const prof = getProfiles()[key] ?? {}
+  const ch = {
+    [`profiles.${key}.city`]: acc.id,
+    [`profiles.${key}.name`]: acc.name,
+    [`profiles.${key}.avatar`]: acc.avatar || '',
+    [`profiles.${key}.bio`]: acc.bio || prof.bio || ''
   }
-  return apiPost({ persona: draft.persona, text: draft.text, photos: draft.photos, location: draft.location, spicy: draft.spicy })
+  if (acc.banner) ch[`profiles.${key}.banner`] = acc.banner
+  if (acc.verified) ch[`profiles.${key}.verified`] = true
+  if (acc.followers && (followers || !prof.crowdFollowers)) {
+    const real = realFollowerKeys(prof).length
+    ch[`profiles.${key}.crowdFollowers`] = Math.max(0, acc.followers - real)
+  }
+  return ch
+}
+
+/** GM: save edits to one account (a built-in one keeps its id; a new one gets one). */
+async function saveAccount (id, patch = {}) {
+  if (!game.user.isGM) return null
+  if (!findStore()) await ensureStore()
+  const current = getRoster().find(a => a.id === id)
+  const merged = normalizeAccount({ ...(current ?? {}), ...patch }, id)
+  // Two accounts can't share a handle: the newer edit gets a number on the end.
+  const clash = getRoster().find(a => a.id !== merged.id && a.handle === merged.handle)
+  if (clash) merged.handle = `${merged.handle.slice(0, 17)}${Math.floor(Math.random() * 900 + 100)}`
+  const stored = { ...merged }
+  if (current?.builtin) stored.builtin = true
+  await writeStore({ [`cast.${merged.id}`]: stored, ...cityProfileChanges(merged, { followers: 'followers' in patch }) }, { quiet: true })
+  return merged
+}
+
+async function createAccount (raw = {}) {
+  const id = `c_${foundry.utils.randomID(10)}`
+  return saveAccount(id, { name: 'New account', handle: `newaccount${Math.floor(Math.random() * 900 + 100)}`, voice: 'custom', followers: 800, ...raw })
+}
+
+/** Built-in accounts are hidden (and can come back); the GM's own are deleted. */
+async function removeAccount (id) {
+  const acc = getRoster().find(a => a.id === id)
+  if (!acc) return
+  if (acc.builtin) await writeStore({ [`cast.${id}`]: { ...(getCastEdits()[id] ?? {}), removed: true } }, { quiet: true })
+  else await writeStore({ [`cast.-=${id}`]: null }, { quiet: true })
+}
+
+async function restoreBuiltins () {
+  const changes = {}
+  for (const [id, edit] of Object.entries(getCastEdits())) if (edit?.removed && edit.builtin !== false) changes[`cast.${id}.removed`] = false
+  if (Object.keys(changes).length) await writeStore(changes, { quiet: true })
+}
+
+/**
+ * One city post record. `settled` gives it the likes (and a couple of comments) it would have
+ * gathered by now; `scheduled` keeps it hidden until `created`.
+ */
+function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, settled = false } = {}) {
+  const base = newPostRecord({ actorId: null })
+  const photos = (draft.photos ?? []).map(d => String(d ?? '').trim().slice(0, 200)).filter(Boolean).slice(0, MAX_IMAGES)
+  const post = {
+    ...base,
+    persona: { name: acc.name, handle: acc.handle, avatar: acc.avatar || '' },
+    text: String(draft.text ?? '').trim().slice(0, MAX_LEN),
+    location: String(draft.location ?? '').slice(0, 60),
+    sponsored: !!draft.sponsored,
+    kind: draft.breaking ? 'news' : 'post',
+    created,
+    chronicleLabel: scheduled ? null : created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created),
+    city: acc.id,
+    ...(photos.length ? { photos } : {}),
+    ...(draft.spicy ? { spicy: true } : {}),
+    ...(scheduled ? { scheduled: true } : {})
+  }
+  if (settled) {
+    const n = settledNumbers(acc.followers)
+    post.crowd = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
+    for (const fan of planFans(post, n.likes).slice(0, 3)) {
+      const rid = foundry.utils.randomID()
+      const at = created + (5 + Math.random() * 90) * 60000
+      if (at > Date.now()) continue
+      post.replies[rid] = { id: rid, authorUserId: null, authorActorId: null, authorName: null, persona: { name: fan.handle, handle: fan.handle, avatar: '' }, crowd: true, text: fan.text, created: at, chronicleLabel: chronicleStampAt(at), deleted: false }
+    }
+  }
+  return post
+}
+
+/** Writes a batch of city posts (and their accounts' profiles) in one store update. */
+async function writeCityPosts (items) {
+  if (!items.length) return []
+  if (!findStore()) await ensureStore()
+  const changes = {}
+  const ids = []
+  const synced = new Set()
+  for (const { acc, draft, opts } of items) {
+    if (!draft?.text?.trim() && !(draft?.photos ?? []).length) continue
+    if (!synced.has(acc.id)) { Object.assign(changes, cityProfileChanges(acc)); synced.add(acc.id) }
+    const post = cityPostRecord(acc, draft, opts)
+    if (!post.scheduled) knownPostIds.add(post.id)
+    changes[`posts.${post.id}`] = post
+    ids.push(post.id)
+  }
+  await writeStore(changes, { quiet: true })
+  return ids
+}
+
+/** Posts one draft now; returns the new post's id. */
+async function postCity (acc, draft) {
+  return (await writeCityPosts([{ acc, draft, opts: {} }]))[0] ?? null
+}
+
+/** Accounts the AI may write for in one batch: a weighted sample, so every batch has a different crowd. */
+function aiSample (roster, size = 14) {
+  const pool = roster.slice()
+  const out = []
+  while (out.length < size && pool.length) {
+    const acc = pickAccount(pool, { afterDark: afterDarkShare() })
+    if (!acc) break
+    out.push(acc)
+    pool.splice(pool.indexOf(acc), 1)
+  }
+  return out
+}
+
+/**
+ * Drafts for `count` posts from the roster, built in or from the AI (in batches of 12).
+ * Returns [{acc, draft}] in no particular order.
+ */
+async function cityDrafts (count, { source = 'builtin', theme = '', when = '' } = {}) {
+  const roster = getRoster().filter(a => a.active)
+  const out = []
+  if (source === 'ai' && forgeReady()) {
+    let left = count
+    while (left > 0) {
+      const n = Math.min(12, left)
+      const sample = aiSample(roster)
+      const posts = await writeCityFeed({
+        count: n,
+        accounts: sample.map(a => ({ ...a, voiceLabel: VOICES[a.voice]?.label ?? a.voice })),
+        heat: getHeat(),
+        theme,
+        when
+      })
+      for (const p of posts) {
+        const acc = sample.find(a => a.handle === p.handle)
+        if (acc) out.push({ acc, draft: { text: p.text, photos: p.photo ? [p.photo] : [], location: p.location, spicy: acc.voice === 'afterdark', sponsored: !!VOICES[acc.voice]?.brand && Math.random() < 0.5, breaking: !!VOICES[acc.voice]?.news && Math.random() < 0.2 } })
+      }
+      left -= n
+      if (!posts.length) break
+    }
+    return out
+  }
+  for (let i = 0; i < count; i++) {
+    const acc = pickAccount(roster, { afterDark: afterDarkShare() })
+    if (acc) out.push({ acc, draft: cityDraft(acc) })
+  }
+  return out
+}
+
+/** GM: fill the timeline with posts that look like they went up over the last `hours`. */
+async function fillFeed ({ count = 10, hours = 6, source = 'builtin', theme = '' } = {}) {
+  const drafts = await cityDrafts(count, { source, theme, when: `over the past ${hours} hours (they are already up)` })
+  const now = Date.now()
+  const times = planTimes(drafts.length, now - hours * 3600 * 1000, now - 2 * 60 * 1000, { nightBias: false })
+  return (await writeCityPosts(drafts.map((d, i) => ({ ...d, opts: { created: times[i], settled: true } })))).length
+}
+
+/** GM: posts that go up one by one at random times over the next `hours`, GM online or not. */
+async function scheduleFeed ({ count = 20, hours = 24, source = 'builtin', theme = '' } = {}) {
+  const span = hours >= 48 ? `over the next ${Math.round(hours / 24)} days` : `over the next ${hours} hours`
+  const drafts = await cityDrafts(count, { source, theme, when: span })
+  const now = Date.now()
+  const times = planTimes(drafts.length, now + 3 * 60 * 1000, now + hours * 3600 * 1000)
+  return (await writeCityPosts(drafts.map((d, i) => ({ ...d, opts: { created: times[i], scheduled: true } })))).length
+}
+
+function upcomingPosts () {
+  const now = Date.now()
+  return getAllPostsRaw().filter(p => p.scheduled && !p.deleted && (p.created ?? 0) > now).sort((a, b) => a.created - b.created)
+}
+
+async function cancelScheduled (id) {
+  const post = getPost(id)
+  if (post?.scheduled && post.created > Date.now()) await writeStore({ [`posts.-=${id}`]: null }, { quiet: true })
+}
+
+async function clearScheduled () {
+  const ids = upcomingPosts().map(p => p.id)
+  if (ids.length) await writeStore(Object.fromEntries(ids.map(id => [`posts.-=${id}`, null])), { quiet: true })
+  return ids.length
+}
+
+async function publishNow (id) {
+  const post = getPost(id)
+  if (!post?.scheduled) return
+  knownPostIds.delete(id)
+  await writeStore({ [`posts.${id}.created`]: Date.now(), [`posts.${id}.published`]: true, [`posts.${id}.chronicleLabel`]: chronicleStamp() }, { quiet: true })
+}
+
+/** A picture any model can see: the image at `src`, shrunk to a JPEG data URL. */
+async function imageDataUrl (src, max = 768) {
+  if (String(src).startsWith('data:') && src.length < 1500000) return src
+  const res = await fetch(src)
+  if (!res.ok) throw new Error(`Could not load ${src}`)
+  const blob = await res.blob()
+  const bitmap = await createImageBitmap(blob)
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
+/**
+ * GM: one account per picture. With the AI, it looks at the picture and writes the account and its
+ * first posts (backdated over the last few days); without it, the account gets the picture and a
+ * name to edit. items: [{ path, name, notes }].
+ */
+async function accountsFromImages (items, { notes = '', posts = 3, onProgress = null } = {}) {
+  const made = []
+  const ai = forgeReady()
+  const voices = VOICE_IDS.filter(v => v !== 'afterdark' || afterDarkShare() !== 'none').map(id => ({ id, label: VOICES[id].label }))
+  for (const [i, item] of items.entries()) {
+    onProgress?.(i, items.length, item)
+    const itemNotes = [item.notes, notes].filter(s => String(s ?? '').trim()).join(' ')
+    let acc
+    if (ai) {
+      try {
+        const url = await imageDataUrl(item.path)
+        const got = await writeAccountFromImage(url, { notes: [item.name ? `This is ${item.name}.` : '', itemNotes].filter(Boolean).join(' '), voices, count: posts })
+        acc = await createAccount({
+          name: item.name || got.name || 'New account',
+          handle: got.handle || citySlug(item.name || got.name),
+          voice: got.voice,
+          bio: got.bio,
+          personality: got.personality,
+          followers: got.followers || 900,
+          avatar: item.path,
+          source: item.path
+        })
+        if (acc && got.posts.length) {
+          const now = Date.now()
+          const times = planTimes(got.posts.length, now - 5 * DAY_MS, now - 30 * 60 * 1000, { nightBias: false })
+          await writeCityPosts(got.posts.map((p, k) => ({ acc, draft: { text: p.text, photos: p.photo ? [p.photo] : [], location: p.location, spicy: acc.voice === 'afterdark' }, opts: { created: times[k], settled: true } })))
+        }
+      } catch (err) {
+        console.error(`${MODULE_ID} | account from picture failed`, err)
+        ui.notifications.warn(L('CityApp.ImageAiFailed', { error: err.message }))
+      }
+    }
+    if (!acc) acc = await createAccount({ name: item.name || 'New account', handle: citySlug(item.name) || undefined, avatar: item.path, source: item.path, bio: '', personality: itemNotes })
+    if (acc) made.push(acc)
+  }
+  onProgress?.(items.length, items.length, null)
+  return made
+}
+
+/** Everything the City accounts window needs from Nightfeed. */
+const cityController = {
+  roster: () => getRoster(),
+  hiddenCount: () => Object.values(getCastEdits()).filter(e => e?.removed).length,
+  aiReady: () => forgeReady(),
+  save: (id, patch) => saveAccount(id, patch),
+  create: raw => createAccount(raw),
+  remove: id => removeAccount(id),
+  restore: () => restoreBuiltins(),
+  postNow: async (id) => {
+    const acc = getRoster().find(a => a.id === id)
+    if (acc) await postCity(acc, cityDraft(acc))
+  },
+  fill: opts => fillFeed(opts),
+  schedule: opts => scheduleFeed(opts),
+  upcoming: () => upcomingPosts().map(p => ({ id: p.id, at: p.created, name: authorOf(p).name, handle: authorOf(p).handle, avatar: authorOf(p).avatar, text: p.text, photo: (p.photos ?? [])[0] ?? '' })),
+  cancel: id => cancelScheduled(id),
+  clear: () => clearScheduled(),
+  publish: id => publishNow(id),
+  fromImages: (items, opts) => accountsFromImages(items, opts),
+  pickImage: (opts) => phoneRef?.pickImage?.(opts) ?? null,
+  upload: file => phoneRef?.uploadImageFile?.(file) ?? null,
+  crop: (path, opts) => phoneRef?.openImageCropper?.(path, opts) ?? path,
+  portraitOf: actor => (phoneRef?.portraitOf?.(actor) || actor?.img || ''),
+  ensureStore: () => (findStore() ? null : ensureStore()),
+  getSetting: key => game.settings.get(MODULE_ID, key),
+  setSetting: (key, value) => game.settings.set(MODULE_ID, key, value),
+  openProfile: handle => phoneRef ? null : null
+}
+
+let cityApp = null
+function openCityManager (tab = 'accounts') {
+  if (!game.user.isGM) return null
+  if (cityApp?.rendered) { cityApp.tab = tab; cityApp.render(); cityApp.bringToFront?.(); return cityApp }
+  cityApp = new CityManager({ controller: cityController, tab })
+  cityApp.render(true)
+  return cityApp
 }
 
 function crowdNow (crowd) {
@@ -3332,6 +3707,18 @@ async function crowdTick () {
   for (const post of getAllPosts()) {
     if (post.deleted) continue
     const key = profileKeyOf(post)
+
+    // 0.13: a scheduled post's time came. Stamp it with the chronicle's clock; if it went up while
+    // no GM was here, give it the numbers it would have gathered by now instead of a live wave.
+    if (post.scheduled && !post.published) {
+      changes[`posts.${post.id}.published`] = true
+      changes[`posts.${post.id}.chronicleLabel`] = now - post.created < 10 * 60 * 1000 ? chronicleStamp() : chronicleStampAt(post.created)
+      if (!post.crowd && now - (post.created ?? 0) > WAVE_WINDOW_MS) {
+        const n = settledNumbers(key ? followerCount(key) : 500)
+        changes[`posts.${post.id}.crowd`] = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
+        continue
+      }
+    }
 
     if (!post.crowd) {
       if (now - (post.created ?? 0) > WAVE_WINDOW_MS || post.scrubbed) continue
@@ -3505,11 +3892,22 @@ async function aiLivePass (liveId) {
   }
 }
 
+/** A scheduled post just became due: show it (and buzz the phone) without waiting for a store update. */
+function dueScan () {
+  const now = Date.now()
+  const due = getAllPostsRaw().some(p => p.scheduled && p.created > lastDueScan && p.created <= now)
+  lastDueScan = now
+  if (!due) return
+  checkForNewActivity()
+  refreshOpenViews()
+  phoneRef?.refreshHomeScreens?.()
+}
+
 function startTicker () {
   if (tickTimer) clearInterval(tickTimer)
   tickTimer = setInterval(() => {
     crowdTick().catch(err => console.error(`${MODULE_ID} | crowd tick failed`, err))
-    afterDarkTick().catch(err => console.error(`${MODULE_ID} | After Dark post failed`, err))
+    cityPulseTick().catch(err => console.error(`${MODULE_ID} | city post failed`, err))
   }, TICK_MS)
 }
 
@@ -4101,11 +4499,20 @@ function checkForNewActivity () {
       const name = authorOf(post).name
       const myHandle = myActorId ? accountOf(myActorId)?.handle : null
       const mentioned = !!myHandle && new RegExp(`(^|\\s)@${myHandle}(\\b|$)`, 'i').test(post.text ?? '')
-      phoneRef?.pushNotification({
-        title: mentioned ? L('Notify.Mention', { name }) : post.kind === 'news' ? L('Notify.Breaking', { name }) : L('Notify.NewPost', { name }),
-        body: String(post.text ?? '').slice(0, 90),
-        icon: post.kind === 'news' ? 'fa-solid fa-bolt' : 'fa-solid fa-hashtag'
-      }, game.user)
+      // 0.13: the city's own posts buzz the phone now and then, not every time; backfilled ones never do.
+      let quiet = false
+      if (post.city && !mentioned) {
+        const now = Date.now()
+        quiet = now - (post.created ?? 0) > 10 * 60 * 1000 || (post.kind !== 'news' && now - lastCityPing < 4 * 60 * 1000)
+        if (!quiet) lastCityPing = now
+      }
+      if (!quiet) {
+        phoneRef?.pushNotification({
+          title: mentioned ? L('Notify.Mention', { name }) : post.kind === 'news' ? L('Notify.Breaking', { name }) : L('Notify.NewPost', { name }),
+          body: String(post.text ?? '').slice(0, 90),
+          icon: post.kind === 'news' ? 'fa-solid fa-bolt' : 'fa-solid fa-hashtag'
+        }, game.user)
+      }
     }
 
     const replies = Object.values(post.replies ?? {})
@@ -4299,20 +4706,47 @@ Hooks.once('init', () => {
     restricted: true
   })
 
-  // Nightfeed 0.11: After Dark.
-  game.settings.register(MODULE_ID, 'afterDark', {
-    name: `${MODULE_ID}.Settings.AfterDark.Name`,
-    hint: `${MODULE_ID}.Settings.AfterDark.Hint`,
+  // Nightfeed 0.11's After Dark pace, kept so old worlds load; 0.13's city pulse and After Dark share replace it.
+  game.settings.register(MODULE_ID, 'afterDark', { scope: 'world', config: false, type: String, default: 'slow' })
+  // Nightfeed 0.13: the city posts on its own, from the whole cast.
+  game.settings.register(MODULE_ID, 'cityPulse', {
+    name: `${MODULE_ID}.Settings.CityPulse.Name`,
+    hint: `${MODULE_ID}.Settings.CityPulse.Hint`,
     scope: 'world',
     config: true,
     type: String,
     choices: {
-      off: `${MODULE_ID}.Settings.AfterDark.Off`,
-      slow: `${MODULE_ID}.Settings.AfterDark.Slow`,
-      lively: `${MODULE_ID}.Settings.AfterDark.Lively`
+      off: `${MODULE_ID}.Settings.CityPulse.off`,
+      slow: `${MODULE_ID}.Settings.CityPulse.slow`,
+      normal: `${MODULE_ID}.Settings.CityPulse.normal`,
+      lively: `${MODULE_ID}.Settings.CityPulse.lively`
     },
-    default: 'slow',
-    onChange: () => { afterDarkAt = null }
+    default: 'normal',
+    onChange: () => { pulseAt = null }
+  })
+  game.settings.register(MODULE_ID, 'afterDarkShare', {
+    name: `${MODULE_ID}.Settings.AfterDarkShare.Name`,
+    hint: `${MODULE_ID}.Settings.AfterDarkShare.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: {
+      none: `${MODULE_ID}.Settings.AfterDarkShare.none`,
+      little: `${MODULE_ID}.Settings.AfterDarkShare.little`,
+      normal: `${MODULE_ID}.Settings.AfterDarkShare.normal`,
+      lots: `${MODULE_ID}.Settings.AfterDarkShare.lots`
+    },
+    default: 'little'
+  })
+  game.settings.registerMenu(MODULE_ID, 'cityMenu', {
+    name: `${MODULE_ID}.CityApp.Title`,
+    label: `${MODULE_ID}.CityApp.Open`,
+    hint: `${MODULE_ID}.CityApp.Hint`,
+    icon: 'fa-solid fa-city',
+    type: class extends CityManager {
+      constructor (options = {}) { super({ ...options, controller: cityController }) }
+    },
+    restricted: true
   })
   game.settings.register(MODULE_ID, 'thirstyFans', {
     name: `${MODULE_ID}.Settings.ThirstyFans.Name`,
@@ -4395,11 +4829,18 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   // Every GM client runs the ticker; crowdTick() itself only acts on the
   // active GM, so a GM handover just works.
   if (game.user.isGM) startTicker()
+  // 0.13: every client notices when a scheduled post's time comes, even with no GM online.
+  setInterval(dueScan, 15 * 1000)
 
   game.modules.get(MODULE_ID).api = {
     getHeat,
     setHeat,
     getPosts: () => getAllPosts().filter(p => !p.deleted),
+    /** 0.13, GM: the City accounts window (tab: 'accounts' or 'schedule'), and the city feed itself. */
+    openCity: (tab = 'accounts') => openCityManager(tab),
+    getCityAccounts: () => getRoster(),
+    fillFeed: (opts = {}) => fillFeed(opts),
+    scheduleFeed: (opts = {}) => scheduleFeed(opts),
     getStories: () => getAllStories().filter(s => storyLive(s)),
     getActivity: key => buildActivity(key),
     post: apiPost,
@@ -4452,4 +4893,8 @@ Hooks.once('ready', () => {
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(L('errors.PhoneMissing'))
   }
+  // 0.13.2: the suite's portrait picker badges faces the city accounts already wear
+  try {
+    game.modules.get('vtm-chronicle-core')?.api?.portraits?.registerUsed?.(() => findStore() ? getRoster().flatMap(a => [[a.avatar, `@${a.handle}`], ...(a.source ? [[a.source, `@${a.handle}`]] : [])]) : [])
+  } catch (err) { console.warn(`${MODULE_ID} | portrait picker`, err) }
 })

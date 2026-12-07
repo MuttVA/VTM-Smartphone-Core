@@ -913,6 +913,18 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.48.2 (2026-12-07): one portrait picker
+
+**Browse SPC portraits** opens the suite's portrait picker (Chronicle Core 0.8)
+docked to the Forge window, the same one the phone, Nightfeed and Mind's
+Theater use, instead of the small grid inside the tab. "The AI writes their
+looks from it" moved next to the portrait buttons. Without Core 0.8 the old
+grid is still there. Test: `tests/browser/forge-portrait-picker-smoke.mjs`.
+
+## 0.48.1 (2026-12-02): pictures for other modules
+
+- `api.ask(prompt, { images })` sends up to four pictures with the prompt, for a vision-capable model. Nightfeed 0.13 uses it to make city accounts from character pictures.
+
 ## 0.48.0 (2026-12-02): looks from the portrait, names that stay, a Quick SPC blueprint
 
 - **The portrait writes the looks.** Whatever portrait the character ends up with (picked from Browse SPC portraits or Other file…, an attached image, or an edited actor's own portrait) is sent to the AI first, with a rule to write the appearance from it: `bio.appearance` on the Create tab, `mien` (and the physical side of `presentation`) on the Profile tab. The sheet step on the Profile tab sees it too. Untick "The AI writes their looks from this portrait" in the portrait browser to keep a picked portrait away from the AI. A gallery image you stopped using is no longer sent.

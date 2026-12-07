@@ -47,7 +47,7 @@ moods round below is on the branch only).
 
 | Module | Live | Master | Branch with the live version |
 |---|---|---|---|
-| minds-theater | 0.27.2 | 0.26.0 | claude/project-thread-8oqnnc |
+| minds-theater | 0.28.0 | 0.26.0 | claude/project-thread-0egjia (0.28.0, 2026-12-02) |
 | minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.1 | 0.12.1 | claude/project-thread-9cb8j1 (0.13.0 + Soundboard ducking; stacked on claude/project-thread-8oqnnc) |
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
@@ -61,10 +61,11 @@ moods round below is on the branch only).
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.3.0 | 0.2.0 | claude/project-thread-6fro1b |
 | vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
+| vtm-chronicle-core | 0.8.0 | 0.5.1 | claude/project-thread-0egjia (0.8.0, 2026-12-07) |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-forge | 0.48.0 | 0.41.0 | claude/project-thread-ip39hd (0.48.0, 2026-12-02) |
+| vtm-chronicle-forge | 0.48.2 | 0.41.0 | claude/project-thread-0egjia (0.48.2, 2026-12-07) |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.31.0 | 0.30.2 | master |
 | vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
@@ -88,12 +89,13 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
 | vtm-chronicle-phone-weather | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
 | vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
+| vtm-chronicle-phone | 0.34.0 | 0.30.2 | claude/project-thread-0egjia (0.34.0, 2026-12-02) |
 | vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-contacts | 0.15.0 | 0.13.3 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-contacts | 0.15.1 | 0.13.3 | claude/project-thread-0egjia (0.15.1, 2026-12-02) |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.12.0 | 0.10.0 | claude/project-thread-v381xk |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 | 0.10.0 | claude/project-thread-0egjia (0.13.2, 2026-12-07) |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
@@ -102,6 +104,7 @@ moods round below is on the branch only).
 | vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
 | vtm-chronicle-heat (new) | 0.1.1 | none | claude/project-thread-8irmf3 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -138,6 +141,70 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-07): the portrait picker rebuilt
+
+Poorly: the 0.7 drawer was "ass" (tiny pictures, no preview, sorting or
+filter). Core 0.8.0 `scripts/portraits.js` is now a full picker (see Core
+README 0.8.0); same `pick()` API, plus `registerUsed`. Nightfeed 0.13.2 and
+Forge 0.48.2 dropped their own grids for it, so all five callers (phone sheet,
+City accounts, Forge, Mind's Theater, Contacts) share one look. The real SPC
+folder has ~560 pictures, ~520 loose at the top with hash names, a few in
+faction subfolders. Tests: `tests/browser/portrait-picker-smoke.mjs` (37
+checks), `tests/browser/forge-portrait-picker-smoke.mjs`; the old
+`portraits-drawer-smoke` and `city-gallery-smoke` are removed.
+
+## What changed recently (2026-12-02, evening): SPC portraits drawer everywhere
+
+Branch `claude/project-thread-0egjia` (now also has the live Scout/Mind's
+Theater branch wevzt2 merged in). Poorly liked Nightfeed 0.13.1's SPC
+portraits drawer and asked for it everywhere a character picture is chosen.
+
+- Core 0.7.0 `scripts/portraits.js`: `api.portraits.pick({ anchor, title,
+  multi, onOther })` and `available()` (GM / FILES_BROWSE). The drawer is an
+  `<aside class="vtmc-pd">` on `document.body`, re-docked every animation
+  frame while open, z-index above the anchor's stacking ancestors. CSS at the
+  end of `chronicle-ui.css` (existing file, so no restart needed).
+- Phone 0.34.0 `media.js`: the picture sheet gets "SPC portraits" for the GM;
+  that covers Nightfeed, Contacts, Nightcap and Messages' group photo.
+- Mind's Theater 0.28.0: library Add file and the Suite editor's add-a-look
+  use `pickPortraits` (multi), Foundry's picker without Core.
+- Contacts 0.15.1: the old-phone fallback uses the drawer.
+- Nightfeed's own City accounts drawer (0.13.1) is still separate (it makes
+  accounts); it could move onto Core's later.
+- Test `tests/browser/portraits-drawer-smoke.mjs` (16 checks).
+
+## What changed recently (2026-12-02, later): Nightfeed 0.13 city feed
+
+Branch `claude/project-thread-0egjia` (has the live Sideways branch v381xk and
+Forge 0.48.0's ip39hd merged in). Poorly wanted Nightfeed to feel like a GTA
+social app, not "all sex and strip clubs". Nightfeed 0.13.0 + Forge 0.48.1,
+live (backup `Data/modules/_vtm-backup-20261202-feed-0.12.0-forge-0.48.0.tar`).
+
+- `scripts/city-voices.js` (pure): 20 voices with lines/photos/strange lines,
+  26 starter accounts, weighting, `planTimes`, `mergeRoster`.
+- Store flag `cast.<id>` holds the GM's edits (built-ins keep their id;
+  `removed: true` hides one). Each account's name/avatar/banner/bio is also
+  written to `profiles.p_<handle>` with `city: <id>`; `authorOf` prefers the
+  profile's name and avatar for city accounts.
+- Posts from the city carry `city: <id>`. Scheduled ones have
+  `scheduled: true` and a future `created`; `getAllPosts()` hides them until
+  then (`getAllPostsRaw()` sees all). Every client runs `dueScan` every 15 s,
+  so they appear with no GM; the active GM's `crowdTick` stamps them
+  (`published`) and gives late ones settled numbers.
+- Settings `cityPulse` (default normal, 15 min) and `afterDarkShare`
+  (default little) replace `afterDark` (kept hidden).
+- `scripts/city-manager.js` + `templates/city-manager.hbs`: the City accounts
+  window. Picture drops use the phone's `uploadImageFile`, then Forge
+  `api.ask(prompt, { images: [dataUrl] })` (new in 0.48.1).
+- Tests: `tests/browser/city-feed-smoke.mjs` (GM, fake Forge, 31 checks) and
+  `tests/browser/city-feed-player-smoke.mjs` (player, no GM). Not tried in
+  real Foundry.
+- 0.13.1: "SPC portraits" drawer in City accounts (Poorly asked for a
+  Forge-like attached browser of `tokenizer/npc-images/SPCs`). It's an
+  `<aside class="nf-cm-drawer">` on `document.body`, positioned next to the
+  window by a MutationObserver on the window's style/class; removed in
+  `close()`. Test `tests/browser/city-gallery-smoke.mjs` (21 checks; set
+  FACES=<dir of face0..8.png> for nicer screenshots).
 
 ## What changed recently (2026-11-29 / 30)
 ## What changed recently (2026-11-29 / 30 / 12-01)

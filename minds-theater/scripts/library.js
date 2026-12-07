@@ -159,6 +159,22 @@ export function pickFile() {
   });
 }
 
+/**
+ * 0.28.0: pick character pictures from the suite's SPC portraits drawer
+ * (Chronicle Core 0.7+, tokenizer/npc-images/SPCs), docked to `anchor`.
+ * Falls back to Foundry's file picker without Core. Resolves an array of
+ * paths (empty when cancelled).
+ */
+export async function pickPortraits(anchor, { multi = true, title = "SPC portraits" } = {}) {
+  const api = game.modules.get("vtm-chronicle-core")?.active ? game.modules.get("vtm-chronicle-core")?.api?.portraits : null;
+  if (!api?.available?.()) {
+    const path = await pickFile();
+    return path ? [path] : [];
+  }
+  const got = await api.pick({ anchor, title, multi, onOther: () => pickFile() });
+  return [].concat(got ?? []).filter(Boolean);
+}
+
 export function pickFolder() {
   return new Promise((resolve) => {
     const picker = new (FP())({

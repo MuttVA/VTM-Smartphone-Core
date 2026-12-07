@@ -98,6 +98,38 @@ Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
 
+## 0.8.0 (2026-12-07): the SPC portrait picker, rebuilt
+
+Poorly found 0.7's drawer poor: a 340px strip of tiny square thumbnails, no
+preview, and a file-name filter that's useless when most names are hashes.
+`api.portraits.pick()` (same options, plus `confirm`) now opens a full picker:
+docked beside the window when there's room (resizable, width remembered),
+otherwise in the middle of the screen, full height. Every subfolder is read at
+once (folder chips with counts, "All folders" first); thumbnails are 3:4 with
+a size slider and crop / whole-picture toggle; hovering or clicking shows a
+large preview with size, shape, file size, date added and who wears it; search
+matches file name, folder or the wearer's name; filter All / Unused / In use;
+sort Newest, Oldest, Largest, Unused first, By folder, Name (dates and sizes
+come from HEAD requests in the background). Click selects, double-click /
+Enter / Use takes it; arrows move; Escape closes only the picker. Faces worn by
+actors, tokens, Mind's Theater suites, or anything a module adds with
+`api.portraits.registerUsed(fn)` (Nightfeed's city accounts) are badged.
+Settings are remembered per browser. Test:
+`tests/browser/portrait-picker-smoke.mjs` (`SPCS=<folder>` for real pictures).
+Not yet tried in Foundry.
+
+## 0.7.0 (2026-12-02): the SPC portraits drawer
+
+`api.portraits.pick({ anchor, title, multi })` opens a side drawer docked to
+`anchor` (right edge, or left when there's no room) showing
+`Data/tokenizer/npc-images/SPCs` and its subfolders, the folder the Forge
+uses: filter by name, faces an actor or token already wears are badged and can
+be hidden, "Other file…" opens Foundry's picker. Resolves the path (an array
+with `multi`) or null. `api.portraits.available()` is false for users who
+can't browse files. Used by the phone's picture sheet (Phone 0.34), Mind's
+Theater 0.28 and Contacts 0.15.1. Styles at the end of `chronicle-ui.css`.
+Test: `tests/browser/portraits-drawer-smoke.mjs`. Not yet tried in Foundry.
+
 ## 0.6.0 (2026-12-01): windows keep their scroll place
 
 Clicking anything in a suite window (deleting a scene, ticking a box, saving) used to throw the list back to the top, because the window redrew itself and the browser forgot where it was. Core now keeps the place for every suite window at once (`scripts/scroll-keep.js`): it notes where each scrolling box was, and when a redraw throws that away it puts it back (a box drawn again as a new element starts where the old one was). Scrolling you do yourself, and code that scrolls on purpose (setting `scrollTop`, `scrollTo`, `scrollIntoView`), is respected; another tab or view in the same box starts at its own top. Only the suite's windows are touched (ids or classes starting vtm, minds-theater, mt-, nf-), never Foundry's own chat, sidebar or sheets. A box can opt out with `data-scroll-reset`; `api.scroll.forget(el)` forgets a box's place. Test: `tests/browser/scroll-keep-test.mjs`. Not yet tried in Foundry.
