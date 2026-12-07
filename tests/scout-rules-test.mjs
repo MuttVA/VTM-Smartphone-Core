@@ -60,3 +60,17 @@ console.log("scout avoid: ok");
   assert.equal(aiSummary({}), '')
   console.log('scout ai look rules: ok')
 }
+
+// 0.14.0: Auto upgrade on Save
+{
+  const { upgradeAim, upgradeLabel } = await import('../vtm-chronicle-scout/scripts/scout-rules.js')
+  assert.equal(upgradeAim({ source: 'wikimedia' }, 'needed'), '2K')
+  assert.equal(upgradeAim({ source: 'web' }, 'under4k'), '4K')
+  assert.equal(upgradeAim({ source: 'brave' }, 'off'), '')
+  assert.equal(upgradeAim({ source: 'openrouter' }, 'needed'), '', 'an AI-made picture is never touched up again')
+  assert.equal(upgradeAim({ source: 'higgsfield' }, 'under4k'), '')
+  assert.equal(upgradeAim(null, 'needed'), '')
+  assert.equal(upgradeLabel(['small (850×478)', 'blurry']), 'Touching it up first (small, blurry)…')
+  assert.equal(upgradeLabel([]), 'Touching it up first…')
+  console.log('scout auto upgrade rules: ok')
+}

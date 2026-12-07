@@ -7,7 +7,7 @@
  * because a browser page can't do it.
  */
 
-import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT } from './scout-rules.js'
+import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel, sendToScoutHref, inboxNew } from './scout-rules.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -144,7 +144,7 @@ function forgeConnection () {
 }
 const OPENROUTER = 'https://openrouter.ai/api/v1'
 const viaOpenRouter = model => String(model || '').startsWith('or:')
-const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr']
+const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr', 'mapillary']
 
 /**
  * The folders a save can go to, in the Scenes tab's order: Mind's Theater's folder tree (its master folders first, then the rest, with their subfolders), or without it the Foundry
@@ -248,7 +248,10 @@ class SceneScout extends ApplicationV2 {
       refresh: SceneScout.#onRefresh,
       focus: SceneScout.#onFocus,
       autofocus: SceneScout.#onAutofocus,
-      addLink: SceneScout.#onAddLink
+      addLink: SceneScout.#onAddLink,
+      sendHelp: SceneScout.#onSendHelp,
+      openInbox: SceneScout.#onOpenInbox,
+      saveMlyKey: SceneScout.#onSaveMlyKey
     }
   }
 
@@ -278,7 +281,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel', 'autoUpgrade'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -428,6 +431,7 @@ class SceneScout extends ApplicationV2 {
       orSize: v('orSize')?.value || this.opts.orSize || '2K',
       aiLook: v('aiLook') && !v('aiLook').disabled ? !!v('aiLook').checked : this.opts.aiLook, // a greyed-out box (no AI service yet) changes nothing
       visionModel: (v('visionModel')?.value ?? this.opts.visionModel ?? '').trim(),
+      autoUpgrade: v('autoUpgrade')?.value || this.opts.autoUpgrade || 'needed',
       houseStyle: v('houseStyle')?.value ?? this.opts.houseStyle,
       avoid: v('avoid')?.value ?? this.opts.avoid,
       saveTo: v('saveTo')?.value || this.opts.saveTo,
@@ -551,7 +555,7 @@ class SceneScout extends ApplicationV2 {
             <span class="sc-checks">
               <label><input type="checkbox" data-opt name="src-wikimedia" ${on('wikimedia') ? 'checked' : ''}> Wikimedia Commons</label>
               <label><input type="checkbox" data-opt name="src-openverse" ${on('openverse') ? 'checked' : ''}> Openverse (Flickr &amp; more)</label>
-              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr']].map(([id, label]) => {
+              ${[['brave', 'The whole web (Brave Search)'], ['pexels', 'Pexels'], ['unsplash', 'Unsplash'], ['flickr', 'Flickr'], ['mapillary', 'Street photos of a named place (Mapillary)']].map(([id, label]) => {
                 const has = !!h?.keys?.[id]
                 return `<label title="${has ? '' : `Add a free ${label} API key to the helper config to turn this on`}"><input type="checkbox" data-opt name="src-${id}" ${on(id) && has ? 'checked' : ''} ${has ? '' : 'disabled'}> ${label}${has ? '' : ' (needs key)'}</label>`
               }).join('')}
@@ -594,6 +598,9 @@ class SceneScout extends ApplicationV2 {
           <label title="Kept in this browser only. Leave empty to use the Forge's connection (its address and key), or the helper's config.json (openrouterKey).">Own OpenRouter key (optional)
             <input class="vtmc-input" name="orKey" data-opt type="password" autocomplete="off" placeholder="${forgeConnection()?.key ? `using the Forge's ${esc(forgeConnection().host)} key` : (h?.openrouter ? "using the helper's key" : 'sk-or-…')}" value="${esc(this.opts.orKey || '')}">
           </label>
+          <label title="Free: make a Mapillary account, then Developers → Register an application, and paste its Client Token here. Scout then adds street photos taken within about 100 m of a named place it finds on the map (they are daytime; Night fix them).">Mapillary token (street photos)
+            <span class="sc-keyrow"><input class="vtmc-input" name="mlyKey" type="password" autocomplete="off" placeholder="${h?.keys?.mapillary ? 'saved in the helper' : 'MLY|…'}"><button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveMlyKey" ${h?.ok ? '' : 'disabled'}>${h?.keys?.mapillary ? 'Replace' : 'Save'}</button></span>
+          </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
           <label>When I press Save
             <select class="vtmc-input" name="saveTo" data-opt>
@@ -601,6 +608,13 @@ class SceneScout extends ApplicationV2 {
               ${theaterOn() ? opt('library', this.opts.saveTo, "Add it to Mind's Theater's Library only") : ''}
               ${opt('scene', this.opts.saveTo, 'Make a Foundry scene (shows in the Scenes sidebar)')}
               ${opt('file', this.opts.saveTo, 'Just save the picture')}
+            </select>
+          </label>
+          <label title="${esc(`Before a found photo is saved, Scout checks it: under 2K wide (after the 16:9 cut), blurry, or watermarked${this.#orReady() ? '' : ' (the watermark look needs the AI service)'}. If so, it gets a Touch up first: the very same picture, sharper and cleaner, at the AI picture size. Each Touch up is one AI picture (${this.#onOpenRouter() ? 'about $0.05 at 2K' : `one picture on ${this.#serviceName()}`}); pictures that are already good, and ones an AI made, are saved as they are.`)}">Auto upgrade on Save
+            <select class="vtmc-input" name="autoUpgrade" data-opt>
+              ${opt('needed', this.opts.autoUpgrade, 'Small, blurry or watermarked photos')}
+              ${opt('under4k', this.opts.autoUpgrade, 'Every photo under 4K')}
+              ${opt('off', this.opts.autoUpgrade, 'Off (save photos as they are)')}
             </select>
           </label>
           <label class="sc-inline" title="After each search, a vision model on ${esc(this.#serviceName())} looks at every picture, marks it out of 10 for your scene, and moves the ones that aren't the place to the bottom. About a cent a search; a search you repeat today is free."><input type="checkbox" name="aiLook" data-opt ${this.opts.aiLook && this.#orReady() ? 'checked' : ''} ${this.#orReady() ? '' : 'disabled'}> AI look: check every picture against the scene</label>
@@ -612,8 +626,10 @@ class SceneScout extends ApplicationV2 {
         </div>
       </details>
       <div class="sc-bar sc-own" data-block="own">
-        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste an image address, or drag an image or file anywhere onto this window" autocomplete="off">
-        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> Add</button>
+        <input class="vtmc-input sc-link" name="link" type="text" placeholder="Paste a picture or a whole page's address (Ctrl+V a copied picture works too), or drag pictures onto this window" autocomplete="off">
+        <button class="vtmc-btn" data-action="addLink" ${s.busy || !h?.ok ? 'disabled' : ''} title="A picture comes at the biggest size its site keeps; a page brings every big picture on it"><i class="fa-solid fa-plus"></i> Add</button>
+        <a class="vtmc-btn vtmc-btn--ghost sc-sendlink" href="${esc(sendToScoutHref(helperUrl()))}" data-action="sendHelp" draggable="true" title="Drag this to your browser's bookmarks bar. Then on any web page, click the bookmark: pick the pictures and they arrive here as cards."><i class="fa-solid fa-bookmark"></i> Send to Scout</a>
+        <button class="vtmc-btn vtmc-btn--ghost" data-action="openInbox" ${h?.ok ? '' : 'disabled'} title="${esc(`Pictures you save into this folder show up here as cards: ${this.inboxDir || 'Pictures\\Scout inbox'}`)}"><i class="fa-solid fa-inbox"></i></button>
       </div>
       ${busy}
       <div class="sc-queries" data-block="queries" ${s.queries.length ? '' : 'hidden'}>${s.queries.length ? `${s.place?.name ? `<span class="vtmc-chip sc-place" title="${esc(s.place.mapped ? 'Found on the map (OpenStreetMap)' : s.place.by === 'ai' ? 'Named by the AI' : 'From your words')}${s.place.aka?.length ? `. Also known as ${s.place.aka.join(', ')}` : ''}"><i class="fa-solid fa-location-dot"></i> ${esc(s.place.name)}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</span> ` : ''}Searched: ${s.queries.map(q => `<span class="vtmc-chip">${esc(q)}</span>`).join(' ')}${s.errors.length ? ` <span class="sc-warn">(${esc(s.errors.join(', '))})</span>` : ''}${s.cached && !searching ? ' <span class="sc-hint">· from a search earlier today, so it was instant.</span> <a class="sc-hint-link" data-action="fresh">Search again</a>' : ''}${s.candidates.length && !searching ? ` <a class="sc-hint-link" data-action="tickAll">tick all</a>` : ''}` : ''}</div>
@@ -638,7 +654,8 @@ class SceneScout extends ApplicationV2 {
     const busy = s.cardBusy[c.id]
     const saved = s.saved[c.id]
     const aiChip = c.ai ? [`<span class="vtmc-chip sc-ai ${c.ai.fit >= 7 ? 'good' : c.ai.fit <= AI_REJECT ? 'bad' : ''}" title="${esc(`The AI look: ${c.ai.why || ''}`)}"><i class="fa-solid fa-eye"></i> ${esc(c.ai.fit)}/10${c.ai.fit <= AI_REJECT && c.ai.why ? ` · ${esc(c.ai.why)}` : ''}</span>`] : []
-    const tags = [...aiChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
+    const qChip = c.quality?.needs ? [`<span class="vtmc-chip sc-note" title="${esc(`Quality check: ${c.quality.reasons.join(', ')}${c.quality.why ? ` (${c.quality.why})` : ''}. Save touches it up first while Auto upgrade is on.`)}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(c.quality.reasons.map(x => x.replace(/\s*\(.*\)$/, '')).join(', '))}</span>`] : []
+    const tags = [...aiChip, ...qChip, ...(c.tags ?? []).map(t => `<span class="vtmc-chip">${esc(t)}</span>`), ...(c.notes ?? []).map(t => `<span class="vtmc-chip sc-note">${esc(t)}</span>`)].join('')
     const hasHF = this.#canGenerate()
     const noGen = viaOpenRouter(this.opts.genModel2) ? `Needs the ${this.#serviceName()} connection (the Forge's AI connection)` : `Pick an ${this.#serviceName()} model under Options → Generate with (Higgsfield has no credits)`
     const revising = s.revise[c.id]
@@ -1039,8 +1056,12 @@ class SceneScout extends ApplicationV2 {
     this.state.busy = label
     this.render()
     try {
-      const { candidate } = await helper('/import', body, { timeout: 120000 })
-      this.state.candidates = [candidate, ...this.state.candidates.filter(c => c.id !== candidate.id)]
+      const r = await helper('/import', body, { timeout: 180000 })
+      const got = r.candidates ?? [r.candidate]
+      const ids = new Set(got.map(c => c.id))
+      this.state.candidates = [...got, ...this.state.candidates.filter(c => !ids.has(c.id))]
+      if (r.candidates) toast(`${got.length} picture${got.length === 1 ? '' : 's'} from "${r.title || r.page}"${r.skipped ? ` (${r.skipped} small or tall ones left out)` : ''}.`)
+      else if (r.candidate?.tags?.includes('full size found')) toast(`Found the full-size picture (${r.candidate.width}×${r.candidate.height}).`)
       ui16()?.sound?.('success')
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''
@@ -1050,8 +1071,8 @@ class SceneScout extends ApplicationV2 {
   static async #onAddLink () {
     const el = this.element.querySelector('[name="link"]')
     const url = (el?.value || '').trim()
-    if (!url) return toast('Paste an image address first (right-click an image → Copy image address).', 'warn')
-    await this.#importImage({ url }, 'Fetching that image…')
+    if (!url) return toast('Paste a picture or page address first (right-click a picture → Copy image address, or copy the page address).', 'warn')
+    await this.#importImage({ url }, 'Fetching it (a page can take a little while)…')
     if (el) el.value = ''
   }
 
@@ -1074,9 +1095,82 @@ class SceneScout extends ApplicationV2 {
     toast('Could not read that. Try dragging the image itself, or paste its address.', 'warn')
   }
 
+  /** 0.15.0: Ctrl+V a copied picture (or a picture/page address, outside the text boxes) straight into Scout. */
+  async #onPaste (ev) {
+    const dt = ev.clipboardData
+    const file = [...(dt?.files ?? [])].find(f => f.type.startsWith('image/')) ??
+      [...(dt?.items ?? [])].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile()
+    if (file) {
+      ev.preventDefault()
+      const dataUrl = await new Promise((resolve, reject) => {
+        const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file)
+      })
+      return this.#importImage({ dataUrl, name: file.name && file.name !== 'image.png' ? file.name : 'pasted picture' }, 'Reading the pasted picture…')
+    }
+    if (ev.target?.closest?.('input, textarea')) return
+    const text = (dt?.getData('text/plain') || '').trim()
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      ev.preventDefault()
+      return this.#importImage({ url: text }, 'Fetching it (a page can take a little while)…')
+    }
+  }
+
+  /** 0.15.0: pictures sent by the Send to Scout bookmark or saved in the Scout inbox folder arrive as cards. */
+  async #pollInbox () {
+    if (this._inboxBusy || !this.rendered || !this.state.health?.ok) return
+    this._inboxBusy = true
+    try {
+      const mark = this.inboxMark ?? setting('inboxMark') ?? {}
+      const r = await helper(`/inbox?after=${mark.seq ?? 0}&boot=${encodeURIComponent(mark.boot ?? '')}`, undefined, { timeout: 60000 })
+      this.inboxDir = r.dir
+      const fresh = inboxNew(this.state.candidates, r.candidates)
+      this.inboxMark = { boot: r.boot, seq: r.seq }
+      if (mark.boot !== r.boot || mark.seq !== r.seq) game.settings.set(MODULE_ID, 'inboxMark', this.inboxMark).catch(() => {})
+      if (fresh.length) {
+        this.state.candidates = [...fresh, ...this.state.candidates]
+        const sent = fresh.filter(c => c.tags?.[0] === 'sent').length
+        toast(`${fresh.length} picture${fresh.length === 1 ? '' : 's'} arrived ${sent === fresh.length ? 'from Send to Scout' : sent ? 'from Send to Scout and the inbox folder' : 'from the Scout inbox folder'}.`)
+        ui16()?.sound?.('success')
+        this.render()
+      }
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) clearInterval(this._inboxTimer)   // an older helper: no inbox
+    } finally { this._inboxBusy = false }
+  }
+
+  static #onSendHelp (event) {
+    event.preventDefault()
+    toast('Drag the Send to Scout button onto your browser\'s bookmarks bar (show it with Ctrl+Shift+B). On any web page, click that bookmark, tick the pictures you want and press Send: they show up here.')
+  }
+
+  static async #onOpenInbox () {
+    try {
+      const r = await helper('/inbox/open', {}, { timeout: 15000 })
+      this.inboxDir = r.dir
+      toast(`Save or drop pictures into ${r.dir}: they show up here as cards within a few seconds.`)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
+  static async #onSaveMlyKey () {
+    const box = this.element.querySelector('[name="mlyKey"]')
+    const value = (box?.value || '').trim()
+    if (!value) return toast('Paste your Mapillary Client Token first (it starts with MLY|).', 'warn')
+    try {
+      await helper('/setkey', { name: 'mapillaryKey', value }, { timeout: 15000 })
+      if (box) box.value = ''
+      toast('Mapillary token saved in the helper. Street photos are on for named places.', 'success')
+      SceneScout.#onRefresh.call(this)
+    } catch (err) { toast(err.message, 'danger') }
+  }
+
   _onRender () {
+    if (!this._inboxTimer) {
+      this._inboxTimer = setInterval(() => this.#pollInbox(), 4000)
+      setTimeout(() => this.#pollInbox(), 800)
+    }
     if (this._dropBound) return
     this._dropBound = true
+    this.element.addEventListener('paste', ev => this.#onPaste(ev))
     this.element.addEventListener('dragover', ev => { ev.preventDefault(); this.element.classList.add('sc-dragover') })
     this.element.addEventListener('dragleave', ev => { if (!this.element.contains(ev.relatedTarget)) this.element.classList.remove('sc-dragover') })
     this.element.addEventListener('drop', ev => this.#onDrop(ev))
@@ -1084,6 +1178,8 @@ class SceneScout extends ApplicationV2 {
 
   _onClose (options) {
     this.searchCtl?.abort()
+    clearInterval(this._inboxTimer)
+    this._inboxTimer = null
     super._onClose?.(options)
   }
 
@@ -1133,12 +1229,69 @@ class SceneScout extends ApplicationV2 {
         this.render()
       }
     } finally {
+      if (this.upgradeCost) toast(`Auto upgrade touched up pictures for $${this.upgradeCost.toFixed(3)} in all.`)
+      this.upgradeCost = 0
       this.queueRun = { done: 0, total: 0, running: false }
       this.render()
     }
   }
 
-  async #saveOne ({ c, name, focus, batch, tonight, folder = '' }) {
+  /**
+   * 0.14.0 Auto upgrade: check the picture before it is saved (helper /quality: small, blurry, watermarked) and,
+   * if it needs it, Touch it up first. Returns the picture to save: the touched-up one, or the same one. Any
+   * failure saves the original, with a note.
+   */
+  async #upgraded (c, { quiet = false } = {}) {
+    const aim = upgradeAim(c, this.opts.autoUpgrade ?? 'needed')
+    if (!aim) return c
+    const done = c.upgradedTo && this.#find(c.upgradedTo)
+    if (done) return done                                     // touched up on an earlier save: no second picture
+    if (!this.#canGenerate()) return c
+    this.state.cardBusy[c.id] = 'Checking quality…'
+    this.render()
+    let q
+    try {
+      q = await helper('/quality', {
+        candidate: c, upTo: aim, model: this.opts.visionModel || '', watermark: this.#orReady(),
+        ...(this.#orReady() ? { orBase: this.#orBase(), orKey: this.#orKey() } : {})
+      }, { timeout: 180000 })
+    } catch (err) {
+      if (/unknown endpoint/i.test(err.message)) {
+        if (!this._oldHelperSaid) toast('Auto upgrade needs the new helper: close the Scene Scout helper window and start "Start Scene Scout.bat" again.', 'warn')
+        this._oldHelperSaid = true
+      } else console.warn(MODULE_ID, 'quality check', err)
+      return c
+    }
+    if (q.bigger?.full) {                                     // 0.15.0: the site keeps a bigger copy: use that
+      Object.assign(c, { full: q.bigger.full, width: q.bigger.width, height: q.bigger.height })
+      c.tags = ['full size found', ...(c.tags ?? []).filter(t => t !== 'full size found')]
+    }
+    c.quality = q
+    if (!q.needs) return c
+    this.state.cardBusy[c.id] = upgradeLabel(q.reasons)
+    this.render()
+    try {
+      const body = { ...this.#genBody(), mode: 'touchup', prompt: '', candidate: c, change: '', refs: [] }
+      const { candidate } = await helper('/generate', body)
+      if (!candidate.title || candidate.title === 'photo') candidate.title = c.title
+      candidate.upgradedFrom = c.id
+      const i = this.state.candidates.indexOf(c)
+      this.state.candidates.splice(i < 0 ? 0 : i, 0, candidate)
+      if (this.state.names[c.id]) this.state.names[candidate.id] = this.state.names[c.id]
+      c.upgradedTo = candidate.id
+      if (!quiet) this.#made(candidate)
+      else if (candidate.cost != null) this.upgradeCost = (this.upgradeCost ?? 0) + Number(candidate.cost)
+      return candidate
+    } catch (err) {
+      toast(`Touch up failed, saving the original: ${err.message}`, 'warn')
+      return c
+    }
+  }
+
+  async #saveOne ({ c: picked, name, focus, batch, tonight, folder = '' }) {
+    const c = await this.#upgraded(picked, { quiet: batch })
+    const fixed = c !== picked
+    if (fixed) delete this.state.cardBusy[picked.id]
     const willUpscale = this.opts.upscale === 'higgsfield' ? 'Upscaling with Higgsfield…' : 'Cropping and upscaling…'
     this.state.cardBusy[c.id] = (this.opts.widen === 'ai' && c.width / c.height < 16 / 9 - 0.02) ? 'Widening with AI…' : willUpscale
     this.render()
@@ -1171,12 +1324,17 @@ class SceneScout extends ApplicationV2 {
         msg += ", and on Tonight's set list"
       }
       this.state.saved[c.id] = name
+      if (fixed) {
+        this.state.saved[picked.id] = name
+        msg += ` (touched up first: ${picked.quality.reasons.join(', ')})`
+      }
       if (!batch) toast(msg, 'success')
       ui16()?.sound?.('success')
       if (this.opts.upscale === 'higgsfield' || this.opts.widen === 'ai') this.#creditsLater()
     } catch (err) { toast(`${name}: ${err.message}`, 'danger') }
     delete this.state.cardBusy[c.id]
-    delete this.state.ticked[c.id]
+    delete this.state.cardBusy[picked.id]
+    delete this.state.ticked[picked.id]
   }
 
   static async #onSave (event, target) {
@@ -1268,6 +1426,8 @@ Hooks.once('init', () => {
   reg('orSize', { scope: 'client', type: String, default: '2K' })
   reg('aiLook', { scope: 'client', type: Boolean, default: true }) // 0.11.0
   reg('visionModel', { scope: 'client', type: String, default: '' })
+  reg('autoUpgrade', { scope: 'client', type: String, default: 'needed' }) // 0.14.0: needed | under4k | off
+  reg('inboxMark', { scope: 'client', type: Object, default: {} }) // 0.15.0: { boot, seq } of the last inbox picture seen
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]

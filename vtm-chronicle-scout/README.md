@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.13.0)
+# VtM Chronicle Suite — Scene Scout (0.15.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,27 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Pictures from anywhere on the web (0.15.0)
+
+- **Send to Scout bookmark.** Drag the *Send to Scout* button (next to Add) onto your browser's bookmarks bar. On any web page, click it: a small window lists the page's pictures (the biggest version of each), big ones ticked. Press *Send ticked* and they arrive in Scout as cards within a few seconds, tagged *sent*. *+ whole page* also has Scout read the page itself.
+- **Paste a page.** Paste a page address (a hotel gallery, a Flickr album, a venue or Yelp page, an article) into the Add box: every big, wide picture on it comes in at full size, tagged *from the page*. Some sites refuse to show their page to programs; use the bookmark on those.
+- **Full size, found for you.** A picture you add by its address comes at the biggest size its site keeps (WordPress, Shopify, Cloudinary, Wikimedia, Flickr, Google, Pinterest, Yelp, TripAdvisor, Amazon, Twitter/X, Squarespace, Medium and ?w= image services), tagged *full size found*. Auto upgrade does the same before it calls a picture small, so it touches up less.
+- **Ctrl+V.** Paste a copied picture straight into Scout, or a picture or page address anywhere outside the text boxes.
+- **Scout inbox folder.** The inbox button opens `Pictures\Scout inbox`. Pictures you save or drop there show up as cards (each file once). Change the folder with `inboxDir` in the helper's config.json.
+- **Street photos (Mapillary).** Get a free Client Token (mapillary.com: make an account, then Developers, Register an application) and paste it under Options, Mapillary token. With *Street photos of a named place* ticked, a search that names a place found on the map adds street-level photos taken within about 100 m of it. They are mostly daytime: use Night fix. CC BY-SA.
+- Restart the helper after updating.
+
+## Auto upgrade on Save (0.14.0)
+
+Every found photo is checked when you press Save (or Save all, or the set-list button). If it is **small** (under 2K wide once cut to 16:9), **blurry** (a blown-up or out-of-focus picture), or **watermarked** (a stock-site photo, or a stamp or caption the AI look model spots), Scout gives it a **Touch up** first and saves the touched-up picture: the very same place, framing and light, sharper and cleaner, at the AI picture size, then upscaled to 4K as usual. Both cards stay in the list; the original shows why in a chip (small, blurry, watermark).
+
+- Pictures that are already good, and pictures an AI made (Generate, Night fix, Revise, Touch up), are saved as they are: no extra cost.
+- Each Touch up is one AI picture on your service (about $0.05 at 2K on OpenRouter). The watermark look is a fraction of a cent and is remembered. Save again reuses the touched-up picture.
+- **Options → Auto upgrade on Save**: *Small, blurry or watermarked photos* (default), *Every photo under 4K*, or *Off*.
+- Needs the AI service (the Forge's connection) picked under Generate with; without it, photos are saved as they are. If Touch up fails, the original is saved and you get a note.
+- The blur measure is guess-weighted, tuned on this chronicle's own saved Vegas backdrops (sharp photos 0.37-0.52, AI pictures 0.54-0.68, 2x blown-up ones 0.19-0.30; blurry below 0.33).
+- Restart the helper ("Start Scene Scout.bat") after updating: the check is new in the helper.
 
 ## Named places and Touch up (0.13.0)
 

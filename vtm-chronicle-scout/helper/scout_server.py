@@ -16,6 +16,14 @@ Endpoints (all JSON):
                                                            -> {path, width, height, bytes}
   POST /generate {mode:'new'|'restyle'|'fixup'|'revise'|'touchup', prompt, change? (revise), candidate?, model? ('or:<slug>' = OpenRouter), orKey?, orSize?, style?, avoid?}
                                                            -> {candidate}
+  POST /quality  {candidate, upTo?, orBase?, orKey?, model?}  (0.14.0)
+                                                           -> {needs, reasons, width, height, cropW, sharp, watermark}
+  POST /page     {url}            -> {candidates, title, page, skipped}   every big picture on a web page (0.15.0)
+  GET  /inbox?after=N&boot=B       -> {boot, seq, candidates, dir}        pictures sent by the bookmark or dropped in the inbox folder
+  POST /inbox/add {items, page, title, whole?} -> {added, skipped}        (the Send to Scout window)
+  POST /inbox/open                 -> opens the Scout inbox folder
+  GET  /send#<json>                -> the Send to Scout window the bookmark opens
+  POST /setkey   {name, value}     -> saves the Mapillary key in config.json
   GET  /cache/<file>               -> a generated image (for thumbnails)
 """
 
@@ -36,6 +44,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from html.parser import HTMLParser
 from urllib.parse import quote, urlparse, unquote
 
 import requests
@@ -234,9 +243,10 @@ def search_brave(q, limit, loose=False):
 
 
 SOURCES = {'brave': search_brave, 'wikimedia': search_wikimedia, 'openverse': search_openverse,
-           'pexels': search_pexels, 'unsplash': search_unsplash, 'flickr': search_flickr}
+           'pexels': search_pexels, 'unsplash': search_unsplash, 'flickr': search_flickr,
+           'mapillary': lambda q, limit, loose=False: []}     # 0.15.0: not a word search; street photos of a named place (mapillary_near)
 PAID_ONE_QUERY = {'brave'}
-KEYED = {'brave': 'braveKey', 'pexels': 'pexelsKey', 'unsplash': 'unsplashKey', 'flickr': 'flickrKey'}
+KEYED = {'brave': 'braveKey', 'pexels': 'pexelsKey', 'unsplash': 'unsplashKey', 'flickr': 'flickrKey', 'mapillary': 'mapillaryKey'}
 
 TIME_WORDS = re.compile(r'\b(at\s+)?(\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)|midnight|noon|morning|afternoon|dawn|dusk|tonight|late at night)\b', re.I)
 
@@ -370,8 +380,13 @@ def osm_lookup(name, city):
             street = a.get('road') or ''
             num = a.get('house_number') or ''
             town = a.get('city') or a.get('town') or a.get('village') or city
-            return dict(name=nm, street=street, address=' '.join(x for x in (num, street) if x) + (f', {town}' if town else ''),
-                        kind=row.get('type') or '')
+            out = dict(name=nm, street=street, address=' '.join(x for x in (num, street) if x) + (f', {town}' if town else ''),
+                       kind=row.get('type') or '')
+            try:
+                out['lat'], out['lon'] = float(row['lat']), float(row['lon'])
+            except (KeyError, TypeError, ValueError):
+                pass
+            return out
     except Exception as e:
         print('[scout] place lookup (OpenStreetMap) skipped:', e.__class__.__name__)
     return {}
@@ -468,6 +483,8 @@ def find_place(query, city, base='', key=''):
             pl['street'] = pl['street'] or osm.get('street', '')
             pl['sure'] = True
             pl['mapped'] = True
+            if osm.get('lat') is not None:
+                pl['lat'], pl['lon'] = osm['lat'], osm['lon']
         pl['kind'] = pl['kind'] or kind_of(pl['name']) or kind_of(query)
         pl['typed'] = typed or subject_of(query)
         names = [pl['name'], pl['typed']] + pl['aka']
@@ -534,7 +551,7 @@ def fetch_image(url, max_bytes=80_000_000, tries=4):
     if not url.startswith(('http://', 'https://')):
         raise ValueError('Only web images can be fetched.')
     for attempt in range(tries):
-        r = HTTP.get(url, timeout=60 if tries > 1 else 20, stream=True)
+        r = HTTP.get(url, timeout=60 if tries > 1 else 20, stream=True, headers=FETCH_HEADERS.get(url))
         if r.status_code not in (429, 503) or attempt == tries - 1:
             break
         # Wikimedia and others throttle bursts; wait and try again
@@ -555,6 +572,23 @@ def fetch_image(url, max_bytes=80_000_000, tries=4):
     if img.mode in ('P', 'LA') or 'transparency' in img.info:
         img = img.convert('RGBA')
     return img.convert('RGB')
+
+
+FULL_MEMO = {}                      # url -> picture: the quality check, Touch up and Save fetch the same one in a row
+FULL_LOCK = threading.Lock()
+
+
+def fetch_full(url):
+    """fetch_image for the full picture, kept in memory for the next step (the last 3; each caller gets its own copy)."""
+    with FULL_LOCK:
+        hit = FULL_MEMO.get(url)
+    if hit is None:
+        hit = fetch_image(url)
+        with FULL_LOCK:
+            FULL_MEMO[url] = hit
+            while len(FULL_MEMO) > 3:
+                FULL_MEMO.pop(next(iter(FULL_MEMO)))
+    return hit.copy()
 
 
 def luminance(arr):
@@ -950,13 +984,27 @@ def do_import(body):
     elif url:
         if not url.startswith(('http://', 'https://')):
             raise ValueError('That is not a web link. Right-click the image and pick "Copy image address".')
-        try:
-            img = fetch_image(url)
-        except Exception as e:
-            raise ValueError(f'That site would not hand the image over ({e.__class__.__name__}). '
-                             'Save the image to your PC and drag the file in instead.')
+        # 0.15.0: a web page brings all its big pictures; a picture comes at the biggest size its site keeps
+        img = fetch_quick(url, body.get('page') or '')
+        if img is None and not IMG_EXT.search(urlparse(url).path):
+            try:
+                return do_page({'url': url})
+            except ValueError:
+                raise
+            except Exception as e:
+                raise ValueError(f'That site would not hand the page over ({e.__class__.__name__}). Use the Send to Scout bookmark on it instead.')
+        if img is None:
+            try:
+                img = fetch_image(url)
+            except Exception as e:
+                raise ValueError(f'That site would not hand the image over ({e.__class__.__name__}). '
+                                 'Save the image to your PC and drag the file in instead.')
+        big, best = upsize(url, body.get('page') or '', have=img)
         title = unquote(Path(urlparse(url).path).stem) or urlparse(url).netloc
-        page = url
+        c = web_candidate(big, best, title, body.get('page') or '')
+        if best != url:
+            c.setdefault('tags', []).insert(0, 'full size found')
+        return dict(candidate=c)
     else:
         raise ValueError('Paste an image link or drop an image.')
     return dict(candidate=cache_candidate(img, title[:80], 'web', {
@@ -1082,10 +1130,17 @@ def search_events(body):
             pass                                    # a damaged cache file: search again
 
     strict = bool(place and place.get('strict', True))
+    words_only = [s for s in sources if s != 'mapillary']
     if place:
-        raw, errors = ask_sources(queries, sources, limit, most=7, paid=2 if strict else 1, loose=strict)
+        raw, errors = ask_sources(queries, words_only, limit, most=7, paid=2 if strict else 1, loose=strict)
     else:
-        raw, errors = ask_sources(queries, sources, limit)
+        raw, errors = ask_sources(queries, words_only, limit)
+    street = []
+    if 'mapillary' in sources and place:
+        try:
+            street = mapillary_near(place, city)
+        except Exception as e:
+            errors.append(f'mapillary: {e.__class__.__name__}')
     seen, cands = set(), []
 
     def keep(batch):
@@ -1116,6 +1171,11 @@ def search_events(body):
             cands.append(c)
 
     keep(raw)
+    for c in street:                                # 0.15.0: taken at the place itself, whatever their size or title
+        if c['full'].split('?')[0] not in seen:
+            seen.add(c['full'].split('?')[0])
+            c['place'] = 1.0
+            cands.append(c)
     # 0.11.0: too few? Ask again for the plain kind of place ("parking lot night"), without names
     broad = broad_query(query, city)
     if strict and sum(1 for c in cands if c.get('place', 0) >= 1) >= 6:
@@ -1128,7 +1188,7 @@ def search_events(body):
     # Score more than we show, so relevance has something to choose from (on-topic ones first)
     words = subject_words(query, city)
     for c in cands:
-        c['relevance'] = round(relevance(c, words), 2)
+        c['relevance'] = 1.0 if c.get('source') == 'mapillary' else round(relevance(c, words), 2)
         if strict:
             # the place itself first; something that only shares the kind of place ("a motel") is not on topic
             c['relevance'] = 1.0 if c['place'] >= 1 else round(min(0.45, 0.45 * c['place'] + 0.2 * c['relevance']), 2)
@@ -1156,6 +1216,9 @@ def search_events(body):
         c = finished.get()
         if c.get('drop'):
             continue
+        if c.get('source') == 'mapillary':
+            c.setdefault('tags', []).insert(0, 'street photo')
+            c.setdefault('notes', []).append('daytime? Night fix it')
         if place and c.get('place', 0) >= 1:
             c.setdefault('tags', []).insert(0, 'the place')
         elif c['relevance'] >= 0.5:
@@ -1248,7 +1311,7 @@ def do_prepare(body):
     log = []
 
     try:
-        img = fetch_image(c['full'])
+        img = fetch_full(c['full'])
     except Exception as e:
         raise ValueError(f'The site hosting this image would not hand it over ({e.__class__.__name__}). '
                          'Try another result, or save it from the page and drop the file into Scout.')
@@ -1440,7 +1503,7 @@ def do_generate(body):
 
     if mode in ('restyle', 'fixup', 'revise', 'touchup'):
         c = body.get('candidate') or {}
-        img = fetch_image(c['full'])
+        img = fetch_full(c['full'])
         if max(img.size) > 4096:
             img.thumbnail((4096, 4096))
         tmp = CACHE / f'{mode}-src-{int(time.time())}.png'
@@ -1632,6 +1695,600 @@ def do_vision(body):
     return dict(model=model, service=service_name(base), ratings=ratings, cost=round(cost, 4) if cost else None, errors=errors)
 
 
+# ----------------------------------------------------------------------------
+# Quality check (0.14.0): is this picture worth a Touch up before it is saved?
+# ----------------------------------------------------------------------------
+
+SMALL_W = 1920        # narrower than this after the 16:9 crop = small
+SOFT_BELOW = 0.33     # the detail measure below this = blurry. GUESS-WEIGHTED: on the chronicle's own saved backdrops,
+                      # real sharp photos measured 0.37-0.52 and AI pictures 0.54-0.68; the same photos blown up 2x
+                      # measured 0.19-0.30, blurred ones 0.11-0.17.
+
+
+def sharpness(img):
+    """
+    How much fine detail the picture has, 0..1, whatever its brightness: the detail lost by halving it and blowing
+    it back up, against the detail lost by a stronger blur. A blown-up or out-of-focus picture has nothing at the
+    finest scale to lose, so it scores low. Measured at no more than 1920 wide.
+    """
+    g = img.convert('L')
+    if g.width > 1920:
+        g = g.resize((1920, max(1, round(g.height * 1920 / g.width))), Image.LANCZOS)
+    if g.width < 16 or g.height < 16:
+        return 0.0
+    a = np.asarray(g, dtype=np.float32)
+    half = g.resize((max(1, g.width // 2), max(1, g.height // 2)), Image.BOX).resize(g.size, Image.BICUBIC)
+    fine = float(np.abs(a - np.asarray(half, dtype=np.float32)).mean())
+    coarse = float(np.abs(a - np.asarray(g.filter(ImageFilter.GaussianBlur(3)), dtype=np.float32)).mean())
+    if coarse < 0.5:                  # a flat picture (all black, all fog): nothing to judge
+        return 1.0
+    return round(fine / coarse, 3)
+
+
+def crop_width(w, h):
+    """How wide the picture is once cut to 16:9."""
+    return w if w / max(1, h) <= 16 / 9 else round(h * 16 / 9)
+
+
+QUALITY_MEMO = {}
+
+
+def ask_watermark(img, base, key, model):
+    """A vision model looks for a watermark, logo stamp or caption over the picture. Returns (yes, why, cost)."""
+    prompt = ('Look at this photograph. Is there a watermark, a photographer or stock-site stamp, a channel logo, '
+              'a caption or other text laid over the picture (not signs or writing that are really in the scene)? '
+              'Reply with JSON only: {"watermark": true or false, "why": "a few words"}')
+    content = [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': data_url(img, max_side=1024)}}]
+    head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
+    if key:
+        head['Authorization'] = f'Bearer {key}'
+    r = requests.post(f'{base}/chat/completions', headers=head, timeout=90,
+                      json={'model': model, 'messages': [{'role': 'user', 'content': content}], 'temperature': 0, 'max_tokens': 200})
+    if not r.ok:
+        raise RuntimeError(or_error(r, base))
+    j = r.json()
+    msg = ((j.get('choices') or [{}])[0].get('message') or {})
+    text = msg.get('content') if isinstance(msg.get('content'), str) else ' '.join(p.get('text', '') for p in (msg.get('content') or []) if isinstance(p, dict))
+    got = vision_json(text)
+    return bool(got.get('watermark')), str(got.get('why') or '')[:80], (j.get('usage') or {}).get('cost')
+
+
+def do_quality(body):
+    """
+    POST /quality {candidate, upTo?: '2K'|'4K', orBase?, orKey?, model?, watermark?: bool}
+    -> {needs, reasons:[...], width, height, cropW, sharp, watermark, why, cost}
+    needs is true when the picture is small (under 2K wide after the 16:9 crop, or under 4K with upTo '4K'),
+    blurry, or has a watermark. The watermark look is asked only with an AI service and watermark not false.
+    """
+    c = body.get('candidate') or {}
+    if not c.get('full'):
+        raise ValueError('No picture to check.')
+    up_to = 'up4k' if str(body.get('upTo') or '').upper() == '4K' else 'up2k'
+    look = body.get('watermark') is not False
+    mkey = f'{c["full"]}|{c.get("page") or ""}|{up_to}|{look}'
+    if mkey in QUALITY_MEMO:
+        return QUALITY_MEMO[mkey]
+    try:
+        img = fetch_full(c['full'])
+    except Exception as e:
+        raise ValueError(f'Could not fetch the picture to check it ({e.__class__.__name__}).')
+    bigger = None
+    if crop_width(*img.size) < (TARGET_W if up_to == 'up4k' else SMALL_W) and c['full'].startswith(('http://', 'https://')):
+        big, best = upsize(c['full'], c.get('page') or '', have=img)       # 0.15.0: the site may keep a bigger copy
+        if best != c['full'] and big is not None:
+            img = big
+            bigger = dict(full=best, width=big.width, height=big.height)
+            with FULL_LOCK:
+                FULL_MEMO[best] = big
+    w, h = img.size
+    cw = crop_width(w, h)
+    sharp = sharpness(crop_16_9(img, 0.5, 0.5)[0])
+    reasons = []
+    if cw < (TARGET_W if up_to == 'up4k' else SMALL_W):
+        reasons.append(f'small ({w}×{h})')
+    if sharp < SOFT_BELOW:
+        reasons.append('blurry')
+    page = f'{c.get("page") or ""} {c.get("full") or ""}'.lower()
+    mark, why, cost = any(d in page for d in STOCK), '', None
+    if mark:
+        why = 'from a stock-photo site'
+    elif look:
+        base, key = or_base(body), or_key(body)
+        if base or key:
+            model = pick_vision_model(base, key, (body.get('model') or '').strip())
+            if model:
+                try:
+                    mark, why, cost = ask_watermark(img, base, key, model)
+                except Exception as e:
+                    print(f'[scout] watermark look failed: {e}')
+    if mark:
+        reasons.append('watermark')
+    out = dict(needs=bool(reasons), reasons=reasons, width=w, height=h, cropW=cw, sharp=sharp,
+               watermark=mark, why=why, cost=cost, bigger=bigger)
+    QUALITY_MEMO[mkey] = out
+    if len(QUALITY_MEMO) > 500:
+        QUALITY_MEMO.pop(next(iter(QUALITY_MEMO)))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Pictures from anywhere on the web (0.15.0): full-size versions, whole pages, Send to Scout, the inbox, street photos
+# ----------------------------------------------------------------------------
+
+BROWSER_HEAD = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept-Language': 'en-US,en;q=0.9'}
+IMG_EXT = re.compile(r'\.(jpe?g|png|webp|avif)(?=$|[?#])', re.I)
+JUNK_IMG = re.compile(r'(logo|icon|avatar|sprite|favicon|badge|emoji|spacer|pixel|1x1|blank\.|placeholder|loader|spinner|'
+                      r'gravatar|profile[_-]?pic|button|banner-ad|/ads?/|doubleclick|facebook\.com/tr)', re.I)
+SIZE_PARAMS = ('w', 'width', 'h', 'height', 'resize', 'fit', 'crop', 'size', 'dpr', 'quality', 'q', 'auto', 'cs', 'ar',
+               'maxwidth', 'maxheight', 'mw', 'mh', 'sz', 'scale', 'thumbnail', 'thumb', 'im_w', 'imwidth', 'tr')
+
+
+def _swap(p, **kw):
+    from urllib.parse import urlunparse
+    return urlunparse(p._replace(**kw))
+
+
+def bigger_urls(url):
+    """
+    Other addresses the same picture is often kept at in a bigger size, most likely first. Thumbnail and resize rules
+    of common sites (Wikimedia, WordPress, Shopify, Cloudinary, Flickr, Google, Pinterest, Yelp, TripAdvisor, Amazon,
+    Twitter/X, Squarespace, Medium, imgix-style ?w=), then the address without its size settings. Never the address itself.
+    """
+    from urllib.parse import parse_qsl, urlencode
+    p = urlparse(url)
+    host, path = p.netloc.lower(), p.path
+    out = []
+    m = re.match(r'(/[^/]+/[^/]+)/thumb(/[0-9a-f]/[0-9a-f]{2}/[^/]+)/[^/]+$', path)
+    if 'upload.wikimedia.org' in host and m:
+        out.append(_swap(p, path=m.group(1) + m.group(2), query=''))
+    m = re.match(r'(.+?)-(\d{2,4}x\d{2,4}|scaled)(\.(jpe?g|png|webp))$', path, re.I)
+    if m:                                                                   # WordPress: photo-300x200.jpg
+        out.append(_swap(p, path=m.group(1) + m.group(3), query=''))
+    m = re.match(r'(.+?)_(\d+x\d*|\d*x\d+|pico|icon|thumb|small|compact|medium|large|grande)(@2x)?(\.(jpe?g|png|webp))$', path, re.I)
+    if m and ('shopify' in host or '/cdn/shop/' in path or '/s/files/' in path):
+        out.append(_swap(p, path=m.group(1) + m.group(4)))
+    if '/upload/' in path and ('cloudinary' in host or '/image/upload/' in path):
+        q = re.sub(r'/upload/((?:[a-z]{1,3}_[^/]+/)+)', '/upload/', path)
+        if q != path:
+            out.append(_swap(p, path=q))
+    m = re.match(r'(.+/\d+_[0-9a-f]+)(_[sqtmnwzc])?\.jpg$', path)
+    if 'staticflickr.com' in host and m and m.group(2):
+        out.append(_swap(p, path=m.group(1) + '_b.jpg'))
+    if 'googleusercontent.com' in host or 'ggpht.com' in host:
+        if '=' in path:
+            out.append(_swap(p, path=path.split('=')[0] + '=s0', query=''))
+        q = re.sub(r'/(s|w)\d+(-[a-z0-9-]+)?/', '/s0/', path)
+        if q != path:
+            out.append(_swap(p, path=q))
+    if 'pinimg.com' in host:
+        q = re.sub(r'^/\d+x(\d+)?/', '/originals/', path)
+        if q != path:
+            out.append(_swap(p, path=q))
+    if 'yelpcdn.com' in host and '/bphoto/' in path and not path.endswith('/o.jpg'):
+        out.append(_swap(p, path=re.sub(r'/[^/]+\.jpg$', '/o.jpg', path)))
+    if ('tacdn.com' in host or 'tripadvisor' in host) and re.search(r'/photo-[a-z]/', path):
+        for size in ('o', 'w'):
+            q = re.sub(r'/photo-[a-z]/', f'/photo-{size}/', path)
+            if q != path:
+                out.append(_swap(p, path=q))
+    q = re.sub(r'\._[A-Z0-9_,]+_\.(jpe?g|png)$', r'.\1', path)
+    if q != path:                                                           # Amazon: photo._SX300_.jpg
+        out.append(_swap(p, path=q))
+    if 'twimg.com' in host and 'name=' in p.query:
+        out.append(_swap(p, query=re.sub(r'name=[a-z0-9x]+', 'name=orig', p.query)))
+    if 'format=' in p.query and re.search(r'format=\d+w', p.query):       # Squarespace
+        out.append(_swap(p, query=re.sub(r'format=\d+w', 'format=2500w', p.query)))
+    q = re.sub(r'/max/\d+/', '/max/3840/', path)
+    if 'medium.com' in host and q != path:
+        out.append(_swap(p, path=q))
+    m = re.match(r'(.+?)[-_.](thumb|thumbnail|thumbs|small|sm|medium|med|preview|tn|lowres|lq)(\.(jpe?g|png|webp))$', path, re.I)
+    if m:                                                                   # photo_thumb.jpg, photo-small.jpg
+        out.append(_swap(p, path=m.group(1) + m.group(3)))
+    if p.query:
+        pairs = parse_qsl(p.query, keep_blank_values=True)
+        sized = [k for k, _ in pairs if k.lower() in SIZE_PARAMS]
+        if sized:
+            if any(k.lower() in ('w', 'width') for k in sized):              # imgix, Unsplash, Sanity, Contentful…
+                big = [(k, '3840' if k.lower() in ('w', 'width') else v) for k, v in pairs if k.lower() not in ('h', 'height', 'crop', 'fit', 'ar', 'dpr')]
+                out.append(_swap(p, query=urlencode(big)))
+            rest = [(k, v) for k, v in pairs if k.lower() not in SIZE_PARAMS]
+            out.append(_swap(p, query=urlencode(rest)))
+    seen, uniq = {url}, []
+    for u in out:
+        if u not in seen:
+            seen.add(u)
+            uniq.append(u)
+    return uniq[:5]
+
+
+FETCH_HEADERS = {}          # url -> extra headers (a page's pictures want the page as Referer, and a browser's name)
+
+
+def fetch_quick(url, referer=''):
+    """One try at a picture, as a browser on `referer` would ask for it; None if it is not a picture we can read."""
+    head = dict(BROWSER_HEAD, Accept='image/avif,image/webp,image/*,*/*;q=0.8')
+    if referer:
+        head['Referer'] = referer
+    try:
+        r = HTTP.get(url, timeout=20, stream=True, headers=head)
+        if r.status_code != 200 or 'html' in (r.headers.get('Content-Type') or ''):
+            r.close()
+            return None
+        buf = io.BytesIO()
+        for chunk in r.iter_content(1 << 16):
+            buf.write(chunk)
+            if buf.tell() > 60_000_000:
+                return None
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(buf.getvalue())))
+        if img.mode in ('P', 'LA') or 'transparency' in img.info:
+            img = img.convert('RGBA')
+        img = img.convert('RGB')
+        FETCH_HEADERS[url] = {k: v for k, v in head.items() if k in ('Referer', 'User-Agent')}
+        return img
+    except Exception:
+        return None
+
+
+def upsize(url, referer='', have=None):
+    """
+    The biggest copy of a picture we can find: its own address and the usual bigger addresses (bigger_urls).
+    `have` is the picture already fetched from `url`, if any. Returns (image, url), or (None, url) when nothing loads.
+    """
+    best, best_url = have, url
+    if best is None:
+        best = fetch_quick(url, referer)
+    for alt in bigger_urls(url):
+        img = fetch_quick(alt, referer)
+        if img is not None and (best is None or img.width * img.height > best.width * best.height * 1.1):
+            best, best_url = img, alt
+            if img.width >= TARGET_W:
+                break
+    return best, best_url
+
+
+class _PageParser(HTMLParser):
+    """The pictures a web page names: og/twitter images, <img> (largest srcset), <source>, links to image files, lazy-load attributes."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = []            # (url, alt, priority)
+        self.title = ''
+        self._in_title = False
+        self._scripts = []
+        self._in_script = False
+
+    @staticmethod
+    def largest(srcset):
+        best, bw = '', -1.0
+        for part in (srcset or '').split(','):
+            bits = part.strip().split()
+            if not bits:
+                continue
+            d = bits[1] if len(bits) > 1 else '1x'
+            try:
+                v = float(d[:-1]) * (1000 if d.endswith('x') else 1)
+            except ValueError:
+                v = 0
+            if v >= bw:
+                best, bw = bits[0], v
+        return best
+
+    def handle_starttag(self, tag, attrs):
+        a = {k.lower(): (v or '') for k, v in attrs}
+        if tag == 'title':
+            self._in_title = True
+        elif tag == 'script':
+            self._in_script = 'json' in a.get('type', '') or not a.get('src')
+        elif tag == 'meta':
+            key = (a.get('property') or a.get('name') or '').lower()
+            if key in ('og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src') and a.get('content'):
+                self.found.append((a['content'], '', 3))
+        elif tag == 'link' and a.get('rel', '').lower() == 'image_src' and a.get('href'):
+            self.found.append((a['href'], '', 3))
+        elif tag in ('img', 'source'):
+            alt = a.get('alt') or a.get('title') or ''
+            for k in ('data-srcset', 'srcset', 'data-lazy-srcset'):
+                if a.get(k):
+                    self.found.append((self.largest(a[k]), alt, 2))
+            for k in ('data-full', 'data-large', 'data-original', 'data-zoom-image', 'data-hi-res-src', 'data-src', 'data-lazy-src', 'src'):
+                if a.get(k) and not a[k].startswith('data:'):
+                    self.found.append((a[k], alt, 2 if k.startswith('data-') and k != 'data-src' else 1))
+        elif tag == 'a' and IMG_EXT.search(a.get('href', '')):
+            self.found.append((a['href'], a.get('title') or '', 3))       # a link to the picture itself: usually the big one
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self._in_title = False
+        elif tag == 'script':
+            self._in_script = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+        elif self._in_script and len(self._scripts) < 40:
+            self._scripts.append(data)
+
+    def script_images(self):
+        """Picture addresses written in the page's scripts and JSON (galleries often load from there)."""
+        text = ' '.join(self._scripts).replace('\\u002F', '/').replace('\\/', '/')
+        return re.findall(r'https?://[^\s"\'<>\\]+?\.(?:jpe?g|png|webp)(?:\?[^\s"\'<>\\]*)?', text, re.I)[:80]
+
+
+def page_image_urls(html, page_url):
+    """[(url, alt)] for the pictures on a page, best guesses first, no duplicates, no icons or logos. Also the page title."""
+    from urllib.parse import urljoin
+    pp = _PageParser()
+    try:
+        pp.feed(html)
+    except Exception:
+        pass
+    found = list(pp.found) + [(u, '', 0) for u in pp.script_images()]
+    out, seen = [], set()
+    for u, alt, pri in sorted(found, key=lambda x: -x[2]):
+        u = urljoin(page_url, u.strip().replace('&amp;', '&'))
+        if not u.startswith(('http://', 'https://')) or JUNK_IMG.search(u) or re.search(r'\.(svg|gif|ico)(\?|$)', u, re.I):
+            continue
+        k = re.sub(r'[?#].*$', '', u)
+        k = re.sub(r'-(\d{2,4}x\d{2,4}|scaled)(?=\.\w+$)', '', k)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append((u, alt.strip()[:80]))
+    return out, re.sub(r'\s+', ' ', pp.title).strip()[:80]
+
+
+def web_candidate(img, url, title, page, source='web'):
+    """A card for a picture found on the web: the picture stays where it is (full = its address); the thumbnail is ours."""
+    th = img.copy()
+    th.thumbnail((960, 960))
+    tname = f'web-{hashlib.sha1(url.encode()).hexdigest()[:16]}-thumb.jpg'
+    th.save(CACHE / tname, quality=85)
+    host = urlparse(page or url).netloc.replace('www.', '')
+    c = dict(source=source, title=(title or Path(unquote(urlparse(url).path)).stem or host)[:80], full=url, thumb=f'/cache/{tname}',
+             width=img.width, height=img.height, page=page or url, license='', credit=host)
+    c.update(score_image(img, img.width, img.height))
+    c['auto'] = [round(v, 3) for v in focus_point(img)]
+    c['id'] = hashlib.sha1(url.encode()).hexdigest()[:12]
+    with FULL_LOCK:
+        FULL_MEMO[url] = img
+        while len(FULL_MEMO) > 3:
+            FULL_MEMO.pop(next(iter(FULL_MEMO)))
+    return c
+
+
+def grab_pictures(items, page='', min_w=640, wide=1.0, limit=30):
+    """
+    Fetch pictures (each at the biggest size upsize finds), keep the ones big and wide enough to be a backdrop,
+    and make cards. items: [(url, title)]. Returns (cards, skipped) - skipped counts the small, tall or unreadable ones.
+    """
+    cards, skipped = [], 0
+
+    def one(item):
+        url, title = item
+        img, best = upsize(url, page)
+        if img is None or img.width < min_w or img.width / max(1, img.height) < wide:
+            return None
+        return web_candidate(img, best, title, page)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for c in pool.map(one, items[:limit]):
+            if c is None:
+                skipped += 1
+            elif all(x['id'] != c['id'] for x in cards):
+                cards.append(c)
+    cards.sort(key=lambda c: c['width'] * c['height'], reverse=True)
+    return cards, skipped
+
+
+def do_page(body):
+    """POST /page {url} -> {candidates, title, page, skipped}: every big, wide picture on a web page."""
+    url = (body.get('url') or '').strip()
+    if not url.startswith(('http://', 'https://')):
+        raise ValueError('That is not a web address.')
+    r = HTTP.get(url, timeout=25, headers=dict(BROWSER_HEAD, Accept='text/html,application/xhtml+xml,*/*;q=0.8'))
+    if r.status_code in (401, 403, 429, 503):
+        raise ValueError(f'That site would not show its page to Scout ({r.status_code}). Use the Send to Scout bookmark on the page instead.')
+    r.raise_for_status()
+    if 'html' not in (r.headers.get('Content-Type') or 'html'):
+        raise ValueError('That address is not a web page.')
+    found, title = page_image_urls(r.text, r.url)
+    if not found:
+        raise ValueError('No pictures found on that page. Some sites load them later; use the Send to Scout bookmark on the page instead.')
+    cards, skipped = grab_pictures([(u, alt or title) for u, alt in found], page=r.url,
+                                   min_w=int(body.get('minWidth') or 640), limit=int(body.get('limit') or 40))
+    for c in cards:
+        c.setdefault('tags', []).insert(0, 'from the page')
+    return dict(candidates=cards, title=title, page=r.url, skipped=skipped)
+
+
+# --- the inbox: Send to Scout (the bookmark) and the Scout inbox folder ---
+
+INBOX = {'seq': 0, 'items': [], 'boot': hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]}
+INBOX_LOCK = threading.Lock()
+INBOX_SEEN_FILE = CACHE / 'inbox-seen.json'
+INBOX_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.avif', '.bmp', '.tif', '.tiff')
+
+
+def inbox_dir():
+    d = Path(load_config().get('inboxDir') or (Path.home() / 'Pictures' / 'Scout inbox'))
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    return d
+
+
+def inbox_push(cards, how):
+    with INBOX_LOCK:
+        for c in cards:
+            INBOX['seq'] += 1
+            c.setdefault('tags', []).insert(0, how)
+            INBOX['items'].append((INBOX['seq'], c))
+        INBOX['items'] = INBOX['items'][-200:]
+
+
+def scan_inbox():
+    """New picture files in the Scout inbox folder become cards (each file once, kept in cache/inbox-seen.json)."""
+    d = inbox_dir()
+    try:
+        seen = json.loads(INBOX_SEEN_FILE.read_text('utf-8'))
+    except Exception:
+        seen = {}
+    fresh = []
+    try:
+        files = sorted((f for f in d.iterdir() if f.is_file() and f.suffix.lower() in INBOX_EXT), key=lambda f: f.stat().st_mtime)
+    except Exception:
+        return
+    for f in files:
+        st = f.stat()
+        key = f'{f.name}|{int(st.st_mtime)}|{st.st_size}'
+        if key in seen or time.time() - st.st_mtime < 1.5:       # still being written: next time
+            continue
+        seen[key] = 1
+        try:
+            img = ImageOps.exif_transpose(Image.open(f)).convert('RGB')
+            fresh.append(cache_candidate(img, f.stem[:80], 'web', {'page': '', 'license': '', 'credit': 'Scout inbox'}))
+        except Exception as e:
+            print(f'[scout] inbox: could not read {f.name}: {e.__class__.__name__}')
+    if fresh:
+        inbox_push(fresh, 'inbox')
+    try:
+        INBOX_SEEN_FILE.write_text(json.dumps(dict(list(seen.items())[-3000:])), 'utf-8')
+    except Exception:
+        pass
+
+
+def do_inbox(query=''):
+    """GET /inbox?after=N&boot=B -> {boot, seq, candidates, dir}: what arrived since N (everything kept, if boot changed)."""
+    from urllib.parse import parse_qs
+    q = parse_qs(query or '')
+    after = int((q.get('after') or ['0'])[0] or 0)
+    if (q.get('boot') or [''])[0] != INBOX['boot']:
+        after = 0
+    scan_inbox()
+    with INBOX_LOCK:
+        got = [c for s, c in INBOX['items'] if s > after]
+        return dict(boot=INBOX['boot'], seq=INBOX['seq'], candidates=got, dir=str(inbox_dir()))
+
+
+def do_inbox_add(body):
+    """POST /inbox/add {items:[{url, title}], page, title, whole?} -> {added, skipped}. Sent by the Send to Scout window."""
+    page = (body.get('page') or '').strip()
+    items = [(str(i.get('url') or '').strip(), str(i.get('title') or body.get('title') or '')[:80]) for i in (body.get('items') or [])]
+    items = [(u, t) for u, t in items if u.startswith(('http://', 'https://'))]
+    cards, skipped = grab_pictures(items, page=page, min_w=int(body.get('minWidth') or 500), wide=0.6, limit=40) if items else ([], 0)
+    if body.get('whole') and page:
+        try:
+            more = do_page({'url': page})['candidates']
+            cards += [c for c in more if all(x['id'] != c['id'] for x in cards)]
+        except Exception as e:
+            if not cards:
+                raise
+            print(f'[scout] whole page: {e}')
+    inbox_push(cards, 'sent')
+    return dict(added=len(cards), skipped=skipped)
+
+
+def do_inbox_open(body):
+    d = inbox_dir()
+    if os.name == 'nt':
+        os.startfile(str(d))                     # noqa: only the folder Scout made for this
+    return dict(dir=str(d))
+
+
+SEND_PAGE = r'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send to Scene Scout</title><style>
+:root{color-scheme:dark}body{margin:0;font:14px/1.4 system-ui,sans-serif;background:#0d0b10;color:#e9e2ea}
+header{position:sticky;top:0;background:#16121b;border-bottom:1px solid #3a2232;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:15px;margin:0;flex:1;color:#f2c6d4;letter-spacing:.04em}button{font:inherit;padding:7px 12px;border-radius:6px;border:1px solid #6b2a44;background:#2a1520;color:#f5dfe7;cursor:pointer}
+button.go{background:#8d1838;border-color:#b02a4f}button:disabled{opacity:.5;cursor:default}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;padding:12px}
+label{position:relative;display:block;border:2px solid #2a2230;border-radius:8px;overflow:hidden;background:#000;cursor:pointer}
+label.on{border-color:#c43b62}label img{display:block;width:100%;height:110px;object-fit:cover}
+label input{position:absolute;top:6px;left:6px;width:18px;height:18px}label span{display:block;font-size:11px;padding:3px 6px;color:#b9aab8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{padding:0 14px;color:#f2c6d4}.hint{color:#9d8f9c;font-size:12px}
+</style></head><body><header><h1>Send to Scene Scout</h1>
+<button id="all">Tick all</button><button id="page" title="Scout reads the page itself as well, for pictures this window could not see">+ whole page</button>
+<button class="go" id="send">Send ticked</button></header><p id="msg" class="hint"></p><main id="grid"></main>
+<script>
+const data=(()=>{try{return JSON.parse(decodeURIComponent(location.hash.slice(1)))}catch(e){return{items:[]}}})();
+const grid=document.getElementById('grid'),msg=document.getElementById('msg');let whole=false;
+const items=(data.items||[]);
+msg.textContent=items.length?`${items.length} picture${items.length>1?'s':''} on “${data.title||data.page||'this page'}”. Big ones are ticked. They arrive in Scout as cards.`:'No pictures were found on that page. Try + whole page.';
+items.forEach((it,i)=>{const l=document.createElement('label');const on=!it.w||it.w>=800;l.className=on?'on':'';
+l.innerHTML=`<input type="checkbox" ${on?'checked':''}><img referrerpolicy="no-referrer" loading="lazy" alt=""><span></span>`;
+l.querySelector('img').src=it.url;l.querySelector('span').textContent=(it.w?it.w+'×'+it.h+' · ':'')+(it.title||'');
+l.querySelector('input').onchange=e=>l.className=e.target.checked?'on':'';l.dataset.i=i;grid.append(l)});
+document.getElementById('all').onclick=()=>grid.querySelectorAll('label').forEach(l=>{l.querySelector('input').checked=true;l.className='on'});
+document.getElementById('page').onclick=e=>{whole=!whole;e.target.style.background=whole?'#8d1838':''};
+document.getElementById('send').onclick=async e=>{const pick=[...grid.querySelectorAll('label')].filter(l=>l.querySelector('input').checked).map(l=>items[l.dataset.i]);
+if(!pick.length&&!whole){msg.textContent='Tick a picture first, or press + whole page.';return}
+e.target.disabled=true;msg.textContent='Fetching the full-size pictures…';
+try{const r=await fetch('/inbox/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:pick,page:data.page,title:data.title,whole})});
+const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
+msg.textContent=`Sent ${j.added} to Scout${j.skipped?` (${j.skipped} too small or not loadable, left out)`:''}. You can close this window.`;if(j.added)setTimeout(()=>window.close(),1800)}
+catch(err){msg.textContent='Could not send: '+err.message;e.target.disabled=false}};
+</script></body></html>'''
+
+
+# --- street photos of a real place (Mapillary, free key) ---
+
+def place_coords(place, city):
+    if place.get('lat') is not None and place.get('lon') is not None:
+        return place['lat'], place['lon']
+    osm = osm_lookup(place.get('name') or '', city) or {}
+    if osm.get('lat') is not None:
+        place['lat'], place['lon'] = osm['lat'], osm['lon']
+        return osm['lat'], osm['lon']
+    return None
+
+
+def mapillary_near(place, city, limit=12):
+    """Street-level photos within about 100 m of a named place found on the map (Mapillary, CC BY-SA). Panoramas left out."""
+    key = load_config().get('mapillaryKey')
+    if not key or not place:
+        return []
+    ll = place_coords(place, city)
+    if not ll:
+        return []
+    lat, lon = ll
+    d = 0.0009
+    r = HTTP.get('https://graph.mapillary.com/images', timeout=20, params=dict(
+        access_token=key, limit=80, bbox=f'{lon - d},{lat - d},{lon + d},{lat + d}',
+        fields='id,thumb_1024_url,thumb_2048_url,thumb_original_url,captured_at,is_pano,width,height,creator'))
+    r.raise_for_status()
+    rows = [x for x in (r.json().get('data') or []) if not x.get('is_pano') and (x.get('thumb_2048_url') or x.get('thumb_original_url'))]
+    rows.sort(key=lambda x: x.get('captured_at') or 0, reverse=True)
+    out = []
+    for x in rows[:limit]:
+        when = time.strftime('%Y', time.gmtime((x.get('captured_at') or 0) / 1000)) if x.get('captured_at') else ''
+        out.append(dict(source='mapillary', title=f'{place.get("name")} street photo{f" {when}" if when else ""}',
+                        full=x.get('thumb_original_url') or x['thumb_2048_url'], thumb=x.get('thumb_1024_url') or x['thumb_2048_url'],
+                        width=x.get('width') or 0, height=x.get('height') or 0, page=f'https://www.mapillary.com/app/?pKey={x["id"]}',
+                        license='CC BY-SA 4.0', credit=((x.get('creator') or {}).get('username') or 'Mapillary')[:60]))
+    return out
+
+
+SETTABLE_KEYS = ('mapillaryKey',)
+
+
+def do_setkey(body):
+    """POST /setkey {name, value}: save one of the helper's free keys (only SETTABLE_KEYS) into config.json."""
+    name = body.get('name')
+    if name not in SETTABLE_KEYS:
+        raise ValueError('Not a key Scout can set.')
+    cfg = load_config()
+    val = str(body.get('value') or '').strip()
+    if val:
+        cfg[name] = val
+    else:
+        cfg.pop(name, None)
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=2), 'utf-8')
+    return dict(ok=True, set=bool(val))
+
+
 HEALTH_CACHE = {'at': 0, 'hf': None}
 
 
@@ -1710,6 +2367,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == '/inbox':
+            return self._json(200, do_inbox(urlparse(self.path).query))
+        if path == '/send':
+            data = SEND_PAGE.encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path == '/health':
             return self._json(200, do_health(fresh='fresh' in (urlparse(self.path).query or '')))
         if path.startswith('/cache/'):
@@ -1742,7 +2409,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
-            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision}.get(path)
+            fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision, '/quality': do_quality,
+                  '/page': do_page, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -1751,7 +2419,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.13.0'
+VERSION = '0.15.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

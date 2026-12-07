@@ -99,6 +99,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
+| vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -149,6 +150,10 @@ openrouter.ai, the helper:
 0.12.0: Night fix and Revise. `/generate` takes mode `fixup` (`fixup_prompt`: 16:9 via `wider_note`, deep night, sharpen, house style + match-look refs) and `revise` (`revise_prompt`: body.change only, no style, no refs). Both send the card's picture as the first image, title "(fixed up)" / "(revised)" (marks don't pile up), `from` = source id. Panel: `#edit`, Night fix / Revise / Re-photograph buttons, per-card Revise box (`state.revise`). `service_name` drops a leading api./www. Tests: scout-openrouter, browser smoke. Untested against real UnoRouter edits.
 
 0.13.0: named places. `find_place` (cached in `cache/places.json` for 30 days) works like this: `ai_place` (a cheap model on the Forge's service, when the panel sends orBase/orKey), else `heuristic_place` (capitalised run or quoted). It then runs `osm_lookup` (Nominatim) and builds `place_queries`. If the place is `strict`, its queries lead, `ask_sources(most=7, paid=2, loose=True)` runs, `place_match` gives 1 for the place (tag "the place", relevance 1, small or tall photos kept), and the broad round is skipped when there are 6 or more of the place. A non-strict place (a road near a kind of place) only adds queries. Search events carry `place`; the panel shows a chip and passes `place` to `/vision` (`place_line`). Touch up: `/generate` mode `touchup` (`touchup_prompt`, `nearest_ratio`; `or_run(aspect=)`). Theater 0.27.2: the Scenes tab takes dropped files and web pictures (`picturesIn`, `addDropped`, `markBackdrops`); `addToLibrary` keeps `role`. Tests: `tests/scout-place-test.py`, scout-openrouter, browser smoke.
+
+0.14.0: Auto upgrade on Save (branch `claude/project-thread-wevzt2`, stacked on 8oqnnc). Helper `POST /quality` (`do_quality`): `crop_width` < `SMALL_W` 1920 (or 3840 with upTo 4K) = small; `sharpness` (fine detail lost by a 2x down/up, over detail lost by a 3 px blur, measured at ≤1920 wide) < `SOFT_BELOW` 0.33 = blurry; a `STOCK` domain or `ask_watermark` (the vision model, 1024 px, JSON {watermark, why}) = watermark. Answers memoised in `QUALITY_MEMO`. `fetch_full` keeps the last 3 full pictures so check, Touch up and Save download once. Panel: `#upgraded` runs before `/prepare` in `#saveOne` (rules `upgradeAim`/`upgradeLabel`), client setting `autoUpgrade` needed|under4k|off, the touched-up card is saved and the original gets a quality chip; `c.upgradedTo` stops a second AI picture. Skipped for AI-made cards and when the AI service isn't the Generate with choice. Tests: `tests/scout-quality-test.py`, scout-rules, browser smoke. Untested against real UnoRouter.
+
+0.15.0: pictures from anywhere on the web (same branch). Helper: `bigger_urls` (site thumbnail rules) + `upsize` (`fetch_quick` asks like a browser with the page as Referer; `FETCH_HEADERS` remembers that for later fetches); `/page` (`page_image_urls` via `_PageParser`: og/twitter, srcset, data-* lazy attributes, links to image files, image addresses in scripts; `grab_pictures` keeps ≥640 wide, ≥1:1); `/import` of a non-image address runs `do_page`; `/quality` returns `bigger` when the site keeps a larger copy. Inbox: `INBOX` {boot, seq, items}, `GET /inbox?after&boot` (also `scan_inbox` of `inboxDir`, default ~/Pictures/Scout inbox, seen files in cache/inbox-seen.json), `POST /inbox/add` from the `GET /send` window (SEND_PAGE), `/inbox/open`. Mapillary: source `mapillary` (KEYED mapillaryKey, set from the panel by `POST /setkey`), `mapillary_near` adds ≤12 non-pano photos within ~100 m of the place's OSM lat/lon (osm_lookup now returns lat/lon) as "the place" + "street photo". Panel: `sendToScoutHref` bookmark (rules), `#pollInbox` every 4 s (client setting `inboxMark`), `#onPaste`, Mapillary token box. Tests: `tests/scout-web-test.py`, browser smoke (bookmark on a page, Send window, inbox arrival, paste). Untested on real sites.
 `POST /aimodels` lists the proxy's picture models in Options. UnoRouter's
 image endpoint is not documented (openapi.json is blocked to fetchers), so the
 first real Generate is the test.
@@ -596,6 +601,8 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
   makes the 15 master Scene folders; moving a scene and a backdrop into one
   path; Scout's Save into guess; a mood's light and music when a card, the set
   list or Night Desk makes the picture the backdrop. Stand-ins only.
+- **Scout web pictures (0.15.0).** Drag Send to Scout to the bookmarks bar and use it on a few real sites; paste a hotel gallery page; try the inbox folder and a Mapillary token on a named place.
+- **Scout Auto upgrade (0.14.0).** Save a small web photo and a sharp 4K one with the UnoRouter model picked: only the small one gets a Touch up. Check the watermark look on a stock photo, and that blur flags look right.
 - **Scout via OpenRouter (0.9.0).** Generate and Restyle with each of the three
   OpenRouter models at 2K and 4K. Check that the picture is 16:9, the cost toast
   appears, and the Forge's key is picked up.

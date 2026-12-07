@@ -340,6 +340,59 @@ try {
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n3, { timeout: 10000 });
   assert.match(await c.locator(".sc-card").first().locator(".sc-title").textContent(), /\(touched up\)$/);
   if (SHOTS) { await c.evaluate(() => document.querySelectorAll(".vtm-scout details").forEach((d) => { d.open = false; })); await c.screenshot({ path: `${SHOTS}/scout-revise.png` }); }
+  // 0.14.0: Auto upgrade on Save: a small found photo is touched up first, and the touched-up one is saved
+  if (!(await c.locator('[name="autoUpgrade"]').isVisible())) await c.click("summary >> text=Options");
+  assert.equal(await c.locator('[name="autoUpgrade"]').inputValue(), "needed", "on by default");
+  const found = c.locator(".sc-card:not(.is-active)", { has: c.locator(".sc-sub", { hasText: /^(wikimedia|openverse|brave) · / }) }).first();
+  const foundId = await found.getAttribute("data-id");
+  const n4 = await c.locator(".sc-card").count();
+  await found.locator('[data-action="save"]').dispatchEvent("click");
+  await c.waitForFunction((id) => document.querySelector(`.sc-card[data-id="${id}"]`)?.classList.contains("is-active"), foundId, { timeout: 15000 });
+  assert.equal(await c.locator(".sc-card").count(), n4 + 1, "the touched-up picture is a new card");
+  const up = c.locator(`.sc-card[data-id="${foundId}"]`).locator("xpath=preceding-sibling::div[contains(@class,'sc-card')][1]");
+  assert.match(await up.locator(".sc-title").textContent(), /\(touched up\)$/);
+  assert.ok(await up.evaluate((el) => el.classList.contains("is-active")), "the touched-up picture is the one saved");
+  assert.match(await c.locator(`.sc-card[data-id="${foundId}"] .sc-tags`).textContent(), /small/, "the card says why");
+  await c.locator(`.sc-card[data-id="${foundId}"] [data-action="save"]`).dispatchEvent("click");
+  await c.waitForFunction((id) => !document.querySelector(`.sc-card[data-id="${id}"] .sc-cardbusy`), foundId, { timeout: 15000 });
+  assert.equal(await c.locator(".sc-card").count(), n4 + 1, "saving it again reuses the touched-up picture (no second AI picture)");
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-autoupgrade.png` });
+  // 0.15.0: Send to Scout. The bookmark on a web page lists its pictures (biggest of each srcset) and opens the helper's window
+  const href = await c.locator(".sc-sendlink").getAttribute("href");
+  assert.ok(href.startsWith("javascript:"), "the bookmark is a javascript: address");
+  const web = await browser.newPage();
+  await web.setContent(`<title>Vic's Supper Club</title><meta property="og:image" content="https://pics.example/hero.jpg">
+    <img alt="Bar" width="300" height="200" srcset="https://pics.example/bar-300.jpg 300w, https://pics.example/bar-2000.jpg 2000w">
+    <a href="https://pics.example/booth.jpg">booth</a><img src="https://pics.example/icon.svg">`);
+  let opened = "";
+  await web.exposeFunction("caught", (u) => { opened = u; });
+  await web.evaluate(() => { window.open = (u) => { window.caught(u); return null; }; });
+  await web.evaluate(decodeURIComponent(href.slice("javascript:".length)));
+  await web.waitForTimeout(200);
+  assert.ok(opened.startsWith(`http://127.0.0.1:${HPORT}/send#`), opened);
+  const sent = JSON.parse(decodeURIComponent(opened.split("#")[1]));
+  assert.deepEqual(sent.items.map((i) => i.url).sort(), ["https://pics.example/bar-2000.jpg", "https://pics.example/booth.jpg", "https://pics.example/hero.jpg"]);
+  assert.equal(sent.title, "Vic's Supper Club");
+  await web.close();
+  // the Send to Scout window: tick, send, and the cards arrive in Scout by themselves
+  const win = await browser.newPage();
+  await win.goto(opened);
+  assert.equal(await win.locator("label").count(), 3);
+  await win.click("#send");
+  await win.waitForFunction(() => /Sent 3 to Scout/.test(document.getElementById("msg").textContent), null, { timeout: 10000 });
+  await win.close();
+  await c.waitForFunction(() => [...document.querySelectorAll('.sc-card .sc-tags .vtmc-chip')].filter((t) => t.textContent === 'sent').length === 3, null, { timeout: 10000 });
+  assert.match(await c.locator(".sc-card").first().locator(".sc-sub").textContent(), /^web · 1600×900/);
+  // Ctrl+V a page address outside the text boxes: its pictures come in
+  const nPaste = await c.locator(".sc-card").count();
+  await c.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "https://pics.example/full.jpg"); document.querySelector(".vtm-scout .sc-cards").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true })); });
+  await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, nPaste, { timeout: 10000 });
+  // the Mapillary source and its key box
+  assert.ok(await c.locator('[name="src-mapillary"]').isDisabled(), "street photos need the free key");
+  assert.equal(await c.locator('[name="mlyKey"]').count(), 1);
+  if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-web.png` });
+  await c.selectOption('[name="autoUpgrade"]', "off");
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.autoUpgrade")), "off");
   assert.ok(await c.locator('[data-action="fresh"]').count(), "offers a fresh search");
 } finally {
   await browser.close();
