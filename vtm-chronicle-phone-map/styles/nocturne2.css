@@ -440,41 +440,45 @@ a.n2-info:hover span { text-decoration: underline; }
 /* Your map: short hints under a row may wrap to a second line instead of being cut */
 .n2-mine .n2-row-sub { white-space: normal; }
 
-/* ---------------------------------------------------------------- sideways (Maps 1.5, Phone 0.32+)
-   The phone is turned: the bottom sheet becomes a side panel on the left, about a third of the
-   screen, with the search bar on top of it and the place chips running along the map. The panel
-   folds away with the tab on its edge. Nothing is rebuilt on a turn: same map, route and card. */
+/* ---------------------------------------------------------------- 1.5.0: SPCs, stacks, groups, ETA, hidden */
 
-.n2.n2-wide { --n2-side: 340px; }
-.n2.n2-wide:not(.is-dir) .n2-top { display: flex; align-items: flex-start; gap: 10px; right: 8px; }
-.n2.n2-wide .n2-search { flex: none; width: calc(var(--n2-side) - 16px); }
-.n2.n2-wide .n2-chips { flex: 1; min-width: 0; margin-top: 7px; }
-.n2.n2-wide.sheet-tall .n2-chips { opacity: 1; pointer-events: auto; }
-.n2.n2-wide.side-open .n2-search { box-shadow: 0 0 0 1px var(--n2-line); }
-.n2.n2-wide .n2-panel {
-  right: auto; width: var(--n2-side); box-shadow: 2px 0 10px rgba(0, 0, 0, 0.18);
+.n2-person.is-spc .n2-person-face { border-style: dashed; }
+.n2-person.is-hidden, .n2-stack.is-hidden { opacity: 0.6; }
+.n2-person.is-hidden .n2-person-name, .n2-stack.is-hidden .n2-person-name { background: #3c4043; color: #e8eaed; }
+.n2 .n2-trip-line.is-hidden .n2-row-title { opacity: 0.6; }
+.n2-person-name i { font-size: 9px; }
+
+/* "arrives 11:45" under a traveller */
+.n2-person-eta {
+  margin-top: 2px; padding: 0 5px; border-radius: 6px; font-size: 9.5px; font-weight: 700; line-height: 13px; white-space: nowrap;
+  background: var(--ring, #f06a86); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums;
 }
-.n2.n2-wide .n2-sheet {
-  top: 0; bottom: 0; right: auto; width: var(--n2-side); height: auto;
-  border-radius: 0 14px 14px 0; box-shadow: 2px 0 10px rgba(0, 0, 0, 0.18);
-  padding-top: 62px; touch-action: auto;
+.n2-person-eta i { font-size: 8px; margin-right: 1px; }
+
+/* a pile of faces */
+.n2-stack { display: flex; flex-direction: column; align-items: center; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.n2-stack-faces { position: relative; display: block; height: 34px; width: calc(34px + (var(--n) - 1) * 14px); }
+.n2-stack-face {
+  position: absolute; top: 0; left: calc(var(--i) * 14px); width: 34px; height: 34px; border-radius: 50%; overflow: hidden;
+  border: 2px solid var(--ring, #fff); background: #6a1b9a; color: #fff; font-weight: 600; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45); z-index: calc(3 - var(--i));
 }
-.n2.n2-wide .n2-sheet.is-anim { transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.n2.n2-wide .n2-sheet[data-state="hidden"], .n2.n2-wide.side-collapsed .n2-sheet { box-shadow: none; }
-.n2.n2-wide .n2-grab { display: none; }
-.n2.n2-wide .n2-sheet-body { overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; }
-.n2.n2-wide.is-dir .n2-sheet { padding-top: 6px; }
-.n2-side-tab {
-  position: absolute; z-index: 5; top: 50%; left: var(--n2-side, 340px); width: 22px; height: 48px; margin-top: -24px;
-  display: flex; align-items: center; justify-content: center; padding: 0; border: 0;
-  border-radius: 0 10px 10px 0; background: var(--n2-bg); color: var(--n2-sub); font-size: 12px;
-  box-shadow: 2px 0 6px rgba(0, 0, 0, 0.18); transition: left 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+.n2-stack-face img { width: 100%; height: 100%; object-fit: cover; }
+.n2-stack-more {
+  position: absolute; right: -8px; top: -4px; z-index: 4; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: #202124; color: #fff; font-size: 10px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-.n2-side-tab:hover { color: var(--n2-text); }
-.n2.n2-wide.side-collapsed .n2-side-tab { left: 0; }
-.n2.n2-wide .n2-fabs { bottom: 34px; }
-.n2.n2-wide .n2-layers { bottom: 34px; right: 62px; }
-.n2.n2-wide .maplibregl-ctrl-bottom-right { bottom: 2px; }
-.n2.n2-wide .n2-toast { left: calc(50% + var(--n2-side) / 2); }
-.n2.n2-wide:not(.side-open) .n2-toast { left: 50%; }
-@media (prefers-reduced-motion: reduce) { .n2-side-tab { transition: none; } }
+.n2-stack.is-group .n2-person-name { background: #202124; color: #fff; }
+.n2-stack.is-moving .n2-stack-face { box-shadow: 0 0 0 3px rgba(240, 106, 134, 0.45), 0 0 14px 3px rgba(240, 106, 134, 0.55); animation: n2-breathe 1.8s ease-in-out infinite; }
+.n2-stack.is-sos .n2-stack-face { border-color: #d93025; }
+.n2.is-dir .n2-stack:not(.is-sos) { opacity: .35 !important; z-index: 0; }
+.n2-move-face.is-spc { outline: 2px dashed rgba(255, 255, 255, 0.5); outline-offset: -2px; }
+
+/* Storyteller dialogs: pick an SPC, pick who rides together */
+.n2-form-actors { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; margin-top: 4px; }
+.n2-form-actor { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.n2-form-actor:hover { background: rgba(127, 127, 127, 0.15); }
+.n2-form-actor[hidden] { display: none !important; }
+.n2-form-actor img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 0; flex: none; }
+.n2-form-actor input { flex: none; margin: 0; }
+.n2-form-note { font-size: 12px; opacity: 0.75; margin: 6px 0 0; }

@@ -59,10 +59,20 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
-## 1.5.0 (2026-12-02)
+## 1.5.0 (2026-12-07): SPCs, riding together, and more
 
-- Sideways phone (needs Phone 0.32.1): the card that slides up becomes a panel down the left, about a third of the screen, with the search bar on top of it and the place chips along the map. A tab on its edge folds it away for the whole map and brings it back. Places and routes are framed beside the panel.
-- Turning the phone keeps the same map: the camera, an open place, a route in Directions and the card all stay. Turning back gives the same card at the same height. Classic 1.0 Maps shows in the phone-width column. Test: `tests/browser/maps-wide-smoke.mjs`.
+- **SPCs on the map.** Storyteller panel > Add an SPC: any character from your Actors gets a blip. New SPCs are hidden from players until you tap the eye. They can travel, be moved and ride with others.
+- **Ride together.** Pick people in the panel (or tap a pile of blips) and they move and travel as one: Place, Move here, a drag or a trip for one of them takes them all. A player's Go asks for the whole group. Split up ends it.
+- **Stacked blips.** People at the same spot show as one pile of faces; tap it to see who's there, Move all, or Ride together.
+- **Arrival time tag** under anyone on the road.
+- **Arrival lines.** "Dez and Lou arrived at Bellagio, 11:45" on the Storyteller's phone and the Chronicle Wire.
+- **Quick places.** Star a place from its card; starred places show in the panel and are one tap in Place.
+- **Hide or show** anyone with the eye in the panel or on their card. Hidden people only show for you (and themselves).
+- **Send.** A player's place card has Send: it texts the place to another character (needs Messages 0.14.1), and tapping it opens Maps there.
+
+## 1.4.3 (2026-12-02)
+
+- Storyteller panel: every player character is listed under People, including anyone not on the map yet, each with a Place button. Tap Place, then tap the map, and they're there.
 
 ## 1.4.2 (2026-12-02)
 

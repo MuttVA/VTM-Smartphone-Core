@@ -1,110 +1,59 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-01**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-07**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
 
-- The live Foundry install (`C:\Users\genny\AppData\Local\FoundryVTT\Data\modules`)
-  was checked file by file (line endings ignored) against **all open branches
-  merged together**: every `vtm-chronicle-*`, `minds-theater` and
-  `minds-theater-wod5e` folder matches. Nothing live is unpushed.
-- **Update 2026-11-30, later:** Eki asked for everything to go straight into
-  `master`, so all the branches below were merged into `master` in that order
-  (no PRs). `master` now equals the live install.
+- **2026-12-07: master = live again.** Poorly asked for master to be brought up
+  to date. Every open `claude/project-thread-*` branch with live work (2lfd0w,
+  mhq1lm, 9cb8j1, 4vflub, 5m9nya, 6fro1b, 8c78or, ip39hd, 8oqnnc, v381xk,
+  wevzt2, 8irmf3, b0quev, p0vo6z, 0egjia, dpi4as) was merged into master, and
+  then every `vtm-chronicle-*`, `minds-theater` and `minds-theater-wod5e`
+  folder was overwritten with the live install's copy (CR stripped), so the
+  module folders match the live game file for file. Branch-only tests and
+  tools came along with the merges.
+- Not merged on purpose: `reference/remastered-disciplines` (fan supplement
+  PDFs, reference only) and `claude/project-thread-fqtwav` (an old Phone 0.28.1
+  fix on unrelated history, long superseded).
+- One stale live file was left out: `vtm-chronicle-phone-notes/templates/notes-app.hbs`
+  (Notes 0.7 stopped using it; it can be deleted from the live folder by hand).
+- Start new work from master. Heat, Hustle and Holdings are paused by Poorly.
 - Most of the newest features have **not been tried in a real Foundry game**
   yet (see "Untested").
 
-## Merge order (done: all merged into master on 2026-11-30)
+## Module versions (live = master, 2026-12-07)
 
-Kept for history. Some branches were stacked on others.
-
-| # | Branch | What it is | Stacked on |
-|---|---|---|---|
-| 1 | `claude/rename-ambiance-jukebox` | Ambiance renamed to "Jukebox" (user-facing only), Jukebox 0.10.2, Core 0.5.1 | master |
-| 2 | `claude/jukebox-player-controls` | Jukebox 0.11.0 + 0.12.0: per-player pause/mute, cut-out fixes, own style per player, deeper Beast muffle, listener list, queue runs without a GM | 1 |
-| 3 | `claude/minds-theater-vtm-rework` | Mind's Theater 0.24.0/0.25.0 (Scenes tab, Characters tab, Pictures picker, Clock caption, Hunger looks on portraits) + Battle Mode 0.17.0/0.18.0 | master |
-| 4 | `claude/suite-upgrades` | Night Desk 0.6.0 (Tonight/Inbox/Drops), Co-Storyteller 0.6.0, Battle Mode 0.19.0 (Wire/Beast hooks), Messages 0.13.0, Calls 0.7.0, Bank 0.1.6 | 1 + 3 |
-| 5 | `claude/battle-mode-fixes` | Battle Mode 0.20.0 → 0.21.0: socket fix, SPC pools, ghoul vs Kindred, GM defense, auto damage, multi-attacker rule, mob attacks, practice fight; Messages gets `"socket": true` | 4 |
-| 6 | `claude/forge-spc-paste-portraits` | Forge 0.42.0/0.43.0: brief paste box, SPC portrait browser, "Sort with AI", dim used portraits | master |
-| 7 | `claude/forge-json-blueprints` | Forge 0.44.0 → 0.47.0: character blueprint JSON import/export, Focus setting, "Keep out of the writing" list, model suggestions, SillyTavern-style instruction presets | 6 |
-| 8 | `claude/rename-nightcap-bleedr` | Dating app Nightcap renamed to Bleedr (0.1.1, user-facing only) | master |
-| 9 | `claude/beast-hunger-sounds-no-character` | Beast 0.2.1: a player with no assigned character follows their only Kindred | master |
-| 10 | `claude/scene-scout` | New module Scene Scout 0.1.0 → 0.5.0 + `tools/foundry-companion/` | master |
-| 11 | `claude/handoff-2026-11-30` | This file and `CLAUDE.md` | master |
-
-Not in the list: `reference/remastered-disciplines` (PDFs + Markdown text of a
-fan supplement, kept as a reference branch; nothing in the modules uses it, so
-there is no need to merge it).
-
-All the older `claude/project-thread-*` branches are merged (PRs #1 to #27).
-
-## Module versions
-
-Live = what is installed and running. Master = what `master` has (the
-2026-11-30 evening work was fast-forwarded into master at 23:45Z; the folders and
-moods round below is on the branch only).
-
-| Module | Live | Master | Branch with the live version |
-|---|---|---|---|
-| minds-theater | 0.28.0 | 0.26.0 | claude/project-thread-0egjia (0.28.0, 2026-12-02) |
-| minds-theater-wod5e (Battle Mode) | 0.21.0 | 0.16.0 | battle-mode-fixes |
-| vtm-chronicle-ambiance (Jukebox) | 0.13.1 | 0.12.1 | claude/project-thread-9cb8j1 (0.13.0 + Soundboard ducking; stacked on claude/project-thread-8oqnnc) |
-| vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
-| vtm-chronicle-clock | 0.2.2 | 0.2.1 | claude/project-thread-8c78or |
-| vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.6.0 | 0.5.1 | claude/project-thread-8oqnnc |
-| minds-theater | 0.26.0 | 0.25.1 | claude/project-thread-8oqnnc |
-| minds-theater-wod5e (Battle Mode) | 0.22.0 | 0.16.0 | claude/project-thread-6fro1b |
-| vtm-chronicle-ambiance (Jukebox) | 0.12.1 | 0.12.1 | master |
-| vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
-| vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
-| vtm-chronicle-combat-fx | 0.3.0 | 0.2.0 | claude/project-thread-6fro1b |
-| vtm-chronicle-core | 0.5.1 | 0.5.0 | rename-ambiance-jukebox |
-| vtm-chronicle-core | 0.8.0 | 0.5.1 | claude/project-thread-0egjia (0.8.0, 2026-12-07) |
-| vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
-| vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
-| vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-forge | 0.48.2 | 0.41.0 | claude/project-thread-0egjia (0.48.2, 2026-12-07) |
-| vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-phone | 0.31.0 | 0.30.2 | master |
-| vtm-chronicle-phone-bank | 0.1.6 | 0.1.5 | suite-upgrades |
-| vtm-chronicle-phone-calendar | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
-| vtm-chronicle-phone-calls | 0.7.0 | 0.6.2 | suite-upgrades |
-| vtm-chronicle-phone-contacts | 0.14.0 | 0.13.3 | claude/project-thread-5m9nya |
-| vtm-chronicle-phone-dating (Bleedr) | 0.1.1 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-holdings (Holdings, new) | 0.1.1 | — | claude/project-thread-4vflub |
-| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 | none | claude/project-thread-b0quev |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.10.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 1.5.0 | 1.5.0 | claude/project-thread-3845jr |
-| vtm-chronicle-phone-messages | 0.14.1 | 0.14.1 | claude/project-thread-3845jr (on v381xk 0.14.0) |
-| vtm-chronicle-phone-dating (Bleedr) | 0.2.0 | 0.1.0 | rename-nightcap-bleedr |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.11.0 | 0.10.0 | master |
-| vtm-chronicle-phone-map | 0.4.0 | 0.4.0 | master |
-| vtm-chronicle-phone-messages | 0.13.0 | 0.12.3 | suite-upgrades (+ `socket` flag in battle-mode-fixes) |
-| vtm-chronicle-phone-notes | 0.7.0 | 0.6.0 | claude/project-thread-mhq1lm |
-| vtm-chronicle-phone-weather | 0.3.2 | 0.3.2 | master |
-| vtm-chronicle-scout (Scene Scout) | 0.10.2 | 0.7.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-soundboard (new) | 0.1.0 | none | claude/project-thread-9cb8j1 |
-| vtm-chronicle-phone-notes | 0.6.0 | 0.6.0 | master |
-| vtm-chronicle-phone-weather | 0.4.0 | 0.3.2 | claude/project-thread-8c78or |
-| vtm-chronicle-phone | 0.33.0 | 0.30.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone | 0.34.0 | 0.30.2 | claude/project-thread-0egjia (0.34.0, 2026-12-02) |
-| vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-calendar | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-contacts | 0.15.1 | 0.13.3 | claude/project-thread-0egjia (0.15.1, 2026-12-02) |
-| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 | 0.10.0 | claude/project-thread-0egjia (0.13.2, 2026-12-07) |
-| vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-weather | 0.5.0 | 0.3.2 | claude/project-thread-v381xk |
-| vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
-| vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
-| vtm-chronicle-heat (new) | 0.1.1 | none | claude/project-thread-8irmf3 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
+| Module | Version |
+|---|---|
+| minds-theater | 0.28.0 |
+| minds-theater-wod5e (Battle Mode) | 0.24.0 |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.1 |
+| vtm-chronicle-beast | 0.2.2 |
+| vtm-chronicle-clock | 0.2.2 |
+| vtm-chronicle-combat-fx | 0.3.1 |
+| vtm-chronicle-core | 0.8.0 |
+| vtm-chronicle-costoryteller | 0.6.0 |
+| vtm-chronicle-coteries | 0.4.5 |
+| vtm-chronicle-export | 0.2.0 |
+| vtm-chronicle-forge | 0.48.2 |
+| vtm-chronicle-heat (Heat) | 0.1.1 |
+| vtm-chronicle-nightdesk | 0.6.1 |
+| vtm-chronicle-phone | 0.34.0 |
+| vtm-chronicle-phone-bank | 0.1.7 |
+| vtm-chronicle-phone-calendar | 0.5.0 |
+| vtm-chronicle-phone-calls | 0.8.0 |
+| vtm-chronicle-phone-contacts | 0.15.1 |
+| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.1.1 |
+| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.0 |
+| vtm-chronicle-phone-messages | 0.14.1 |
+| vtm-chronicle-phone-notes | 0.8.0 |
+| vtm-chronicle-phone-weather | 0.5.0 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.0 |
+| vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -206,7 +155,6 @@ live (backup `Data/modules/_vtm-backup-20261202-feed-0.12.0-forge-0.48.0.tar`).
   `close()`. Test `tests/browser/city-gallery-smoke.mjs` (21 checks; set
   FACES=<dir of face0..8.png> for nicer screenshots).
 
-## What changed recently (2026-11-29 / 30)
 ## What changed recently (2026-11-29 / 30 / 12-01)
 
 **2026-12-01, 0.9.1.** The Forge talks to Poorly's UnoRouter proxy
