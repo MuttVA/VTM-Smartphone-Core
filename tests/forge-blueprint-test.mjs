@@ -33,6 +33,10 @@ const ex = BP.readBlueprint(example, ctx)
 ok(ex.ok && !ex.errors.length, 'example: reads')
 ok(ex.warnings.length === 0, `example: no warnings (${ex.warnings.join(' | ')})`)
 ok(ex.summary.skipsSheetStep, 'example: complete exact sheet skips the AI sheet step')
+// 0.48.0: the quick SPC (Create tab) example reads cleanly too
+const qs = BP.readBlueprint(JSON.parse(fs.readFileSync(new URL('../vtm-chronicle-forge/docs/quick-spc-blueprint.example.json', import.meta.url), 'utf8')), { ...ctx, tab: 'create' })
+ok(qs.ok && qs.data.generator === 'create' && qs.summary.name === 'Marco Bellini', 'quick SPC example: reads for the Create tab')
+ok(!qs.warnings.some(w => /tone|isn't an option|left out/i.test(w)), `quick SPC example: no tone or setting warnings (${qs.warnings.join(' | ')})`)
 
 // ---- rejects
 ok(!BP.readBlueprint([], ctx).ok, 'not an object')

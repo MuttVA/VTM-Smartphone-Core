@@ -2,6 +2,8 @@
 
 A character blueprint is a JSON file that fills the Forge's **Create** tab (a quick SPC) or **Profile** tab (a full character). You can write one by hand or have ChatGPT or another writing tool produce it. **Import JSON** shows what the file holds and what can't be used. Then it fills the form. Nothing is generated or created until you click Generate and Create yourself. **Export JSON** saves whatever is on the form as a blueprint, even before anything is generated.
 
+Two examples sit next to this file: `character-blueprint.example.json` (Profile tab, a full character) and `quick-spc-blueprint.example.json` (Create tab, a quick SPC).
+
 A full example is in [`character-blueprint.example.json`](character-blueprint.example.json). Every key is optional except where noted. Keys the Forge doesn't know are ignored. Values it can't use are listed as warnings in the import preview and are never silently replaced with something else.
 
 ```json

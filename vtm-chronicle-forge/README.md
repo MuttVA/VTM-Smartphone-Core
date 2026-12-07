@@ -913,6 +913,15 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.48.0 (2026-12-02): looks from the portrait, names that stay, a Quick SPC blueprint
+
+- **The portrait writes the looks.** Whatever portrait the character ends up with (picked from Browse SPC portraits or Other file…, an attached image, or an edited actor's own portrait) is sent to the AI first, with a rule to write the appearance from it: `bio.appearance` on the Create tab, `mien` (and the physical side of `presentation`) on the Profile tab. The sheet step on the Profile tab sees it too. Untick "The AI writes their looks from this portrait" in the portrait browser to keep a picked portrait away from the AI. A gallery image you stopped using is no longer sent.
+- **Describe looks from this portrait**: a button next to the portrait once a draft exists. It rewrites only the appearance from the portrait on screen, so changing the portrait after generating (or when editing an actor) needs no full regeneration. It lights up when the portrait changed after the draft was written.
+- **A name in the request is kept.** The Real Names step used to offer the character a random real name unless the request said "named X" or "called X". The page-choosing call now also reports a name the request gives in any wording ("Marco Bellini, a ghoul pit boss", "Name: Dolly", "goes by Sal"), so no name is offered over it, and the Forge puts that name back if the AI chose another. The SPC request also says plainly that a name the request gives is used exactly.
+- **Quick SPC example blueprint**: `docs/quick-spc-blueprint.example.json`, a Create-tab (`"generator": "create"`) file to copy or hand to ChatGPT, next to the Profile one.
+
+Code: `portrait.js` (`portraitForAi`, `aiAttachments`, `portraitLine`, `describeFromPortrait`), `create-tab.js`, `profile-tab.js`, `names.js` (`given`, `keepsGivenName`), `prompts.js`. Tests: `tests/forge-names-test.mjs`, `tests/forge-blueprint-test.mjs`; snapshots `spc-request*` updated for the NAME line.
+
 ## 0.47.0 (2026-11-30): banned phrases and thinking per preset
 
 Each instruction preset (Connection tab) gains:

@@ -22,13 +22,13 @@ import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
-import { takeRealNames, settleRealNames, namesBlock, usedOffered } from './names.js'
+import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
-import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait } from './portrait.js'
+import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachments, portraitForAi, portraitLine, describeFromPortrait } from './portrait.js'
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
@@ -42,7 +42,7 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null,
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null,
     blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
@@ -50,7 +50,7 @@ export function newCreateState () {
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
 }
 
 /**
@@ -66,7 +66,7 @@ export async function startEditSpc (cs, actor, vocab) {
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
-    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, currentImg: actor.img || '', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
+    spcType: spec.spcType, tier: spec.tier, coterieId: '', attachments: [], portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: actor.img || '', brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false,
     prompt: actor.getFlag(MODULE_ID, 'prompt') || '', place: actor.getFlag(MODULE_ID, 'place') || '',
     prepared: { spec, resolved: await resolveSpcItems(spec) },
     history: [
@@ -311,7 +311,7 @@ export function bindCreate (app, root, on, val) {
 
   const generate = () => {
     keep()
-    const hasImage = cs.attachments.some(a => a.kind === 'image' && a.dataUrl)
+    const hasImage = cs.attachments.some(a => a.kind === 'image' && a.dataUrl) || (!!cs.portraitPath && !cs.portraitOff && cs.portraitToAi !== false)
     const briefed = cs.mode === 'spc' && hasBrief(cs.brief, cs.spcType)
     if (!cs.request.trim() && !briefed && !(cs.mode === 'spc' && cs.blueprint)) {
       if (cs.mode === 'spc' && hasImage) {
@@ -336,12 +336,21 @@ export function bindCreate (app, root, on, val) {
       const user = cs.mode === 'spc'
         ? buildSpcRequest({ request, spcType: cs.spcType, tier: cs.tier, depth: cs.depth, context, realNames: namesBlock(names.pool), focus: cs.focus, motifs: getMotifs() })
         : buildItemRequest({ request: cs.request, kind: forcedKind(cs), discipline: disciplineName, level: cs.level, count: cs.count, context, calibration: cal.text })
-      const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(user, cs.attachments) }]
+      // 0.48.0: the portrait goes first, and the appearance is written from it
+      const sent = cs.mode === 'spc' ? await aiAttachments(cs) : { attachments: cs.attachments, portrait: false }
+      const userText = sent.portrait ? user.replace(/\n?Return the JSON object only\.$/, `\n${portraitLine('bio.appearance')}\nReturn the JSON object only.`) : user
+      const messages = [{ role: 'system', content: system }, { role: 'user', content: withAttachments(userText, sent.attachments) }]
+      cs.portraitChanged = false
       let reply = ''
       try {
         reply = await chat(messages)
       } finally {
         if (names.pool.length) await settleRealNames(names.pool, reply, '')
+      }
+      // 0.48.0: a name the request gave wins over any other the AI chose (fixed in the reply itself, so revisions keep it)
+      if (cs.mode === 'spc' && names.given) {
+        const obj = extractJson(reply)
+        if (obj && typeof obj === 'object' && !keepsGivenName(obj.name, names.given)) reply = JSON.stringify({ ...obj, name: names.given })
       }
       resetResults(cs)
       await accept(cs, reply, vocab)
@@ -405,6 +414,31 @@ export function bindCreate (app, root, on, val) {
       await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
       cs.history = compactHistory(cs.history, merged)
       cs.note = changedLine(fields)
+    })
+  })
+
+  // 0.48.0: rewrite only the appearance from the portrait on screen (after a new pick, or for an edited actor)
+  on('[data-act="portrait-describe"]', () => {
+    keep()
+    if (cs.mode !== 'spc' || !cs.prepared?.spec) return
+    return run(app, 'Describing their looks from the portrait…', async () => {
+      const p = await portraitForAi(cs, { force: true })
+      if (!p) throw new Error("Couldn't read the portrait image. Pick it again, or attach it with the paperclip.")
+      const instruction = describeFromPortrait('only bio.appearance')
+      const base = lastJson(cs.history, extractJson)
+      if (!base) {
+        const messages = [...cs.history, { role: 'user', content: withAttachments(buildRevision(instruction, 'the SPC above'), [p]) }]
+        const reply = await chat(messages)
+        await accept(cs, reply, cs.vocab ?? liveVocab())
+        cs.history = [...messages, { role: 'assistant', content: reply }]
+      } else {
+        const reply = await chat([...cs.history, { role: 'user', content: withAttachments(buildPatchRevision(instruction, 'the SPC above'), [p]) }])
+        const { merged } = applyPatch(base, extractJson(reply))
+        await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
+        cs.history = compactHistory(cs.history, merged)
+      }
+      cs.portraitChanged = false
+      cs.note = 'Rewrote only their appearance, from the portrait.'
     })
   })
 

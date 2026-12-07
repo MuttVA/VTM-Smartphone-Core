@@ -87,6 +87,7 @@ export function buildSpcRequest ({ request, spcType, tier, depth = '', context, 
   if (depthLine(depth)) lines.push(depthLine(depth))
   // 0.45.0: what the writing is about, and what it keeps out (style.js)
   for (const l of [focusLine(focus), motifLine(motifs)]) if (l) lines.push(l)
+  lines.push('NAME: if the REQUEST (or a CHARACTER BRIEF) already names this character, "name" is exactly that name; never swap it for another.')
   if (realNames) lines.push(realNames) // 0.38.0: real names from the Name Bridge (names.js)
   lines.push('Return the JSON object only.')
   return lines.filter(l => l !== undefined).join('\n')
