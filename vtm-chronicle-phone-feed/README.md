@@ -404,7 +404,14 @@ Not yet tried in Foundry (browser stand-in tests only).
   `api.fillFeed({count, hours, source: 'builtin'|'ai', theme})`,
   `api.scheduleFeed({count, hours, source, theme})`.
 
-### SPC portraits drawer (0.13.1)
+### SPC portraits (0.13.2)
+
+0.13.2: City accounts' **SPC portraits** button opens the suite's portrait
+picker (Chronicle Core 0.8), the same one every module uses, with **Make
+accounts** for the picked faces. Nightfeed registers its city accounts' faces
+so the picker shows them as in use everywhere. The 0.13.1 drawer below is gone.
+
+#### 0.13.1 (replaced)
 
 In City accounts, **SPC portraits** opens a drawer docked to the window's side
 (it flips to the left when there's no room on the right) showing

@@ -698,6 +698,7 @@
         "Other": "Other file…",
         "Make": "Make the account",
         "MakeN": "Make {count} accounts",
+        "MakeShort": "Make accounts",
         "Max": "Twelve at a time."
       },
       "FromPicture": "A picture for a new account",

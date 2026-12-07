@@ -4893,4 +4893,8 @@ Hooks.once('ready', () => {
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(L('errors.PhoneMissing'))
   }
+  // 0.13.2: the suite's portrait picker badges faces the city accounts already wear
+  try {
+    game.modules.get('vtm-chronicle-core')?.api?.portraits?.registerUsed?.(() => findStore() ? getRoster().flatMap(a => [[a.avatar, `@${a.handle}`], ...(a.source ? [[a.source, `@${a.handle}`]] : [])]) : [])
+  } catch (err) { console.warn(`${MODULE_ID} | portrait picker`, err) }
 })

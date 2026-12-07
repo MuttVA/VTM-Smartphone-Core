@@ -53,11 +53,11 @@ moods round below is on the branch only).
 | vtm-chronicle-beast | 0.2.1 | 0.2.0 | beast-hunger-sounds-no-character |
 | vtm-chronicle-clock | 0.2.1 | 0.2.1 | master |
 | vtm-chronicle-combat-fx | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-core | 0.7.0 | 0.5.1 | claude/project-thread-0egjia (0.7.0, 2026-12-02) |
+| vtm-chronicle-core | 0.8.0 | 0.5.1 | claude/project-thread-0egjia (0.8.0, 2026-12-07) |
 | vtm-chronicle-costoryteller | 0.6.0 | 0.5.0 | suite-upgrades |
 | vtm-chronicle-coteries | 0.4.5 | 0.4.5 | master |
 | vtm-chronicle-export | 0.2.0 | 0.2.0 | master |
-| vtm-chronicle-forge | 0.48.1 | 0.41.0 | claude/project-thread-0egjia (0.48.1, 2026-12-02) |
+| vtm-chronicle-forge | 0.48.2 | 0.41.0 | claude/project-thread-0egjia (0.48.2, 2026-12-07) |
 | vtm-chronicle-nightdesk | 0.6.1 | 0.6.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-phone | 0.34.0 | 0.30.2 | claude/project-thread-0egjia (0.34.0, 2026-12-02) |
 | vtm-chronicle-phone-bank | 0.1.7 | 0.1.5 | claude/project-thread-v381xk |
@@ -65,7 +65,7 @@ moods round below is on the branch only).
 | vtm-chronicle-phone-calls | 0.8.0 | 0.6.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-contacts | 0.15.1 | 0.13.3 | claude/project-thread-0egjia (0.15.1, 2026-12-02) |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 | 0.1.0 | claude/project-thread-v381xk |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.13.1 | 0.10.0 | claude/project-thread-0egjia (0.13.1, 2026-12-02) |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 | 0.10.0 | claude/project-thread-0egjia (0.13.2, 2026-12-07) |
 | vtm-chronicle-phone-map | 1.5.0 | 1.4.2 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-messages | 0.14.0 | 0.12.3 | claude/project-thread-v381xk |
 | vtm-chronicle-phone-notes | 0.8.0 | 0.6.0 | claude/project-thread-v381xk |
@@ -74,6 +74,18 @@ moods round below is on the branch only).
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-07): the portrait picker rebuilt
+
+Poorly: the 0.7 drawer was "ass" (tiny pictures, no preview, sorting or
+filter). Core 0.8.0 `scripts/portraits.js` is now a full picker (see Core
+README 0.8.0); same `pick()` API, plus `registerUsed`. Nightfeed 0.13.2 and
+Forge 0.48.2 dropped their own grids for it, so all five callers (phone sheet,
+City accounts, Forge, Mind's Theater, Contacts) share one look. The real SPC
+folder has ~560 pictures, ~520 loose at the top with hash names, a few in
+faction subfolders. Tests: `tests/browser/portrait-picker-smoke.mjs` (37
+checks), `tests/browser/forge-portrait-picker-smoke.mjs`; the old
+`portraits-drawer-smoke` and `city-gallery-smoke` are removed.
 
 ## What changed recently (2026-12-02, evening): SPC portraits drawer everywhere
 

@@ -98,6 +98,26 @@ Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
 
+## 0.8.0 (2026-12-07): the SPC portrait picker, rebuilt
+
+Poorly found 0.7's drawer poor: a 340px strip of tiny square thumbnails, no
+preview, and a file-name filter that's useless when most names are hashes.
+`api.portraits.pick()` (same options, plus `confirm`) now opens a full picker:
+docked beside the window when there's room (resizable, width remembered),
+otherwise in the middle of the screen, full height. Every subfolder is read at
+once (folder chips with counts, "All folders" first); thumbnails are 3:4 with
+a size slider and crop / whole-picture toggle; hovering or clicking shows a
+large preview with size, shape, file size, date added and who wears it; search
+matches file name, folder or the wearer's name; filter All / Unused / In use;
+sort Newest, Oldest, Largest, Unused first, By folder, Name (dates and sizes
+come from HEAD requests in the background). Click selects, double-click /
+Enter / Use takes it; arrows move; Escape closes only the picker. Faces worn by
+actors, tokens, Mind's Theater suites, or anything a module adds with
+`api.portraits.registerUsed(fn)` (Nightfeed's city accounts) are badged.
+Settings are remembered per browser. Test:
+`tests/browser/portrait-picker-smoke.mjs` (`SPCS=<folder>` for real pictures).
+Not yet tried in Foundry.
+
 ## 0.7.0 (2026-12-02): the SPC portraits drawer
 
 `api.portraits.pick({ anchor, title, multi })` opens a side drawer docked to
