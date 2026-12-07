@@ -100,6 +100,7 @@ moods round below is on the branch only).
 | vtm-chronicle-scout (Scene Scout) | 0.7.0 | 0.5.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-scout (Scene Scout) | 0.13.0 | 0.7.0 | claude/project-thread-8oqnnc |
 | vtm-chronicle-scout (Scene Scout) | 0.15.0 | 0.7.0 | claude/project-thread-wevzt2 (on 8oqnnc) |
+| vtm-chronicle-heat (new) | 0.1.1 | none | claude/project-thread-8irmf3 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
@@ -466,6 +467,25 @@ FXMaster. Test: `TZ=America/Los_Angeles node tests/weather-calendar-test.mjs`.
 Checked only with Foundry stand-ins in Playwright; not tried in Foundry.
 Copied live 2026-12-01 15:30Z and md5-checked; backup of the old three
 folders at `Data/modules/_vtm-backup-weathercal-20261201.tar`.
+
+**2026-12-01 (branch `claude/project-thread-8irmf3`, off master).** New module
+Heat 0.1.0 (`vtm-chronicle-heat`), the "vampire GTA" wanted meter Poorly asked
+for: per-character 0-5 fangs (tiers Clean/Talk/Noticed/Hounded/Hunted/Burned),
+separate from Nightfeed's city Masquerade Heat and coterie Heat. Lead GM owns
+world setting `state`; players relay `layLow` over `module.vtm-chronicle-heat`.
+Rises from wire events `links.seen` +2, `links.spree` +1, `feed.exposure` /
+`feed.breach` +1, `job.failed` (`data.actorIds`, `data.heat`, from the
+jobs/Hustle module), and by hand. Falls by laying low (1 fang per
+`layLowMinutes`, default 20 real minutes; new Heat ends it) and at
+`night.dawn` (`dawnCools`, default 1). Reaching 4 raises Nightfeed city Heat
+once a night (`cityLink`). Player HUD fangs (draggable, strobe + "Heat rising"
+slab), GM board HUD, phone app (badge, island, notification). Poorly said no
+"fixer" rules (settle it in the story) and no map patrols for now. Tests:
+`tests/heat-rules-test.mjs`, `tests/browser/heat-smoke.mjs`. 0.1.1 (review
+pass, 2026-12-02): rendered fang PNGs (`tools/heat-fangs/render-fangs.py`), a
+non-lead GM relays Heat-relevant wire events to the lead GM (socket op
+`wire`; Core only saves the lead GM's events), player log uses Heat's own
+words, PC types only, no island activity (it hid call timers).
 
 **2026-11-30, evening (branch `claude/project-thread-8oqnnc`, stacked on
 `claude/project-thread-ot9oz4`).** Scenes + Scene Scout round (Poorly picked
