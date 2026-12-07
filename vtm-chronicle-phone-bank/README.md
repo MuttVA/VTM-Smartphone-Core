@@ -6,6 +6,7 @@ A banking app for the VtM Chronicle Phone, called **Mojave Mutual** by default (
 
 - **Accounts:** two accounts, **Checking** (the account name, e.g. Plus Checking ••9783) and **Savings** (Plus Savings ••7254), each with its own balance and its own activity (tap a card). Below them an "Investments" line, recent checking transactions, and anything still processing.
 - **Transfer:** move money between checking and savings, instantly, both ways.
+- **Cash:** a wallet for physical cash. Record cash that comes in or goes out, deposit it into checking or savings, or take it out at an ATM.
 - **Pay:** type a merchant and an amount. Small payments just go through.
 - **Verify this payment:** a large payment for the account asks the player to verify it. That button is really the Resources roll (below). The dice appear in Foundry chat, not on the phone.
 - **Send:** send money to any player character, or to anyone saved in the phone's Contacts (SPCs included, shown by their contact name). They get a notification.
@@ -90,9 +91,17 @@ column. Upright is unchanged.
 - Ledger characters: savings is **The stash**, a real amount of cash put away; Transfer reads **Stash**. Past the stash they "sell off valuables through a fence".
 - `api.summary()` adds `savings` and `savingsText`; `api.deposit()` and `api.charge()` take `account: 'savings'`.
 
+## Physical cash (0.3.0, not yet tried in Foundry)
+
+- Bank characters get a **Cash in wallet** card. Its screen records cash: *Got cash* (winnings, a bribe, a job), *Spent cash* (no card, no roll), *Deposit* to checking or savings, and *Withdraw (ATM)* from checking. A note says who it was from or for.
+- Cash has its own tab on Activity. Cash coming in is posted to the Chronicle Wire as `bank.cash`, cash spent as a cash `bank.purchase`. A cash deposit or withdrawal at or above the paper-trail threshold raises `bank.large`.
+- A restricted account can't deposit or withdraw, but cash can still come in and go out.
+- Ledger characters: their "Cash on hand" already is their cash. Tapping it opens the same screen with *Came in* and *Paid out*; the Stash button puts it away.
+- Storyteller: the account page shows the wallet, charges or deposits can go to Cash (handing over an envelope), and the wallet can be set directly.
+
 ## Under the hood
 
-- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`): `balance` is checking, `savings` the savings balance, and transactions with `acct: 'savings'` belong to savings.
+- Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`): `balance` is checking, `savings` the savings balance, `cash` the wallet (0.3.0); transactions with `acct: 'savings'` or `acct: 'cash'` belong to those, the rest to checking.
 - Every change runs on one client: a GM's own, or the lead GM's for a player (over the module socket), so a transfer between two characters is never half done.
 - Chronicle Wire events: `bank.purchase`, `bank.transfer`, `bank.deposit`, `bank.pending`, `bank.large` (at or above the paper-trail threshold, $10,000 by default, bank accounts only), `bank.resourcesRoll`, `bank.resourcesLost`, `bank.frozen`.
 - Tests: `node tests/bank-test.mjs`.

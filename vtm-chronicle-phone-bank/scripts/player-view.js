@@ -95,7 +95,6 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   const tier = TIER_NAMES[style][dots]
   const savingsName = SAVINGS_NAMES[style][dots]
   const ledger = style === 'ledger'
-  const isSavings = (t) => t.acct === 'savings'
   const first = (actor.name || '').split(/\s+/)[0]
   const go = (screen, extra = {}) => { Object.assign(state, { screen, ...extra }); ctx.rerender() }
   const txRow = (t) => txRowHtml(t, W)
@@ -108,16 +107,34 @@ export function renderPlayer (contentEl, actor, state, ctx) {
   } else if (screen === 'offline') {
     body = `<div class="mmb-center"><div class="mmb-badge-icon warn" aria-hidden="true">!</div>${W.offline}<button class="mmb-btn ghost" data-act="home">${esc(W.back)}</button></div>`
   } else if (screen === 'activity') {
-    const which = state.acct === 'savings' ? 'savings' : 'checking'
-    const list = acct.tx.filter(t => (which === 'savings') === isSavings(t))
-    const bal = which === 'savings' ? acct.savings : acct.balance
+    const which = state.acct === 'savings' ? 'savings' : state.acct === 'cash' && !ledger ? 'cash' : 'checking'
+    const list = acct.tx.filter(t => (t.acct || 'checking') === which)
+    const bal = which === 'savings' ? acct.savings : which === 'cash' ? acct.cash : acct.balance
     body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.activityTitle)}</h2>
       <div class="mmb-tabs" role="tablist">
         <button role="tab" class="mmb-tab${which === 'checking' ? ' on' : ''}" aria-selected="${which === 'checking'}" data-act="activity" data-acct="checking">${esc(W.checkingTitle)}</button>
         <button role="tab" class="mmb-tab${which === 'savings' ? ' on' : ''}" aria-selected="${which === 'savings'}" data-act="activity" data-acct="savings">${esc(W.savingsTitle)}</button>
+        ${ledger ? '' : `<button role="tab" class="mmb-tab${which === 'cash' ? ' on' : ''}" aria-selected="${which === 'cash'}" data-act="activity" data-acct="cash">${esc(W.cashTitle)}</button>`}
       </div>
-      <div class="mmb-row-between mmb-tab-head"><span class="mmb-sub">${esc(which === 'savings' ? (ledger ? W.savingsBalance : `${savingsName} ••${acct.savingsLast4}`) : (ledger ? W.balanceLabel : `${tier} ••${acct.last4}`))}</span><strong>${esc(money(bal))}</strong></div>
+      <div class="mmb-row-between mmb-tab-head"><span class="mmb-sub">${esc(which === 'cash' ? W.cashCard : which === 'savings' ? (ledger ? W.savingsBalance : `${savingsName} ••${acct.savingsLast4}`) : (ledger ? W.balanceLabel : `${tier} ••${acct.last4}`))}</span><strong>${esc(money(bal))}</strong></div>
       <ul class="mmb-card mmb-list">${list.length ? list.map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}</ul>`
+  } else if (screen === 'cash') {
+    const pick = state.cashAct || 'got'
+    const opt = (v, label) => label ? `<label><input type="radio" name="act" value="${v}"${pick === v ? ' checked' : ''}> <span>${esc(label)}</span></label>` : ''
+    const cashTxs = acct.tx.filter(t => ledger ? !t.acct : t.acct === 'cash')
+    body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.cashTitle)}</h2>
+      <p class="mmb-sub">${esc(W.cashSub)}</p>
+      <div class="mmb-card mmb-account"><span class="mmb-acct-name">${esc(W.cashCard)}</span><span class="mmb-balance">${esc(money(ledger ? acct.balance : acct.cash))}</span></div>
+      <form class="mmb-card mmb-form" data-form="cash">
+        <div class="mmb-seg mmb-seg-stack" role="radiogroup" aria-label="${esc(W.cashTitle)}">
+          ${opt('got', W.cashGot)}${opt('spent', W.cashSpent)}
+          ${ledger ? '' : `${opt('deposit-checking', `${W.cashDepositAct} to ${tier} ••${acct.last4}`)}${opt('deposit-savings', `${W.cashDepositAct} to ${savingsName} ••${acct.savingsLast4}`)}${opt('withdraw', W.cashWithdrawAct)}`}
+        </div>
+        <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00" value="${esc(state.cashDraft ?? '')}"></label>
+        <label>${esc(W.cashWho)}<input name="note" maxlength="60" placeholder="${esc(W.cashWhoPh)}"></label>
+        <button class="mmb-btn" type="submit"${state.busy ? ' disabled' : ''}>${esc(state.busy ? W.sending : W.cashBtn)}</button>
+      </form>
+      <ul class="mmb-card mmb-list"><li class="mmb-list-title">${esc(W.recent)}</li>${cashTxs.length ? cashTxs.slice(0, 6).map(txRow).join('') : `<li class="mmb-none">${esc(W.none)}</li>`}</ul>`
   } else if (screen === 'move') {
     const toSavings = state.moveTo !== 'checking'
     body = `<button class="mmb-back" data-act="home">‹ ${esc(W.home)}</button><h2 class="mmb-h">${esc(W.moveTitle)}</h2>
@@ -156,9 +173,9 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const moved = !!state.moved
     body = `<div class="mmb-center">
       <div class="mmb-badge-icon ${declined ? 'bad' : 'good'}" aria-hidden="true">${declined ? '×' : '✓'}</div>
-      <h3>${esc(declined ? W.declinedTitle : moved ? W.moveDone : state.sentTo ? W.sentTitle : W.paidTitle)}</h3>
+      <h3>${esc(declined ? W.declinedTitle : state.doneTitle ? state.doneTitle : moved ? W.moveDone : state.sentTo ? W.sentTitle : W.paidTitle)}</h3>
       <p>${esc(money(state.sel?.amount))} · ${esc(moved ? state.moved : (state.sentTo ?? state.sel?.merchant))}</p>
-      ${declined ? `<p class="mmb-sub">${esc(acct.frozen ? W.declinedFrozen : r.reason === 'short' ? W.moveShort : W.declinedBroke)}</p>` : ''}
+      ${declined ? `<p class="mmb-sub">${esc(acct.frozen ? W.declinedFrozen : r.reason === 'short' ? (state.doneTitle ? W.cashShort : W.moveShort) : W.declinedBroke)}</p>` : ''}
       ${r.status === 'covered' ? `<div class="mmb-note">${esc(W.covered)}</div>` : ''}
       <button class="mmb-btn ghost" data-act="home">${esc(W.done)}</button></div>`
   } else if (screen === 'send') {
@@ -178,12 +195,12 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const insight = W.insight[Math.min(acct.strain, 3)]
     const pill = style === 'ledger' ? '' : `<span class="mmb-pill">${dots >= 4 ? 'PRIVATE' : dots === 3 ? 'PREMIER' : 'MEMBER'}</span>`
     const reserve = ledger ? `${tier}. ${RESERVE_LINES.ledger[dots]}.` : RESERVE_LINES.bank[dots]
-    const checkingTx = acct.tx.filter(t => !isSavings(t))
+    const checkingTx = acct.tx.filter(t => !t.acct)
     // Two wrappers that vanish upright (display: contents) and become the two columns sideways.
     body = `<div class="mmb-col mmb-col-a">
       ${acct.frozen ? `<div class="mmb-note bad">${W.frozen}</div>` : ''}
       ${prompted.map(p => `<div class="mmb-note info"><span>${W.actionNeeded(esc(money(p.amount)), esc(p.merchant))}</span><button class="mmb-btn small" data-act="open-verify" data-id="${p.id}">${esc(W.actionBtn)}</button></div>`).join('')}
-      <button class="mmb-card mmb-account" data-act="activity" data-acct="checking" aria-label="${esc(W.checkingTitle)} ${esc(W.activity)}">
+      <button class="mmb-card mmb-account" data-act="${ledger ? 'cash' : 'activity'}" data-acct="checking" aria-label="${esc(W.checkingTitle)} ${esc(W.activity)}">
         <span class="mmb-row-between"><span class="mmb-acct-name">${esc(ledger ? W.balanceLabel : `${tier} ••${acct.last4}`)}</span>${pill}</span>
         <span class="mmb-balance">${esc(money(acct.balance))}</span>
         ${ledger ? '' : `<span class="mmb-sub">${esc(W.balanceLabel)}</span>`}
@@ -193,6 +210,10 @@ export function renderPlayer (contentEl, actor, state, ctx) {
         <span class="mmb-balance small">${esc(money(acct.savings))}</span>
         <span class="mmb-sub">${esc(W.savingsBalance)}</span>
       </button>
+      ${ledger ? '' : `<button class="mmb-card mmb-account mmb-cash" data-act="cash" aria-label="${esc(W.cashTitle)}">
+        <span class="mmb-row-between"><span class="mmb-acct-name">${esc(W.cashCard)}</span><span class="mmb-chev" aria-hidden="true">›</span></span>
+        <span class="mmb-balance small">${esc(money(acct.cash))}</span>
+      </button>`}
       <div class="mmb-actions four">
         <button class="mmb-btn" data-act="pay"${acct.frozen ? ' disabled' : ''}>${esc(W.pay)}</button>
         <button class="mmb-btn ghost" data-act="send"${acct.frozen ? ' disabled' : ''}>${esc(W.send)}</button>
@@ -237,6 +258,17 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       state.sel = { amount }
       const toName = knownName(actor, state.toId, ctx)
       run('transfer', { fromId: actor.id, toId: state.toId, amount, memo: data.memo }, (r) => go('done', { result: r, sentTo: toName, moved: null }))
+    } else if (form.dataset.form === 'cash') {
+      const amount = parseAmount(data.amount)
+      const pick = String(data.act || 'got')
+      state.cashAct = pick; state.cashDraft = data.amount
+      if (!Number.isFinite(amount)) { ui.notifications.warn('Enter an amount.'); return }
+      state.sel = { amount }
+      const action = pick.startsWith('deposit') ? 'deposit' : pick
+      const account = pick === 'deposit-savings' ? 'savings' : 'checking'
+      const label = { got: W.cashGot, spent: W.cashSpent, 'deposit-checking': `${W.cashDepositAct} to ${tier}`, 'deposit-savings': `${W.cashDepositAct} to ${savingsName}`, withdraw: W.cashWithdrawAct }[pick] || ''
+      const note = String(data.note || '').trim()
+      run('cash', { actorId: actor.id, action, amount, note, account }, (r) => go('done', { result: r, sentTo: null, moved: note ? `${label} · ${note}` : label, doneTitle: W.cashDone, cashDraft: r.status === 'ok' ? null : state.cashDraft }))
     } else if (form.dataset.form === 'move') {
       const amount = parseAmount(data.amount)
       const to = data.to === 'checking' ? 'checking' : 'savings'
@@ -244,7 +276,7 @@ export function renderPlayer (contentEl, actor, state, ctx) {
       if (!Number.isFinite(amount)) { ui.notifications.warn('Enter an amount.'); return }
       state.sel = { amount }
       const label = to === 'savings' ? W.moveToSavings(acct.last4, acct.savingsLast4) : W.moveToChecking(acct.last4, acct.savingsLast4)
-      run('move', { actorId: actor.id, to, amount }, (r) => go('done', { result: r, sentTo: null, moved: label, moveDraft: r.status === 'ok' ? null : state.moveDraft }))
+      run('move', { actorId: actor.id, to, amount }, (r) => go('done', { result: r, sentTo: null, moved: label, doneTitle: null, moveDraft: r.status === 'ok' ? null : state.moveDraft }))
     }
   })
 
@@ -252,7 +284,8 @@ export function renderPlayer (contentEl, actor, state, ctx) {
     const btn = ev.target.closest('[data-act]')
     if (!btn || btn.disabled) return
     const act = btn.dataset.act
-    if (act === 'home') return go('home', { sel: null, result: null, sentTo: null, draft: null, moved: null })
+    if (act === 'home') return go('home', { sel: null, result: null, sentTo: null, draft: null, moved: null, doneTitle: null })
+    if (act === 'cash') return go('cash', { cashDraft: null })
     if (act === 'pay') return go('pay', { draft: null })
     if (act === 'send') return go('send')
     if (act === 'activity') return go('activity', { acct: btn.dataset.acct === 'savings' ? 'savings' : 'checking' })

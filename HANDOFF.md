@@ -40,7 +40,7 @@ without the earlier conversations.
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
 | vtm-chronicle-phone | 0.34.0 |
-| vtm-chronicle-phone-bank | 0.2.0 |
+| vtm-chronicle-phone-bank | 0.3.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
@@ -57,6 +57,14 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-07): Bank 0.3.0 physical cash
+
+Same branch, on top of 0.2.0. Account field `cash` (wallet, starts 0), player
+op `cash` {action got|spent|deposit|withdraw, account}, tx `acct: 'cash'`, Cash
+tab in Activity, wire `bank.cash`. Ledger: got/spent change Cash on hand.
+Storyteller can post to / set the wallet. Tests 204 pass. Not yet tried in
+Foundry.
 
 ## What changed recently (2026-12-07): Bank 0.2.0 Checking and Savings
 

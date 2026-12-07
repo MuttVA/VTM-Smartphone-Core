@@ -1,4 +1,4 @@
-// Phone: Bank 0.1.0-0.2.0 ("Mojave Mutual"): the money rules, plus the account ops run against a mocked Foundry as the GM.
+// Phone: Bank 0.1.0-0.3.0 ("Mojave Mutual"): the money rules, plus the account ops run against a mocked Foundry as the GM.
 //   node tests/bank-test.mjs
 let pass = 0
 let fail = 0
@@ -196,6 +196,46 @@ await legacy.setFlag('vtm-chronicle-phone-bank', 'account', { ...legacy.getFlag(
 await S.request('stLower', { actorId: 'a5', confirm: true })
 ok(S.getAccount(legacy).savings === 30000 && S.getAccount(legacy).tx[0].name === 'Transfer to Investments', 'lost dot ties up excess savings')
 ok(W.SAVINGS_NAMES.bank.length === 6 && W.SAVINGS_NAMES.ledger.length === 6, 'savings names per dot')
+
+// --- 0.3.0: physical cash
+const walleted = makeActor('a6', 'Rico Cash', 2, 1)
+actors.push(walleted)
+ok(S.getAccount(walleted).cash === 0, 'wallet starts empty')
+r = await S.request('cash', { actorId: 'a6', action: 'got', amount: 800, note: 'Card game winnings' })
+let wa = S.getAccount(walleted)
+ok(r.status === 'ok' && wa.cash === 800 && wa.tx[0].acct === 'cash' && wa.tx[0].name === 'Card game winnings', 'record cash in')
+ok(wire.some(w => w.type === 'bank.cash' && w.data?.amount === 800), 'cash in on the wire')
+r = await S.request('cash', { actorId: 'a6', action: 'spent', amount: 50, note: 'Cab' })
+ok(r.status === 'ok' && S.getAccount(walleted).cash === 750, 'spend cash')
+ok((await S.request('cash', { actorId: 'a6', action: 'spent', amount: 5000 })).reason === 'short', 'cannot spend cash you do not have')
+const chk = S.getAccount(walleted).balance
+r = await S.request('cash', { actorId: 'a6', action: 'deposit', amount: 500, account: 'checking' })
+wa = S.getAccount(walleted)
+ok(r.status === 'ok' && wa.cash === 250 && wa.balance === chk + 500 && wa.tx[0].name === 'Cash deposit' && !wa.tx[0].acct, 'deposit cash to checking')
+const sav = wa.savings
+await S.request('cash', { actorId: 'a6', action: 'deposit', amount: 250, account: 'savings' })
+wa = S.getAccount(walleted)
+ok(wa.cash === 0 && wa.savings === sav + 250 && wa.tx[0].acct === 'savings', 'deposit cash to savings')
+await S.request('cash', { actorId: 'a6', action: 'withdraw', amount: 200 })
+wa = S.getAccount(walleted)
+ok(wa.cash === 200 && wa.balance === chk + 300 && wa.tx[0].acct === 'cash' && wa.tx[1].name === 'ATM withdrawal', 'ATM withdrawal into the wallet')
+ok((await S.request('cash', { actorId: 'a6', action: 'withdraw', amount: 1e7 })).reason === 'short', 'ATM cannot overdraw')
+const wl = wire.length
+await S.request('cash', { actorId: 'a6', action: 'got', amount: 20000 })
+await S.request('cash', { actorId: 'a6', action: 'deposit', amount: 20000 })
+ok(wire.slice(wl).some(w => w.type === 'bank.large'), 'big cash deposit leaves a paper trail')
+await S.request('stFreeze', { actorId: 'a6', frozen: true })
+ok((await S.request('cash', { actorId: 'a6', action: 'deposit', amount: 10 })).status === 'declined' && (await S.request('cash', { actorId: 'a6', action: 'got', amount: 10 })).status === 'ok', 'restricted: no deposits, but cash still comes in')
+await S.request('stFreeze', { actorId: 'a6', frozen: false })
+await S.request('stPost', { actorId: 'a6', kind: 'deposit', name: 'Envelope', amount: 90, account: 'cash' })
+ok(S.getAccount(walleted).cash === 300 && S.getAccount(walleted).tx[0].acct === 'cash', 'Storyteller hands over cash')
+await S.request('stSetBalance', { actorId: 'a6', cash: 5 })
+ok(S.getAccount(walleted).cash === 5, 'Storyteller sets the wallet')
+// ledger: cash on hand is the cash
+const lb = S.getAccount(marisol).balance
+await S.request('cash', { actorId: 'a2', action: 'got', amount: 100, note: 'Shakedown' })
+ok(S.getAccount(marisol).balance === lb + 100 && !S.getAccount(marisol).tx[0].acct, 'ledger: cash in goes to cash on hand')
+ok((await S.request('cash', { actorId: 'a2', action: 'deposit', amount: 10 })).status === 'error', 'ledger has no bank deposits')
 
 console.log(`bank: ${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

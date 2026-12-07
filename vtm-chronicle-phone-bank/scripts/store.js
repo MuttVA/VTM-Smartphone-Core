@@ -68,6 +68,7 @@ export function getAccount (actor) {
       balance: Number(stored.balance),
       savings: stored.savings != null && Number.isFinite(Number(stored.savings)) ? Number(stored.savings) : table().levels[resourcesDots(actor)].savings,
       savingsLast4: stored.savingsLast4 || last4(`${actor.id}:savings`),
+      cash: Number.isFinite(Number(stored.cash)) ? Number(stored.cash) : 0,
       strain: Number(stored.strain) || 0,
       frozen: !!stored.frozen,
       last4: stored.last4 || last4(actor.id),
@@ -84,6 +85,7 @@ export function getAccount (actor) {
     balance: table().levels[dots].checking,
     savings: table().levels[dots].savings,
     savingsLast4: last4(`${actor?.id ?? ''}:savings`),
+    cash: 0,
     strain: 0,
     frozen: false,
     last4: last4(actor?.id ?? ''),
@@ -107,6 +109,8 @@ async function saveAccount (actor, acct) {
 const newTx = (name, amount, kind, meta = '') => ({ id: foundry.utils.randomID(), at: Date.now(), name: String(name).slice(0, 80), amount, kind, meta: String(meta).slice(0, 80) })
 /** A savings-side entry (0.2.0). Entries without `acct` are checking. */
 const savingsTx = (name, amount, kind, meta = '') => ({ ...newTx(name, amount, kind, meta), acct: 'savings' })
+/** A wallet entry (0.3.0): physical cash a bank character carries. */
+const cashTx = (name, amount, kind, meta = '') => ({ ...newTx(name, amount, kind, meta), acct: 'cash' })
 const cents = (n) => Math.round(Number(n) * 100) / 100
 
 /**
@@ -280,6 +284,57 @@ const OPS = {
     return { status: cover === 'covered' ? 'covered' : 'paid' }
   },
 
+  /**
+   * 0.3.0: physical cash. `action`:
+   *   got       cash came in (a job, a pickpocket, a bribe): the wallet goes up
+   *   spent     cash went out: the wallet goes down, no card, no roll
+   *   deposit   wallet -> checking or savings (`account`)
+   *   withdraw  checking -> wallet (an ATM)
+   * A ledger character's "Cash on hand" already is their cash, so got/spent change that, and
+   * putting cash away is the Stash button (move).
+   */
+  async cash ({ actorId, action, amount, note = '', account = 'checking' }) {
+    const actor = game.actors.get(actorId)
+    if (!actor) return { status: 'error' }
+    amount = cents(amount)
+    if (!(amount > 0) || !['got', 'spent', 'deposit', 'withdraw'].includes(action)) return { status: 'error' }
+    const acct = getAccount(actor)
+    const style = styleOf(actor)
+    const W = words(style)
+    const ledger = style === 'ledger'
+    note = String(note || '').trim().slice(0, 60)
+    const short = () => ({ status: 'declined', reason: 'short' })
+    if (action === 'got') {
+      if (ledger) { acct.balance = cents(acct.balance + amount); acct.tx.unshift(newTx(note || W.cashGotName, amount, 'in', W.cashGotMeta)) } else { acct.cash = cents(acct.cash + amount); acct.tx.unshift(cashTx(note || W.cashGotName, amount, 'in', W.cashGotMeta)) }
+      wire('bank.cash', { title: `${actor.name} came into ${money(amount)} in cash${note ? `: ${note}` : ''}`, detail: 'Recorded on their phone.', actorId: actor.id, data: { amount, note, cash: true } })
+    } else if (action === 'spent') {
+      if (amount > (ledger ? acct.balance : acct.cash) + 0.001) return short()
+      if (ledger) { acct.balance = cents(acct.balance - amount); acct.tx.unshift(newTx(note || W.cashSpentName, -amount, 'out', W.txCard)) } else { acct.cash = cents(acct.cash - amount); acct.tx.unshift(cashTx(note || W.cashSpentName, -amount, 'out', W.cashSpentMeta)) }
+      wire('bank.purchase', { title: `${actor.name} paid ${note || 'someone'}, ${money(amount)} (cash)`, detail: 'Cash: no paper trail.', actorId: actor.id, data: { amount, merchant: note, cash: true } })
+    } else {
+      if (ledger) return { status: 'error' }
+      if (acct.frozen) return { status: 'declined', reason: 'frozen' }
+      const toSavings = account === 'savings'
+      if (action === 'deposit') {
+        if (amount > acct.cash + 0.001) return short()
+        acct.cash = cents(acct.cash - amount)
+        acct.tx.unshift(cashTx(toSavings ? W.cashToSavings : W.cashToChecking, -amount, 'out', W.cashMeta))
+        if (toSavings) { acct.savings = cents(acct.savings + amount); acct.tx.unshift(savingsTx(W.cashDeposit, amount, 'in', W.cashDepositMeta)) } else { acct.balance = cents(acct.balance + amount); acct.tx.unshift(newTx(W.cashDeposit, amount, 'in', W.cashDepositMeta)) }
+        wire('bank.deposit', { title: `${actor.name} deposited ${money(amount)} in cash`, actorId: actor.id, data: { amount, cash: true } })
+        wireLarge(actor, amount, 'deposited cash')
+      } else {
+        if (amount > acct.balance + 0.001) return short()
+        acct.balance = cents(acct.balance - amount)
+        acct.tx.unshift(newTx(W.cashAtm, -amount, 'out', W.cashAtmMeta))
+        acct.cash = cents(acct.cash + amount)
+        acct.tx.unshift(cashTx(W.cashAtm, amount, 'in', W.cashMeta))
+        wireLarge(actor, amount, 'withdrew cash')
+      }
+    }
+    await saveAccount(actor, acct)
+    return { status: 'ok' }
+  },
+
   /** 0.2.0: a player moves money between their own checking and savings. */
   async move ({ actorId, to, amount }) {
     const actor = game.actors.get(actorId)
@@ -380,10 +435,12 @@ const OPS = {
     const acct = getAccount(actor)
     const signed = kind === 'deposit' ? amount : -amount
     const toSavings = account === 'savings'
+    const toCash = account === 'cash' && styleOf(actor) !== 'ledger'
     if (toSavings) acct.savings = cents(acct.savings + signed)
+    else if (toCash) acct.cash = cents(acct.cash + signed)
     else acct.balance = cents(acct.balance + signed)
     const W = words(styleOf(actor))
-    acct.tx.unshift((toSavings ? savingsTx : newTx)(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
+    acct.tx.unshift((toSavings ? savingsTx : toCash ? cashTx : newTx)(name || (kind === 'deposit' ? W.txDeposit : W.txCard), signed, kind === 'deposit' ? 'in' : 'out', meta || (kind === 'deposit' ? W.txDeposit : W.txCard)))
     await saveAccount(actor, acct)
     if (kind === 'deposit') await notify(actor, bankName(), W.nDeposit(money(amount)))
     const cash = styleOf(actor) === 'ledger'
@@ -391,11 +448,12 @@ const OPS = {
     return { status: 'ok' }
   },
 
-  async stSetBalance ({ actorId, balance, savings }) {
+  async stSetBalance ({ actorId, balance, savings, cash }) {
     const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
     const acct = getAccount(actor)
     if (balance != null && Number.isFinite(Number(balance))) acct.balance = cents(balance) || 0
     if (savings != null && Number.isFinite(Number(savings))) acct.savings = cents(savings) || 0
+    if (cash != null && Number.isFinite(Number(cash))) acct.cash = Math.max(0, cents(cash) || 0)
     await saveAccount(actor, acct)
     return { status: 'ok' }
   },
