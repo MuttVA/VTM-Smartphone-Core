@@ -86,6 +86,11 @@ Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `
 
 ## What changed recently (2026-11-29 / 30)
 
+**2026-12-07, later (same branch).** Battle Mode 0.24.0: "Fire" damage type
+(Poorly's house rule): on a hit the margin is ignored and the weapon rating lands
+as flat Aggravated (`finalDamage`, `isAggravated` in strikes.js). Test:
+`tests/battle-mode-fire-damage-test.mjs`. Live 2026-12-07.
+
 **2026-12-07 (branch `claude/project-thread-dpi4as`, stacked on
 `claude/project-thread-p0vo6z`).** Battle Mode 0.23.1, Beast 0.2.2, Combat FX
 0.3.1. Travis kept getting 0 in fights: with Blood Surge, wod5e posts the Rouse

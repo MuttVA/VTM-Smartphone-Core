@@ -330,8 +330,12 @@ function requestDefense(payload, targetActor) {
 export const DAMAGE_TYPES = {
   halved: { label: "Halved", long: "Halved Superficial", tip: "Superficial, halved (rounded up). The usual for a vampire hit by fists, blades or bullets." },
   unhalved: { label: "Full", long: "Superficial", tip: "Superficial, not halved. Mortals and ghouls, or anything that ignores a vampire's resilience." },
-  aggravated: { label: "Aggravated", long: "Aggravated", tip: "Aggravated: fire, sunlight, fangs, supernatural claws. Never halved." }
+  aggravated: { label: "Aggravated", long: "Aggravated", tip: "Aggravated: fire, sunlight, fangs, supernatural claws. Never halved." },
+  // 0.24.0, Poorly's house rule for fire weapons: roll to hit as usual; on a hit the margin doesn't count and the weapon deals its rating as flat Aggravated.
+  fire: { label: "Fire", long: "Aggravated (fire)", tip: "Fire weapon (house rule): if it hits, the margin doesn't count. It deals the weapon's rating as flat Aggravated damage, e.g. a +4 shotgun deals 4 Aggravated." }
 };
+/** Fire lands as Aggravated on the sheet, the Wire and the ticker. */
+export const isAggravated = (type) => type === "aggravated" || type === "fire";
 /** Common V5 weapon ratings, for the hint under the stepper. */
 const WEAPON_HINT = "Unarmed +0 · Light impact +1 · Knife, stake, heavy impact +2 · Sword +3 · Pistol +2 · Rifle, shotgun +3 · Heavy +4";
 
@@ -354,6 +358,7 @@ export function defaultDamage(move, targetActor, weaponItem = null) {
 /** Final damage from a margin: (margin + weapon), halved and rounded up when the type says so. */
 export function finalDamage(margin, damage) {
   const d = normDamage(damage);
+  if (d.type === "fire") return margin > 0 ? d.weapon : 0;
   const raw = Math.max(0, margin) + d.weapon;
   return d.type === "halved" ? Math.ceil(raw / 2) : raw;
 }
@@ -515,7 +520,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   // 0.23.0: a Grapple never does damage, whatever the margin. A win only means the target is grappled (maybeGrapple).
   const grapple = contest.move === "grapple";
   const damage = hit && !grapple ? finalDamage(margin, dmg) : 0;
-  const result = { ...r, success: hit, margin: hit ? margin : 0, damage, damageType: dmg.type, crit: !!r.crit && hit, messy: !!r.messy && hit };
+  const result = { ...r, success: hit, margin: hit ? margin : 0, damage, damageType: isAggravated(dmg.type) ? "aggravated" : dmg.type, crit: !!r.crit && hit, messy: !!r.messy && hit };
   const { targetActorUuid, defenderUser: _defender, ...payload } = contest;
   finishStrike({ ...payload, result });
   // The attacker swings and misses first; then the counter lands.
@@ -526,7 +531,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
     const dr = defenseResult ?? {};
     setTimeout(() => finishStrike({
       id: foundry.utils.randomID(), figureId: contest.targetId, targetId: contest.figureId, move: counterMove, potence: false, practice: !!contest.practice,
-      result: { success: true, crit: !!dr.crit, messy: !!dr.messy, bestial: false, margin: -margin, damage: counterHurt, damageType: cd.type }, byUser: game.userId
+      result: { success: true, crit: !!dr.crit, messy: !!dr.messy, bestial: false, margin: -margin, damage: counterHurt, damageType: isAggravated(cd.type) ? "aggravated" : cd.type }, byUser: game.userId
     }), MOVES[contest.move]?.ranged ? 1000 : 1300);
   }
   const m = MOVES[contest.move];
@@ -537,7 +542,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
   const hurtType = hit ? dmg.type : cd.type;
   const kind = hit ? (result.messy ? "messy" : "hit") : countered ? "counter" : "miss";
   const verdict = hit ? (result.messy ? "Messy Critical" : grapple ? "Grappled" : "Hit") : countered ? "Countered" : defense === contest.attack ? "Tie" : "Miss";
-  const dmgLine = (n, d, m2, who) => `<div class="mt-bm-card-dmg mt-bm-card-dmg-${d.type}"><span class="mt-bm-card-dmg-n">${n}</span><span class="mt-bm-card-dmg-t">${DAMAGE_TYPES[d.type].long}<small>to ${esc(who)} · margin ${m2}${d.weapon ? ` + weapon ${d.weapon}` : ""}${d.type === "halved" ? ", halved" : ""}</small></span></div>`;
+  const dmgLine = (n, d, m2, who) => `<div class="mt-bm-card-dmg mt-bm-card-dmg-${d.type}"><span class="mt-bm-card-dmg-n">${n}</span><span class="mt-bm-card-dmg-t">${DAMAGE_TYPES[d.type].long}<small>to ${esc(who)} · ${d.type === "fire" ? `weapon ${d.weapon}, margin ${m2} doesn't count` : `margin ${m2}${d.weapon ? ` + weapon ${d.weapon}` : ""}${d.type === "halved" ? ", halved" : ""}`}</small></span></div>`;
   const holdLine = (who) => `<div class="mt-bm-card-none mt-bm-card-hold"><i class="fa-solid fa-hands"></i> ${esc(who)} is grappled. A hold does no damage.</div>`;
   const footer = hit
     ? (grapple ? holdLine(target?.name ?? "The target") : dmgLine(damage, dmg, margin, target?.name ?? "target"))
@@ -558,7 +563,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
     </div>`,
     flags: {
       [MODULE_ID]: {
-        ...(hurtUuid && hurtAmount ? { damage: { actorUuid: hurtUuid, amount: hurtAmount, type: hurtType === "aggravated" ? "aggravated" : "superficial" } } : {}),
+        ...(hurtUuid && hurtAmount ? { damage: { actorUuid: hurtUuid, amount: hurtAmount, type: isAggravated(hurtType) ? "aggravated" : "superficial" } } : {}),
         // 0.19: what happened, for the Chronicle Wire and the Beast's Frenzy button (chronicle.js).
         ...(contest.practice ? { practice: true } : {}),
         contest: {
@@ -566,7 +571,7 @@ function resolveContest(contest, defense, label, counterMove = null, defenseResu
           hitter: hit ? contest.attackerName : countered ? (target?.name ?? "Target") : null,
           hurt: hit ? (target?.name ?? "Target") : countered ? contest.attackerName : null,
           hurtActorUuid: hurtUuid, hurtActorId: hurtUuid ? (fromUuidSync(hurtUuid)?.id ?? null) : null,
-          damage: hurtAmount, damageType: hurtType === "aggravated" ? "aggravated" : "superficial"
+          damage: hurtAmount, damageType: isAggravated(hurtType) ? "aggravated" : "superficial"
         }
       }
     }

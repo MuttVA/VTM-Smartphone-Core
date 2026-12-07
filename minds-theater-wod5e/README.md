@@ -4,6 +4,10 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## New in 0.24: Fire damage (house rule)
+
+- The damage picker has a fourth choice, **Fire**. Roll to hit as usual. If the attack hits, the margin doesn't count: the weapon deals its rating as flat Aggravated damage. A +4 shotgun loaded with dragon's breath deals 4 Aggravated, whether it wins by 1 or by 7. Works for counters too, and it is applied, reported to the Wire and checked for Frenzy as Aggravated.
+
 ## Fixed in 0.23.1: Blood Surge no longer zeroes a strike or defense
 
 - When a vampire rolled with Blood Surge (or a Power that costs a Rouse), wod5e posts the Rouse check as its own roll, titled "Rousing Blood - Punch", and it lands in chat just before the real roll. Battle Mode took that Rouse check (no normal dice, one Hunger die) as the strike or the defense, so the contest card showed "Punch 0" or "Dodge 0" and the real roll was ignored. Rouse checks are now skipped and the real roll counts. Same fix for Discipline auras.
