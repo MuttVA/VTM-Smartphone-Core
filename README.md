@@ -23,7 +23,7 @@ shell and app registry. Install `vtm-chronicle-core`, then
 | [vtm-chronicle-phone-contacts](vtm-chronicle-phone-contacts/README.md) | Contacts app, linked to Actors the player can see |
 | [vtm-chronicle-phone-notes](vtm-chronicle-phone-notes/README.md) | Notes app: checklists, pinned notes, folders, search, and Storyteller handouts sent to players' phones |
 | [vtm-chronicle-phone-messages](vtm-chronicle-phone-messages/README.md) | Live texting between characters and NPCs — images/video, emotes, group chats, typing indicators |
-| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer, voicemail |
+| [vtm-chronicle-phone-calls](vtm-chronicle-phone-calls/README.md) | Live Calls app — ringing, accept/decline, connected-call timer, voicemail; every character has a Vegas phone number the keypad really dials, numbers nobody has ring the Storyteller, and a Storyteller Lines tab for numbers, hidden caller ID and wiretaps |
 | [vtm-chronicle-phone-map](vtm-chronicle-phone-map/README.md) | Shared live map — pins and labeled routes/territories, synced instantly, free OSM tiles |
 | [vtm-chronicle-phone-feed](vtm-chronicle-phone-feed/README.md) | Nightfeed — the city's in-character social network: profiles, follows, reposts, a simulated audience and fame tiers; GM posts as any outlet, Boosts posts, moderates, and drives a public Masquerade heat meter |
 | [vtm-chronicle-phone-bank](vtm-chronicle-phone-bank/README.md) | Mojave Mutual, a realistic banking app whose money follows Resources: pay, send, a "verify this payment" Finance + Resources roll, and a Storyteller desk with an inbox, charges, restrictions and payday |

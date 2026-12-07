@@ -18,6 +18,8 @@
  * against what we last saw and react to the difference.
  */
 
+import { formatNumber, normalizeNumber, findByNumber, assignMissing, tappedAmong, shortDuration, digitsOf } from './numbers.js'
+
 const MODULE_ID = 'vtm-chronicle-phone-calls'
 const STORE_MARKER = 'isCallStore'
 const DEFAULT_IMG = 'icons/svg/mystery-man.svg'
@@ -50,6 +52,8 @@ const openScreens = new Map()
 const tabState = new Map()
 /** contentEl -> the actorId currently chosen in the keypad's contact picker, before placing the call. */
 const dialSelection = new Map()
+/** contentEl -> digits typed on the keypad (0.9: they dial). */
+const dialDigits = new Map()
 /** contentEl -> the setTimeout handle ticking an active call's timer. */
 const callTimers = new Map()
 /** callId -> status we've already reacted to, so we notice exactly one transition per status change regardless of how the update hook's diff is shaped. */
@@ -135,6 +139,106 @@ async function deleteVoicemail (id) {
   const journal = await ensureStoreJournal()
   if (!journal) return
   await journal.update({ [`flags.${MODULE_ID}.voicemails.-=${id}`]: null })
+}
+
+// ------------------------------------------------- numbers & lines (0.9)
+
+/** { actorId: ten digits } for every character with a number. Burners keep their own (Phone 0.29). */
+function getNumbers () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'numbers') ?? {}
+}
+
+/** { actorId: { tapped, by, since, hideId } }: what the Storyteller has done to each line. */
+function getLines () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'lines') ?? {}
+}
+
+function getTapLog () {
+  return findStoreJournal()?.getFlag(MODULE_ID, 'taplog') ?? {}
+}
+
+/** A character's phone number as ten digits ('' when none yet). */
+function numberOf (actorId) {
+  if (!actorId) return ''
+  if (phoneRef?.isBurner?.(actorId)) return digitsOf(game.actors.get(actorId)?.number ?? '')
+  return getNumbers()[actorId] ?? ''
+}
+
+/** Lead GM: give every character that has no number one. Runs on load and when Actors are made. */
+let numbering = null
+async function ensureNumbers () {
+  if (!game.user.isGM || game.user.id !== game.users.activeGM?.id) return
+  if (numbering) return numbering
+  numbering = (async () => {
+    const journal = await ensureStoreJournal()
+    if (!journal) return
+    const numbers = getNumbers()
+    const taken = { ...numbers }
+    for (const b of phoneRef?.burners?.({ includeDead: true }) ?? []) if (b?.number) taken[b.id] = digitsOf(b.number)
+    const added = assignMissing(taken, game.actors.contents.map(a => a.id))
+    if (Object.keys(added).length) await journal.update({ [`flags.${MODULE_ID}.numbers`]: { ...numbers, ...added } })
+  })()
+  try { await numbering } finally { numbering = null }
+}
+
+/** Who answers a typed number: a burner (Phone 0.29) or a character. Null when nobody has it. */
+function findActorIdByNumber (typed) {
+  const burner = phoneRef?.findBurnerByNumber?.(typed)
+  if (burner) return burner.id
+  return findByNumber(getNumbers(), typed)
+}
+
+/** GM: give a character a number. Returns an error string, or null when it worked. */
+async function setNumber (actorId, typed) {
+  const journal = await ensureStoreJournal()
+  if (!journal || !actorId) return 'no store'
+  const value = normalizeNumber(typed)
+  if (!value) return localizeOr('lines.BadNumber', 'A number needs 7 or 10 digits.')
+  const owner = findActorIdByNumber(value)
+  if (owner && owner !== actorId && digitsOf(numberOf(owner)) === value) {
+    return localizeOr('lines.NumberTaken', '{name} already has that number.', { name: game.actors.get(owner)?.name ?? '?' })
+  }
+  await journal.update({ [`flags.${MODULE_ID}.numbers.${actorId}`]: value })
+  return null
+}
+
+async function updateLine (actorId, patch) {
+  const journal = await ensureStoreJournal()
+  if (!journal || !actorId) return
+  const line = { ...(getLines()[actorId] ?? {}), ...patch }
+  if (patch.tapped === true && !line.since) line.since = Date.now()
+  if (patch.tapped === false) line.since = null
+  await journal.update({ [`flags.${MODULE_ID}.lines.${actorId}`]: line })
+}
+
+function hidesCallerId (actorId) {
+  return !!getLines()[actorId]?.hideId
+}
+
+/** Lead GM: one line in the wiretap log. Also goes on the Chronicle Wire for the Storyteller's tools. */
+async function logTap (entry) {
+  if (!game.user.isGM || game.user.id !== game.users.activeGM?.id) return
+  const journal = await ensureStoreJournal()
+  if (!journal) return
+  const id = foundry.utils.randomID()
+  const log = getTapLog()
+  const update = { [`flags.${MODULE_ID}.taplog.${id}`]: { id, at: Date.now(), ...entry } }
+  // Keep the newest 200.
+  const old = Object.values(log).sort((a, b) => b.at - a.at).slice(199)
+  for (const o of old) update[`flags.${MODULE_ID}.taplog.-=${o.id}`] = null
+  await journal.update(update)
+  try {
+    game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('call.tapped', {
+      source: MODULE_ID, icon: 'fa-solid fa-ear-listen', gmOnly: true, ...entry
+    })
+  } catch { /* the wire is optional */ }
+}
+
+const nameForLog = (actorId, number) => actorId ? (game.actors.get(actorId)?.name ?? '?') : formatNumber(number)
+
+/** Setting with a fallback (settings are registered at init; tests may run without them). */
+function setting (key, fallback) {
+  try { return game.settings.get(MODULE_ID, key) ?? fallback } catch { return fallback }
 }
 
 async function leaveVoicemail (fromActorId, toActorId, { text = '', audio = null } = {}) {
@@ -257,6 +361,17 @@ function getContactDisplay (actorId, user) {
   }
 }
 
+/** 0.9: who you called, as you'd see them: a number typed by hand stays a number until it's a saved contact. */
+function dialedDisplay (call, identity) {
+  const id = call.calleeActorId
+  if (!id) return { name: formatNumber(call.calleeNumber), img: DEFAULT_IMG }
+  if (call.calleeNumber && !phoneRef?.isBurner?.(id) &&
+      !game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(id, identity)) {
+    return { name: formatNumber(call.calleeNumber), img: DEFAULT_IMG }
+  }
+  return getContactDisplay(id, identity)
+}
+
 /**
  * How `user` should see the *caller's* identity on an incoming/received
  * call specifically. Unlike the dial picker (where you're choosing from
@@ -268,9 +383,10 @@ function getContactDisplay (actorId, user) {
 function getCallerDisplay (actorId, user) {
   const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(actorId, user)
   if (!override) {
-    // A burner shows its number, like any unsaved number would.
-    const burner = phoneRef?.isBurner?.(actorId) ? game.actors.get(actorId) : null
-    return { name: burner?.name || game.i18n.localize(`${MODULE_ID}.UnknownCaller`), img: DEFAULT_IMG }
+    // 0.9: an unsaved caller shows their number, like a real phone, unless the Storyteller hid their caller ID.
+    if (hidesCallerId(actorId)) return { name: localizeOr('NoCallerId', 'No Caller ID'), img: DEFAULT_IMG }
+    const number = numberOf(actorId)
+    return { name: number ? formatNumber(number) : game.i18n.localize(`${MODULE_ID}.UnknownCaller`), img: DEFAULT_IMG }
   }
   const actor = game.actors.get(actorId)
   return {
@@ -283,6 +399,8 @@ function getCallerDisplay (actorId, user) {
 
 /** Who a ringing call should reach: the player whose character it is, or — since NPCs have no user of their own — the GM. */
 function isCallForMe (call) {
+  // 0.9: a number nobody has rings the Storyteller.
+  if (!call.calleeActorId) return game.user.isGM
   if (game.user.isGM) return !isPlayerCharacterActor(call.calleeActorId) && !isHeldByPlayer(call.calleeActorId)
   const myId = game.user.character?.id
   if (myId && call.calleeActorId === myId) return true
@@ -298,7 +416,7 @@ function findLiveCallForActor (actorId) {
     .find(c => (c.callerActorId === actorId || c.calleeActorId === actorId) && ['ringing', 'active'].includes(c.status)) ?? null
 }
 
-async function startCall (myActorId, otherActorId) {
+async function startCall (myActorId, otherActorId, { number = '' } = {}) {
   if (findLiveCallForActor(myActorId)) {
     ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.AlreadyInCall`))
     return null
@@ -306,6 +424,36 @@ async function startCall (myActorId, otherActorId) {
   if (!iHaveService()) {
     ui.notifications.warn(localizeOr('warnings.NoService', 'No service. The call could not go through.'))
     return null
+  }
+  // 0.9: dialing a number nobody has. It rings the Storyteller, who can answer as anyone, or it isn't in service.
+  if (!otherActorId) {
+    const dialed = digitsOf(number)
+    if (dialed.length < 7) return null
+    const notInService = setting('unlistedNumbers', 'gm') === 'notInService' || !game.users.some(u => u.isGM && u.active)
+    const now = Date.now()
+    const call = {
+      id: foundry.utils.randomID(),
+      callerActorId: myActorId,
+      calleeActorId: null,
+      calleeNumber: dialed,
+      callerUserId: game.user.id,
+      status: notInService ? 'missed' : 'ringing',
+      notInService,
+      startedAt: now,
+      connectedAt: null,
+      endedAt: notInService ? now : null
+    }
+    lastKnownStatus.set(call.id, call.status)
+    const written = await writeCall(call)
+    if (!written) return null
+    if (notInService) {
+      playNotInService()
+      ui.notifications.info(localizeOr('NotInService', 'The number you have dialed is not in service.'))
+      refreshOpenScreens()
+      return null
+    }
+    scheduleRingTimeout(call.id)
+    return call
   }
   // The other phone is out of signal: it goes straight to voicemail.
   if (!calleeHasService(otherActorId)) {
@@ -323,6 +471,8 @@ async function startCall (myActorId, otherActorId) {
     callerActorId: myActorId,
     calleeActorId: otherActorId,
     callerUserId: game.user.id,
+    // 0.9: dialed by hand: until it's a saved contact, the caller sees only this number.
+    calleeNumber: digitsOf(number) || null,
     status: 'ringing',
     startedAt: Date.now(),
     connectedAt: null,
@@ -346,6 +496,22 @@ async function answerCall (callId) {
   const call = getAllCalls()[callId]
   if (!call || call.status !== 'ringing') return
   await writeCall({ ...call, status: 'active', connectedAt: Date.now() })
+}
+
+/** 0.9 (GM): pick up a number nobody has, as `actorId`. With `keep`, the number becomes theirs from now on. */
+async function answerUnlisted (callId, actorId, { keep = false } = {}) {
+  const call = getAllCalls()[callId]
+  if (!call || call.status !== 'ringing' || call.calleeActorId || !actorId) return
+  if (keep) await setNumber(actorId, call.calleeNumber)
+  await setGmSpeakingAsActorId(actorId)
+  await writeCall({ ...call, calleeActorId: actorId, status: 'active', connectedAt: Date.now() })
+}
+
+/** 0.9 (GM): the caller hears "not in service". */
+async function rejectUnlisted (callId) {
+  const call = getAllCalls()[callId]
+  if (!call || call.status !== 'ringing') return
+  await writeCall({ ...call, status: 'missed', notInService: true, endedAt: Date.now() })
 }
 
 /** Ends a call regardless of which side calls it or what state it's in — ringing calls become "declined" (callee hung up) or "cancelled" (caller hung up before it was answered); an active call becomes "ended". */
@@ -646,6 +812,87 @@ function playHangupTone () {
   }
 }
 
+/** 0.9: the three rising "special information" tones before "the number you have dialed is not in service". */
+function playNotInService () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    const tones = [[913.8, 0.274], [1370.6, 0.274], [1776.7, 0.38]]
+    let t = now
+    for (const [freq, len] of tones) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = freq
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.01)
+      gain.gain.setValueAtTime(0.12, t + len - 0.02)
+      gain.gain.linearRampToValueAtTime(0, t + len)
+      osc.connect(gain)
+      gain.connect(masterDestination())
+      osc.start(t)
+      osc.stop(t + len + 0.02)
+      t += len
+    }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play the not-in-service tones`, err)
+  }
+}
+
+/** 0.9: a tapped line. A faint double click, the kind you'd only half notice, with a breath of hiss after it. */
+function playTapClick () {
+  try {
+    const ctx = ensureAudioCtx()
+    const now = ctx.currentTime
+    const burst = (start, length, level, freq) => {
+      const frames = Math.max(1, Math.floor(ctx.sampleRate * length))
+      const buffer = ctx.createBuffer(1, frames, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / frames, 3)
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.value = freq
+      filter.Q.value = 1.2
+      const gain = ctx.createGain()
+      gain.gain.value = level
+      src.connect(filter)
+      filter.connect(gain)
+      gain.connect(masterDestination())
+      src.start(start)
+    }
+    burst(now, 0.012, 0.22, 2200)
+    burst(now + 0.09, 0.01, 0.14, 1800)
+    burst(now + 0.12, 0.35, 0.012, 3000)
+  } catch (err) {
+    console.warn(`${MODULE_ID} | Could not play the line click`, err)
+  }
+}
+
+/** callId -> timer for the next stray click while a tapped call is up. */
+const tapClickTimers = new Map()
+
+function startTapClicks (callId) {
+  if (tapClickTimers.has(callId) || setting('tapClue', 'click') === 'none') return
+  playTapClick()
+  const next = () => {
+    tapClickTimers.set(callId, setTimeout(() => {
+      const call = getAllCalls()[callId]
+      if (call?.status !== 'active') return stopTapClicks(callId)
+      playTapClick()
+      next()
+    }, 25000 + Math.random() * 50000))
+  }
+  next()
+}
+
+function stopTapClicks (callId) {
+  const handle = tapClickTimers.get(callId)
+  if (handle) clearTimeout(handle)
+  tapClickTimers.delete(callId)
+}
+
 // -------------------------------------------------------------------- text
 
 function formatDuration (ms) {
@@ -758,6 +1005,15 @@ async function renderCallsApp (contentEl, context) {
     }
   }
 
+  // 0.9: the Storyteller's own phone shows a number nobody has ringing, until someone picks it up.
+  if (context.user.isGM && !context.actor) {
+    const unlisted = Object.values(getAllCalls()).find(c => !c.calleeActorId && c.status === 'ringing')
+    if (unlisted) {
+      await renderUnlistedScreen(contentEl, context, unlisted)
+      return
+    }
+  }
+
   const liveCall = myActorId ? findLiveCallForActor(myActorId) : null
   if (liveCall) {
     await renderCallScreen(contentEl, context, liveCall)
@@ -779,12 +1035,17 @@ async function renderCallScreen (contentEl, context, call) {
   const identity = resolveViewerIdentity(context)
   const isCallee = call.calleeActorId === myActorId
   const otherActorId = isCallee ? call.callerActorId : call.calleeActorId
-  const otherDisplay = isCallee ? getCallerDisplay(otherActorId, identity) : getContactDisplay(otherActorId, identity)
+  const otherDisplay = isCallee ? getCallerDisplay(otherActorId, identity) : dialedDisplay(call, identity)
+  // 0.9: the number under the name, when it isn't already the name.
+  const shownNumber = !otherActorId
+    ? ''
+    : isCallee && hidesCallerId(otherActorId) ? '' : formatNumber(numberOf(otherActorId))
+  const otherNumber = shownNumber && shownNumber !== otherDisplay.name ? shownNumber : ''
   // Phone 0.28+: a known caller on the Mind's Theater stage shows the face
   // they're wearing right now (hurt, disguised...), unless you gave them
   // your own contact photo. Unknown callers stay unknown.
   const override = game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(otherActorId, identity)
-  const knowsThem = !isCallee || !!override
+  const knowsThem = otherActorId && (isCallee ? !!override : otherDisplay.img !== DEFAULT_IMG)
   if (knowsThem && !override?.img) {
     const live = phoneRef?.currentPortraitOf?.(otherActorId)
     if (live) otherDisplay.img = live
@@ -797,7 +1058,8 @@ async function renderCallScreen (contentEl, context, call) {
       isActive: call.status === 'active',
       isCallee,
       otherName: otherDisplay.name,
-      otherImg: otherDisplay.img
+      otherImg: otherDisplay.img,
+      otherNumber
     }
   )
   contentEl.innerHTML = html
@@ -855,6 +1117,47 @@ function wireCallScreenListeners (contentEl, context, call) {
   // Decorative — no real audio to actually mute or route to a speaker.
   contentEl.querySelectorAll('[data-action="toggle-decorative"]').forEach(button => {
     button.addEventListener('click', () => button.classList.toggle('is-active'))
+  })
+}
+
+/** 0.9 (GM): a number nobody has is ringing. Answer as anyone, keep the number for them, or say it isn't in service. */
+async function renderUnlistedScreen (contentEl, context, call) {
+  const speaking = getGmSpeakingAsActorId()
+  const caller = game.actors.get(call.callerActorId)
+  const html = await foundry.applications.handlebars.renderTemplate(
+    `modules/${MODULE_ID}/templates/unlisted-screen.hbs`,
+    {
+      number: formatNumber(call.calleeNumber),
+      callerName: caller?.name ?? '?',
+      callerImg: phoneRef?.portraitOf?.(caller) || caller?.img || DEFAULT_IMG,
+      callerNumber: formatNumber(numberOf(call.callerActorId)),
+      options: buildGmActorOptions(speaking).filter(o => o.id !== call.callerActorId)
+    }
+  )
+  contentEl.innerHTML = html
+  stopCallTimer(contentEl)
+  if (game.user.id === game.users.activeGM?.id) startRinging(call.id, null)
+
+  contentEl.querySelector('[data-action="unlisted-answer"]')?.addEventListener('click', async () => {
+    const actorId = contentEl.querySelector('[name="answerAs"]')?.value
+    if (!actorId) {
+      ui.notifications.warn(localizeOr('lines.PickSomeone', 'Pick who answers first.'))
+      return
+    }
+    const keep = !!contentEl.querySelector('[name="keepNumber"]')?.checked
+    stopRinging()
+    await answerUnlisted(call.id, actorId, { keep })
+    await renderCallsApp(contentEl, context)
+  })
+  contentEl.querySelector('[data-action="unlisted-reject"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await rejectUnlisted(call.id)
+    await renderCallsApp(contentEl, context)
+  })
+  contentEl.querySelector('[data-action="unlisted-ignore"]')?.addEventListener('click', async () => {
+    stopRinging()
+    await writeCall({ ...call, status: 'missed', endedAt: Date.now() })
+    await renderCallsApp(contentEl, context)
   })
 }
 
@@ -960,7 +1263,11 @@ async function renderPhoneTabs (contentEl, context) {
     gmActorOptions: showSpeakAsPicker ? buildGmActorOptions(myActorId) : [],
     hasMyActor: !!myActorId,
     isVoicemail: tab === 'voicemail',
-    unheardCount: myActorId ? unheardVoicemails(myActorId) : 0
+    unheardCount: myActorId ? unheardVoicemails(myActorId) : 0,
+    // 0.9: the Storyteller's Lines tab (numbers, wiretaps, hidden caller ID), on their own phone only.
+    showLinesTab: isGM && !context.actor,
+    isLines: tab === 'lines' && isGM && !context.actor,
+    myNumber: myActorId ? formatNumber(numberOf(myActorId)) : ''
   }
 
   // "No answer. Leave a voicemail?" for two minutes after an unanswered call.
@@ -973,7 +1280,9 @@ async function renderPhoneTabs (contentEl, context) {
 
   const favoriteIds = new Set(identity.getFlag(MODULE_ID, 'favorites') ?? [])
 
-  if (tab === 'favorites') {
+  if (data.isLines) {
+    Object.assign(data, buildLinesData(contentEl))
+  } else if (tab === 'favorites') {
     data.favorites = [...favoriteIds]
       .map(actorId => {
         if (!game.actors.get(actorId)) return null
@@ -991,16 +1300,19 @@ async function renderPhoneTabs (contentEl, context) {
         .map(c => {
           const outgoing = c.callerActorId === myActorId
           const otherActorId = outgoing ? c.calleeActorId : c.callerActorId
-          const { name, img } = outgoing
-            ? getContactDisplay(otherActorId, identity)
-            : getCallerDisplay(otherActorId, identity)
+          const { name, img } = outgoing ? dialedDisplay(c, identity) : getCallerDisplay(otherActorId, identity)
+          // A hidden caller ID can't be called back.
+          const blocked = !outgoing && otherActorId && hidesCallerId(otherActorId) &&
+            !game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(otherActorId, identity)
           return {
-            actorId: otherActorId,
+            actorId: blocked ? '' : (otherActorId ?? ''),
+            blocked,
+            number: otherActorId || blocked ? '' : (c.calleeNumber ?? ''),
             name,
             img,
             outgoing,
             isMissed: c.status === 'missed' && !outgoing,
-            statusLabel: describeRecentStatus(c, outgoing),
+            statusLabel: c.notInService ? localizeOr('NotInServiceShort', 'Not in service') : describeRecentStatus(c, outgoing),
             timeLabel: formatRecentTime(c.endedAt ?? c.startedAt)
           }
         })
@@ -1050,6 +1362,114 @@ async function renderPhoneTabs (contentEl, context) {
   wirePhoneTabsListeners(contentEl, context)
 }
 
+/** contentEl -> { query, showLog } for the Lines tab. */
+const linesState = new Map()
+
+/** 0.9 (GM): every character with a phone, their number, and what's been done to their line. */
+function buildLinesData (contentEl) {
+  const state = linesState.get(contentEl) ?? { query: '', showLog: false }
+  const numbers = getNumbers()
+  const lines = getLines()
+  const roster = new Set(phoneRef?.getNpcRoster?.() ?? [])
+  const pcIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
+  const rank = (id) => pcIds.has(id) ? 0 : roster.has(id) ? 1 : lines[id]?.tapped ? 1 : 2
+  const actors = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+    .filter(a => a && (numbers[a.id] || phoneRef?.isBurner?.(a.id)))
+  const rows = actors.map(a => {
+    const line = lines[a.id] ?? {}
+    return {
+      id: a.id,
+      name: phoneRef?.isBurner?.(a.id) ? (a.label ? `${a.label} (burner)` : a.name) : a.name,
+      img: phoneRef?.portraitOf?.(a) || a.img || DEFAULT_IMG,
+      number: formatNumber(numberOf(a.id)),
+      isBurner: !!phoneRef?.isBurner?.(a.id),
+      tag: pcIds.has(a.id) ? 'PC' : roster.has(a.id) ? 'NPC phone' : '',
+      tapped: !!line.tapped,
+      by: line.by ?? '',
+      hideId: !!line.hideId,
+      rank: rank(a.id),
+      search: `${a.name} ${digitsOf(numberOf(a.id))} ${line.by ?? ''}`.toLowerCase()
+    }
+  }).sort((x, y) => (y.tapped - x.tapped) || (x.rank - y.rank) || x.name.localeCompare(y.name))
+  const log = Object.values(getTapLog()).sort((x, y) => y.at - x.at).slice(0, 60).map(e => ({
+    ...e,
+    timeLabel: formatRecentTime(e.at),
+    isCall: e.kind === 'call',
+    durationLabel: e.duration ? shortDuration(e.duration) : '',
+    statusLabel: e.kind === 'voicemail' ? localizeOr('lines.Voicemail', 'voicemail')
+      : e.status === 'ended' ? localizeOr('lines.Talked', 'talked') : localizeOr('lines.NoAnswer', 'no answer')
+  }))
+  return {
+    lines: rows,
+    linesQuery: state.query,
+    showLog: state.showLog,
+    tapLog: log,
+    tappedCount: rows.filter(r => r.tapped).length,
+    logCount: log.length,
+    unlistedRing: setting('unlistedNumbers', 'gm') !== 'notInService'
+  }
+}
+
+function wireLinesListeners (contentEl, context) {
+  const root = contentEl.querySelector('.vtm-calls-lines')
+  if (!root) return
+  const state = linesState.get(contentEl) ?? { query: '', showLog: false }
+  linesState.set(contentEl, state)
+  const rerender = () => renderPhoneTabs(contentEl, context)
+
+  const search = root.querySelector('[data-action="lines-search"]')
+  const filter = () => {
+    const q = (search?.value ?? '').trim().toLowerCase()
+    state.query = search?.value ?? ''
+    const qd = digitsOf(q)
+    root.querySelectorAll('.vtm-calls-line').forEach(row => {
+      const hay = row.dataset.search ?? ''
+      row.classList.toggle('hidden', !!q && !hay.includes(q) && !(qd.length >= 3 && hay.includes(qd)))
+    })
+  }
+  search?.addEventListener('input', filter)
+  filter()
+
+  root.querySelectorAll('[data-action="lines-view"]').forEach(b => b.addEventListener('click', () => {
+    state.showLog = b.dataset.view === 'log'
+    rerender()
+  }))
+  root.querySelectorAll('[data-action="line-number"]').forEach(input => {
+    input.addEventListener('change', async () => {
+      const err = await setNumber(input.dataset.actorId, input.value)
+      if (err) {
+        ui.notifications.warn(err)
+        input.value = formatNumber(numberOf(input.dataset.actorId))
+        return
+      }
+      rerender()
+    })
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur() })
+  })
+  root.querySelectorAll('[data-action="line-tap"]').forEach(b => b.addEventListener('click', async () => {
+    const on = !getLines()[b.dataset.actorId]?.tapped
+    await updateLine(b.dataset.actorId, { tapped: on })
+    rerender()
+  }))
+  root.querySelectorAll('[data-action="line-by"]').forEach(input => {
+    input.addEventListener('change', () => updateLine(input.dataset.actorId, { by: input.value.trim() }))
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur() })
+  })
+  root.querySelectorAll('[data-action="line-hide"]').forEach(b => b.addEventListener('click', async () => {
+    await updateLine(b.dataset.actorId, { hideId: !getLines()[b.dataset.actorId]?.hideId })
+    rerender()
+  }))
+  root.querySelector('[data-action="lines-unlisted"]')?.addEventListener('change', async (e) => {
+    await game.settings.set(MODULE_ID, 'unlistedNumbers', e.currentTarget.value)
+  })
+  root.querySelector('[data-action="tap-log-clear"]')?.addEventListener('click', async () => {
+    const journal = findStoreJournal()
+    if (!journal) return
+    await journal.update({ [`flags.${MODULE_ID}.-=taplog`]: null })
+    rerender()
+  })
+}
+
 function wirePhoneTabsListeners (contentEl, context) {
   contentEl.querySelectorAll('[data-action="switch-tab"]').forEach(button => {
     button.addEventListener('click', async () => {
@@ -1074,6 +1494,7 @@ function wirePhoneTabsListeners (contentEl, context) {
   contentEl.querySelectorAll('[data-action="pick-contact"]').forEach(button => {
     button.addEventListener('click', () => {
       dialSelection.set(contentEl, button.dataset.actorId)
+      dialDigits.delete(contentEl)
       renderPhoneTabs(contentEl, context)
     })
   })
@@ -1090,15 +1511,27 @@ function wirePhoneTabsListeners (contentEl, context) {
     })
   })
 
+  const digitDisplay = contentEl.querySelector('.vtm-calls-keypad-display')
+
   contentEl.querySelector('[data-action="place-call"]')?.addEventListener('click', async () => {
     const actorId = dialSelection.get(contentEl)
-    if (!actorId) return
     const myActorId = resolveMyActorId(context)
     if (!myActorId) return
+    const typed = digitsOf(digitDisplay?.textContent ?? '')
+    if (!actorId) {
+      // 0.9: a number nobody has. It rings the Storyteller (or isn't in service).
+      if (typed.length < 7) return
+      dialDigits.delete(contentEl)
+      const call = await startCall(myActorId, null, { number: normalizeNumber(typed) ?? typed })
+      if (call) await renderCallScreen(contentEl, context, call)
+      else await renderPhoneTabs(contentEl, context)
+      return
+    }
     dialSelection.delete(contentEl)
+    dialDigits.delete(contentEl)
     // Dialing a number by hand means you have it now.
     if (phoneRef?.isBurner?.(actorId)) await phoneRef.learnBurnerNumber?.(actorId, myActorId)
-    const call = await startCall(myActorId, actorId)
+    const call = await startCall(myActorId, actorId, { number: typed.length >= 7 ? (normalizeNumber(typed) ?? typed) : '' })
     if (call) await renderCallScreen(contentEl, context, call)
   })
 
@@ -1106,33 +1539,80 @@ function wirePhoneTabsListeners (contentEl, context) {
     row.addEventListener('click', async () => {
       const myActorId = resolveMyActorId(context)
       if (!myActorId) return
-      const call = await startCall(myActorId, row.dataset.actorId)
+      if (!row.dataset.actorId && !row.dataset.number) return
+      const call = row.dataset.actorId
+        ? await startCall(myActorId, row.dataset.actorId)
+        : await startCall(myActorId, null, { number: row.dataset.number })
       if (call) await renderCallScreen(contentEl, context, call)
     })
   })
 
+  wireLinesListeners(contentEl, context)
+
   wireVoicemailListeners(contentEl, context)
 
-  const digitDisplay = contentEl.querySelector('.vtm-calls-keypad-display')
-  // Phone 0.29: typing a burner's number on the keypad dials it.
+  // 0.9: typing anyone's number dials them (Phone 0.29 did this for burners only). A saved contact shows
+  // their name; anyone else shows just the number, the way it would on a real phone.
+  const entry = contentEl.querySelector('.vtm-calls-dial-entry')
+  const callBtn = contentEl.querySelector('[data-action="place-call"]')
+  const esc = (v) => foundry.utils.escapeHTML?.(String(v)) ?? String(v)
+  const showDigits = () => {
+    const typed = dialDigits.get(contentEl) ?? ''
+    if (digitDisplay) digitDisplay.textContent = formatNumber(typed) || typed
+    return typed
+  }
   const matchDialedNumber = () => {
-    const burner = phoneRef?.findBurnerByNumber?.(digitDisplay?.textContent ?? '')
+    const typed = showDigits()
     const myActorId = resolveMyActorId(context)
-    if (!burner || burner.id === myActorId) return
-    dialSelection.set(contentEl, burner.id)
-    const entry = contentEl.querySelector('.vtm-calls-dial-entry')
-    if (entry) entry.innerHTML = `<span class="vtm-calls-dial-name">${foundry.utils.escapeHTML?.(getContactDisplay(burner.id, resolveViewerIdentity(context)).name) ?? burner.name}</span><i class="fa-solid fa-chevron-down"></i>`
-    contentEl.querySelector('[data-action="place-call"]')?.classList.remove('is-disabled')
+    const d = digitsOf(typed)
+    if (!d.length) return
+    const hit = d.length >= 7 ? findActorIdByNumber(d) : null
+    const identity = resolveViewerIdentity(context)
+    if (hit && hit !== myActorId) {
+      dialSelection.set(contentEl, hit)
+      const known = !!game.modules.get('vtm-chronicle-phone-contacts')?.api?.getContactOverride?.(hit, identity) || phoneRef?.isBurner?.(hit)
+      const label = known ? getContactDisplay(hit, identity).name : formatNumber(d)
+      if (entry) entry.innerHTML = `<span class="vtm-calls-dial-name">${esc(label)}</span><i class="fa-solid fa-chevron-down"></i>`
+      // Under the digits too, since a short phone scrolls the picker away while you type.
+      if (digitDisplay && known) digitDisplay.dataset.match = label
+      else if (digitDisplay) delete digitDisplay.dataset.match
+    } else {
+      if (digitDisplay) delete digitDisplay.dataset.match
+      dialSelection.delete(contentEl)
+      if (entry) entry.innerHTML = `<span class="vtm-calls-dial-placeholder">${esc(d.length >= 7 ? formatNumber(d) : localizeOr('ChooseContact', 'Choose a contact to call…'))}</span><i class="fa-solid fa-chevron-down"></i>`
+    }
+    callBtn?.classList.toggle('is-disabled', !dialSelection.get(contentEl) && d.length < 7)
   }
   contentEl.querySelectorAll('[data-digit]').forEach(button => {
     button.addEventListener('click', () => {
-      if (digitDisplay) digitDisplay.textContent += button.dataset.digit
+      const typed = (dialDigits.get(contentEl) ?? '') + button.dataset.digit
+      if (digitsOf(typed).length > 11) return
+      dialDigits.set(contentEl, typed)
       matchDialedNumber()
     })
   })
   contentEl.querySelector('[data-action="clear-digit"]')?.addEventListener('click', () => {
-    if (digitDisplay) digitDisplay.textContent = digitDisplay.textContent.slice(0, -1)
+    dialDigits.set(contentEl, (dialDigits.get(contentEl) ?? '').slice(0, -1))
+    if (!digitsOf(dialDigits.get(contentEl)).length) {
+      dialDigits.delete(contentEl)
+      showDigits()
+      dialSelection.delete(contentEl)
+      renderPhoneTabs(contentEl, context)
+      return
+    }
+    matchDialedNumber()
   })
+  // Typing on the computer's keyboard works too (digits, Backspace, Enter).
+  if (digitDisplay) {
+    const keypad = contentEl.querySelector('.vtm-calls-keypad-wrap')
+    keypad?.setAttribute('tabindex', '-1')
+    keypad?.addEventListener('keydown', (e) => {
+      if (/^[0-9*#]$/.test(e.key)) { contentEl.querySelector(`[data-digit="${e.key}"]`)?.click(); e.preventDefault() }
+      else if (e.key === 'Backspace') { contentEl.querySelector('[data-action="clear-digit"]')?.click(); e.preventDefault() }
+      else if (e.key === 'Enter') { callBtn?.click(); e.preventDefault() }
+    })
+  }
+  if (dialDigits.get(contentEl)) matchDialedNumber()
 }
 
 function wireVoicemailListeners (contentEl, context) {
@@ -1221,6 +1701,40 @@ function notifyIncomingCall (call) {
   }, game.user)
 }
 
+/** 0.9: a call on a tapped line changed. Players on it hear the click; the lead GM logs it. */
+function noticeTappedCall (call, prev, involvesMe) {
+  const tapped = tappedAmong(getLines(), [call.callerActorId, call.calleeActorId])
+  if (!tapped.length) {
+    stopTapClicks(call.id)
+    return
+  }
+  if (call.status === 'active' && involvesMe && !game.user.isGM) startTapClicks(call.id)
+  if (call.status !== 'active') stopTapClicks(call.id)
+  const lead = game.user.isGM && game.user.id === game.users.activeGM?.id
+  if (!lead) return
+  const lines = getLines()
+  const by = [...new Set(tapped.map(id => lines[id]?.by).filter(Boolean))].join(', ')
+  const from = nameForLog(call.callerActorId)
+  const to = nameForLog(call.calleeActorId, call.calleeNumber)
+  if (call.status === 'active' && prev === 'ringing') {
+    ui.notifications.info(localizeOr('lines.LiveTap', 'Wiretap: {from} is on the phone with {to}.', { from, to }))
+  }
+  if (TERMINAL_STATUSES.includes(call.status)) {
+    logTap({
+      kind: 'call',
+      status: call.status,
+      fromActorId: call.callerActorId,
+      toActorId: call.calleeActorId,
+      number: call.calleeNumber ?? null,
+      from,
+      to,
+      duration: call.connectedAt ? (call.endedAt ?? Date.now()) - call.connectedAt : 0,
+      lines: tapped,
+      by
+    })
+  }
+}
+
 function checkForCallUpdates () {
   const calls = getAllCalls()
 
@@ -1231,6 +1745,8 @@ function checkForCallUpdates () {
 
     const forMe = isCallForMe(call)
     const fromMe = isCallFromMe(call)
+    // 0.9: tapped lines. Only fresh changes count (prev known), so a reload doesn't log old calls again.
+    if (prev !== undefined) noticeTappedCall(call, prev, forMe || fromMe)
     if (!forMe && !fromMe) continue
 
     if (prev === undefined) {
@@ -1244,7 +1760,19 @@ function checkForCallUpdates () {
         // online too, it should stay silent rather than double up.
         const shouldReactAsGm = !game.user.isGM || game.user.id === game.users.activeGM?.id
         if (shouldReactAsGm) startRinging(call.id, resolveRingIdentity(call))
-        if (game.user.isGM) {
+        if (game.user.isGM && !call.calleeActorId) {
+          // 0.9: someone dialed a number nobody has. The Storyteller's own phone rings.
+          if (shouldReactAsGm) {
+            const caller = game.actors.get(call.callerActorId)?.name ?? '?'
+            phoneRef?.pushNotification?.({
+              title: localizeOr('UnlistedCall', 'Unlisted number: {number}', { number: formatNumber(call.calleeNumber) }),
+              body: localizeOr('UnlistedCallFrom', '{name} is calling it', { name: caller }),
+              icon: 'fa-solid fa-phone',
+              appId: MODULE_ID
+            }, game.user)
+            phoneRef?.forceShowApp?.(MODULE_ID, { callId: call.id })
+          }
+        } else if (game.user.isGM) {
           // The GM voices NPCs — open/minimize that NPC's own phone with
           // an alert bubble instead of pushing a notification to the GM's
           // own account (which would show on the GM's own phone, not the
@@ -1276,8 +1804,13 @@ function checkForCallUpdates () {
       if (ringbackForCallId === call.id) stopRingback()
       playHangupTone()
       if (prev === 'active') phoneRef?.clearActivity?.('call')
-      // Nobody picked up: offer the caller a voicemail.
-      if (fromMe && (call.status === 'missed' || call.status === 'declined')) offerVoicemail(call.callerActorId, call.calleeActorId)
+      if (fromMe && call.notInService) {
+        playNotInService()
+        ui.notifications.info(localizeOr('NotInService', 'The number you have dialed is not in service.'))
+      } else if (fromMe && call.calleeActorId && (call.status === 'missed' || call.status === 'declined')) {
+        // Nobody picked up: offer the caller a voicemail.
+        offerVoicemail(call.callerActorId, call.calleeActorId)
+      }
     }
   }
   // Screens are refreshed once, after checkForGroupCallUpdates() also runs — see the updateJournalEntry hook.
@@ -1377,6 +1910,19 @@ function checkForVoicemails () {
   for (const vm of Object.values(getAllVoicemails())) {
     if (knownVoicemailIds.has(vm.id)) continue
     knownVoicemailIds.add(vm.id)
+    const tappedVm = tappedAmong(getLines(), [vm.fromActorId, vm.toActorId])
+    if (tappedVm.length) {
+      logTap({
+        kind: 'voicemail',
+        fromActorId: vm.fromActorId,
+        toActorId: vm.toActorId,
+        from: nameForLog(vm.fromActorId),
+        to: nameForLog(vm.toActorId),
+        text: vm.text || (vm.audio ? localizeOr('AudioVoicemail', 'Audio message') : ''),
+        lines: tappedVm,
+        by: [...new Set(tappedVm.map(id => getLines()[id]?.by).filter(Boolean))].join(', ')
+      })
+    }
     if (vm.fromUserId === game.user.id) continue
     const forMe = vm.toActorId === myActorId || held.includes(vm.toActorId)
     if (forMe && !game.user.isGM) {
@@ -1413,8 +1959,40 @@ Hooks.on('updateJournalEntry', (journal) => {
   phoneRef?.refreshStageStatus?.()
 })
 
+Hooks.once('init', () => {
+  game.settings.register(MODULE_ID, 'unlistedNumbers', {
+    name: 'Numbers nobody has',
+    hint: 'When a player dials a number that belongs to nobody: ring the Storyteller (who can answer as anyone, and keep the number for them), or say "not in service" straight away.',
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { gm: 'Ring the Storyteller', notInService: 'Not in service' },
+    default: 'gm',
+    onChange: () => refreshOpenScreens()
+  })
+  game.settings.register(MODULE_ID, 'tapClue', {
+    name: 'Tapped lines click',
+    hint: 'A player on a tapped line hears a faint click when the call connects, and now and then while it lasts. Turn it off to keep wiretaps silent.',
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { click: 'Faint click', none: 'Silent' },
+    default: 'click'
+  })
+})
+
+// 0.9: a new character gets a number.
+Hooks.on('createActor', () => { setTimeout(() => ensureNumbers(), 500) })
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phoneRef = phone
+
+  if (!document.querySelector(`link[href*="modules/${MODULE_ID}/styles/calls-lines.css"]`)) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = `modules/${MODULE_ID}/styles/calls-lines.css`
+    document.head.appendChild(link)
+  }
 
   // Foundry reads a module's `styles` only at server start: put the sideways sheet on the page ourselves too.
   if (!document.querySelector('link[href*="modules/${MODULE_ID}/styles/calls-wide.css"]')) {
@@ -1459,7 +2037,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     return null
   })
 
-  if (game.user.isGM) ensureStoreJournal()
+  if (game.user.isGM) ensureStoreJournal().then(() => ensureNumbers())
 
   game.modules.get(MODULE_ID).api = {
     /**
@@ -1482,7 +2060,19 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       return call
     },
     /** 0.7 (GM): a voicemail without ringing first. */
-    voicemail: (fromActorId, toActorId, text) => (game.user.isGM ? leaveVoicemail(fromActorId, toActorId, { text }) : Promise.resolve(null))
+    voicemail: (fromActorId, toActorId, text) => (game.user.isGM ? leaveVoicemail(fromActorId, toActorId, { text }) : Promise.resolve(null)),
+    /** 0.9: a character's number, formatted ("(702) 555-0142"), or '' when they have none yet. */
+    numberOf: (actorId) => formatNumber(numberOf(actorId)),
+    /** 0.9: who has this number (an Actor or burner id), or null. */
+    findByNumber: (typed) => findActorIdByNumber(typed),
+    /** 0.9 (GM): give a character a number. Resolves to null, or an error message. */
+    setNumber: (actorId, number) => (game.user.isGM ? setNumber(actorId, number) : Promise.resolve('GM only')),
+    /** 0.9 (GM): tap a line (`by` is who's listening, for your eyes only), or take the tap off. */
+    tap: (actorId, by = '') => (game.user.isGM ? updateLine(actorId, { tapped: true, by: String(by ?? '') }) : Promise.resolve()),
+    untap: (actorId) => (game.user.isGM ? updateLine(actorId, { tapped: false }) : Promise.resolve()),
+    isTapped: (actorId) => !!getLines()[actorId]?.tapped,
+    /** 0.9 (GM): the wiretap log, newest first. */
+    tapLog: () => Object.values(getTapLog()).sort((a, b) => b.at - a.at)
   }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Calls' })

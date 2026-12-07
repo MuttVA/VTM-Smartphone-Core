@@ -1,5 +1,5 @@
 <div class="vtm-calls-body">
-  {{#if showSpeakAsPicker}}
+  {{#if isLines}}{{else if showSpeakAsPicker}}
   <div class="vtm-messages-gm-bar">
     <label>Speaking as</label>
     <select data-action="gm-speaking-as">
@@ -15,6 +15,67 @@
   </div>
   {{/if}}
 
+    {{#if isLines}}
+    <div class="vtm-calls-lines">
+      <div class="vtm-calls-lines-head">
+        <div class="vtm-calls-lines-seg">
+          <button type="button" class="{{#unless showLog}}is-active{{/unless}}" data-action="lines-view" data-view="lines">Lines{{#if tappedCount}} <b>{{tappedCount}} tapped</b>{{/if}}</button>
+          <button type="button" class="{{#if showLog}}is-active{{/if}}" data-action="lines-view" data-view="log">Wiretap log{{#if logCount}} <b>{{logCount}}</b>{{/if}}</button>
+        </div>
+      </div>
+      {{#if showLog}}
+      <div class="vtm-calls-taplog">
+        {{#each tapLog}}
+        <div class="vtm-calls-taplog-row">
+          <i class="fa-solid {{#if this.isCall}}fa-phone{{else}}fa-voicemail{{/if}}"></i>
+          <div class="vtm-calls-taplog-body">
+            <div class="vtm-calls-taplog-who">{{this.from}} <i class="fa-solid fa-arrow-right"></i> {{this.to}}</div>
+            <div class="vtm-calls-taplog-meta">{{this.statusLabel}}{{#if this.durationLabel}} · {{this.durationLabel}}{{/if}}{{#if this.by}} · {{this.by}}{{/if}}</div>
+            {{#if this.text}}<div class="vtm-calls-taplog-text">“{{this.text}}”</div>{{/if}}
+          </div>
+          <span class="vtm-calls-recent-time">{{this.timeLabel}}</span>
+        </div>
+        {{else}}
+        <p class="vtm-phone-empty">Nothing heard yet. Tap a line, and its calls and voicemails land here.</p>
+        {{/each}}
+        {{#if tapLog.length}}<button type="button" class="vtm-calls-taplog-clear" data-action="tap-log-clear"><i class="fa-solid fa-trash"></i> Clear the log</button>{{/if}}
+      </div>
+      {{else}}
+      <input type="search" class="vtm-calls-lines-search" data-action="lines-search" placeholder="Search names or numbers" value="{{linesQuery}}">
+      <div class="vtm-calls-lines-list">
+        {{#each lines}}
+        <div class="vtm-calls-line {{#if this.tapped}}is-tapped{{/if}}" data-search="{{this.search}}">
+          <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
+          <div class="vtm-calls-line-body">
+            <div class="vtm-calls-line-name">{{this.name}}{{#if this.tag}} <span class="vtm-calls-line-tag">{{this.tag}}</span>{{/if}}</div>
+            {{#if this.isBurner}}
+            <div class="vtm-calls-line-number is-fixed">{{this.number}}</div>
+            {{else}}
+            <input type="text" class="vtm-calls-line-number" data-action="line-number" data-actor-id="{{this.id}}" value="{{this.number}}" title="Their number. Type a new one to change it.">
+            {{/if}}
+            {{#if this.tapped}}
+            <input type="text" class="vtm-calls-line-by" data-action="line-by" data-actor-id="{{this.id}}" value="{{this.by}}" placeholder="Who's listening? (only you see this)">
+            {{/if}}
+          </div>
+          <button type="button" class="vtm-calls-line-btn {{#if this.hideId}}is-on{{/if}}" data-action="line-hide" data-actor-id="{{this.id}}" title="{{#if this.hideId}}Caller ID hidden: their calls show No Caller ID{{else}}Hide their caller ID{{/if}}"><i class="fa-solid fa-user-secret"></i></button>
+          <button type="button" class="vtm-calls-line-btn is-tap {{#if this.tapped}}is-on{{/if}}" data-action="line-tap" data-actor-id="{{this.id}}" title="{{#if this.tapped}}Tapped: take the tap off{{else}}Tap this line{{/if}}"><i class="fa-solid fa-ear-listen"></i></button>
+        </div>
+        {{else}}
+        <p class="vtm-phone-empty">No numbers yet.</p>
+        {{/each}}
+      </div>
+      <label class="vtm-calls-lines-setting">
+        <span>Numbers nobody has</span>
+        <select data-action="lines-unlisted">
+          <option value="gm" {{#if unlistedRing}}selected{{/if}}>Ring me</option>
+          <option value="notInService" {{#unless unlistedRing}}selected{{/unless}}>Not in service</option>
+        </select>
+      </label>
+      {{/if}}
+    </div>
+    {{/if}}
+
+  {{#unless isLines}}
   {{#unless hasMyActor}}
   <p class="vtm-phone-empty">Ask your GM to assign you a character before making calls.</p>
   {{/unless}}
@@ -105,7 +166,7 @@
     {{#if isRecents}}
     <div class="vtm-phone-list">
       {{#each recents}}
-      <div class="vtm-phone-list-item vtm-calls-row" data-action="call-back" data-actor-id="{{this.actorId}}">
+      <div class="vtm-phone-list-item vtm-calls-row {{#if this.blocked}}is-blocked{{/if}}" data-action="call-back" data-actor-id="{{this.actorId}}" data-number="{{this.number}}">
         <img class="vtm-phone-item-avatar" src="{{this.img}}" alt="">
         <div class="vtm-phone-item-body">
           <div class="vtm-phone-item-title {{#if this.isMissed}}vtm-calls-missed{{/if}}">
@@ -145,7 +206,7 @@
     </div>
 
     <div class="vtm-calls-keypad-wrap">
-      <div class="vtm-calls-keypad-display"></div>
+      <div class="vtm-calls-keypad-display" {{#if myNumber}}data-mine="My number {{myNumber}}"{{/if}}></div>
 
       <div class="vtm-calls-keypad-grid">
         <button type="button" data-digit="1">1</button>
@@ -173,6 +234,7 @@
     </div>
     {{/if}}
   {{/if}}
+  {{/unless}}
 </div>
 
 <div class="vtm-calls-tabbar">
@@ -192,4 +254,9 @@
     <i class="fa-solid fa-voicemail"></i><span>Voicemail</span>
     {{#if unheardCount}}<b class="vtm-calls-tab-badge">{{unheardCount}}</b>{{/if}}
   </button>
+  {{#if showLinesTab}}
+  <button type="button" class="vtm-calls-tab {{#if isLines}}is-active{{/if}}" data-action="switch-tab" data-tab="lines">
+    <i class="fa-solid fa-ear-listen"></i><span>Lines</span>
+  </button>
+  {{/if}}
 </div>

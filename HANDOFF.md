@@ -42,7 +42,7 @@ without the earlier conversations.
 | vtm-chronicle-phone | 0.34.0 |
 | vtm-chronicle-phone-bank | 0.1.7 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
-| vtm-chronicle-phone-calls | 0.8.0 |
+| vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.13.2 |
@@ -57,6 +57,34 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-07): Calls 0.9 phone numbers and wiretaps
+
+Branch `claude/project-thread-xyebl9` (from master 8882620). Poorly picked
+Calls from the phone app audit (skipped the NPC talking-points idea).
+
+- Numbers live in the Calls store journal flag `numbers` ({actorId: ten
+  digits}); the lead GM's `ensureNumbers()` fills in any Actor without one
+  (702/725-555-xxxx, `scripts/numbers.js`) on load and on `createActor`.
+  Burners keep their Phone 0.29 numbers.
+- Keypad dials; a typed number stays a number (call screen, Recents) until
+  the caller has the callee as a Contact (`call.calleeNumber`). A number
+  nobody has makes a call with `calleeActorId: null` that rings the GM's own
+  phone (`templates/unlisted-screen.hbs`): answer as anyone (optionally
+  keeping the number), Not in service (`notInService`), or ring out. World
+  setting `unlistedNumbers` gm|notInService.
+- Caller ID: an unsaved caller shows their number (was "Unknown Caller");
+  `lines[actorId].hideId` shows "No Caller ID" and blocks call-back.
+- Lines tab (GM's own phone): edit numbers, hide caller ID, tap lines
+  (`lines[actorId].tapped/by/since`). Lead GM writes `taplog` entries for
+  calls and voicemails on tapped lines (newest 200) and emits wire
+  `call.tapped`. Players on a tapped call hear a faint click (WebAudio) at
+  connect and every 25-75 s; world setting `tapClue` click|none.
+- Tests: `tests/calls-numbers-test.mjs` (18), `tests/browser/calls-numbers-smoke.mjs`
+  (45, needs Playwright + handlebars + fontawesome on NODE_PATH and the
+  `core.globalInterfaceVolume` stand-in it registers). Live and md5-checked
+  2026-12-07; backup `Data/modules/_vtm-backup-20261207-calls-0.8.0.tar`.
+  Not yet tried in Foundry.
 
 ## What changed recently (2026-12-01): sexier, more Vegas phone
 

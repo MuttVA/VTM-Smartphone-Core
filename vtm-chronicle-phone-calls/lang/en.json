@@ -22,6 +22,21 @@
     "NewVoicemail": "New voicemail",
     "VoicemailFrom": "From {name}",
     "AudioVoicemail": "Audio message",
-    "VoicemailSent": "Voicemail left."
+    "VoicemailSent": "Voicemail left.",
+    "NoCallerId": "No Caller ID",
+    "NotInService": "The number you have dialed is not in service.",
+    "NotInServiceShort": "Not in service",
+    "UnlistedCall": "Unlisted number: {number}",
+    "UnlistedCallFrom": "{name} is calling it",
+    "ChooseContact": "Choose a contact to call…",
+    "lines": {
+      "BadNumber": "A number needs 7 or 10 digits.",
+      "NumberTaken": "{name} already has that number.",
+      "PickSomeone": "Pick who answers first.",
+      "LiveTap": "Wiretap: {from} is on the phone with {to}.",
+      "Voicemail": "voicemail",
+      "Talked": "talked",
+      "NoAnswer": "no answer"
+    }
   }
 }

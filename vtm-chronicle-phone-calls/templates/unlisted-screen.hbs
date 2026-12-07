@@ -1,0 +1,33 @@
+<div class="vtm-calls-screen vtm-calls-unlisted">
+  <div class="vtm-calls-unlisted-tag"><i class="fa-solid fa-ear-listen"></i> Number nobody has</div>
+  <div class="vtm-calls-name">{{number}}</div>
+  <div class="vtm-calls-status">is ringing</div>
+
+  <div class="vtm-calls-unlisted-caller">
+    <img src="{{callerImg}}" alt="">
+    <div>
+      <div class="vtm-calls-unlisted-caller-name">{{callerName}}</div>
+      <div class="vtm-calls-unlisted-caller-meta">is calling{{#if callerNumber}} from {{callerNumber}}{{/if}}</div>
+    </div>
+  </div>
+
+  <label class="vtm-calls-unlisted-field">
+    <span>Answer as</span>
+    <select name="answerAs">
+      <option value="">— Choose a character —</option>
+      {{#each options}}
+      <option value="{{this.id}}" {{#if this.isSelected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+  </label>
+  <label class="vtm-calls-unlisted-keep">
+    <input type="checkbox" name="keepNumber" checked>
+    <span>This becomes their number</span>
+  </label>
+
+  <div class="vtm-calls-unlisted-actions">
+    <button type="button" class="vtm-calls-unlisted-btn is-answer" data-action="unlisted-answer"><i class="fa-solid fa-phone"></i> Answer</button>
+    <button type="button" class="vtm-calls-unlisted-btn" data-action="unlisted-reject"><i class="fa-solid fa-ban"></i> Not in service</button>
+    <button type="button" class="vtm-calls-unlisted-btn" data-action="unlisted-ignore"><i class="fa-solid fa-bell-slash"></i> Let it ring out</button>
+  </div>
+</div>

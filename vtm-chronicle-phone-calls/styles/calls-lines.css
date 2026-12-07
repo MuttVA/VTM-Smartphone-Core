@@ -1,0 +1,266 @@
+/* VtM Chronicle Suite — Phone: Calls 0.9 — numbers, the unlisted-number screen and the Storyteller's Lines tab. */
+
+.vtm-calls-number {
+  margin-top: -4px;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Your own number sits where the digits go, until you type. */
+.vtm-calls-keypad-display:empty::before {
+  content: attr(data-mine);
+  display: block;
+  line-height: 26px;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+  color: rgba(241, 232, 232, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.vtm-calls-row.is-blocked { cursor: default; }
+
+/* ---------- a number nobody has is ringing (Storyteller) ---------- */
+
+.vtm-calls-unlisted { gap: 8px; }
+.vtm-calls-unlisted-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.vtm-calls-unlisted .vtm-calls-name { font-variant-numeric: tabular-nums; }
+.vtm-calls-unlisted-caller {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 280px;
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.vtm-calls-unlisted-caller img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: none;
+}
+.vtm-calls-unlisted-caller-name { color: #fff; font-weight: 600; font-size: 14px; }
+.vtm-calls-unlisted-caller-meta { color: rgba(255, 255, 255, 0.6); font-size: 11px; }
+.vtm-calls-unlisted-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 280px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11px;
+}
+.vtm-calls-unlisted-field select {
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  padding: 0 8px;
+}
+.vtm-calls-unlisted-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 280px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+}
+.vtm-calls-unlisted-keep input { margin: 0; accent-color: #32d74b; }
+.vtm-calls-unlisted-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 6px;
+}
+.vtm-calls-unlisted-btn {
+  height: 36px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.vtm-calls-unlisted-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.vtm-calls-unlisted-btn.is-answer { background: #2fb350; font-weight: 600; }
+.vtm-calls-unlisted-btn.is-answer:hover { background: #32d74b; }
+
+/* ---------- Lines tab (Storyteller) ---------- */
+
+.vtm-calls-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.vtm-calls-lines-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.vtm-calls-lines-seg button {
+  flex: 1 1 0;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: rgba(241, 232, 232, 0.6);
+  font-size: 12px;
+  cursor: pointer;
+}
+.vtm-calls-lines-seg button.is-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.vtm-calls-lines-seg b { font-weight: 600; color: #ff8a8a; margin-left: 2px; }
+.vtm-calls-lines-search {
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.3);
+  color: #f1e8e8;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.vtm-calls-lines-list { display: flex; flex-direction: column; gap: 2px; }
+.vtm-calls-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+.vtm-calls-line.hidden { display: none; }
+.vtm-calls-line:hover { background: rgba(255, 255, 255, 0.04); }
+.vtm-calls-line.is-tapped { background: rgba(255, 70, 70, 0.08); box-shadow: inset 2px 0 0 #ff5a5a; }
+.vtm-calls-line .vtm-phone-item-avatar { width: 32px; height: 32px; flex: 0 0 32px; }
+.vtm-calls-line-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vtm-calls-line-name {
+  font-size: 13px;
+  color: #f1e8e8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vtm-calls-line-tag {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(241, 232, 232, 0.65);
+  vertical-align: 1px;
+}
+.vtm-calls-line-number,
+.vtm-calls-line-by {
+  width: 100%;
+  height: 20px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: rgba(241, 232, 232, 0.6);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.vtm-calls-line-number.is-fixed { border: none; line-height: 20px; }
+.vtm-calls-line-number:hover,
+.vtm-calls-line-by:hover { border-color: rgba(255, 255, 255, 0.1); }
+.vtm-calls-line-number:focus,
+.vtm-calls-line-by:focus { outline: none; border-color: rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.3); color: #fff; }
+.vtm-calls-line-by { color: #ff9b9b; font-style: italic; }
+.vtm-calls-line-btn {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(241, 232, 232, 0.45);
+  cursor: pointer;
+  font-size: 13px;
+}
+.vtm-calls-line-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.vtm-calls-line-btn.is-on { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.vtm-calls-line-btn.is-tap.is-on { background: #d8343f; color: #fff; }
+.vtm-calls-lines-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  color: rgba(241, 232, 232, 0.6);
+}
+.vtm-calls-lines-setting select {
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  color: #f1e8e8;
+  font-size: 11px;
+}
+
+/* the wiretap log */
+.vtm-calls-taplog { display: flex; flex-direction: column; gap: 2px; }
+.vtm-calls-taplog-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.vtm-calls-taplog-row > i { margin-top: 3px; color: #ff7a7a; font-size: 12px; width: 14px; text-align: center; }
+.vtm-calls-taplog-body { flex: 1 1 auto; min-width: 0; }
+.vtm-calls-taplog-who { font-size: 12px; color: #f1e8e8; }
+.vtm-calls-taplog-who i { font-size: 9px; opacity: 0.5; margin: 0 3px; }
+.vtm-calls-taplog-meta { font-size: 10px; color: rgba(241, 232, 232, 0.5); margin-top: 1px; }
+.vtm-calls-taplog-text { font-size: 11px; color: rgba(241, 232, 232, 0.75); font-style: italic; margin-top: 3px; }
+.vtm-calls-taplog-clear {
+  align-self: center;
+  margin-top: 8px;
+  border: none;
+  background: none;
+  color: rgba(241, 232, 232, 0.45);
+  font-size: 11px;
+  cursor: pointer;
+}
+.vtm-calls-taplog-clear:hover { color: #ff8a8a; }
+
+/* Sideways phone: the Lines list gets the room. */
+#vtm-phone-frame[data-orient="wide"] .vtm-calls-lines-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 10px; }
+
+/* A short phone: the keypad overflows downward (the tab scrolls) instead of sliding under the contact picker. */
+.vtm-calls-keypad-wrap { justify-content: safe center; }
+.vtm-calls-keypad-display[data-match]::after {
+  content: attr(data-match);
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+  color: var(--vtm-phone-accent-soft, #e6bec5);
+}

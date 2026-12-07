@@ -3,6 +3,7 @@
     <img class="vtm-calls-avatar" src="{{otherImg}}" alt="">
   </div>
   <div class="vtm-calls-name">{{otherName}}</div>
+  {{#if otherNumber}}<div class="vtm-calls-number">{{otherNumber}}</div>{{/if}}
   {{#if isRinging}}
     {{#if isCallee}}
     <div class="vtm-calls-status">Incoming Call</div>
