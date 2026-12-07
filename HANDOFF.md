@@ -86,6 +86,18 @@ Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `
 
 ## What changed recently (2026-11-29 / 30)
 
+**2026-12-07 (branch `claude/project-thread-dpi4as`, stacked on
+`claude/project-thread-p0vo6z`).** Battle Mode 0.23.1, Beast 0.2.2, Combat FX
+0.3.1. Travis kept getting 0 in fights: with Blood Surge, wod5e posts the Rouse
+check ("Rousing Blood - Punch", 0 normal dice) just *before* the real roll, and
+Battle Mode matched it by the " - Punch" suffix and took it as the strike or
+defense ("Punch 0", "Dodge 0"). Rouse checks are now skipped (`claims.js`
+`isRouseTitle`). Beast's `/rouse/` never matched "Rousing", so failed Rouse
+checks were carded as Bestial Failures. Combat FX waits 1.5 s on a Rouse check
+so the effect plays once. Test: `tests/battle-mode-rouse-order-test.mjs`.
+Separately, "0dv + 2dg" rolls (e.g. Stealth + Dexterity at Hunger 3 with a pool
+of 2) are normal V5: Hunger dice replace normal dice. Live 2026-12-07.
+
 **2026-12-01 (branch `claude/project-thread-6fro1b`, from master).** Combat FX
 0.3.0 + Battle Mode 0.22.0. A dock strike played twice: Battle Mode's lunge
 on the stage and a Combat FX effect on the canvas tokens (both read the same

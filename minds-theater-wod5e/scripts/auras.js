@@ -6,7 +6,7 @@
 
 import { activePowersOf } from "./adapter.js";
 import { requestSetActivePowers } from "./relay.js";
-import { claimRoll, registerPeek } from "./claims.js";
+import { claimRoll, registerPeek, isRouseTitle } from "./claims.js";
 
 /** One color per Discipline (wod5e's own system.discipline keys), with a few Gift/Edge fallbacks. Anything unknown uses the neutral steel-blue. */
 const AURA_COLORS = {
@@ -90,6 +90,8 @@ function handleChatMessage(message) {
   const idx = pending.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (idx < 0) return;
   claimRoll(message);
+  // 0.23.1: the Power's Rouse check arrives first and isn't the Power's own roll; keep waiting for that one.
+  if (isRouseTitle(roll.options?.title)) return;
   const [entry] = pending.splice(idx, 1);
   if (!wasSuccessful(roll)) return;
   const current = activePowersOf(entry.figureId);

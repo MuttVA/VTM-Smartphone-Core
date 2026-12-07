@@ -11,6 +11,10 @@ Requires **VtM Chronicle Suite — Core**, the **wod5e** game system, and
 — isn't a hard requirement of this module itself, but without one there's
 nothing for a rule's effect paths to actually point at.
 
+## Fixed in 0.3.1
+
+- A Power's Rouse check usually reaches chat just before the Power's own roll. Combat FX now waits a moment on a Rouse check before deciding, so the effect plays once (from the real roll) instead of twice.
+
 ## New in 0.3.0: works with Battle Mode, nicer rules window
 
 - **No more double effects with Battle Mode.** Mind's Theater Battle Mode

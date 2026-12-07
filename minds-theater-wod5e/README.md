@@ -4,6 +4,10 @@ A restrained, noir combat companion for [Mind's Theater](../minds-theater), for 
 
 Tested against **Foundry VTT 14 (Build 360)** and **wod5e 5.3.16**. Field paths and internal roll entry points were verified by reading that exact installed source — a different wod5e release may change them; the native-roll call (`rollItem`) falls back to opening the Item's own sheet if its internal path ever moves.
 
+## Fixed in 0.23.1: Blood Surge no longer zeroes a strike or defense
+
+- When a vampire rolled with Blood Surge (or a Power that costs a Rouse), wod5e posts the Rouse check as its own roll, titled "Rousing Blood - Punch", and it lands in chat just before the real roll. Battle Mode took that Rouse check (no normal dice, one Hunger die) as the strike or the defense, so the contest card showed "Punch 0" or "Dodge 0" and the real roll was ignored. Rouse checks are now skipped and the real roll counts. Same fix for Discipline auras.
+
 ## New in 0.23: Willpower before it lands, grapples, weapon dice
 
 - **Standoff.** Once both the attack and the defense are rolled, the contest no longer lands at once. A small card (top right) shows both numbers to the attacker's player, the defender's player and the Storytellers. Each side can **Reroll** (1 Willpower, up to three dice, once per roll, same as wod5e's own chat-menu reroll, which also counts) or **Stand**. It lands when both stand, when the timer runs out, or when a Storyteller presses **Settle now** (also on the turn strip line). A reroll gives the other side at least 15 more seconds to answer. A side with nothing to reroll or no Willpower left stands by itself, so fights where nobody can reroll go exactly as before. World setting *Battle Mode: Willpower window before a contest lands*: Off, 20, 45 (default) or 90 seconds, or until both stand.

@@ -27,3 +27,14 @@ export function handlesRoll(message) {
     try { return !!fn(message); } catch (err) { return false; }
   });
 }
+
+// 0.23.1: wod5e posts a Blood Surge or Power's Rouse check as its own roll message titled "Rousing Blood - <the roll's title>" (system-rolls.js, rouse.js),
+// and in play that message lands in chat BEFORE the roll it belongs to. Matching titles by "whatever is after the last ' - '" let the Rouse check (0 normal
+// dice, 1-3 Hunger dice) be taken as the strike or defense itself, so the contest read 0 successes. A Rouse check is never the roll; it only counts as
+// "handled" so Combat FX stays quiet for it.
+export function isRouseTitle(title) {
+  const t = String(title ?? "");
+  const label = game.i18n?.localize?.("WOD5E.VTM.RousingBlood");
+  const labels = new Set(["Rousing Blood", label].filter((l) => l && l !== "WOD5E.VTM.RousingBlood"));
+  return [...labels].some((l) => t === l || t.startsWith(`${l} - `));
+}

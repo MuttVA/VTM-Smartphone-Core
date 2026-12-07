@@ -13,7 +13,7 @@ const lineForResult = (actor, roll = null) => (actor ? (isKindred(actor) ? "kind
 import { broadcastStrike, onStrike, requestGrapple, broadcastDefend, onDefend } from "./relay.js";
 import { rollItem } from "./rolls.js";
 import { titleCard, tick } from "./feel.js";
-import { claimRoll, registerPeek } from "./claims.js";
+import { claimRoll, registerPeek, isRouseTitle } from "./claims.js";
 import { initStandoff, openStandoff, onStandoffRelay, attackChanged, defenseChanged, standoffForDefenseMessage, ownsStandoff, isStandoff, settleAnywhere, openStandoffs, alreadyRerolled } from "./standoff.js";
 
 export const MOVES = {
@@ -118,6 +118,13 @@ function handleChatMessage(message) {
   pendingDefense = pendingDefense.filter((p) => p.expiresAt > now);
   const actor = ChatMessage.getSpeakerActor(message.speaker);
   if (!actor) return;
+  // 0.23.1: a Blood Surge / Power Rouse check is not the strike or the defense, even though its title ends with theirs (claims.js isRouseTitle). Leave the
+  // pending entry for the real roll, which follows it.
+  if (isRouseTitle(roll.options?.title)) {
+    const mine = (p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? "");
+    if (pendingDefense.some(mine) || pending.some(mine)) claimRoll(message);
+    return;
+  }
   const dIdx = pendingDefense.findIndex((p) => p.actorId === actor.id && matchTitle(p.title, roll.options?.title ?? ""));
   if (dIdx >= 0) {
     claimRoll(message);
