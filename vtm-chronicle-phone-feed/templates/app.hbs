@@ -530,6 +530,7 @@
         <span>@{{person.handle}}</span>
       </div>
       {{#if person.bio}}<p class="nf-bio">{{person.bio}}</p>{{/if}}
+      {{#if person.credit}}<p class="nf-person-credit"><i class="fa-solid fa-camera"></i> {{person.credit}}</p>{{/if}}
       <p class="nf-person-meta"><span><i class="fa-solid fa-location-dot"></i> {{person.area}}</span><span><i class="fa-regular fa-calendar"></i> {{person.joinedLabel}}</span>{{#if isGM}}<span class="nf-person-kind"><i class="fa-solid fa-masks-theater"></i> {{person.kind}}{{#if person.regular}} · {{localize "vtm-chronicle-phone-feed.Crowd.RegularShort"}}{{/if}}</span>{{/if}}</p>
       <div class="nf-person-counts"><span><strong>{{person.followingLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingCount"}}</span><span><strong>{{person.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.Followers"}}</span></div>
     </section>

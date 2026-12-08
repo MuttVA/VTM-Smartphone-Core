@@ -355,7 +355,7 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
-## The city crowd (0.15.0)
+## The city crowd (0.15.0, 0.15.1)
 
 Comments from strangers used to come from a tiny name builder, so the same
 few handles kept showing up. Now the city has a standing **crowd of 400
@@ -382,10 +382,16 @@ type in lowercase or always add the same emoji.
   the city. The GM can make them a regular or remove them there.
 - Live-stream chat, post-history comments and exposure posts use the crowd too.
 - **City accounts → Crowd** (GM): search and filter by kind, edit anyone's
-  name, handle, bio or kind, give or take a picture, Add 50 people, **Give
-  them faces** (unused pictures from the SPC portraits folder for a chosen
-  share of the crowd; needs Core 0.8.1), Remove all faces, and **New crowd**.
-  Comments already posted keep the name and picture they had.
+  name, handle, bio or kind, give or take a picture, Add 50 people, Remove
+  all pictures, and **New crowd**. Comments already posted keep the name and
+  picture they had.
+- **Profile pictures (0.15.1)**: choose what share of the crowd has one, then
+  **Fetch from Unsplash** (through Scene Scout's helper and its Unsplash key)
+  or **Use this folder** (any folder of your own, subfolders too). Unsplash
+  pictures fit the person: faces for most, and a dog, a car, food, a sunset,
+  a storefront or a moody selfie for some. They stay hotlinked from Unsplash
+  as its API rules ask, and the person's page credits the photographer. The
+  SPC portraits folder is never used.
 
 The crowd is built the same way on every client from a seed, so only the
 GM's changes are stored (world setting `cityCrowd`). Test:

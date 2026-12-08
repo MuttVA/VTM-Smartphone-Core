@@ -2239,6 +2239,54 @@ def _x_text(t):
     return text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
 
 
+def do_crowdpics(body):
+    """POST /crowdpics {wants: {query: count}, seen: [photo ids]} -> {ok, pics: {query: [{id, url, credit, page}]}, limited, failed}.
+    Profile pictures for Nightfeed's city crowd (0.15.1), from Unsplash. The urls are Unsplash's own (hotlinked, as their
+    API asks), cropped square around a face. One search per query (Unsplash's free tier allows 50 an hour)."""
+    key = load_config().get('unsplashKey')
+    if not key:
+        return {'ok': False, 'reason': 'no-unsplash-key'}
+    wants = body.get('wants') or {}
+    seen = set(str(x) for x in (body.get('seen') or []))
+    pics, failed, limited = {}, [], False
+    for q, n in list(wants.items())[:24]:
+        q = str(q)[:60]
+        n = max(1, min(60, int(n or 1)))
+        got = []
+        page = 1 + int(time.time() // 7 + len(seen) + len(q)) % 3
+        for attempt in range(2):
+            try:
+                r = HTTP.get('https://api.unsplash.com/search/photos', timeout=20,
+                             headers={'Authorization': f'Client-ID {key}', 'Accept-Version': 'v1'},
+                             params=dict(query=q, per_page=30, page=page, content_filter='high'))
+            except Exception:
+                failed.append(q)
+                break
+            if r.status_code in (403, 429):
+                limited = True
+                break
+            if not r.ok:
+                failed.append(q)
+                break
+            for x in r.json().get('results', []):
+                pid = str(x.get('id') or '')
+                raw = (x.get('urls') or {}).get('raw')
+                if not pid or not raw or pid in seen:
+                    continue
+                seen.add(pid)
+                got.append(dict(id=pid, url=raw + ('&' if '?' in raw else '?') + 'w=320&h=320&fit=crop&crop=faces,entropy&q=75&fm=jpg',
+                                credit=((x.get('user') or {}).get('name') or '')[:60],
+                                page=(x.get('links') or {}).get('html', '')))
+            if len(got) >= n or page == 1:
+                break
+            page = 1
+        if limited:
+            break
+        if got:
+            pics[q] = got[:n]
+    return {'ok': True, 'pics': pics, 'limited': limited, 'failed': failed}
+
+
 def do_xprofile(body):
     """POST /xprofile {handle, count} -> {ok, user:{name, handle, bio, followers, following, avatarData, bannerData}, posts:[...]}.
     Reads X's public profile embed (no account). X sometimes refuses it; then ok is false with the reason."""
@@ -2662,7 +2710,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
             fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision, '/quality': do_quality,
-                  '/page': do_page, '/xpost': do_xpost, '/xprofile': do_xprofile, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
+                  '/page': do_page, '/xpost': do_xpost, '/crowdpics': do_crowdpics, '/xprofile': do_xprofile, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -2671,7 +2719,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.15.3'
+VERSION = '0.15.4'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

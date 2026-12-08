@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.15.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.15.1 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.3 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.4 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -207,7 +207,16 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
-## What changed recently (2026-12-08, latest): the city crowd
+## What changed recently (2026-12-08, latest): crowd pictures without the SPC folder
+
+Nightfeed 0.15.1 + Scout helper 0.15.4: Poorly keeps the SPC folder for SPCs,
+so the Crowd tab no longer uses it. **Fetch from Unsplash**: `picQuery(member)`
+(crowd.js) maps each persona to ~20 shared searches; helper `POST /crowdpics`
+returns hotlinked square crops plus photographer; edits keep `img`, `imgId`,
+`imgCredit` (shown on the person page). **Use this folder**: any folder
+(`facesDir` in `cityCrowd`). Core 0.8.1 `faces()` stays but is unused.
+
+## What changed recently (2026-12-08, earlier): the city crowd
 
 Nightfeed 0.15.0 + Core 0.8.1. `scripts/crowd.js` (pure): a seeded crowd
 (default 400) of commenters with handles, names, bios, areas, hues and 25

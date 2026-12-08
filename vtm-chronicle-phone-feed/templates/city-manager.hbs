@@ -131,11 +131,20 @@
       <p class="nf-crowd-stats">{{localize "vtm-chronicle-phone-feed.Crowd.Stats" total=crowd.total heard=crowd.heard pictured=crowd.pictured regulars=crowd.regulars}}</p>
       <div class="nf-cm-row">
         <button type="button" data-act="crowd-add"><i class="fa-solid fa-user-plus"></i> {{localize "vtm-chronicle-phone-feed.Crowd.Add"}}</button>
-        <label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.Crowd.Share"}} <select data-field="crowd-share">{{#each crowd.shares}}<option value="{{this.v}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
-        <button type="button" data-act="crowd-pics" title="{{localize "vtm-chronicle-phone-feed.Crowd.PicsHint"}}"><i class="fa-solid fa-image-portrait"></i> {{localize "vtm-chronicle-phone-feed.Crowd.Pics"}}</button>
-        {{#if crowd.pictured}}<button type="button" data-act="crowd-nopics"><i class="fa-solid fa-eraser"></i> {{localize "vtm-chronicle-phone-feed.Crowd.NoPics"}}</button>{{/if}}
         {{#if crowd.removed}}<button type="button" data-act="crowd-restore"><i class="fa-solid fa-rotate-left"></i> {{localize "vtm-chronicle-phone-feed.Crowd.Restore" count=crowd.removed}}</button>{{/if}}
         <button type="button" class="is-danger" data-act="crowd-rebuild"><i class="fa-solid fa-shuffle"></i> {{localize "vtm-chronicle-phone-feed.Crowd.Rebuild"}}</button>
+      </div>
+      <h3><i class="fa-solid fa-image-portrait"></i> {{localize "vtm-chronicle-phone-feed.Crowd.PicsTitle"}}</h3>
+      <p>{{localize "vtm-chronicle-phone-feed.Crowd.PicsIntro"}}</p>
+      <div class="nf-cm-row">
+        <label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.Crowd.Share"}} <select data-field="crowd-share">{{#each crowd.shares}}<option value="{{this.v}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+        <button type="button" class="is-primary" data-act="crowd-fetch" title="{{localize "vtm-chronicle-phone-feed.Crowd.FetchHint"}}"><i class="fa-solid fa-cloud-arrow-down"></i> {{localize "vtm-chronicle-phone-feed.Crowd.Fetch"}}</button>
+        {{#if crowd.pictured}}<button type="button" data-act="crowd-nopics"><i class="fa-solid fa-eraser"></i> {{localize "vtm-chronicle-phone-feed.Crowd.NoPics"}}</button>{{/if}}
+      </div>
+      <div class="nf-cm-row nf-crowd-folder">
+        <input type="text" data-field="crowd-dir" value="{{crowd.facesDir}}" placeholder="{{localize "vtm-chronicle-phone-feed.Crowd.FolderPlaceholder"}}">
+        <button type="button" data-act="crowd-browse" title="{{localize "vtm-chronicle-phone-feed.Crowd.Browse"}}"><i class="fa-solid fa-folder-open"></i></button>
+        <button type="button" data-act="crowd-folder"><i class="fa-solid fa-images"></i> {{localize "vtm-chronicle-phone-feed.Crowd.UseFolder"}}</button>
       </div>
     </section>
     <div class="nf-cm-toolbar">

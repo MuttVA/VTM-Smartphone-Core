@@ -163,19 +163,48 @@ try {
   await settle(page, 400)
   const kinds = await page.locator(`${W} .nf-crowd-row [data-field="crowd-m-persona"]`).evaluateAll(els => els.map(e => e.value))
   ok(kinds.length > 0 && kinds.every(k => k === 'bot'), 'filter by kind')
-  // faces from the SPC portraits folder (Core faces())
-  await page.evaluate(() => {
-    const core = game.modules.get('vtm-chronicle-core')
-    core.api ??= {}
-    core.api.portraits = { ...(core.api.portraits ?? {}), faces: async () => Array.from({ length: 300 }, (_, i) => ({ path: `tokenizer/npc-images/SPCs/face-${i}.png` })) }
+  // ---- profile pictures: from Unsplash through a fake Scout helper, then from a folder of the GM's own
+  const asked = []
+  await page.route(/127\.0\.0\.1:30[0-9]{3}\/(health|crowdpics)/, async r => {
+    const url = r.request().url()
+    if (!/:30777\//.test(url)) return r.abort()
+    if (url.endsWith('/health')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, dataRoot: 'x' }) })
+    const body = JSON.parse(r.request().postData())
+    asked.push(body)
+    const pics = {}
+    let n = 0
+    for (const [q, count] of Object.entries(body.wants)) pics[q] = Array.from({ length: count }, () => ({ id: `u${n}`, url: `/tests/browser/pics/${'abcde'[n % 5]}.svg?u=${n++}`, credit: 'Ana Lens' }))
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, pics, limited: false }) })
   })
   await page.selectOption(`${W} [data-field="crowd-kind"]`, '')
   await page.selectOption(`${W} [data-field="crowd-share"]`, '0.25')
-  await page.click(`${W} [data-act="crowd-pics"]`)
-  await settle(page, 600)
-  const pictured = (await page.evaluate(`${api}.crowd()`)).filter(x => x.img)
-  ok(pictured.length > 60 && pictured.length < 140 && new Set(pictured.map(x => x.img)).size === pictured.length, `about a quarter get a face, no face twice (${pictured.length})`)
-  ok(!pictured.some(x => x.persona === 'bot' || x.persona === 'business'), 'bots and businesses keep initials')
+  ok(!(await page.locator(`${W} [data-act="crowd-pics"]`).count()), 'the SPC portraits folder is no longer offered')
+  await page.click(`${W} [data-act="crowd-fetch"]`)
+  await settle(page, 800)
+  let pictured = (await page.evaluate(`${api}.crowd()`)).filter(x => x.img)
+  ok(pictured.length > 90 && pictured.length < 135 && new Set(pictured.map(x => x.img)).size === pictured.length, `Fetch from Unsplash: about a quarter get a picture, none twice (${pictured.length})`)
+  const queries = Object.keys(asked[0]?.wants ?? {})
+  ok(queries.length >= 8 && queries.length <= 20 && queries.some(q => /dog|car|food|sunset/.test(q)), `one search per kind of picture, not just faces (${queries.length}: ${queries.slice(0, 5).join(', ')}…)`)
+  ok(pictured.every(x => x.imgCredit === 'Ana Lens / Unsplash' && x.imgId), 'each keeps its photographer credit')
+  ok(!pictured.some(x => x.img.includes('npc-images/SPCs')), 'nothing from the SPC folder')
+  if (SHOTS) await page.locator(W).screenshot({ path: `${SHOTS}/crowd-tab.png` })
+  // From a folder
+  await page.evaluate(() => {
+    const FP = foundry.applications.apps.FilePicker
+    FP.browse = async (src, dir) => dir === 'crowd-faces'
+      ? { files: Array.from({ length: 40 }, (_, i) => `crowd-faces/p${i}.jpg`), dirs: ['crowd-faces/more'] }
+      : dir === 'crowd-faces/more' ? { files: Array.from({ length: 20 }, (_, i) => `crowd-faces/more/q${i}.webp`), dirs: [] } : { files: [], dirs: [] }
+  })
+  await page.fill(`${W} [data-field="crowd-dir"]`, 'crowd-faces')
+  await page.dispatchEvent(`${W} [data-field="crowd-dir"]`, 'change')
+  await page.selectOption(`${W} [data-field="crowd-share"]`, '0.5')
+  await page.click(`${W} [data-act="crowd-folder"]`)
+  await settle(page, 800)
+  const fromFolder = (await page.evaluate(`${api}.crowd()`)).filter(x => x.img?.startsWith('crowd-faces/'))
+  ok(fromFolder.length === 60 && new Set(fromFolder.map(x => x.img)).size === 60, `Use this folder: its 60 pictures (subfolders too) go to people without one (${fromFolder.length})`)
+  ok(!fromFolder.some(x => x.persona === 'business'), 'small businesses keep their initials')
+  ok((await page.evaluate(() => game.settings.get('vtm-chronicle-phone-feed', 'cityCrowd').facesDir)) === 'crowd-faces', 'the folder is remembered')
+  ok((await page.locator(`${W} .nf-cm-status`).innerText()).includes('ran out'), 'says when the folder ran out')
   if (SHOTS) await page.locator(W).screenshot({ path: `${SHOTS}/crowd-tab.png` })
   const before = (await page.evaluate(`${api}.crowd()`))[0].handle
   await page.evaluate(() => { foundry.applications.api.DialogV2.confirm = async () => true })

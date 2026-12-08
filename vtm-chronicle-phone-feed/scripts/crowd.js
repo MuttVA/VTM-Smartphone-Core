@@ -477,7 +477,7 @@ export function buildCrowd (state = {}) {
     if (removed[m.id]) continue
     const e = edits[m.id]
     if (e) {
-      for (const f of ['name', 'handle', 'bio', 'img']) if (typeof e[f] === 'string') m[f] = e[f]
+      for (const f of ['name', 'handle', 'bio', 'img', 'imgCredit', 'imgId']) if (typeof e[f] === 'string') m[f] = e[f]
       if (typeof e.regular === 'boolean') m.regular = e.regular
       if (e.persona && PERSONAS[e.persona]) m.persona = e.persona
     }
@@ -581,4 +581,70 @@ export function personaMix (crowd) {
   const counts = {}
   for (const m of crowd) counts[m.persona] = (counts[m.persona] ?? 0) + 1
   return PERSONA_IDS.filter(id => counts[id]).map(id => ({ id, label: PERSONAS[id].label, n: counts[id] }))
+}
+
+/* ---------------------------------------------------------------- profile pictures (0.15.1) */
+
+/**
+ * What a crowd member's profile picture is a photo of, as an image search. Most people use a face; plenty use
+ * their dog, their car, their food or a sunset, like real accounts. A small shared set of searches, so one run
+ * stays inside Unsplash's free limit (50 searches an hour).
+ */
+export const PIC_QUERIES = {
+  youngWoman: 'young woman portrait',
+  youngMan: 'young man portrait',
+  woman: 'woman portrait smiling',
+  man: 'man portrait smiling',
+  olderWoman: 'older woman portrait',
+  olderMan: 'older man portrait',
+  selfie: 'selfie',
+  neon: 'portrait neon night',
+  dark: 'dark moody portrait',
+  dog: 'dog portrait',
+  cat: 'cat portrait',
+  food: 'food plate',
+  car: 'sports car night',
+  desert: 'desert sunset',
+  vegas: 'las vegas night',
+  gym: 'gym portrait',
+  music: 'musician portrait',
+  shop: 'small business storefront',
+  money: 'luxury lifestyle',
+  camera: 'film camera'
+}
+const PIC_IDEAS = {
+  local: { man: 3, woman: 3, selfie: 2, dog: 2, desert: 1, vegas: 1 },
+  tourist: { selfie: 4, youngWoman: 2, youngMan: 2, vegas: 2 },
+  auntie: { olderWoman: 5, olderMan: 3, woman: 1, dog: 1 },
+  sportsbro: { youngMan: 4, man: 2, gym: 2, selfie: 1 },
+  gamer: { youngMan: 3, youngWoman: 1, neon: 2, cat: 2 },
+  foodie: { food: 5, woman: 2, man: 2 },
+  clubkid: { neon: 4, youngWoman: 3, youngMan: 2, selfie: 2 },
+  worker: { man: 3, woman: 3, selfie: 1 },
+  nurse: { woman: 3, man: 2, selfie: 2, cat: 1 },
+  student: { youngWoman: 4, youngMan: 4, selfie: 2 },
+  parent: { woman: 3, man: 3, dog: 2 },
+  conspiracy: { man: 3, dark: 2, desert: 2 },
+  troll: { cat: 2, dog: 1, youngMan: 3, dark: 1 },
+  hater: { olderMan: 3, man: 3, olderWoman: 2 },
+  thirsty: { youngMan: 5, selfie: 3, car: 1, gym: 1 },
+  bot: { money: 4, youngWoman: 3, car: 1 },
+  business: { shop: 5, food: 1 },
+  cars: { car: 6, man: 2 },
+  fitness: { gym: 6, selfie: 2 },
+  goth: { dark: 6, cat: 2 },
+  musician: { music: 6, neon: 1 },
+  newsjunkie: { man: 3, woman: 3, olderMan: 2, vegas: 1 },
+  grandpa: { olderMan: 4, olderWoman: 4, dog: 1 },
+  photog: { camera: 4, desert: 2, woman: 1, man: 1 },
+  techbro: { man: 4, youngMan: 3 }
+}
+
+/** The picture search for this person (the same every time). */
+export function picQuery (member) {
+  const ideas = Object.entries(PIC_IDEAS[member.persona] ?? PIC_IDEAS.local)
+  const total = ideas.reduce((a, [, w]) => a + w, 0)
+  let x = (hashString(`pic:${member.id}`) % 1000) / 1000 * total
+  for (const [id, w] of ideas) { x -= w; if (x < 0) return PIC_QUERIES[id] }
+  return PIC_QUERIES[ideas[0][0]]
 }

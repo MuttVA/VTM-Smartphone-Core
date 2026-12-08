@@ -39,11 +39,11 @@ import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
 import { fanHandle, fanCount } from './fame.js'
-import { buildCrowd, pickCommenters, lineFor, describe as describeMember, initialsOf as crowdInitials, hashString, PERSONAS, personaMix, makeMember } from './crowd.js'
+import { buildCrowd, pickCommenters, lineFor, describe as describeMember, initialsOf as crowdInitials, hashString, PERSONAS, personaMix, picQuery } from './crowd.js'
 import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
-import { registerXQueueSetting, makeXQueue } from './x-queue.js'
+import { registerXQueueSetting, makeXQueue, findHelper as findScoutHelper } from './x-queue.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -1562,6 +1562,7 @@ async function renderFeed (contentEl, context) {
         name: m.name,
         handle: m.handle,
         avatar: m.img || '',
+        credit: m.img ? m.imgCredit || '' : '',
         initials: crowdInitials(m.name),
         hue: m.hue,
         bio: m.bio,
@@ -3836,8 +3837,10 @@ const cityController = {
     restore: () => saveCrowd({ removed: {} }),
     add: n => saveCrowd({ count: Math.min(2000, (crowdState().count ?? 400) + n) }),
     rebuild: () => saveCrowd({ seed: 1 + Math.floor(Math.random() * 2 ** 31), removed: {}, edits: {} }),
-    givePictures: share => crowdPictures(share),
-    clearPictures: () => { const st = crowdState(); return saveCrowd({ edits: Object.fromEntries(Object.entries(st.edits ?? {}).map(([id, e]) => [id, { ...e, img: '' }])) }) }
+    fetchPictures: share => crowdPicturesFetch(share),
+    folderPictures: (share, dir) => crowdPicturesFolder(share, dir),
+    setFolder: dir => saveCrowd({ facesDir: String(dir ?? '').trim() }),
+    clearPictures: () => { const st = crowdState(); return saveCrowd({ edits: Object.fromEntries(Object.entries(st.edits ?? {}).map(([id, e]) => [id, { ...e, img: '', imgId: '', imgCredit: '' }])) }) }
   },
   // 0.14: hand-picked posts from X (links and screenshots)
   get x () {
@@ -3870,32 +3873,70 @@ function crowdCommentCounts () {
   return n
 }
 
+/** Crowd members without a picture who should get one so that `share` (0-1) of `pool` has one, shuffled. */
+function crowdNeedingPictures (pool, share) {
+  const want = Math.round(pool.length * Math.max(0, Math.min(1, share)))
+  const have = pool.filter(m => m.img).length
+  return pool.filter(m => !m.img).sort(() => Math.random() - 0.5).slice(0, Math.max(0, want - have))
+}
+
 /**
- * Faces from the SPC portraits folder (the ones nobody wears yet) for crowd members with none.
- * `share` 0-1: how much of the crowd ends up with a face (real feeds are full of blank and odd pictures).
- * Businesses and bots keep their initials. Returns how many got one.
+ * 0.15.1: pictures from Unsplash through Scene Scout's helper, fitting each person (a face for most; a dog, a car,
+ * a plate of food or a sunset for some, like real accounts). The pictures stay on Unsplash (their API asks for
+ * that) and each keeps its photographer's credit. Returns { given, limited, reason }.
  */
-async function crowdPictures (share = 0.5) {
-  const portraits = game.modules.get(CORE_ID)?.api?.portraits
-  if (!portraits?.faces) throw new Error(L('Crowd.NeedsCore'))
-  const used = () => getRoster().map(a => [a.avatar, a.handle])
-  const faces = (await portraits.faces({ unused: true, used })).map(f => f.path)
-  const crowd = getCrowd()
-  const taken = new Set(crowd.map(m => m.img).filter(Boolean))
-  const free = faces.filter(p => !taken.has(p)).sort(() => Math.random() - 0.5)
-  const want = Math.round(crowd.filter(m => !['business', 'bot'].includes(m.persona)).length * Math.max(0, Math.min(1, share)))
-  const have = crowd.filter(m => m.img).length
-  const blank = crowd.filter(m => !m.img && !['business', 'bot'].includes(m.persona)).sort(() => Math.random() - 0.5)
-  const st = crowdState()
-  const edits = { ...st.edits }
+async function crowdPicturesFetch (share = 0.5) {
+  const base = await findScoutHelper()
+  if (!base) return { given: 0, reason: 'needs-helper' }
+  const need = crowdNeedingPictures(getCrowd(), share)
+  if (!need.length) return { given: 0, reason: 'enough' }
+  const wants = {}
+  for (const m of need) { const q = picQuery(m); wants[q] = (wants[q] ?? 0) + 1 }
+  const seen = getCrowd().map(m => m.imgId).filter(Boolean)
+  const res = await fetch(`${base}/crowdpics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wants, seen }), signal: AbortSignal.timeout(120000) })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body?.error || `helper ${res.status}`)
+  if (body.ok === false) return { given: 0, reason: body.reason || 'failed' }
+  const pics = body.pics ?? {}
+  const edits = { ...crowdState().edits }
   let given = 0
-  for (const m of blank) {
-    if (have + given >= want || !free.length) break
-    edits[m.id] = { ...(edits[m.id] ?? {}), img: free.shift() }
+  for (const m of need) {
+    const p = pics[picQuery(m)]?.shift()
+    if (!p?.url) continue
+    edits[m.id] = { ...(edits[m.id] ?? {}), img: p.url, imgId: String(p.id ?? ''), imgCredit: p.credit ? `${p.credit} / Unsplash` : 'Unsplash' }
     given++
   }
   if (given) await saveCrowd({ edits })
-  return given
+  return { given, limited: !!body.limited, short: given < need.length }
+}
+
+/** 0.15.1: pictures from a folder the GM chose (and its subfolders, two deep). Small businesses keep their initials. */
+async function crowdPicturesFolder (share = 0.5, dir = '') {
+  dir = String(dir ?? '').trim().replace(/\/+$/, '')
+  if (!dir) return { given: 0, reason: 'no-folder' }
+  const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker?.implementation ?? globalThis.FilePicker
+  const files = []
+  const walk = async (d, depth) => {
+    let res
+    try { res = await FP.browse('data', d) } catch (err) { if (d === dir) throw new Error(L('Crowd.FolderUnreadable', { dir, error: err.message })); return }
+    for (const f of res?.files ?? []) if (/\.(png|jpe?g|webp|gif|avif)$/i.test(f)) files.push(f)
+    if (depth < 2) for (const sub of (res?.dirs ?? []).slice(0, 40)) await walk(sub, depth + 1)
+  }
+  await walk(dir, 0)
+  const crowd = getCrowd()
+  const taken = new Set(crowd.map(m => m.img).filter(Boolean))
+  const free = files.filter(f => !taken.has(f)).sort(() => Math.random() - 0.5)
+  if (!free.length) return { given: 0, reason: files.length ? 'all-used' : 'empty' }
+  const need = crowdNeedingPictures(crowd.filter(m => m.persona !== 'business'), share)
+  const edits = { ...crowdState().edits }
+  let given = 0
+  for (const m of need) {
+    if (!free.length) break
+    edits[m.id] = { ...(edits[m.id] ?? {}), img: free.shift(), imgId: '', imgCredit: '' }
+    given++
+  }
+  if (given) await saveCrowd({ edits, facesDir: dir })
+  return { given, short: given < need.length }
 }
 
 /**

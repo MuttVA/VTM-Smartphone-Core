@@ -186,6 +186,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
         { id: 'pictured', label: L('Crowd.WithPictures'), selected: this.crowdKind === 'pictured' },
         ...c.mix().map(p => ({ id: p.id, label: `${p.label} (${p.n})`, selected: this.crowdKind === p.id }))
       ],
+      facesDir: this.crowdDir ?? st.facesDir ?? '',
       shares: [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%']].map(([v, label]) => ({ v, label, selected: v === this.crowdShare })),
       members: match.slice(0, this.crowdShown).map(m => ({
         id: m.id,
@@ -214,10 +215,33 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       case 'crowd-more':
         this.crowdShown += 60
         return this.render()
-      case 'crowd-pics':
+      case 'crowd-fetch':
+        return this._run(L('Crowd.Fetching'), async () => {
+          const r = await c.fetchPictures(this.crowdShare)
+          if (r.reason === 'needs-helper') return L('Crowd.NeedsHelper')
+          if (r.reason === 'no-unsplash-key') return L('Crowd.NoUnsplashKey')
+          if (r.reason === 'enough') return L('Crowd.Enough')
+          if (r.reason) return L('Crowd.FetchFailed', { error: r.reason })
+          const parts = [L('Crowd.Pictured', { count: r.given })]
+          if (r.limited) parts.push(L('Crowd.Limited'))
+          else if (r.short) parts.push(L('Crowd.Short'))
+          return parts.join(' ')
+        })
+      case 'crowd-browse': {
+        const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker?.implementation ?? globalThis.FilePicker
+        const current = this.crowdDir ?? c.state().facesDir ?? ''
+        new FP({ type: 'folder', current, callback: path => { this.crowdDir = String(path ?? '').replace(/\/+$/, ''); this.render() } }).render(true)
+        return
+      }
+      case 'crowd-folder':
         return this._run(L('Crowd.Picturing'), async () => {
-          const n = await c.givePictures(this.crowdShare)
-          return n ? L('Crowd.Pictured', { count: n }) : L('Crowd.NoFaces')
+          const dir = (this.crowdDir ?? c.state().facesDir ?? '').trim()
+          const r = await c.folderPictures(this.crowdShare, dir)
+          if (r.reason === 'no-folder') return L('Crowd.NoFolder')
+          if (r.reason === 'empty') return L('Crowd.FolderEmpty', { dir })
+          if (r.reason === 'all-used') return L('Crowd.FolderUsed')
+          if (!r.given) return L('Crowd.Enough')
+          return [L('Crowd.Pictured', { count: r.given }), r.short ? L('Crowd.FolderShort') : ''].filter(Boolean).join(' ')
         })
       case 'crowd-nopics': {
         const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Crowd.NoPicsTitle') }, content: `<p>${L('Crowd.NoPicsConfirm')}</p>` }).catch(() => false)
@@ -242,11 +266,11 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
         return
       case 'crowd-pic': {
         const path = await this.ctl.pickImage({ view: {}, title: L('CityApp.Avatar'), crop: AVATAR_CROP })
-        if (path && id) { await c.edit(id, { img: path }); this.render() }
+        if (path && id) { await c.edit(id, { img: path, imgId: '', imgCredit: '' }); this.render() }
         return
       }
       case 'crowd-unpic':
-        if (id) { await c.edit(id, { img: '' }); this.render() }
+        if (id) { await c.edit(id, { img: '', imgId: '', imgCredit: '' }); this.render() }
     }
   }
 
@@ -610,6 +634,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if (field === 'share') return ctl.setSetting('afterDarkShare', el.value)
     if (field === 'crowd-kind') { this.crowdKind = el.value; this.crowdShown = 60; return this.render() }
     if (field === 'crowd-share') { this.crowdShare = Number(el.value) || 0.5; return }
+    if (field === 'crowd-dir') { this.crowdDir = el.value.trim(); return }
     if (field.startsWith('crowd-m-')) {
       const cid = el.closest('[data-crowd]')?.dataset.crowd
       const f = field.slice(8)

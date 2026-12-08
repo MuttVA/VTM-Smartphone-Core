@@ -101,7 +101,7 @@ export function cleanBox (box) {
 let helperBase = null
 
 /** Scene Scout's helper on this PC, if it's running (its own address setting first, then its usual ports). */
-async function findHelper () {
+export async function findHelper () {
   if (helperBase) return helperBase
   let custom = ''
   try { custom = String(game.settings.get(SCOUT_ID, 'helperUrl') ?? '').trim().replace(/\/+$/, '') } catch { /* Scout not installed */ }
