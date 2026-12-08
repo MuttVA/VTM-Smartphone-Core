@@ -96,7 +96,7 @@ export async function writeCityReaction (event, { count = 4, accounts = [], heat
 
 /**
  * Fan comments written for one specific post.
- * @param {object} post - { authorName, text, hasImage, isNews, followers }
+ * @param {object} post - { authorName, text, hasImage, isNews, followers, commenters: ['@handle (Name): who they are…'] }
  * @param {number} count
  * @returns {Promise<string[]>}
  */
@@ -109,7 +109,8 @@ export async function writeFanComments (post, count) {
     kind: post.isNews ? ', a news account' : '',
     text: String(post.text || '(no text)').slice(0, 500),
     photo: post.hasImage ? '(It includes a photo.)' : '',
-    count
+    count,
+    commenters: (post.commenters ?? []).length ? post.commenters.map((c, i) => `${i + 1}. ${c}`).join('\n') : '(strangers from around the city)'
   })
   // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
   const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), timeout: 45000 })
@@ -364,5 +365,49 @@ export async function writeAccountFromImage (imageUrl, { notes = '', voices = []
       photo: String(p?.photo ?? '').trim().slice(0, 200),
       location: String(p?.location ?? '').trim().slice(0, 60)
     })).filter(p => p.text)
+  }
+}
+
+/**
+ * 0.14: a real post from X rewritten as a post by one of the city's accounts.
+ * @returns {Promise<{handle: string, text: string, location: string}>}
+ */
+export async function writeXRewrite ({ original = '', accounts = [], note = '' } = {}) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const prompt = build('xrewrite', {
+    original,
+    accounts: accounts.map(a => `- ${a.name} @${a.handle} (${a.voiceLabel || a.voice})${a.bio ? ` — ${a.bio}` : ''}${a.personality ? ` — How they post: ${a.personality}` : ''}`).join('\n'),
+    note: String(note ?? '').trim() ? `Note from the Storyteller: ${String(note).trim()}` : ''
+  })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('xrewrite'), timeout: 120000 })
+  const text = String(reply?.text ?? '').trim().slice(0, 500)
+  if (!text) throw new Error('The AI sent back nothing usable.')
+  return {
+    handle: String(reply?.handle ?? '').replace(/^@/, '').trim().toLowerCase(),
+    text,
+    location: String(reply?.location ?? '').trim().slice(0, 60)
+  }
+}
+
+/**
+ * 0.14: reads a screenshot of a social media post (needs a model that can see pictures).
+ * Boxes come back as fractions of the picture; x-queue.js cleans them.
+ */
+export async function readPostScreenshot (imageUrl) {
+  const api = forgeApi()
+  if (!api) throw new Error('Forge is not active.')
+  const reply = await api.ask(build('xshot', {}), { system: 'You read screenshots exactly and reply with JSON only.', json: true, temperature: 0.1, withMemory: false, timeout: 120000, images: [imageUrl] })
+  if (!reply || typeof reply !== 'object') throw new Error('The AI sent back nothing usable.')
+  const likes = Number(reply.likes)
+  return {
+    name: String(reply.name ?? '').trim().slice(0, 50),
+    handle: String(reply.handle ?? '').replace(/^@/, '').trim().slice(0, 30),
+    verified: !!reply.verified,
+    text: String(reply.text ?? '').trim().slice(0, 1000),
+    likes: Number.isFinite(likes) && reply.likes !== null ? Math.round(likes) : null,
+    when: '',
+    photo: reply.photo ?? null,
+    avatar: reply.avatar ?? null
   }
 }

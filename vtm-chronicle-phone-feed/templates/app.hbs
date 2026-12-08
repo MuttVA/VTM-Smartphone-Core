@@ -1,4 +1,4 @@
-<div class="vtm-feed nf" data-view="{{view}}">
+<div class="vtm-feed nf {{#if xLook}}nf--x{{/if}}" data-view="{{view}}">
 
 {{#if is.story}}
   {{!-- ===================== Story viewer (full screen) --}}
@@ -77,7 +77,7 @@
       <div class="nf-live-chat">
         {{#each live.chat}}
         <div class="nf-live-line {{#if this.isHost}}is-host{{/if}}">
-          <span class="nf-avatar nf-avatar--xs">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+          <span class="nf-avatar nf-avatar--xs {{#if this.author.isFan}}nf-avatar--crowd{{/if}}" {{#if this.author.isFan}}style="--hue: {{this.author.hue}}"{{/if}}>{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
           <p><strong>{{#if this.author.isFan}}{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}</strong> {{{this.html}}}</p>
         </div>
         {{/each}}
@@ -126,11 +126,12 @@
     {{else}}
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell" data-action="shell-back" title="{{localize "vtm-chronicle-phone-feed.Shell.Home"}}"><i class="fa-solid fa-chevron-left"></i></button>
     {{/if}}
-    {{#if is.home}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>
+    {{#if is.home}}{{#if xLook}}{{#if myKey}}<button type="button" class="nf-avatar nf-avatar--me" data-action="tab-profile" title="{{localize "vtm-chronicle-phone-feed.Nav.Profile"}}">{{#if me.avatar}}<img src="{{me.avatar}}" alt="">{{else}}<span>{{me.initials}}</span>{{/if}}</button>{{else}}<span class="nf-avatar nf-avatar--me"><span><i class="fa-solid fa-user"></i></span></span>{{/if}}{{#if isGM}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{else if heat.level}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{else if heat.note}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{/if}}<span class="nf-brand nf-brand--x" title="Twitter"><i class="fa-brands fa-twitter"></i></span>{{else}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>{{/if}}
     {{else if is.explore}}<span class="nf-title">{{#if tag}}{{tag}}{{else}}{{localize "vtm-chronicle-phone-feed.Nav.Explore"}}{{/if}}</span>
     {{else if is.activity}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}</span>
     {{else if is.profile}}<span class="nf-title">{{profile.name}}<small>{{profile.postCount}} {{nfWord profile.postCount "Profile.PostsLower"}}</small></span>
     {{else if is.people}}<span class="nf-title">{{peopleTitle}}<small>@{{owner.handle}}</small></span>
+    {{else if is.person}}<span class="nf-title">{{person.name}}<small>@{{person.handle}}</small></span>
     {{else if is.inbox}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Dm.Title"}}</span>
     {{else if is.thread}}<button type="button" class="nf-chat-head" data-action="profile" data-key="{{thread.other.key}}">
       <span class="nf-avatar nf-avatar--sm">{{#if thread.other.avatar}}<img src="{{thread.other.avatar}}" alt="">{{else}}<span>{{thread.other.initials}}</span>{{/if}}</span>
@@ -140,7 +141,7 @@
     {{/if}}
     <span class="nf-spacer"></span>
     {{#if is.home}}
-    {{#if canDm}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-icon-btn--badge" data-action="inbox" title="{{localize "vtm-chronicle-phone-feed.Dm.Title"}}"><i class="fa-regular fa-paper-plane"></i>{{#if dmUnread}}<span class="nf-badge">{{dmUnread}}</span>{{/if}}</button>{{/if}}
+    {{#if canDm}}{{#unless xLook}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-icon-btn--badge" data-action="inbox" title="{{localize "vtm-chronicle-phone-feed.Dm.Title"}}"><i class="fa-regular fa-paper-plane"></i>{{#if dmUnread}}<span class="nf-badge">{{dmUnread}}</span>{{/if}}</button>{{/unless}}{{/if}}
     {{#if city}}<button type="button" class="nf-icon-btn {{#if city.open}}is-on{{/if}}" data-action="city-toggle" title="{{localize "vtm-chronicle-phone-feed.City.Title"}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>{{/if}}
     {{/if}}
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell nf-shell-rotate" data-action="shell-rotate" title="{{localize "vtm-chronicle-phone-feed.Shell.Rotate"}}"><i class="fa-solid fa-mobile-screen-button"></i></button>
@@ -193,7 +194,7 @@
     </div>
 
     {{!-- Players only see the meter once the city is talking (a Silent meter is just an empty row). --}}
-    {{#if isGM}}{{> nf-heat}}{{else if heat.level}}{{> nf-heat}}{{else if heat.note}}{{> nf-heat}}{{/if}}
+    {{#if showGame}}{{#if isGM}}{{> nf-heat}}{{else if heat.level}}{{> nf-heat}}{{else if heat.note}}{{> nf-heat}}{{/if}}{{/if}}
 
     <div class="nf-segment nf-segment--sticky">
       {{#each feedTabs}}<button type="button" class="{{#if this.active}}is-active{{/if}}" data-action="feed-tab" data-tab="{{this.id}}">{{this.label}}</button>{{/each}}
@@ -232,8 +233,8 @@
       {{#if nothing}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Explore.Nothing"}}</p>{{/if}}
     {{else}}
       {{#if trending.length}}
-      <h3 class="nf-h"><i class="fa-solid fa-arrow-trend-up"></i> {{localize "vtm-chronicle-phone-feed.Explore.Trending"}}</h3>
-      <div class="nf-trends">{{#each trending}}<button type="button" class="nf-trend" data-action="tag" data-tag="{{this.tag}}"><em>{{this.rank}}</em><strong>{{this.tag}}</strong><span>{{nfCount this.count "Explore.TagPosts"}}</span></button>{{/each}}</div>
+      <h3 class="nf-h">{{#if xLook}}{{localize "vtm-chronicle-phone-feed.Explore.TrendingX"}}{{else}}<i class="fa-solid fa-arrow-trend-up"></i> {{localize "vtm-chronicle-phone-feed.Explore.Trending"}}{{/if}}</h3>
+      <div class="nf-trends">{{#each trending}}<button type="button" class="nf-trend" data-action="tag" data-tag="{{this.tag}}">{{#if ../xLook}}<small>{{this.rank}} · {{localize "vtm-chronicle-phone-feed.Explore.TrendingIn"}}</small><strong>{{this.tag}}</strong><span>{{nfCount this.volume "Explore.TagPosts"}}</span>{{else}}<em>{{this.rank}}</em><strong>{{this.tag}}</strong><span>{{nfCount this.count "Explore.TagPosts"}}</span>{{/if}}</button>{{/each}}</div>
       {{/if}}
       {{#if suggested.length}}
       <h3 class="nf-h">{{localize "vtm-chronicle-phone-feed.Explore.WhoToFollow"}}</h3>
@@ -297,6 +298,7 @@
           {{#if hasPfp}}<button type="button" class="nf-pfp-reset" data-action="remove-avatar" title="{{localize "vtm-chronicle-phone-feed.Profile.ResetPicture"}}"><i class="fa-solid fa-rotate-left"></i></button>{{/if}}{{/if}}
         </div>
         <div class="nf-profile-actions">
+          {{#if xLook}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{/if}}
           {{#if canTrail}}<button type="button" class="nf-icon-btn" data-action="trail" title="{{localize "vtm-chronicle-phone-feed.Geo.Trail"}}"><i class="fa-solid fa-map-location-dot"></i></button>{{/if}}
           {{#if canAi}}<button type="button" class="nf-icon-btn" data-action="ai-profile" title="{{localize "vtm-chronicle-phone-feed.Npc.Write"}}" {{#if aiBusy}}disabled{{/if}}><i class="fa-solid {{#if aiBusy}}fa-spinner fa-spin{{else}}fa-moon{{/if}}"></i></button>{{/if}}
           {{#if canEdit}}<button type="button" class="nf-pill {{#if editing}}is-on{{/if}}" data-action="edit-profile">{{#if editing}}{{localize "vtm-chronicle-phone-feed.Profile.Cancel"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Edit"}}{{/if}}</button>{{/if}}
@@ -338,10 +340,12 @@
       {{#if profile.link}}<p class="nf-link"><i class="fa-solid fa-link"></i> {{profile.link}}</p>{{/if}}
       {{/if}}
 
+      {{#if showGame}}
       {{#if badges.length}}
       <div class="nf-badges">
         {{#each badges}}<span class="nf-badge-chip nf-badge-chip--{{this.id}} {{#if this.custom}}is-custom{{/if}}" title="{{this.hint}}"><i class="{{this.icon}}"></i> {{this.label}}{{#if this.custom}}{{#if ../isGM}}<button type="button" class="nf-badge-x" data-action="badge-remove" data-badge="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Badge.Remove"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}{{/if}}</span>{{/each}}
       </div>
+      {{/if}}
       {{/if}}
 
       {{#if highlights.length}}
@@ -354,10 +358,11 @@
       <div class="nf-stats">
         <span><strong>{{profile.postCount}}</strong> {{nfWord profile.postCount "Profile.PostsLower"}}</span>
         <button type="button" data-action="people" data-kind="followers"><strong>{{profile.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowersLower"}}</button>
-        <button type="button" data-action="people" data-kind="following"><strong>{{profile.following}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingLower"}}</button>
+        <button type="button" data-action="people" data-kind="following"><strong>{{#if profile.followingLabel}}{{profile.followingLabel}}{{else}}{{profile.following}}{{/if}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingLower"}}</button>
       </div>
       {{#if mutuals}}<p class="nf-mutuals">{{mutuals}}</p>{{/if}}
 
+      {{#if showGame}}
       <div class="nf-fame">
         <div class="nf-row"><span class="nf-fame-tier"><i class="fa-solid fa-star"></i> {{profile.tierLabel}}</span><span class="nf-spacer"></span><span class="nf-fame-next">{{profile.nextLabel}}</span></div>
         <div class="nf-fame-bar"><span style="width: {{profile.progress}}%"></span></div>
@@ -386,6 +391,7 @@
         {{/if}}
         {{/if}}
       </div>
+      {{/if}}
       {{/if}}
 
       {{#if hunter}}
@@ -511,6 +517,44 @@
     {{#if crowdNote}}<p class="nf-subtle">{{crowdNote}}</p>{{/if}}
     {{#each people}}{{> nf-account-row this}}{{else}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Profile.NoPeople"}}</p>{{/each}}
 
+  {{else if is.person}}
+    {{!-- ===================== A crowd member (0.15) --}}
+    <section class="nf-profile nf-person" style="--hue: {{person.hue}}">
+      <div class="nf-banner nf-person-banner"></div>
+      <div class="nf-profile-head">
+        <div class="nf-pfp-wrap">
+          <span class="nf-avatar nf-avatar--xl nf-avatar--framed nf-avatar--crowd" style="--hue: {{person.hue}}">{{#if person.avatar}}<img src="{{person.avatar}}" alt="">{{else}}<span>{{person.initials}}</span>{{/if}}</span>
+        </div>
+        {{#if isGM}}<div class="nf-profile-actions">
+          <button type="button" class="nf-icon-btn {{#if person.regular}}is-cf{{/if}}" data-action="crowd-regular" data-id="{{person.id}}" title="{{localize "vtm-chronicle-phone-feed.Crowd.Regular"}}"><i class="fa-{{#if person.regular}}solid{{else}}regular{{/if}} fa-star"></i></button>
+          <button type="button" class="nf-icon-btn" data-action="crowd-remove" data-id="{{person.id}}" title="{{localize "vtm-chronicle-phone-feed.Crowd.Remove"}}"><i class="fa-solid fa-user-slash"></i></button>
+        </div>{{/if}}
+      </div>
+      <div class="nf-profile-name">
+        <strong>{{person.name}}</strong>
+        <span>@{{person.handle}}</span>
+      </div>
+      {{#if person.bio}}<p class="nf-bio">{{person.bio}}</p>{{/if}}
+      {{#if person.credit}}<p class="nf-person-credit"><i class="fa-solid fa-camera"></i> {{person.credit}}</p>{{/if}}
+      <p class="nf-person-meta"><span><i class="fa-solid fa-location-dot"></i> {{person.area}}</span><span><i class="fa-regular fa-calendar"></i> {{person.joinedLabel}}</span>{{#if isGM}}<span class="nf-person-kind"><i class="fa-solid fa-masks-theater"></i> {{person.kind}}{{#if person.regular}} · {{localize "vtm-chronicle-phone-feed.Crowd.RegularShort"}}{{/if}}</span>{{/if}}</p>
+      <div class="nf-person-counts"><span><strong>{{person.followingLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingCount"}}</span><span><strong>{{person.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.Followers"}}</span></div>
+    </section>
+    <h4 class="nf-person-head">{{localize "vtm-chronicle-phone-feed.Crowd.Posts"}}</h4>
+    {{#each person.posts}}
+    <div class="nf-person-post">
+      <span class="nf-avatar nf-avatar--sm nf-avatar--crowd" style="--hue: {{../person.hue}}">{{#if ../person.avatar}}<img src="{{../person.avatar}}" alt="">{{else}}<span>{{../person.initials}}</span>{{/if}}</span>
+      <div><div class="nf-reply-who"><strong>{{../person.name}} <span class="nf-reply-handle">@{{../person.handle}}</span></strong><time>{{this.age}}</time></div><div class="nf-body">{{this.text}}</div></div>
+    </div>
+    {{/each}}
+    <h4 class="nf-person-head">{{localize "vtm-chronicle-phone-feed.Crowd.Comments"}}</h4>
+    {{#each person.comments}}
+    <button type="button" class="nf-person-comment" data-action="open-post" data-id="{{this.postId}}">
+      <span class="nf-person-on">{{localize "vtm-chronicle-phone-feed.Crowd.On" handle=this.on}}</span>
+      <span class="nf-body">{{{this.html}}}</span>
+      <time>{{this.timeLabel}}</time>
+    </button>
+    {{else}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Crowd.NoComments"}}</p>{{/each}}
+
   {{else if is.compose}}
     {{!-- ===================== Compose --}}
     <section class="nf-compose {{#if compose.breaking}}is-breaking{{/if}}">
@@ -615,11 +659,16 @@
   <nav class="nf-tabbar">
     <button type="button" class="{{#if is.home}}is-active{{/if}}" data-action="tab-home" title="{{localize "vtm-chronicle-phone-feed.Nav.Home"}}"><i class="fa-solid fa-house"></i></button>
     <button type="button" class="{{#if is.explore}}is-active{{/if}}" data-action="tab-explore" title="{{localize "vtm-chronicle-phone-feed.Nav.Explore"}}"><i class="fa-solid fa-magnifying-glass"></i></button>
-    <button type="button" class="nf-tab-create" data-action="create" title="{{localize "vtm-chronicle-phone-feed.Composer.New"}}" {{#unless canPost}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>
-    <button type="button" class="{{#if is.activity}}is-active{{/if}}" data-action="tab-activity" title="{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}"><i class="fa-{{#if is.activity}}solid{{else}}regular{{/if}} fa-heart"></i>{{#if unread}}<span class="nf-badge">{{unread}}</span>{{/if}}</button>
+    {{#unless xLook}}<button type="button" class="nf-tab-create" data-action="create" title="{{localize "vtm-chronicle-phone-feed.Composer.New"}}" {{#unless canPost}}disabled{{/unless}}><i class="fa-solid fa-plus"></i></button>{{/unless}}
+    <button type="button" class="{{#if is.activity}}is-active{{/if}}" data-action="tab-activity" title="{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}"><i class="fa-{{#if is.activity}}solid{{else}}regular{{/if}} {{#if xLook}}fa-bell{{else}}fa-heart{{/if}}"></i>{{#if unread}}<span class="nf-badge">{{unread}}</span>{{/if}}</button>
+    {{#if xLook}}
+    <button type="button" class="{{#if is.inbox}}is-active{{/if}}{{#if is.thread}}is-active{{/if}}" data-action="inbox" title="{{localize "vtm-chronicle-phone-feed.Dm.Title"}}" {{#unless canDm}}disabled{{/unless}}><i class="fa-{{#if is.inbox}}solid{{else}}regular{{/if}} fa-envelope"></i>{{#if dmUnread}}<span class="nf-badge">{{dmUnread}}</span>{{/if}}</button>
+    <button type="button" class="nf-fab" data-action="create" title="{{localize "vtm-chronicle-phone-feed.Composer.New"}}" {{#unless canPost}}disabled{{/unless}}><i class="fa-solid fa-feather-pointed"></i><i class="fa-solid fa-plus nf-fab-plus"></i></button>
+    {{else}}
     <button type="button" class="{{#if is.profile}}{{#if isMe}}is-active{{/if}}{{/if}}" data-action="tab-profile" title="{{localize "vtm-chronicle-phone-feed.Nav.Profile"}}" {{#unless myKey}}disabled{{/unless}}>
       <span class="nf-avatar nf-avatar--tab">{{#if me.avatar}}<img src="{{me.avatar}}" alt="">{{else}}<span>{{#if me}}{{me.initials}}{{else}}<i class="fa-regular fa-user"></i>{{/if}}</span>{{/if}}</span>
     </button>
+    {{/if}}
   </nav>
 {{/if}}
 </div>

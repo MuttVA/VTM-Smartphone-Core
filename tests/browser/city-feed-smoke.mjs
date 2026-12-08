@@ -161,11 +161,13 @@ try {
   await page.selectOption(`${W} [data-field="fill-source"]`, 'builtin')
   await page.selectOption(`${W} [data-field="fill-count"]`, '10')
   await settle(page)
-  const before = Object.keys((await flags()).posts).length
+  const beforeIds = new Set(Object.keys((await flags()).posts))
+  const before = beforeIds.size
   await page.click(`${W} [data-act="fill"]`)
   await page.waitForFunction((b) => Object.keys(game.journal.find(j => j.flags['vtm-chronicle-phone-feed']?.isFeedStore).flags['vtm-chronicle-phone-feed'].posts).length >= b + 10, before, { timeout: 8000 })
   f = await flags()
-  const filled = Object.values(f.posts).filter(p => p.city && !p.scheduled && p.persona?.handle !== 'rosaonfremont')
+  // Only the posts this Fill made (the account made from a picture above can post in it too).
+  const filled = Object.values(f.posts).filter(p => p.city && !p.scheduled && !beforeIds.has(p.id))
   ok(filled.length === 10, `Fill the feed added 10 posts (${filled.length})`)
   ok(filled.every(p => p.created < Date.now() && p.crowd?.done && p.chronicleLabel), 'backdated, with likes and a chronicle stamp')
   ok(!filled.some(p => p.persona.handle === 'luxstjames'), 'never from a switched-off account')

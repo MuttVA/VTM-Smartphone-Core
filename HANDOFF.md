@@ -32,20 +32,20 @@ without the earlier conversations.
 | vtm-chronicle-beast | 0.2.2 |
 | vtm-chronicle-clock | 0.2.2 |
 | vtm-chronicle-combat-fx | 0.3.1 |
-| vtm-chronicle-core | 0.8.0 |
+| vtm-chronicle-core | 0.8.1 |
 | vtm-chronicle-costoryteller | 0.6.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
-| vtm-chronicle-phone | 0.35.1 |
+| vtm-chronicle-phone | 0.35.2 |
 | vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.13.3 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.3.0 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.0 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.4 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -220,6 +220,84 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-08, latest): the Twitter look
+
+Nightfeed 0.16.0: Poorly wanted Nightfeed to look like Twitter and be called
+Twitter (personal use). World setting `look` (twitter default | photo,
+requiresReload). `xLook()` in feed.js picks the phone label (`AppLabelX`),
+bird icon and colour at registerApp; the template root gets `nf--x`; the skin
+is the last block of styles/feed.css (only `.nf.nf--x` rules). Template
+tweaks: bird brand, bell tab, "What's happening". Test
+`tests/browser/x-look-smoke.mjs` (LOOK=photo for the old look).
+
+0.16.1 (accuracy pass after Poorly's screenshot of tabs floating in a pop-out
+phone): `.vtm-phone-screen > .nf { flex: 0 0 auto }` (min-height 100% let the
+flex item shrink to one screen, so the sticky `.nf-top` left with it).
+`applyTwitterWords()` merges lang `XWords` over the module strings at
+setup/ready when the look is Twitter. Header avatar (`.nf-avatar--me`), tab bar
+Messages + `.nf-fab`, trend `volume` (city-sized, from posts + engagement),
+post head handle wrapped in `.nf-who-handle` so the time never truncates.
+CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
+13 checks incl. a pop-out scroll check.
+
+0.16.2: Poorly asked to tuck the game tools behind a small button. Data
+`showGame` (= photo look or `screen.gameOpen`) wraps the Heat strip, badges,
+fame bar and week; action `game-toggle` (chart button inline in app.hbs: home
+header after the avatar, profile actions). Inline, not a partial: an extra
+partial raced the un-awaited loadTemplates on first render. x-look-smoke 17.
+
+## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
+
+Nightfeed 0.15.1 + Scout helper 0.15.4: Poorly keeps the SPC folder for SPCs,
+so the Crowd tab no longer uses it. **Fetch from Unsplash**: `picQuery(member)`
+(crowd.js) maps each persona to ~20 shared searches; helper `POST /crowdpics`
+returns hotlinked square crops plus photographer; edits keep `img`, `imgId`,
+`imgCredit` (shown on the person page). **Use this folder**: any folder
+(`facesDir` in `cityCrowd`). Core 0.8.1 `faces()` stays but is unused.
+
+## What changed recently (2026-12-08, earlier): the city crowd
+
+Nightfeed 0.15.0 + Core 0.8.1. `scripts/crowd.js` (pure): a seeded crowd
+(default 400) of commenters with handles, names, bios, areas, hues and 25
+personas (line banks per topic, typing habits); `pickCommenters` weighs topic,
+cooldown (24h, regulars 2h), new faces, mood. feed.js: world setting
+`cityCrowd` {seed, count, removed, edits} (active GM seeds it on ready), reply
+records carry `crowdId` plus a persona snapshot (ids include the seed, so a
+New crowd never re-labels old comments), `planCrowdFans` replaces
+`planFans` for waves and settled city posts; history comments, live chat and
+exposure posts use the crowd. `crowdAuthor` in `authorOf`; new phone view
+`person`; City accounts tab `crowd`. AI `fans` prompt gets `{commenters}`.
+Core `api.portraits.faces({unused})`. Test `tests/browser/crowd-smoke.mjs`.
+
+## What changed recently (2026-12-08, earlier): real X profiles
+
+Nightfeed 0.14.2 + Scout helper 0.15.3 `/xprofile` (syndication
+timeline-profile page, `__NEXT_DATA__`): as-is X authors get real counts
+(`crowdFollowers`, new `crowdFollowing`), bio, avatar, banner, `xHandle`,
+`xSynced`, and 12 latest posts as `history` + `xHistory` posts
+(`applyXProfile`). Untested against real X; X may require login for that page.
+
+## What changed recently (2026-12-08, later): X videos, centred viewer
+
+Nightfeed 0.14.1 + Scout helper 0.15.2: X videos come through (helper
+`x_video` caches the mp4, client copies it via `uploadToWorld` into
+worlds/<world>/nightfeed-x, posts it as `reel` with `aspect`/`loop`; reelView
+`shape` gives `.nf-reel--fit`). Phone 0.35.2: `openImageViewer` applied its
+centring transform only after a click; now from the start (CSS + initial call).
+
+## What changed recently (2026-12-08): posts picked from X
+
+Poorly wanted real social posts in Nightfeed; X's API is paid, Reddit keys are
+out, Bluesky too small, Threads/Instagram need Meta app review. Chosen: a GM
+queue fed by hand-picked X links and screenshots. Nightfeed 0.14.0
+`scripts/x-queue.js` (queue in world setting `xQueue`, City accounts tab
+"From X"), `cityPostRecord` now takes real `draft.images`, prompts `xrewrite`
+and `xshot` (forge-link `writeXRewrite`, `readPostScreenshot`). Scout helper
+0.15.1 `POST /xpost` reads X's syndication JSON (token computed client-side)
+and falls back to oEmbed; without the helper the browser uses oEmbed JSONP.
+Untested against real X. Tests `tests/browser/x-queue-smoke.mjs`,
+`tests/scout-xpost-test.py`.
+
 ## What changed recently (2026-12-07, latest): stuck drop outline
 
 Phone 0.35.1 `extras.js` `_wireImageRouting`: the frame's dashed

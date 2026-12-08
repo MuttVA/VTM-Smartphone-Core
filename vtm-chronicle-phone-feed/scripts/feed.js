@@ -31,17 +31,19 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost, writeXRewrite, readPostScreenshot } from './forge-link.js'
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
 import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
-import { fanHandle } from './fame.js'
+import { fanHandle, fanCount } from './fame.js'
+import { buildCrowd, pickCommenters, lineFor, describe as describeMember, initialsOf as crowdInitials, hashString, PERSONAS, personaMix, picQuery } from './crowd.js'
 import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
+import { registerXQueueSetting, makeXQueue, findHelper as findScoutHelper } from './x-queue.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -292,7 +294,138 @@ function myProfileKey (identity) {
   return persona.name ? `p_${slugHandle(persona.handle || persona.name)}` : null
 }
 
+// ------------------------------------------------------------------ the city crowd (0.15)
+
+const CROWD_DEFAULT = { seed: 0, count: 400, removed: {}, edits: {} }
+function hashTag (text) {
+  let h = 2166136261
+  for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return h >>> 0
+}
+
+/** 0.16: the Twitter look (the default) or the original photo-app look. */
+function xLook () {
+  try { return game.settings.get(MODULE_ID, 'look') !== 'photo' } catch { return true }
+}
+
+/** 0.16.1: in the Twitter look, player-facing words become Twitter's (Tweet, Retweet, "Show 3 Tweets").
+ *  The overrides live in lang XWords and are merged over the module's strings once; the look needs a reload. */
+function applyTwitterWords () {
+  if (!xLook()) return
+  const t = game.i18n?.translations?.[MODULE_ID]
+  if (!t?.XWords || t._xApplied) return
+  const merge = (dst, src) => {
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object') { if (dst[k] && typeof dst[k] === 'object') merge(dst[k], v) } else if (k in dst) dst[k] = v
+    }
+  }
+  merge(t, t.XWords)
+  t._xApplied = true
+}
+const appLabel = () => L(xLook() ? 'AppLabelX' : 'AppLabel')
+
+function crowdState () {
+  try { return { ...CROWD_DEFAULT, ...(game.settings.get(MODULE_ID, 'cityCrowd') ?? {}) } } catch { return { ...CROWD_DEFAULT } }
+}
+let crowdIndex = { list: null, byId: new Map() }
+/** Everyone in the city crowd. The same on every client (built from a seed). */
+function getCrowd () {
+  const s = crowdState()
+  const list = buildCrowd({ ...s, seed: s.seed || 1 })
+  if (crowdIndex.list !== list) crowdIndex = { list, byId: new Map(list.map(m => [m.id, m])) }
+  return list
+}
+const crowdMember = id => id ? (getCrowd(), crowdIndex.byId.get(id)) ?? null : null
+const hueOf = s => hashString(s) % 360
+
+async function saveCrowd (patch) {
+  const next = { ...crowdState(), ...patch }
+  await game.settings.set(MODULE_ID, 'cityCrowd', next)
+  return next
+}
+
+/** When each crowd member last commented anywhere (last four days), so nobody shows up everywhere at once. */
+function recentCommenters () {
+  const since = Date.now() - 4 * DAY_MS
+  const recent = new Map()
+  const note = (id, at) => { if (id && at > (recent.get(id) ?? 0)) recent.set(id, at) }
+  for (const p of getAllPosts()) {
+    if ((p.created ?? 0) < since - DAY_MS) continue
+    for (const r of Object.values(p.replies ?? {})) if (r.crowdId && r.created > since) note(r.crowdId, r.created)
+    for (const f of p.crowd?.fans ?? []) if (f.crowdId && !f.posted) note(f.crowdId, Date.now())
+  }
+  for (const l of getLives()) for (const c of Object.values(l.chat ?? {})) if (c.crowdId && c.created > since) note(c.crowdId, c.created)
+  return recent
+}
+
+/** Crowd members who would comment on this post, people already on it left out. */
+function crowdFor (post, count, { mood = '', text = null } = {}) {
+  const already = new Set([
+    ...Object.values(post?.replies ?? {}).map(r => r.crowdId).filter(Boolean),
+    ...(post?.crowd?.fans ?? []).map(f => f.crowdId).filter(Boolean)
+  ])
+  return pickCommenters(getCrowd(), {
+    count,
+    text: text ?? `${post?.text ?? ''} ${post?.location ?? ''} ${post?.reel?.desc ?? ''}`,
+    news: post?.kind === 'news',
+    mood,
+    recent: recentCommenters(),
+    already
+  })
+}
+
+/** A stored reply from a crowd member. */
+function crowdReply (member, text, created, extra = {}) {
+  const id = foundry.utils.randomID()
+  return {
+    id,
+    authorUserId: null,
+    authorActorId: null,
+    authorName: null,
+    persona: { name: member?.name ?? 'someone', handle: member?.handle ?? fanHandle(), avatar: member?.img ?? '' },
+    crowd: true,
+    ...(member ? { crowdId: member.id } : {}),
+    text,
+    created,
+    chronicleLabel: created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created),
+    deleted: false,
+    ...extra
+  }
+}
+
+/** Fan comments for a wave: who, what and when (0-1 through the wave). */
+function planCrowdFans (post, likes, { thirsty = false } = {}) {
+  const count = fanCount(likes)
+  if (!count) return []
+  const members = crowdFor(post, count, { mood: thirsty ? 'thirsty' : '' })
+  const used = new Set()
+  return members.map(m => {
+    let text = lineFor(m, { text: post.text ?? '', news: post.kind === 'news', used })
+    if (thirsty && m.persona === 'thirsty' && Math.random() < 0.6) text = pick(THIRSTY_LINES)
+    return { at: Number((0.1 + Math.random() * 0.85).toFixed(2)), crowdId: m.id, handle: m.handle, text, posted: false }
+  }).sort((a, b) => a.at - b.at)
+}
+
+/** What a crowd comment, chat line or post shows for its author. */
+function crowdAuthor (entry) {
+  const m = crowdMember(entry.crowdId)
+  const handle = m?.handle ?? entry.persona?.handle ?? entry.handle ?? 'someone'
+  const name = m?.name ?? entry.persona?.name ?? handle
+  return {
+    key: null,
+    crowdId: m ? m.id : null,
+    name,
+    handle,
+    avatar: m?.img || entry.persona?.avatar || null,
+    initials: crowdInitials(m ? name : handle),
+    hue: m?.hue ?? hueOf(handle),
+    verified: false,
+    isFan: true
+  }
+}
+
 function authorOf (entry) {
+  if (entry.crowd === true && (entry.crowdId || entry.persona || entry.handle)) return crowdAuthor(entry)
   if (entry.persona) {
     const key = profileKeyOf(entry)
     // 0.13: a city account's name and picture live on its profile, so editing them updates every post.
@@ -384,7 +517,9 @@ function buildProfile (key) {
     banner: stored.banner ?? '',
     followers,
     followersLabel: compact(followers),
-    following: followingKeys(key).length,
+    following: followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0)),
+    // 0.14.2: an account brought in from X shows its real following count
+    followingLabel: compact(followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0))),
     postCount: posts.filter(p => !p.scrubbed).length,
     tier,
     tierLabel: L(`Fame.Tier${tier}`),
@@ -835,10 +970,11 @@ function incidentsFor (key) {
 async function exposeAccount (key, type) {
   const account = accountOf(key)
   if (!account) return null
-  const handle = fanHandle()
+  const stranger = crowdFor({ text: type }, 1)[0]
+  const handle = stranger?.handle ?? fanHandle()
   const own = getAllPosts().filter(p => !p.deleted && profileKeyOf(p) === key && imagesOf(p).length).sort((a, b) => b.created - a.created)[0]
   const images = ['aging', 'mirror', 'latenight'].includes(type) && own ? [imagesOf(own)[0]] : []
-  let persona = { name: handle, handle }
+  let persona = { name: stranger?.name ?? handle, handle, avatar: stranger?.img ?? '' }
   let text = exposureText(type, account.handle)
   if (aiCityOn()) {
     try {
@@ -976,7 +1112,10 @@ function reelView (post) {
     video: r.video || null,
     secs: clock(r.secs || reelSeconds(r.desc, post.id)),
     style: photoStyle(r.desc || 'night video', `${post.id}:reel`),
-    plays: compact(viewsOf(post))
+    plays: compact(viewsOf(post)),
+    // 0.14.1: a video brought in from X keeps its own shape (wide or tall) instead of the reel's crop
+    shape: r.video && Number(r.aspect) > 0 ? `aspect-ratio: ${Math.min(2.4, Math.max(0.5, Number(r.aspect))).toFixed(4)}` : '',
+    gif: !!r.loop
   }
 }
 
@@ -1242,6 +1381,10 @@ async function renderFeed (contentEl, context) {
   const data = {
     isGM,
     view: screen.view,
+    xLook: xLook(),
+    // 0.16.2: in the Twitter look the game tools (Heat strip, fame bar, badges, the week) hide behind a small button.
+    showGame: !xLook() || screen.gameOpen === true,
+    gameOpen: screen.gameOpen === true,
     is: { [screen.view.replace(/-(\w)/g, (m, c) => c.toUpperCase())]: true },
     me,
     myKey,
@@ -1304,7 +1447,14 @@ async function renderFeed (contentEl, context) {
       } else {
         const recent = visible.filter(p => !p.scrubbed && !p.history).sort((a, b) => b.created - a.created).slice(0, 80)
         const counts = tagCounts(recent)
-        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0) }))
+        // 0.16.1: the Twitter look shows a city-sized volume ("2.4K posts"), like a real trend. It grows
+        // with the tag's posts and how much the crowd engaged with them, so it stays steady between renders.
+        const volumeOf = (tag) => {
+          const tagged = recent.filter(p => tagsIn(p.text).includes(tag))
+          const eng = tagged.reduce((sum, p) => sum + engagementOf(p), 0)
+          return compact(Math.round(tagged.length * 37 + eng / 6 + (hashTag(tag) % 90)))
+        }
+        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0), volume: volumeOf(tag) }))
         const followed = new Set(followingKeys(myKey))
         data.suggested = allAccountKeys().filter(k => k !== myKey && !followed.has(k))
           .sort((a, b) => followerCount(b) - followerCount(a)).slice(0, 6)
@@ -1432,6 +1582,40 @@ async function renderFeed (contentEl, context) {
       data.people = keys.map(k => ({ ...accountOf(k, cache), following: !!myKey && isFollowing(myKey, k), canFollow: !!myKey && k !== myKey }))
       break
     }
+    case 'person': {
+      // 0.15: someone from the city crowd, tapped from a comment
+      const m = crowdMember(screen.crowdId)
+      if (!m) { screen.view = screen.back.pop() ?? 'home'; return renderFeed(contentEl, context) }
+      const comments = []
+      for (const p of visible) {
+        for (const r of Object.values(p.replies ?? {})) {
+          if (r.deleted || r.crowdId !== m.id) continue
+          comments.push({ postId: p.id, on: authorOf(p).handle, html: richText(r.text), created: r.created, timeLabel: timeLabel(r) })
+        }
+      }
+      comments.sort((a, b) => b.created - a.created)
+      const day = 24 * 3600 * 1000
+      data.person = {
+        id: m.id,
+        name: m.name,
+        handle: m.handle,
+        avatar: m.img || '',
+        credit: m.img ? m.imgCredit || '' : '',
+        initials: crowdInitials(m.name),
+        hue: m.hue,
+        bio: m.bio,
+        area: m.area,
+        joinedLabel: L('Crowd.Joined', { year: m.joined }),
+        kind: PERSONAS[m.persona]?.label ?? m.persona,
+        regular: !!m.regular,
+        followersLabel: compact(m.followers),
+        followingLabel: compact(m.following),
+        // Their own posts are older than the chronicle's feed: a few days to a few weeks back.
+        posts: m.posts.map((text, i) => ({ text, age: relativeTime(Date.now() - ((m.n % 5) + 2 + i * (3 + (m.n % 7))) * day) })),
+        comments: comments.slice(0, 30)
+      }
+      break
+    }
     case 'compose': {
       const c = screen.compose
       const savedPersona = getSavedPersona()
@@ -1552,7 +1736,7 @@ async function renderFeed (contentEl, context) {
         draft: screen.liveCommentDraft ?? '',
         duration: relativeTime(live.started),
         chat: chat.map(c => {
-          const author = c.crowd ? { name: c.handle, handle: c.handle, initials: initialsOf(c.handle), isFan: true } : authorOf(c)
+          const author = c.crowd ? crowdAuthor(c) : authorOf(c)
           return { id: c.id, author, html: richText(c.text), isHost: !c.crowd && profileKeyOf(c) === key }
         })
       }
@@ -2189,6 +2373,9 @@ function wireFeed (contentEl, context, screen, identity) {
       case 'shell-more':
         screen.shellMenu = !contentEl.querySelector('.nf-shell-menu')
         return renderFeed(contentEl, context)
+      case 'game-toggle':
+        screen.gameOpen = screen.gameOpen !== true
+        return renderFeed(contentEl, context)
       case 'week-toggle':
         screen.weekOpen = screen.weekOpen !== true
         return renderFeed(contentEl, context)
@@ -2225,6 +2412,25 @@ function wireFeed (contentEl, context, screen, identity) {
         return renderFeed(contentEl, context)
       case 'profile':
         return openProfile(contentEl, context, screen, button.dataset.key)
+      case 'crowd':
+        if (!crowdMember(button.dataset.id)) return
+        coreUi()?.sound?.('tap')
+        return go(contentEl, context, screen, 'person', { crowdId: button.dataset.id })
+      case 'crowd-regular': {
+        if (!game.user.isGM) return
+        const m = crowdMember(button.dataset.id)
+        if (!m) return
+        const st = crowdState()
+        await saveCrowd({ edits: { ...st.edits, [m.id]: { ...(st.edits?.[m.id] ?? {}), regular: !m.regular } } })
+        return renderFeed(contentEl, context)
+      }
+      case 'crowd-remove': {
+        if (!game.user.isGM) return
+        const st = crowdState()
+        await saveCrowd({ removed: { ...st.removed, [button.dataset.id]: true } })
+        screen.view = screen.back.pop() ?? 'home'
+        return renderFeed(contentEl, context)
+      }
       case 'profile-tab':
         captureDrafts(contentEl, screen)
         screen.profileTab = button.dataset.tab
@@ -2338,7 +2544,7 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!holder || !post) return
         const current = getSaved(context)
         await holder.setFlag(MODULE_ID, 'saved', { ...current, [id]: current[id] ? null : Date.now() })
-        if (!current[id]) coreUi()?.toast?.(L('Post.SavedToast'), { title: L('AppLabel'), tone: 'accent' })
+        if (!current[id]) coreUi()?.toast?.(L('Post.SavedToast'), { title: appLabel(), tone: 'accent' })
         return renderFeed(contentEl, context)
       }
       case 'vote': {
@@ -2674,9 +2880,10 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!liveOn(live) || !text) return
         const cid = foundry.utils.randomID()
         const anon = game.user.isGM && screen.liveAnon
-        const handle = anon ? fanHandle() : null
+        const stranger = anon ? crowdFor({ text: live.title ?? '' }, 1)[0] : null
+        const handle = anon ? stranger?.handle ?? fanHandle() : null
         const comment = anon
-          ? { id: cid, crowd: true, handle, text, created: Date.now() }
+          ? { id: cid, crowd: true, handle, ...(stranger ? { crowdId: stranger.id } : {}), text, created: Date.now() }
           : { id: cid, authorUserId: game.user.id, authorActorId: identity?.actorId ?? null, authorName: identity?.actorId ? game.actors.get(identity.actorId)?.name ?? null : null, persona: identity?.persona ? personaFromScreen(contentEl, screen) : null, text, created: Date.now() }
         screen.liveCommentDraft = ''
         const field = contentEl.querySelector('[data-field="live-comment"]')
@@ -2720,7 +2927,7 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!key) return
         if (aiCityOn()) ui.notifications.info(L('Ai.Writing'))
         await exposeAccount(key, button.dataset.type)
-        coreUi()?.toast?.(L('Exposure.Posted'), { title: L('AppLabel'), tone: 'warn' })
+        coreUi()?.toast?.(L('Exposure.Posted'), { title: appLabel(), tone: 'warn' })
         return
       }
       case 'open-prompts':
@@ -3014,7 +3221,9 @@ async function aiFanPass (postId) {
       text: post.text,
       hasImage: !!post.image,
       isNews: post.kind === 'news',
-      followers: compact(key ? followerCount(key) : 0)
+      followers: compact(key ? followerCount(key) : 0),
+      // 0.15: who is commenting, so each line is in that person's voice
+      commenters: pending.map(f => crowdMember(f.crowdId)).map((m, i) => m ? describeMember(m) : `@${pending[i].handle}`)
     }, pending.length)
     if (!lines.length) return
     // Re-read: the wave may have moved on while the AI was writing.
@@ -3213,11 +3422,11 @@ async function storeHistory (actor, raw, followers) {
   for (const h of planned) {
     const id = foundry.utils.randomID()
     const replies = {}
+    const who = crowdFor({ text: h.text }, h.comments.length)
     h.comments.forEach((text, i) => {
-      const rid = foundry.utils.randomID()
-      const handle = fanHandle()
       const created = h.created + (i + 1) * (10 + Math.random() * 50) * 60000
-      replies[rid] = { id: rid, authorUserId: null, authorActorId: null, authorName: null, persona: { name: handle, handle, avatar: '' }, crowd: true, text, created, chronicleLabel: chronicleDateAt(created), deleted: false }
+      const reply = crowdReply(who[i] ?? null, text, created, { chronicleLabel: chronicleDateAt(created) })
+      replies[reply.id] = reply
     })
     changes[`posts.${id}`] = {
       id,
@@ -3425,6 +3634,8 @@ async function restoreBuiltins () {
 function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, settled = false } = {}) {
   const base = newPostRecord({ actorId: null })
   const photos = (draft.photos ?? []).map(d => String(d ?? '').trim().slice(0, 200)).filter(Boolean).slice(0, MAX_IMAGES)
+  // 0.14: real pictures (posts brought in from X); `photos` are described ones that draw blurred.
+  const images = (draft.images ?? []).map(src => String(src ?? '').trim()).filter(Boolean).slice(0, MAX_IMAGES)
   const post = {
     ...base,
     persona: { name: acc.name, handle: acc.handle, avatar: acc.avatar || '' },
@@ -3436,17 +3647,20 @@ function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, 
     chronicleLabel: scheduled ? null : created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created),
     city: acc.id,
     ...(photos.length ? { photos } : {}),
+    ...(images.length ? { images, image: images[0] } : {}),
+    // 0.14.1: a real video (from X) plays as a reel, in its own shape
+    ...(draft.reel?.video ? { reel: { desc: String(draft.reel.desc ?? '').slice(0, 120), video: draft.reel.video, secs: Number(draft.reel.secs) || reelSeconds(draft.reel.desc ?? '', created), ...(draft.reel.aspect ? { aspect: Number(draft.reel.aspect) } : {}), ...(draft.reel.loop ? { loop: true } : {}) } } : {}),
     ...(draft.spicy ? { spicy: true } : {}),
     ...(scheduled ? { scheduled: true } : {})
   }
   if (settled) {
     const n = settledNumbers(acc.followers)
     post.crowd = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
-    for (const fan of planFans(post, n.likes).slice(0, 3)) {
-      const rid = foundry.utils.randomID()
+    for (const fan of planCrowdFans(post, n.likes).slice(0, 3)) {
       const at = created + (5 + Math.random() * 90) * 60000
       if (at > Date.now()) continue
-      post.replies[rid] = { id: rid, authorUserId: null, authorActorId: null, authorName: null, persona: { name: fan.handle, handle: fan.handle, avatar: '' }, crowd: true, text: fan.text, created: at, chronicleLabel: chronicleStampAt(at), deleted: false }
+      const reply = crowdReply(crowdMember(fan.crowdId), fan.text, at)
+      post.replies[reply.id] = reply
     }
   }
   return post
@@ -3460,7 +3674,7 @@ async function writeCityPosts (items) {
   const ids = []
   const synced = new Set()
   for (const { acc, draft, opts } of items) {
-    if (!draft?.text?.trim() && !(draft?.photos ?? []).length) continue
+    if (!draft?.text?.trim() && !(draft?.photos ?? []).length && !(draft?.images ?? []).length && !draft?.reel?.video) continue
     if (!synced.has(acc.id)) { Object.assign(changes, cityProfileChanges(acc)); synced.add(acc.id) }
     const post = cityPostRecord(acc, draft, opts)
     if (!post.scheduled) knownPostIds.add(post.id)
@@ -3650,7 +3864,181 @@ const cityController = {
   ensureStore: () => (findStore() ? null : ensureStore()),
   getSetting: key => game.settings.get(MODULE_ID, key),
   setSetting: (key, value) => game.settings.set(MODULE_ID, key, value),
-  openProfile: handle => phoneRef ? null : null
+  openProfile: handle => phoneRef ? null : null,
+  xAuthors: () => xAuthors(),
+  // 0.15: the city crowd (who comments)
+  crowd: {
+    list: () => getCrowd(),
+    state: () => crowdState(),
+    mix: () => personaMix(getCrowd()),
+    personas: () => PERSONAS,
+    comments: () => crowdCommentCounts(),
+    edit: (id, patch) => { const st = crowdState(); return saveCrowd({ edits: { ...st.edits, [id]: { ...(st.edits?.[id] ?? {}), ...patch } } }) },
+    remove: id => saveCrowd({ removed: { ...crowdState().removed, [id]: true } }),
+    restore: () => saveCrowd({ removed: {} }),
+    add: n => saveCrowd({ count: Math.min(2000, (crowdState().count ?? 400) + n) }),
+    rebuild: () => saveCrowd({ seed: 1 + Math.floor(Math.random() * 2 ** 31), removed: {}, edits: {} }),
+    fetchPictures: share => crowdPicturesFetch(share),
+    folderPictures: (share, dir) => crowdPicturesFolder(share, dir),
+    setFolder: dir => saveCrowd({ facesDir: String(dir ?? '').trim() }),
+    clearPictures: () => { const st = crowdState(); return saveCrowd({ edits: Object.fromEntries(Object.entries(st.edits ?? {}).map(([id, e]) => [id, { ...e, img: '', imgId: '', imgCredit: '' }])) }) }
+  },
+  // 0.14: hand-picked posts from X (links and screenshots)
+  get x () {
+    xQueue ??= makeXQueue({
+      upload: file => phoneRef?.uploadImageFile?.(file) ?? null,
+      uploadVideo: file => uploadToWorld(file, 'nightfeed-x'),
+      roster: () => getRoster(),
+      aiReady: () => forgeReady(),
+      readShot: url => readPostScreenshot(url),
+      rewrite: ({ original, accounts, note }) => writeXRewrite({ original, note, accounts: accounts.map(a => ({ ...a, voiceLabel: VOICES[a.voice]?.label ?? a.voice })) }),
+      imageDataUrl: (src, max) => imageDataUrl(src, max),
+      sample: roster => aiSample(roster),
+      pickAccount: roster => pickAccount(roster, { afterDark: afterDarkShare() }),
+      post: async ({ acc, draft, opts }) => (await writeCityPosts([{ acc, draft, opts }]))[0] ?? null,
+      slug: s => citySlug(s),
+      planTimes: (n, from, to) => planTimes(n, from, to),
+      profileSynced: handle => getProfiles()[`p_${handle}`]?.xSynced ?? 0,
+      applyProfile: (acc, user, posts) => applyXProfile(acc, user, posts)
+    })
+    return xQueue
+  }
+}
+let xQueue = null
+
+/** How many comments each crowd member has left, across the feed and live chats. */
+function crowdCommentCounts () {
+  const n = new Map()
+  for (const p of getAllPosts()) for (const r of Object.values(p.replies ?? {})) if (r.crowdId && !r.deleted) n.set(r.crowdId, (n.get(r.crowdId) ?? 0) + 1)
+  for (const l of getLives()) for (const c of Object.values(l.chat ?? {})) if (c.crowdId) n.set(c.crowdId, (n.get(c.crowdId) ?? 0) + 1)
+  return n
+}
+
+/** Crowd members without a picture who should get one so that `share` (0-1) of `pool` has one, shuffled. */
+function crowdNeedingPictures (pool, share) {
+  const want = Math.round(pool.length * Math.max(0, Math.min(1, share)))
+  const have = pool.filter(m => m.img).length
+  return pool.filter(m => !m.img).sort(() => Math.random() - 0.5).slice(0, Math.max(0, want - have))
+}
+
+/**
+ * 0.15.1: pictures from Unsplash through Scene Scout's helper, fitting each person (a face for most; a dog, a car,
+ * a plate of food or a sunset for some, like real accounts). The pictures stay on Unsplash (their API asks for
+ * that) and each keeps its photographer's credit. Returns { given, limited, reason }.
+ */
+async function crowdPicturesFetch (share = 0.5) {
+  const base = await findScoutHelper()
+  if (!base) return { given: 0, reason: 'needs-helper' }
+  const need = crowdNeedingPictures(getCrowd(), share)
+  if (!need.length) return { given: 0, reason: 'enough' }
+  const wants = {}
+  for (const m of need) { const q = picQuery(m); wants[q] = (wants[q] ?? 0) + 1 }
+  const seen = getCrowd().map(m => m.imgId).filter(Boolean)
+  const res = await fetch(`${base}/crowdpics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wants, seen }), signal: AbortSignal.timeout(120000) })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body?.error || `helper ${res.status}`)
+  if (body.ok === false) return { given: 0, reason: body.reason || 'failed' }
+  const pics = body.pics ?? {}
+  const edits = { ...crowdState().edits }
+  let given = 0
+  for (const m of need) {
+    const p = pics[picQuery(m)]?.shift()
+    if (!p?.url) continue
+    edits[m.id] = { ...(edits[m.id] ?? {}), img: p.url, imgId: String(p.id ?? ''), imgCredit: p.credit ? `${p.credit} / Unsplash` : 'Unsplash' }
+    given++
+  }
+  if (given) await saveCrowd({ edits })
+  return { given, limited: !!body.limited, short: given < need.length }
+}
+
+/** 0.15.1: pictures from a folder the GM chose (and its subfolders, two deep). Small businesses keep their initials. */
+async function crowdPicturesFolder (share = 0.5, dir = '') {
+  dir = String(dir ?? '').trim().replace(/\/+$/, '')
+  if (!dir) return { given: 0, reason: 'no-folder' }
+  const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker?.implementation ?? globalThis.FilePicker
+  const files = []
+  const walk = async (d, depth) => {
+    let res
+    try { res = await FP.browse('data', d) } catch (err) { if (d === dir) throw new Error(L('Crowd.FolderUnreadable', { dir, error: err.message })); return }
+    for (const f of res?.files ?? []) if (/\.(png|jpe?g|webp|gif|avif)$/i.test(f)) files.push(f)
+    if (depth < 2) for (const sub of (res?.dirs ?? []).slice(0, 40)) await walk(sub, depth + 1)
+  }
+  await walk(dir, 0)
+  const crowd = getCrowd()
+  const taken = new Set(crowd.map(m => m.img).filter(Boolean))
+  const free = files.filter(f => !taken.has(f)).sort(() => Math.random() - 0.5)
+  if (!free.length) return { given: 0, reason: files.length ? 'all-used' : 'empty' }
+  const need = crowdNeedingPictures(crowd.filter(m => m.persona !== 'business'), share)
+  const edits = { ...crowdState().edits }
+  let given = 0
+  for (const m of need) {
+    if (!free.length) break
+    edits[m.id] = { ...(edits[m.id] ?? {}), img: free.shift(), imgId: '', imgCredit: '' }
+    given++
+  }
+  if (given) await saveCrowd({ edits, facesDir: dir })
+  return { given, short: given < need.length }
+}
+
+/**
+ * 0.14.2: an X author's real profile on their Nightfeed profile: counts, bio, pictures, and their
+ * latest posts as history (on their page and in search, never in the home feed). Replaces what an
+ * earlier sync brought.
+ */
+async function applyXProfile (acc, user, posts) {
+  if (!findStore()) await ensureStore()
+  const key = `p_${acc.handle}`
+  const prof = getProfiles()[key] ?? {}
+  const changes = {
+    [`profiles.${key}.city`]: prof.city || acc.id,
+    [`profiles.${key}.xSynced`]: Date.now()
+  }
+  if (user.name) changes[`profiles.${key}.name`] = user.name
+  if (user.handle) changes[`profiles.${key}.xHandle`] = user.handle
+  if (user.bio) changes[`profiles.${key}.bio`] = user.bio
+  if (user.avatar) changes[`profiles.${key}.avatar`] = user.avatar
+  if (user.banner) changes[`profiles.${key}.banner`] = user.banner
+  if (user.verified) changes[`profiles.${key}.verified`] = true
+  if (user.followers !== null && user.followers !== undefined) changes[`profiles.${key}.crowdFollowers`] = Math.max(0, user.followers - realFollowerKeys(prof).length)
+  if (user.following !== null && user.following !== undefined) changes[`profiles.${key}.crowdFollowing`] = Math.max(0, user.following)
+  for (const old of getAllPostsRaw().filter(p => p.xHistory && profileKeyOf(p) === key)) changes[`posts.-=${old.id}`] = null
+  const persona = { name: user.name || acc.name, handle: acc.handle, avatar: user.avatar || acc.avatar || '' }
+  const now = Date.now()
+  posts.forEach((p, i) => {
+    const id = foundry.utils.randomID()
+    const created = Math.min(now - 60000 * (i + 1), p.created ?? now - (i + 1) * 9 * 3600 * 1000)
+    const images = (p.images ?? []).slice(0, MAX_IMAGES)
+    changes[`posts.${id}`] = {
+      ...newPostRecord({ actorId: null }),
+      id,
+      authorUserId: game.user.id,
+      persona,
+      text: p.text,
+      images,
+      image: images[0] ?? null,
+      created,
+      chronicleLabel: chronicleDateAt(created),
+      city: acc.id,
+      history: true,
+      xHistory: true,
+      crowd: { likes: p.likes, reposts: p.reposts, followers: 0, done: true }
+    }
+  })
+  await writeStore(changes, { quiet: true })
+}
+
+/** Accounts brought in from X as their real authors (for "Refresh real profiles"). */
+function xAuthors () {
+  return Object.entries(getProfiles()).filter(([key, p]) => String(p?.city ?? '').startsWith('x_')).map(([key, p]) => ({ key, handle: key.slice(2), name: p.name, xHandle: p.xHandle || key.slice(2) }))
+}
+
+/** 0.14.1: a file (an X video) into worlds/<world>/<sub>, made if missing. Returns its path. */
+async function uploadToWorld (file, sub) {
+  const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker?.implementation ?? globalThis.FilePicker
+  const dir = `worlds/${game.world.id}/${sub}`
+  try { await FP.createDirectory('data', dir) } catch { /* it's there already */ }
+  const result = await FP.upload('data', dir, file, {}, { notify: false })
+  return result?.path ?? null
 }
 
 let cityApp = null
@@ -3669,13 +4057,12 @@ function crowdNow (crowd) {
 /** Starts (or restarts, for a Boost) a post's wave from wherever its numbers are now. */
 function waveRecord (post, target, duration, extraFans = true) {
   const current = crowdNow(post.crowd)
-  const fans = extraFans && fansOn() && !post.repostOf
-    ? planFans(post, Math.max(0, target.likes - current.likes))
-    : []
   // Nightfeed 0.11: a character's photo (or an After Dark post) draws a thirstier crowd.
-  if (fans.length && thirstyOn() && post.kind !== 'news' && (post.spicy || (imagesOf(post).length && isPlayerKey(profileKeyOf(post))))) {
-    for (const fan of fans) if (Math.random() < 0.6) fan.text = pick(THIRSTY_LINES)
-  }
+  // 0.15: the commenters come from the city crowd, picked for what the post is about.
+  const thirsty = thirstyOn() && post.kind !== 'news' && !!(post.spicy || (imagesOf(post).length && isPlayerKey(profileKeyOf(post))))
+  const fans = extraFans && fansOn() && !post.repostOf
+    ? planCrowdFans(post, Math.max(0, target.likes - current.likes), { thirsty })
+    : []
   // Some of the new audience votes in the poll, if there is one.
   let pollTarget = post.crowd?.pollTarget ?? null
   if (post.poll?.options?.length) {
@@ -3803,19 +4190,11 @@ async function crowdTick () {
     for (const fan of fans) {
       if (fan.posted || fan.at > fraction) continue
       fansLanded = true
-      const replyId = foundry.utils.randomID()
-      changes[`posts.${post.id}.replies.${replyId}`] = {
-        id: replyId,
-        authorUserId: null,
-        authorActorId: null,
-        authorName: null,
-        persona: { name: fan.handle, handle: fan.handle, avatar: '' },
-        crowd: true,
-        text: fan.text,
-        created: now,
-        chronicleLabel: chronicleStamp(),
-        deleted: false
-      }
+      const member = crowdMember(fan.crowdId)
+      const reply = member
+        ? crowdReply(member, fan.text, now)
+        : { id: foundry.utils.randomID(), authorUserId: null, authorActorId: null, authorName: null, persona: { name: fan.handle, handle: fan.handle, avatar: '' }, crowd: true, text: fan.text, created: now, chronicleLabel: chronicleStamp(), deleted: false }
+      changes[`posts.${post.id}.replies.${reply.id}`] = reply
     }
     if (fansLanded) changes[`posts.${post.id}.crowd.fans`] = fans.map(fan => fan.at <= fraction ? { ...fan, posted: true } : fan)
     landReactions(post, fraction >= 1 ? 1 : fraction, now, changes)
@@ -3845,7 +4224,8 @@ async function crowdTick () {
     for (let i = 0; i < chatCount; i++) {
       const cid = foundry.utils.randomID()
       const text = lineIdx < lines.length ? lines[lineIdx++] : liveLine(heatLevel)
-      changes[`lives.${live.id}.chat.${cid}`] = { id: cid, crowd: true, handle: fanHandle(), text, created: now + i }
+      const m = crowdFor({ text: live.title ?? '' }, 1)[0]
+      changes[`lives.${live.id}.chat.${cid}`] = { id: cid, crowd: true, handle: m?.handle ?? fanHandle(), ...(m ? { crowdId: m.id } : {}), text, created: now + i }
     }
     changes[`lives.${live.id}.crowd`] = {
       target,
@@ -4448,7 +4828,7 @@ async function addToHighlight (key, story) {
     changes[`profiles.${key}.highlights.${hid}.cover`] = story.image
   }
   await writeStore(changes)
-  coreUi()?.toast?.(L('Highlight.Saved'), { title: L('AppLabel') })
+  coreUi()?.toast?.(L('Highlight.Saved'), { title: appLabel() })
 }
 
 // ------------------------------------------------------------------ api
@@ -4609,6 +4989,20 @@ function checkForNewActivity () {
 // ------------------------------------------------------------------ hooks
 
 Hooks.once('init', () => {
+  registerXQueueSetting()
+  // 0.15: the city crowd (who comments). Built from a seed, so only the GM's changes are stored.
+  game.settings.register(MODULE_ID, 'cityCrowd', { scope: 'world', config: false, type: Object, default: CROWD_DEFAULT })
+  // 0.16: the app's look. Twitter (a text-first timeline, called Twitter on the phone) or Photo (the original Nightfeed look).
+  game.settings.register(MODULE_ID, 'look', {
+    name: `${MODULE_ID}.Settings.Look.Name`,
+    hint: `${MODULE_ID}.Settings.Look.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { twitter: `${MODULE_ID}.Settings.Look.twitter`, photo: `${MODULE_ID}.Settings.Look.photo` },
+    default: 'twitter',
+    requiresReload: true
+  })
   game.settings.register(MODULE_ID, 'heat', {
     scope: 'world',
     config: false,
@@ -4831,10 +5225,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   phone.registerApp({
     id: MODULE_ID,
-    label: `${MODULE_ID}.AppLabel`,
-    icon: 'fa-solid fa-moon',
+    // 0.16: called Twitter, with the bird, in the Twitter look
+    label: xLook() ? `${MODULE_ID}.AppLabelX` : `${MODULE_ID}.AppLabel`,
+    icon: xLook() ? 'fa-brands fa-twitter' : 'fa-solid fa-moon',
     order: 25,
-    color: 'linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%)',
+    color: xLook() ? '#1d9bf0' : 'linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%)',
     // Listed in the GM Panel too: the GM's own phone is where outlets and
     // personas post from and where the heat meter is driven.
     adminAccess: true,
@@ -4905,6 +5300,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     callOffHunter,
     /** GM: open the AI prompt editor, optionally on one job (voice, city, fans, live, dm, deal, exposure, npc, history, react, hunter, memory). */
     openPrompts: job => openPromptEditor(job),
+    /** 0.15: the city crowd, everyone who can comment: [{id, name, handle, persona, bio, area, img, regular, …}]. */
+    crowd: () => getCrowd(),
     TIERS
   }
   game.socket?.on(SOCKET, onSocket)
@@ -4913,9 +5310,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   console.log(`${MODULE_ID} | Registered with the phone`)
 })
 
+Hooks.once('setup', applyTwitterWords)
+
 Hooks.once('ready', () => {
+  applyTwitterWords()
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(L('errors.PhoneMissing'))
+  }
+  // 0.15: each world gets its own city crowd
+  if (isActiveGM() && !crowdState().seed) {
+    saveCrowd({ seed: 1 + Math.floor(Math.random() * 2 ** 31) }).catch(err => console.warn(`${MODULE_ID} | city crowd`, err))
   }
   // 0.13.2: the suite's portrait picker badges faces the city accounts already wear
   try {

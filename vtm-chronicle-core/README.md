@@ -98,6 +98,12 @@ Heat (up to 5). The Night Desk's City tab shows the whole feed.
 
 Checked in a mocked Foundry harness only. **Not checked:** in Foundry.
 
+## 0.8.1 (2026-12-08): faces without the picker
+
+`api.portraits.faces({ unused: true })` lists the pictures in the SPC
+portraits folder (optionally only the ones nobody wears yet) without opening
+the picker. Nightfeed 0.15 uses it to give its city crowd faces.
+
 ## 0.8.0 (2026-12-07): the SPC portrait picker, rebuilt
 
 Poorly found 0.7's drawer poor: a 340px strip of tiny square thumbnails, no

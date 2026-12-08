@@ -2102,6 +2102,306 @@ def do_page(body):
     return dict(candidates=cards, title=title, page=r.url, skipped=skipped)
 
 
+# --- Nightfeed: one X (Twitter) post from its link (0.15.1) ---
+
+X_STATUS = re.compile(r'(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com/([A-Za-z0-9_]{1,15})/status(?:es)?/(\d{5,25})', re.I)
+
+
+def x_data_url(url, max_bytes=8_000_000):
+    """A picture from X's servers as a data: URL (so Nightfeed can keep its own copy), or ''."""
+    try:
+        r = HTTP.get(url, timeout=20, headers=dict(BROWSER_HEAD, Accept='image/avif,image/webp,image/*,*/*;q=0.8'))
+        kind = (r.headers.get('Content-Type') or '').split(';')[0].strip()
+        if r.status_code != 200 or not kind.startswith('image/') or len(r.content) > max_bytes:
+            return ''
+        return f'data:{kind};base64,' + base64.b64encode(r.content).decode('ascii')
+    except Exception:
+        return ''
+
+
+class _OembedText(HTMLParser):
+    """The words of an embedded tweet's <p>, without its pic.twitter.com links (counted instead)."""
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.in_a = False
+        self.a_text = ''
+        self.parts = []
+        self.pics = 0
+        self.date = ''
+        self.after_p = False
+        self.last_a = ''
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'p':
+            self.depth += 1
+        elif tag == 'a':
+            self.in_a, self.a_text = True, ''
+        elif tag == 'br' and self.depth:
+            self.parts.append('\n')
+
+    def handle_endtag(self, tag):
+        if tag == 'p':
+            self.depth = max(0, self.depth - 1)
+            self.after_p = True
+        elif tag == 'a':
+            self.in_a = False
+            if self.depth:
+                if self.a_text.startswith('pic.twitter.com') or self.a_text.startswith('pic.x.com'):
+                    self.pics += 1
+                else:
+                    self.parts.append(self.a_text)
+            elif self.after_p:
+                self.last_a = self.a_text
+
+    def handle_data(self, data):
+        if self.in_a:
+            self.a_text += data
+        elif self.depth:
+            self.parts.append(data)
+
+
+def x_video(tid, md, max_bytes=120_000_000):
+    """An X video (or GIF) as an mp4 in the cache: {cache, secs, aspect, gif}, or None. Picks the best quality up to ~2.5 Mbps."""
+    variants = [v for v in ((md.get('video_info') or {}).get('variants') or []) if v.get('content_type') == 'video/mp4' and v.get('url')]
+    if not variants:
+        return None
+    variants.sort(key=lambda v: v.get('bitrate') or 0)
+    good = [v for v in variants if (v.get('bitrate') or 0) <= 2_600_000]
+    pick = (good or variants[:1])[-1]
+    out = CACHE / f'x-{tid}.mp4'
+    try:
+        if not out.exists() or out.stat().st_size == 0:
+            r = HTTP.get(pick['url'], timeout=60, stream=True, headers=BROWSER_HEAD)
+            if r.status_code != 200:
+                r.close()
+                return None
+            size = 0
+            with open(out, 'wb') as fh:
+                for chunk in r.iter_content(1 << 16):
+                    size += len(chunk)
+                    if size > max_bytes:
+                        break
+                    fh.write(chunk)
+            if size > max_bytes:
+                out.unlink(missing_ok=True)
+                return None
+    except Exception as e:
+        print(f'[scout] x video: {e}')
+        try:
+            out.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return None
+    info = md.get('video_info') or {}
+    ratio = info.get('aspect_ratio') or []
+    orig = md.get('original_info') or {}
+    aspect = (ratio[0] / ratio[1]) if len(ratio) == 2 and ratio[1] else ((orig.get('width') or 16) / (orig.get('height') or 9))
+    return dict(cache=f'/cache/{out.name}', secs=round((info.get('duration_millis') or 0) / 1000), aspect=round(aspect, 4),
+                gif=md.get('type') == 'animated_gif')
+
+
+def x_oembed(url):
+    r = HTTP.get('https://publish.twitter.com/oembed', params={'url': url, 'omit_script': '1', 'dnt': '1'}, timeout=20, headers=UA)
+    r.raise_for_status()
+    o = r.json()
+    p = _OembedText()
+    p.feed(o.get('html') or '')
+    handle = (o.get('author_url') or '').rstrip('/').split('/')[-1]
+    return dict(name=o.get('author_name') or handle, handle=handle, avatar='', verified=False,
+                text=''.join(p.parts).strip(), created=p.last_a.strip(), likes=None, replies=None,
+                photos=[], photoCount=p.pics, video=False, quoted=None, url=url, via='oembed')
+
+
+def _x_walk(node, found):
+    """Every tweet-shaped dict (id_str + text + user) anywhere in X's page data."""
+    if isinstance(node, dict):
+        if node.get('id_str') and ('full_text' in node or 'text' in node) and isinstance(node.get('user'), dict):
+            found.append(node)
+            return
+        for v in node.values():
+            _x_walk(v, found)
+    elif isinstance(node, list):
+        for v in node:
+            _x_walk(v, found)
+
+
+def _x_text(t):
+    text = t.get('full_text') or t.get('text') or ''
+    ents = t.get('entities') or {}
+    for u in ents.get('urls') or []:
+        if u.get('url'):
+            text = text.replace(u['url'], u.get('display_url') or u.get('expanded_url') or '')
+    for mm in (ents.get('media') or []) + ((t.get('extended_entities') or {}).get('media') or []):
+        if mm.get('url'):
+            text = text.replace(mm['url'], '')
+    text = re.sub(r'\s*https://t\.co/\w+\s*$', '', text).strip()
+    return text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+
+
+def do_crowdpics(body):
+    """POST /crowdpics {wants: {query: count}, seen: [photo ids]} -> {ok, pics: {query: [{id, url, credit, page}]}, limited, failed}.
+    Profile pictures for Nightfeed's city crowd (0.15.1), from Unsplash. The urls are Unsplash's own (hotlinked, as their
+    API asks), cropped square around a face. One search per query (Unsplash's free tier allows 50 an hour)."""
+    key = load_config().get('unsplashKey')
+    if not key:
+        return {'ok': False, 'reason': 'no-unsplash-key'}
+    wants = body.get('wants') or {}
+    seen = set(str(x) for x in (body.get('seen') or []))
+    pics, failed, limited = {}, [], False
+    for q, n in list(wants.items())[:24]:
+        q = str(q)[:60]
+        n = max(1, min(60, int(n or 1)))
+        got = []
+        page = 1 + int(time.time() // 7 + len(seen) + len(q)) % 3
+        for attempt in range(2):
+            try:
+                r = HTTP.get('https://api.unsplash.com/search/photos', timeout=20,
+                             headers={'Authorization': f'Client-ID {key}', 'Accept-Version': 'v1'},
+                             params=dict(query=q, per_page=30, page=page, content_filter='high'))
+            except Exception:
+                failed.append(q)
+                break
+            if r.status_code in (403, 429):
+                limited = True
+                break
+            if not r.ok:
+                failed.append(q)
+                break
+            for x in r.json().get('results', []):
+                pid = str(x.get('id') or '')
+                raw = (x.get('urls') or {}).get('raw')
+                if not pid or not raw or pid in seen:
+                    continue
+                seen.add(pid)
+                got.append(dict(id=pid, url=raw + ('&' if '?' in raw else '?') + 'w=320&h=320&fit=crop&crop=faces,entropy&q=75&fm=jpg',
+                                credit=((x.get('user') or {}).get('name') or '')[:60],
+                                page=(x.get('links') or {}).get('html', '')))
+            if len(got) >= n or page == 1:
+                break
+            page = 1
+        if limited:
+            break
+        if got:
+            pics[q] = got[:n]
+    return {'ok': True, 'pics': pics, 'limited': limited, 'failed': failed}
+
+
+def do_xprofile(body):
+    """POST /xprofile {handle, count} -> {ok, user:{name, handle, bio, followers, following, avatarData, bannerData}, posts:[...]}.
+    Reads X's public profile embed (no account). X sometimes refuses it; then ok is false with the reason."""
+    handle = re.sub(r'[^A-Za-z0-9_]', '', str(body.get('handle') or ''))[:15]
+    if not handle:
+        raise ValueError('No X handle.')
+    count = max(1, min(20, int(body.get('count') or 12)))
+    try:
+        r = HTTP.get(f'https://syndication.twitter.com/srv/timeline-profile/screen-name/{handle}', params={'showReplies': 'false'},
+                     timeout=25, headers=dict(BROWSER_HEAD, Accept='text/html,application/xhtml+xml,*/*;q=0.8'))
+    except Exception as e:
+        return dict(ok=False, reason=f'X did not answer ({e.__class__.__name__}).')
+    if r.status_code != 200:
+        return dict(ok=False, reason=f'X would not show the profile ({r.status_code}).')
+    m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', r.text, re.S)
+    if not m:
+        return dict(ok=False, reason='X sent the profile page without its data (it may want a login).')
+    try:
+        data = json.loads(m.group(1))
+    except Exception:
+        return dict(ok=False, reason='X sent profile data Scout could not read.')
+    tweets = []
+    _x_walk(data, tweets)
+    mine = [t for t in tweets if (t.get('user') or {}).get('screen_name', '').lower() == handle.lower() and not t.get('retweeted_status')]
+    if not tweets:
+        return dict(ok=False, reason='X showed no posts for that profile (private, empty, or it wants a login).')
+    u = (mine or tweets)[0].get('user') or {}
+    for t in tweets:                      # a retweet still carries the profile owner's counts on its outer user
+        if (t.get('user') or {}).get('screen_name', '').lower() == handle.lower():
+            u = t['user']
+            break
+    avatar = (u.get('profile_image_url_https') or '').replace('_normal.', '_400x400.')
+    banner = u.get('profile_banner_url') or ''
+    seen, posts = set(), []
+    for t in sorted(mine, key=lambda t: int(t.get('id_str') or 0), reverse=True):
+        if t['id_str'] in seen:
+            continue
+        seen.add(t['id_str'])
+        photos, video = [], False
+        for md in ((t.get('extended_entities') or {}).get('media') or (t.get('entities') or {}).get('media') or [])[:4]:
+            src = md.get('media_url_https') or ''
+            if md.get('type') in ('video', 'animated_gif'):
+                video = True
+            if src:
+                sep = '&' if '?' in src else '?'
+                photos.append(dict(src=src, data=x_data_url(f'{src}{sep}name=small') or x_data_url(src)))
+        posts.append(dict(id=t['id_str'], text=_x_text(t), created=t.get('created_at') or '', likes=t.get('favorite_count'),
+                          reposts=t.get('retweet_count'), replies=t.get('reply_count'), photos=photos, video=video))
+        if len(posts) >= count:
+            break
+    return dict(ok=True, user=dict(
+        name=u.get('name') or handle, handle=u.get('screen_name') or handle, bio=u.get('description') or '',
+        followers=u.get('followers_count'), following=u.get('friends_count'),
+        verified=bool(u.get('verified') or u.get('is_blue_verified')),
+        avatar=avatar, avatarData=x_data_url(avatar) if avatar else '',
+        banner=banner, bannerData=(x_data_url(f'{banner}/1500x500') or x_data_url(banner)) if banner else ''),
+        posts=posts)
+
+
+def do_xpost(body):
+    """POST /xpost {url, token} -> one X post: name, handle, avatar, text, photos (as data: URLs), likes."""
+    url = (body.get('url') or '').strip()
+    m = X_STATUS.search(url)
+    if not m:
+        raise ValueError('That is not a link to a post on X.')
+    tid = m.group(2)
+    url = f'https://x.com/{m.group(1)}/status/{tid}'
+    token = re.sub(r'[^a-z0-9]', '', str(body.get('token') or 'a').lower()) or 'a'
+    t = None
+    try:
+        r = HTTP.get('https://cdn.syndication.twimg.com/tweet-result', params={'id': tid, 'token': token, 'lang': 'en'},
+                     timeout=20, headers=dict(BROWSER_HEAD, Accept='application/json'))
+        if r.status_code == 200 and r.text.strip():
+            t = r.json()
+    except Exception as e:
+        print(f'[scout] x syndication: {e}')
+    if not t or t.get('__typename') == 'TweetTombstone' or not t.get('user'):
+        return x_oembed(url)            # X's embed page: words only (no photos or avatar)
+    user = t.get('user') or {}
+    text = t.get('text') or ''
+    ents = t.get('entities') or {}
+    for u in ents.get('urls') or []:
+        if u.get('url'):
+            text = text.replace(u['url'], u.get('display_url') or u.get('expanded_url') or '')
+    for mm in ents.get('media') or []:
+        if mm.get('url'):
+            text = text.replace(mm['url'], '')
+    text = re.sub(r'\s*https://t\.co/\w+\s*$', '', text).strip()
+    text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+    photos, video, clip = [], False, None
+    for md in (t.get('mediaDetails') or [])[:4]:
+        src = md.get('media_url_https') or ''
+        if md.get('type') in ('video', 'animated_gif'):
+            video = True
+            if clip is None:
+                clip = x_video(tid, md)          # 0.15.2: the video itself, kept in the cache for Nightfeed to copy
+                if clip:
+                    continue                     # its still frame isn't needed as a photo then
+        if src:
+            sep = '&' if '?' in src else '?'
+            photos.append(dict(src=src, data=x_data_url(f'{src}{sep}name=medium') or x_data_url(src)))
+    avatar = (user.get('profile_image_url_https') or '').replace('_normal.', '_400x400.')
+    q = t.get('quoted_tweet') or None
+    return dict(
+        name=user.get('name') or user.get('screen_name') or '',
+        handle=user.get('screen_name') or m.group(1),
+        avatar=avatar, avatarData=x_data_url(avatar) if avatar else '',
+        verified=bool(user.get('verified') or user.get('is_blue_verified')),
+        text=text, created=t.get('created_at') or '',
+        likes=t.get('favorite_count'), replies=t.get('conversation_count'),
+        photos=photos, photoCount=len(photos), video=video, clip=clip,
+        quoted=dict(name=(q.get('user') or {}).get('name') or '', handle=(q.get('user') or {}).get('screen_name') or '', text=q.get('text') or '') if q else None,
+        url=url, via='helper')
+
+
 # --- the inbox: Send to Scout (the bookmark) and the Scout inbox folder ---
 
 INBOX = {'seq': 0, 'items': [], 'boot': hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]}
@@ -2386,7 +2686,7 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read_bytes()
             self.send_response(200)
             self._cors()
-            self.send_header('Content-Type', 'image/jpeg' if f.suffix == '.jpg' else 'image/png')
+            self.send_header('Content-Type', {'.jpg': 'image/jpeg', '.mp4': 'video/mp4'}.get(f.suffix, 'image/png'))
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -2410,7 +2710,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
             fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision, '/quality': do_quality,
-                  '/page': do_page, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
+                  '/page': do_page, '/xpost': do_xpost, '/crowdpics': do_crowdpics, '/xprofile': do_xprofile, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -2419,7 +2719,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.15.0'
+VERSION = '0.15.4'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

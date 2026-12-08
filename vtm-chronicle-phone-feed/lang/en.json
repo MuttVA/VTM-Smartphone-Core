@@ -248,6 +248,12 @@
         "little": "A little",
         "normal": "Its fair share",
         "lots": "Lots"
+      },
+      "Look": {
+        "Name": "Look",
+        "Hint": "Twitter: a text-first timeline that looks like Twitter and is called Twitter on the phone. Photo: the original Nightfeed look (photo-first, stories on top). Posts, accounts and the crowd are the same either way.",
+        "twitter": "Twitter",
+        "photo": "Nightfeed (photo)"
       }
     },
     "City": {
@@ -320,7 +326,9 @@
       "Trending": "Trending tonight",
       "WhoToFollow": "Who to follow",
       "Photos": "Popular photos",
-      "TagPostsOne": "{n} post"
+      "TagPostsOne": "{n} post",
+      "TrendingX": "What's happening",
+      "TrendingIn": "Trending in Las Vegas"
     },
     "Activity": {
       "Someone": "Someone",
@@ -512,6 +520,14 @@
         "castimage": {
           "Label": "Account from a picture",
           "Hint": "City accounts window: the AI looks at a dropped picture and writes the account and its first posts. Needs a vision-capable model."
+        },
+        "xrewrite": {
+          "Label": "Post from X, rewritten",
+          "Hint": "City accounts → From X: rewrites a real post you picked from X as a post by one of your city accounts, keeping its photo."
+        },
+        "xshot": {
+          "Label": "Reading a screenshot",
+          "Hint": "City accounts → From X: reads a dropped screenshot of a post (author, words, likes, where the photo is). Needs a model that can see pictures."
         }
       },
       "Memory": "Use the Forge's Chronicle Memory.",
@@ -777,6 +793,202 @@
       "Made": "New accounts: {names}",
       "Failed": "That didn't work: {error}",
       "ImageAiFailed": "Nightfeed: the AI couldn't read that picture ({error}). The account was made with the picture; fill in the rest. Your Forge model may not accept images."
+    },
+    "XQueue": {
+      "Tab": "From X",
+      "AddTitle": "Bring in posts from X",
+      "AddHint": "Paste links to posts on X (one or many), or drop screenshots of posts from any app. They wait here until you post them as they are, have the AI rewrite them for one of your city accounts, schedule them, or skip them.",
+      "LinksPlaceholder": "https://x.com/someone/status/1234567890…",
+      "Add": "Add",
+      "DropTitle": "Drop screenshots here",
+      "DropHint": "Screenshots of posts from X, Instagram, Threads, TikTok… The AI reads the author and words, and cuts out the photo. You can also paste one with Ctrl+V.",
+      "DropHintNoAi": "Screenshots of posts from any app. Without the Forge's AI they come in blank: type the words and pick an account.",
+      "Browse": "Choose files",
+      "HelperOn": "Scene Scout's helper is running: links bring their photos, videos and the author's picture.",
+      "HelperOff": "Links bring the words and author. Start Scene Scout's helper on this PC to get their photos, videos and profile pictures too.",
+      "Waiting": "{count} waiting",
+      "LaterLabel": "Schedule spreads them",
+      "LaterHours": "over the next {hours} h",
+      "Unknown": "Unknown author",
+      "Screenshot": "Screenshot",
+      "Link": "X link",
+      "OpenOriginal": "Open the original on X",
+      "OpenShot": "Open the screenshot",
+      "Quoting": "Quoting {name}",
+      "DraftPlaceholder": "What the post says",
+      "RemovePhoto": "Leave this picture out",
+      "PostAs": "Post as",
+      "AsIs": "{name}, as it is",
+      "Auto": "A city account the AI picks",
+      "WholeShot": "Whole screenshot",
+      "WholeShotHint": "Use the whole screenshot as the post's picture instead",
+      "Rewrite": "Rewrite",
+      "RewriteHint": "The AI rewrites it in the chosen city account's voice (or picks one). You can edit the result before posting.",
+      "Skip": "Skip",
+      "SkipHint": "Remove it from the queue",
+      "Later": "Schedule",
+      "LaterHint": "Goes up at a random time within the hours chosen above, even when you're offline",
+      "Post": "Post now",
+      "Empty": "Nothing waiting. Paste X links or drop screenshots above.",
+      "Reading": "Reading the posts from X…",
+      "ReadingN": "Reading post {n} of {count}…",
+      "ReadingShot": "Reading the screenshot…",
+      "ReadingShotN": "Reading screenshot {n} of {count}…",
+      "NoLinks": "No links to posts on X found. They look like https://x.com/name/status/123…",
+      "Added": "{count} added to the queue.",
+      "Dupes": "{count} already in the queue or posted.",
+      "Failed": "{count} could not be read ({error}).",
+      "ShotFailed": "{count} screenshot(s) could not be read ({error}); fill them in by hand.",
+      "Rewriting": "The AI is rewriting it…",
+      "Rewritten": "Rewritten. Edit it if you like, then post.",
+      "Scheduled": "Scheduled within the next {hours} h.",
+      "ClearTitle": "Clear the queue",
+      "ClearConfirm": "Remove everything waiting in the From X queue? Nothing is posted.",
+      "Note": {
+        "PhotosNeedHelper": "This post has photos or a video. Start Scene Scout's helper and add the link again to bring them, or drop a screenshot instead.",
+        "PhotosFailed": "This post has photos that X wouldn't hand over. Drop a screenshot instead to keep them.",
+        "Video": "The original is a video, but X wouldn't hand it over; only its still frame comes along.",
+        "ReadFailed": "The AI couldn't read this screenshot. Type the words, or use the whole screenshot as the picture.",
+        "NoAi": "Without the Forge's AI the screenshot isn't read: type the words, or use the whole screenshot as the picture.",
+        "PostedBefore": "You brought this post in before; posting it again makes a second copy."
+      },
+      "RemoveVideo": "Leave the video out",
+      "VideoShort": "Video",
+      "ProfileSynced": "Their real X profile came along: followers, following, bio and {count} latest posts.",
+      "ProfileFailed": "Their real X profile didn't come along: {reason}",
+      "WhyHelper": "start Scene Scout's helper on this PC.",
+      "WhyOldHelper": "restart Scene Scout's helper so it has the update.",
+      "Refresh": "Refresh {count} real X profiles",
+      "RefreshHint": "Fetches the real followers, following, bio, pictures and latest 12 posts again for every author you posted as-is.",
+      "Refreshing": "Fetching real X profiles…",
+      "RefreshingN": "Profile {n} of {count}: {name}…",
+      "Refreshed": "{count} profiles brought up to date."
+    },
+    "Crowd": {
+      "Tab": "Crowd",
+      "Intro": "The strangers who comment, chat on lives and leave replies on history posts. Everyone is picked for what a post is about (foodies on food, dealers and tourists on casinos, the scanner crowd on news), and nobody comments everywhere at once: whoever spoke in the last day mostly sits out, new faces get a push, and a few regulars show up across the feed. Tap any commenter in the app to see their page.",
+      "Stats": "{total} people · {heard} have commented · {pictured} with pictures · {regulars} regulars",
+      "Add": "Add 50 people",
+      "Share": "Pictures for",
+      "Picturing": "Giving the crowd faces…",
+      "Pictured": "{count} people got a picture.",
+      "NoPics": "Remove all pictures",
+      "NoPicsTitle": "Remove the crowd's pictures",
+      "NoPicsConfirm": "Everyone in the crowd goes back to coloured initials. Old comments keep the picture they were posted with.",
+      "Restore": "Bring back {count} removed",
+      "Rebuild": "New crowd",
+      "RebuildTitle": "Make a whole new crowd",
+      "RebuildConfirm": "Replaces all of the crowd with new people (and drops your edits to it). Comments already posted keep the name and picture they had.",
+      "Rebuilt": "A new crowd moved in.",
+      "Added": "{count} more people joined the crowd.",
+      "Search": "Search name, handle, bio, area",
+      "AllKinds": "Everyone",
+      "Regulars": "Regulars",
+      "WithPictures": "With pictures",
+      "Regular": "Regular: shows up across the feed more often",
+      "RegularShort": "regular",
+      "Remove": "Remove from the crowd",
+      "Unpic": "Use initials instead of the picture",
+      "SaidHint": "Comments so far",
+      "More": "Show {count} more",
+      "Posts": "Posts",
+      "Comments": "Comments around the city",
+      "On": "on @{handle}'s post",
+      "NoComments": "Nothing yet.",
+      "Joined": "Joined {year}",
+      "PicsTitle": "Profile pictures",
+      "PicsIntro": "Pick how much of the crowd has a picture (real feeds are full of blank ones). Fetch from Unsplash gives each person a picture that fits them: a face for most, and a dog, a car, a plate of food or a sunset for some. Or use a folder of your own pictures. Your SPC portraits folder is never touched.",
+      "Fetch": "Fetch from Unsplash",
+      "FetchHint": "Needs Scene Scout's helper running on this PC, with its Unsplash key. The pictures stay on Unsplash (their rules ask for that) and each person's page credits the photographer.",
+      "Fetching": "Fetching pictures from Unsplash…",
+      "NeedsHelper": "Scene Scout's helper isn't running on this PC. Start it, then try again.",
+      "NoUnsplashKey": "Scene Scout's helper has no Unsplash key.",
+      "FetchFailed": "Couldn't fetch pictures: {error}",
+      "Enough": "That share of the crowd already has pictures. Pick a bigger share to add more.",
+      "Limited": "Unsplash's hourly limit was reached; click again in an hour for the rest.",
+      "Short": "Some searches ran out; click again for more.",
+      "FolderPlaceholder": "A folder of pictures, e.g. crowd-faces",
+      "Browse": "Choose a folder",
+      "UseFolder": "Use this folder",
+      "NoFolder": "Choose a folder first.",
+      "FolderEmpty": "No pictures in {dir}.",
+      "FolderUsed": "Every picture in that folder is already in use.",
+      "FolderShort": "The folder ran out of pictures.",
+      "FolderUnreadable": "Couldn't read {dir}: {error}"
+    },
+    "AppLabelX": "Twitter",
+    "GameStats": "Game stats (Heat, fame, badges, the week)",
+    "XWords": {
+      "Composer": {
+        "Placeholder": "What's happening?",
+        "ReplyPlaceholder": "Tweet your reply",
+        "Post": "Tweet",
+        "AsPersona": "Tweeting as",
+        "NoIdentity": "You need an assigned character to Tweet.",
+        "TooLong": "Tweets are limited to {max} characters.",
+        "QuotePlaceholder": "Add a comment",
+        "CancelQuote": "Cancel",
+        "New": "New Tweet"
+      },
+      "Post": {
+        "Scrubbed": "This Tweet is unavailable.",
+        "Repost": "Retweet",
+        "Reposted": "{name} Retweeted",
+        "NewPosts": "Show {n} Tweets",
+        "FirstPost": "Send the first Tweet",
+        "EmptyFollowing": "Nobody you follow has Tweeted yet. Tap a name to see their profile and follow them."
+      },
+      "Notify": {
+        "NewPost": "{name} Tweeted",
+        "Reply": "{name} replied to your Tweet"
+      },
+      "Profile": {
+        "Posts": "Tweets",
+        "NoPosts": "No Tweets yet.",
+        "PostsLower": "Tweets",
+        "PostsLowerOne": "Tweet",
+        "FollowersLower": "Followers",
+        "FollowingLower": "Following",
+        "Tab": {
+          "posts": "Tweets"
+        },
+        "Empty": {
+          "posts": "No Tweets yet.",
+          "saved": "Nothing bookmarked yet. Tap the bookmark on a Tweet to keep it here."
+        },
+        "PrivateBody": "Follow this account to see their Tweets."
+      },
+      "Explore": {
+        "Placeholder": "Search Twitter",
+        "TagPosts": "{n} Tweets",
+        "TagPostsOne": "{n} Tweet",
+        "Posts": "Tweets"
+      },
+      "Activity": {
+        "LikeMany": "{name} and {n} others liked your Tweet.",
+        "Like": "{name} liked your Tweet.",
+        "Milestone": "Your Tweet passed {n} likes.",
+        "Fans": "{n} new replies to your Tweet.",
+        "FansOne": "{n} new reply to your Tweet.",
+        "Quote": "{name} quoted your Tweet:",
+        "Repost": "{name} Retweeted your Tweet.",
+        "Empty": "Nothing to see here yet. Tweet something and the city will notice."
+      },
+      "Sheet": {
+        "Post": "Tweet"
+      },
+      "Week": {
+        "Posts": "{n} Tweets · last 7 days",
+        "PostsOne": "{n} Tweet · last 7 days",
+        "Top": "Top Tweet",
+        "Empty": "No Tweets in the last 7 days."
+      },
+      "Fame": {
+        "NotifyTitle": "You're {tier} on Twitter"
+      },
+      "Ai": {
+        "Writing": "Twitter: the AI is writing it…"
+      }
     }
   }
 }

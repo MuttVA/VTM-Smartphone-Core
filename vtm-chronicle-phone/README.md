@@ -187,6 +187,11 @@ usual place. Dragging the round phone button brings the upright phone back
 beside the button. Customize > Reset Position resets the phone and the button.
 Test: `tests/browser/phone-move-smoke.mjs`.
 
+## Picture viewer opens centred (0.35.2)
+
+A tapped picture (Nightfeed, Messages, Photos) opened low and to the right
+until you clicked it; it now opens centred. Test: `tests/browser/x-queue-smoke.mjs`.
+
 ## Drop outline fix (0.35.1)
 
 The dashed "Drop to ..." outline over the phone could stay stuck after a

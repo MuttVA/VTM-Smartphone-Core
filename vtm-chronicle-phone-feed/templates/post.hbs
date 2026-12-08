@@ -11,7 +11,7 @@
     <button type="button" class="nf-avatar" data-action="profile" data-key="{{author.key}}">{{#if author.avatar}}<img src="{{author.avatar}}" alt="">{{else}}<span>{{author.initials}}</span>{{/if}}</button>
     <button type="button" class="nf-who" data-action="profile" data-key="{{author.key}}">
       <strong>{{author.name}}{{#if author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>
-      <span>@{{author.handle}} · <time title="{{timeFull}}">{{timeLabel}}</time>{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
+      <span><span class="nf-who-handle">@{{author.handle}}</span> · <time title="{{timeFull}}">{{timeLabel}}</time>{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
     </button>
     <div class="nf-chips">
       {{#if isBreaking}}<span class="nf-chip nf-chip--breaking"><i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</span>{{/if}}
@@ -50,7 +50,7 @@
   {{#if reel}}
   <div class="nf-media nf-media--reel" data-dbl="{{id}}">
     {{#if reel.video}}
-    <button type="button" class="nf-reel" data-action="reel-play" title="{{reel.desc}}"><video src="{{reel.video}}" muted loop playsinline preload="metadata"></video><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span></button>
+    <button type="button" class="nf-reel {{#if reel.shape}}nf-reel--fit{{/if}}" data-action="reel-play" title="{{reel.desc}}" {{#if reel.shape}}style="{{reel.shape}}"{{/if}}><video src="{{reel.video}}" muted loop playsinline preload="metadata"></video><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span></button>
     {{else}}
     <div class="nf-reel nf-ghost" style="{{reel.style}}" role="img" aria-label="{{reel.desc}}" title="{{reel.desc}}"><span class="nf-ghost-glow"></span><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span><span class="nf-reel-bar"><i></i></span></div>
     {{/if}}
@@ -125,13 +125,15 @@
   <div class="nf-replies">
     {{#each replies}}
     <div class="nf-reply {{#if this.author.isFan}}is-fan{{/if}}">
-      {{#if this.author.key}}
+      {{#if this.author.crowdId}}
+      <button type="button" class="nf-avatar nf-avatar--sm nf-avatar--crowd" style="--hue: {{this.author.hue}}" data-action="crowd" data-id="{{this.author.crowdId}}" title="@{{this.author.handle}}">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</button>
+      {{else if this.author.key}}
       <button type="button" class="nf-avatar nf-avatar--sm" data-action="profile" data-key="{{this.author.key}}">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</button>
       {{else}}
-      <span class="nf-avatar nf-avatar--sm">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+      <span class="nf-avatar nf-avatar--sm {{#if this.author.isFan}}nf-avatar--crowd{{/if}}" {{#if this.author.isFan}}style="--hue: {{this.author.hue}}"{{/if}}>{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
       {{/if}}
       <div class="nf-reply-body">
-        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
+        <div class="nf-reply-who">{{#if this.author.isFan}}<strong class="nf-crowd-name" {{#if this.author.crowdId}}data-action="crowd" data-id="{{this.author.crowdId}}"{{/if}}>{{this.author.name}} <span class="nf-reply-handle">@{{this.author.handle}}</span></strong>{{else}}<strong>{{this.author.name}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>{{/if}}<time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
         <div class="nf-body">{{{this.html}}}</div>
       </div>
       {{#if this.canDelete}}

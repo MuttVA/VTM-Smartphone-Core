@@ -355,6 +355,126 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## The Twitter look (0.16.0)
+
+New world setting **Look** (Configure Settings → Nightfeed), **Twitter** by
+default. In the Twitter look the app is called **Twitter** on the phone with
+the bird icon, and it reads like Twitter: black background, the bird in the
+top bar, no stories row, For you / Following with the blue underline, posts
+with the name, @handle and time on one line, rounded media, the reply /
+repost / like / views / bookmark row in Twitter's colours, a blue post
+button, a bell for notifications, and "What's happening" in Explore.
+**Nightfeed (photo)** brings back the original photo-app look. Posts,
+accounts, the crowd and everything else stay the same either way; changing
+the setting reloads Foundry. Test: `tests/browser/x-look-smoke.mjs`.
+
+**0.16.1, accuracy pass:** in a popped-out phone the top bar no longer
+scrolls away and leaves For you / Following floating mid-screen (the app was
+held to one screen tall). The Twitter look now also has your picture top-left
+and the bird centred, plain header icons, the time on every tweet row (the
+name and handle shorten, the time never does), Twitter's scalloped blue
+badge, a black status bar, a bottom bar of Home / Search / Notifications /
+Messages with the floating blue compose button, "Tweet your reply",
+"Show 3 Tweets", "Following / Followers" in Twitter's order, profile tabs
+Tweets / Replies / Media, a "Search Twitter" pill and trends written like
+"1 · Trending in Las Vegas / #tag / 2.4K Tweets". Player-facing words become
+Twitter's (Tweet, Retweet, "X Retweeted"): they live in `lang/en.json` under
+`XWords` and are swapped in at startup.
+
+**0.16.2:** the game tools that Twitter doesn't have (the Heat strip on the
+timeline; the fame bar, badges and "Your week" on profiles) are tucked behind a
+small chart button: next to your picture in the top bar, and beside Edit
+profile on a profile. Tap it to show them, tap again to hide. The photo look
+shows them as before.
+
+## The city crowd (0.15.0, 0.15.1)
+
+Comments from strangers used to come from a tiny name builder, so the same
+few handles kept showing up. Now the city has a standing **crowd of 400
+people** (each world gets its own): every one has a handle in one of many
+styles (`marisol.vega`, `kenji702`, `xXfragtylerXx`, `coppercanyonlocksmith`,
+spam bots with eight digits…), a display name, a coloured avatar or a face, a
+bio, a neighbourhood and a kind: born-and-raised local, tourist, church
+regular, sports bro, gamer, foodie, nightlife regular, casino worker,
+night-shift nurse, student, busy parent, conspiracy guy, troll, hater,
+thirsty replier, spam bot, small business, car person, gym rat, goth kid,
+musician, news junkie, wholesome grandparent, photographer, tech bro. Each
+kind has its own way of talking and its own topics, and some people always
+type in lowercase or always add the same emoji.
+
+- **Who comments** is picked for the post: foodies on food, dealers and
+  tourists on casino posts, the scanner crowd and church regulars on news,
+  thirsty repliers on a character's photo. Nobody comments twice on a post;
+  whoever commented in the last day mostly sits out; people who never spoke
+  get a push; about 4% are **regulars** who turn up across the feed.
+- **The AI** (Forge) gets the list of who is commenting and writes each
+  line in that person's voice (the `fans` prompt has a new `{commenters}`).
+- **Tap a commenter** (picture or name) for their page: bio, area, when
+  they joined, a few posts of their own and every comment they left around
+  the city. The GM can make them a regular or remove them there.
+- Live-stream chat, post-history comments and exposure posts use the crowd too.
+- **City accounts → Crowd** (GM): search and filter by kind, edit anyone's
+  name, handle, bio or kind, give or take a picture, Add 50 people, Remove
+  all pictures, and **New crowd**. Comments already posted keep the name and
+  picture they had.
+- **Profile pictures (0.15.1)**: choose what share of the crowd has one, then
+  **Fetch from Unsplash** (through Scene Scout's helper and its Unsplash key)
+  or **Use this folder** (any folder of your own, subfolders too). Unsplash
+  pictures fit the person: faces for most, and a dog, a car, food, a sunset,
+  a storefront or a moody selfie for some. They stay hotlinked from Unsplash
+  as its API rules ask, and the person's page credits the photographer. The
+  SPC portraits folder is never used.
+
+The crowd is built the same way on every client from a seed, so only the
+GM's changes are stored (world setting `cityCrowd`). Test:
+`tests/browser/crowd-smoke.mjs`. Checked in the browser harness only, not
+in Foundry.
+
+## Real X profiles (0.14.2)
+
+Posting an X post **as it is** brings the author's real profile along (with
+Scene Scout's helper running): follower and following counts, bio, profile
+picture, banner, and their latest 12 posts on their page (and in search, not
+in the home feed). Once a day per author; **Refresh N real X profiles** in the
+From X tab fetches every as-is author again, replacing the old copies. If X
+won't show a profile (it sometimes wants a login), the window says so and the
+post goes up anyway.
+
+## Videos from X (0.14.1)
+
+With Scene Scout's helper running, an X link with a video (or GIF) brings the
+video itself: the helper fetches it (best quality up to about 2.5 Mbps), and
+Nightfeed copies it into `worlds/<world>/nightfeed-x/`. It posts as a video
+that plays in its own shape (wide or tall) instead of a cropped reel. A post
+brought in before can be added again (with a note). Restart the helper after
+updating.
+
+## Posts picked from X (0.14.0)
+
+GM: **City accounts → From X**. Paste links to posts on X (one or many at a
+time), or drop or paste (Ctrl+V) screenshots of posts from any app (X,
+Instagram, Threads, TikTok). Each one waits in a queue, where you can:
+
+- **Post as** the real author, as it is (their name, handle and picture), a
+  city account you choose, or one the AI picks.
+- **Rewrite**: the AI rewrites it in that account's voice, keeps its photo,
+  and swaps real people's names and brands for invented ones. The original
+  stays visible above; edit the words before posting.
+- **Post now**, **Schedule** (a random time within 1 to 24 hours, works with
+  the GM offline) or **Skip**. Leave a picture out with its ×.
+
+No X account or API key. Links are read through Scene Scout's helper when it
+runs on the GM's PC (words, author, profile picture, photos, likes; copies of
+the pictures are kept in Foundry). Without the helper, X's public embed gives
+the words and author only, and a note says the photo needs the helper or a
+screenshot. Screenshots need the Forge's AI with a model that sees pictures:
+it reads the author, words and likes and where the photo sits, and the photo
+and profile picture are cut out of the screenshot ("Whole screenshot" uses all
+of it instead). Prompts "Post from X, rewritten" and "Reading a screenshot" are
+in AI prompts. The queue is the hidden world setting `xQueue`; a post already
+brought in isn't added twice. Test: `tests/browser/x-queue-smoke.mjs`.
+Not tried against real X or in real Foundry yet.
+
 ## The whole city posts (0.13.0)
 
 Nightfeed now feels like the social app in a crime-sandbox game: a satirical,

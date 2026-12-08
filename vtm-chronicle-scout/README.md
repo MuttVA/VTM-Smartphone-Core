@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.15.0)
+# VtM Chronicle Suite — Scene Scout (0.15.4)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -63,6 +63,24 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
   house style and look references.
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
+
+## Nightfeed's X links (0.15.1, videos 0.15.2)
+
+0.15.4: `POST /crowdpics {wants: {query: count}, seen}` finds profile
+pictures on Unsplash for Nightfeed's city crowd (one search per query, square
+crops around faces, hotlinked from Unsplash with the photographer's name).
+
+0.15.3: `POST /xprofile {handle, count}` reads X's public profile embed
+(counts, bio, pictures, latest posts); `{ok: false, reason}` when X refuses.
+
+0.15.2: a post's video (or GIF) is saved as `x-<id>.mp4` in the helper's cache
+and served from `/cache/` for Nightfeed to copy.
+
+The helper answers `POST /xpost {url, token}` for Nightfeed 0.14's "From X"
+queue: one post on X read through X's public embed data (no account or key),
+with its photos and the author's picture as data: URLs. Falls back to X's
+oEmbed (words only). Restart the helper after updating so the new endpoint is
+there. Test: `tests/scout-xpost-test.py`.
 
 ## Pictures from anywhere on the web (0.15.0)
 
