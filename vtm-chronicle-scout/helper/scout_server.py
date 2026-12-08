@@ -2102,6 +2102,129 @@ def do_page(body):
     return dict(candidates=cards, title=title, page=r.url, skipped=skipped)
 
 
+# --- Nightfeed: one X (Twitter) post from its link (0.15.1) ---
+
+X_STATUS = re.compile(r'(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com/([A-Za-z0-9_]{1,15})/status(?:es)?/(\d{5,25})', re.I)
+
+
+def x_data_url(url, max_bytes=8_000_000):
+    """A picture from X's servers as a data: URL (so Nightfeed can keep its own copy), or ''."""
+    try:
+        r = HTTP.get(url, timeout=20, headers=dict(BROWSER_HEAD, Accept='image/avif,image/webp,image/*,*/*;q=0.8'))
+        kind = (r.headers.get('Content-Type') or '').split(';')[0].strip()
+        if r.status_code != 200 or not kind.startswith('image/') or len(r.content) > max_bytes:
+            return ''
+        return f'data:{kind};base64,' + base64.b64encode(r.content).decode('ascii')
+    except Exception:
+        return ''
+
+
+class _OembedText(HTMLParser):
+    """The words of an embedded tweet's <p>, without its pic.twitter.com links (counted instead)."""
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.in_a = False
+        self.a_text = ''
+        self.parts = []
+        self.pics = 0
+        self.date = ''
+        self.after_p = False
+        self.last_a = ''
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'p':
+            self.depth += 1
+        elif tag == 'a':
+            self.in_a, self.a_text = True, ''
+        elif tag == 'br' and self.depth:
+            self.parts.append('\n')
+
+    def handle_endtag(self, tag):
+        if tag == 'p':
+            self.depth = max(0, self.depth - 1)
+            self.after_p = True
+        elif tag == 'a':
+            self.in_a = False
+            if self.depth:
+                if self.a_text.startswith('pic.twitter.com') or self.a_text.startswith('pic.x.com'):
+                    self.pics += 1
+                else:
+                    self.parts.append(self.a_text)
+            elif self.after_p:
+                self.last_a = self.a_text
+
+    def handle_data(self, data):
+        if self.in_a:
+            self.a_text += data
+        elif self.depth:
+            self.parts.append(data)
+
+
+def x_oembed(url):
+    r = HTTP.get('https://publish.twitter.com/oembed', params={'url': url, 'omit_script': '1', 'dnt': '1'}, timeout=20, headers=UA)
+    r.raise_for_status()
+    o = r.json()
+    p = _OembedText()
+    p.feed(o.get('html') or '')
+    handle = (o.get('author_url') or '').rstrip('/').split('/')[-1]
+    return dict(name=o.get('author_name') or handle, handle=handle, avatar='', verified=False,
+                text=''.join(p.parts).strip(), created=p.last_a.strip(), likes=None, replies=None,
+                photos=[], photoCount=p.pics, video=False, quoted=None, url=url, via='oembed')
+
+
+def do_xpost(body):
+    """POST /xpost {url, token} -> one X post: name, handle, avatar, text, photos (as data: URLs), likes."""
+    url = (body.get('url') or '').strip()
+    m = X_STATUS.search(url)
+    if not m:
+        raise ValueError('That is not a link to a post on X.')
+    tid = m.group(2)
+    url = f'https://x.com/{m.group(1)}/status/{tid}'
+    token = re.sub(r'[^a-z0-9]', '', str(body.get('token') or 'a').lower()) or 'a'
+    t = None
+    try:
+        r = HTTP.get('https://cdn.syndication.twimg.com/tweet-result', params={'id': tid, 'token': token, 'lang': 'en'},
+                     timeout=20, headers=dict(BROWSER_HEAD, Accept='application/json'))
+        if r.status_code == 200 and r.text.strip():
+            t = r.json()
+    except Exception as e:
+        print(f'[scout] x syndication: {e}')
+    if not t or t.get('__typename') == 'TweetTombstone' or not t.get('user'):
+        return x_oembed(url)            # X's embed page: words only (no photos or avatar)
+    user = t.get('user') or {}
+    text = t.get('text') or ''
+    ents = t.get('entities') or {}
+    for u in ents.get('urls') or []:
+        if u.get('url'):
+            text = text.replace(u['url'], u.get('display_url') or u.get('expanded_url') or '')
+    for mm in ents.get('media') or []:
+        if mm.get('url'):
+            text = text.replace(mm['url'], '')
+    text = re.sub(r'\s*https://t\.co/\w+\s*$', '', text).strip()
+    text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+    photos, video = [], False
+    for md in (t.get('mediaDetails') or [])[:4]:
+        src = md.get('media_url_https') or ''
+        if md.get('type') in ('video', 'animated_gif'):
+            video = True
+        if src:
+            sep = '&' if '?' in src else '?'
+            photos.append(dict(src=src, data=x_data_url(f'{src}{sep}name=medium') or x_data_url(src)))
+    avatar = (user.get('profile_image_url_https') or '').replace('_normal.', '_400x400.')
+    q = t.get('quoted_tweet') or None
+    return dict(
+        name=user.get('name') or user.get('screen_name') or '',
+        handle=user.get('screen_name') or m.group(1),
+        avatar=avatar, avatarData=x_data_url(avatar) if avatar else '',
+        verified=bool(user.get('verified') or user.get('is_blue_verified')),
+        text=text, created=t.get('created_at') or '',
+        likes=t.get('favorite_count'), replies=t.get('conversation_count'),
+        photos=photos, photoCount=len(photos), video=video,
+        quoted=dict(name=(q.get('user') or {}).get('name') or '', handle=(q.get('user') or {}).get('screen_name') or '', text=q.get('text') or '') if q else None,
+        url=url, via='helper')
+
+
 # --- the inbox: Send to Scout (the bookmark) and the Scout inbox folder ---
 
 INBOX = {'seq': 0, 'items': [], 'boot': hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]}
@@ -2410,7 +2533,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/search' and body.get('stream'):
                 return self._stream(search_events(body))
             fn = {'/search': do_search, '/prepare': do_prepare, '/generate': do_generate, '/import': do_import, '/aimodels': do_ai_models, '/vision': do_vision, '/quality': do_quality,
-                  '/page': do_page, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
+                  '/page': do_page, '/xpost': do_xpost, '/inbox/add': do_inbox_add, '/inbox/open': do_inbox_open, '/setkey': do_setkey}.get(path)
             if not fn:
                 return self._json(404, {'error': 'unknown endpoint'})
             self._json(200, fn(body))
@@ -2419,7 +2542,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.15.0'
+VERSION = '0.15.1'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

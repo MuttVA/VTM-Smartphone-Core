@@ -355,6 +355,32 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## Posts picked from X (0.14.0)
+
+GM: **City accounts → From X**. Paste links to posts on X (one or many at a
+time), or drop or paste (Ctrl+V) screenshots of posts from any app (X,
+Instagram, Threads, TikTok). Each one waits in a queue, where you can:
+
+- **Post as** the real author, as it is (their name, handle and picture), a
+  city account you choose, or one the AI picks.
+- **Rewrite**: the AI rewrites it in that account's voice, keeps its photo,
+  and swaps real people's names and brands for invented ones. The original
+  stays visible above; edit the words before posting.
+- **Post now**, **Schedule** (a random time within 1 to 24 hours, works with
+  the GM offline) or **Skip**. Leave a picture out with its ×.
+
+No X account or API key. Links are read through Scene Scout's helper when it
+runs on the GM's PC (words, author, profile picture, photos, likes; copies of
+the pictures are kept in Foundry). Without the helper, X's public embed gives
+the words and author only, and a note says the photo needs the helper or a
+screenshot. Screenshots need the Forge's AI with a model that sees pictures:
+it reads the author, words and likes and where the photo sits, and the photo
+and profile picture are cut out of the screenshot ("Whole screenshot" uses all
+of it instead). Prompts "Post from X, rewritten" and "Reading a screenshot" are
+in AI prompts. The queue is the hidden world setting `xQueue`; a post already
+brought in isn't added twice. Test: `tests/browser/x-queue-smoke.mjs`.
+Not tried against real X or in real Foundry yet.
+
 ## The whole city posts (0.13.0)
 
 Nightfeed now feels like the social app in a crime-sandbox game: a satirical,

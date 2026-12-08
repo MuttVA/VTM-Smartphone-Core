@@ -156,6 +156,20 @@ export const JOBS = [
     }
   },
   {
+    id: 'xrewrite',
+    icon: 'fa-brands fa-x-twitter',
+    vars: {
+      original: 'the real post from X you picked: its author, words, and whether it has photos',
+      accounts: 'the city account(s) that may post it, one per line: name, @handle, voice, bio, personality',
+      note: 'your optional note for this post (empty when none)'
+    }
+  },
+  {
+    id: 'xshot',
+    icon: 'fa-solid fa-mobile-screen',
+    vars: {}
+  },
+  {
     id: 'memory',
     icon: 'fa-solid fa-brain',
     vars: {
@@ -295,6 +309,25 @@ Pick the kind of account that fits best (copy the id exactly):
 - "looks" describes the picture in one sentence, so later posts can mention their style.
 - Write their {count} first posts in that voice; about half have a photo described in a few words.`,
 
+  xrewrite: `The Storyteller picked a real post from X (Twitter) to bring into {city}'s in-world social network, "Nightfeed". Rewrite it as a post by one of these accounts, in that account's own voice (copy the handle exactly):
+{accounts}
+
+The real post:
+{original}
+{note}
+- Keep what it is about, its mood and its joke or point, so it still fits the photo if there is one. It happens in {city}, tonight.
+- Swap real people's names and real brands for invented ones; famous public places and neighbourhoods can stay.
+- Nothing supernatural unless the original already hints at something strange.
+- At most 240 characters. Hashtags and emoji only when that account would use them.
+- "location" is a real neighbourhood or road, an invented venue, or empty.`,
+
+  xshot: `This picture is a screenshot of one post on a social network (X/Twitter, Instagram, Threads, TikTok, Reddit or similar). Read it exactly.
+- "name" is the author's display name and "handle" their @handle without the @ (empty if not shown).
+- "text" is the post's words exactly as written, without the author line, buttons, counts or the app's own words.
+- "likes" is the like/heart count as a whole number (12.4K = 12400), or null.
+- "photo" is where the post's own photo or video frame sits in the screenshot, as fractions of the screenshot's width and height (x and y of the top-left corner, then width and height, 0 to 1), or null when there is none. Not the profile picture.
+- "avatar" is where the author's round profile picture sits, the same way, or null.`,
+
   memory: `Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
 
 {digest}
@@ -317,6 +350,8 @@ export const FORMATS = {
   hunter: 'Reply with JSON only: {"text":"..."}',
   cityfeed: 'Reply with JSON only: {"posts":[{"handle":"handlewithoutat","text":"the post","photo":"","location":""}]}',
   castimage: 'Reply with JSON only: {"name":"Display Name","handle":"handlewithoutat","voice":"one of the ids","bio":"...","personality":"...","looks":"...","followers":1234,"posts":[{"text":"...","photo":"","location":""}]}',
+  xrewrite: 'Reply with JSON only: {"handle":"handlewithoutat","text":"the post","location":""}',
+  xshot: 'Reply with JSON only: {"name":"","handle":"","verified":false,"text":"","likes":null,"photo":{"x":0,"y":0,"w":1,"h":0.5},"avatar":{"x":0,"y":0,"w":0.1,"h":0.05}}',
   memory: ''
 }
 
@@ -339,6 +374,8 @@ export const MEMORY_DEFAULTS = {
   hunter: true,
   cityfeed: true,
   castimage: false,
+  xrewrite: false,
+  xshot: false,
   memory: false
 }
 
@@ -413,6 +450,12 @@ export const SAMPLES = {
     when: 'over the next 24 hours'
   },
   castimage: { notes: 'Notes from the Storyteller: a bartender at a Fremont dive, sarcastic, knows everyone.', voices: '- foodie: Foodie\n- dj: DJ / musician\n- custom: Your own', count: 3 },
+  xrewrite: {
+    original: 'Jess (@jessinvegas): the line at the 3am taco truck on Fremont is longer than the line for the club. priorities\n(It has a photo, which will be kept.)',
+    accounts: '- Buffet Brandon @buffetbrandon (Foodie) — eating every 24hr spot in Vegas',
+    note: ''
+  },
+  xshot: {},
   memory: { digest: 'Notable posts:\n- Riverside Wire: "Fire at the old warehouse, crews on scene" (2.1K likes)\n- Mara Vex: "rooftop season is back" (640 likes)' }
 }
 

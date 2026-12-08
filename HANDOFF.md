@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.13.3 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.14.0 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.0 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.0 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.1 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -188,6 +188,19 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-08): posts picked from X
+
+Poorly wanted real social posts in Nightfeed; X's API is paid, Reddit keys are
+out, Bluesky too small, Threads/Instagram need Meta app review. Chosen: a GM
+queue fed by hand-picked X links and screenshots. Nightfeed 0.14.0
+`scripts/x-queue.js` (queue in world setting `xQueue`, City accounts tab
+"From X"), `cityPostRecord` now takes real `draft.images`, prompts `xrewrite`
+and `xshot` (forge-link `writeXRewrite`, `readPostScreenshot`). Scout helper
+0.15.1 `POST /xpost` reads X's syndication JSON (token computed client-side)
+and falls back to oEmbed; without the helper the browser uses oEmbed JSONP.
+Untested against real X. Tests `tests/browser/x-queue-smoke.mjs`,
+`tests/scout-xpost-test.py`.
+
 ## What changed recently (2026-12-07, latest): stuck drop outline
 
 Phone 0.35.1 `extras.js` `_wireImageRouting`: the frame's dashed

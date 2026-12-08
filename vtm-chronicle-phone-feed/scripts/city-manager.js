@@ -75,7 +75,10 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor (options = {}) {
     super(options)
     this.ctl = options.controller
-    this.tab = options.tab === 'schedule' ? 'schedule' : 'accounts'
+    this.tab = ['schedule', 'x'].includes(options.tab) ? options.tab : 'accounts'
+    this.xText = ''
+    this.xHours = 3
+    this.xHelper = null
     this.filter = { q: '', voice: '' }
     this.open = new Set()
     this.busy = ''
@@ -96,10 +99,21 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       .filter(a => !q || `${a.name} ${a.handle} ${a.bio} ${VOICES[a.voice]?.label ?? ''}`.toLowerCase().includes(q))
     const voiceOptions = sel => VOICE_IDS.map(id => ({ id, label: VOICES[id].label, selected: id === sel }))
     const upcoming = ctl.upcoming()
+    const xList = ctl.x.list()
+    if (this.tab === 'x' && this.xHelper === null) {
+      this.xHelper = false
+      ctl.x.helper().then(on => { if (on) { this.xHelper = true; if (this.rendered && this.tab === 'x') this.render() } })
+    }
     return {
       tab: this.tab,
       isAccounts: this.tab === 'accounts',
       isSchedule: this.tab === 'schedule',
+      isX: this.tab === 'x',
+      xCount: xList.length,
+      xText: this.xText,
+      xHelper: this.xHelper,
+      xHours: [1, 3, 6, 12, 24].map(h => ({ h, label: L('XQueue.LaterHours', { hours: h }), selected: h === this.xHours })),
+      xItems: this.tab === 'x' ? xList.map(it => this._xView(it, roster)) : [],
       count: roster.length,
       upcomingCount: upcoming.length,
       aiReady,
@@ -141,6 +155,29 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  /** One queued post as the "From X" tab shows it. */
+  _xView (it, roster) {
+    const who = it.name || (it.handle ? `@${it.handle}` : L('XQueue.Unknown'))
+    const accounts = [
+      ...(it.name || it.handle ? [{ id: 'asis', label: L('XQueue.AsIs', { name: who }) }] : []),
+      { id: 'auto', label: L('XQueue.Auto') },
+      ...roster.filter(a => a.active !== false).map(a => ({ id: a.id, label: `${a.name} (@${a.handle})` }))
+    ].map(o => ({ ...o, selected: o.id === it.account }))
+    const notes = { 'photos-need-helper': 'PhotosNeedHelper', 'photos-failed': 'PhotosFailed', video: 'Video', 'read-failed': 'ReadFailed', 'no-ai': 'NoAi' }
+    return {
+      ...it,
+      isShot: it.kind === 'shot',
+      initials: String(it.name || it.handle || '?').slice(0, 2).toUpperCase(),
+      likesLabel: it.likes === null || it.likes === undefined ? '' : compact(it.likes),
+      when: Number.isFinite(Date.parse(it.when)) && /\d{4}-\d\d-\d\dT/.test(it.when ?? '') ? new Date(it.when).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (it.when || ''),
+      showOriginal: !!it.text && it.text.trim() !== String(it.draft ?? '').trim(),
+      hasPhotos: (it.photos ?? []).length > 0,
+      photos: (it.photos ?? []).map((src, i) => ({ src, i })),
+      noteText: notes[it.note] ? L(`XQueue.Note.${notes[it.note]}`) : '',
+      accounts
+    }
+  }
+
   _onRender (context, options) {
     super._onRender?.(context, options)
     const root = this.element
@@ -161,6 +198,149 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       zone.addEventListener('dragover', ev => { ev.preventDefault(); root.querySelector('.nf-cm-drop')?.classList.add('is-over') })
       zone.addEventListener('dragleave', ev => { if (!zone.contains(ev.relatedTarget)) root.querySelector('.nf-cm-drop')?.classList.remove('is-over') })
       zone.addEventListener('drop', ev => this._onDrop(ev))
+    }
+    // 0.14: links and screenshots dropped (or pasted) on the From X tab join the queue.
+    if (this.tab === 'x') {
+      const zone = root.querySelector('.nf-cm-body') ?? root
+      const drop = root.querySelector('[data-x-drop]')
+      zone.addEventListener('dragover', ev => { ev.preventDefault(); drop?.classList.add('is-over') })
+      zone.addEventListener('dragleave', ev => { if (!zone.contains(ev.relatedTarget)) drop?.classList.remove('is-over') })
+      zone.addEventListener('drop', ev => { drop?.classList.remove('is-over'); this._onXDrop(ev) })
+    }
+    if (!this._pasteWired) {
+      this._pasteWired = true
+      root.addEventListener('paste', ev => {
+        if (this.tab !== 'x') return
+        const files = [...(ev.clipboardData?.files ?? [])].filter(f => f.type?.startsWith('image/'))
+        if (files.length) { ev.preventDefault(); return this._xShots(files) }
+        // Links pasted anywhere but the link box go straight in.
+        const text = ev.clipboardData?.getData('text/plain') ?? ''
+        if (!ev.target.closest?.('[data-field="x-links"], .nf-x-draft') && /(x|twitter)\.com\/\w+\/status/i.test(text)) { ev.preventDefault(); this._xLinks(text) }
+      })
+    }
+  }
+
+  /* ------------------------------------------------------------ 0.14: From X */
+
+  async _onXDrop (ev) {
+    ev.preventDefault()
+    const dt = ev.dataTransfer
+    if (!dt) return
+    const files = [...(dt.files ?? [])].filter(f => f.type?.startsWith('image/'))
+    if (files.length) return this._xShots(files)
+    const text = [dt.getData('text/uri-list'), dt.getData('text/plain')].filter(Boolean).join('\n')
+    if (/(x|twitter)\.com\/\w+\/status/i.test(text)) return this._xLinks(text)
+    let data = null
+    try { data = JSON.parse(dt.getData('text/plain')) } catch { data = null }
+    const src = data?.texture?.src ?? data?.src
+    if (src) return this._xAddShotPaths([src])
+  }
+
+  _xLinks (text) {
+    return this._run(L('XQueue.Reading'), async () => {
+      const r = await this.ctl.x.addLinks(text, (i, n) => {
+        const line = this.element?.querySelector('.nf-cm-busy span')
+        if (line && n > 1) line.textContent = L('XQueue.ReadingN', { n: i + 1, count: n })
+      })
+      if (!r.found) return L('XQueue.NoLinks')
+      this.xText = ''
+      const parts = [L('XQueue.Added', { count: r.added })]
+      if (r.dupes) parts.push(L('XQueue.Dupes', { count: r.dupes }))
+      if (r.failed.length) parts.push(L('XQueue.Failed', { count: r.failed.length, error: r.failed[0].error }))
+      return parts.join(' ')
+    })
+  }
+
+  async _xShots (files) {
+    this.busy = L('CityApp.Uploading')
+    this.render()
+    const paths = []
+    for (const file of files.slice(0, 12)) {
+      const path = await this.ctl.upload(file)
+      if (path) paths.push(path)
+    }
+    this.busy = ''
+    return this._xAddShotPaths(paths)
+  }
+
+  _xAddShotPaths (paths) {
+    if (!paths.length) return this.render()
+    return this._run(L('XQueue.ReadingShot'), async () => {
+      const r = await this.ctl.x.addShots(paths, (i, n) => {
+        const line = this.element?.querySelector('.nf-cm-busy span')
+        if (line && n > 1) line.textContent = L('XQueue.ReadingShotN', { n: i + 1, count: n })
+      })
+      return r.failed.length ? L('XQueue.ShotFailed', { count: r.failed.length, error: r.failed[0].error }) : L('XQueue.Added', { count: r.added })
+    })
+  }
+
+  /** The draft as typed right now (a change event may not have fired yet). */
+  async _xSaveDraft (id) {
+    const box = this.element?.querySelector(`[data-x="${id}"] .nf-x-draft`)
+    if (box) await this.ctl.x.update(id, { draft: box.value })
+  }
+
+  async _onXClick (act, btn) {
+    const id = btn.closest('[data-x]')?.dataset.x
+    const x = this.ctl.x
+    switch (act) {
+      case 'x-add': {
+        const text = this.element?.querySelector('[data-field="x-links"]')?.value ?? this.xText
+        this.xText = text
+        return this._xLinks(text)
+      }
+      case 'x-file': {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'image/*'
+        input.multiple = true
+        input.addEventListener('change', () => { const files = [...(input.files ?? [])]; if (files.length) this._xShots(files) })
+        input.click()
+        return
+      }
+      case 'x-clear': {
+        const ok = await foundry.applications.api.DialogV2.confirm({
+          window: { title: L('XQueue.ClearTitle') },
+          content: `<p>${L('XQueue.ClearConfirm')}</p>`
+        }).catch(() => false)
+        if (ok) { await x.clear(); this.render() }
+        return
+      }
+      case 'x-skip':
+        await x.skip(id)
+        return this.render()
+      case 'x-unphoto': {
+        const it = x.list().find(i => i.id === id)
+        if (!it) return
+        await this._xSaveDraft(id)
+        await x.update(id, { photos: it.photos.filter((p, i) => i !== Number(btn.dataset.i)) })
+        return this.render()
+      }
+      case 'x-wholeshot': {
+        const it = x.list().find(i => i.id === id)
+        if (!it?.shot) return
+        await this._xSaveDraft(id)
+        await x.update(id, { photos: [it.shot] })
+        return this.render()
+      }
+      case 'x-rewrite':
+        await this._xSaveDraft(id)
+        return this._run(L('XQueue.Rewriting'), async () => {
+          const it = x.list().find(i => i.id === id)
+          if (it?.account === 'asis') await x.update(id, { account: 'auto' })
+          await x.rewrite(id)
+          return L('XQueue.Rewritten')
+        })
+      case 'x-post':
+      case 'x-later': {
+        await this._xSaveDraft(id)
+        const later = act === 'x-later'
+        return this._run(L('CityApp.Posting'), async () => {
+          await this.ctl.ensureStore()
+          await x.post(id, { later, hours: this.xHours })
+          return later ? L('XQueue.Scheduled', { hours: this.xHours }) : L('CityApp.Posted')
+        })
+      }
     }
   }
 
@@ -193,6 +373,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     ev.preventDefault()
     const id = btn.closest('[data-id]')?.dataset.id
     const ctl = this.ctl
+    if (btn.dataset.act.startsWith('x-')) return this._onXClick(btn.dataset.act, btn)
     switch (btn.dataset.act) {
       case 'tab':
         this.tab = btn.dataset.tab
@@ -288,6 +469,15 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if (field === 'drop-notes') { this.dropNotes = el.value; return }
     if (field === 'drop-posts') { this.dropPosts = Number(el.value) || 0; return }
     if (field === 'pulse') return ctl.setSetting('cityPulse', el.value)
+    if (field === 'x-links') { this.xText = el.value; return }
+    if (field === 'x-hours') { this.xHours = Number(el.value) || 3; return }
+    if (field === 'x-draft' || field === 'x-account') {
+      const xid = el.closest('[data-x]')?.dataset.x
+      if (!xid) return
+      await ctl.x.update(xid, field === 'x-draft' ? { draft: el.value } : { account: el.value })
+      if (field === 'x-account') this.render()
+      return
+    }
     if (field === 'share') return ctl.setSetting('afterDarkShare', el.value)
     if (field.startsWith('fill-') || field.startsWith('sched-')) { this._readForm(); if (field.endsWith('-source')) this.render(); return }
     if (!id) return

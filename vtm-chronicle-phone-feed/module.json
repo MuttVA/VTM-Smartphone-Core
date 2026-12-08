@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-feed",
   "title": "VtM Chronicle Suite — Phone: Nightfeed",
   "description": "Adds Nightfeed, an in-character city social network, to the VtM Chronicle Phone: posts with photos and polls, stories, live streams, direct messages, private accounts and close friends, creator badges and a weekly stats card. Characters get an account set up the way the GM describes, with a written post history (old photos show blurred). Storyteller characters like, comment on and answer players' posts, posts with a place show on the Maps app as a trail, reels travel further, and the GM can set a hidden hunter on a character who gets too famous. A simulated city audience likes, comments and follows so fame can grow from Unknown to Celebrity, brands offer paid deals, and fame has a price: costlier breaches, a GM Watchlist and exposure events. With the Forge's AI, the city's reactions, fan comments, live chat, brand deals, exposure posts and suggested NPC replies are written for the moment, from prompts the GM can rewrite. A whole city posts too: about forty everyday Las Vegas accounts (news, scanner, foodies, gym bros, tourists, racers, brands, After Dark) plus the GM's own, made by hand or by dropping character pictures for the AI, with Fill the feed and scheduled posts that go up even when no GM is online. Requires vtm-chronicle-phone.",
-  "version": "0.13.3",
+  "version": "0.14.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -31,7 +31,7 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost, writeXRewrite, readPostScreenshot } from './forge-link.js'
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
@@ -42,6 +42,7 @@ import { fanHandle } from './fame.js'
 import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
+import { registerXQueueSetting, makeXQueue } from './x-queue.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -3425,6 +3426,8 @@ async function restoreBuiltins () {
 function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, settled = false } = {}) {
   const base = newPostRecord({ actorId: null })
   const photos = (draft.photos ?? []).map(d => String(d ?? '').trim().slice(0, 200)).filter(Boolean).slice(0, MAX_IMAGES)
+  // 0.14: real pictures (posts brought in from X); `photos` are described ones that draw blurred.
+  const images = (draft.images ?? []).map(src => String(src ?? '').trim()).filter(Boolean).slice(0, MAX_IMAGES)
   const post = {
     ...base,
     persona: { name: acc.name, handle: acc.handle, avatar: acc.avatar || '' },
@@ -3436,6 +3439,7 @@ function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, 
     chronicleLabel: scheduled ? null : created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created),
     city: acc.id,
     ...(photos.length ? { photos } : {}),
+    ...(images.length ? { images, image: images[0] } : {}),
     ...(draft.spicy ? { spicy: true } : {}),
     ...(scheduled ? { scheduled: true } : {})
   }
@@ -3460,7 +3464,7 @@ async function writeCityPosts (items) {
   const ids = []
   const synced = new Set()
   for (const { acc, draft, opts } of items) {
-    if (!draft?.text?.trim() && !(draft?.photos ?? []).length) continue
+    if (!draft?.text?.trim() && !(draft?.photos ?? []).length && !(draft?.images ?? []).length) continue
     if (!synced.has(acc.id)) { Object.assign(changes, cityProfileChanges(acc)); synced.add(acc.id) }
     const post = cityPostRecord(acc, draft, opts)
     if (!post.scheduled) knownPostIds.add(post.id)
@@ -3650,8 +3654,26 @@ const cityController = {
   ensureStore: () => (findStore() ? null : ensureStore()),
   getSetting: key => game.settings.get(MODULE_ID, key),
   setSetting: (key, value) => game.settings.set(MODULE_ID, key, value),
-  openProfile: handle => phoneRef ? null : null
+  openProfile: handle => phoneRef ? null : null,
+  // 0.14: hand-picked posts from X (links and screenshots)
+  get x () {
+    xQueue ??= makeXQueue({
+      upload: file => phoneRef?.uploadImageFile?.(file) ?? null,
+      roster: () => getRoster(),
+      aiReady: () => forgeReady(),
+      readShot: url => readPostScreenshot(url),
+      rewrite: ({ original, accounts, note }) => writeXRewrite({ original, note, accounts: accounts.map(a => ({ ...a, voiceLabel: VOICES[a.voice]?.label ?? a.voice })) }),
+      imageDataUrl: (src, max) => imageDataUrl(src, max),
+      sample: roster => aiSample(roster),
+      pickAccount: roster => pickAccount(roster, { afterDark: afterDarkShare() }),
+      post: async ({ acc, draft, opts }) => (await writeCityPosts([{ acc, draft, opts }]))[0] ?? null,
+      slug: s => citySlug(s),
+      planTimes: (n, from, to) => planTimes(n, from, to)
+    })
+    return xQueue
+  }
 }
+let xQueue = null
 
 let cityApp = null
 function openCityManager (tab = 'accounts') {
@@ -4609,6 +4631,7 @@ function checkForNewActivity () {
 // ------------------------------------------------------------------ hooks
 
 Hooks.once('init', () => {
+  registerXQueueSetting()
   game.settings.register(MODULE_ID, 'heat', {
     scope: 'world',
     config: false,
