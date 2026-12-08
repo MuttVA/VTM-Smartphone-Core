@@ -385,7 +385,9 @@ function buildProfile (key) {
     banner: stored.banner ?? '',
     followers,
     followersLabel: compact(followers),
-    following: followingKeys(key).length,
+    following: followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0)),
+    // 0.14.2: an account brought in from X shows its real following count
+    followingLabel: compact(followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0))),
     postCount: posts.filter(p => !p.scrubbed).length,
     tier,
     tierLabel: L(`Fame.Tier${tier}`),
@@ -3660,6 +3662,7 @@ const cityController = {
   getSetting: key => game.settings.get(MODULE_ID, key),
   setSetting: (key, value) => game.settings.set(MODULE_ID, key, value),
   openProfile: handle => phoneRef ? null : null,
+  xAuthors: () => xAuthors(),
   // 0.14: hand-picked posts from X (links and screenshots)
   get x () {
     xQueue ??= makeXQueue({
@@ -3674,12 +3677,66 @@ const cityController = {
       pickAccount: roster => pickAccount(roster, { afterDark: afterDarkShare() }),
       post: async ({ acc, draft, opts }) => (await writeCityPosts([{ acc, draft, opts }]))[0] ?? null,
       slug: s => citySlug(s),
-      planTimes: (n, from, to) => planTimes(n, from, to)
+      planTimes: (n, from, to) => planTimes(n, from, to),
+      profileSynced: handle => getProfiles()[`p_${handle}`]?.xSynced ?? 0,
+      applyProfile: (acc, user, posts) => applyXProfile(acc, user, posts)
     })
     return xQueue
   }
 }
 let xQueue = null
+
+/**
+ * 0.14.2: an X author's real profile on their Nightfeed profile: counts, bio, pictures, and their
+ * latest posts as history (on their page and in search, never in the home feed). Replaces what an
+ * earlier sync brought.
+ */
+async function applyXProfile (acc, user, posts) {
+  if (!findStore()) await ensureStore()
+  const key = `p_${acc.handle}`
+  const prof = getProfiles()[key] ?? {}
+  const changes = {
+    [`profiles.${key}.city`]: prof.city || acc.id,
+    [`profiles.${key}.xSynced`]: Date.now()
+  }
+  if (user.name) changes[`profiles.${key}.name`] = user.name
+  if (user.handle) changes[`profiles.${key}.xHandle`] = user.handle
+  if (user.bio) changes[`profiles.${key}.bio`] = user.bio
+  if (user.avatar) changes[`profiles.${key}.avatar`] = user.avatar
+  if (user.banner) changes[`profiles.${key}.banner`] = user.banner
+  if (user.verified) changes[`profiles.${key}.verified`] = true
+  if (user.followers !== null && user.followers !== undefined) changes[`profiles.${key}.crowdFollowers`] = Math.max(0, user.followers - realFollowerKeys(prof).length)
+  if (user.following !== null && user.following !== undefined) changes[`profiles.${key}.crowdFollowing`] = Math.max(0, user.following)
+  for (const old of getAllPostsRaw().filter(p => p.xHistory && profileKeyOf(p) === key)) changes[`posts.-=${old.id}`] = null
+  const persona = { name: user.name || acc.name, handle: acc.handle, avatar: user.avatar || acc.avatar || '' }
+  const now = Date.now()
+  posts.forEach((p, i) => {
+    const id = foundry.utils.randomID()
+    const created = Math.min(now - 60000 * (i + 1), p.created ?? now - (i + 1) * 9 * 3600 * 1000)
+    const images = (p.images ?? []).slice(0, MAX_IMAGES)
+    changes[`posts.${id}`] = {
+      ...newPostRecord({ actorId: null }),
+      id,
+      authorUserId: game.user.id,
+      persona,
+      text: p.text,
+      images,
+      image: images[0] ?? null,
+      created,
+      chronicleLabel: chronicleDateAt(created),
+      city: acc.id,
+      history: true,
+      xHistory: true,
+      crowd: { likes: p.likes, reposts: p.reposts, followers: 0, done: true }
+    }
+  })
+  await writeStore(changes, { quiet: true })
+}
+
+/** Accounts brought in from X as their real authors (for "Refresh real profiles"). */
+function xAuthors () {
+  return Object.entries(getProfiles()).filter(([key, p]) => String(p?.city ?? '').startsWith('x_')).map(([key, p]) => ({ key, handle: key.slice(2), name: p.name, xHandle: p.xHandle || key.slice(2) }))
+}
 
 /** 0.14.1: a file (an X video) into worlds/<world>/<sub>, made if missing. Returns its path. */
 async function uploadToWorld (file, sub) {

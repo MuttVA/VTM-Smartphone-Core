@@ -84,6 +84,7 @@
     <div class="nf-cm-toolbar nf-x-toolbar">
       <span class="nf-x-count">{{localize "vtm-chronicle-phone-feed.XQueue.Waiting" count=xCount}}</span>
       <label class="nf-cm-inline">{{localize "vtm-chronicle-phone-feed.XQueue.LaterLabel"}} <select data-field="x-hours">{{#each xHours}}<option value="{{this.h}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+      {{#if xAuthorCount}}<button type="button" class="nf-cm-link" data-act="x-profiles" {{#if busy}}disabled{{/if}} title="{{localize "vtm-chronicle-phone-feed.XQueue.RefreshHint"}}"><i class="fa-solid fa-rotate"></i> {{localize "vtm-chronicle-phone-feed.XQueue.Refresh" count=xAuthorCount}}</button>{{/if}}
       {{#if xCount}}<button type="button" class="nf-cm-link is-danger" data-act="x-clear"><i class="fa-solid fa-trash"></i> {{localize "vtm-chronicle-phone-feed.CityApp.ClearAll"}}</button>{{/if}}
     </div>
 

@@ -845,7 +845,16 @@
         "PostedBefore": "You brought this post in before; posting it again makes a second copy."
       },
       "RemoveVideo": "Leave the video out",
-      "VideoShort": "Video"
+      "VideoShort": "Video",
+      "ProfileSynced": "Their real X profile came along: followers, following, bio and {count} latest posts.",
+      "ProfileFailed": "Their real X profile didn't come along: {reason}",
+      "WhyHelper": "start Scene Scout's helper on this PC.",
+      "WhyOldHelper": "restart Scene Scout's helper so it has the update.",
+      "Refresh": "Refresh {count} real X profiles",
+      "RefreshHint": "Fetches the real followers, following, bio, pictures and latest 12 posts again for every author you posted as-is.",
+      "Refreshing": "Fetching real X profiles…",
+      "RefreshingN": "Profile {n} of {count}: {name}…",
+      "Refreshed": "{count} profiles brought up to date."
     }
   }
 }

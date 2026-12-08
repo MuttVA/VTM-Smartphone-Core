@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.14.1 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.14.2 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.2 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.3 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -207,6 +207,14 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-08, latest): real X profiles
+
+Nightfeed 0.14.2 + Scout helper 0.15.3 `/xprofile` (syndication
+timeline-profile page, `__NEXT_DATA__`): as-is X authors get real counts
+(`crowdFollowers`, new `crowdFollowing`), bio, avatar, banner, `xHandle`,
+`xSynced`, and 12 latest posts as `history` + `xHistory` posts
+(`applyXProfile`). Untested against real X; X may require login for that page.
+
 ## What changed recently (2026-12-08, later): X videos, centred viewer
 
 Nightfeed 0.14.1 + Scout helper 0.15.2: X videos come through (helper

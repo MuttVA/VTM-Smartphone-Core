@@ -355,6 +355,16 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## Real X profiles (0.14.2)
+
+Posting an X post **as it is** brings the author's real profile along (with
+Scene Scout's helper running): follower and following counts, bio, profile
+picture, banner, and their latest 12 posts on their page (and in search, not
+in the home feed). Once a day per author; **Refresh N real X profiles** in the
+From X tab fetches every as-is author again, replacing the old copies. If X
+won't show a profile (it sometimes wants a login), the window says so and the
+post goes up anyway.
+
 ## Videos from X (0.14.1)
 
 With Scene Scout's helper running, an X link with a video (or GIF) brings the

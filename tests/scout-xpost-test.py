@@ -73,9 +73,38 @@ assert got['clip'] == {'cache': '/cache/x-3330000000.mp4', 'secs': 75, 'aspect':
 assert any(c[0] == 'https://v/hd.mp4' for c in calls) and not any(c[0] == 'https://v/huge.mp4' for c in calls), 'picks the best mp4 up to ~2.5 Mbps'
 assert got['photos'] == [] and (S.CACHE / 'x-3330000000.mp4').read_bytes() == b'mp4data'
 (S.CACHE / 'x-3330000000.mp4').unlink(missing_ok=True)
+# /xprofile: X's profile embed page with its __NEXT_DATA__
+U = {'name': 'Vegas Eats', 'screen_name': 'Vegas_Eats', 'description': 'every 24hr bite', 'followers_count': 52000, 'friends_count': 310,
+     'profile_image_url_https': 'https://pbs.twimg.com/p/a_normal.jpg', 'profile_banner_url': 'https://pbs.twimg.com/b/1', 'verified': True}
+OTHER = {'name': 'Other', 'screen_name': 'other', 'followers_count': 1}
+entries = [{'content': {'tweet': {'id_str': str(900 + i), 'full_text': f'post {i} https://t.co/m{i}', 'created_at': 'Sat Dec 06 20:00:00 +0000 2026',
+                                  'favorite_count': i, 'retweet_count': 0, 'user': U,
+                                  'extended_entities': {'media': [{'type': 'photo', 'url': f'https://t.co/m{i}', 'media_url_https': f'https://pbs.twimg.com/m{i}.jpg'}]} if i == 3 else {}}}} for i in range(15)]
+entries.append({'content': {'tweet': {'id_str': '999', 'text': 'rt', 'user': U, 'retweeted_status': {'id_str': '5', 'text': 'x', 'user': OTHER}}}})
+PAGE = '<html><script id="__NEXT_DATA__" type="application/json">' + json.dumps({'props': {'pageProps': {'timeline': {'entries': entries}}}}) + '</script></html>'
+
+
+def fake_get3(url, params=None, **kw):
+    calls.append((url, params))
+    if 'timeline-profile' in url:
+        r = R(ctype='text/html')
+        r.text = PAGE if 'Vegas_Eats' in url else '<html>log in</html>'
+        return r
+    return R(ctype='image/jpeg', content=b'\xff\xd8jpeg')
+
+
+S.HTTP.get = fake_get3
+got = S.do_xprofile({'handle': '@Vegas_Eats', 'count': 12})
+assert got['ok'] and got['user']['followers'] == 52000 and got['user']['following'] == 310 and got['user']['bio'] == 'every 24hr bite', got['user']
+assert got['user']['avatarData'].startswith('data:') and got['user']['bannerData'].startswith('data:')
+assert len(got['posts']) == 12 and got['posts'][0]['id'] == '914' and all(p['id'] != '999' for p in got['posts']), [p['id'] for p in got['posts']]
+p3 = next(p for p in got['posts'] if p['id'] == '903')
+assert p3['text'] == 'post 3' and len(p3['photos']) == 1, p3
+got = S.do_xprofile({'handle': 'nobody'})
+assert got['ok'] is False and 'login' in got['reason'], got
 try:
     S.do_xpost({'url': 'https://example.com/nope'})
     raise SystemExit('should refuse')
 except ValueError:
     pass
-print('scout xpost test: 12 checks passed')
+print('scout xpost test: 17 checks passed')

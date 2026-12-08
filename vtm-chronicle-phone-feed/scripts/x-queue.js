@@ -166,6 +166,26 @@ export async function fetchXPost (link) {
   }
 }
 
+/** 0.14.2: an X profile (counts, bio, pictures, latest posts) through the helper, or { ok: false, reason }. */
+export async function fetchXProfile (handle, count = 12) {
+  const base = await findHelper()
+  if (!base) return { ok: false, reason: 'needs-helper' }
+  try {
+    const res = await fetch(`${base}/xprofile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handle, count }),
+      signal: AbortSignal.timeout(120000)
+    })
+    const body = await res.json().catch(() => ({}))
+    if (/unknown endpoint/i.test(body?.error ?? '')) return { ok: false, reason: 'old-helper' }
+    if (!res.ok) return { ok: false, reason: body?.error || `The helper answered ${res.status}.` }
+    return body
+  } catch (err) {
+    return { ok: false, reason: err.message }
+  }
+}
+
 /** A data: URL as a File, for Foundry's upload. */
 export async function dataUrlFile (dataUrl, name) {
   const blob = await (await fetch(dataUrl)).blob()
@@ -399,6 +419,40 @@ export function makeXQueue (deps) {
       return api.update(id, { account: acc.id, draft: got.text, location: got.location || item.location || '' })
     },
 
+    /**
+     * 0.14.2: the real author's X profile onto their Nightfeed profile: follower and following
+     * counts, bio, pictures, and their latest posts (on their page only, not the home feed).
+     * Once a day per author unless `force`. Returns { ok, count } or { ok: false, reason }.
+     */
+    async syncProfile (acc, xHandle, { skipId = null, force = false } = {}) {
+      if (!xHandle) return { ok: false, reason: 'no-handle' }
+      if (!force && Date.now() - (deps.profileSynced(acc.handle) ?? 0) < 24 * 3600 * 1000) return { ok: true, count: 0, fresh: true }
+      const got = await fetchXProfile(xHandle, 13)
+      if (!got?.ok) return { ok: false, reason: got?.reason || 'unknown' }
+      const stamp = `x-${deps.slug(xHandle)}`
+      const avatar = (await keep(got.user?.avatarData, `${stamp}-avatar`)) || got.user?.avatar || ''
+      const banner = (await keep(got.user?.bannerData, `${stamp}-banner`)) || ''
+      const posts = []
+      const posted = readQueue().posted
+      for (const p of (got.posts ?? []).filter(p => p.id !== skipId && !posted[p.id]).slice(0, 12)) {
+        const images = []
+        for (const [k, ph] of (p.photos ?? []).entries()) {
+          const path = (await keep(ph.data, `${stamp}-${p.id}-${k + 1}`)) || ph.src || ''
+          if (path) images.push(path)
+        }
+        const created = Date.parse(p.created)
+        posts.push({ id: p.id, text: String(p.text ?? '').slice(0, 1000), created: Number.isFinite(created) ? created : null, likes: Number(p.likes) || 0, reposts: Number(p.reposts) || 0, images })
+      }
+      const u = got.user ?? {}
+      await deps.applyProfile(acc, {
+        name: u.name, handle: u.handle || xHandle, bio: String(u.bio ?? '').slice(0, 200), verified: !!u.verified,
+        followers: Number.isFinite(Number(u.followers)) && u.followers !== null ? Number(u.followers) : null,
+        following: Number.isFinite(Number(u.following)) && u.following !== null ? Number(u.following) : null,
+        avatar, banner
+      }, posts)
+      return { ok: true, count: posts.length }
+    },
+
     /** Posts it now, or at a random time over the next `hours`. Returns the post's id. */
     async post (id, { later = false, hours = 3 } = {}) {
       let item = readQueue().items[id]
@@ -425,7 +479,15 @@ export function makeXQueue (deps) {
       delete q.items[id]
       if (item.tweetId) q.posted[item.tweetId] = postId || true
       await writeQueue(q)
-      return postId
+      // As the real author: their real profile comes along (counts, bio, latest posts).
+      let profile = null
+      if (item.account === 'asis' && item.kind === 'link' && item.handle) {
+        try { profile = await api.syncProfile(acc, item.handle, { skipId: item.tweetId }) } catch (err) {
+          console.warn(`${MODULE_ID} | X profile of @${item.handle}`, err)
+          profile = { ok: false, reason: err.message }
+        }
+      }
+      return { postId, profile }
     }
   }
   return api

@@ -354,7 +354,7 @@
       <div class="nf-stats">
         <span><strong>{{profile.postCount}}</strong> {{nfWord profile.postCount "Profile.PostsLower"}}</span>
         <button type="button" data-action="people" data-kind="followers"><strong>{{profile.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowersLower"}}</button>
-        <button type="button" data-action="people" data-kind="following"><strong>{{profile.following}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingLower"}}</button>
+        <button type="button" data-action="people" data-kind="following"><strong>{{#if profile.followingLabel}}{{profile.followingLabel}}{{else}}{{profile.following}}{{/if}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingLower"}}</button>
       </div>
       {{#if mutuals}}<p class="nf-mutuals">{{mutuals}}</p>{{/if}}
 

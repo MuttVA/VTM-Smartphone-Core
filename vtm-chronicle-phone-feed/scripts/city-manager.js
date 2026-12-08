@@ -110,6 +110,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       isSchedule: this.tab === 'schedule',
       isX: this.tab === 'x',
       xCount: xList.length,
+      xAuthorCount: this.tab === 'x' ? ctl.xAuthors().length : 0,
       xText: this.xText,
       xHelper: this.xHelper,
       xHours: [1, 3, 6, 12, 24].map(h => ({ h, label: L('XQueue.LaterHours', { hours: h }), selected: h === this.xHours })),
@@ -275,6 +276,14 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     })
   }
 
+  /** What happened with the author's real X profile, in words (empty when nothing to say). */
+  _profileLine (p) {
+    if (!p || p.fresh) return ''
+    if (p.ok) return L('XQueue.ProfileSynced', { count: p.count })
+    const why = { 'needs-helper': L('XQueue.WhyHelper'), 'old-helper': L('XQueue.WhyOldHelper') }[p.reason] ?? p.reason
+    return L('XQueue.ProfileFailed', { reason: why })
+  }
+
   /** The draft as typed right now (a change event may not have fired yet). */
   async _xSaveDraft (id) {
     const box = this.element?.querySelector(`[data-x="${id}"] .nf-x-draft`)
@@ -310,6 +319,19 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       case 'x-skip':
         await x.skip(id)
         return this.render()
+      case 'x-profiles':
+        return this._run(L('XQueue.Refreshing'), async () => {
+          const authors = this.ctl.xAuthors()
+          let ok = 0
+          let last = null
+          for (const [i, a] of authors.entries()) {
+            const line = this.element?.querySelector('.nf-cm-busy span')
+            if (line) line.textContent = L('XQueue.RefreshingN', { n: i + 1, count: authors.length, name: a.name || a.handle })
+            last = await x.syncProfile({ id: `x_${a.handle}`, handle: a.handle, name: a.name, avatar: '' }, a.xHandle, { force: true })
+            if (last?.ok) ok++
+          }
+          return ok === authors.length ? L('XQueue.Refreshed', { count: ok }) : [L('XQueue.Refreshed', { count: ok }), this._profileLine(last?.ok ? null : last)].join(' ')
+        })
       case 'x-unphoto': {
         const it = x.list().find(i => i.id === id)
         if (!it) return
@@ -342,8 +364,9 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
         const later = act === 'x-later'
         return this._run(L('CityApp.Posting'), async () => {
           await this.ctl.ensureStore()
-          await x.post(id, { later, hours: this.xHours })
-          return later ? L('XQueue.Scheduled', { hours: this.xHours }) : L('CityApp.Posted')
+          const r = await x.post(id, { later, hours: this.xHours })
+          const done = later ? L('XQueue.Scheduled', { hours: this.xHours }) : L('CityApp.Posted')
+          return [done, this._profileLine(r?.profile)].filter(Boolean).join(' ')
         })
       }
     }

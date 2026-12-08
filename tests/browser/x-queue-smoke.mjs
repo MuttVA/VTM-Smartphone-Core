@@ -81,8 +81,19 @@ try {
   })
   let helperUp = true
   const xposts = []
-  await page.route(/127\.0\.0\.1:30[0-9]{3}\/(health|xpost|cache)/, async r => {
+  const profileCalls = []
+  await page.route(/127\.0\.0\.1:30[0-9]{3}\/(health|xpost|xprofile|cache)/, async r => {
     if (!helperUp || !/:30777\//.test(r.request().url())) return r.abort()
+    if (r.request().url().endsWith('/xprofile')) {
+      const body = JSON.parse(r.request().postData())
+      profileCalls.push(body)
+      if (body.handle !== 'Vegas_Eats') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, reason: 'X would not show the profile (403).' }) })
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, user: { name: 'Vegas Eats', handle: 'Vegas_Eats', bio: 'every 24hr bite in vegas', followers: 52000, following: 310, verified: true, avatarData: PNG, bannerData: PNG }, posts: [
+        { id: '1865000000000000001', text: 'the taco post itself', created: '2026-12-07T09:00:00Z', likes: 12400, reposts: 40, photos: [] },
+        { id: '1864000000000000001', text: 'best pho off the strip, fight me', created: '2026-12-05T20:00:00Z', likes: 800, reposts: 12, photos: [{ src: 'https://pbs.twimg.com/m2.jpg', data: PNG }] },
+        { id: '1863000000000000001', text: 'buffet ranking thread coming', created: '2026-12-01T18:00:00Z', likes: 300, reposts: 2, photos: [] }
+      ] }) })
+    }
     if (/\/cache\/x-\d+\.mp4$/.test(r.request().url())) return r.fulfill({ contentType: 'video/mp4', body: Buffer.from('fake mp4 bytes') })
     if (r.request().url().endsWith('/health')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) })
     const body = JSON.parse(r.request().postData())
@@ -144,6 +155,13 @@ try {
   let p = (await posts()).find(x => x.persona?.handle === 'vegaseats')
   ok(p && p.text.endsWith('edited') && p.images?.length === 1 && p.image, 'posted as is under the real author, with its photo and the edited words')
   ok((await queue()).length === 0, 'and it leaves the queue')
+  let f = await page.evaluate(() => game.journal.find(j => j.flags['vtm-chronicle-phone-feed']?.isFeedStore).flags['vtm-chronicle-phone-feed'])
+  const prof = f.profiles.p_vegaseats
+  ok(profileCalls.length === 1 && profileCalls[0].handle === 'Vegas_Eats', 'posting as the real author fetches their X profile')
+  ok(prof.crowdFollowers === 52000 && prof.crowdFollowing === 310 && prof.bio === 'every 24hr bite in vegas' && prof.xHandle === 'Vegas_Eats' && prof.banner, 'real follower and following counts, bio and banner on their profile')
+  const hist = Object.values(f.posts).filter(x => x.xHistory)
+  ok(hist.length === 2 && hist.every(h => h.history && h.persona.handle === 'vegaseats') && hist.some(h => h.images.length === 1), 'their latest posts fill their page (the one just posted is not doubled)')
+  ok(/real X profile came along/.test(await page.locator(`${W} .nf-cm-status`).textContent()), 'the window says so')
   await page.fill(`${W} [data-field="x-links"]`, 'https://x.com/Vegas_Eats/status/1865000000000000001')
   await page.click(`${W} [data-act="x-add"]`)
   await settle(page, 600)
@@ -169,6 +187,13 @@ try {
   await settle(page, 700)
   p = (await posts()).find(x => x.persona?.handle === 'stripcam')
   ok(p?.reel?.video?.endsWith('.mp4') && p.reel.aspect === 1.7778 && p.reel.secs === 75 && !p.images?.length, 'posted as a video in its own shape')
+  ok(/didn't come along: X would not show the profile/.test(await page.locator(`${W} .nf-cm-status`).textContent()), 'when X won\'t show a profile, the window says why')
+  // refresh every real author again
+  await page.click(`${W} [data-act="x-profiles"]`)
+  await settle(page, 900)
+  ok(profileCalls.length === 4 && profileCalls.slice(2).map(c => c.handle).sort().join() === 'Vegas_Eats,stripcam', 'Refresh fetches every as-is author again')
+  f = await page.evaluate(() => game.journal.find(j => j.flags['vtm-chronicle-phone-feed']?.isFeedStore).flags['vtm-chronicle-phone-feed'])
+  ok(Object.values(f.posts).filter(x => x.xHistory).length === 2, 'and replaces their old copies instead of adding more')
 
   // ---- without the helper: X's embed answer, words only
   helperUp = false
@@ -225,7 +250,16 @@ try {
   // ---- the post shows in the feed with its real picture
   await page.evaluate(async () => { await PHONE.open(); await PHONE.mainView.unlockAndShow(); await PHONE.mainView.openApp('vtm-chronicle-phone-feed') })
   await settle(page, 800)
+  if (await page.locator('#vtm-phone-frame [data-action="tab-home"]').count()) { await page.click('#vtm-phone-frame [data-action="tab-home"]'); await settle(page, 600) }
   ok(await page.locator('#vtm-phone-frame .nf-slide img').count() >= 1, 'the as-is post shows its photo in the feed')
+  ok(!/best pho off the strip/.test(await page.locator('#vtm-phone-frame').textContent()), 'their older posts stay off the home feed')
+  await page.evaluate(() => PHONE.mainView.openApp('vtm-chronicle-phone-feed', { profile: 'p_vegaseats' }))
+  await settle(page, 700)
+  const head = await page.locator('#vtm-phone-frame').textContent()
+  ok(/52K/.test(head) && /310/.test(head) && /best pho off the strip/.test(head), 'their profile shows 52K followers, 310 following and their posts')
+  if (SHOTS) await page.locator('#vtm-phone-frame').screenshot({ path: `${SHOTS}/x-profile.png` })
+  await page.click('#vtm-phone-frame [data-action="tab-home"]')
+  await settle(page, 600)
   ok(/aspect-ratio: 1\.7778/.test(await page.locator('#vtm-phone-frame .nf-reel--fit').first().getAttribute('style') ?? ''), 'the video plays in its own wide shape')
 
   // ---- the phone's picture viewer opens centred (Phone 0.35.2)
