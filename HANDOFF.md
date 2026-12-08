@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.13.3 |
-| vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.3.0 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -59,7 +59,20 @@ without the earlier conversations.
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
+## What changed recently (2026-12-08): Holdings 0.3.0 redesign
+
+Poorly asked for Holdings to look as good as the Twitter-look Nightfeed and
+picked a mix of models: a holiday-rental app for For sale and listings, a
+stock app for My places, a smart-home app for the Haven panel. All in
+`player-view.js` (browseHtml, dealHtml returns {body, bar}, listingHtml,
+empireCard, mineHtml, propHtml) and `haven.js` (havenViewHtml = tiles); CSS in
+the "0.3.0 redesign" block of holdings.css. New: saved hearts (localStorage
+`<module>.saved.<userId>`), map pin card (`ui.pin`), `collectAll`,
+`nightSeries`/`runningTotal`/`lineChart` (big charts are running totals,
+row minis are per night), history `byProp`. Storyteller screens unchanged.
+Tests 177. Screens checked at 290 px in a browser stand-in only.
+
+## Earlier (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 
 Poorly: Holdings is the Haven Manager. Props gained `sleepers`, `traits`
 (`normalizeTraits`), `havenText`, `ownerNotes`; op `setHaven` (players limited

@@ -1054,8 +1054,9 @@ const OPS = {
     state.lastRunAt = Date.now()
     const sum = nightSummary(results)
     const byOwner = {}
-    for (const r of results) if (r.earned) byOwner[r.prop.ownerId] = (byOwner[r.prop.ownerId] ?? 0) + r.earned
-    state.history.unshift({ night: state.lastNight, at: state.lastRunAt, earned: sum.earned, byOwner })
+    const byProp = {}
+    for (const r of results) if (r.earned) { byOwner[r.prop.ownerId] = (byOwner[r.prop.ownerId] ?? 0) + r.earned; byProp[r.prop.id] = r.earned }
+    state.history.unshift({ night: state.lastNight, at: state.lastRunAt, earned: sum.earned, byOwner, byProp })
     logLine(state, `Night ran: ${usd(sum.earned)} across ${sum.earners} place${sum.earners === 1 ? '' : 's'}${raids.length ? `, ${raids.length} raid${raids.length === 1 ? '' : 's'}` : ''}`)
     await saveState(state)
     for (const r of raids) {

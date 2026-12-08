@@ -109,6 +109,20 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.3.0 (2026-12-08): a redesign, styled after three well-known apps. **For sale** reads like a
+  holiday-rental app: a search pill (city, count, list/map toggle), a category row with icons (All,
+  Havens, Fronts, Clubs, Blood, To rent, **Saved**), big photo cards with a **heart** to save a
+  place (saved per player, on that computer), and on the map, tapping a price shows a card for
+  that place. **The listing** is a photo with a sheet over it: what it gives, the blurb, what it
+  comes with, upgrades, where it is, then "How you'd hold it" as radio cards, and a sticky bar at
+  the bottom with the price and the button (it starts on the first way you can afford). **My
+  places** reads like a stock app: Empire value, a green line of takings over the last nights,
+  "In the safes" with **Collect all**, three stats, then each place as a row with a small line and
+  a pill (cash waiting, takings, or Haven dots). Each place page shows the safe the same way. **The
+  haven** is drawn like a smart-home app: who sleeps there, tiles for the Haven dots and the four
+  locks (lit when on), tiles for merits and flaws, then cards for what it's like and private notes,
+  over a blurred copy of the place's picture. The night history now keeps what each place earned
+  (`byProp`). Not yet tried in Foundry.
 - 0.2.2 (2026-12-08): Holdings is the **Haven Manager**. Every place someone lives in has a Haven
   panel on its page: who sleeps there (the owner, coterie members and coterie-mates), what it's
   like, its own merits and flaws (with what it came with shown as on the sheet), and private notes

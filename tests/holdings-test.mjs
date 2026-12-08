@@ -229,5 +229,25 @@ ok(bg.haven === 2 && bg.herd === 1, 'reads Haven and Herd already on the sheet, 
 
 await import('./holdings-02-test.mjs').then(m => m.run({ ok, S, O, R, nadia, theo, actors, users, settings, wire, notes, chats, journals, makeActor }))
 
+// 0.3.0 redesign: per-place takings in the night history, stock-style charts, haven tiles
+{
+  await O.stRunNight({ force: true })
+  const h0 = S.getState().history[0]
+  const earners = S.getState().props.filter(x => h0.byProp?.[x.id])
+  ok(earners.length > 0 && earners.reduce((n, x) => n + h0.byProp[x.id], 0) === h0.earned, 'night history keeps what each place earned, adding up to the night')
+  const PV = await import('../vtm-chronicle-phone-holdings/scripts/player-view.js')
+  const hist = [{ byProp: { x: 30 }, byOwner: { a: 30 }, earned: 30 }, { byProp: { x: 10 }, byOwner: { a: 10, b: 5 }, earned: 15 }]
+  ok(PV.nightSeries(hist, { propId: 'x' }).join() === '10,30' && PV.nightSeries(hist, { ownerIds: ['a', 'b'] }).join() === '15,30', 'night series oldest first, per place or per owner')
+  ok(PV.runningTotal([10, 30, 5]).join() === '10,40,45', 'running total')
+  ok(PV.lineChart([5]) === '' && PV.lineChart([0, 0]) === '', 'no chart without two nights of takings')
+  ok(/hx-line-stroke/.test(PV.lineChart([4, 4, 4])) && /is-down/.test(PV.lineChart([1, 2], { down: true })), 'flat and falling lines draw')
+  const HV = await import('../vtm-chronicle-phone-holdings/scripts/haven.js')
+  const hp = R.normalizeProp({ id: 'hv', type: 'haven', haven: 2, upgrades: ['shutters'], sleepers: ['a1'], traits: [{ kind: 'flaw', name: 'Creepy', dots: 1, note: 'whispers' }], havenText: 'Room 12', ownerNotes: 'secret' })
+  const html = HV.havenViewHtml(hp, { canEdit: true })
+  ok((html.match(/class="hx-tile[ "]/g) || []).length === 6 && /hx-tile on[^"]*"[^>]*>.*?Sun sealed/s.test(html) && /is-flaw/.test(html), 'haven tiles: level, four locks (lit when on), a flaw')
+  ok(/Nadia Reyes sleeps here/.test(html) && /data-hx="havenEdit"/.test(html) && /secret/.test(html), 'who sleeps there, edit button, private notes')
+  ok(!/secret/.test(HV.havenViewHtml(hp, { showNotes: false })), 'notes hidden when asked')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

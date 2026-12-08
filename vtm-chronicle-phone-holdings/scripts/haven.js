@@ -6,32 +6,54 @@
  * place editor. A coterie's haven is the one the Coteries app shows as the coterie's Haven.
  */
 
-import { HAVEN_TRAIT_NAMES } from './rules.js'
+import { HAVEN_TRAIT_NAMES, havenSecurity, effectiveHaven } from './rules.js'
 import { esc, sleeperChoices } from './store.js'
 
 const dots = (n) => (n ? '●'.repeat(n) : '')
 
-function actorChip (a) {
-  return `<span class="hx-sleeper"><span class="hx-sleeper-img"${a.img ? ` style="background-image:url('${esc(a.img)}')"` : ''}>${a.img ? '' : esc((a.name ?? '?').slice(0, 1))}</span>${esc(a.name)}</span>`
+const SEC_ICON = { shutters: 'fa-solid fa-sun', security: 'fa-solid fa-video', postern: 'fa-solid fa-door-open', watchmen: 'fa-solid fa-user-shield' }
+const SEC_ON = { shutters: 'Sealed', security: 'Armed', postern: 'Ready', watchmen: 'Awake' }
+const SEC_OFF = { shutters: 'Not sealed', security: 'None', postern: 'No way out', watchmen: 'Nobody' }
+
+/** One Home-app tile: an icon, a name and its state; lit when on. */
+function tile (icon, name, state, { on = false, cls = '', wide = false } = {}) {
+  return `<div class="hx-tile${on ? ' on' : ''}${wide ? ' hx-tile-wide' : ''} ${cls}"><span class="hx-tile-ic"><i class="${icon}"></i></span><span class="hx-tile-text"><strong>${name}</strong><span>${state}</span></span></div>`
 }
 
-/** The haven panel as people read it. `canEdit` shows the Edit button. */
+/**
+ * The haven panel as people read it, laid out like a smart-home app: who's home, then tiles for
+ * the locks and the haven's merits and flaws, then what it's like. `canEdit` shows the Edit button.
+ */
 export function havenViewHtml (p, { canEdit = false, showNotes = true } = {}) {
   const sleepers = p.sleepers.map(id => game.actors.get(id)).filter(Boolean)
-  const traits = p.traits
   const came = p.comes ?? []
-  const empty = !sleepers.length && !traits.length && !came.length && !p.havenText && !(showNotes && p.ownerNotes)
-  return `<section class="hx-haven">
-    <div class="hx-haven-head"><span><i class="fa-solid fa-house-chimney-window"></i> The haven</span>
-      ${canEdit ? '<button class="hx-btn hx-btn-sm" data-hx="havenEdit"><i class="fa-solid fa-pen"></i> Edit</button>' : ''}</div>
-    ${empty ? `<p class="hx-hint">Nothing written yet.${canEdit ? ' Say who sleeps here, what it\'s like, and its merits and flaws.' : ''}</p>` : ''}
-    ${sleepers.length ? `<div class="hx-haven-k">Who sleeps here</div><div class="hx-sleepers">${sleepers.map(actorChip).join('')}</div>` : ''}
-    ${p.havenText ? `<p class="hx-haven-text">${esc(p.havenText)}</p>` : ''}
-    ${traits.length || came.length ? `<div class="hx-haven-k">Merits and flaws</div><div class="hx-traits">
-      ${came.map(c => `<div class="hx-trait hx-trait-${c.kind === 'flaw' ? 'flaw' : 'merit'}"><span class="hx-trait-name">${esc(c.name)}</span><span class="hx-trait-dots">${dots(c.dots)}</span><span class="hx-trait-tag" title="Came with the place; it's on the sheet">Sheet</span>${c.note ? `<span class="hx-trait-note">${esc(c.note)}</span>` : ''}</div>`).join('')}
-      ${traits.map(t => `<div class="hx-trait hx-trait-${t.kind}"><span class="hx-trait-name">${esc(t.name)}</span><span class="hx-trait-dots">${dots(t.dots)}</span><span class="hx-trait-tag">${t.kind === 'flaw' ? 'Flaw' : 'Merit'}</span>${t.note ? `<span class="hx-trait-note">${esc(t.note)}</span>` : ''}</div>`).join('')}
-    </div>` : ''}
-    ${showNotes && p.ownerNotes ? `<div class="hx-haven-k"><i class="fa-solid fa-lock"></i> Private notes</div><p class="hx-haven-text hx-haven-notes">${esc(p.ownerNotes)}</p>` : ''}
+  const sec = havenSecurity(p)
+  const level = effectiveHaven(p)
+  const traitTile = (t, fromSheet) => tile(t.kind === 'flaw' ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-star', esc(t.name),
+    `${t.dots ? `<b class="hx-tile-dots">${dots(t.dots)}</b> ` : ''}${fromSheet ? 'On the sheet' : t.kind === 'flaw' ? 'Flaw' : 'Merit'}`,
+    { on: t.kind !== 'flaw', cls: t.kind === 'flaw' ? 'is-flaw' : 'is-merit' })
+  const traits = [...came.map(c => ({ ...c, kind: c.kind === 'flaw' ? 'flaw' : 'merit' })).map(t => traitTile(t, true)), ...p.traits.map(t => traitTile(t, false))]
+  const notes = [...came, ...p.traits].filter(t => t.note)
+  return `<section class="hx-home">
+    <div class="hx-home-bg"${p.img ? ` style="background-image:url('${esc(p.img)}')"` : ''}></div>
+    <div class="hx-home-head">
+      <span class="hx-home-title"><strong>Haven</strong><span>${esc(sec.word)}</span></span>
+      ${canEdit ? '<button class="hx-home-edit" data-hx="havenEdit" aria-label="Edit the haven"><i class="fa-solid fa-ellipsis"></i></button>' : ''}
+    </div>
+    <div class="hx-home-who">
+      ${sleepers.length ? `<span class="hx-home-faces">${sleepers.slice(0, 5).map(a => `<span class="hx-face"${a.img ? ` style="background-image:url('${esc(a.img)}')"` : ''}>${a.img ? '' : esc((a.name ?? '?').slice(0, 1))}</span>`).join('')}</span>
+        <span class="hx-home-names"><strong>${sleepers.length === 1 ? `${esc(sleepers[0].name)} sleeps here` : `${sleepers.length} sleep here`}</strong><span>${esc(sleepers.map(a => a.name).join(', '))}</span></span>`
+        : `<span class="hx-face hx-face-none"><i class="fa-solid fa-bed"></i></span><span class="hx-home-names"><strong>Nobody sleeps here</strong><span>${canEdit ? 'Tap ••• to say who does.' : 'Not yet.'}</span></span>`}
+    </div>
+    <div class="hx-home-k">Security</div>
+    <div class="hx-tiles">
+      ${tile('fa-solid fa-house-chimney-window', 'Haven', level ? `<b class="hx-tile-dots">${dots(level)}</b>${p.damaged ? ' · down a dot' : ''}` : 'No dots', { on: level > 0, cls: p.damaged ? 'is-flaw' : '' })}
+      ${sec.items.map(i => tile(SEC_ICON[i.id] ?? 'fa-solid fa-lock', esc(i.label), i.on ? SEC_ON[i.id] ?? 'On' : SEC_OFF[i.id] ?? 'Off', { on: i.on })).join('')}
+    </div>
+    ${traits.length ? `<div class="hx-home-k">Merits and flaws</div><div class="hx-tiles">${traits.join('')}</div>` : ''}
+    ${p.havenText ? `<div class="hx-home-card"><span class="hx-home-card-k"><i class="fa-solid fa-moon"></i> What it's like</span><p>${esc(p.havenText)}</p></div>` : ''}
+    ${notes.length ? `<div class="hx-home-card"><span class="hx-home-card-k"><i class="fa-solid fa-circle-info"></i> What they mean here</span>${notes.map(t => `<p><b>${esc(t.name)}</b> ${esc(t.note)}</p>`).join('')}</div>` : ''}
+    ${showNotes && p.ownerNotes ? `<div class="hx-home-card hx-home-notes"><span class="hx-home-card-k"><i class="fa-solid fa-lock"></i> Private notes</span><p>${esc(p.ownerNotes)}</p></div>` : ''}
   </section>`
 }
 
