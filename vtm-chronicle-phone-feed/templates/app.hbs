@@ -77,7 +77,7 @@
       <div class="nf-live-chat">
         {{#each live.chat}}
         <div class="nf-live-line {{#if this.isHost}}is-host{{/if}}">
-          <span class="nf-avatar nf-avatar--xs">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+          <span class="nf-avatar nf-avatar--xs {{#if this.author.isFan}}nf-avatar--crowd{{/if}}" {{#if this.author.isFan}}style="--hue: {{this.author.hue}}"{{/if}}>{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
           <p><strong>{{#if this.author.isFan}}{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}</strong> {{{this.html}}}</p>
         </div>
         {{/each}}
@@ -131,6 +131,7 @@
     {{else if is.activity}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}</span>
     {{else if is.profile}}<span class="nf-title">{{profile.name}}<small>{{profile.postCount}} {{nfWord profile.postCount "Profile.PostsLower"}}</small></span>
     {{else if is.people}}<span class="nf-title">{{peopleTitle}}<small>@{{owner.handle}}</small></span>
+    {{else if is.person}}<span class="nf-title">{{person.name}}<small>@{{person.handle}}</small></span>
     {{else if is.inbox}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Dm.Title"}}</span>
     {{else if is.thread}}<button type="button" class="nf-chat-head" data-action="profile" data-key="{{thread.other.key}}">
       <span class="nf-avatar nf-avatar--sm">{{#if thread.other.avatar}}<img src="{{thread.other.avatar}}" alt="">{{else}}<span>{{thread.other.initials}}</span>{{/if}}</span>
@@ -510,6 +511,43 @@
     {{!-- ===================== Followers / following --}}
     {{#if crowdNote}}<p class="nf-subtle">{{crowdNote}}</p>{{/if}}
     {{#each people}}{{> nf-account-row this}}{{else}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Profile.NoPeople"}}</p>{{/each}}
+
+  {{else if is.person}}
+    {{!-- ===================== A crowd member (0.15) --}}
+    <section class="nf-profile nf-person" style="--hue: {{person.hue}}">
+      <div class="nf-banner nf-person-banner"></div>
+      <div class="nf-profile-head">
+        <div class="nf-pfp-wrap">
+          <span class="nf-avatar nf-avatar--xl nf-avatar--framed nf-avatar--crowd" style="--hue: {{person.hue}}">{{#if person.avatar}}<img src="{{person.avatar}}" alt="">{{else}}<span>{{person.initials}}</span>{{/if}}</span>
+        </div>
+        {{#if isGM}}<div class="nf-profile-actions">
+          <button type="button" class="nf-icon-btn {{#if person.regular}}is-cf{{/if}}" data-action="crowd-regular" data-id="{{person.id}}" title="{{localize "vtm-chronicle-phone-feed.Crowd.Regular"}}"><i class="fa-{{#if person.regular}}solid{{else}}regular{{/if}} fa-star"></i></button>
+          <button type="button" class="nf-icon-btn" data-action="crowd-remove" data-id="{{person.id}}" title="{{localize "vtm-chronicle-phone-feed.Crowd.Remove"}}"><i class="fa-solid fa-user-slash"></i></button>
+        </div>{{/if}}
+      </div>
+      <div class="nf-profile-name">
+        <strong>{{person.name}}</strong>
+        <span>@{{person.handle}}</span>
+      </div>
+      {{#if person.bio}}<p class="nf-bio">{{person.bio}}</p>{{/if}}
+      <p class="nf-person-meta"><span><i class="fa-solid fa-location-dot"></i> {{person.area}}</span><span><i class="fa-regular fa-calendar"></i> {{person.joinedLabel}}</span>{{#if isGM}}<span class="nf-person-kind"><i class="fa-solid fa-masks-theater"></i> {{person.kind}}{{#if person.regular}} · {{localize "vtm-chronicle-phone-feed.Crowd.RegularShort"}}{{/if}}</span>{{/if}}</p>
+      <div class="nf-person-counts"><span><strong>{{person.followingLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.FollowingCount"}}</span><span><strong>{{person.followersLabel}}</strong> {{localize "vtm-chronicle-phone-feed.Profile.Followers"}}</span></div>
+    </section>
+    <h4 class="nf-person-head">{{localize "vtm-chronicle-phone-feed.Crowd.Posts"}}</h4>
+    {{#each person.posts}}
+    <div class="nf-person-post">
+      <span class="nf-avatar nf-avatar--sm nf-avatar--crowd" style="--hue: {{../person.hue}}">{{#if ../person.avatar}}<img src="{{../person.avatar}}" alt="">{{else}}<span>{{../person.initials}}</span>{{/if}}</span>
+      <div><div class="nf-reply-who"><strong>{{../person.name}} <span class="nf-reply-handle">@{{../person.handle}}</span></strong><time>{{this.age}}</time></div><div class="nf-body">{{this.text}}</div></div>
+    </div>
+    {{/each}}
+    <h4 class="nf-person-head">{{localize "vtm-chronicle-phone-feed.Crowd.Comments"}}</h4>
+    {{#each person.comments}}
+    <button type="button" class="nf-person-comment" data-action="open-post" data-id="{{this.postId}}">
+      <span class="nf-person-on">{{localize "vtm-chronicle-phone-feed.Crowd.On" handle=this.on}}</span>
+      <span class="nf-body">{{{this.html}}}</span>
+      <time>{{this.timeLabel}}</time>
+    </button>
+    {{else}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Crowd.NoComments"}}</p>{{/each}}
 
   {{else if is.compose}}
     {{!-- ===================== Compose --}}

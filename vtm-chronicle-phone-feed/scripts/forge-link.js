@@ -96,7 +96,7 @@ export async function writeCityReaction (event, { count = 4, accounts = [], heat
 
 /**
  * Fan comments written for one specific post.
- * @param {object} post - { authorName, text, hasImage, isNews, followers }
+ * @param {object} post - { authorName, text, hasImage, isNews, followers, commenters: ['@handle (Name): who they are…'] }
  * @param {number} count
  * @returns {Promise<string[]>}
  */
@@ -109,7 +109,8 @@ export async function writeFanComments (post, count) {
     kind: post.isNews ? ', a news account' : '',
     text: String(post.text || '(no text)').slice(0, 500),
     photo: post.hasImage ? '(It includes a photo.)' : '',
-    count
+    count,
+    commenters: (post.commenters ?? []).length ? post.commenters.map((c, i) => `${i + 1}. ${c}`).join('\n') : '(strangers from around the city)'
   })
   // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
   const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), timeout: 45000 })

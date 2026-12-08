@@ -156,6 +156,18 @@ function probeMeta (files, onDone) {
   return probing
 }
 
+/**
+ * Core 0.8.1: every picture in the SPC portraits folder, without opening the
+ * picker. `{ unused: true }` leaves out faces already in use (see usedFaces;
+ * `used` adds a module's own). Resolves to [{ path, folder, name }].
+ */
+export async function faces ({ unused = false, used = null } = {}) {
+  if (!available()) return []
+  const idx = await readIndex()
+  const taken = unused ? usedFaces(used) : null
+  return idx.files.filter(f => !taken || !taken.has(f.key)).map(f => ({ path: f.path, folder: f.folder, name: f.name }))
+}
+
 /* ---------------------------------------------------------------- the picker */
 
 let current = null
@@ -585,4 +597,4 @@ export function pick ({ anchor = null, title = 'SPC portraits', multi = false, d
   })
 }
 
-export const Portraits = { SPC_DIR, available, pick, close, registerUsed }
+export const Portraits = { SPC_DIR, available, pick, close, registerUsed, faces }

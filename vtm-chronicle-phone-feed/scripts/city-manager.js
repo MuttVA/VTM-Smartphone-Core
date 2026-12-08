@@ -75,7 +75,11 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor (options = {}) {
     super(options)
     this.ctl = options.controller
-    this.tab = ['schedule', 'x'].includes(options.tab) ? options.tab : 'accounts'
+    this.tab = ['schedule', 'x', 'crowd'].includes(options.tab) ? options.tab : 'accounts'
+    this.crowdQ = ''
+    this.crowdKind = ''
+    this.crowdShare = 0.5
+    this.crowdShown = 60
     this.xText = ''
     this.xHours = 3
     this.xHelper = null
@@ -109,6 +113,9 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       isAccounts: this.tab === 'accounts',
       isSchedule: this.tab === 'schedule',
       isX: this.tab === 'x',
+      isCrowd: this.tab === 'crowd',
+      crowdCount: ctl.crowd.list().length,
+      crowd: this.tab === 'crowd' ? this._crowdView() : null,
       xCount: xList.length,
       xAuthorCount: this.tab === 'x' ? ctl.xAuthors().length : 0,
       xText: this.xText,
@@ -156,6 +163,93 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  /** 0.15: the Crowd tab. */
+  _crowdView () {
+    const c = this.ctl.crowd
+    const list = c.list()
+    const personas = c.personas()
+    const counts = c.comments()
+    const q = this.crowdQ.trim().toLowerCase()
+    const match = list.filter(m => (!this.crowdKind || (this.crowdKind === 'regular' ? m.regular : this.crowdKind === 'pictured' ? !!m.img : m.persona === this.crowdKind)) &&
+      (!q || `${m.name} ${m.handle} ${m.bio} ${m.area}`.toLowerCase().includes(q)))
+    const st = c.state()
+    return {
+      q: this.crowdQ,
+      total: list.length,
+      pictured: list.filter(m => m.img).length,
+      regulars: list.filter(m => m.regular).length,
+      removed: Object.keys(st.removed ?? {}).length,
+      heard: list.filter(m => counts.get(m.id)).length,
+      kinds: [
+        { id: '', label: L('Crowd.AllKinds'), selected: !this.crowdKind },
+        { id: 'regular', label: L('Crowd.Regulars'), selected: this.crowdKind === 'regular' },
+        { id: 'pictured', label: L('Crowd.WithPictures'), selected: this.crowdKind === 'pictured' },
+        ...c.mix().map(p => ({ id: p.id, label: `${p.label} (${p.n})`, selected: this.crowdKind === p.id }))
+      ],
+      shares: [[0.25, '25%'], [0.5, '50%'], [0.75, '75%'], [1, '100%']].map(([v, label]) => ({ v, label, selected: v === this.crowdShare })),
+      members: match.slice(0, this.crowdShown).map(m => ({
+        id: m.id,
+        name: m.name,
+        handle: m.handle,
+        bio: m.bio,
+        img: m.img || '',
+        hue: m.hue,
+        initials: m.name.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).map(w => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?',
+        regular: m.regular,
+        said: counts.get(m.id) ?? 0,
+        kinds: Object.entries(personas).map(([id, p]) => ({ id, label: p.label, selected: id === m.persona }))
+      })),
+      more: Math.max(0, match.length - this.crowdShown)
+    }
+  }
+
+  async _onCrowdClick (act, btn) {
+    const c = this.ctl.crowd
+    const id = btn.closest('[data-crowd]')?.dataset.crowd
+    switch (act) {
+      case 'crowd-add':
+        await c.add(50)
+        this.status = L('Crowd.Added', { count: 50 })
+        return this.render()
+      case 'crowd-more':
+        this.crowdShown += 60
+        return this.render()
+      case 'crowd-pics':
+        return this._run(L('Crowd.Picturing'), async () => {
+          const n = await c.givePictures(this.crowdShare)
+          return n ? L('Crowd.Pictured', { count: n }) : L('Crowd.NoFaces')
+        })
+      case 'crowd-nopics': {
+        const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Crowd.NoPicsTitle') }, content: `<p>${L('Crowd.NoPicsConfirm')}</p>` }).catch(() => false)
+        if (ok) { await c.clearPictures(); this.render() }
+        return
+      }
+      case 'crowd-restore':
+        await c.restore()
+        return this.render()
+      case 'crowd-rebuild': {
+        const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Crowd.RebuildTitle') }, content: `<p>${L('Crowd.RebuildConfirm')}</p>` }).catch(() => false)
+        if (ok) { await c.rebuild(); this.status = L('Crowd.Rebuilt'); this.render() }
+        return
+      }
+      case 'crowd-regular': {
+        const m = c.list().find(x => x.id === id)
+        if (m) { await c.edit(id, { regular: !m.regular }); this.render() }
+        return
+      }
+      case 'crowd-remove':
+        if (id) { await c.remove(id); this.render() }
+        return
+      case 'crowd-pic': {
+        const path = await this.ctl.pickImage({ view: {}, title: L('CityApp.Avatar'), crop: AVATAR_CROP })
+        if (path && id) { await c.edit(id, { img: path }); this.render() }
+        return
+      }
+      case 'crowd-unpic':
+        if (id) { await c.edit(id, { img: '' }); this.render() }
+    }
+  }
+
   /** One queued post as the "From X" tab shows it. */
   _xView (it, roster) {
     const who = it.name || (it.handle ? `@${it.handle}` : L('XQueue.Unknown'))
@@ -189,6 +283,12 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       root.addEventListener('click', this._onClick.bind(this))
       root.addEventListener('change', this._onChange.bind(this))
     }
+    root.querySelector('[data-field="crowd-q"]')?.addEventListener('input', ev => {
+      this.crowdQ = ev.currentTarget.value
+      this.crowdShown = 60
+      clearTimeout(this._qTimer)
+      this._qTimer = setTimeout(() => this._rerenderKeepFocus('[data-field="crowd-q"]'), 250)
+    })
     root.querySelector('[data-field="q"]')?.addEventListener('input', ev => {
       this.filter.q = ev.currentTarget.value
       clearTimeout(this._qTimer)
@@ -402,6 +502,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     const id = btn.closest('[data-id]')?.dataset.id
     const ctl = this.ctl
     if (btn.dataset.act.startsWith('x-')) return this._onXClick(btn.dataset.act, btn)
+    if (btn.dataset.act.startsWith('crowd-')) return this._onCrowdClick(btn.dataset.act, btn)
     switch (btn.dataset.act) {
       case 'tab':
         this.tab = btn.dataset.tab
@@ -507,6 +608,17 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       return
     }
     if (field === 'share') return ctl.setSetting('afterDarkShare', el.value)
+    if (field === 'crowd-kind') { this.crowdKind = el.value; this.crowdShown = 60; return this.render() }
+    if (field === 'crowd-share') { this.crowdShare = Number(el.value) || 0.5; return }
+    if (field.startsWith('crowd-m-')) {
+      const cid = el.closest('[data-crowd]')?.dataset.crowd
+      const f = field.slice(8)
+      if (!cid || !['name', 'handle', 'bio', 'persona'].includes(f)) return
+      const value = f === 'handle' ? el.value.replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 24) : el.value.trim().slice(0, f === 'bio' ? 160 : 40)
+      if (!value) return this.render()
+      await ctl.crowd.edit(cid, { [f]: value })
+      return
+    }
     if (field.startsWith('fill-') || field.startsWith('sched-')) { this._readForm(); if (field.endsWith('-source')) this.render(); return }
     if (!id) return
     let patch

@@ -32,7 +32,7 @@ without the earlier conversations.
 | vtm-chronicle-beast | 0.2.2 |
 | vtm-chronicle-clock | 0.2.2 |
 | vtm-chronicle-combat-fx | 0.3.1 |
-| vtm-chronicle-core | 0.8.0 |
+| vtm-chronicle-core | 0.8.1 |
 | vtm-chronicle-costoryteller | 0.6.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.14.2 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.15.0 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -207,7 +207,21 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
-## What changed recently (2026-12-08, latest): real X profiles
+## What changed recently (2026-12-08, latest): the city crowd
+
+Nightfeed 0.15.0 + Core 0.8.1. `scripts/crowd.js` (pure): a seeded crowd
+(default 400) of commenters with handles, names, bios, areas, hues and 25
+personas (line banks per topic, typing habits); `pickCommenters` weighs topic,
+cooldown (24h, regulars 2h), new faces, mood. feed.js: world setting
+`cityCrowd` {seed, count, removed, edits} (active GM seeds it on ready), reply
+records carry `crowdId` plus a persona snapshot (ids include the seed, so a
+New crowd never re-labels old comments), `planCrowdFans` replaces
+`planFans` for waves and settled city posts; history comments, live chat and
+exposure posts use the crowd. `crowdAuthor` in `authorOf`; new phone view
+`person`; City accounts tab `crowd`. AI `fans` prompt gets `{commenters}`.
+Core `api.portraits.faces({unused})`. Test `tests/browser/crowd-smoke.mjs`.
+
+## What changed recently (2026-12-08, earlier): real X profiles
 
 Nightfeed 0.14.2 + Scout helper 0.15.3 `/xprofile` (syndication
 timeline-profile page, `__NEXT_DATA__`): as-is X authors get real counts

@@ -36,7 +36,8 @@ export const JOBS = [
       kind: '", a news account" for outlets, otherwise empty',
       text: 'the post',
       photo: '"(It includes a photo.)" when there is one',
-      count: 'how many comments'
+      count: 'how many comments',
+      commenters: 'who is commenting, one per line: handle, name, what kind of person, bio, how they type'
     }
   },
   {
@@ -200,7 +201,10 @@ Author: {author} ({followers} followers){kind}
 Text: """{text}"""
 {photo}
 
-Write {count} short comments strangers leave on it. Each is 2 to 15 words, a different kind of person, reacting to this post specifically. No hashtags. At most one emoji each.`,
+The people commenting, in order:
+{commenters}
+
+Write {count} short comments, one from each of these people in that order, in their own voice (how they talk, what they care about, how they type). Each is 2 to 15 words and reacts to this post specifically. No hashtags. At most one emoji each. Do not include their handle.`,
 
   live: `{author} ({followers} followers) is streaming LIVE on the city's social network right now.
 Stream title: "{title}"
@@ -393,7 +397,7 @@ export const SAMPLES = {
     accounts: '- Riverside Wire (@riversidewire)\n- Night Owl (@nightowl702)',
     heat: 'How much the city is already talking about the supernatural (0 silent to 5 out of control): 2 (Whispers). Match the tone to that.'
   },
-  fans: { author: 'Mara Vex', followers: '12.4K', kind: '', text: 'rooftop season is back 🖤 who is coming out tonight', photo: '(It includes a photo.)', count: 4 },
+  fans: { author: 'Mara Vex', followers: '12.4K', kind: '', text: 'rooftop season is back 🖤 who is coming out tonight', photo: '(It includes a photo.)', count: 4, commenters: '1. @shelby.xo (shelby): nightlife regular from Paradise. Bio: "guest list queen". types in lowercase\n2. @debbiewashington (Debbie Washington): church regular from Henderson. Bio: "proud grandparent 💕 choir every sunday"\n3. @kyle.food.diary (Kyle): foodie from Spring Valley. Bio: "hole-in-the-wall hunter"\n4. @frag_tyler (Tyler Brooks): gamer from Whitney. Bio: "gg no re". often adds 💀' },
   live: { author: 'Mara Vex', followers: '12.4K', title: 'late night drive, ask me anything', count: 6 },
   dm: {
     persona: 'Detective R. Calloway',

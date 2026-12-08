@@ -125,13 +125,15 @@
   <div class="nf-replies">
     {{#each replies}}
     <div class="nf-reply {{#if this.author.isFan}}is-fan{{/if}}">
-      {{#if this.author.key}}
+      {{#if this.author.crowdId}}
+      <button type="button" class="nf-avatar nf-avatar--sm nf-avatar--crowd" style="--hue: {{this.author.hue}}" data-action="crowd" data-id="{{this.author.crowdId}}" title="@{{this.author.handle}}">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</button>
+      {{else if this.author.key}}
       <button type="button" class="nf-avatar nf-avatar--sm" data-action="profile" data-key="{{this.author.key}}">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</button>
       {{else}}
-      <span class="nf-avatar nf-avatar--sm">{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
+      <span class="nf-avatar nf-avatar--sm {{#if this.author.isFan}}nf-avatar--crowd{{/if}}" {{#if this.author.isFan}}style="--hue: {{this.author.hue}}"{{/if}}>{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
       {{/if}}
       <div class="nf-reply-body">
-        <div class="nf-reply-who"><strong>{{#if this.author.isFan}}@{{this.author.handle}}{{else}}{{this.author.name}}{{/if}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong><time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
+        <div class="nf-reply-who">{{#if this.author.isFan}}<strong class="nf-crowd-name" {{#if this.author.crowdId}}data-action="crowd" data-id="{{this.author.crowdId}}"{{/if}}>{{this.author.name}} <span class="nf-reply-handle">@{{this.author.handle}}</span></strong>{{else}}<strong>{{this.author.name}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>{{/if}}<time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
         <div class="nf-body">{{{this.html}}}</div>
       </div>
       {{#if this.canDelete}}

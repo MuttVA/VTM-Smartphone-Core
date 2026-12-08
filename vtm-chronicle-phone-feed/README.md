@@ -355,6 +355,43 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## The city crowd (0.15.0)
+
+Comments from strangers used to come from a tiny name builder, so the same
+few handles kept showing up. Now the city has a standing **crowd of 400
+people** (each world gets its own): every one has a handle in one of many
+styles (`marisol.vega`, `kenji702`, `xXfragtylerXx`, `coppercanyonlocksmith`,
+spam bots with eight digits…), a display name, a coloured avatar or a face, a
+bio, a neighbourhood and a kind: born-and-raised local, tourist, church
+regular, sports bro, gamer, foodie, nightlife regular, casino worker,
+night-shift nurse, student, busy parent, conspiracy guy, troll, hater,
+thirsty replier, spam bot, small business, car person, gym rat, goth kid,
+musician, news junkie, wholesome grandparent, photographer, tech bro. Each
+kind has its own way of talking and its own topics, and some people always
+type in lowercase or always add the same emoji.
+
+- **Who comments** is picked for the post: foodies on food, dealers and
+  tourists on casino posts, the scanner crowd and church regulars on news,
+  thirsty repliers on a character's photo. Nobody comments twice on a post;
+  whoever commented in the last day mostly sits out; people who never spoke
+  get a push; about 4% are **regulars** who turn up across the feed.
+- **The AI** (Forge) gets the list of who is commenting and writes each
+  line in that person's voice (the `fans` prompt has a new `{commenters}`).
+- **Tap a commenter** (picture or name) for their page: bio, area, when
+  they joined, a few posts of their own and every comment they left around
+  the city. The GM can make them a regular or remove them there.
+- Live-stream chat, post-history comments and exposure posts use the crowd too.
+- **City accounts → Crowd** (GM): search and filter by kind, edit anyone's
+  name, handle, bio or kind, give or take a picture, Add 50 people, **Give
+  them faces** (unused pictures from the SPC portraits folder for a chosen
+  share of the crowd; needs Core 0.8.1), Remove all faces, and **New crowd**.
+  Comments already posted keep the name and picture they had.
+
+The crowd is built the same way on every client from a seed, so only the
+GM's changes are stored (world setting `cityCrowd`). Test:
+`tests/browser/crowd-smoke.mjs`. Checked in the browser harness only, not
+in Foundry.
+
 ## Real X profiles (0.14.2)
 
 Posting an X post **as it is** brings the author's real profile along (with
