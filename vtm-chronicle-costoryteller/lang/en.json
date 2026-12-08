@@ -41,7 +41,11 @@
       "journal": "Journal",
       "chat": "To chat",
       "board": "City board",
-      "place": "Forge Lore place"
+      "place": "Forge Lore place",
+      "job": "Dead Drop job",
+      "phone": "Phone",
+      "post": "Nightfeed",
+      "pin": "Map pin"
     },
     "State": {
       "pending": "Waiting for you",
@@ -50,10 +54,12 @@
     },
     "Apply": "Apply",
     "ApplyChat": "Post it",
+    "ApplyPhone": "Send it",
     "Dismiss": "Dismiss",
     "ShowCard": "Show",
     "HideCard": "Hide",
     "ChatWarn": "The players will see this once you post it.",
+    "PhoneWarn": "This reaches the players' phones (or the city feed) once you send it, or when its scene or time comes.",
     "CardsComing": "{n} card(s) on the way",
     "NewConversation": "New conversation",
     "SearchConversations": "Search conversations",
@@ -220,7 +226,7 @@
       "Back": "Setup",
       "Talk": "Talk it through",
       "Docs": "Missing documents ({n})",
-      "DocsHint": "Cards for the SPCs, places, organizations and threads the chronicle has no record of yet, and the handouts and phone messages as journal pages. Nothing is made until you press Apply.",
+      "DocsHint": "Cards for the SPCs, places, organizations and threads the chronicle has no record of yet; texts and news posts as phone cards that go out when their scene opens (when the phone apps are on); other handouts as journal pages. Nothing is made or sent until you press Apply.",
       "Send": "Send to the Session tab",
       "Update": "Update the Session tab",
       "Open": "Open in the Forge",
@@ -242,7 +248,8 @@
       "TalkPrompt": "Here is the run sheet for next session. Poke holes in it: what breaks, what drags, which character gets too little, what the players will do that it has not thought of. Then tell me the one change you would make first.",
       "Run": "Run it tonight",
       "RunHint": "Start the night on this session and go to Tonight.",
-      "BackToTable": "Back to the table"
+      "BackToTable": "Back to the table",
+      "PinWhy": "Where \"{beat}\" happens, on the city map. Only you see it unless you change who sees it."
     },
     "LiveTitle": "Tonight",
     "Live": {
@@ -309,7 +316,9 @@
       "RecapSavedNote": "Recap saved to the session journal and the Forge history.",
       "SeedLead": "Follow-up to {title}. Seeds from the last session:",
       "EndConfirm": "End tonight's run? Notes and the recap stay on the session journal.",
-      "Narrator": "Storyteller"
+      "Narrator": "Storyteller",
+      "SendNow": "Send now",
+      "Picture": "Find a picture of {place} in Scout"
     },
     "Loop": {
       "Title": "The chronicle",

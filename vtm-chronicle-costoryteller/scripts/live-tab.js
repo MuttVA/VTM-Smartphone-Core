@@ -22,6 +22,7 @@ import { runSheetSummary } from './prep.js'
 import { sessionJournals, getNight, nightJournal, nightSession, nightSheet, startNight, endNight, markBeat, addNote, useReserve, dismissAlert, giveSpotlight, setDawn, saveDawnRecap, postNow, pushHunger, heatAvailable, heatNow, pushHeat, deskAvailable, pushClock, openNightDesk, onNight, saveNight } from './live-world.js'
 import { spotlight, paceNow, paceLine, helpPrompt, dawnPrompt, nextSeed, recapPart } from './live.js'
 import { panelHtml, bindPanel } from './card-panel.js'
+import { sendPhone, sendPost, scoutPlace, scoutAvailable, phoneAvailable, feedAvailable } from './suite.js'
 import { saveSeeds } from './loop-world.js'
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
@@ -42,6 +43,13 @@ function picker () {
     ${list.length ? `<ul class="vtm-cost-drafts">${list.map(s => `<li><button type="button" class="vtm-cost-btn ${s.runSheet ? 'vtm-cost-primary' : ''}" data-livestart="${s.id}"><i class="fa-solid fa-moon"></i> ${L('Live.Run')}</button> <b>${esc(s.name)}</b> <span class="vtm-cost-quiet">${s.at ? new Date(s.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}${s.runSheet ? ` · ${L('Live.HasRunSheet')}` : ''}${s.wrapped ? ` · ${L('Live.Wrapped')}` : ''}</span></li>`).join('')}</ul>` : `<p class="vtm-cost-quiet">${L('Live.NoSessions')}</p>`}
     <div class="vtm-cost-row"><button type="button" class="vtm-cost-btn" data-tab="prep"><i class="fa-solid fa-clapperboard"></i> ${L('Live.GoPrep')}</button></div>
   </div>`
+}
+
+/** 0.8: this beat's texts and news from the run sheet, each with a one-click Send now (the click is the approval). */
+function phoneHandouts (b, sheet) {
+  const list = (sheet?.handouts ?? []).map((h, i) => ({ h, i })).filter(({ h }) => h.beat === b.id && ((h.kind === 'phone' && phoneAvailable()) || (h.kind === 'news' && feedAvailable())))
+  if (!list.length) return ''
+  return `<div class="vtm-cost-livephones">${list.map(({ h, i }) => `<div class="vtm-cost-handout is-${h.kind}"><span class="vtm-cost-quiet">${esc(h.kind === 'phone' ? `Text · ${h.from} → ${h.to}` : `Nightfeed · ${h.from || 'news'}`)}</span><p>${esc(h.text).replace(/\n/g, '<br>')}</p><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-livesend="${i}"><i class="fa-solid fa-paper-plane"></i> ${L('Live.SendNow')}</button></div>`).join('')}</div>`
 }
 
 function beatCard (b, sheet, n) {
@@ -67,6 +75,8 @@ function beatCard (b, sheet, n) {
     ${b.ifIgnored ? `<p class="vtm-cost-quiet"><b>${L('Live.IfSkipped')}</b> ${esc(b.ifIgnored)}</p>` : ''}
     ${sheet?.feeding?.beat === b.id ? `<p class="vtm-cost-feeding"><i class="fa-solid fa-droplet"></i> <b>${L('Live.Feeding')}</b> ${esc([sheet.feeding.who, sheet.feeding.where, sheet.feeding.pool, sheet.feeding.complication].filter(Boolean).join(' · '))}</p>` : ''}
     ${(sheet?.masquerade ?? []).filter(m => m.beat === b.id).map(m => `<p class="vtm-cost-feeding"><i class="fa-solid fa-mask"></i> <b>${L('Live.Masquerade')}</b> ${esc([m.risk, m.breach && `Breach: ${m.breach}`].filter(Boolean).join(' · '))}</p>`).join('')}
+    ${phoneHandouts(b, sheet)}
+    ${b.location?.name && scoutAvailable() ? `<p class="vtm-cost-row"><button type="button" class="vtm-cost-link" data-livescout="${esc(b.id)}"><i class="fa-solid fa-image"></i> ${L('Live.Picture', { place: b.location.name })}</button></p>` : ''}
   </article>`
   return { html, passages }
 }
@@ -306,6 +316,19 @@ export function bindLive (app, on) {
     await postNow(text, { speaker })
     ui.notifications.info(L('Live.Posted'))
   })
+  on('[data-livesend]', async (e, b) => {
+    const h = sheet?.handouts?.[Number(b.dataset.livesend)]
+    if (!h) return
+    b.disabled = true
+    try {
+      const line = h.kind === 'phone'
+        ? await sendPhone({ from: h.from, to: h.to, how: 'text', text: h.text, when: 'now' })
+        : await sendPost({ by: h.from || 'Las Vegas Local News', text: h.title && !h.text.startsWith(h.title) ? `${h.title}\n\n${h.text}` : h.text, news: 'yes', when: 'now' })
+      ui.notifications.info(line.charAt(0).toUpperCase() + line.slice(1))
+      addNote?.(`Sent: ${line}`)
+    } catch (err) { ui.notifications.error(err.message); b.disabled = false }
+  })
+  on('[data-livescout]', (e, x) => { const b = session?.beats?.find(y => y.id === x.dataset.livescout); if (b?.location?.name) scoutPlace(b.location.name, b.location.description) })
   on('[data-act="live-stop"]', () => ls.abort?.abort())
   on('[data-act="live-closehelp"]', () => { ls.help = null; redraw() })
   on('[data-act="live-dawn"]', () => {

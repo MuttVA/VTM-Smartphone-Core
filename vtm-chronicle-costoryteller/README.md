@@ -149,6 +149,31 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## The phones, the map and the pictures (0.8.0)
+
+The Co-Storyteller now reaches the rest of the suite. Each part works only when its module is on,
+and nothing goes out until you apply the card (or press Send now at the table).
+
+- **Phone** card (tool `propose_phone`): a text or a call from an SPC to a player character's phone,
+  through Messages or Calls. A call nobody answers leaves the words as a voicemail.
+- **Nightfeed** card (`propose_post`): a post on the city feed (Twitter look or not) by a character,
+  or by an account such as a news outlet, with an optional location tag and picture.
+- Both can go out **now**, **when a scene opens** (type the scene's name), or **at a time** on the
+  chronicle clock (23:30, 1am, +45m). The later ones are queued as Night Desk timed drops.
+- **Map pin** card (`propose_pin`): a pin on Nocturne Maps, found by address or place name in Las
+  Vegas through the map's own search. Only you see it unless you change who sees it.
+- **New SPC** cards have two more fields: **Portrait** (pick, the default, opens Core's SPC portraits
+  drawer once the sheet is made, and sets the sheet and token art) and **Nightfeed account**.
+- **Prep**: each beat with a place has **Find a picture** (opens Scout searching for it) and **Pin on
+  the map** (a Map pin card). *Make the missing documents* now turns the run sheet's texts into Phone
+  cards and its news into Nightfeed cards, set to go out when the beat's scene opens (pick the scene
+  if no Foundry scene has the place's name). Letters and other handouts stay journal pages.
+- **Tonight**: the current beat lists its texts and news with **Send now**, and **Find a picture**
+  opens Scout on the beat's place.
+- Fixed: the Dead Drop job card showed its raw label key.
+
+Not yet tried in Foundry.
+
 ## Jobs for Dead Drop (0.7.1)
 
 A new card, **Dead Drop job** (tool `propose_job`): the Co-Storyteller can suggest a job an SPC

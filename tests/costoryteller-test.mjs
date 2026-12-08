@@ -8,6 +8,7 @@ const P = await import('../vtm-chronicle-costoryteller/scripts/persona.js')
 const C = await import('../vtm-chronicle-costoryteller/scripts/cards.js')
 const R = await import('../vtm-chronicle-costoryteller/scripts/protocol.js')
 const M = await import('../vtm-chronicle-costoryteller/scripts/markdown.js')
+const T = await import('../vtm-chronicle-costoryteller/scripts/tools.js')
 
 // --- persona and the system prompt
 const sys = P.systemPrompt({ city: 'Las Vegas', depth: 'deep', precedence: 'MEMORY WINS' })
@@ -297,6 +298,38 @@ const ripeB = Pr.ripeList({ pcs: [Pr.normalizePc({ name: 'Rosa Vance' })], board
 ok(ripeB.some(r => r.id === 'city:e1' && r.kind === 'city'), 'settled threats are ripe')
 ok(!ripeB.some(r => r.id === 'city:e2'), 'ideas are not')
 ok(ripeB.some(r => r.id === 'city:e3') && !ripeB.some(r => r.id === 'city:e4'), 'true rumors about a PC are ripe, false ones are not')
+
+// --- 0.8.0: the phones, the map and Scout
+{
+  const docs8 = Pr.documentCards(rs, { has: { actor: n => n === 'Ned', thread: () => false, phone: () => true, feed: () => true, scene: () => '' } })
+  const ph = docs8.find(d => d[0] === 'phone')
+  ok(ph && ph[1].from === 'Ned' && ph[1].to === 'Mara Quinn' && ph[1].when === 'scene', `a text becomes a Phone card that waits for its scene (${docs8.map(d => d[0])})`)
+  ok(!docs8.some(d => d[0] === 'journal' && /Text: Ned/.test(d[1].page)), 'no handout page for a text when the phones are on')
+  const rs2 = { ...rs, session: { ...rs.session, beats: rs.session.beats.map((b, i) => (i ? b : { ...b, location: { name: 'Fremont Street', description: 'Neon and noise. Tourists.' } })) }, sheet: { ...rs.sheet, handouts: rs.sheet.handouts.map(h => (h.kind === 'phone' ? { ...h, beat: 'S01' } : h)) } }
+  const sc = Pr.documentCards(rs2, { has: { phone: () => true, scene: () => 'Fremont Street' } }).find(d => d[0] === 'phone')
+  ok(sc[1].scene === 'Fremont Street', 'a matching Foundry scene is filled in')
+  ok(Pr.documentCards(rs2, { has: { phone: () => true, scene: () => '' } }).find(d => d[0] === 'phone')[1].scene === 'Fremont Street', 'no matching scene: the place name is typed in for you to fix')
+  ok(!C.cardProblem('phone', C.blankCard('phone', sc[1]).data), 'that Phone card is valid')
+  const p1 = C.cardFromTool('propose_phone', { from: 'Ned', to: 'Mara', text: 'Call me.' })
+  ok(p1.type === 'phone' && p1.data.when === 'now' && p1.data.how === 'text' && !C.cardProblem('phone', p1.data), 'propose_phone')
+  ok(C.cardProblem('phone', { ...p1.data, when: 'time', at: '' }) === 'Give the chronicle time.', 'time needs a time')
+  ok(C.cardFromTool('propose_phone', { from: 'a', to: 'b', text: 'x', scene: 'Elysium' }).data.when === 'scene', 'a scene given means when=scene')
+  const po = C.cardFromTool('propose_post', { by: 'LV Review', text: 'Body found', breaking: true })
+  ok(po.type === 'post' && po.data.news === 'yes' && !C.cardProblem('post', po.data), 'propose_post')
+  const pi = C.cardFromTool('propose_pin', { where: 'Fremont Street Experience', kind: 'nightlife', vis: 'everyone' })
+  ok(pi.type === 'pin' && pi.data.vis === 'gm' && pi.data.kind === 'nightlife' && !C.cardProblem('pin', pi.data), 'propose_pin: unknown visibility falls back to GM only')
+  ok(C.normalizeData('npc', { request: 'x' }).portrait === 'pick', 'new SPCs pick a portrait by default')
+  ok(['propose_phone', 'propose_post', 'propose_pin'].every(t => T.ALL_TOOLS.some(f => f.function.name === t)), 'the new tools are offered')
+  const now = new Date(2024, 9, 31, 22, 0).getTime()
+  ok(new Date(C.parseWhen('23:30', now)).getHours() === 23 && C.parseWhen('23:30', now) - now === 90 * 60000, 'parseWhen 23:30')
+  ok(C.parseWhen('9pm', now) - now === 23 * 3600000, 'parseWhen 9pm is tomorrow')
+  ok(C.parseWhen('+45m', now) - now === 45 * 60000 && C.parseWhen('+2h', now) - now === 7200000, 'parseWhen relative')
+  ok(C.parseWhen('1am', now) - now === 3 * 3600000, 'parseWhen 1am')
+  ok(C.parseWhen('soon', now) === null && C.parseWhen('23', now) === null, 'parseWhen rejects nonsense')
+  const html8 = Pr.runSheetHtml(rs2, { live: true, tools: { scout: true, map: true } })
+  ok(/data-prepscout="0"/.test(html8) && /data-preppin="0"/.test(html8), 'Prep beats get picture and pin buttons')
+  ok(!/data-prepscout/.test(Pr.runSheetHtml(rs2, { live: true })), 'no buttons without Scout and Maps')
+}
 
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

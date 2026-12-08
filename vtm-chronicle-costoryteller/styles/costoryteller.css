@@ -419,3 +419,9 @@ body:not(.vtmc-ui) #vtm-cost-toggle { border: 1px solid #c0384c; background: rad
 .vtm-cost-history .is-running > i { color: var(--cost-accent); }
 .vtm-cost-history .is-wrapped > i { color: var(--vtmc-success, #46a758); }
 .vtm-cost-history .is-dawn-unsaved > i, .vtm-cost-history .is-no-dawn > i { color: var(--vtmc-gold, #d4a64a); }
+
+/* 0.8: the phones, the map and Scout */
+.vtm-cost-placebtns { gap: 12px; margin: 2px 0 6px; }
+.vtm-cost-livephones { display: grid; gap: 6px; margin: 8px 0; }
+.vtm-cost-livephones .vtm-cost-handout { display: grid; gap: 4px; }
+.vtm-cost-livephones .vtm-cost-btn { justify-self: start; }
