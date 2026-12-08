@@ -24,6 +24,15 @@ export const PLACE_KINDS = ['haven', 'club', 'district', 'landmark', 'business',
 // Dead Drop's job kinds (vtm-chronicle-phone-jobs rules.js JOB_TYPES)
 export const JOB_KINDS = ['pickup', 'collect', 'tail', 'retrieve', 'honey', 'message', 'wet', 'cleanup', 'escort', 'protect', 'custom']
 export const JOB_BOONS = ['', 'Trivial', 'Minor', 'Major']
+// 0.8: the phones and the map. WHEN: send now, when a Foundry scene opens, or at a time on the chronicle clock (Night Desk timed drops)
+export const WHEN = ['now', 'scene', 'time']
+export const PHONE_HOW = ['text', 'call']
+// Nocturne Maps pin kinds and who sees a pin (vtm-chronicle-phone-map map-rules.js KINDS / VISIBILITY)
+export const PIN_KINDS = ['pin', 'elysium', 'feeding', 'haven', 'heat', 'business', 'nightlife', 'transit', 'watched', 'danger', 'kill']
+export const PIN_VIS = ['gm', 'public', 'coterie', 'private']
+export const PORTRAIT = ['pick', 'none']
+export const FEED_SETUP = ['', 'auto', 'yes', 'none']
+const WHEN_FIELDS = [['when', 'When it goes out (now, when a scene opens, at a time)', 'select', WHEN], ['scene', 'Scene it waits for (when "scene")', 'text'], ['at', 'Chronicle time, e.g. 23:30 (when "time")', 'text']]
 
 /**
  * The card types. fields: [key, label, kind, options?]. kind: 'text' | 'area' | 'select' | 'list' (comma separated) | 'number'.
@@ -69,7 +78,7 @@ export const CARD_TYPES = {
     label: 'New SPC',
     icon: 'fa-user-secret',
     tool: 'propose_npc',
-    fields: [['request', 'Who they are (the Forge builds the sheet from this)', 'area'], ['spcType', 'Type', 'select', SPC_TYPES], ['tier', 'Tier', 'select', TIERS], ['stance', 'Stance to the coterie', 'select', STANCES], ['place', 'Where they are found', 'text']],
+    fields: [['request', 'Who they are (the Forge builds the sheet from this)', 'area'], ['spcType', 'Type', 'select', SPC_TYPES], ['tier', 'Tier', 'select', TIERS], ['stance', 'Stance to the coterie', 'select', STANCES], ['place', 'Where they are found', 'text'], ['portrait', 'Portrait (pick = choose a face from the portraits drawer)', 'select', PORTRAIT], ['social', 'Nightfeed account (blank = the Forge\'s default)', 'select', FEED_SETUP]],
     title: d => (d.request || 'SPC').split(/[.,:;\n]/)[0].slice(0, 80)
   },
   journal: {
@@ -100,6 +109,29 @@ export const CARD_TYPES = {
     fields: [['giver', 'From (the SPC who offers it)', 'text'], ['type', 'Kind of job', 'select', JOB_KINDS], ['title', 'Job name', 'text'], ['pitch', 'The text they send', 'area'], ['place', 'Where', 'text'], ['cash', 'Pay in dollars', 'number'], ['boon', 'Plus a boon', 'select', JOB_BOONS], ['offerTo', 'Offer to (comma separated; blank = the open board)', 'list'], ['brief', 'What the crew learns once in', 'area'], ['secret', 'What is really going on (GM only)', 'area']],
     title: d => `${d.giver ? `${d.giver}: ` : ''}${d.title || 'a job'}`
   },
+  phone: {
+    label: 'Text or call on a phone',
+    icon: 'fa-mobile-screen',
+    tool: 'propose_phone',
+    outward: true,
+    fields: [['from', 'From (the SPC)', 'text'], ['to', 'To (a player character)', 'text'], ['how', 'Text or call (a call nobody answers leaves the words as a voicemail)', 'select', PHONE_HOW], ['text', 'The message, exactly as it appears', 'area'], ...WHEN_FIELDS],
+    title: d => `${d.from || '?'} ${d.how === 'call' ? 'calls' : 'texts'} ${d.to || '?'}`
+  },
+  post: {
+    label: 'Nightfeed post',
+    icon: 'fa-hashtag',
+    tool: 'propose_post',
+    outward: true,
+    fields: [['by', 'Posted by (a character, or an account name such as a news outlet)', 'text'], ['text', 'The post', 'area'], ['news', 'Breaking news (accounts only)', 'select', ['no', 'yes']], ['location', 'Location tag', 'text'], ['image', 'Picture (a file path or URL, optional; sent now only)', 'text'], ...WHEN_FIELDS],
+    title: d => `${d.by || 'Someone'} posts`
+  },
+  pin: {
+    label: 'Map pin',
+    icon: 'fa-map-pin',
+    tool: 'propose_pin',
+    fields: [['label', 'Name on the map', 'text'], ['where', 'Address or place in the city (found on the map for you)', 'text'], ['kind', 'Kind of pin', 'select', PIN_KINDS], ['vis', 'Who sees it (gm = only you)', 'select', PIN_VIS], ['description', 'What the pin says', 'area']],
+    title: d => d.label || d.where || 'Pin'
+  },
   chat: {
     label: 'To the players\' chat',
     icon: 'fa-comment-dots',
@@ -123,7 +155,10 @@ export function normalizeData (type, raw = {}) {
     }
     case 'boon': return { id: str(r.id, 40), debtor: str(r.debtor, 120), creditor: str(r.creditor, 120), level: BOON_LEVELS.find(l => l.toLowerCase() === str(r.level, 20).toLowerCase()) ?? 'Minor', what: str(r.what, 600), status: oneOf(r.status, ['owed', 'called', 'paid', 'broken'], 'owed'), note: str(r.note, 600) }
     case 'person': return { name: str(r.name, 120), note: str(r.note, 4000) }
-    case 'npc': return { request: str(r.request ?? r.description, 4000), spcType: oneOf(r.spcType ?? r.type, SPC_TYPES, ''), tier: oneOf(r.tier, TIERS, ''), stance: oneOf(r.stance, STANCES, ''), place: str(r.place, 200) }
+    case 'npc': return { request: str(r.request ?? r.description, 4000), spcType: oneOf(r.spcType ?? r.type, SPC_TYPES, ''), tier: oneOf(r.tier, TIERS, ''), stance: oneOf(r.stance, STANCES, ''), place: str(r.place, 200), portrait: oneOf(r.portrait, PORTRAIT, 'pick'), social: oneOf(r.social ?? r.nightfeed, FEED_SETUP, '') }
+    case 'phone': return { from: str(r.from, 120), to: str(r.to, 120), how: oneOf(r.how, PHONE_HOW, 'text'), text: str(r.text ?? r.message, 2000), ...whenOf(r) }
+    case 'post': return { by: str(r.by ?? r.from ?? r.author, 120), text: str(r.text, 2000), news: oneOf(r.news ?? (r.breaking === true ? 'yes' : r.breaking), ['no', 'yes'], 'no'), location: str(r.location, 60), image: str(r.image, 500), ...whenOf(r) }
+    case 'pin': return { label: str(r.label ?? r.name, 120), where: str(r.where ?? r.address ?? r.place, 200), kind: oneOf(r.kind, PIN_KINDS, 'pin'), vis: oneOf(r.vis ?? r.visibility, PIN_VIS, 'gm'), description: str(r.description, 1000) }
     case 'journal': return { journal: str(r.journal, 160), page: str(r.page, 160), mode: oneOf(r.mode, ['replace', 'append'], 'replace'), text: str(r.text) }
     case 'board': return { id: str(r.id, 40), area: oneOf(r.area, AREA_IDS, 'spcs'), name: str(r.name, 160), status: oneOf(r.status, ['idea', 'agreed'], 'idea'), office: OFFICES.find(o => o.toLowerCase() === str(r.office, 40).toLowerCase()) ?? '', when: str(r.when, 80), truth: oneOf(r.truth, TRUTHS, ''), summary: str(r.summary, 600), detail: str(r.detail, 6000), ties: list(r.ties).slice(0, 16) }
     case 'place': return { name: str(r.name, 120), subtype: oneOf(r.subtype ?? r.kind, PLACE_KINDS, 'other'), memory: oneOf(r.memory, ['yes', 'no'], 'yes'), summary: str(r.summary, 600), description: str(r.description, 4000), atmosphere: str(r.atmosphere, 2000), holder: str(r.holder, 400), feeding: str(r.feeding, 2000), secrets: str(r.secrets, 3000) }
@@ -146,9 +181,45 @@ export function cardProblem (type, d) {
     case 'board': return d.name ? '' : 'Name it.'
     case 'place': return d.name ? '' : 'Name the place.'
     case 'job': return !d.giver ? 'Say which SPC offers it.' : !d.title && !d.pitch ? 'Write the job.' : ''
+    case 'phone': return !d.from || !d.to ? 'Say who it is from and to.' : !d.text && d.how === 'text' ? 'Write the message.' : whenProblem(d)
+    case 'post': return !d.text && !d.image ? 'Write the post.' : whenProblem(d)
+    case 'pin': return !d.where ? 'Say where it is.' : ''
     case 'chat': return !d.text ? 'Write the text.' : d.to === 'player' && !d.player ? 'Name the player or character.' : ''
     default: return 'Unknown card.'
   }
+}
+
+function whenOf (r) {
+  const scene = str(r.scene, 120)
+  const at = str(r.at ?? r.time, 40)
+  return { when: oneOf(r.when, WHEN, scene ? 'scene' : at ? 'time' : 'now'), scene, at }
+}
+const whenProblem = d => (d.when === 'scene' && !d.scene ? 'Name the scene it waits for.' : d.when === 'time' && !d.at ? 'Give the chronicle time.' : '')
+
+/**
+ * A chronicle time typed on a card, as epoch ms. `now` is the chronicle clock's now (ms).
+ * "23:30", "11:30 pm", "1am" = the next time the clock reaches it; "+45m" / "+2h" = from now;
+ * a full date ("2024-10-31 22:00") as written. null when it can't be read.
+ */
+export function parseWhen (text, now) {
+  const t = String(text ?? '').trim().toLowerCase()
+  if (!t || !Number.isFinite(now)) return null
+  const rel = /^\+\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?)$/.exec(t)
+  if (rel) return now + Number(rel[1]) * (rel[2].startsWith('h') ? 3600000 : 60000)
+  const hm = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/.exec(t)
+  if (hm) {
+    let h = Number(hm[1])
+    const m = Number(hm[2] ?? 0)
+    if (hm[3]?.startsWith('p') && h < 12) h += 12
+    if (hm[3]?.startsWith('a') && h === 12) h = 0
+    if (h > 23 || m > 59 || (!hm[2] && !hm[3])) return null
+    const d = new Date(now)
+    d.setHours(h, m, 0, 0)
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1)
+    return d.getTime()
+  }
+  const full = Date.parse(t.replace(' ', 'T'))
+  return Number.isFinite(full) ? full : null
 }
 
 let seq = 0

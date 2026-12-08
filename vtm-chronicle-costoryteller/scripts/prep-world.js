@@ -9,6 +9,7 @@
  * "Run Sheet" page in front.
  */
 
+import { findScene, phoneAvailable, feedAvailable } from './suite.js'
 import { getThreads, getOrgs, getBoons, boonsOf, boonLine, liveBoon, normalizeThread, castOfWorld, stripHtml, getConnection, extractJson, chronicleCity, requestContext, coterieBlock, presentNames, MEMORY_PRECEDENCE, normalizeSession, sessionToHtml, createSessionJournal, SESSION_SCHEMA, TONE_NOTE, forgeApi, FORGE_ID } from './forge-bridge.js'
 import { callModel } from './model.js'
 import { runTurn } from './agent.js'
@@ -66,7 +67,7 @@ export function chronicleHas () {
   const lore = new Set((game.journal?.contents ?? []).filter(j => j.getFlag(FORGE_ID, 'kind') === 'lore').map(j => lc(j.name)))
   const orgs = getOrgs().flatMap(o => [o.name, ...o.aliases]).map(lc)
   const threads = getThreads().map(t => lc(t.title))
-  return { actor: n => actors.has(lc(n)), lore: n => lore.has(lc(n)), org: n => orgs.includes(lc(n)), thread: n => threads.includes(lc(n)) }
+  return { actor: n => actors.has(lc(n)), lore: n => lore.has(lc(n)), org: n => orgs.includes(lc(n)), thread: n => threads.includes(lc(n)), scene: n => findScene(n)?.name ?? '', phone: phoneAvailable, feed: feedAvailable }
 }
 
 export const castNames = () => { try { return castOfWorld().map(c => c.name) } catch { return (game.actors?.contents ?? []).map(a => a.name) } }

@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.7.1 |
+| vtm-chronicle-costoryteller | 0.8.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.49.0 |
@@ -78,6 +78,25 @@ Branch `claude/project-thread-hgszwy` (master + Holdings 0.4.1 from 4vflub).
   upright). Heat is still paused, so it has no wide layout yet.
 - Tests: weather-calendar (17), lifestyle 52, bank 213, `tests/browser/jobs-holdings-wide-smoke.mjs`
   (44 player + 25 with `AS=gm`). Not yet tried in Foundry.
+
+## What changed recently (2026-12-08): Co-Storyteller 0.8.0 reaches the suite
+
+Branch `claude/project-thread-cg951s` (from master, fast-forwarded into master).
+New `scripts/suite.js` is the only file that talks to the other apps: Phone card
+(`propose_phone`: Messages `api.send` / Calls `api.ring`), Nightfeed card
+(`propose_post`: Nightfeed `api.post`), Map pin card (`propose_pin`: Maps
+`api.addPin`, address found by importing Maps' `scripts/v2/geo2.js` geocode /
+photon inside a Las Vegas box). Phone and Nightfeed cards can wait: `when`
+scene/time queue a Night Desk drop by importing `nightdesk/scripts/drops.js`
+`addDrop` (Night Desk has no api for it); time is read by pure `parseWhen`
+(23:30, 1am, +45m) against Calendar `getCurrentDate`. New SPC cards: `portrait`
+(pick opens Core `portraits.pick`, sets img + token) and `social` (Forge
+`quickSpc({ nightfeed: { mode } })`). Prep: beat buttons Find a picture (Scout
+`api.search`) and Pin on the map; Make the missing documents turns phone
+handouts into Phone cards and news into Nightfeed cards (when = the beat's
+scene). Tonight: the beat's texts/news with Send now (the click is the
+approval), Find a picture. Also fixed the missing `Card.job` label. Tests: 199
+pass. Not tried in Foundry.
 
 ## What changed recently (2026-12-08): Instruction presets that change the writing
 
