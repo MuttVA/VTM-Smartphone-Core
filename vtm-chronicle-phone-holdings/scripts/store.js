@@ -239,7 +239,7 @@ async function alertStoryteller (title, body) {
   try {
     if (typeof ChatMessage === 'undefined') return
     await ChatMessage.create({
-      content: `<div class="hx-chat"><div class="hx-chat-head"><i class="fa-solid fa-key"></i> ${esc(title)}</div><div>${esc(body)}</div><div class="hx-chat-foot">Open Holdings on your phone to answer.</div></div>`,
+      content: `<div class="hx-chat"><div class="hx-chat-head"><i class="fa-solid fa-key"></i> ${esc(title)}</div><div>${esc(body)}</div><div class="hx-chat-foot">Open Airbnb on your phone to answer.</div></div>`,
       whisper: game.users.filter(u => u.isGM).map(u => u.id),
       speaker: { alias: realtorName() }
     })
@@ -636,7 +636,7 @@ const OPS = {
       const res = await OPS.stApprove({ requestId: req.id, sheet: true, bills: true })
       if (res.status === 'ok') return { status: 'closed', propId: res.propId }
     }
-    await alertStoryteller('Holdings', what)
+    await alertStoryteller('Airbnb', what)
     return { status: 'sent', requestId: req.id }
   },
 
@@ -897,7 +897,7 @@ const OPS = {
     state.requests = state.requests.filter(r => r.id !== requestId)
     await saveState(state)
     const msg = req.kind === 'buy' ? `Your offer on ${req.name} was turned down.` : req.kind === 'claim' ? `${req.name}: someone already has a claim on it.` : `${req.name}: not tonight.`
-    await notify(req.ownerId ?? req.actorId, req.kind === 'buy' ? realtorName() : 'Holdings', reason ? `${msg} "${String(reason).slice(0, 120)}"` : msg)
+    await notify(req.ownerId ?? req.actorId, req.kind === 'buy' ? realtorName() : 'Airbnb', reason ? `${msg} "${String(reason).slice(0, 120)}"` : msg)
     return { status: 'ok' }
   },
 

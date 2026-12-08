@@ -770,3 +770,7 @@ button.hx-row:hover .hx-row-text strong { color: var(--hx-gold); }
 .hx-home-card p { font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hx-home-card p b { color: var(--hx-gold); margin-right: 3px; }
 .hx-home-notes { border-left: 3px solid var(--hx-gold); }
+
+/* ---- 0.3.2: named Airbnb (Poorly's pick): the Bélo in the header, the name in coral */
+.hx-logo-ab { width: auto; height: auto; font-size: 27px; color: #ff385c; filter: drop-shadow(0 0 8px rgba(255, 56, 92, 0.35)); }
+.hx-screen-browse .hx-title, .hx-st .hx-title { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: #ff385c; text-transform: none; letter-spacing: -0.02em; font-size: 22px; }

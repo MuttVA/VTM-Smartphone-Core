@@ -19,7 +19,7 @@ const MAP_ID = 'vtm-chronicle-phone-map'
 
 const isKindred = (actor) => actor?.system?.hunger !== undefined
 
-export const LOGO = `<svg class="hx-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="hxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d58a"/><stop offset="1" stop-color="#b8862f"/></linearGradient></defs><path d="M16 3 4 12v17h9v-8h6v8h9V12z" fill="none" stroke="url(#hxg)" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="14.5" r="2.6" fill="#e0234e"/></svg>`
+export const LOGO = '<i class="fa-brands fa-airbnb hx-logo hx-logo-ab" aria-hidden="true"></i>'
 
 function toast (text, icon = 'fa-solid fa-key') {
   const t = game.modules.get('vtm-chronicle-core')?.api?.ui?.toast
@@ -557,14 +557,14 @@ function propHtml (actor, state, id, ui = {}) {
 /** Draw the app. ui = { screen: browse|mine|listing|prop, id, filter, view, city, tenure, uses, back } */
 export function renderPlayer (el, actor, ui, ctx) {
   if (!actor) {
-    el.innerHTML = `<div class="hx">${header('Holdings')}<div class="hx-empty"><i class="fa-solid fa-user-slash"></i><strong>No character</strong><span>Holdings needs a character on this phone.</span></div></div>`
+    el.innerHTML = `<div class="hx">${header('Airbnb')}<div class="hx-empty"><i class="fa-solid fa-user-slash"></i><strong>No character</strong><span>Airbnb needs a character on this phone.</span></div></div>`
     return
   }
   const state = getState()
   const screen = ui.screen ?? 'mine'
   let body
   let head
-  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Holdings', { sub: `Listings by ${realtorName()}` }) }
+  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Airbnb', { sub: `Listings by ${realtorName()}` }) }
   const keys = screen === 'mine' ? newKeys(propsOf(actor, state)) : null
   const scroller = el.querySelector('.hx-body')
   const keepScroll = scroller && el.dataset.hxScreen === `${screen}:${ui.id ?? ''}` ? scroller.scrollTop : 0

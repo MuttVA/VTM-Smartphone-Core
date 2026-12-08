@@ -56,7 +56,7 @@ Hooks.once('init', () => {
   })
   game.settings.register(MODULE_ID, 'autoNight', {
     name: 'Run the night at Dusk',
-    hint: 'When Night Desk starts a new night, every place earns its takings and its regulars come back. Off: use Run night on the Storyteller\'s Holdings app.',
+    hint: 'When Night Desk starts a new night, every place earns its takings and its regulars come back. Off: use Run night on the Storyteller\'s Airbnb app.',
     scope: 'world', config: true, type: Boolean, default: true
   })
   game.settings.register(MODULE_ID, 'raids', {
@@ -151,7 +151,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   setPhone(phone)
   phone.registerApp({
     id: MODULE_ID,
-    label: 'Holdings',
+    label: 'Airbnb',
     icon: 'fa-brands fa-airbnb',
     order: 37,
     color: '#ff385c',
@@ -199,7 +199,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     html: ({ actor, wide }) => {
       if (!actor) return '<div class="hxw"><div class="hxw-kicker">My empire</div><div class="hxw-quiet">No character</div></div>'
       const { e, ready, state } = widgetFacts(actor)
-      if (!e.count) return '<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> Holdings</div><div class="hxw-quiet">Nothing yet. Every vampire needs somewhere to sleep.</div></div>'
+      if (!e.count) return '<div class="hxw"><div class="hxw-kicker"><i class="fa-brands fa-airbnb"></i> Airbnb</div><div class="hxw-quiet">Nothing yet. Every vampire needs somewhere to sleep.</div></div>'
       return `<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> My empire</div>
         <div class="hxw-value">${esc(usd(e.safes))}</div><div class="hxw-sub">${ready ? `in ${ready} safe${ready === 1 ? '' : 's'}` : 'in the safes'}</div>
         ${wide ? `<div class="hxw-row"><span>${esc(shortUsd(e.value))} held</span><span>${esc(usd(e.nightly))}/night</span><span>${e.count} place${e.count === 1 ? '' : 's'}</span></div>${sparkline(state.history, [actor.id])}` : `<div class="hxw-sub">${esc(usd(e.nightly))} a night</div>`}</div>`

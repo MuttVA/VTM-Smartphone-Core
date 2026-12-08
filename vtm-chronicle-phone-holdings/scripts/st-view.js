@@ -369,7 +369,7 @@ export function renderStoryteller (el, ui, ctx) {
   const scroller = el.querySelector('.hx-body')
   const keep = scroller ? scroller.scrollTop : 0
   el.innerHTML = `<div class="hx hx-st">
-    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Holdings</strong><span class="hx-sub">Storyteller · night run ${ago(state.lastRunAt)}</span></div>
+    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Airbnb</strong><span class="hx-sub">Storyteller · night run ${ago(state.lastRunAt)}</span></div>
       <button class="hx-btn hx-btn-sm hx-btn-gold hx-night-btn" data-st="night" title="Run the night: takings, regulars and raids for every place. Night Desk's Dusk does this by itself."><i class="fa-solid fa-moon"></i><span>Night</span></button></header>
     ${tabsHtml(tab, state)}
     <div class="hx-body">${body}</div>

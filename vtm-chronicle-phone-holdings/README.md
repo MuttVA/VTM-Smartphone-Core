@@ -109,6 +109,9 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.3.2 (2026-12-08): the app is called **Airbnb** on the phone (tile, headers, widget,
+  notifications, chat cards), with the logo in the header. The module is still Holdings in
+  Foundry's module list. Not yet tried in Foundry.
 - 0.3.1 (2026-12-08): the app icon is the Airbnb logo on coral pink (#FF385C), on the home
   screen, the widget and notifications (Poorly's pick). Not yet tried in Foundry.
 - 0.3.0 (2026-12-08): a redesign, styled after three well-known apps. **For sale** reads like a
