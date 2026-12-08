@@ -109,6 +109,18 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.4.0 (2026-12-08): closer to the real Airbnb. **Coral and white** instead of gold. **Bottom
+  tabs** Explore, Saved, My places, Inbox. **Inbox**: requests still waiting (with Take back) and
+  every message the app sends a character or their coterie (keys, takings, raids, liens), with
+  unread dots and a count on the app icon (world setting `inbox`, 150 kept). **Saved** lists the
+  hearted places. **Photo galleries**: swipe through a place's pictures with a "1 / 4" counter
+  and the photographer's credit. **Fill photos** (Storyteller, Listings): tops every listing up
+  to 4 pictures from Unsplash through Scene Scout's helper, searched by what the place is.
+  **Host and reviews** (Storyteller, Listings: Write reviews, or the star on one listing): the
+  Forge's AI writes a host card and a few in-world reviews from Kindred, ghouls and mortals;
+  listings show a star rating. **Haven tiles**: tap a dark lock tile (cameras, a back way out,
+  someone awake) to ask for that upgrade. The Storyteller screens use the same tabs and photo
+  cards. Not yet tried in Foundry.
 - 0.3.2 (2026-12-08): the app is called **Airbnb** on the phone (tile, headers, widget,
   notifications, chat cards), with the logo in the header. The module is still Holdings in
   Foundry's module list. Not yet tried in Foundry.

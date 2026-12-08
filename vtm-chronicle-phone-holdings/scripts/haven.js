@@ -6,7 +6,7 @@
  * place editor. A coterie's haven is the one the Coteries app shows as the coterie's Haven.
  */
 
-import { HAVEN_TRAIT_NAMES, havenSecurity, effectiveHaven } from './rules.js'
+import { HAVEN_TRAIT_NAMES, havenSecurity, effectiveHaven, UPGRADES, shortUsd } from './rules.js'
 import { esc, sleeperChoices } from './store.js'
 
 const dots = (n) => (n ? '●'.repeat(n) : '')
@@ -16,15 +16,16 @@ const SEC_ON = { shutters: 'Sealed', security: 'Armed', postern: 'Ready', watchm
 const SEC_OFF = { shutters: 'Not sealed', security: 'None', postern: 'No way out', watchmen: 'Nobody' }
 
 /** One Home-app tile: an icon, a name and its state; lit when on. */
-function tile (icon, name, state, { on = false, cls = '', wide = false } = {}) {
-  return `<div class="hx-tile${on ? ' on' : ''}${wide ? ' hx-tile-wide' : ''} ${cls}"><span class="hx-tile-ic"><i class="${icon}"></i></span><span class="hx-tile-text"><strong>${name}</strong><span>${state}</span></span></div>`
+function tile (icon, name, state, { on = false, cls = '', wide = false, attrs = '' } = {}) {
+  const tag = attrs ? 'button' : 'div'
+  return `<${tag} class="hx-tile${on ? ' on' : ''}${wide ? ' hx-tile-wide' : ''}${attrs ? ' is-tap' : ''} ${cls}"${attrs}><span class="hx-tile-ic"><i class="${icon}"></i></span><span class="hx-tile-text"><strong>${name}</strong><span>${state}</span></span></${tag}>`
 }
 
 /**
  * The haven panel as people read it, laid out like a smart-home app: who's home, then tiles for
  * the locks and the haven's merits and flaws, then what it's like. `canEdit` shows the Edit button.
  */
-export function havenViewHtml (p, { canEdit = false, showNotes = true } = {}) {
+export function havenViewHtml (p, { canEdit = false, showNotes = true, upgradable = [], asked = [] } = {}) {
   const sleepers = p.sleepers.map(id => game.actors.get(id)).filter(Boolean)
   const came = p.comes ?? []
   const sec = havenSecurity(p)
@@ -48,7 +49,13 @@ export function havenViewHtml (p, { canEdit = false, showNotes = true } = {}) {
     <div class="hx-home-k">Security</div>
     <div class="hx-tiles">
       ${tile('fa-solid fa-house-chimney-window', 'Haven', level ? `<b class="hx-tile-dots">${dots(level)}</b>${p.damaged ? ' · down a dot' : ''}` : 'No dots', { on: level > 0, cls: p.damaged ? 'is-flaw' : '' })}
-      ${sec.items.map(i => tile(SEC_ICON[i.id] ?? 'fa-solid fa-lock', esc(i.label), i.on ? SEC_ON[i.id] ?? 'On' : SEC_OFF[i.id] ?? 'Off', { on: i.on })).join('')}
+      ${sec.items.map(i => {
+        // a dark lock you can buy: tap it to ask for that upgrade (0.4.0)
+        const canAsk = !i.on && canEdit && upgradable.includes(i.id)
+        const pending = !i.on && asked.includes(i.id)
+        const state = i.on ? SEC_ON[i.id] ?? 'On' : pending ? 'Asked for' : canAsk ? `<b>Add · ${shortUsd(UPGRADES[i.id]?.cost ?? 0)}</b>` : SEC_OFF[i.id] ?? 'Off'
+        return tile(SEC_ICON[i.id] ?? 'fa-solid fa-lock', esc(i.label), state, { on: i.on, cls: pending ? 'is-pending' : '', attrs: canAsk && !pending ? ` data-hx="upgrade" data-id="${esc(p.id)}" data-up="${esc(i.id)}" title="Ask for this upgrade"` : '' })
+      }).join('')}
     </div>
     ${traits.length ? `<div class="hx-home-k">Merits and flaws</div><div class="hx-tiles">${traits.join('')}</div>` : ''}
     ${p.havenText ? `<div class="hx-home-card"><span class="hx-home-card-k"><i class="fa-solid fa-moon"></i> What it's like</span><p>${esc(p.havenText)}</p></div>` : ''}

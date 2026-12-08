@@ -165,8 +165,64 @@ export function normalizeListing (raw = {}) {
     lat: coord(raw.lat),
     lng: coord(raw.lng),
     img: SAFE_IMG.test(String(raw.img ?? '')) ? String(raw.img) : '',
+    imgs: (Array.isArray(raw.imgs) ? raw.imgs : []).map(String).filter(u => SAFE_IMG.test(u)).slice(0, 8),
+    imgCredit: String(raw.imgCredit ?? '').slice(0, 80),
+    host: normalizeHost(raw.host),
+    reviews: normalizeReviews(raw.reviews),
     hidden: !!raw.hidden
   }
+}
+
+/** 0.4.0: who's selling or letting it (Airbnb's host card): { name, blurb, since, actorId } or null. */
+export function normalizeHost (h) {
+  if (!h || typeof h !== 'object' || !String(h.name ?? '').trim()) return null
+  return {
+    name: String(h.name).trim().slice(0, 60),
+    blurb: String(h.blurb ?? '').trim().slice(0, 240),
+    since: String(h.since ?? '').trim().slice(0, 30),
+    actorId: h.actorId ? String(h.actorId) : null
+  }
+}
+
+/** 0.4.0: in-world reviews: [{ who, kind: kindred|mortal|ghoul, stars 1-5, when, text }]. */
+export function normalizeReviews (list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(r => r && String(r.text ?? '').trim())
+    .map(r => ({
+      who: String(r.who ?? 'Someone').trim().slice(0, 40) || 'Someone',
+      kind: ['kindred', 'mortal', 'ghoul'].includes(r.kind) ? r.kind : 'mortal',
+      stars: clampInt(r.stars ?? 5, 1, 5),
+      when: String(r.when ?? '').trim().slice(0, 30),
+      text: String(r.text).trim().slice(0, 400)
+    }))
+    .slice(0, 8)
+}
+
+/** The average of a place's reviews to one decimal, or 0 with none. */
+export function rating (reviews = []) {
+  if (!reviews.length) return 0
+  return Math.round((reviews.reduce((n, r) => n + r.stars, 0) / reviews.length) * 100) / 100
+}
+
+/** Every picture of a place, the main one first. */
+export const photosOf = (p) => [...new Set([p?.img, ...(p?.imgs ?? [])].filter(Boolean))]
+
+/**
+ * 0.4.0: words to search a stock-photo site for a place: what it is, from its name and blurb, at night.
+ * Plain words on purpose (photo sites match plain words best).
+ */
+export function photoQuery (p) {
+  const t = `${p?.name ?? ''} ${p?.blurb ?? ''}`.toLowerCase()
+  const KEYS = [
+    [/motel/, 'motel neon night'], [/storm drain|tunnel|drains/, 'concrete tunnel underground'], [/loft|gallery/, 'industrial loft interior'],
+    [/condo|floor|tower|penthouse/, 'luxury apartment city view night'], [/ranch|mid-century|mansion/, 'mid century modern house'],
+    [/foreclos|tract|boarded/, 'abandoned suburban house'], [/laundromat/, 'laundromat night'], [/pawn/, 'pawn shop'],
+    [/chapel|wedding/, 'las vegas wedding chapel'], [/cab|taxi|limo/, 'taxi night city'], [/gentlemen|strip club/, 'neon lounge red light'],
+    [/club|lounge|bar/, 'nightclub crowd lights'], [/plasma|clinic|blood bank|lab/, 'medical clinic interior'], [/casino/, 'casino floor'],
+    [/warehouse/, 'warehouse night'], [/church|crypt|chapel/, 'old church night'], [/hotel|suite/, 'hotel suite night'], [/diner/, 'diner night']
+  ]
+  for (const [re, q] of KEYS) if (re.test(t)) return q
+  return { haven: 'apartment interior night', front: 'storefront night', club: 'nightclub neon', blood: 'clinic interior' }[p?.type] ?? 'las vegas night'
 }
 
 /** A bill a place puts on the owner's Lifestyle plan: { kind, name, amount, every }. */

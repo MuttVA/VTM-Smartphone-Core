@@ -16,7 +16,7 @@
  */
 
 import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, havenFor, sleeperChoices, propsOf, isLeadGM, onOverdue, onJob, esc } from './store.js'
-import { renderPlayer, readyCount, widgetFacts, sparkline } from './player-view.js'
+import { renderPlayer, readyCount, widgetFacts, sparkline, unreadCount } from './player-view.js'
 import { usd, shortUsd } from './rules.js'
 import { renderStoryteller } from './st-view.js'
 
@@ -47,6 +47,10 @@ Hooks.once('init', () => {
       game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.()
       Hooks.callAll('vtmHoldingsChanged')
     }
+  })
+  game.settings.register(MODULE_ID, 'inbox', {
+    scope: 'world', config: false, type: Object, default: { items: [] },
+    onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
   })
   game.settings.register(MODULE_ID, 'realtorName', {
     name: 'Realtor name',
@@ -159,7 +163,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     badge: (user, pinnedActor) => {
       if (user?.isGM && !pinnedActor) return getState().requests.length
       const actor = pinnedActor ?? user?.character
-      return actor ? readyCount(actor) : 0
+      return actor ? readyCount(actor) + unreadCount(actor) : 0
     },
     render: (contentEl, context) => {
       injectStylesheet()

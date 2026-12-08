@@ -8,10 +8,10 @@
 import {
   TYPES, TENURES, USES, upgradesFor, UPGRADES, yields, usd, shortUsd, cashPerNight, regularsPerNight, safeCap,
   resaleValue, has, tenuresFor, perText, monthlyOf, empire, guestList, coolerStock, havenSecurity, RESONANCES,
-  cleanRoom, repairCost, effectiveHaven, defaultUses, isHavenPlace
+  cleanRoom, repairCost, effectiveHaven, defaultUses, isHavenPlace, photosOf, rating
 } from './rules.js'
 import { havenViewHtml, havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
-import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MODULE_ID, dealFor, moneyFacts, financeRoll } from './store.js'
+import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MODULE_ID, dealFor, moneyFacts, financeRoll, inboxFor } from './store.js'
 import { cityMapSvg } from './citymap.js'
 import { pictureHtml, bindPicture } from './picture.js'
 
@@ -149,9 +149,27 @@ function header (title, { back = false, sub = '' } = {}) {
   </header>`
 }
 
-function tabbar (screen, ready) {
-  const tab = (id, icon, label, badge = 0) => `<button class="hx-tab${screen === id ? ' on' : ''}" data-hx="tab" data-tab="${id}"><i class="${icon}"></i><span>${label}</span>${badge ? `<b class="hx-dot">${badge}</b>` : ''}</button>`
-  return `<nav class="hx-tabs">${tab('mine', 'fa-solid fa-key', 'My places', ready)}${tab('browse', 'fa-solid fa-magnifying-glass-location', 'For sale')}</nav>`
+/** Airbnb's bottom bar: Explore, Saved, My places, Inbox. */
+function tabbar (screen, ready, unread = 0) {
+  const tab = (id, icon, label, badge = 0, dot = false) => `<button class="hx-tab${screen === id ? ' on' : ''}" data-hx="tab" data-tab="${id}"><i class="${icon}"></i><span>${label}</span>${badge ? `<b class="hx-dot">${badge > 9 ? '9+' : badge}</b>` : dot ? '<b class="hx-dot hx-dot-small"></b>' : ''}</button>`
+  return `<nav class="hx-tabs">${tab('browse', 'fa-solid fa-magnifying-glass', 'Explore')}${tab('saved', 'fa-regular fa-heart', 'Saved')}${tab('mine', 'fa-brands fa-airbnb', 'My places', ready)}${tab('inbox', 'fa-regular fa-message', 'Inbox', unread)}</nav>`
+}
+
+/* The Inbox: what this player has read, per character, on this computer. */
+const INBOX_SEEN_KEY = (actor) => `${MODULE_ID}.inboxSeen.${game.user.id}.${actor?.id}`
+function inboxSeenAt (actor) { try { return Number(localStorage.getItem(INBOX_SEEN_KEY(actor))) || 0 } catch { return 0 } }
+function markInboxSeen (actor) { try { localStorage.setItem(INBOX_SEEN_KEY(actor), String(Date.now())) } catch { /* private mode */ } }
+/** Messages this character hasn't opened the Inbox for yet. */
+export function unreadCount (actor) {
+  const seen = inboxSeenAt(actor)
+  return inboxFor(actor).filter(m => m.at > seen).length
+}
+
+const ago = (at) => {
+  const m = (Date.now() - at) / 60000
+  if (m < 60) return `${Math.max(1, Math.round(m))}m`
+  if (m < 48 * 60) return `${Math.round(m / 60)}h`
+  return `${Math.round(m / 1440)}d`
 }
 
 /** How many of this character's places have something waiting (takings). */
@@ -170,8 +188,7 @@ const FILTERS = [
   ['front', 'Fronts', 'fa-solid fa-store'],
   ['club', 'Clubs', 'fa-solid fa-martini-glass-citrus'],
   ['blood', 'Blood', 'fa-solid fa-droplet'],
-  ['rent', 'To rent', 'fa-solid fa-file-contract'],
-  ['saved', 'Saved', 'fa-solid fa-heart']
+  ['rent', 'To rent', 'fa-solid fa-file-contract']
 ]
 
 /* Saved listings (the heart): per player, on this computer. */
@@ -224,22 +241,68 @@ function browseHtml (actor, state, ui) {
       </div>
       ${off ? `<p class="hx-hint">${off} listing${off === 1 ? ' has' : 's have'} no spot on the map yet. See them in the list.</p>` : ''}`
   }
-  const card = (l, i) => {
-    const owned = mine.has(l.id)
-    const taken = !owned && takenBy.has(l.id)
-    const badge = owned ? '<span class="hx-badge hx-badge-own"><i class="fa-solid fa-key"></i> Yours</span>' : taken ? '<span class="hx-badge hx-badge-sold">Sold</span>' : asked.has(l.id) ? '<span class="hx-badge hx-badge-sent">Offer sent</span>' : l.claim && !l.price ? '<span class="hx-badge">Up for grabs</span>' : ''
-    return `<article class="hx-air-card${taken ? ' is-taken' : ''}" style="--i:${i}">
-      <button class="hx-air-photo" data-hx="listing" data-id="${esc(l.id)}">${heroHtml(l)}${badge}</button>
-      ${heart(l.id, saved.includes(l.id))}
-      <button class="hx-air-text" data-hx="listing" data-id="${esc(l.id)}">
-        <span class="hx-air-row"><strong>${esc(l.name)}</strong></span>
-        <span class="hx-air-sub">${esc(TYPES[l.type].label)} in ${esc(l.area || l.city)}</span>
-        ${yieldLine(l) ? `<span class="hx-air-sub">${yieldLine(l)}</span>` : ''}
-        <span class="hx-price">${taken ? '<span class="hx-or">Off the market</span>' : priceLine(l)}</span>
-      </button>
-    </article>`
-  }
-  return `${top}<div class="hx-air-list">${list.map(card).join('')}</div>`
+  return `${top}<div class="hx-air-list">${list.map((l, i) => listCard(actor, state, l, i, { mine, takenBy, asked, saved })).join('')}</div>`
+}
+
+/** Several pictures you swipe through, with a "1 / 4" counter; one picture is just the hero. */
+export function galleryHtml (p, cls = 'hx-hero-big') {
+  const pics = photosOf(p)
+  if (pics.length < 2) return `${heroHtml(p, cls)}${p.img && p.imgCredit ? `<span class="hx-credit">${esc(p.imgCredit)}</span>` : ''}`
+  return `<div class="hx-gallery" data-gallery>
+    <div class="hx-gallery-track">${pics.map(u => `<div class="hx-hero has-img ${cls} hx-gallery-slide" style="background-image:url('${esc(u)}')"></div>`).join('')}</div>
+    <span class="hx-gallery-count"><b>1</b> / ${pics.length}</span>
+    ${p.imgCredit ? `<span class="hx-credit">${esc(p.imgCredit)}</span>` : ''}
+  </div>`
+}
+
+const STAR = '<i class="fa-solid fa-star"></i>'
+const KIND_WORD = { kindred: 'Night owl', ghoul: 'Regular', mortal: 'Guest' }
+
+/** "★ 4.75 · 4 reviews", or "New" with none. */
+function ratingLine (p) {
+  const r = rating(p.reviews)
+  return p.reviews?.length ? `<span class="hx-rating">${STAR} <b>${r.toFixed(2)}</b> · <u>${p.reviews.length} review${p.reviews.length === 1 ? '' : 's'}</u></span>` : `<span class="hx-rating">${STAR} <b>New</b></span>`
+}
+
+function hostHtml (p) {
+  const h = p.host
+  if (!h) return ''
+  const a = h.actorId ? game.actors.get(h.actorId) : null
+  const img = a?.img && !/mystery-man|icons\/svg/.test(a.img) ? a.img : ''
+  return `<div class="hx-host">
+    <span class="hx-host-face"${img ? ` style="background-image:url('${esc(img)}')"` : ''}>${img ? '' : esc(h.name.slice(0, 1))}<i class="fa-solid fa-circle-check"></i></span>
+    <span class="hx-host-text"><strong>Hosted by ${esc(h.name)}</strong><span>${esc(h.since || 'Superhost')}</span></span>
+  </div>${h.blurb ? `<p class="hx-host-blurb">“${esc(h.blurb)}”</p>` : ''}`
+}
+
+function reviewsHtml (p) {
+  if (!p.reviews?.length) return ''
+  return `<div class="hx-air-h2">${STAR} ${rating(p.reviews).toFixed(2)} · ${p.reviews.length} review${p.reviews.length === 1 ? '' : 's'}</div>
+    <div class="hx-reviews">${p.reviews.map(r => `<div class="hx-review hx-review-${r.kind}">
+      <span class="hx-review-stars">${'★'.repeat(r.stars)}<em>${'★'.repeat(5 - r.stars)}</em>${r.when ? ` · ${esc(r.when)}` : ''}</span>
+      <p>${esc(r.text)}</p>
+      <span class="hx-review-who"><span class="hx-review-face">${esc(r.who.slice(0, 1))}</span><span><strong>${esc(r.who)}</strong><span>${KIND_WORD[r.kind]}</span></span></span>
+    </div>`).join('')}</div>`
+}
+
+function listCard (actor, state, l, i, ctx = null) {
+  const mine = ctx?.mine ?? new Set(propsOf(actor, state).map(p => p.listingId))
+  const takenBy = ctx?.takenBy ?? new Map(state.props.map(p => [p.listingId, p]))
+  const asked = ctx?.asked ?? new Set(state.requests.filter(r => r.actorId === actor.id).map(r => r.listingId))
+  const saved = ctx?.saved ?? savedList()
+  const owned = mine.has(l.id)
+  const taken = !owned && takenBy.has(l.id)
+  const badge = owned ? '<span class="hx-badge hx-badge-own"><i class="fa-solid fa-key"></i> Yours</span>' : taken ? '<span class="hx-badge hx-badge-sold">Sold</span>' : asked.has(l.id) ? '<span class="hx-badge hx-badge-sent">Offer sent</span>' : l.claim && !l.price ? '<span class="hx-badge">Up for grabs</span>' : ''
+  return `<article class="hx-air-card${taken ? ' is-taken' : ''}" style="--i:${i}">
+    <button class="hx-air-photo" data-hx="listing" data-id="${esc(l.id)}">${heroHtml(l)}${badge}</button>
+    ${heart(l.id, saved.includes(l.id))}
+    <button class="hx-air-text" data-hx="listing" data-id="${esc(l.id)}">
+      <span class="hx-air-row"><strong>${esc(l.name)}</strong>${l.reviews.length ? `<span class="hx-air-rate">${STAR} ${rating(l.reviews).toFixed(2)}</span>` : ''}</span>
+      <span class="hx-air-sub">${esc(TYPES[l.type].label)} in ${esc(l.area || l.city)}</span>
+      ${yieldLine(l) ? `<span class="hx-air-sub">${yieldLine(l)}</span>` : ''}
+      <span class="hx-price">${taken ? '<span class="hx-or">Off the market</span>' : priceLine(l)}</span>
+    </button>
+  </article>`
 }
 
 function mapButton (p) {
@@ -320,16 +383,19 @@ function listingHtml (actor, state, id, ui) {
   const ys = yields(l)
   const hasSpot = Number.isFinite(l.lat) && Number.isFinite(l.lng)
   return `<div class="hx-detail hx-air-detail">
-    <div class="hx-air-hero">${heroHtml(l, 'hx-hero-big')}${heart(l.id, savedList().includes(l.id))}</div>
+    <div class="hx-air-hero">${galleryHtml(l)}${heart(l.id, savedList().includes(l.id))}</div>
     <div class="hx-sheet">
       <h2 class="hx-air-title">${esc(l.name)}</h2>
       <div class="hx-air-sub">${esc(TYPES[l.type].label)} in ${esc(l.area || l.city)} · ${esc(l.city)}</div>
+      ${ratingLine(l)}
       <div class="hx-price hx-price-big">${priceLine(l)}</div>
+      ${l.host ? `<div class="hx-hr"></div>${hostHtml(l)}` : ''}
       ${ys.length ? `<div class="hx-hr"></div>${ys.map(y => infoRow(y.icon, esc(y.text), YIELD_SUB[y.key] ?? '')).join('')}` : ''}
       ${l.blurb ? `<div class="hx-hr"></div><p class="hx-blurb">${esc(l.blurb)}</p>` : ''}
       ${l.comes.length ? `<div class="hx-hr"></div><div class="hx-air-h2">What comes with it</div>
         ${l.comes.map(c => infoRow(c.kind === 'flaw' ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-star', `${esc(c.name)} <span class="hx-dots-txt">${'●'.repeat(c.dots)}</span>`, esc(c.note || (c.kind === 'flaw' ? 'A flaw' : c.kind === 'background' ? 'A background' : 'A merit')), c.kind === 'flaw' ? '<span class="hx-tagword hx-tagword-flaw">Flaw</span>' : '', c.kind === 'flaw' ? 'is-flaw' : '')).join('')}
         <p class="hx-hint">These go on your character sheet when it's yours.</p>` : ''}
+      ${l.reviews.length ? `<div class="hx-hr"></div>${reviewsHtml(l)}` : ''}
       ${ups.length ? `<div class="hx-hr"></div><div class="hx-air-h2">Upgrades you can add</div>${ups.map(u => infoRow(u.icon, esc(u.label), esc(u.blurb), shortUsd(u.cost))).join('')}` : ''}
       ${hasSpot ? `<div class="hx-hr"></div><div class="hx-air-h2">Where it is</div><div class="hx-mapwrap hx-mapwrap-mini">${cityMapSvg({ city: l.city, pins: [{ id: l.id, lat: l.lat, lng: l.lng, text: mapTagText(l), color: TYPES[l.type].color, label: l.name }] })}</div>
         <div class="hx-air-sub">${esc(l.area || l.city)}</div>${mapButton(l)}` : ''}
@@ -463,11 +529,45 @@ function mineHtml (actor, state) {
     </button>`
   }
   const stamp = (r) => `<div class="hx-row hx-gone">${heroHtml(r, 'hx-hero-thumb hx-row-img')}<span class="hx-row-text"><strong>${esc(r.name)}</strong><span>${r.amount ? usd(r.amount) : ''}</span></span><span class="hx-stamp hx-stamp-${esc(r.how)}">${esc(RECENT_TEXT[r.how] ?? 'Gone')}</span></div>`
-  const KIND = { buy: 'Offer on', claim: 'Claim on', sell: 'Letting go of', upgrade: '', repair: '', payoff: '' }
   return `${props.length ? empireCard(actor, props, state) : ''}
     ${props.length ? `<div class="hx-rh-h">Your places</div><div class="hx-rows">${props.map(row).join('')}</div>` : ''}
     ${recent.length ? `<div class="hx-rows">${recent.map(stamp).join('')}</div>` : ''}
-    ${out.length ? `<div class="hx-rh-h">Waiting to hear back</div><div class="hx-rows">${out.map(r => `<div class="hx-row hx-row-req"><span class="hx-info-ic"><i class="fa-solid fa-paper-plane"></i></span><span class="hx-row-text"><strong>${esc(KIND[r.kind] ? `${KIND[r.kind]} ${r.name}` : r.name)}</strong>${r.tenure && r.kind === 'buy' ? `<span>${esc(TENURES[r.tenure]?.verb ?? '')}</span>` : ''}</span><button class="hx-link" data-hx="withdraw" data-id="${esc(r.id)}">Take back</button></div>`).join('')}</div>` : ''}`
+    ${out.length ? `<button class="hx-waiting" data-hx="tab" data-tab="inbox"><i class="fa-solid fa-paper-plane"></i> ${out.length} request${out.length === 1 ? '' : 's'} waiting to hear back <i class="fa-solid fa-chevron-right"></i></button>` : ''}`
+}
+
+/** Saved (Airbnb's Wishlists): the places this player hearted, as big cards. */
+function savedHtml (actor, state) {
+  const saved = savedList()
+  const list = state.listings.filter(l => saved.includes(l.id) && !l.hidden)
+  if (!list.length) return '<div class="hx-empty"><i class="fa-regular fa-heart"></i><strong>Nothing saved yet</strong><span>Tap the heart on a place in Explore and it waits for you here.</span><button class="hx-btn hx-btn-gold" data-hx="tab" data-tab="browse">Start exploring</button></div>'
+  return `<div class="hx-air-list">${list.map((l, i) => listCard(actor, state, l, i)).join('')}</div>`
+}
+
+const REQ_KIND = { buy: 'Offer on', claim: 'Claim on', sell: 'Letting go of', upgrade: 'Upgrade:', repair: 'Repairs to', payoff: 'Paying off' }
+const MSG_ICON = [[/^keys|yours/i, 'fa-solid fa-key'], [/takings/i, 'fa-solid fa-sack-dollar'], [/raided|hit|lien|closed/i, 'fa-solid fa-triangle-exclamation'], [/lease|sold|gone/i, 'fa-solid fa-sign-hanging']]
+
+/** The Inbox: requests still out, then every message the app sent this character. */
+function inboxHtml (actor, state) {
+  const out = state.requests.filter(r => r.actorId === actor.id)
+  const seen = inboxSeenAt(actor)
+  const msgs = inboxFor(actor)
+  if (!out.length && !msgs.length) return '<div class="hx-empty"><i class="fa-regular fa-message"></i><strong>No messages yet</strong><span>Offers, keys, takings and trouble at your places all land here.</span></div>'
+  const reqRow = (r) => {
+    const l = state.listings.find(x => x.id === r.listingId) ?? state.props.find(x => x.id === r.propId)
+    return `<div class="hx-msg hx-msg-req">${l ? heroHtml(l, 'hx-hero-thumb hx-msg-img') : '<span class="hx-msg-ic"><i class="fa-solid fa-paper-plane"></i></span>'}
+      <span class="hx-msg-text"><strong>${esc(`${REQ_KIND[r.kind] ?? ''} ${r.name}`.trim())}</strong><span>${r.tenure && r.kind === 'buy' ? `${esc(TENURES[r.tenure]?.verb ?? '')} · ` : ''}Waiting to hear back</span></span>
+      <button class="hx-link" data-hx="withdraw" data-id="${esc(r.id)}">Take back</button></div>`
+  }
+  const msgRow = (m) => {
+    const icon = MSG_ICON.find(([re]) => re.test(m.title))?.[1] ?? 'fa-brands fa-airbnb'
+    const p = m.propId ? state.props.find(x => x.id === m.propId) : null
+    return `<${p ? `button data-hx="prop" data-id="${esc(p.id)}"` : 'div'} class="hx-msg${m.at > seen ? ' is-new' : ''}">
+      ${p ? heroHtml(p, 'hx-hero-thumb hx-msg-img') : `<span class="hx-msg-ic"><i class="${icon}"></i></span>`}
+      <span class="hx-msg-text"><span class="hx-msg-top"><strong>${esc(m.title)}</strong><time>${ago(m.at)}</time></span><span>${esc(m.body)}</span></span>
+    </${p ? 'button' : 'div'}>`
+  }
+  return `${out.length ? `<div class="hx-air-h3">Waiting to hear back</div><div class="hx-msgs">${out.map(reqRow).join('')}</div>` : ''}
+    ${msgs.length ? `<div class="hx-air-h3">Messages</div><div class="hx-msgs">${msgs.slice(0, 60).map(msgRow).join('')}</div>` : ''}`
 }
 
 function propHtml (actor, state, id, ui = {}) {
@@ -504,7 +604,7 @@ function propHtml (actor, state, id, ui = {}) {
   const resale = resaleValue(p)
   const sellLabel = p.tenure === 'rent' ? 'Give up the lease' : p.tenure === 'squat' ? 'Walk away' : resale ? `Sell · about ${shortUsd(resale)}` : 'Give it up'
   return `<div class="hx-detail hx-air-detail hx-prop-detail">
-    ${ui.picOpen ? `<div class="hx-pic-sheet">${pictureHtml(p)}<button type="button" class="hx-btn hx-btn-sm" data-hx="picDone">Done</button></div>` : heroHtml(p, 'hx-hero-big')}
+    ${ui.picOpen ? `<div class="hx-pic-sheet">${pictureHtml(p)}<button type="button" class="hx-btn hx-btn-sm" data-hx="picDone">Done</button></div>` : galleryHtml(p)}
     <div class="hx-sheet">
       <div class="hx-detail-top"><div><h2 class="hx-air-title">${esc(p.name)}</h2><span class="hx-card-area"><i class="fa-solid fa-location-dot"></i> ${esc(p.area || p.city)}</span></div>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed} night${p.closed === 1 ? '' : 's'}</span>` : ''}
         ${ui.picOpen ? '' : `<button class="hx-icon-btn hx-pic-open" data-hx="picOpen" title="${p.img ? 'Change the picture' : 'Add a picture'}" aria-label="Picture"><i class="fa-solid fa-camera"></i></button>`}</div>
@@ -536,9 +636,10 @@ function propHtml (actor, state, id, ui = {}) {
         ${asked.some(r => r.kind === 'repair') ? '<b>Repairs asked for.</b>' : `<button class="hx-btn hx-btn-sm" data-hx="repair" data-id="${esc(p.id)}">Fix it up · ${shortUsd(repairCost(p))}</button>`}</div>` : ''}
       ${bankIt}
       ${isHavenPlace(p) ? (ui.havenEdit ? `<section class="hx-haven"><div class="hx-haven-head"><span><i class="fa-solid fa-house-chimney-window"></i> The haven</span></div>${havenEditHtml(p)}
-        <div class="hx-st-row hx-st-btns"><button class="hx-btn" data-hx="havenCancel">Cancel</button><button class="hx-btn hx-btn-gold" data-hx="havenSave" data-id="${esc(p.id)}"><i class="fa-solid fa-floppy-disk"></i> Save</button></div></section>` : havenViewHtml(p, { canEdit: true })) : ''}
+        <div class="hx-st-row hx-st-btns"><button class="hx-btn" data-hx="havenCancel">Cancel</button><button class="hx-btn hx-btn-gold" data-hx="havenSave" data-id="${esc(p.id)}"><i class="fa-solid fa-floppy-disk"></i> Save</button></div></section>` : havenViewHtml(p, { canEdit: true, upgradable: upgradesFor(p.type).map(u => u.id).filter(id => !has(p, id)), asked: asked.filter(r => r.kind === 'upgrade').map(r => r.upgradeId) })) : ''}
       ${p.blurb ? `<p class="hx-blurb">${esc(p.blurb)}</p>` : ''}
       ${p.note ? `<p class="hx-blurb hx-st-note"><i class="fa-solid fa-feather"></i> ${esc(p.note)}</p>` : ''}
+      ${p.reviews.length ? `<div class="hx-hr"></div>${reviewsHtml(p)}` : ''}
       ${p.tenure !== 'squat' ? `<div class="hx-label">What it's for</div>${usesRow}` : ''}
       ${bills ? `<div class="hx-label">Bills</div>${bills}` : ''}
       ${p.comes.length ? `<div class="hx-label">Came with</div>${comesChips(p)}` : ''}
@@ -564,12 +665,13 @@ export function renderPlayer (el, actor, ui, ctx) {
   const screen = ui.screen ?? 'mine'
   let body
   let head
-  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Airbnb', { sub: `Listings by ${realtorName()}` }) }
+  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else if (screen === 'saved') { body = savedHtml(actor, state); head = header('Saved', { sub: 'Places you hearted' }) } else if (screen === 'inbox') { body = inboxHtml(actor, state); head = header('Inbox', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Airbnb', { sub: `Listings by ${realtorName()}` }) }
   const keys = screen === 'mine' ? newKeys(propsOf(actor, state)) : null
   const scroller = el.querySelector('.hx-body')
   const keepScroll = scroller && el.dataset.hxScreen === `${screen}:${ui.id ?? ''}` ? scroller.scrollTop : 0
-  el.innerHTML = `<div class="hx hx-screen-${screen}">${head}<div class="hx-body">${body}</div>${screen === 'browse' || screen === 'mine' ? tabbar(screen, readyCount(actor, state)) : ''}${keys ? keysOverlay(keys) : ''}</div>`
+  el.innerHTML = `<div class="hx hx-screen-${screen}">${head}<div class="hx-body">${body}</div>${['browse', 'saved', 'mine', 'inbox'].includes(screen) ? tabbar(screen, readyCount(actor, state), screen === 'inbox' ? 0 : unreadCount(actor)) : ''}${keys ? keysOverlay(keys) : ''}</div>`
   el.dataset.hxScreen = `${screen}:${ui.id ?? ''}`
+  if (screen === 'inbox') markInboxSeen(actor)
   if (keepScroll) el.querySelector('.hx-body').scrollTop = keepScroll
   wire(el, actor, ui, ctx)
 }
@@ -579,6 +681,12 @@ function wire (el, actor, ui, ctx) {
   const go = (patch) => { Object.assign(ui, patch); ctx.rerender() }
   root.querySelector('[data-hx-field="city"]')?.addEventListener('change', (ev) => go({ city: ev.target.value }))
   bindHavenForm(root)
+  // swipe galleries: keep the "1 / 4" counter in step
+  root.querySelectorAll('[data-gallery]').forEach(g => {
+    const track = g.querySelector('.hx-gallery-track')
+    const count = g.querySelector('.hx-gallery-count b')
+    track?.addEventListener('scroll', () => { if (count) count.textContent = String(Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) + 1) }, { passive: true })
+  })
   const pic = root.querySelector('[data-pic]')
   if (pic && ui.screen === 'prop') {
     const p = getState().props.find(x => x.id === ui.id)
