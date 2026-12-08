@@ -290,4 +290,20 @@ export async function run ({ ok, S, O, R, nadia, actors, users, settings, wire, 
     pr = await O.stEditProp({ propId: mine.id, patch: { city: 'Las Vegas', name: 'A very long name for a place that should never be cut short' } })
     ok(pr.status === 'ok' && S.getState().props.find(x => x.id === mine.id).name.startsWith('A very long'), 'the editor renames and keeps the city')
   }
+
+  // 0.2.2: the haven side (Haven Manager)
+  {
+    await O.stGrant({ listingId: 'storm-drains', ownerId: 'g1' }).catch(() => null)
+    const drains = S.getState().props.find(x => x.ownerId === 'g1' && R.isHavenPlace(x))
+    ok(!!drains && S.havenFor('g1')?.id === drains.id, 'the coterie\'s haven is found for Coteries')
+    let hr = await O.setHaven({ propId: drains.id, actorId: 'a1', patch: { sleepers: ['a1', 'a2'], havenText: 'Wet concrete and a mattress.', ownerNotes: 'Key under the grate.', traits: [{ kind: 'flaw', name: 'Creepy', dots: 1, note: 'It drips.' }, { name: '' }] } }, p1)
+    const d2 = S.getState().props.find(x => x.id === drains.id)
+    ok(hr.status === 'ok' && d2.havenText === 'Wet concrete and a mattress.' && d2.ownerNotes === 'Key under the grate.', 'a coterie member writes the haven')
+    ok(d2.sleepers.join() === 'a1', 'only people who could sleep there can be picked (Theo isn\'t in the coterie)')
+    ok(d2.traits.length === 1 && d2.traits[0].kind === 'flaw' && d2.traits[0].id, 'merits and flaws keep an id, blanks dropped')
+    hr = await O.setHaven({ propId: drains.id, actorId: 'a2', patch: { havenText: 'mine now' } }, users[2])
+    ok(hr.status === 'error' && S.getState().props.find(x => x.id === drains.id).havenText.startsWith('Wet'), 'an outsider can\'t change it')
+    await O.setHaven({ propId: drains.id, patch: { sleepers: ['a1', 'a2'] } }, users[0])
+    ok(S.havensOf('a2').some(h => h.id === drains.id), 'the Storyteller can put a guest there, and Heat sees it as somewhere they can lie low')
+  }
 }

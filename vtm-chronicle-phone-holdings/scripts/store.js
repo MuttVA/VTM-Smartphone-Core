@@ -16,7 +16,7 @@
 import {
   normalizeState, normalizeListing, normalizeProp, accrue, hit, raid, raidChance, feedFrom, resaleValue, nightSummary,
   canManage, TYPES, UPGRADES, TENURES, USES, usd, CLOSED_NIGHTS, terms, financeCheck, cleanRoom, effectiveHaven,
-  repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight
+  repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight, isHavenPlace
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-holdings'
@@ -115,8 +115,26 @@ function audience (ownerId) {
 /** For the Heat module and Maps: where this character can lie low (their own havens and their coteries'). */
 export function havensOf (actorId) {
   const actor = game.actors.get(actorId)
-  return propsOf(actor).filter(p => (p.haven > 0 || p.type === 'haven') && p.uses.includes('live'))
+  const mine = propsOf(actor)
+  const guestOf = getState().props.filter(p => p.sleepers.includes(actorId) && !mine.includes(p))
+  return [...mine, ...guestOf].filter(p => (p.haven > 0 || p.type === 'haven') && p.uses.includes('live'))
     .map(p => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, haven: effectiveHaven(p), upgrades: [...p.upgrades], ownerId: p.ownerId, damaged: p.damaged }))
+}
+
+/** Who could sleep at a place: the owner (or a coterie's members), and the owner's coterie-mates. */
+export function sleeperChoices (prop) {
+  const out = new Map()
+  for (const a of membersOf(prop.ownerId)) out.set(a.id, a)
+  const owner = game.actors.get(prop.ownerId)
+  if (owner && owner.type !== 'group') for (const c of coteriesOf(owner)) for (const a of membersOf(c.id)) out.set(a.id, a)
+  for (const id of prop.sleepers ?? []) { const a = game.actors.get(id); if (a) out.set(a.id, a) }
+  return [...out.values()].filter(a => a.type !== 'group')
+}
+
+/** The coterie's haven in Holdings (the one Coteries shows), or null. */
+export function havenFor (coterieId, state = getState()) {
+  const own = state.props.filter(p => p.ownerId === coterieId && isHavenPlace(p))
+  return own.sort((a, b) => (b.haven - a.haven) || (a.at - b.at))[0] ?? null
 }
 
 /* ------------------------------------------------------------- money facts */
@@ -718,6 +736,26 @@ const OPS = {
   },
 
   /** What a place is for (live in, run, rent out). Running a business carries its running costs. */
+  /** The haven side of a place: who sleeps there, its merits and flaws, what it's like, the owners' notes. */
+  async setHaven ({ propId, actorId = null, patch = {} }, user) {
+    const state = getState()
+    const i = state.props.findIndex(p => p.id === propId)
+    const prop = state.props[i]
+    if (!prop) return { status: 'error' }
+    if (!user?.isGM && !mayManage(prop, user, game.actors.get(actorId))) return { status: 'error' }
+    const next = { ...prop }
+    if (Array.isArray(patch.sleepers)) {
+      const ok = new Set(sleeperChoices(prop).map(a => a.id))
+      next.sleepers = patch.sleepers.map(String).filter(id => user?.isGM ? !!game.actors.get(id) : ok.has(id))
+    }
+    if (Array.isArray(patch.traits)) next.traits = patch.traits
+    if (patch.havenText != null) next.havenText = String(patch.havenText)
+    if (patch.ownerNotes != null) next.ownerNotes = String(patch.ownerNotes)
+    state.props[i] = normalizeProp(next)
+    await saveState(state)
+    return { status: 'ok' }
+  },
+
   /**
    * A picture for a place (or, for the GM, a listing). `img` is a path or URL; `dataUrl` is a picture the
    * player dropped or chose on their own computer, which the lead GM saves into the world's folder first.
@@ -915,7 +953,7 @@ const OPS = {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const keep = ['name', 'area', 'city', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes']
+    const keep = ['name', 'area', 'city', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes', 'sleepers', 'traits', 'havenText', 'ownerNotes']
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => keep.includes(k)))
     const was = state.props[idx]
     state.props[idx] = normalizeProp({ ...was, ...clean })
@@ -1064,7 +1102,7 @@ async function tellHit (prop, res, reason, raided = false) {
   wire(raided ? 'holdings.raided' : 'holdings.hit', { title: `${prop.name} was ${raided ? 'raided' : 'hit'}${res.lost ? `: ${usd(res.lost)} taken` : ''}`, detail: reason, actorId: prop.ownerId, severity: 'danger', location: locOf(prop), data: { propId: prop.id, lost: res.lost, damaged: !!res.damaged } })
 }
 
-const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed', 'bankIt', 'setUses', 'setPicture'])
+const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed', 'bankIt', 'setUses', 'setPicture', 'setHaven'])
 
 /* ------------------------------------------------------------ the rest of the suite talking back */
 

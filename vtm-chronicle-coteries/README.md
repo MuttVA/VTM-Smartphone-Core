@@ -86,6 +86,14 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   linked copy (italic, with a link icon) that opens the same sheet and
   drags like the real actor. Move the character between folders from
   the real row (0.4.4).
+- **The Haven lives in Holdings.** When the phone's Holdings app is on and
+  the coterie holds a place someone lives in, that place is the coterie's
+  Haven: its picture, Haven dots, area and who sleeps there show at the top
+  of the Haven section, and the Haven description and merits and flaws are
+  read from and saved to Holdings, so the phone and this window always
+  agree. Whatever the coterie had written before moves over the first time
+  (GM, once). Without Holdings it works as before (0.4.6, not yet tried in
+  Foundry).
 
 ## Scope notes
 

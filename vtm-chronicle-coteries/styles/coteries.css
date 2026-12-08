@@ -1385,3 +1385,35 @@ body.vtmc-ui .vtm-coteries-app :is(h1, h2, h3) {
 .vtm-coterie-linked { opacity: 0.85; }
 .vtm-coterie-linked .entry-name { font-style: italic; }
 .vtm-coterie-linked-icon { margin-left: 6px; font-size: 0.75em; opacity: 0.7; }
+
+/* 0.4.6: the coterie's Haven, kept in Holdings */
+.vtm-coteries-haven-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--vtm-cot-border);
+  border-radius: 8px;
+  background: var(--vtm-cot-gold-soft);
+}
+.vtm-coteries-haven-link-img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.4) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+  color: var(--vtm-cot-gold);
+  font-size: 20px;
+}
+.vtm-coteries-haven-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: rgba(241, 232, 230, 0.85);
+}
+.vtm-coteries-haven-link-text strong { font-size: 13px; color: #f1e8e6; overflow-wrap: anywhere; }
+.vtm-coteries-haven-link-text em { font-size: 11px; opacity: 0.7; }

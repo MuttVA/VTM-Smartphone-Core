@@ -11,9 +11,10 @@
  *   Dusk does it by itself.
  */
 
-import { TYPES, TENURES, UPGRADES, USES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS, perText, empire, effectiveHaven, unproject, CITY_BOUNDS } from './rules.js'
+import { TYPES, TENURES, UPGRADES, USES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS, perText, empire, effectiveHaven, unproject, CITY_BOUNDS, HAVEN_TRAIT_NAMES, isHavenPlace } from './rules.js'
 import { getState, request, esc, realtorName, sheetBackgrounds, moneyFacts, askAiListings, savePicture } from './store.js'
 import { pictureHtml, bindPicture } from './picture.js'
+import { havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
 
@@ -212,6 +213,7 @@ function propEditor (p) {
       ${earns ? stepField('cash', p.type === 'haven' ? 'Rent coming in a night' : 'Takings a night', p.cash, { step: 10, max: 1000000, money: true }) : ''}
       <div class="hx-ed-grid hx-ed-grid-2">${dotsField('haven', 'Haven', p.haven)}${dotsField('herd', 'Herd (regulars)', p.herd)}</div>`)}
     ${upOpts.length ? section('fa-solid fa-screwdriver-wrench', 'Upgrades', `<div class="hx-ed-ups">${upOpts.map(([id, u]) => `<label class="hx-ed-up${p.upgrades.includes(id) ? ' on' : ''}"><input type="checkbox" data-ed-up="${id}" ${p.upgrades.includes(id) ? 'checked' : ''}><i class="${u.icon}"></i><span>${esc(u.label)}</span></label>`).join('')}</div>`) : ''}
+    ${isHavenPlace(p) ? section('fa-solid fa-house-chimney-window', 'The haven', havenEditHtml(p, { gm: true }), p.ownerId && game.actors.get(p.ownerId)?.type === 'group' ? 'This is the coterie\'s Haven in the Coteries app too.' : '') : ''}
     ${section('fa-solid fa-feather', 'A note for the owner', `<textarea data-ed="note" rows="3" placeholder="They see this on the place's page.">${esc(p.note)}</textarea>`)}
     <div class="hx-ed-foot">
       <button type="button" class="hx-btn" data-st="cancelProp">Cancel</button>
@@ -230,6 +232,7 @@ function readPropForm (root) {
   for (const k of ['lat', 'lng']) patch[k] = v(k)?.value === '' ? null : Number(v(k)?.value)
   patch.damaged = !!v('damaged')?.checked
   patch.upgrades = [...form.querySelectorAll('[data-ed-up]')].filter(x => x.checked).map(x => x.dataset.edUp)
+  Object.assign(patch, readHavenForm(form) ?? {})
   const uses = [...form.querySelectorAll('[data-ed-use]')].filter(x => x.checked).map(x => x.dataset.edUse)
   if (uses.length) patch.uses = uses
   return patch
@@ -306,7 +309,7 @@ function listingsHtml (state, ui) {
     }).join('')}`
 }
 
-const KNOWN = ['Business Establishment', 'Cell', 'Creepy', 'Compromised', 'Furcus', 'Guardian', 'Haunted', 'Hidden Armory', 'Holy Ground', 'House of Leaves', 'Laboratory', 'Library', 'Location', 'Luxury', 'Machine Shop', 'Mobile Shelter', 'Nightspot', 'Obvious Predator', 'Postern', 'Red-flagged', 'Resilient', 'Secret Lair', 'Security System', 'Shared', 'Shrine', 'Spawning Pool', 'Steady Income', 'Stomping Grounds', 'Surgery', 'Terrific Acoustics', 'Total Eyesore', 'Unusual', 'Warding', 'Watchmen', 'Watering Hole']
+const KNOWN = HAVEN_TRAIT_NAMES
 
 function comesRow (c = { name: '', kind: 'merit', dots: 1, note: '' }) {
   return `<div class="hx-come-row" data-come>
@@ -480,6 +483,7 @@ function wire (el, ui, ctx) {
     })
   }
   // The place editor's own controls change in place, without redrawing.
+  bindHavenForm(root)
   const ed = root.querySelector('.hx-ed')
   if (ed) {
     ed.addEventListener('click', (ev) => {

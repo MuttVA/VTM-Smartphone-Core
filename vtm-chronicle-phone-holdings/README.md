@@ -38,6 +38,13 @@ Requires `vtm-chronicle-phone`. Works best with the Bank (`vtm-chronicle-phone-b
 - The first time a place is yours you get the **keys** moment, and the phone's home and lock
   screen can show a **My empire** widget and "Takings ready".
 
+## The haven
+
+Any place someone lives in (a haven, or a place with **Live in** ticked) has a Haven panel: who
+sleeps there, what it's like, its merits and flaws, and private notes only the owners and the
+Storyteller see. A coterie's haven is also the coterie's Haven in the Coteries window: the
+description and merits/flaws there are these.
+
 ## The rules
 
 | Type | Gives | Examples in the catalog |
@@ -102,6 +109,14 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.2.2 (2026-12-08): Holdings is the **Haven Manager**. Every place someone lives in has a Haven
+  panel on its page: who sleeps there (the owner, coterie members and coterie-mates), what it's
+  like, its own merits and flaws (with what it came with shown as on the sheet), and private notes
+  for the owners and the Storyteller. Owners edit it on the phone; the Storyteller in the place
+  editor and can put anyone there. A coterie's haven is the coterie's Haven in the Coteries app
+  (Coteries 0.4.6 reads and writes it here). Heat's "lie low" list includes havens you sleep at as a
+  guest. API `havenFor(coterieId)`, `setHaven(propId, patch)`, `sleeperChoices(propId)`; hook
+  `vtmHoldingsChanged`. Not yet tried in Foundry.
 - 0.2.1 (2026-12-08): the Storyteller's places look and work properly. Place cards show the whole
   name, the picture, what it gives and four even buttons (Edit, Hit, Job, Take). **Edit** opens a
   sheet inside the phone in sections (picture, name and place, where it is, how it's held,

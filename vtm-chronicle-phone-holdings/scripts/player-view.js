@@ -8,8 +8,9 @@
 import {
   TYPES, TENURES, USES, upgradesFor, UPGRADES, yields, usd, shortUsd, cashPerNight, regularsPerNight, safeCap,
   resaleValue, has, tenuresFor, perText, monthlyOf, empire, guestList, coolerStock, havenSecurity, RESONANCES,
-  cleanRoom, repairCost, effectiveHaven, defaultUses
+  cleanRoom, repairCost, effectiveHaven, defaultUses, isHavenPlace
 } from './rules.js'
+import { havenViewHtml, havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MODULE_ID, dealFor, moneyFacts, financeRoll } from './store.js'
 import { cityMapSvg } from './citymap.js'
 import { pictureHtml, bindPicture } from './picture.js'
@@ -427,6 +428,8 @@ function propHtml (actor, state, id, ui = {}) {
       ${p.damaged ? `<div class="hx-note hx-note-warn"><i class="fa-solid fa-house-crack"></i> Tossed in a raid. Haven is down a dot until it's fixed.
         ${asked.some(r => r.kind === 'repair') ? '<b>Repairs asked for.</b>' : `<button class="hx-btn hx-btn-sm" data-hx="repair" data-id="${esc(p.id)}">Fix it up · ${shortUsd(repairCost(p))}</button>`}</div>` : ''}
       ${bankIt}
+      ${isHavenPlace(p) ? (ui.havenEdit ? `<section class="hx-haven"><div class="hx-haven-head"><span><i class="fa-solid fa-house-chimney-window"></i> The haven</span></div>${havenEditHtml(p)}
+        <div class="hx-st-row hx-st-btns"><button class="hx-btn" data-hx="havenCancel">Cancel</button><button class="hx-btn hx-btn-gold" data-hx="havenSave" data-id="${esc(p.id)}"><i class="fa-solid fa-floppy-disk"></i> Save</button></div></section>` : havenViewHtml(p, { canEdit: true })) : ''}
       ${p.blurb ? `<p class="hx-blurb">${esc(p.blurb)}</p>` : ''}
       ${p.note ? `<p class="hx-blurb hx-st-note"><i class="fa-solid fa-feather"></i> ${esc(p.note)}</p>` : ''}
       ${p.tenure !== 'squat' ? `<div class="hx-label">What it's for</div>${usesRow}` : ''}
@@ -468,6 +471,7 @@ function wire (el, actor, ui, ctx) {
   const root = el.querySelector('.hx')
   const go = (patch) => { Object.assign(ui, patch); ctx.rerender() }
   root.querySelector('[data-hx-field="city"]')?.addEventListener('change', (ev) => go({ city: ev.target.value }))
+  bindHavenForm(root)
   const pic = root.querySelector('[data-pic]')
   if (pic && ui.screen === 'prop') {
     const p = getState().props.find(x => x.id === ui.id)
@@ -504,15 +508,17 @@ function wire (el, actor, ui, ctx) {
     if (!b || b.disabled) return
     const id = b.dataset.id
     switch (b.dataset.hx) {
+      case 'havenEdit': return go({ havenEdit: true })
+      case 'havenCancel': return go({ havenEdit: false })
       case 'picOpen': return go({ picOpen: true })
       case 'picDone': return go({ picOpen: false })
-      case 'tab': return go({ screen: b.dataset.tab, id: null, picOpen: false })
+      case 'tab': return go({ screen: b.dataset.tab, id: null, picOpen: false, havenEdit: false })
       case 'filter': return go({ filter: b.dataset.f })
       case 'view': return go({ view: b.dataset.v })
       case 'tenure': return go({ tenure: b.dataset.t })
       case 'listing': return go({ screen: 'listing', id, back: ui.screen, tenure: null, uses: null })
-      case 'prop': return go({ screen: 'prop', id, back: ui.screen === 'listing' ? 'mine' : ui.screen })
-      case 'back': ui.picOpen = false; return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'listing' ? 'browse' : 'mine'), id: null, back: null })
+      case 'prop': return go({ screen: 'prop', havenEdit: false, picOpen: false, id, back: ui.screen === 'listing' ? 'mine' : ui.screen })
+      case 'back': ui.picOpen = false; ui.havenEdit = false; return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'listing' ? 'browse' : 'mine'), id: null, back: null })
       case 'map': return ctx.openApp?.(MAP_ID, { focus: { lat: Number(b.dataset.lat), lng: Number(b.dataset.lng), label: b.dataset.label } })
       case 'keysDone': {
         if (ev.target.closest('.hx-keys-card') && !ev.target.closest('button')) return
@@ -539,6 +545,9 @@ function wire (el, actor, ui, ctx) {
         res = await request('ask', { kind: tenure === 'squat' ? 'claim' : 'buy', tenure, uses: useList, actorId: actor.id, ownerId: owner, listingId: id, note, roll })
         if (res.status === 'sent') toast(tenure === 'squat' ? 'Claim staked. The Storyteller will let you know.' : tenure === 'rent' ? `Application sent to ${realtorName()}.` : roll ? 'Approved for the loan. Offer sent.' : `Offer sent to ${realtorName()}.`, 'fa-solid fa-paper-plane')
         if (res.status === 'closed') { toast('Done. It\'s yours.', 'fa-solid fa-key'); ui.screen = 'mine'; ui.id = null }
+      } else if (act === 'havenSave') {
+        res = await request('setHaven', { propId: id, actorId: actor.id, patch: readHavenForm(root) })
+        if (res.status === 'ok') { ui.havenEdit = false; toast('Haven saved.', 'fa-solid fa-house-chimney-window') }
       } else if (act === 'withdraw') {
         res = await request('withdraw', { requestId: id, actorId: actor.id })
       } else if (act === 'collect') {

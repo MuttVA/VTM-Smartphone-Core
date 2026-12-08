@@ -505,3 +505,36 @@ body.vtmc-reduce-motion .hx * { animation: none !important; transition: none !im
 .hx-guest span:not(.hx-res) { white-space: normal; overflow: visible; line-height: 1.3; }
 .hx-guest > .hx-res { margin-top: 4px; }
 .hx-guest > b, .hx-guest > em { line-height: 1.3; }
+
+/* ---- 0.2.2: the haven (Haven Manager) */
+.hx-haven { background: var(--hx-card); border: 1px solid var(--hx-line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.hx-ed-sec .hx-haven-form { gap: 9px; }
+.hx-haven-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hx-haven-head > span { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hx-gold); display: flex; align-items: center; gap: 8px; }
+.hx-haven-k { font-size: 11px; color: var(--hx-muted); margin-top: 2px; }
+.hx-haven-k i { margin-right: 4px; }
+.hx-haven-text { font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hx-haven-notes { padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border-left: 2px solid var(--hx-gold); }
+.hx-sleepers { display: flex; flex-wrap: wrap; gap: 6px; }
+.hx-sleeper { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); font-size: 12px; color: var(--hx-ink); max-width: 100%; }
+.hx-sleeper-img { width: 24px; height: 24px; flex: none; border-radius: 50%; background: #2a2633 center / cover no-repeat; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--hx-gold); }
+.hx-sleeper-opt { cursor: pointer; border: 1px solid var(--hx-line); background: transparent; color: var(--hx-muted); }
+.hx-sleeper-opt input { display: none; }
+.hx-sleeper-opt.on { color: var(--hx-ink); border-color: rgba(226, 182, 92, 0.6); background: rgba(226, 182, 92, 0.12); }
+.hx-traits { display: flex; flex-direction: column; gap: 6px; }
+.hx-trait { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 2px 8px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--hx-gold); }
+.hx-trait-flaw { border-left-color: var(--hx-blood); }
+.hx-trait-name { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.hx-trait-dots { color: var(--hx-gold); letter-spacing: 1px; font-size: 12px; }
+.hx-trait-flaw .hx-trait-dots { color: #ff7d95; }
+.hx-trait-tag { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hx-muted); }
+.hx-trait-note { grid-column: 1 / -1; font-size: 12px; color: var(--hx-muted); line-height: 1.35; }
+.hx-haven-form { display: flex; flex-direction: column; gap: 8px; }
+.hx-traits-edit { display: flex; flex-direction: column; gap: 8px; }
+.hx-trait-edit { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--hx-line); background: rgba(255, 255, 255, 0.02); }
+.hx-trait-edit-top { display: flex; gap: 6px; align-items: center; }
+.hx-trait-edit-top input { flex: 1; min-width: 0; font-weight: 700; }
+.hx-trait-edit-mid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hx-trait-edit-mid select { min-width: 0; }
+.hx-trait-edit .hx-icon-btn { width: 30px; height: 30px; flex: none; font-size: 13px; }
+.hx-haven .hx-st-btns .hx-btn-gold { flex: 2; }
