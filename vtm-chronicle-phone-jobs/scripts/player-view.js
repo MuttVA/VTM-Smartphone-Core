@@ -217,6 +217,7 @@ function detailScreen (actors, state) {
   const forWho = actors.length > 1 ? `<div class="hj-for">for ${esc(actor.name)}</div>` : ''
   return `<header class="hj-head"><button class="hj-icon-btn" data-act="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button><span class="hj-title is-small"><i class="${t.icon}"></i> ${esc(t.label)}</span>${riskFangs(job.risk)}</header>
     <div class="hj-body">
+      <div class="hj-col-a">
       <section class="hj-slab is-${job.status}">
         ${mugshot(job, 'is-l')}
         <div class="hj-slab-from">${esc(job.giverName)}</div>
@@ -234,12 +235,15 @@ function detailScreen (actors, state) {
       </div>
       ${paid}
       ${job.outcome && STAMPS[job.status] ? `<blockquote class="hj-pitch is-last">${esc(job.outcome)}</blockquote>` : ''}
+      </div>
+      <div class="hj-col-b">
       ${crew ? `<div class="hj-label">Crew</div><div class="hj-crew is-names">${crew}</div>` : ''}
       ${brief}
       ${steps}
       ${locked}
       ${actions}
       ${map || text ? `<div class="hj-actions is-row">${map}${text}</div>` : ''}
+      </div>
     </div>`
 }
 

@@ -7,7 +7,7 @@ import {
 } from '../vtm-chronicle-phone-weather/scripts/climate.js'
 import {
   tonightAgenda, comingUp, dueReminders, reminderFor, nextReminder, tonightDateKeyFor, visibleTo,
-  fallbackNight, eventStart, relativeLabel
+  fallbackNight, eventStart, relativeLabel, dueDawnWarning, DAWN_CHOICES
 } from '../vtm-chronicle-phone-calendar/scripts/agenda.js'
 
 let passed = 0
@@ -160,7 +160,7 @@ test('reminders fire once as the clock passes them, not after a long jump', () =
   // the clock going backwards fires nothing
   assert.equal(dueReminders({ ...base, lastMs: now.getTime(), nowMs: now.getTime() - 1 }).length, 0)
   // untimed event reminds at dusk
-  due = dueReminders({ events, mine: { allnight: 15 }, duskOf, lastMs: new Date(2024, 11, 6, 17, 55).getTime(), nowMs: new Date(2024, 11, 6, 18, 1).getTime() })
+  due = dueReminders({ events, mine: { allnight: 15 }, duskOf, lastMs: new Date(2024, 11, 6, 18, 55).getTime(), nowMs: new Date(2024, 11, 6, 19, 1).getTime() })
   assert.deepEqual(due.map(d => [d.event.id, d.untimed]), [['allnight', true]])
 })
 
@@ -171,3 +171,35 @@ test('old events without a time still work', () => {
 })
 
 console.log(`\n${passed} passed`)
+
+// --------------------------------------------------------- 0.6.0 night hours + dawn warnings
+test('night hours: 7 PM wake-up to 6 AM dawn by default, and custom hours', () => {
+  const n = fallbackNight(new Date(2024, 11, 6, 23, 10))
+  assert.equal(n.dusk.getHours(), 19); assert.equal(n.dawn.getHours(), 6); assert.equal(n.dawn.getDate(), 7); assert.equal(n.dark, true)
+  const day = fallbackNight(new Date(2024, 11, 6, 18, 30))
+  assert.equal(day.dark, false); assert.equal(day.dusk.getHours(), 19)
+  const early = fallbackNight(new Date(2024, 11, 7, 5, 59))
+  assert.equal(early.dark, true); assert.equal(early.dawn.getDate(), 7); assert.equal(early.dusk.getDate(), 6)
+  assert.equal(fallbackNight(new Date(2024, 11, 7, 6, 0)).dark, false)
+  const c = fallbackNight(new Date(2024, 11, 6, 20, 0), { wake: [20, 30], dawn: [5, 45] })
+  assert.equal(c.dark, false); assert.equal(c.dusk.getMinutes(), 30); assert.equal(c.dawn.getHours(), 5); assert.equal(c.dawn.getMinutes(), 45)
+})
+
+test('dawn warnings fire once, only the closest after a jump, never after sunrise', () => {
+  const nightOf = (d) => fallbackNight(d)
+  const leads = DAWN_CHOICES['60,30,10']
+  const t = (h, m, d = 7) => new Date(2024, 11, d, h, m).getTime()
+  let w = dueDawnWarning({ lastMs: t(4, 58), nowMs: t(5, 0), nightOf, leads })
+  assert.equal(w.lead, 60); assert.equal(w.dawn.getHours(), 6)
+  assert.equal(dueDawnWarning({ lastMs: t(4, 58), nowMs: t(5, 0), nightOf, leads, fired: new Set(w.keys) }), null)
+  w = dueDawnWarning({ lastMs: t(2, 0), nowMs: t(5, 52), nightOf, leads })
+  assert.equal(w.lead, 10); assert.equal(w.keys.length, 3)
+  assert.equal(dueDawnWarning({ lastMs: t(2, 0), nowMs: t(6, 5), nightOf, leads }), null)
+  // from the evening before, across midnight
+  w = dueDawnWarning({ lastMs: t(23, 0, 6), nowMs: t(5, 31), nightOf, leads })
+  assert.equal(w.lead, 30)
+  // from daytime: the coming dawn is tomorrow's
+  assert.equal(dueDawnWarning({ lastMs: t(12, 0), nowMs: t(13, 0), nightOf, leads }), null)
+  assert.equal(dueDawnWarning({ lastMs: t(4, 58), nowMs: t(5, 0), nightOf, leads: DAWN_CHOICES.off }), null)
+  assert.equal(dueDawnWarning({ lastMs: t(5, 0), nowMs: t(4, 0), nightOf, leads }), null)
+})

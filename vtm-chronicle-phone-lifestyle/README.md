@@ -40,6 +40,19 @@ in-game date when `vtm-chronicle-phone-calendar` is on; without it, the real dat
 - Paused bills just move their due date on.
 - Autopay runs on the lead GM: when the Calendar's date changes, on load, and once a minute.
 
+## Payday on the 1st (0.2.0)
+
+On the 1st of each in-game month (the Calendar's date), every player
+character gets their monthly income from the Bank (its money table's
+Income column for their Resources), just before that day's bills, so the
+rent goes out after the paycheck comes in. If the GM jumps past the 1st, it
+pays on the first day the clock reaches in the new month, once. A Payday
+pressed by hand in the Bank that month counts, so nobody is paid twice. On
+the first load it only notes the current month (no surprise payout halfway
+through a month). The player's Lifestyle home and the Storyteller page show
+the next payday. World setting **Payday on the 1st** (on). Needs the
+Calendar app and Bank 0.4.1; without the Calendar, payday stays a button.
+
 ## The Storyteller's side
 
 The GM's own phone lists every player character with their monthly cost and anything overdue, and a
@@ -87,6 +100,7 @@ on a Holdings rent or mortgage bill end in eviction or foreclosure there.
 
 ## Changelog
 
+- **0.2.0** — Payday runs itself on the 1st of each chronicle month (Bank 0.4.1 `api.payday`), before the day's bills; Next payday shown. Not yet tried in Foundry.
 - 0.1.1 (2026-12-07): bills can carry a `source`; new kinds Property tax and Business running
   costs; `api.addBill`, `api.removeBill`, `api.removeBySource` for Holdings 0.2. Not yet tried in
   Foundry.

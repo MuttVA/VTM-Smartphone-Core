@@ -6,6 +6,23 @@ chronicle's own in-character date and time — independent of real-world
 time — plus a **Tonight** agenda with reminders and a month-grid calendar
 anyone can add events to.
 
+## Night hours and dawn warnings (0.6.0)
+
+The night runs from the **Kindred wake-up (7 PM)** to **dawn (6 AM)**: the
+Phone module's two "Night hours" settings, which this app, Weather and the
+Chronicle Clock all read. The night bar, To wake-up / To dawn and Tonight's
+agenda follow them (they used to follow the Weather app's real Las Vegas sun
+times).
+
+As dawn comes, every player's phone gets a warning: by default 1 hour, 30
+and 10 minutes before (world setting **Dawn warnings**: off, 30 minutes,
+1h/30/10, or 2h/1h/30/10). After a jump of the clock only the closest one
+fires, and nothing fires once the sun is up. The bell on the night bar mutes
+them for that user; a GM gets them only after turning the bell on. In the
+last hour the night bar adds "Head for shelter", and "Get under cover now"
+in the last ten minutes. With this app on, the phone's own older sunrise
+warnings stay quiet.
+
 ## Tonight (0.4.0)
 
 The app opens on **Tonight**:
@@ -88,6 +105,10 @@ folder's `Data\modules\`, restart Foundry, and enable it under
 
 ## Changelog
 
+- **0.6.0** — Night hours (7 PM wake-up, 6 AM dawn, from the Phone's
+  settings) replace the Weather app's sun times; dawn warnings on the phone
+  (1h, 30m, 10m by default, mute bell on the night bar); "To wake-up" /
+  "To dawn". Not yet tried in Foundry.
 - **0.5.0** — Sideways phone: turned wide, tonight's card is a panel on the
   left and the tabs and month sit beside it. Upright is unchanged.
 - **0.4.0** — Tonight tab (night bar from sunset to sunrise, tonight's events

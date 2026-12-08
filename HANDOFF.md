@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-07**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-08**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -30,7 +30,7 @@ without the earlier conversations.
 | minds-theater-wod5e (Battle Mode) | 0.24.0 |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.1 |
 | vtm-chronicle-beast | 0.2.2 |
-| vtm-chronicle-clock | 0.2.2 |
+| vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
 | vtm-chronicle-costoryteller | 0.7.1 |
@@ -39,25 +39,45 @@ without the earlier conversations.
 | vtm-chronicle-forge | 0.49.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.2 |
-| vtm-chronicle-phone | 0.35.2 |
-| vtm-chronicle-phone-bank | 0.4.0 |
-| vtm-chronicle-phone-calendar | 0.5.0 |
+| vtm-chronicle-phone | 0.36.0 |
+| vtm-chronicle-phone-bank | 0.4.1 |
+| vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.1 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.0 |
-| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.1 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.0 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
 | vtm-chronicle-phone-messages | 0.14.2 |
 | vtm-chronicle-phone-notes | 0.8.0 |
-| vtm-chronicle-phone-weather | 0.5.0 |
+| vtm-chronicle-phone-weather | 0.6.0 |
 | vtm-chronicle-scout (Scene Scout) | 0.15.4 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-08): night hours, dawn warnings, payday, sideways phase 6
+
+Branch `claude/project-thread-hgszwy` (master + Holdings 0.4.1 from 4vflub).
+- **Night hours** (Poorly): Kindred wake-up 19:00, dawn 06:00. Phone 0.36.0 owns them (settings
+  `sunsetTime`/`sunriseTime`, renamed "Night hours: ..."; `phone.nightHours()`; a one-time lead-GM
+  switch via `nightHoursVersion`). Calendar 0.6.0 `getNight` uses them instead of Weather's real
+  sun times; Weather 0.6.0 `climate.setNightHours` makes its sunrise/sunset the same; Clock 0.2.3
+  To dusk/To dawn go through Calendar `advanceToSun`.
+- **Dawn warnings** moved into Calendar 0.6.0 (`agenda.dueDawnWarning`, world setting
+  `dawnWarnings` default 60/30/10, per-user bell = user flag `dawnAlerts`, GM off by default).
+  Phone's own sunrise warnings stay quiet while Calendar `api.dawnWarnings` is true.
+- **Payday on the 1st**: Lifestyle 0.2.0 `runPayday` (world settings `autoPayday`, hidden
+  `paydayMonth`; first look only records the month) calls Bank 0.4.1 `api.payday({ month,
+  skipPaid })`; accounts carry `paydayMonth`, manual Payday buttons mark it too.
+- **Sideways phase 6**: Dead Drop 0.2.1 + Holdings 0.4.2 `wide: true`, CSS scoped to
+  `data-orient="wide"`; Dead Drop job screens wrap in `.hj-col-a/.hj-col-b` (display: contents
+  upright). Heat is still paused, so it has no wide layout yet.
+- Tests: weather-calendar (17), lifestyle 52, bank 213, `tests/browser/jobs-holdings-wide-smoke.mjs`
+  (44 player + 25 with `AS=gm`). Not yet tried in Foundry.
 
 ## What changed recently (2026-12-08): Instruction presets that change the writing
 

@@ -56,6 +56,11 @@
 .vcal-night-ends .fa-moon { color: #c9b8ff; }
 .vcal-night-ends .fa-sun { color: var(--vcal-gold); }
 .vcal-night-status { font-weight: 600; color: #fff; }
+/* 0.6.0: dawn warnings bell and the shelter line */
+.vcal-dawn-bell { flex: none; width: 22px; height: 22px; padding: 0; margin: 0 0 0 2px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.55); font-size: 10px; line-height: 22px; cursor: pointer; }
+.vcal-dawn-bell.is-on { color: var(--vcal-gold); background: rgba(255, 200, 80, 0.14); }
+.vcal-dawn-bell:hover { background: rgba(255, 255, 255, 0.16); }
+.vcal-night-shelter { margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--vcal-danger); text-align: center; }
 .vcal-night.is-urgent .vcal-night-status { color: var(--vcal-danger); text-shadow: 0 0 10px rgba(255, 77, 94, 0.6); }
 .vcal-night-track { position: relative; height: 6px; margin-top: 6px; border-radius: 999px; background: linear-gradient(90deg, rgba(160, 102, 255, 0.25), rgba(255, 255, 255, 0.08) 50%, rgba(210, 171, 69, 0.35)); overflow: visible; }
 .vcal-night-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6b4bd6, var(--vcal-accent)); box-shadow: 0 0 10px rgba(var(--vcal-accent-rgb), 0.5); }

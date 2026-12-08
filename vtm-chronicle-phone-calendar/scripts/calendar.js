@@ -22,7 +22,7 @@
 import {
   dateKey, dateKeyOf, parseDateKey, parseTime, eventStart, fallbackNight, tonightDateKeyFor,
   visibleTo, tonightAgenda, comingUp, reminderFor, nextReminder, reminderLabel, dueReminders,
-  relativeLabel, REMIND_CHOICES
+  relativeLabel, REMIND_CHOICES, DEFAULT_HOURS, DAWN_CHOICES, dueDawnWarning
 } from './agenda.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-calendar'
@@ -129,7 +129,7 @@ async function advanceToHour (hour, minute = 0) {
   await setState({ anchor: fromDate(target), anchorReal: Date.now() })
 }
 
-/** 0.4.0: jump to the next sunset ('dusk') or sunrise ('dawn'), from the Weather app's Las Vegas sun times when it's on. */
+/** 0.4.0: jump to the next wake-up ('dusk') or sunrise ('dawn'); 0.6.0: the Night hours settings. */
 async function advanceToSun (which) {
   const now = getCurrentDate()
   const night = getNight(now)
@@ -167,18 +167,22 @@ function formatDateShort (date) {
   return `${weekday} ${month} ${date.getDate()}`
 }
 
-/** The night `now` belongs to (sunset to sunrise). Las Vegas sun times from the Weather app, else 6 PM to 6 AM. */
-function getNight (now = getCurrentDate()) {
-  const wx = game.modules.get(WEATHER_ID)
+/** 0.6.0: the chronicle's night hours, from the phone's settings (Kindred wake-up, dawn). */
+function nightHours () {
   try {
-    if (wx?.active && wx.api?.getSunTimes) {
-      const s = wx.api.getSunTimes(now)
-      if (s?.dusk && s?.dawn) return { dusk: s.dusk, dawn: s.dawn, dark: !!s.dark, real: true }
-    }
-  } catch (err) {
-    console.warn(`${MODULE_ID} | weather sun times failed`, err)
-  }
-  return { ...fallbackNight(now), real: false }
+    const h = (phoneRef ?? game.modules.get('vtm-chronicle-phone')?.api)?.nightHours?.()
+    if (h?.wake && h?.dawn) return h
+  } catch { /* fall through */ }
+  return DEFAULT_HOURS
+}
+
+/**
+ * The night `now` belongs to: from the Kindred wake-up (default 7 PM) to dawn (default 6 AM),
+ * the phone's Night hours settings. 0.6.0: these replace the Weather app's real Las Vegas sun
+ * times, so every app agrees on when the night starts and ends.
+ */
+function getNight (now = getCurrentDate()) {
+  return { ...fallbackNight(now, nightHours()), real: true }
 }
 
 function duskOf (date) {
@@ -289,6 +293,7 @@ async function checkReminders () {
   }
   if (nowMs <= lastMs) return
   writeStore('lastCheck', nowMs)
+  await checkDawn(lastMs, nowMs)
   const fired = new Set(readStore('fired', []))
   const due = dueReminders({ events: getEvents(), mine: myReminders(), lastMs, nowMs, duskOf, fired })
   for (const d of due) {
@@ -304,6 +309,49 @@ async function checkReminders () {
     }
   }
   if (due.length) writeStore('fired', [...fired].slice(-200))
+}
+
+// ------------------------------------------------------------ dawn warnings
+
+const dawnLeads = () => {
+  let v = '60,30,10'
+  try { v = game.settings.get(MODULE_ID, 'dawnWarnings') ?? v } catch { /* not registered */ }
+  return DAWN_CHOICES[v] ?? DAWN_CHOICES['60,30,10']
+}
+/** Players get dawn warnings unless they turn them off; a GM only after turning them on. */
+function dawnAlertsOn (user = game.user) {
+  const f = user?.getFlag?.(MODULE_ID, 'dawnAlerts')
+  return typeof f === 'boolean' ? f : !user?.isGM
+}
+
+const DAWN_LINES = {
+  120: 'Two hours of dark left.',
+  60: 'Start heading for your haven.',
+  30: 'Get somewhere safe. Now.',
+  10: 'Get under cover or burn.'
+}
+
+/** 0.6.0: runs on each client for its own user, with the reminders: warn as dawn comes. */
+async function checkDawn (lastMs, nowMs) {
+  if (!phoneRef || !dawnAlertsOn()) return
+  const fired = new Set(readStore('dawnFired', []))
+  const due = dueDawnWarning({ lastMs, nowMs, nightOf: (d) => getNight(d), leads: dawnLeads(), fired })
+  if (!due) return
+  for (const k of due.keys) fired.add(k)
+  writeStore('dawnFired', [...fired].slice(-40))
+  const left = due.dawn.getTime() - nowMs
+  const label = relativeLabel(left).replace(/^in /, '')
+  try {
+    await phoneRef.pushNotification({
+      title: `Sunrise in ${label}`,
+      body: `The sun is up at ${formatClock(due.dawn)}. ${DAWN_LINES[due.lead] ?? 'Find shelter.'}`,
+      icon: 'fa-solid fa-sun',
+      appId: MODULE_ID
+    })
+    if (due.lead <= 10) phoneRef.buzz?.('alarm')
+  } catch (err) {
+    console.warn(`${MODULE_ID} | dawn warning failed`, err)
+  }
 }
 
 // ------------------------------------------------------------- rendering
@@ -389,7 +437,11 @@ function buildView () {
       ? `Sunrise in ${relativeLabel(night.dawn - now).replace(/^in /, '')}`
       : `Sunset in ${relativeLabel(night.dusk - now).replace(/^in /, '')}`,
     urgent: night.dark && (night.dawn - now) <= 3600000,
-    real: night.real
+    real: night.real,
+    // 0.6.0: this user's dawn warnings (a bell on the night bar)
+    alerts: dawnAlertsOn(),
+    alertsAvailable: dawnLeads().length > 0,
+    shelter: night.dark && (night.dawn - now) <= 3600000 ? ((night.dawn - now) <= 600000 ? 'Get under cover now.' : 'Head for shelter.') : ''
   }
 
   // ---- tonight
@@ -507,6 +559,12 @@ function wireCalendarListeners (contentEl) {
     await rerender()
   })
 
+  // 0.6.0: this user's dawn warnings on or off
+  on('[data-action="dawn-alerts"]', 'click', async () => {
+    await game.user.setFlag(MODULE_ID, 'dawnAlerts', !dawnAlertsOn())
+    await rerender()
+  })
+
   on('[data-action="toggle-running"]', 'click', async () => {
     await toggleRunning()
     await rerender()
@@ -591,6 +649,18 @@ async function renderCalendarApp (contentEl, context = null) {
 Hooks.once('init', () => {
   Handlebars.registerPartial('vcalRow', ROW_PARTIAL)
 
+  // 0.6.0: warnings before dawn on every player's phone (the Night hours are the phone's settings).
+  game.settings.register(MODULE_ID, 'dawnWarnings', {
+    name: 'Dawn warnings',
+    hint: 'Phone alerts before the sun comes up (the Phone module\'s "Night hours: Dawn" setting). Players can mute theirs with the bell on the Calendar\'s night bar; a GM gets them only after turning that bell on.',
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { off: 'Off', 30: '30 minutes before', '60,30,10': '1 hour, 30 and 10 minutes before', '120,60,30,10': '2 hours, 1 hour, 30 and 10 minutes before' },
+    default: '60,30,10',
+    onChange: () => refreshOpenCalendarNow()
+  })
+
   // Shared world state — only a GM can write it, every client reads the same value.
   game.settings.register(MODULE_ID, 'chronicleTime', {
     scope: 'world',
@@ -624,6 +694,9 @@ Hooks.once('init', () => {
     // 0.4.0
     advanceToSun,
     getNight,
+    // 0.6.0: the Calendar sends the dawn warnings (the phone's own stay quiet while this is true)
+    dawnWarnings: true,
+    nightHours,
     getTonight: () => {
       const now = getCurrentDate()
       return tonightAgenda(getEvents(), now, getNight(now))
@@ -640,9 +713,10 @@ Hooks.on('updateUser', (user, changes) => {
   if (user.id === game.user.id && foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`)) refreshOpenCalendarNow()
 })
 
-// The Weather app's sun times feed the night bar.
+// The Weather app's sun times feed the night bar; 0.6.0: so do the phone's Night hours.
 Hooks.on('updateSetting', (setting) => {
   if (setting?.key === `${WEATHER_ID}.weatherState`) refreshOpenCalendarNow()
+  if (setting?.key === 'vtm-chronicle-phone.sunriseTime' || setting?.key === 'vtm-chronicle-phone.sunsetTime') refreshOpenCalendarNow()
 })
 
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {

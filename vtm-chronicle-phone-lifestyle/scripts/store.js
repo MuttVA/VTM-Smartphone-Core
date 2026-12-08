@@ -9,7 +9,7 @@
  */
 
 import {
-  normalizePlan, normalizeBill, duePayments, nextAfter, lateFee, kindOf, cents, keyOf, packageBills, monthlyTotal
+  normalizePlan, normalizeBill, duePayments, nextAfter, lateFee, kindOf, cents, keyOf, packageBills, monthlyTotal, paydayDue
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-lifestyle'
@@ -21,6 +21,7 @@ const MAX_LOG = 120
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
 export const autoDraw = () => setting('autoDraw') !== false
 export const lateFeePct = () => Math.max(0, Number(setting('lateFeePct') ?? 5) || 0)
+export const autoPayday = () => setting('autoPayday') !== false
 export const strikes = () => Math.max(1, Math.round(Number(setting('strikes') ?? 2) || 2))
 
 /* ------------------------------------------------------------------ the date */
@@ -246,14 +247,45 @@ export async function runActor (actor, today = todayKey()) {
 
 const isLeadGM = () => !!game.user?.isGM && (game.users.activeGM ? game.users.activeGM.id === game.user.id : true)
 
+/**
+ * 0.2.0: payday on the 1st of each chronicle month (Bank 0.4.1 `api.payday`, every player-owned
+ * character, an account already paid that month by hand is skipped). Lead GM, Calendar date only.
+ * -> { month, count } when it paid, else null.
+ */
+export async function runPayday (today = todayKey()) {
+  if (!autoPayday() || !usingCalendar()) return null
+  const api = bank()
+  if (typeof api?.payday !== 'function') return null
+  const due = paydayDue(today, setting('paydayMonth'))
+  if (!due.record) return null
+  // Record first, so a second GM screen or a quick second run can't pay the same month twice.
+  await game.settings.set(MODULE_ID, 'paydayMonth', due.month)
+  if (!due.pay) return null
+  const r = await api.payday({ month: due.month, skipPaid: true, meta: 'the 1st' })
+  return { month: due.month, count: r?.count ?? 0 }
+}
+
+/** When the next automatic payday is ('YYYY-MM-01'), or null when it's off. */
+export function nextPayday (today = todayKey()) {
+  if (!autoPayday() || !usingCalendar() || typeof bank()?.payday !== 'function') return null
+  const [y, m] = today.split('-').map(Number)
+  const ny = m === 12 ? y + 1 : y
+  const nm = m === 12 ? 1 : m + 1
+  return `${ny}-${String(nm).padStart(2, '0')}-01`
+}
+
 let running = null
-/** Run every character's bills (lead GM only; a second call while one runs waits for it). */
+/** Run payday and every character's bills (lead GM only; a second call while one runs waits for it). */
 export async function runAll ({ force = false } = {}) {
-  if (!game.user?.isGM || (!force && (!isLeadGM() || !autoDraw()))) return null
+  if (!game.user?.isGM || (!force && !isLeadGM())) return null
   if (!bankReady()) return null
   if (running) return running
   running = (async () => {
     const today = todayKey()
+    // Payday first: on the 1st the money is in before the rent goes out.
+    let payday = null
+    try { payday = await runPayday(today) } catch (err) { console.error(`${MODULE_ID} | payday failed`, err) }
+    if (!force && !autoDraw()) return { paid: 0, missed: 0, today, payday }
     let paid = 0; let missed = 0
     for (const actor of game.actors.contents ?? []) {
       if (!hasPlan(actor)) continue
@@ -262,7 +294,7 @@ export async function runAll ({ force = false } = {}) {
         paid += r.paid.length; missed += r.missed.length
       } catch (err) { console.error(`${MODULE_ID} | bills for ${actor.name} failed`, err) }
     }
-    return { paid, missed, today }
+    return { paid, missed, today, payday }
   })()
   try { return await running } finally { running = null }
 }

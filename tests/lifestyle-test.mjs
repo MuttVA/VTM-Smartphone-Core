@@ -149,7 +149,38 @@ await S.forgive(vivi)
 ok(S.getPlan(vivi).bills.every(b => b.owed === 0), 'forgive clears everything')
 // auto off
 settings.set('vtm-chronicle-phone-lifestyle.autoDraw', false)
-ok((await S.runAll()) === null && (await S.runAll({ force: true })) !== null, 'autoDraw off: only a forced run')
+{ const a = await S.runAll(); ok(a && a.paid === 0 && a.missed === 0 && (await S.runAll({ force: true })) !== null, 'autoDraw off: nothing drawn unless forced') }
+
+// --- 0.2.0: payday on the 1st (Bank 0.4.1 api.payday)
+ok(R.paydayDue('2025-04-03', '').record && !R.paydayDue('2025-04-03', '').pay, 'first look only records the month')
+ok(R.paydayDue('2025-05-01', '2025-04').pay && R.paydayDue('2025-05-01', '2025-04').month === '2025-05', 'new month pays')
+ok(!R.paydayDue('2025-04-20', '2025-04').pay && !R.paydayDue('2025-03-20', '2025-04').pay, 'same month or going back: no pay')
+ok(R.paydayDue('2026-01-02', '2025-12').pay, 'year rolls')
+settings.set('vtm-chronicle-phone-lifestyle.autoDraw', true)
+game.settings.set = async (m, k, v) => { settings.set(`${m}.${k}`, v) }
+bankApi.payday = (spec) => B.request('payday', { actorIds: actors.filter(a => a.hasPlayerOwner).map(a => a.id), ...spec })
+today = new Date(2025, 3, 10)
+settings.set('vtm-chronicle-phone-lifestyle.paydayMonth', '')
+let bal0 = B.getAccount(vivi).balance
+r = await S.runAll()
+ok(r.payday === null && settings.get('vtm-chronicle-phone-lifestyle.paydayMonth') === '2025-04' && B.getAccount(vivi).balance === bal0, 'install mid-month: recorded, no payout')
+ok(S.nextPayday('2025-04-10') === '2025-05-01' && S.nextPayday('2025-12-31') === '2026-01-01', 'next payday date')
+today = new Date(2025, 4, 1)
+bal0 = B.getAccount(vivi).balance
+r = await S.runAll()
+ok(r.payday?.count === 1 && B.getAccount(vivi).paydayMonth === '2025-05', 'payday on May 1')
+r = await S.runAll()
+ok(r.payday === null, 'second run the same day: no second payday')
+// a manual payday in June counts; the automatic one on a jump into June skips it
+await B.request('payday', { actorIds: ['v1'], month: '2025-06' })
+const afterManual = B.getAccount(vivi).balance
+today = new Date(2025, 5, 3)
+r = await S.runAll()
+ok(r.payday?.count === 0 && B.getAccount(vivi).balance <= afterManual, 'paid by hand this month: skipped')
+settings.set('vtm-chronicle-phone-lifestyle.autoPayday', false)
+today = new Date(2025, 6, 1)
+r = await S.runAll()
+ok(r.payday === null && settings.get('vtm-chronicle-phone-lifestyle.paydayMonth') === '2025-06', 'autoPayday off: nothing')
 
 console.log(`lifestyle: ${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

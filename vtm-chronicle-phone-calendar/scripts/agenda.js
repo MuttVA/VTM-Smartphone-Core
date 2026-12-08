@@ -47,15 +47,56 @@ export function eventStart (event) {
   return new Date(year, month - 1, day, Math.floor(mins / 60), mins % 60)
 }
 
-/** Fixed dusk-to-dawn (18:00 to 06:00) for when the Weather app's sunrise/sunset isn't there. */
-export function fallbackNight (now) {
-  const at = (d, h) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0, 0, 0)
-  if (now.getHours() < 6) {
+/** The default night hours: Kindred wake at 19:00, the sun is up at 06:00 (Poorly, 2026-12-08). */
+export const DEFAULT_HOURS = { wake: [19, 0], dawn: [6, 0] }
+
+/**
+ * The night `now` belongs to, from fixed night hours ({ wake: [h, m], dawn: [h, m] }, the
+ * phone's settings): from the wake-up that started it to the dawn that ends it.
+ * Between dawn and wake-up it is the coming night (dark: false).
+ */
+export function fallbackNight (now, hours = DEFAULT_HOURS) {
+  const wake = hours?.wake ?? DEFAULT_HOURS.wake
+  const dawn = hours?.dawn ?? DEFAULT_HOURS.dawn
+  const at = (d, [h, m]) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0)
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  const dawnMin = dawn[0] * 60 + dawn[1]
+  if (nowMin < dawnMin) {
     const y = new Date(now.getTime() - DAY)
-    return { dusk: at(y, 18), dawn: at(now, 6), dark: true }
+    return { dusk: at(y, wake), dawn: at(now, dawn), dark: true }
   }
   const t = new Date(now.getTime() + DAY)
-  return { dusk: at(now, 18), dawn: at(t, 6), dark: now.getHours() >= 18 }
+  const dusk = at(now, wake)
+  return { dusk, dawn: at(t, dawn), dark: now >= dusk }
+}
+
+/** Dawn warning choices (the world setting): minutes before sunrise. */
+export const DAWN_CHOICES = { off: [], '30': [30], '60,30,10': [60, 30, 10], '120,60,30,10': [120, 60, 30, 10] }
+
+/**
+ * 0.6.0: which dawn warning the chronicle clock just passed, going from lastMs to nowMs.
+ * `nightOf(date)` -> { dawn: Date, dark }. Only the closest warning fires after a jump (one
+ * buzz, not three), nothing fires once the sun is up, and each is fired once (`fired` keys).
+ * Returns null or { lead, dawn, key, keys } (keys: every warning passed, to mark fired).
+ */
+export function dueDawnWarning ({ lastMs, nowMs, nightOf, leads, fired = new Set() }) {
+  if (!(lastMs < nowMs) || !leads?.length) return null
+  const night = nightOf(new Date(lastMs))
+  // Before wake-up the coming dawn is the night after; start from the night lastMs is in or before.
+  const dawn = night.dawn
+  const dawnMs = dawn.getTime()
+  if (nowMs >= dawnMs) return null
+  const passed = []
+  for (const lead of leads) {
+    const at = dawnMs - lead * MIN
+    if (at > lastMs && at <= nowMs) passed.push(lead)
+  }
+  if (!passed.length) return null
+  const keys = passed.map(l => `dawn@${dawnMs}-${l}`)
+  const lead = Math.min(...passed)
+  const key = `dawn@${dawnMs}-${lead}`
+  if (fired.has(key)) return null
+  return { lead, dawn, key, keys }
 }
 
 /** The calendar date a time typed for "tonight" lands on: before noon is after midnight (the dawn's date). */

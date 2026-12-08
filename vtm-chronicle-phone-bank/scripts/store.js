@@ -76,6 +76,7 @@ export function getAccount (actor) {
       pending: Array.isArray(stored.pending) ? stored.pending : [],
       lowerAsk: stored.lowerAsk ?? null,
       lastPayday: stored.lastPayday ?? null,
+      paydayMonth: typeof stored.paydayMonth === 'string' ? stored.paydayMonth : null,
       style: stored.style === 'ledger' || stored.style === 'bank' ? stored.style : null,
       seeded: true
     }
@@ -93,6 +94,7 @@ export function getAccount (actor) {
     pending: [],
     lowerAsk: null,
     lastPayday: null,
+    paydayMonth: null,
     style: null,
     seeded: false
   }
@@ -552,7 +554,9 @@ const OPS = {
   },
 
   /** Monthly income for the given accounts (or every account the GM can see in the bank). */
-  async payday ({ actorIds }) {
+  // 0.4.1: `month` ('YYYY-MM', the chronicle month) is recorded on each account paid; with
+  // `skipPaid` (Lifestyle's automatic payday on the 1st) an account already paid that month is skipped.
+  async payday ({ actorIds, month = null, skipPaid = false, meta = null }) {
     let n = 0
     for (const id of actorIds ?? []) {
       const actor = game.actors.get(id); if (!actor) continue
@@ -560,6 +564,8 @@ const OPS = {
       const income = table().levels[dots].income
       if (!(income > 0)) continue
       const acct = getAccount(actor)
+      if (skipPaid && month && acct.paydayMonth === month) continue
+      if (month) acct.paydayMonth = month
       acct.balance = Math.round((acct.balance + income) * 100) / 100
       const style = styleOf(actor)
       acct.tx.unshift(newTx(INCOME_SOURCES[style][dots], income, 'in', words(style).txPayday))
@@ -568,7 +574,7 @@ const OPS = {
       await notify(actor, bankName(), words(style).nPayday(money(income)))
       n++
     }
-    if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid`, severity: 'good' })
+    if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid${meta ? ` (${meta})` : ''}`, severity: 'good' })
     return { status: 'ok', count: n }
   }
 }

@@ -404,3 +404,22 @@ body.vtmc-reduce-motion .hj-finish, body.vtmc-reduce-motion .hj-finish-card, bod
 .hj-card-title { line-height: 1.2; }
 .hj-card > .hj-risk, .hj-card > .hj-stamp { align-self: flex-start; margin-top: 2px; }
 .hj-when::before { content: ''; margin: 0; }
+
+/* ------------------------------------------------------------------ 0.2.1: sideways phone (Phone 0.32 wide mode)
+   Every rule needs the frame's data-orient="wide", so the upright phone is untouched. The tab bar becomes a
+   rail, job cards sit two by two, and an open job shows the pitch on the left and the work on the right. */
+#vtm-phone-frame[data-orient="wide"] .hj:has(> .hj-tabs) { display: grid; grid-template-columns: 80px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+#vtm-phone-frame[data-orient="wide"] .hj:has(> .hj-tabs) > :not(.hj-tabs) { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .hj > .hj-tabs { grid-column: 1; grid-row: 1 / span 2; flex-direction: column; justify-content: center; gap: 14px; padding: 8px 4px; border-top: 0; border-right: 1px solid var(--hj-line); }
+#vtm-phone-frame[data-orient="wide"] .hj-head { padding-inline: max(14px, calc((100% - 900px) / 2)); }
+#vtm-phone-frame[data-orient="wide"] .hj-body { padding-inline: max(14px, calc((100% - 900px) / 2)); }
+#vtm-phone-frame[data-orient="wide"] .hj-body:has(> .hj-card) { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-content: start; gap: 10px 14px; }
+#vtm-phone-frame[data-orient="wide"] .hj-body:has(> .hj-card) > :not(.hj-card) { grid-column: 1 / -1; }
+/* an open job: two columns (player and Storyteller) */
+#vtm-phone-frame[data-orient="wide"] .hj-body:has(> .hj-col-a) { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); align-items: start; gap: 12px 18px; }
+#vtm-phone-frame[data-orient="wide"] .hj-col-a, #vtm-phone-frame[data-orient="wide"] .hj-col-b { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#vtm-phone-frame[data-orient="wide"] .hj-col-b:empty { display: none; }
+/* forms stay a readable width */
+#vtm-phone-frame[data-orient="wide"] .hj-body.hj-form { padding-inline: max(14px, calc((100% - 640px) / 2)); }
+.hj-col-a, .hj-col-b { display: contents; }
+.hj-col-a > *, .hj-col-b > * { flex-shrink: 0; }

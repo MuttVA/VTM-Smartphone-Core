@@ -105,6 +105,11 @@ column. Upright is unchanged.
 - From checking, topped up from savings when short; from savings only; or from the cash wallet. Bills never sell investments and never need a Resources roll. Not enough money (or a restricted account): a declined line on Activity and `status: 'declined'`.
 - Bills post no wire event (so rent doesn't count toward a spending spree); Lifestyle posts its own when a bill goes unpaid.
 
+## Payday on the 1st (0.4.1, not yet tried in Foundry)
+
+- `api.payday({ actorIds?, month, skipPaid, meta })` (GM): the same monthly income as "Payday for all". Lifestyle 0.2 calls it on the 1st of each chronicle month.
+- Each account remembers the chronicle month it was last paid (`paydayMonth`). The Storyteller's Payday buttons mark that month too, so the automatic payday never pays the same month twice. The buttons themselves still pay whenever pressed.
+
 ## Under the hood
 
 - Each account is a flag on its Actor (`flags.vtm-chronicle-phone-bank.account`): `balance` is checking, `savings` the savings balance, `cash` the wallet (0.3.0); transactions with `acct: 'savings'` or `acct: 'cash'` belong to those, the rest to checking.

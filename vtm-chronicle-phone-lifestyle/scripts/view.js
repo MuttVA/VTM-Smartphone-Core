@@ -10,11 +10,11 @@
 
 import {
   KINDS, GROUPS, EVERY, FROM, kindOf, sortBills, statusOf, dueLabel, shortDate, monthly, monthlyTotal,
-  homeBill, firstDue, normKey, packageFor, parseKey
+  homeBill, firstDue, normKey, packageFor, parseKey, daysBetween
 } from './rules.js'
 import {
   MODULE_ID, getPlan, todayKey, usingCalendar, upsertBill, removeBill, payNow, applyPackage, forgive,
-  runAll, runActor, bankReady, bankSummary, openBank, planFacts, newId
+  runAll, runActor, bankReady, bankSummary, openBank, planFacts, newId, nextPayday
 } from './store.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -112,6 +112,7 @@ function homeHtml (actor, state, ctx) {
     <div class="lsy-hero-amt">${esc(money0(total))}<small>/month</small></div>
     <div class="lsy-hero-sub">${home ? `<i class="${esc(kindOf(home.kind).icon)}"></i> ${esc(home.payee || home.name)}` : 'No home on file'}</div>
     ${next ? `<div class="lsy-next"><span>Next up</span><b>${esc(next.name)}, ${esc(money(next.amount))}</b><em>${esc(dueLabel(next.nextDue, today))}</em></div>` : ''}
+    ${nextPayday(today) ? `<div class="lsy-next"><span>Payday</span><b>${esc(shortDate(nextPayday(today)))}</b><em>${(() => { const n = daysBetween(today, nextPayday(today)); return n === 1 ? 'tomorrow' : `in ${n} days` })()}</em></div>` : ''}
     ${acct && acct.style !== 'ledger'
       ? `<button type="button" class="lsy-bank" data-act="bank"><span><i class="fa-solid fa-building-columns"></i> Checking <b>${esc(acct.balanceText)}</b></span><span>Savings <b>${esc(acct.savingsText)}</b></span><i class="fa-solid fa-chevron-right"></i></button>`
       : acct ? `<button type="button" class="lsy-bank" data-act="bank"><span><i class="fa-solid fa-book"></i> Cash on hand <b>${esc(acct.balanceText)}</b></span><i class="fa-solid fa-chevron-right"></i></button>` : ''}
@@ -309,6 +310,7 @@ export function renderList (el, state, ctx) {
           <div class="lsy-eyebrow">Storyteller</div>
           <div class="lsy-hero-sub">Bills are drawn from each character's Bank account on their due date, by the chronicle's date${usingCalendar() ? '' : ' (no Calendar installed: the real date)'}.</div>
           <div class="lsy-next"><span>Today</span><b>${esc(shortDate(today))}, ${esc(parseKey(today)?.y)}</b></div>
+          ${nextPayday(today) ? `<div class="lsy-next"><span>Next payday</span><b>${esc(shortDate(nextPayday(today)))}</b></div>` : ''}
           <div class="lsy-row-btns"><button type="button" class="lsy-btn" data-act="runAll"><i class="fa-solid fa-rotate"></i> Draw due bills now</button></div>
           ${bankReady() ? '' : '<p class="lsy-bad">The Bank app (0.4.0 or later) isn\'t active, so nothing can be paid.</p>'}
         </section>
@@ -327,7 +329,8 @@ export function renderList (el, state, ctx) {
     if (btn.dataset.act === 'runAll') {
       btn.disabled = true
       const r = await runAll({ force: true })
-      toast(r ? (r.paid || r.missed ? `${r.paid} paid, ${r.missed} missed.` : 'Nothing is due yet.') : 'Bills can\'t be drawn right now.')
+      const pd = r?.payday ? `Payday: ${r.payday.count} paid. ` : ''
+      toast(r ? pd + (r.paid || r.missed ? `${r.paid} paid, ${r.missed} missed.` : 'Nothing is due yet.') : 'Bills can\'t be drawn right now.')
       ctx.rerender()
     }
   }

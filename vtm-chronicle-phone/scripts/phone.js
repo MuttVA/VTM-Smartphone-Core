@@ -3166,25 +3166,35 @@ Hooks.once('init', () => {
   })
 
   // Phone 0.27: when the sun comes up and goes down in the chronicle (24-hour HH:MM).
+  // 0.36.0: these are the chronicle's night hours for the whole suite: the Calendar's night bar,
+  // To dusk / To dawn, the Weather app's sun times and the dawn warnings all read them.
+  const nightHoursChanged = () => {
+    try { phone.refreshHomeScreens?.() } catch { /* not ready */ }
+    Hooks.callAll(`${MODULE_ID}.nightHours`, phone.nightHours?.())
+  }
   game.settings.register(MODULE_ID, 'sunriseTime', {
-    name: 'Phone: Sunrise time',
-    hint: 'When dawn arrives in your chronicle (24-hour, e.g. 06:30). Drives the sunrise countdown, the Sunrise widget and the warnings.',
+    name: 'Night hours: Dawn (sun up)',
+    hint: 'When the sun comes up in your chronicle (24-hour, e.g. 06:00). The Calendar, Weather, Clock and the phone\'s dawn warnings all use it.',
     scope: 'world',
     config: true,
     type: String,
-    default: '06:30'
+    default: '06:00',
+    onChange: nightHoursChanged
   })
   game.settings.register(MODULE_ID, 'sunsetTime', {
-    name: 'Phone: Sunset time',
-    hint: 'When dusk arrives (24-hour, e.g. 18:30).',
+    name: 'Night hours: Kindred wake-up',
+    hint: 'When the Kindred rise and the night starts (24-hour, e.g. 19:00). "To dusk" jumps here.',
     scope: 'world',
     config: true,
     type: String,
-    default: '18:30'
+    default: '19:00',
+    onChange: nightHoursChanged
   })
+  // 0.36.0: one-time switch of a world to 19:00 / 06:00 (Poorly, 2026-12-08).
+  game.settings.register(MODULE_ID, 'nightHoursVersion', { scope: 'world', config: false, type: Number, default: 0 })
   game.settings.register(MODULE_ID, 'sunriseWarnings', {
-    name: 'Phone: Sunrise warnings',
-    hint: "Players' phones warn them an hour and 15 minutes before sunrise.",
+    name: 'Phone: Dawn warnings',
+    hint: "Players' phones warn them before dawn. With the Calendar app on, the Calendar sends them (60, 30 and 10 minutes, its own setting) and this switch turns them off for everyone.",
     scope: 'world',
     config: true,
     type: Boolean,
@@ -3237,6 +3247,15 @@ Hooks.once('ready', async () => {
     if (phone.toggleEl) phone.toggleEl.style.display = core.api.hideButtons() ? 'none' : ''
   })
   core.api.registerModule(MODULE_ID, { title: 'Phone' })
+  // 0.36.0: the chronicle's night is 19:00 to 06:00 (Poorly). Once per world, the lead GM sets it.
+  try {
+    const leadGM = game.user.isGM && (!game.users.activeGM || game.users.activeGM.id === game.user.id)
+    if (leadGM && (game.settings.get(MODULE_ID, 'nightHoursVersion') ?? 0) < 1) {
+      await game.settings.set(MODULE_ID, 'sunsetTime', '19:00')
+      await game.settings.set(MODULE_ID, 'sunriseTime', '06:00')
+      await game.settings.set(MODULE_ID, 'nightHoursVersion', 1)
+    }
+  } catch (err) { console.warn(`${MODULE_ID} | night hours`, err) }
 
   Hooks.on('updateUser', (user, changes) => {
     // A player's Character changed: their phone now belongs to that character.

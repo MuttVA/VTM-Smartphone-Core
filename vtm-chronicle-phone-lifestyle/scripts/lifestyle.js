@@ -41,6 +41,14 @@ Hooks.once('init', () => {
     scope: 'world', config: true, type: Boolean, default: true,
     onChange: () => scheduleRun()
   })
+  // 0.2.0: payday runs itself on the 1st of each chronicle month.
+  game.settings.register(MODULE_ID, 'autoPayday', {
+    name: 'Payday on the 1st',
+    hint: 'On the 1st of each in-game month (the Calendar\'s date), every player character gets their monthly income from the Bank, before that day\'s bills. A Payday pressed by hand that month counts. Off: payday stays the Bank\'s button.',
+    scope: 'world', config: true, type: Boolean, default: true,
+    onChange: () => { scheduleRun(); redrawAll() }
+  })
+  game.settings.register(MODULE_ID, 'paydayMonth', { scope: 'world', config: false, type: String, default: '' })
   game.settings.register(MODULE_ID, 'lateFeePct', {
     name: 'Late fee (percent)',
     hint: 'Added to a payment that doesn\'t go through. Nevada caps rent late fees at 5%.',

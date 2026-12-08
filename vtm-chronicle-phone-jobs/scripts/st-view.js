@@ -153,6 +153,7 @@ function detailScreen (state) {
   const trustLine = (job.present ?? job.crew).map(id => `${esc(actorName(id).split(' ')[0])}: ${esc(trustWith(jobs, id, key).label)}`).join(' · ')
   return `<header class="hj-head"><button class="hj-icon-btn" data-act="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button><span class="hj-title is-small">${esc(t.label)} <span class="hj-pill is-${job.status}">${STATUS_LABEL[job.status]}</span></span>${riskFangs(job.risk)}</header>
     <div class="hj-body">
+      <div class="hj-col-a">
       <section class="hj-slab is-${job.status}">
         ${mugshot(job, 'is-l')}
         <div class="hj-slab-from">${esc(job.giverName)}</div>
@@ -170,6 +171,8 @@ function detailScreen (state) {
       ${job.holding ? `<div class="hj-banner is-held"><i class="fa-solid fa-house-chimney"></i><span><b>${esc(job.holding.label)}</b><small>${esc(HOLDING_KINDS[job.holding.kind].label)}. ${esc(HOLDING_KINDS[job.holding.kind].hint)}.</small></span></div>` : ''}
       ${parent ? `<button class="hj-banner is-chain" data-open="${esc(parent.id)}"><i class="fa-solid fa-link"></i><span><b>After ${esc(parent.title)}</b><small>${{ done: 'Goes out if that one is done', failed: 'Goes out if that one is blown', any: 'Goes out when that one settles' }[job.chainWhen]}</small></span></button>` : ''}
       ${kids.map(k => `<button class="hj-banner is-chain" data-open="${esc(k.id)}"><i class="fa-solid fa-link"></i><span><b>Next: ${esc(k.title)}</b><small>${esc(STATUS_LABEL[k.status])}</small></span></button>`).join('')}
+      </div>
+      <div class="hj-col-b">
       ${job.secret ? `<div class="hj-label">Really going on</div><p class="hj-brief is-secret">${esc(job.secret)}</p>` : ''}
       ${job.brief ? `<div class="hj-label">Crew details</div><p class="hj-brief">${esc(job.brief)}</p>` : ''}
       <div class="hj-label">Crew</div><div class="hj-crew is-names">${people(job.crew)}</div>
@@ -195,6 +198,7 @@ function detailScreen (state) {
             </div>
           </div>`
         : `<div class="hj-actions is-row"><button class="hj-btn is-ghost" data-act="again"><i class="fa-solid fa-copy"></i> Run it again</button>${job.giverActorId ? '<button class="hj-btn is-ghost" data-act="usual"><i class="fa-solid fa-bookmark"></i> Their usual</button>' : ''}<button class="hj-btn is-ghost" data-act="remove"><i class="fa-solid fa-trash"></i> Delete</button></div>`}
+      </div>
     </div>`
 }
 

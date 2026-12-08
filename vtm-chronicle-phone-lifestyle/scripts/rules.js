@@ -311,3 +311,20 @@ export const packageFor = (dots) => PACKAGES[Math.max(0, Math.min(5, Math.round(
 export function packageBills (dots, today, makeId) {
   return packageFor(dots).bills.map(b => normalizeBill({ ...b, id: makeId(), nextDue: firstDue(today, b.every, b.day) }, today))
 }
+
+/**
+ * 0.2.0: is a payday due? `today` is the chronicle date key, `last` the month ('YYYY-MM') last paid
+ * (or empty on a world that never had one). The first look only records the month (no surprise
+ * payout mid-month on install); after that every new month pays once, on its 1st or the first day
+ * the chronicle reaches in it. A clock going back a month pays nothing.
+ * -> { month, pay: boolean, record: boolean }
+ */
+export function paydayDue (today, last) {
+  const p = parseKey(today)
+  if (!p) return { month: null, pay: false, record: false }
+  const month = `${p.y}-${pad(p.m)}`
+  const lastOk = /^\d{1,6}-\d{2}$/.test(String(last ?? ''))
+  if (!lastOk) return { month, pay: false, record: true }
+  const cmp = (a) => { const [y, m] = a.split('-').map(Number); return y * 12 + m }
+  return { month, pay: cmp(month) > cmp(last), record: cmp(month) > cmp(last) }
+}

@@ -122,6 +122,14 @@ Hooks.once('ready', () => {
      * -> { status: 'paid' | 'covered' | 'declined' | 'offline' | 'error', reason? }
      */
     payBill: (spec) => request('bill', spec ?? {}),
+    /**
+     * 0.4.1 (GM): monthly income for these characters (default: every player-owned one, like
+     * "Payday for all"). { actorIds?, month: 'YYYY-MM', skipPaid, meta } -> { status, count }.
+     * Lifestyle 0.2 calls it on the 1st of each chronicle month with skipPaid.
+     */
+    payday: ({ actorIds = null, month = null, skipPaid = false, meta = null } = {}) => (game.user.isGM
+      ? request('payday', { actorIds: actorIds ?? game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id), month, skipPaid, meta })
+      : Promise.resolve({ status: 'error' })),
     /** GM: a bank message on the character's owners' phones. */
     notice: (actorId, body, title) => noticeOwner(actorId, body, title)
   }

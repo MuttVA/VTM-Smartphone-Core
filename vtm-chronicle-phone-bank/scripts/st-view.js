@@ -10,6 +10,14 @@ import {
 } from './store.js'
 import { esc, header } from './player-view.js'
 
+/** 0.4.1: the chronicle month 'YYYY-MM' (the Calendar's date, else the real one); a manual payday marks it paid. */
+function chronicleMonth () {
+  let d = null
+  try { d = game.modules.get('vtm-chronicle-phone-calendar')?.api?.getCurrentDate?.() } catch { /* none */ }
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 const dotsText = (n) => '●'.repeat(n) + '○'.repeat(5 - n)
 
 /** Player characters first, then any NPC that already has an account. */
@@ -211,11 +219,11 @@ export function renderStoryteller (contentEl, state, ctx) {
     if (a === 'table-default') { await game.settings.set(MODULE_ID, 'moneyTable', foundry.utils.deepClone(DEFAULT_TABLE)); return ctx.rerender() }
     if (a === 'payday-all') {
       const ids = game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id)
-      const r = await act('payday', { actorIds: ids })
+      const r = await act('payday', { actorIds: ids, month: chronicleMonth() })
       if (r?.count != null) ui.notifications.info(`Payday: ${r.count} account${r.count === 1 ? '' : 's'} paid.`)
       return
     }
-    if (a === 'payday-one') return act('payday', { actorIds: [state.actorId] })
+    if (a === 'payday-one') return act('payday', { actorIds: [state.actorId], month: chronicleMonth() })
     if (a === 'style') return act('stStyle', { actorId: state.actorId, style: btn.dataset.val })
     if (a === 'reseed') return act('stReseed', { actorId: state.actorId })
     if (a === 'strain0') return act('stResetStrain', { actorId: state.actorId })

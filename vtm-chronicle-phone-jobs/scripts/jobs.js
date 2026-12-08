@@ -140,6 +140,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     order: 38,
     color: ICON_ART,
     adminAccess: true,
+    // Phone 0.32+: its own sideways layout (styles, all scoped to data-orient="wide").
+    wide: true,
     badge: (user, pinnedActor) => {
       const jobs = getJobs()
       const ids = new Set()

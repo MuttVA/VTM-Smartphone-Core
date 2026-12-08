@@ -90,11 +90,23 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     }
     return new Date()
   }
+  /**
+   * 0.36.0: the chronicle's night hours, the one place the suite reads them from:
+   * { wake: [h, m], dawn: [h, m], wakeText: 'HH:MM', dawnText: 'HH:MM' }. Kindred wake at `wake`
+   * (the night starts; "dusk") and the sun is up at `dawn`.
+   */
+  P.nightHours = function () {
+    let wake = [19, 0]; let dawn = [6, 0]
+    try { wake = parseHHMM(game.settings.get(MODULE_ID, 'sunsetTime'), wake) } catch { /* not registered */ }
+    try { dawn = parseHHMM(game.settings.get(MODULE_ID, 'sunriseTime'), dawn) } catch { /* not registered */ }
+    const t = ([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+    return { wake, dawn, wakeText: t(wake), dawnText: t(dawn) }
+  }
   P.nextSunrise = function (from = this.now()) {
-    return nextAt(from, parseHHMM(game.settings.get(MODULE_ID, 'sunriseTime'), [6, 30]))
+    return nextAt(from, this.nightHours().dawn)
   }
   P.nextSunset = function (from = this.now()) {
-    return nextAt(from, parseHHMM(game.settings.get(MODULE_ID, 'sunsetTime'), [18, 30]))
+    return nextAt(from, this.nightHours().wake)
   }
 
   // ============================================================== pictures
@@ -592,8 +604,10 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     }
     if (changed) this.setAlarms(game.user, alarms)
 
-    if (game.settings.get(MODULE_ID, 'sunriseWarnings') && game.user.character) {
-      const sunriseTime = parseHHMM(game.settings.get(MODULE_ID, 'sunriseTime'), [6, 30])
+    // 0.36.0: the Calendar app sends the dawn warnings when it's on (calendar api.dawnWarnings).
+    const calendarWarns = !!game.modules.get('vtm-chronicle-phone-calendar')?.api?.dawnWarnings
+    if (!calendarWarns && game.settings.get(MODULE_ID, 'sunriseWarnings') && game.user.character) {
+      const sunriseTime = this.nightHours().dawn
       const sunrise = nextAt(prev, sunriseTime)
       for (const minutes of SUNRISE_WARNINGS) {
         const mark = new Date(sunrise.getTime() - minutes * 60000)

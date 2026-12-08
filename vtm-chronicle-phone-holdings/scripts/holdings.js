@@ -160,6 +160,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     order: 37,
     color: '#ff385c',
     adminAccess: true,
+    // Phone 0.32+: its own sideways layout (styles, all scoped to data-orient="wide").
+    wide: true,
     badge: (user, pinnedActor) => {
       if (user?.isGM && !pinnedActor) return getState().requests.length
       const actor = pinnedActor ?? user?.character

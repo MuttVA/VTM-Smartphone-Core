@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-weather",
   "title": "VtM Chronicle Suite — Phone: Weather",
   "description": "Adds a Weather app to the VtM Chronicle Phone with Las Vegas desert weather: the Storyteller picks a condition (clear, wind, dust storm, extreme heat, monsoon storm, flash flood, wildfire smoke, rare snow) or rolls one that fits the month, and the temperature follows a typical Las Vegas day along the chronicle clock. Everyone sees the same weather, hour by hour until sunrise, sunset and sunrise times, hours of darkness and the moon. Can trigger a Foundry Playlist per condition. Requires vtm-chronicle-phone.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
