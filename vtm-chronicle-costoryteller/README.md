@@ -149,6 +149,13 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## 0.7.0 (2026-12-08): the Forge's instruction preset applies here too
+
+Every Co-Storyteller request (the chat, Prep's run sheet, the library) is now
+wrapped in the Forge's instruction preset in use, with its sampling and thinking
+settings, the same way the Forge's own requests are (Forge 0.49.0). It used to
+skip the preset. Not yet tried in Foundry.
+
 ## Step 6: one board (0.6.0)
 
 The Night Desk is the one live board. Its new **Tonight** tab shows the night running here (the beat, the pace, the alerts with Help and

@@ -33,10 +33,10 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.2 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.6.0 |
+| vtm-chronicle-costoryteller | 0.7.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.48.2 |
+| vtm-chronicle-forge | 0.49.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
 | vtm-chronicle-phone | 0.35.2 |
@@ -58,6 +58,18 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-08): Instruction presets that change the writing
+
+Forge 0.49.0 + Co-Storyteller 0.7.0. Poorly's preset had no felt effect.
+`presets.js applyPreset` now labels the parts (HOUSE STYLE with a precedence note
+over the task's own style notes, THE TASK, HOUSE RULES) and adds a closing
+"Storyteller's reminder" to the newest user message (main prompt again if
+<= 1,500 chars, banned phrases, post-history). Co-ST `model.js callModel` now
+applies the preset (it bypassed `chat()`). Every other module already went
+through Forge `api.ask` -> `chat()`. Presets card: "Show what is sent"; usage
+line names the preset. Presets are CLIENT settings (only the browser they were
+made in).
 
 ## What changed recently (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 

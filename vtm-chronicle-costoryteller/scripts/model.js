@@ -8,7 +8,7 @@
  * ToolsRefused error so the caller can switch to the JSON protocol.
  */
 
-import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID } from './forge-bridge.js'
+import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID, activePreset, applyPreset, presetSampling, presetReasoning, presetIsEmpty } from './forge-bridge.js'
 import { foldToolDeltas, finishToolCalls, refusedTools } from './protocol.js'
 
 export class ToolsRefused extends Error {}
@@ -79,8 +79,20 @@ async function readStream (res, { onText, touch }) {
  * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
  */
 export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal } = {}) {
-  const { baseUrl, apiKey, model, maxTokens, reasoningEffort, reasoningMaxTokens } = getConnection()
+  const conn = getConnection()
+  const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+  // 0.7.0: the Forge's instruction preset in use wraps these requests too (it used to skip them),
+  // with its sampling and thinking settings, the same way the Forge's own chat() applies it
+  const preset = activePreset()
+  const pr = presetReasoning(preset)
+  const reasoningEffort = pr.effort ?? conn.reasoningEffort
+  const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
+  if (preset) messages = applyPreset(messages, preset)
+  const sampling = presetSampling(preset)
+  if (sampling.temperature != null) temperature = sampling.temperature
+  delete sampling.temperature
+  let useSampling = Object.keys(sampling).length > 0
   const controller = new AbortController()
   let timer
   const touch = () => {
@@ -102,6 +114,7 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
       model,
       messages: extras && wantsCacheMarks(model) ? withCacheMarks(messages) : messages,
       temperature,
+      ...(useSampling ? sampling : {}),
       stream: true,
       ...(extras ? { stream_options: { include_usage: true } } : {}),
       ...(tools?.length ? { tools, tool_choice: toolChoice } : {}),
@@ -129,6 +142,13 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
       if (res.ok) plainOnly = true
       else extras = true
     }
+    if (!res.ok && useSampling && [400, 422].includes(res.status) && !(tools?.length && refusedTools(res.status, errText))) {
+      // The service refused one of the preset's sampling settings: ask without them
+      useSampling = false
+      res = await send()
+      await readError()
+      if (res.ok) console.warn(`${FORGE_ID} | The AI service refused the preset's sampling settings; sent without them.`)
+    }
     if (!res.ok && maxTokens > 0 && res.status === 400 && /max_completion_tokens/.test(errText)) {
       tokenKey = 'max_completion_tokens'
       res = await send()
@@ -143,6 +163,7 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
     if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
     const { content, calls, finish, usage } = await readStream(res, { onText, touch })
     const u = readUsage(usage, model)
+    if (u && preset && !presetIsEmpty(preset)) u.preset = preset.name
     usageLog.push(u ?? { none: true, model, at: Date.now() })
     if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
     Hooks.callAll(`${FORGE_ID}.usage`, u)

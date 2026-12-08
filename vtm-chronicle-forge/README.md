@@ -913,6 +913,29 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.49.0 (2026-12-08): Instruction presets you can feel
+
+Poorly filled in a preset and the writing didn't change. Three reasons, all fixed:
+the main prompt sat at the very top of a long system message and was followed by
+a line that read as "style matters less than the format"; the Forge's own notes on
+voice came later and won; and the Co-Storyteller didn't use the preset at all.
+
+- The preset is now sent as labelled parts: **THE STORYTELLER'S HOUSE STYLE**
+  (main prompt, How to think) with a note that it outranks every note on voice,
+  tone and style in the task instructions (only the reply format and the
+  chronicle's facts outrank it), then **THE TASK** (the Forge's own text), then
+  **THE STORYTELLER'S HOUSE RULES** (After + banned phrases).
+- A **Storyteller's reminder** goes at the end of the newest message: the house
+  style again (when the main prompt is 1,500 characters or less), the banned
+  phrases, then your Post-history instructions.
+- The Co-Storyteller (Co-Storyteller 0.7.0) uses the preset, its sampling and its
+  thinking settings too.
+- **Show what is sent** on the presets card shows the preset wrapped around a
+  stand-in request, exactly as sent.
+- The usage line after each request ends with `· preset "Name"` when one was used.
+
+Not yet tried in Foundry: checked with `node --check` and `tests/forge-presets-test.mjs`.
+
 ## 0.48.2 (2026-12-07): one portrait picker
 
 **Browse SPC portraits** opens the suite's portrait picker (Chronicle Core 0.8)

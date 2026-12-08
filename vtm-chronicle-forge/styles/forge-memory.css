@@ -537,3 +537,16 @@
 .vtm-forge-gap.settled { opacity: 0.55; }
 .vtm-forge-join { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 760px) { .vtm-forge-reg { grid-template-columns: 1fr; } }
+
+/* 0.49.0: Instruction presets, "Show what is sent" */
+.vtm-forge-preset-preview {
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 0.8em;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
