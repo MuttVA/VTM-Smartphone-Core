@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
-| vtm-chronicle-phone-holdings (Holdings) | 0.3.0 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.3.1 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -71,6 +71,7 @@ the "0.3.0 redesign" block of holdings.css. New: saved hearts (localStorage
 `nightSeries`/`runningTotal`/`lineChart` (big charts are running totals,
 row minis are per night), history `byProp`. Storyteller screens unchanged.
 Tests 177. Screens checked at 290 px in a browser stand-in only.
+0.3.1: app icon `fa-brands fa-airbnb`, color #ff385c (Poorly's pick).
 
 ## Earlier (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 

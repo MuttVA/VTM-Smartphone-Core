@@ -109,6 +109,8 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.3.1 (2026-12-08): the app icon is the Airbnb logo on coral pink (#FF385C), on the home
+  screen, the widget and notifications (Poorly's pick). Not yet tried in Foundry.
 - 0.3.0 (2026-12-08): a redesign, styled after three well-known apps. **For sale** reads like a
   holiday-rental app: a search pill (city, count, list/map toggle), a category row with icons (All,
   Havens, Fronts, Clubs, Blood, To rent, **Saved**), big photo cards with a **heart** to save a

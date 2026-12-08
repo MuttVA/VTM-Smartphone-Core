@@ -152,9 +152,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phone.registerApp({
     id: MODULE_ID,
     label: 'Holdings',
-    icon: 'fa-solid fa-key',
+    icon: 'fa-brands fa-airbnb',
     order: 37,
-    color: '#b8862f',
+    color: '#ff385c',
     adminAccess: true,
     badge: (user, pinnedActor) => {
       if (user?.isGM && !pinnedActor) return getState().requests.length
@@ -194,7 +194,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   // 0.2.0: a "My empire" home screen widget, and "Takings ready" under the lock screen clock (Phone 0.35).
   phone.registerWidget?.('holdings', {
     label: 'My empire',
-    icon: 'fa-solid fa-key',
+    icon: 'fa-brands fa-airbnb',
     opens: MODULE_ID,
     html: ({ actor, wide }) => {
       if (!actor) return '<div class="hxw"><div class="hxw-kicker">My empire</div><div class="hxw-quiet">No character</div></div>'

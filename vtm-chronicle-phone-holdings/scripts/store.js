@@ -224,7 +224,7 @@ async function notify (ownerId, title, body, params = null) {
   const p = phone()
   if (!p?.pushNotification) return
   for (const user of audience(ownerId)) {
-    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-key', appId: MODULE_ID, params }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await p.pushNotification({ title, body, icon: 'fa-brands fa-airbnb', appId: MODULE_ID, params }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -235,7 +235,7 @@ async function alertStoryteller (title, body) {
     if (toast) toast(body, { title, icon: 'fa-solid fa-key' })
     else ui.notifications?.info(`${title}: ${body}`)
   } catch { /* no UI */ }
-  try { await phone()?.pushNotification?.({ title, body, icon: 'fa-solid fa-key', appId: MODULE_ID, params: { screen: 'inbox' } }, game.user) } catch { /* optional */ }
+  try { await phone()?.pushNotification?.({ title, body, icon: 'fa-brands fa-airbnb', appId: MODULE_ID, params: { screen: 'inbox' } }, game.user) } catch { /* optional */ }
   try {
     if (typeof ChatMessage === 'undefined') return
     await ChatMessage.create({
