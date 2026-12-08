@@ -17,6 +17,7 @@ import { pictureHtml, bindPicture } from './picture.js'
 import { havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
+import { realMapHtml, mountRealMaps } from './realmap.js'
 
 const DialogV2 = () => foundry.applications?.api?.DialogV2
 
@@ -166,7 +167,8 @@ function stepField (key, label, value, { step = 1, min = 0, max = 99, money = fa
 function mapPickHtml (p, attr) {
   const has = Number.isFinite(p.lat) && Number.isFinite(p.lng)
   const city = p.city || 'Las Vegas'
-  return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${cityMapSvg({ city, picked: has ? { lat: p.lat, lng: p.lng } : null, cls: 'is-pick' })}</div>
+  const picked = has ? { lat: p.lat, lng: p.lng } : null
+  return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${realMapHtml({ pick: true, picked }, cityMapSvg({ city, picked, cls: 'is-pick' }))}</div>
     <div class="hx-pick-row"><span class="hx-pick-note">${has ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'}</span>
       <button type="button" class="hx-btn hx-btn-sm hx-btn-ghost" data-st="clearSpot" data-for="${attr}" ${has ? '' : 'hidden'}>Off the map</button></div>
     <input type="hidden" data-${attr}="lat" value="${has ? p.lat : ''}"><input type="hidden" data-${attr}="lng" value="${has ? p.lng : ''}">`
@@ -454,12 +456,15 @@ function wire (el, ui, ctx) {
       setSpot(attr, ll, cityName)
     })
   }
-  function setSpot (attr, ll, cityName) {
+  // The real map (Nocturne Maps) places the pin itself; this only fills the fields.
+  mountRealMaps(root, { pick: (ll, mapEl) => { const w = mapEl.closest('[data-pick-for]'); if (w) setSpot(w.dataset.pickFor, ll, null, true) } })
+  function setSpot (attr, ll, cityName, fromReal = false) {
     const wrap = root.querySelector(`[data-pick-for="${attr}"]`)
     if (!wrap) return
     root.querySelector(`[data-${attr}="lat"]`).value = ll ? ll.lat : ''
     root.querySelector(`[data-${attr}="lng"]`).value = ll ? ll.lng : ''
-    wrap.innerHTML = cityMapSvg({ city: cityName || 'Las Vegas', picked: ll, cls: 'is-pick' })
+    const real = wrap.querySelector('[data-realmap]')
+    if (real) { if (!ll) real._hxClearPick?.() } else if (!fromReal) wrap.innerHTML = cityMapSvg({ city: cityName || 'Las Vegas', picked: ll, cls: 'is-pick' })
     const note = wrap.parentElement.querySelector('.hx-pick-note')
     if (note) note.innerHTML = ll ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'
     const clear = wrap.parentElement.querySelector(`[data-st="clearSpot"][data-for="${attr}"]`)

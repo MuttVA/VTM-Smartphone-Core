@@ -109,6 +109,11 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.4.1 (2026-12-08): the maps are the **real map** when Nocturne Maps is on: Explore's map view,
+  the "Where it is" map on a listing and the Storyteller's tap-to-pin map use Maps' MapLibre and its
+  night look over real Las Vegas streets, with white price pills at the true spots (tap one for its
+  card, tap the map to close it; the map keeps its place). The drawn sketch stays as the fallback
+  without Maps. Not yet tried in Foundry.
 - 0.4.0 (2026-12-08): closer to the real Airbnb. **Coral and white** instead of gold. **Bottom
   tabs** Explore, Saved, My places, Inbox. **Inbox**: requests still waiting (with Take back) and
   every message the app sends a character or their coterie (keys, takings, raids, liens), with

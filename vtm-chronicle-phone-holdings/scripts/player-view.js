@@ -13,6 +13,7 @@ import {
 import { havenViewHtml, havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MODULE_ID, dealFor, moneyFacts, financeRoll, inboxFor } from './store.js'
 import { cityMapSvg } from './citymap.js'
+import { realMapHtml, mountRealMaps } from './realmap.js'
 import { pictureHtml, bindPicture } from './picture.js'
 
 const MAP_ID = 'vtm-chronicle-phone-map'
@@ -236,8 +237,8 @@ function browseHtml (actor, state, ui) {
     const pins = list.map(l => ({ id: l.id, lat: l.lat, lng: l.lng, text: mine.has(l.id) ? 'Yours' : takenBy.has(l.id) ? 'Sold' : mapTagText(l), color: TYPES[l.type].color, dim: takenBy.has(l.id) && !mine.has(l.id), on: l.id === ui.pin, label: l.name })).sort((a, b) => a.on - b.on)
     const off = list.filter(l => !Number.isFinite(l.lat)).length
     const sel = list.find(l => l.id === ui.pin)
-    return `${top}<div class="hx-mapwrap hx-mapwrap-full">${cityMapSvg({ city, pins })}
-        ${sel ? `<button class="hx-mapcard" data-hx="listing" data-id="${esc(sel.id)}">${heroHtml(sel, 'hx-hero-thumb hx-mapcard-img')}<span class="hx-mapcard-text"><strong>${esc(sel.name)}</strong><span>${esc(sel.area || sel.city)}</span><span class="hx-price">${priceLine(sel)}</span></span><i class="fa-solid fa-chevron-right"></i></button>` : '<div class="hx-map-tip"><i class="fa-regular fa-hand-pointer"></i> Tap a price to see the place</div>'}
+    return `${top}<div class="hx-mapwrap hx-mapwrap-full">${realMapHtml({ pins, keep: ui }, cityMapSvg({ city, pins }))}
+        <div class="hx-mapcard-slot">${mapCardHtml(sel)}</div>
       </div>
       ${off ? `<p class="hx-hint">${off} listing${off === 1 ? ' has' : 's have'} no spot on the map yet. See them in the list.</p>` : ''}`
   }
@@ -303,6 +304,11 @@ function listCard (actor, state, l, i, ctx = null) {
       <span class="hx-price">${taken ? '<span class="hx-or">Off the market</span>' : priceLine(l)}</span>
     </button>
   </article>`
+}
+
+/** The card under the map for the tapped price, or the tip. */
+function mapCardHtml (sel) {
+  return sel ? `<button class="hx-mapcard" data-hx="listing" data-id="${esc(sel.id)}">${heroHtml(sel, 'hx-hero-thumb hx-mapcard-img')}<span class="hx-mapcard-text"><strong>${esc(sel.name)}</strong><span>${esc(sel.area || sel.city)}</span><span class="hx-price">${priceLine(sel)}</span></span><i class="fa-solid fa-chevron-right"></i></button>` : '<div class="hx-map-tip"><i class="fa-regular fa-hand-pointer"></i> Tap a price to see the place</div>'
 }
 
 function mapButton (p) {
@@ -397,7 +403,7 @@ function listingHtml (actor, state, id, ui) {
         <p class="hx-hint">These go on your character sheet when it's yours.</p>` : ''}
       ${l.reviews.length ? `<div class="hx-hr"></div>${reviewsHtml(l)}` : ''}
       ${ups.length ? `<div class="hx-hr"></div><div class="hx-air-h2">Upgrades you can add</div>${ups.map(u => infoRow(u.icon, esc(u.label), esc(u.blurb), shortUsd(u.cost))).join('')}` : ''}
-      ${hasSpot ? `<div class="hx-hr"></div><div class="hx-air-h2">Where it is</div><div class="hx-mapwrap hx-mapwrap-mini">${cityMapSvg({ city: l.city, pins: [{ id: l.id, lat: l.lat, lng: l.lng, text: mapTagText(l), color: TYPES[l.type].color, label: l.name }] })}</div>
+      ${hasSpot ? `<div class="hx-hr"></div><div class="hx-air-h2">Where it is</div><div class="hx-mapwrap hx-mapwrap-mini">${(() => { const pins = [{ id: l.id, lat: l.lat, lng: l.lng, text: mapTagText(l), color: TYPES[l.type].color, label: l.name }]; return realMapHtml({ pins, interactive: false }, cityMapSvg({ city: l.city, pins })) })()}</div>
         <div class="hx-air-sub">${esc(l.area || l.city)}</div>${mapButton(l)}` : ''}
       ${deal.body ? `<div class="hx-hr"></div>${deal.body}` : ''}
     </div>
@@ -717,6 +723,17 @@ function wire (el, actor, ui, ctx) {
   root.querySelector('.hx-map')?.addEventListener('click', (ev) => {
     const pin = ev.target.closest('[data-pin]')
     if (pin) go({ pin: ui.pin === pin.dataset.pin ? null : pin.dataset.pin })
+  })
+  // The real map (Nocturne Maps): tapping a price swaps the card in place, so the map doesn't redraw.
+  const showPin = (id) => {
+    ui.pin = id
+    root.querySelectorAll('.hx-rpin').forEach(e => e.classList.toggle('is-on', e.dataset.rpin === id))
+    const slot = root.querySelector('.hx-mapcard-slot')
+    if (slot) slot.innerHTML = mapCardHtml(id ? getState().listings.find(l => l.id === id) : null)
+  }
+  mountRealMaps(root, {
+    pin: (id) => showPin(ui.pin === id ? null : id),
+    background: () => { if (ui.pin) showPin(null) }
   })
   root.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-hx]')
