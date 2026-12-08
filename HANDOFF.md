@@ -40,7 +40,7 @@ without the earlier conversations.
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.2 |
 | vtm-chronicle-phone | 0.36.0 |
-| vtm-chronicle-phone-bank | 0.4.1 |
+| vtm-chronicle-phone-bank | 0.4.2 |
 | vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
@@ -48,7 +48,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.1 |
-| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.0 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
 | vtm-chronicle-phone-messages | 0.14.2 |
 | vtm-chronicle-phone-notes | 0.8.0 |
@@ -70,9 +70,12 @@ Branch `claude/project-thread-hgszwy` (master + Holdings 0.4.1 from 4vflub).
 - **Dawn warnings** moved into Calendar 0.6.0 (`agenda.dueDawnWarning`, world setting
   `dawnWarnings` default 60/30/10, per-user bell = user flag `dawnAlerts`, GM off by default).
   Phone's own sunrise warnings stay quiet while Calendar `api.dawnWarnings` is true.
-- **Payday on the 1st**: Lifestyle 0.2.0 `runPayday` (world settings `autoPayday`, hidden
-  `paydayMonth`; first look only records the month) calls Bank 0.4.1 `api.payday({ month,
-  skipPaid })`; accounts carry `paydayMonth`, manual Payday buttons mark it too.
+- **Payday**: Lifestyle 0.2.1 `runPayday` is OFF by default (Poorly): world setting `paydayDay`
+  (0 = off, 1-28; picker on the ST list page; changing it clears hidden `paydayMonth`, so it
+  never pays on the spot) calls Bank `api.payday({ month, skipPaid })`; accounts carry
+  `paydayMonth`, manual Payday buttons mark it too. Bank 0.4.2: per-character `pay` on the
+  account (null = money table), op `stPay`, `api.payOf/setPay`; editable on the Bank ST account
+  page and the Lifestyle ST character card. (0.2.0's `autoPayday` setting is gone.)
 - **Sideways phase 6**: Dead Drop 0.2.1 + Holdings 0.4.2 `wide: true`, CSS scoped to
   `data-orient="wide"`; Dead Drop job screens wrap in `.hj-col-a/.hj-col-b` (display: contents
   upright). Heat is still paused, so it has no wide layout yet.

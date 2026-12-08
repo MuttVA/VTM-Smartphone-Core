@@ -182,3 +182,16 @@
 #vtm-phone-frame[data-orient="wide"] .lsy-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 #vtm-phone-frame[data-orient="wide"] .lsy-col-a { position: sticky; top: 64px; }
 #vtm-phone-frame[data-orient="wide"] .lsy-edit { width: 100%; max-width: 620px; margin: 0 auto; }
+
+/* 0.2.1: automatic payday picker (Storyteller list) and a character's monthly pay (Storyteller card) */
+.lsy-pay { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; min-width: 0; }
+.lsy-pay-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--lsy-faint); }
+.lsy-pay-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.lsy-pay-row input { flex: 1 1 auto; min-width: 0; }
+.lsy .lsy-pay :where(input, select) {
+  width: 100%; box-sizing: border-box; height: 34px; padding: 0 10px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: var(--lsy-text); font: inherit; font-size: 13px; color-scheme: dark;
+}
+.lsy .lsy-pay select option { background: #1a1116; color: var(--lsy-text); }
+.lsy .lsy-pay :where(input, select):focus { outline: none; border-color: rgba(var(--lsy-accent-rgb), 0.8); box-shadow: 0 0 0 3px rgba(var(--lsy-accent-rgb), 0.18); }
+.lsy .lsy-pay .lsy-dim { margin: 2px 0 0; font-size: 11px; }

@@ -313,18 +313,37 @@ export function packageBills (dots, today, makeId) {
 }
 
 /**
- * 0.2.0: is a payday due? `today` is the chronicle date key, `last` the month ('YYYY-MM') last paid
- * (or empty on a world that never had one). The first look only records the month (no surprise
- * payout mid-month on install); after that every new month pays once, on its 1st or the first day
- * the chronicle reaches in it. A clock going back a month pays nothing.
+ * 0.2.1: is a payday due? `today` is the chronicle date key, `last` the payday month ('YYYY-MM')
+ * last paid or recorded (empty when payday was just switched on), `day` the payday's day of the
+ * month (1-28; 0 or less = off). The pay month is the month of the latest payday on or before today:
+ * this month once its day is reached, else last month. A new pay month pays once, so a clock that
+ * jumps past several paydays pays one. The first look only records (no payout the moment it's
+ * switched on); a clock going back pays nothing.
  * -> { month, pay: boolean, record: boolean }
  */
-export function paydayDue (today, last) {
+export function paydayDue (today, last, day = 1) {
   const p = parseKey(today)
-  if (!p) return { month: null, pay: false, record: false }
-  const month = `${p.y}-${pad(p.m)}`
+  const d = Math.round(Number(day) || 0)
+  if (!p || d < 1) return { month: null, pay: false, record: false }
+  const dd = Math.min(28, d)
+  let y = p.y; let m = p.m
+  if (p.d < dd) { m -= 1; if (m < 1) { m = 12; y -= 1 } }
+  const month = `${y}-${pad(m)}`
   const lastOk = /^\d{1,6}-\d{2}$/.test(String(last ?? ''))
   if (!lastOk) return { month, pay: false, record: true }
-  const cmp = (a) => { const [y, m] = a.split('-').map(Number); return y * 12 + m }
+  const cmp = (a) => { const [yy, mm] = a.split('-').map(Number); return yy * 12 + mm }
   return { month, pay: cmp(month) > cmp(last), record: cmp(month) > cmp(last) }
 }
+
+/** 0.2.1: the next payday date key after `today` (on payday itself, next month's: today's is being paid). */
+export function nextPaydayDate (today, day) {
+  const p = parseKey(today)
+  const d = Math.min(28, Math.round(Number(day) || 0))
+  if (!p || d < 1) return null
+  let y = p.y; let m = p.m
+  if (p.d >= d) { m += 1; if (m > 12) { m = 1; y += 1 } }
+  return `${y}-${pad(m)}-${pad(d)}`
+}
+
+/** 0.2.1: 1 -> '1st', 22 -> '22nd'. */
+export const ordinal = (n) => { const v = Math.round(Number(n) || 0); const t = v % 100; return `${v}${t >= 11 && t <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[v % 10] ?? 'th'}` }

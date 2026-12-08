@@ -12,7 +12,7 @@
  */
 
 import { DEFAULT_TABLE } from './money.js'
-import { MODULE_ID, listenSocket, request, noticeOwner, setPhone, bankName, styleOf, getAccount, hasAccount, resourcesDots } from './store.js'
+import { MODULE_ID, listenSocket, request, noticeOwner, setPhone, bankName, styleOf, getAccount, hasAccount, resourcesDots, payOf } from './store.js'
 import { money } from './money.js'
 import { words, TIER_NAMES } from './words.js'
 import { renderPlayer } from './player-view.js'
@@ -130,6 +130,10 @@ Hooks.once('ready', () => {
     payday: ({ actorIds = null, month = null, skipPaid = false, meta = null } = {}) => (game.user.isGM
       ? request('payday', { actorIds: actorIds ?? game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id), month, skipPaid, meta })
       : Promise.resolve({ status: 'error' })),
+    /** 0.4.2: a character's monthly pay (the Storyteller's own amount, else the money table's). */
+    payOf: (actor) => (actor ? payOf(actor) : 0),
+    /** 0.4.2 (GM): set a character's monthly pay; null = back to the money table. */
+    setPay: ({ actorId, pay = null }) => (game.user.isGM ? request('stPay', { actorId, pay }) : Promise.resolve({ status: 'error' })),
     /** GM: a bank message on the character's owners' phones. */
     notice: (actorId, body, title) => noticeOwner(actorId, body, title)
   }

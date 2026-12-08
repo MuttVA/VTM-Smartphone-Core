@@ -13,6 +13,7 @@
 
 import { MODULE_ID, runAll, getPlan, planFacts, todayKey, upsertBill, removeBill, savePlan } from './store.js'
 import { renderPlan, renderList } from './view.js'
+import { ordinal } from './rules.js'
 
 const mounts = new Set()
 
@@ -41,12 +42,18 @@ Hooks.once('init', () => {
     scope: 'world', config: true, type: Boolean, default: true,
     onChange: () => scheduleRun()
   })
-  // 0.2.0: payday runs itself on the 1st of each chronicle month.
-  game.settings.register(MODULE_ID, 'autoPayday', {
-    name: 'Payday on the 1st',
-    hint: 'On the 1st of each in-game month (the Calendar\'s date), every player character gets their monthly income from the Bank, before that day\'s bills. A Payday pressed by hand that month counts. Off: payday stays the Bank\'s button.',
-    scope: 'world', config: true, type: Boolean, default: true,
-    onChange: () => { scheduleRun(); redrawAll() }
+  // 0.2.1: no automatic payday unless the Storyteller picks a day (0.2.0 had it on, on the 1st).
+  game.settings.register(MODULE_ID, 'paydayDay', {
+    name: 'Automatic payday',
+    hint: 'Off: payday is only the Bank\'s Payday buttons. Pick a day and every player character gets their monthly pay from the Bank on that day of each in-game month (the Calendar\'s date), before that day\'s bills. Set each character\'s amount on their Bank account page (Monthly pay). A Payday pressed by hand that month counts.',
+    scope: 'world', config: true, type: Number, default: 0,
+    choices: Object.fromEntries([[0, 'Off'], ...Array.from({ length: 28 }, (_, i) => [i + 1, `On the ${ordinal(i + 1)} of each month`])]),
+    onChange: async () => {
+      // A new day starts fresh (no payout the moment it's set); only the lead GM writes it.
+      const lead = game.user?.isGM && (!game.users.activeGM || game.users.activeGM.id === game.user.id)
+      if (lead) { try { await game.settings.set(MODULE_ID, 'paydayMonth', '') } catch {} }
+      scheduleRun(); redrawAll()
+    }
   })
   game.settings.register(MODULE_ID, 'paydayMonth', { scope: 'world', config: false, type: String, default: '' })
   game.settings.register(MODULE_ID, 'lateFeePct', {
