@@ -97,8 +97,28 @@ try {
     ok(bg === 'rgb(0, 0, 0)', `black background (${bg})`)
     const label = await page.evaluate(() => game.i18n.localize('vtm-chronicle-phone-feed.AppLabelX'))
     ok(label === 'Twitter', 'called Twitter on the phone')
+    // 0.16.1: Twitter's words, bottom bar and timeline row
+    ok(await page.evaluate(() => game.i18n.localize('vtm-chronicle-phone-feed.Composer.Post')) === 'Tweet', 'the post button says Tweet')
+    ok(await page.evaluate(() => game.i18n.localize('vtm-chronicle-phone-feed.Composer.Reply')) === 'Reply', 'untouched words stay')
+    ok(await page.locator(`${F} .nf-tabbar .fa-envelope`).count() === 1, 'Messages in the bottom bar')
+    ok(await page.locator(`${F} .nf-tabbar .nf-fab`).isVisible(), 'floating compose button')
+    ok(await page.locator(`${F} .nf-top .nf-avatar--me`).count() === 1, 'your picture top-left')
+    const timeShown = await page.locator(`${F} .nf-post .nf-who time`).first().evaluate(el => { const r = el.getBoundingClientRect(); const box = el.closest('.nf-who').getBoundingClientRect(); return r.width > 4 && r.right <= box.right + 1 })
+    ok(timeShown, 'the time shows on every tweet row')
   } else {
     ok(await page.locator(`${F} .nf-wordmark`).count() === 1, 'photo look keeps the Nightfeed wordmark')
+  }
+  // 0.16.1: in a popped-out phone the top bar stays put while scrolling (it used to scroll away and leave the tabs floating)
+  if (LOOK !== 'photo') {
+    await page.evaluate(async () => { await PHONE.popOut(); const v = PHONE._secondaryFrames.get('popout').view; await v.unlockAndShow?.(); await v.openApp('vtm-chronicle-phone-feed') })
+    await settle(page, 900)
+    const S = '.vtm-phone-frame-secondary'
+    await page.locator(`${S} .vtm-phone-screen`).evaluate(el => { el.scrollTop = 600 })
+    await settle(page, 300)
+    const gap = await page.evaluate((S) => { const t = document.querySelector(`${S} .nf-top`).getBoundingClientRect(); const g = document.querySelector(`${S} .nf-segment--sticky`).getBoundingClientRect(); const sc = document.querySelector(`${S} .vtm-phone-screen`).getBoundingClientRect(); return { top: Math.round(t.top - sc.top), gap: Math.round(g.top - t.bottom) } }, S)
+    ok(gap.top === 0 && gap.gap === 0, `pop-out: top bar pinned and tabs right under it (${JSON.stringify(gap)})`)
+    if (SHOTS) await page.locator(S).screenshot({ path: `${SHOTS}/look-popout-scrolled.png` })
+    await page.evaluate(() => PHONE._secondaryFrames.get('popout').frameEl.remove())
   }
   // a post with replies open
   await page.click(`${F} [data-action="toggle-replies"]`)

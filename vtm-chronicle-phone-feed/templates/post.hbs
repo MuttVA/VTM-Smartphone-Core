@@ -11,7 +11,7 @@
     <button type="button" class="nf-avatar" data-action="profile" data-key="{{author.key}}">{{#if author.avatar}}<img src="{{author.avatar}}" alt="">{{else}}<span>{{author.initials}}</span>{{/if}}</button>
     <button type="button" class="nf-who" data-action="profile" data-key="{{author.key}}">
       <strong>{{author.name}}{{#if author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>
-      <span>@{{author.handle}} · <time title="{{timeFull}}">{{timeLabel}}</time>{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
+      <span><span class="nf-who-handle">@{{author.handle}}</span> · <time title="{{timeFull}}">{{timeLabel}}</time>{{#if isLive}} <i class="nf-live-dot" title="{{localize "vtm-chronicle-phone-feed.Post.Live"}}"></i>{{/if}}</span>
     </button>
     <div class="nf-chips">
       {{#if isBreaking}}<span class="nf-chip nf-chip--breaking"><i class="fa-solid fa-bolt"></i> {{localize "vtm-chronicle-phone-feed.Post.BreakingTag"}}</span>{{/if}}

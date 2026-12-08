@@ -10,6 +10,12 @@
   position: relative;
 }
 
+/* 0.16.1: the screen is a flex column, and min-height: 100% let the app
+   shrink to one screen tall while its posts overflowed it. The sticky top
+   bar is held inside .nf, so it scrolled away and left the tabs floating
+   (seen in pop-out phones). Never shrink. */
+.vtm-phone-screen > .nf { flex: 0 0 auto; }
+
 .nf {
   --nf-pink: #ff2d6f;
   --nf-violet: #7b3cf0;
@@ -4123,7 +4129,9 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 .nf.nf--x .nf-post > .nf-replies,
 .nf.nf--x .nf-post > .nf-scrubbed--gm,
 .nf.nf--x .nf-post > .nf-menu { margin-left: 48px; }
-.nf.nf--x .nf-post > .nf-body { margin-top: -18px; font-size: 13.5px; line-height: 1.36; color: var(--nf-text); }
+.nf.nf--x .nf-post > .nf-body { font-size: 13.5px; line-height: 1.36; color: var(--nf-text); }
+/* 0.16.1: pull whatever comes first under the name row (the text, or a Paid partnership / location line) */
+.nf.nf--x .nf-post > .nf-post-head + :not(.nf-menu) { margin-top: -18px; }
 .nf.nf--x .nf-post-head .nf-icon-btn--ghost { width: 26px; height: 26px; color: var(--nf-dim); }
 .nf.nf--x .nf-flag { margin-left: 30px; font-size: 11.5px; font-weight: 700; color: var(--nf-dim); }
 .nf.nf--x .nf-tag { color: #1d9bf0; }
@@ -4166,3 +4174,102 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 .nf.nf--x .nf-tabbar > button { color: #e7e9ea; }
 .nf.nf--x .nf-tabbar > .nf-tab-create { width: 40px; height: 40px; border-radius: 50%; background: #1d9bf0; box-shadow: 0 4px 12px rgba(29, 155, 240, 0.35); }
 .nf.nf--x .nf-badge { background: #1d9bf0; }
+
+/* ==================================================================
+   0.16.1: Twitter accuracy pass
+   ================================================================== */
+/* The phone's own bars go black while Twitter is open (no maroon status bar). */
+#vtm-phone-frame:has(.vtm-feed.nf--x) :is(.vtm-phone-sysbar, .vtm-phone-statusbar:not(.vtm-phone-navbar)) { background: #000; border-bottom-color: transparent; }
+#vtm-phone-frame:has(.vtm-feed.nf--x) .vtm-phone-navbar { background: #000; border-bottom-color: #2f3336; }
+#vtm-phone-frame:has(.vtm-feed.nf--x) .vtm-phone-screen { background: #000; }
+
+/* Header: your picture on the left, the bird in the middle, plain icons (no circles). */
+.nf.nf--x .nf-top { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(12px); }
+.nf.nf--x .nf-top .nf-icon-btn { background: transparent; border: none; box-shadow: none; color: #e7e9ea; }
+.nf.nf--x .nf-top .nf-icon-btn.is-on { color: #1d9bf0; }
+.nf.nf--x .nf-avatar--me { --size: 30px; flex: none; margin-left: 2px; padding: 0; font-size: 11px; cursor: pointer; }
+.nf.nf--x .nf-brand--x { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; font-size: 23px; pointer-events: none; }
+.nf.nf--x .nf-segment--sticky { background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid #2f3336; }
+.nf.nf--x .nf-segment--sticky > button { border-bottom: none; }
+
+/* Name, @handle and the time on one line. The name and handle shorten; the time never does. */
+.nf.nf--x .nf-who strong { flex: 0 1 auto; max-width: none; min-width: 0; }
+.nf.nf--x .nf-who > span { display: flex; flex: 1 1 0; min-width: 5.6em; white-space: pre; overflow: hidden; }
+.nf.nf--x .nf-who > span > .nf-who-handle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: inherit; color: inherit; }
+.nf.nf--x .nf-who > span > time { flex: none; }
+.nf.nf--x .nf-post-head > .nf-icon-btn--ghost { background: transparent; border: none; box-shadow: none; width: 22px; height: 22px; min-width: 22px; margin-top: -2px; font-size: 12px; }
+.nf.nf--x .nf-post-head > .nf-icon-btn--ghost:hover { color: #1d9bf0; background: rgba(29, 155, 240, 0.1); }
+
+/* Twitter's own blue badge (a scalloped seal with a check) instead of the plain circle. */
+.nf.nf--x i.nf-verified { display: inline-block; width: 1.12em; height: 1.12em; vertical-align: -0.17em; background: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22%231d9bf0%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%228.2%22%2F%3E%3Ccircle%20cx%3D%2217.82%22%20cy%3D%2214.41%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%2214.41%22%20cy%3D%2217.82%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%229.59%22%20cy%3D%2217.82%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%226.18%22%20cy%3D%2214.41%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%226.18%22%20cy%3D%229.59%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%229.59%22%20cy%3D%226.18%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%2214.41%22%20cy%3D%226.18%22%20r%3D%223.6%22%2F%3E%3Ccircle%20cx%3D%2217.82%22%20cy%3D%229.59%22%20r%3D%223.6%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M7.6%2012.3l3%203%205.8-6.2%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+.nf.nf--x i.nf-verified::before { content: none !important; }
+
+/* Action row: evenly spread like the app; pink like, green retweet, blue reply/views/bookmark. */
+.nf.nf--x .nf-actions { justify-content: space-between; margin-right: -4px; }
+.nf.nf--x .nf-action { min-width: 0; padding: 0 5px; gap: 4px; }
+.nf.nf--x .nf-action--save { min-width: 0; }
+.nf.nf--x .nf-action.is-on:not(.nf-action--save) { background: none; }
+.nf.nf--x .nf-action--repost:not(:disabled):hover { color: #00ba7c !important; background: rgba(0, 186, 124, 0.1) !important; }
+.nf.nf--x .nf-action--like:not(:disabled):hover,
+.nf.nf--x .nf-action.is-liked { color: #f91880 !important; }
+.nf.nf--x .nf-action--save.is-on { background: none !important; }
+
+/* Replies and the reply box: flat, no coloured glow. */
+#vtm-phone-frame .nf.nf--x :is(input, textarea, select):focus,
+#vtm-phone-frame .nf.nf--x :is(input, textarea, select):focus-visible { box-shadow: none; outline: none; }
+#vtm-phone-frame .nf.nf--x button:focus-visible { box-shadow: 0 0 0 2px rgba(29, 155, 240, 0.5); }
+.nf.nf--x .nf-reply-compose .nf-input { border: none; border-radius: 0; padding-left: 2px; background: transparent; font-size: 13.5px; }
+.nf.nf--x .nf-reply-compose { border-bottom: 1px solid #2f3336; padding-bottom: 6px; }
+.nf.nf--x .nf-reply-compose .nf-icon-btn--brand { width: auto; min-width: 0; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; }
+.nf.nf--x .nf-reply-compose .nf-icon-btn--brand i { font-size: 11px; }
+
+/* "Show 3 Tweets": the blue pill. */
+.nf.nf--x .nf-new-pill { background: #1d9bf0; color: #fff; border: none; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); font-weight: 700; }
+
+/* Bottom bar: Home, Search, Notifications, Messages, and the floating blue compose button. */
+.nf.nf--x .nf-tabbar { background: rgba(0, 0, 0, 0.9); backdrop-filter: blur(12px); justify-content: space-around; }
+.nf.nf--x .nf-tabbar > button { font-size: 19px; color: #e7e9ea; }
+.nf.nf--x .nf-tabbar > button.is-active { color: #e7e9ea; }
+.nf.nf--x .nf-tabbar > button:not(.is-active) i { opacity: 0.92; }
+.nf.nf--x .nf-tabbar > .nf-fab {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 14px);
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #1d9bf0;
+  color: #fff;
+  font-size: 19px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.nf.nf--x .nf-tabbar > .nf-fab:not(:disabled):hover { background: #1a8cd8; color: #fff; }
+.nf.nf--x .nf-tabbar > .nf-fab .nf-fab-plus { position: absolute; top: 12px; left: 12px; font-size: 9px; }
+.nf.nf--x .nf-tabbar > .nf-fab:disabled { display: none; }
+
+/* Profile: "12 Following  3,400 Followers" (Twitter's order; the Tweet count is in the header). */
+.nf.nf--x .nf-stats { gap: 16px; font-size: 13px; }
+.nf.nf--x .nf-stats > span:first-child { display: none; }
+.nf.nf--x .nf-stats > [data-kind="following"] { order: -1; }
+.nf.nf--x .nf-stats strong { font-weight: 700; color: #e7e9ea; }
+.nf.nf--x .nf-tabs-under > [data-tab="replies"] { order: 1; }
+.nf.nf--x .nf-tabs-under > [data-tab="media"] { order: 2; }
+.nf.nf--x .nf-tabs-under > [data-tab="saved"] { order: 3; }
+.nf.nf--x .nf-tabs-under { border-bottom: 1px solid #2f3336; }
+.nf.nf--x .nf-profile-actions .nf-icon-btn { background: transparent; border: 1px solid #536471; color: #e7e9ea; }
+.nf.nf--x .nf-pill.is-following { background: transparent; border-color: #536471; color: #e7e9ea; }
+.nf.nf--x .nf-badge-chip { border-radius: 999px; background: transparent; border-color: #2f3336; color: #71767b; }
+.nf.nf--x .nf-fame,
+.nf.nf--x .nf-week { border-radius: 16px; background: transparent; border-color: #2f3336; }
+
+/* Explore: pill search, "1 · Trending in Las Vegas / #tag / 2.4K Tweets", Follow pills. */
+.nf.nf--x .nf-search { margin: 8px 12px; padding: 0 14px; height: 38px; border: 1px solid transparent; background: #202327; }
+.nf.nf--x .nf-search:focus-within { background: #000; border-color: #1d9bf0; }
+.nf.nf--x .nf-search:focus-within > i { color: #1d9bf0; }
+.nf.nf--x .nf-search .nf-input { background: transparent; border: none; }
+.nf.nf--x .nf-trend { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 10px 14px; }
+.nf.nf--x .nf-trend small { font-size: 11.5px; color: #71767b; }
+.nf.nf--x .nf-trend strong { font-size: 13.5px; font-weight: 700; color: #e7e9ea; }
+.nf.nf--x .nf-trend span { font-size: 11.5px; color: #71767b; }
+.nf.nf--x .nf-account { padding: 10px 14px; }
+.nf.nf--x .nf-account .nf-pill { height: 30px; padding: 0 14px; font-size: 12.5px; }

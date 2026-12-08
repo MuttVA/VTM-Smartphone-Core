@@ -138,6 +138,7 @@ window.game = {
   i18n: {
     lang: 'en',
     _t: {},
+    get translations () { return this._t },
     localize (k) { return getPath(this._t, k) ?? this._t[k] ?? k },
     format (k, data = {}) { let s = this.localize(k); for (const [a, b] of Object.entries(data)) s = s.replaceAll(`{${a}}`, b); return s },
     has (k) { return getPath(this._t, k) !== undefined }

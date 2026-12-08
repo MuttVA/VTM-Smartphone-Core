@@ -327,7 +327,8 @@
       "WhoToFollow": "Who to follow",
       "Photos": "Popular photos",
       "TagPostsOne": "{n} post",
-      "TrendingX": "What's happening"
+      "TrendingX": "What's happening",
+      "TrendingIn": "Trending in Las Vegas"
     },
     "Activity": {
       "Someone": "Someone",
@@ -915,6 +916,78 @@
       "FolderShort": "The folder ran out of pictures.",
       "FolderUnreadable": "Couldn't read {dir}: {error}"
     },
-    "AppLabelX": "Twitter"
+    "AppLabelX": "Twitter",
+    "XWords": {
+      "Composer": {
+        "Placeholder": "What's happening?",
+        "ReplyPlaceholder": "Tweet your reply",
+        "Post": "Tweet",
+        "AsPersona": "Tweeting as",
+        "NoIdentity": "You need an assigned character to Tweet.",
+        "TooLong": "Tweets are limited to {max} characters.",
+        "QuotePlaceholder": "Add a comment",
+        "CancelQuote": "Cancel",
+        "New": "New Tweet"
+      },
+      "Post": {
+        "Scrubbed": "This Tweet is unavailable.",
+        "Repost": "Retweet",
+        "Reposted": "{name} Retweeted",
+        "NewPosts": "Show {n} Tweets",
+        "FirstPost": "Send the first Tweet",
+        "EmptyFollowing": "Nobody you follow has Tweeted yet. Tap a name to see their profile and follow them."
+      },
+      "Notify": {
+        "NewPost": "{name} Tweeted",
+        "Reply": "{name} replied to your Tweet"
+      },
+      "Profile": {
+        "Posts": "Tweets",
+        "NoPosts": "No Tweets yet.",
+        "PostsLower": "Tweets",
+        "PostsLowerOne": "Tweet",
+        "FollowersLower": "Followers",
+        "FollowingLower": "Following",
+        "Tab": {
+          "posts": "Tweets"
+        },
+        "Empty": {
+          "posts": "No Tweets yet.",
+          "saved": "Nothing bookmarked yet. Tap the bookmark on a Tweet to keep it here."
+        },
+        "PrivateBody": "Follow this account to see their Tweets."
+      },
+      "Explore": {
+        "Placeholder": "Search Twitter",
+        "TagPosts": "{n} Tweets",
+        "TagPostsOne": "{n} Tweet",
+        "Posts": "Tweets"
+      },
+      "Activity": {
+        "LikeMany": "{name} and {n} others liked your Tweet.",
+        "Like": "{name} liked your Tweet.",
+        "Milestone": "Your Tweet passed {n} likes.",
+        "Fans": "{n} new replies to your Tweet.",
+        "FansOne": "{n} new reply to your Tweet.",
+        "Quote": "{name} quoted your Tweet:",
+        "Repost": "{name} Retweeted your Tweet.",
+        "Empty": "Nothing to see here yet. Tweet something and the city will notice."
+      },
+      "Sheet": {
+        "Post": "Tweet"
+      },
+      "Week": {
+        "Posts": "{n} Tweets · last 7 days",
+        "PostsOne": "{n} Tweet · last 7 days",
+        "Top": "Top Tweet",
+        "Empty": "No Tweets in the last 7 days."
+      },
+      "Fame": {
+        "NotifyTitle": "You're {tier} on Twitter"
+      },
+      "Ai": {
+        "Writing": "Twitter: the AI is writing it…"
+      }
+    }
   }
 }

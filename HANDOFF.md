@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.1 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -216,6 +216,16 @@ bird icon and colour at registerApp; the template root gets `nf--x`; the skin
 is the last block of styles/feed.css (only `.nf.nf--x` rules). Template
 tweaks: bird brand, bell tab, "What's happening". Test
 `tests/browser/x-look-smoke.mjs` (LOOK=photo for the old look).
+
+0.16.1 (accuracy pass after Poorly's screenshot of tabs floating in a pop-out
+phone): `.vtm-phone-screen > .nf { flex: 0 0 auto }` (min-height 100% let the
+flex item shrink to one screen, so the sticky `.nf-top` left with it).
+`applyTwitterWords()` merges lang `XWords` over the module strings at
+setup/ready when the look is Twitter. Header avatar (`.nf-avatar--me`), tab bar
+Messages + `.nf-fab`, trend `volume` (city-sized, from posts + engagement),
+post head handle wrapped in `.nf-who-handle` so the time never truncates.
+CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
+13 checks incl. a pop-out scroll check.
 
 ## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 

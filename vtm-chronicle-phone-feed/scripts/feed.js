@@ -297,9 +297,30 @@ function myProfileKey (identity) {
 // ------------------------------------------------------------------ the city crowd (0.15)
 
 const CROWD_DEFAULT = { seed: 0, count: 400, removed: {}, edits: {} }
+function hashTag (text) {
+  let h = 2166136261
+  for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return h >>> 0
+}
+
 /** 0.16: the Twitter look (the default) or the original photo-app look. */
 function xLook () {
   try { return game.settings.get(MODULE_ID, 'look') !== 'photo' } catch { return true }
+}
+
+/** 0.16.1: in the Twitter look, player-facing words become Twitter's (Tweet, Retweet, "Show 3 Tweets").
+ *  The overrides live in lang XWords and are merged over the module's strings once; the look needs a reload. */
+function applyTwitterWords () {
+  if (!xLook()) return
+  const t = game.i18n?.translations?.[MODULE_ID]
+  if (!t?.XWords || t._xApplied) return
+  const merge = (dst, src) => {
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object') { if (dst[k] && typeof dst[k] === 'object') merge(dst[k], v) } else if (k in dst) dst[k] = v
+    }
+  }
+  merge(t, t.XWords)
+  t._xApplied = true
 }
 const appLabel = () => L(xLook() ? 'AppLabelX' : 'AppLabel')
 
@@ -1423,7 +1444,14 @@ async function renderFeed (contentEl, context) {
       } else {
         const recent = visible.filter(p => !p.scrubbed && !p.history).sort((a, b) => b.created - a.created).slice(0, 80)
         const counts = tagCounts(recent)
-        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0) }))
+        // 0.16.1: the Twitter look shows a city-sized volume ("2.4K posts"), like a real trend. It grows
+        // with the tag's posts and how much the crowd engaged with them, so it stays steady between renders.
+        const volumeOf = (tag) => {
+          const tagged = recent.filter(p => tagsIn(p.text).includes(tag))
+          const eng = tagged.reduce((sum, p) => sum + engagementOf(p), 0)
+          return compact(Math.round(tagged.length * 37 + eng / 6 + (hashTag(tag) % 90)))
+        }
+        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0), volume: volumeOf(tag) }))
         const followed = new Set(followingKeys(myKey))
         data.suggested = allAccountKeys().filter(k => k !== myKey && !followed.has(k))
           .sort((a, b) => followerCount(b) - followerCount(a)).slice(0, 6)
@@ -5276,7 +5304,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   console.log(`${MODULE_ID} | Registered with the phone`)
 })
 
+Hooks.once('setup', applyTwitterWords)
+
 Hooks.once('ready', () => {
+  applyTwitterWords()
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
     ui.notifications.error(L('errors.PhoneMissing'))
   }

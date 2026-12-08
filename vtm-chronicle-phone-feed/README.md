@@ -368,6 +368,19 @@ button, a bell for notifications, and "What's happening" in Explore.
 accounts, the crowd and everything else stay the same either way; changing
 the setting reloads Foundry. Test: `tests/browser/x-look-smoke.mjs`.
 
+**0.16.1, accuracy pass:** in a popped-out phone the top bar no longer
+scrolls away and leaves For you / Following floating mid-screen (the app was
+held to one screen tall). The Twitter look now also has your picture top-left
+and the bird centred, plain header icons, the time on every tweet row (the
+name and handle shorten, the time never does), Twitter's scalloped blue
+badge, a black status bar, a bottom bar of Home / Search / Notifications /
+Messages with the floating blue compose button, "Tweet your reply",
+"Show 3 Tweets", "Following / Followers" in Twitter's order, profile tabs
+Tweets / Replies / Media, a "Search Twitter" pill and trends written like
+"1 · Trending in Las Vegas / #tag / 2.4K Tweets". Player-facing words become
+Twitter's (Tweet, Retweet, "X Retweeted"): they live in `lang/en.json` under
+`XWords` and are swapped in at startup.
+
 ## The city crowd (0.15.0, 0.15.1)
 
 Comments from strangers used to come from a tiny name builder, so the same
