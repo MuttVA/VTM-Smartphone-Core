@@ -188,7 +188,30 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
     frame.addEventListener('pointerleave', () => { this._hovered = false })
 
     let depth = 0
+    let watchdog = null
     const usable = () => ['home', 'app'].includes(this.mode) && !this.isLocked
+    // 0.35.1: the outline could stay stuck. A drop on an app's own drop
+    // spot stops the event before it reaches the frame, and a drag that
+    // ends elsewhere never says "leave". Clear it every way we can.
+    const clearDrag = () => {
+      depth = 0
+      clearTimeout(watchdog)
+      watchdog = null
+      frame.classList.remove('is-image-dragging')
+      frame.querySelectorAll('.is-image-target').forEach(el => el.classList.remove('is-image-target'))
+    }
+    frame.addEventListener('drop', clearDrag, true)
+    frame.addEventListener('pointermove', () => { if (frame.classList.contains('is-image-dragging')) clearDrag() })
+    doc.addEventListener('dragend', clearDrag, true)
+    doc.addEventListener('drop', clearDrag, true)
+    // Drag-over keeps coming while a drag sits on the phone (caught on the
+    // way down, so an app's drop spot can't hide it); if it stops, the drag
+    // went away without telling us.
+    frame.addEventListener('dragover', () => {
+      if (!frame.classList.contains('is-image-dragging')) return
+      clearTimeout(watchdog)
+      watchdog = setTimeout(clearDrag, 600)
+    }, true)
     frame.addEventListener('dragenter', (event) => {
       if (!usable() || !media.mightHoldImage(event.dataTransfer)) return
       depth++
@@ -216,6 +239,11 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
       event.preventDefault()
       await this.routeImage(found, { hintEl: event.target, source: 'drop' })
     })
+
+    this._unwireDrag = () => {
+      doc.removeEventListener('dragend', clearDrag, true)
+      doc.removeEventListener('drop', clearDrag, true)
+    }
 
     const onPaste = async (event) => {
       if (event.defaultPrevented || !usable() || !this.system.frameVisible) return

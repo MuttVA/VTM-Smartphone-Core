@@ -39,7 +39,7 @@ without the earlier conversations.
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
-| vtm-chronicle-phone | 0.35.0 |
+| vtm-chronicle-phone | 0.35.1 |
 | vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
@@ -197,6 +197,14 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-07, latest): stuck drop outline
+
+Phone 0.35.1 `extras.js` `_wireImageRouting`: the frame's dashed
+`is-image-dragging` outline stuck after a drop on an `acceptImageDrops` spot
+(it stops propagation, so the frame never saw the drop). Now cleared by a
+capture-phase drop, document dragend/drop, a 600 ms drag-over watchdog and
+pointermove. Test `tests/browser/drop-outline-smoke.mjs`.
+
 ## What changed recently (2026-12-07, later): Nightfeed profile pictures
 
 Nightfeed 0.13.3: camera on the profile picture and an always-visible banner

@@ -187,6 +187,14 @@ usual place. Dragging the round phone button brings the upright phone back
 beside the button. Customize > Reset Position resets the phone and the button.
 Test: `tests/browser/phone-move-smoke.mjs`.
 
+## Drop outline fix (0.35.1)
+
+The dashed "Drop to ..." outline over the phone could stay stuck after a
+picture was dropped on an app's own drop spot (a Nightfeed profile picture
+or banner, the compose box) or after a drag ended somewhere else. It now
+clears on any drop, when the drag ends, when drag-over stops coming, and on
+the next mouse move over the phone. Test: `tests/browser/drop-outline-smoke.mjs`.
+
 ## SPC portraits in the picture sheet (0.34)
 
 For the GM, the phone's "Choose a picture" sheet (contact photos, Nightfeed
