@@ -2,6 +2,8 @@
   "vtm-chronicle-phone-feed": {
     "AppLabel": "Nightfeed",
     "Composer": {
+      "Cancel": "Cancel",
+      "EveryoneCanReply": "Everyone can reply",
       "Placeholder": "What's happening tonight?",
       "ReplyPlaceholder": "Reply…",
       "Post": "Post",
@@ -37,6 +39,12 @@
       "Controls": "Show the Storyteller controls"
     },
     "Post": {
+      "ViewsWord": "Views",
+      "RetweetsWord": "Retweets",
+      "LikesWord": "Likes",
+      "UndoRetweet": "Undo Retweet",
+      "Quote": "Quote",
+      "TweetTitle": "Tweet",
       "Like": "Like",
       "Replies": "Replies",
       "Delete": "Delete",
@@ -96,6 +104,7 @@
       "ClearTag": "Clear filter"
     },
     "Profile": {
+      "Joined": "Joined {when}",
       "Mine": "My profile",
       "Back": "Feed",
       "Edit": "Edit profile",
@@ -317,6 +326,7 @@
       "CloseFriends": "Close friends only"
     },
     "Explore": {
+      "Tab": { "foryou": "For you", "trending": "Trending", "news": "News", "sports": "Sports", "fun": "Entertainment" },
       "Placeholder": "Search people, tags and posts",
       "TagPosts": "{n} posts",
       "Nothing": "Nothing matches that yet.",
@@ -331,6 +341,7 @@
       "TrendingIn": "Trending in Las Vegas"
     },
     "Activity": {
+      "Tab": { "all": "All", "mentions": "Mentions" },
       "Someone": "Someone",
       "LikeMany": "{name} and {n} others liked your post.",
       "Like": "{name} liked your post.",
@@ -917,8 +928,15 @@
       "FolderUnreadable": "Couldn't read {dir}: {error}"
     },
     "AppLabelX": "Twitter",
+    "Time": { "Now": "now" },
     "GameStats": "Game stats (Heat, fame, badges, the week)",
     "XWords": {
+      "Nav": {
+        "Activity": "Notifications"
+      },
+      "Dm": {
+        "Placeholder": "Start a new message"
+      },
       "Composer": {
         "Placeholder": "What's happening?",
         "ReplyPlaceholder": "Tweet your reply",

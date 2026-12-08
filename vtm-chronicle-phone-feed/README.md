@@ -387,6 +387,19 @@ small chart button: next to your picture in the top bar, and beside Edit
 profile on a profile. Tap it to show them, tap again to hide. The photo look
 shows them as before.
 
+**0.16.3, Twitter round 3:** tapping a tweet (or its reply icon) opens it on
+its own page: bigger text, the full time and views, Retweets / Likes totals,
+"Tweet your reply" and the replies listed as tweets. The retweet button opens a
+small menu (Retweet, or Undo Retweet, and Quote); your retweets turn it green.
+2 to 4 pictures sit in a grid. Writing a tweet is a full screen with Cancel,
+the blue Tweet pill, your picture beside the text, "Everyone can reply" and
+Twitter's 280-character ring. Times read "now", "12m", "3h" inside a day (in
+chronicle time), then "Sep 14". Notifications have All / Mentions tabs, big
+coloured icons and a row of faces. Explore has For you / Trending / News /
+Sports / Entertainment tabs (no reels or photo grid), and Who to follow drops
+the follower counts. Profiles show "Joined March 2016" (made up from the handle
+unless the profile has `joined`). Messages use blue and grey bubbles.
+
 ## The city crowd (0.15.0, 0.15.1)
 
 Comments from strangers used to come from a tiny name builder, so the same

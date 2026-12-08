@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -232,6 +232,15 @@ CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
 fame bar and week; action `game-toggle` (chart button inline in app.hbs: home
 header after the avatar, profile actions). Inline, not a partial: an extra
 partial raced the un-awaited loadTemplates on first render. x-look-smoke 17.
+
+0.16.3 (Poorly: "Do all of them"): view `tweet` (screen.tweetId; post view
+`isFocus`, replies forced open), `rt-menu`/`retweet` (plain repost, undo via
+`myRetweetOf`), `xGrid`/`gridCount` CSS grid, compose `xCompose` (Cancel,
+`maxLen()` 280, counter `--pct` ring), `xTimeLabel` (chronicle-time "3h"),
+`screen.exploreTab` (TOPICS from crowd.js for News/Sports/Entertainment),
+`screen.activityTab` + `faces`, `joinedLabel`. Body taps open the tweet after
+260 ms (dblclick still likes). CSS block "0.16.3" at the end of feed.css.
+x-look-smoke 29 checks.
 
 ## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 
