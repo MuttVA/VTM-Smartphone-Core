@@ -40,7 +40,7 @@ Not yet tried in Foundry.
   place gets hit, through Holdings' `api.hit`) or *Deliver there*. A new **Protection** job type.
 - **Follow-ups.** From a job, **Follow-up** writes the next job from the same SPC. It waits, then goes
   out by itself when the first settles (if done, if blown, or either way), to whoever showed up.
-- **Suggestions.** The wand in Dispatch asks the Co-Storyteller (0.6.1+) for jobs grown from tonight;
+- **Suggestions.** The wand in Dispatch asks the Co-Storyteller (0.7.1+) for jobs grown from tonight;
   its job cards land here as *suggested* drafts to approve and send. Without it, the Forge suggests
   three from the Chronicle Wire.
 
