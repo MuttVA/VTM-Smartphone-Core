@@ -12,7 +12,8 @@
  */
 
 import { TYPES, TENURES, UPGRADES, USES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS, perText, empire, effectiveHaven, unproject, CITY_BOUNDS } from './rules.js'
-import { getState, request, esc, realtorName, sheetBackgrounds, moneyFacts, askAiListings } from './store.js'
+import { getState, request, esc, realtorName, sheetBackgrounds, moneyFacts, askAiListings, savePicture } from './store.js'
+import { pictureHtml, bindPicture } from './picture.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
 
@@ -116,25 +117,126 @@ function inboxHtml (state) {
 function placeCard (p, { compact = false } = {}) {
   const T = TYPES[p.type]
   const jobs = game.modules.get('vtm-chronicle-phone-jobs')?.active
-  return `<article class="hx-st-card hx-st-place">
-    <div class="hx-st-card-head"><i class="${T.icon}" style="color:${T.color}"></i><strong>${esc(p.name)}</strong>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed}n</span>` : ''}${p.damaged ? '<span class="hx-status hx-status-closed">Tossed</span>' : ''}</div>
-    <div class="hx-st-stats">
-      ${cashPerNight(p) || p.take ? `<span>Safe <b>${usd(p.take)}</b></span><span>${usd(cashPerNight(p))}/night</span>` : ''}
-      ${regularsPerNight(p) ? `<span>Regulars <b>${p.vessels}/${regularsPerNight(p)}</b></span>` : ''}
-      ${p.haven ? `<span>Haven <b>${effectiveHaven(p)}</b></span>` : ''}
-      <span class="hx-muted">${esc(TENURES[p.tenure].label)}${p.paid ? ` · ${shortUsd(p.paid)}` : ''}${p.loan ? ` · owes ${shortUsd(p.loan)}` : ''}</span>
+  const facts = [
+    p.haven ? `Haven ${'●'.repeat(effectiveHaven(p))}${p.damaged ? '<s>●</s>' : ''}` : '',
+    regularsPerNight(p) ? `${p.vessels}/${regularsPerNight(p)} ${p.type === 'blood' ? 'bags' : 'regulars'}` : '',
+    cashPerNight(p) || p.take ? `${usd(cashPerNight(p))} a night` : ''
+  ].filter(Boolean)
+  return `<article class="hx-pc">
+    <div class="hx-pc-top">
+      ${heroHtml(p, 'hx-hero-thumb hx-pc-thumb')}
+      <div class="hx-pc-text">
+        <strong class="hx-pc-name">${esc(p.name)}</strong>
+        <span class="hx-pc-sub"><i class="${T.icon}" style="color:${T.color}"></i> ${esc(T.label)} · ${esc(TENURES[p.tenure].label)}${p.loan ? ` · owes ${shortUsd(p.loan)}` : ''}</span>
+        ${p.area ? `<span class="hx-pc-sub"><i class="fa-solid fa-location-dot"></i> ${esc(p.area)}${Number.isFinite(p.lat) ? '' : ' · <em>not on the map</em>'}</span>` : Number.isFinite(p.lat) ? '' : '<span class="hx-pc-sub"><em>Not on the map yet</em></span>'}
+      </div>
+      ${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed}n</span>` : p.damaged ? '<span class="hx-status hx-status-closed">Tossed</span>' : ''}
     </div>
+    ${facts.length || p.take ? `<div class="hx-pc-facts">${facts.map(f => `<span>${f}</span>`).join('')}${safeCapOf(p) ? `<span class="hx-pc-safe"><i class="fa-solid fa-vault"></i> ${usd(p.take)}</span>` : ''}</div>` : ''}
     ${!compact && p.upgrades.length ? `<div class="hx-mini-ups">${p.upgrades.map(u => `<span><i class="${UPGRADES[u].icon}"></i> ${esc(UPGRADES[u].label)}</span>`).join('')}</div>` : ''}
-    <div class="hx-st-row hx-st-btns">
-      <button class="hx-btn hx-btn-sm hx-btn-blood" data-st="hit" data-id="${esc(p.id)}"><i class="fa-solid fa-burst"></i> Hit it</button>
-      ${compact ? '' : `<button class="hx-btn hx-btn-sm" data-st="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen"></i> Edit</button>
-      <button class="hx-btn hx-btn-sm hx-btn-ghost" data-st="remove" data-id="${esc(p.id)}"><i class="fa-solid fa-trash"></i></button>`}
+    <div class="hx-pc-actions">
+      ${compact ? '' : `<button class="hx-pc-act" data-st="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen"></i><span>Edit</span></button>`}
+      <button class="hx-pc-act hx-pc-act-blood" data-st="hit" data-id="${esc(p.id)}"><i class="fa-solid fa-burst"></i><span>Hit</span></button>
+      ${!compact && jobs ? `<button class="hx-pc-act" data-st="job" data-id="${esc(p.id)}"><i class="fa-solid fa-briefcase"></i><span>Job</span></button>` : ''}
+      ${compact ? '' : `<button class="hx-pc-act hx-pc-act-ghost" data-st="remove" data-id="${esc(p.id)}"><i class="fa-solid fa-trash"></i><span>Take</span></button>`}
     </div>
-    ${!compact && jobs ? `<div class="hx-st-row"><select data-st-field="jobKind"><option value="protect">Hustle job: trouble on the way (fail = hit)</option><option value="collect">Hustle job: someone owes the place (done = cash)</option></select><button class="hx-btn hx-btn-sm" data-st="job" data-id="${esc(p.id)}"><i class="fa-solid fa-briefcase"></i> Send</button></div>` : ''}
   </article>`
 }
 
-function placesHtml (state) {
+const safeCapOf = (p) => ['front', 'club', 'blood'].includes(p.type) || p.uses.includes('rentout')
+
+/* ----- the place editor: a sheet inside the phone */
+
+const CITY_NAMES = (cur) => [...new Set([...Object.keys(CITY_BOUNDS), cur].filter(Boolean))]
+
+function dotsField (key, label, value, max = 5) {
+  return `<div class="hx-ed-field"><span class="hx-ed-lbl">${label}</span>
+    <div class="hx-dots" data-dots="${key}">${Array.from({ length: max + 1 }, (_, n) => `<button type="button" class="hx-dot-btn${n === 0 ? ' is-zero' : ''}${n && n <= value ? ' on' : ''}${n === value ? ' is-cur' : ''}" data-n="${n}" aria-label="${n}">${n === 0 ? '<i class="fa-solid fa-ban"></i>' : ''}</button>`).join('')}</div>
+    <input type="hidden" data-ed="${key}" value="${value}"></div>`
+}
+
+function stepField (key, label, value, { step = 1, min = 0, max = 99, money = false } = {}) {
+  return `<div class="hx-ed-field"><span class="hx-ed-lbl">${label}</span>
+    <div class="hx-step"><button type="button" data-step="-${step}" aria-label="Less"><i class="fa-solid fa-minus"></i></button>
+    <span class="hx-step-in">${money ? '<i>$</i>' : ''}<input type="number" inputmode="numeric" data-ed="${key}" min="${min}" max="${max}" step="${step}" value="${value}"></span>
+    <button type="button" data-step="${step}" aria-label="More"><i class="fa-solid fa-plus"></i></button></div></div>`
+}
+
+function mapPickHtml (p, attr) {
+  const has = Number.isFinite(p.lat) && Number.isFinite(p.lng)
+  const city = p.city || 'Las Vegas'
+  return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${cityMapSvg({ city, picked: has ? { lat: p.lat, lng: p.lng } : null, cls: 'is-pick' })}</div>
+    <div class="hx-pick-row"><span class="hx-pick-note">${has ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'}</span>
+      <button type="button" class="hx-btn hx-btn-sm hx-btn-ghost" data-st="clearSpot" data-for="${attr}" ${has ? '' : 'hidden'}>Off the map</button></div>
+    <input type="hidden" data-${attr}="lat" value="${has ? p.lat : ''}"><input type="hidden" data-${attr}="lng" value="${has ? p.lng : ''}">`
+}
+
+function section (icon, title, body, hint = '') {
+  return `<section class="hx-ed-sec"><h3 class="hx-ed-h"><i class="${icon}"></i> ${title}</h3>${body}${hint ? `<p class="hx-hint">${hint}</p>` : ''}</section>`
+}
+
+function propEditor (p) {
+  if (!p) return '<div class="hx-empty"><strong>That place is gone.</strong></div>'
+  const owner = game.actors.get(p.ownerId)
+  const scout = !!game.modules.get('vtm-chronicle-scout')?.active
+  const upOpts = Object.entries(UPGRADES).filter(([, u]) => u.types.includes(p.type))
+  const useOpts = p.type === 'haven' ? ['live', 'rentout'] : ['run', 'rentout', 'live']
+  const earns = safeCapOf(p) || p.cash > 0 || p.take > 0
+  return `<form class="hx-ed" data-prop="${esc(p.id)}" onsubmit="return false">
+    <div class="hx-ed-title"><button type="button" class="hx-icon-btn" data-st="cancelProp" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
+      <div><span class="hx-muted">Editing · ${esc(owner?.name ?? 'Unknown owner')}</span><strong>${esc(p.name)}</strong></div></div>
+    ${pictureHtml(p, { gm: true, scout })}
+    <input type="hidden" data-ed="img" value="${esc(p.img)}">
+    ${section('fa-solid fa-signature', 'Name and place', `
+      <label class="hx-field"><span>Name</span><textarea data-ed="name" rows="2" class="hx-ed-name">${esc(p.name)}</textarea></label>
+      <div class="hx-form-grid">
+        <label class="hx-field"><span>Neighborhood</span><input type="text" data-ed="area" value="${esc(p.area)}" placeholder="Paradise, Fremont…"></label>
+        <label class="hx-field"><span>City</span><select data-ed="city">${CITY_NAMES(p.city).map(c => `<option${c === p.city ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      </div>`)}
+    ${section('fa-solid fa-map-location-dot', 'Where it is', mapPickHtml(p, 'ed'), 'The pin moves on everyone\'s map when you save.')}
+    ${section('fa-solid fa-file-signature', 'How it\'s held', `
+      <div class="hx-seg-row" data-seg="tenure">${Object.entries(TENURES).map(([k, t]) => `<button type="button" class="hx-seg-btn${p.tenure === k ? ' on' : ''}" data-v="${k}"><i class="${t.icon}"></i> ${esc(t.label)}</button>`).join('')}</div>
+      <input type="hidden" data-ed="tenure" value="${esc(p.tenure)}">
+      <div class="hx-ed-loan"${p.tenure === 'mortgage' ? '' : ' hidden'}>${stepField('loan', 'Mortgage still owed', p.loan, { step: 1000, max: 100000000, money: true })}</div>
+      <span class="hx-ed-lbl">What it's for</span>
+      <div class="hx-uses">${useOpts.map(u => `<label class="hx-use${p.uses.includes(u) ? ' on' : ''}"><input type="checkbox" data-ed-use="${u}" ${p.uses.includes(u) ? 'checked' : ''}><i class="${USES[u].icon}"></i> ${esc(USES[u].label)}</label>`).join('')}</div>`,
+      'Changing these doesn\'t add or stop bills. Bills follow the deal it was bought on.')}
+    ${section('fa-solid fa-moon', 'Tonight', `
+      <div class="hx-ed-grid">
+        ${earns ? stepField('take', 'In the safe', p.take, { step: 50, max: 10000000, money: true }) : ''}
+        ${stepField('vessels', p.type === 'blood' ? 'Bags left' : 'Regulars left', p.vessels, { max: 10 })}
+        ${stepField('closed', 'Closed for (nights)', p.closed, { max: 30 })}
+      </div>
+      <label class="hx-switch"><input type="checkbox" data-ed="damaged" ${p.damaged ? 'checked' : ''}><span class="hx-switch-ui"></span> Tossed in a raid (Haven one dot down until fixed)</label>`)}
+    ${section('fa-solid fa-gem', 'What it gives', `
+      ${earns ? stepField('cash', p.type === 'haven' ? 'Rent coming in a night' : 'Takings a night', p.cash, { step: 10, max: 1000000, money: true }) : ''}
+      <div class="hx-ed-grid hx-ed-grid-2">${dotsField('haven', 'Haven', p.haven)}${dotsField('herd', 'Herd (regulars)', p.herd)}</div>`)}
+    ${upOpts.length ? section('fa-solid fa-screwdriver-wrench', 'Upgrades', `<div class="hx-ed-ups">${upOpts.map(([id, u]) => `<label class="hx-ed-up${p.upgrades.includes(id) ? ' on' : ''}"><input type="checkbox" data-ed-up="${id}" ${p.upgrades.includes(id) ? 'checked' : ''}><i class="${u.icon}"></i><span>${esc(u.label)}</span></label>`).join('')}</div>`) : ''}
+    ${section('fa-solid fa-feather', 'A note for the owner', `<textarea data-ed="note" rows="3" placeholder="They see this on the place's page.">${esc(p.note)}</textarea>`)}
+    <div class="hx-ed-foot">
+      <button type="button" class="hx-btn" data-st="cancelProp">Cancel</button>
+      <button type="button" class="hx-btn hx-btn-gold" data-st="saveProp" data-id="${esc(p.id)}"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+    </div>
+  </form>`
+}
+
+function readPropForm (root) {
+  const form = root.querySelector('.hx-ed')
+  const v = (k) => form.querySelector(`[data-ed="${k}"]`)
+  const patch = {}
+  for (const k of ['name', 'area', 'city', 'note', 'tenure', 'img']) patch[k] = (v(k)?.value ?? '').trim()
+  patch.name = patch.name.replace(/\s+/g, ' ')
+  for (const k of ['take', 'vessels', 'closed', 'cash', 'herd', 'haven', 'loan']) if (v(k)) patch[k] = Math.max(0, Number(v(k).value) || 0)
+  for (const k of ['lat', 'lng']) patch[k] = v(k)?.value === '' ? null : Number(v(k)?.value)
+  patch.damaged = !!v('damaged')?.checked
+  patch.upgrades = [...form.querySelectorAll('[data-ed-up]')].filter(x => x.checked).map(x => x.dataset.edUp)
+  const uses = [...form.querySelectorAll('[data-ed-use]')].filter(x => x.checked).map(x => x.dataset.edUse)
+  if (uses.length) patch.uses = uses
+  return patch
+}
+
+function placesHtml (state, ui) {
+  if (ui.editingProp) return propEditor(state.props.find(p => p.id === ui.editingProp))
   const top = '<div class="hx-st-row"><button class="hx-btn hx-btn-sm" data-st="import"><i class="fa-solid fa-file-import"></i> Bring in havens from sheets</button></div>'
   if (!state.props.length) return `${top}<div class="hx-empty"><i class="fa-solid fa-city"></i><strong>Nobody owns anything yet</strong><span>Answer an offer, hand a place over from Listings, or bring in the havens already on sheets.</span></div>`
   const byOwner = new Map()
@@ -219,10 +321,9 @@ function comesRow (c = { name: '', kind: 'merit', dots: 1, note: '' }) {
 function listingForm (l, ui) {
   if (!l) return '<div class="hx-empty">Listing not found.</div>'
   const f = (key, label, type = 'text', extra = '') => `<label class="hx-field"><span>${label}</span><input type="${type}" data-lf="${key}" value="${esc(l[key] ?? '')}" ${extra}></label>`
-  const picked = Number.isFinite(l.lat) ? { lat: l.lat, lng: l.lng } : null
   const city = l.city || 'Las Vegas'
   return `<form class="hx-form" data-listing="${esc(l.id ?? '')}" data-draft="${ui.editingDraftIndex ?? ''}">
-    ${f('name', 'Name')}
+    <label class="hx-field"><span>Name</span><textarea data-lf="name" rows="2" class="hx-ed-name">${esc(l.name)}</textarea></label>
     <div class="hx-form-grid">
       <label class="hx-field"><span>Type</span><select data-lf="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}"${l.type === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></label>
       ${f('city', 'City')}
@@ -246,16 +347,10 @@ function listingForm (l, ui) {
     <button type="button" class="hx-btn hx-btn-sm" data-st="comeAdd"><i class="fa-solid fa-plus"></i> Add a merit or flaw</button>
     <p class="hx-hint">Copied from your compendiums by name (the chronicle library first) when the place changes hands, with these dots. A name nobody has becomes a short custom item.</p>
     <div class="hx-label">Picture</div>
-    <div class="hx-st-row">${f('img', 'File path or URL')}</div>
-    <div class="hx-st-row"><button type="button" class="hx-btn hx-btn-sm" data-st="pickImg"><i class="fa-solid fa-image"></i> Choose a file</button>
-      ${game.modules.get('vtm-chronicle-scout')?.active ? '<button type="button" class="hx-btn hx-btn-sm" data-st="scoutImg"><i class="fa-solid fa-binoculars"></i> Find one with Scene Scout</button>' : ''}</div>
-    <div class="hx-label">Where it is (tap the map)</div>
-    <div class="hx-mapwrap hx-mapwrap-pick">${cityMapSvg({ city, picked, cls: 'is-pick' })}</div>
-    <div class="hx-form-grid">
-      ${f('lat', 'Latitude', 'number', 'step="0.0001"')}
-      ${f('lng', 'Longitude', 'number', 'step="0.0001"')}
-    </div>
-    <p class="hx-hint">Or paste coordinates: right-click a spot in Google Maps to copy them.</p>
+    ${pictureHtml(l, { gm: true, scout: !!game.modules.get('vtm-chronicle-scout')?.active })}
+    <input type="hidden" data-lf="img" value="${esc(l.img)}">
+    <div class="hx-label">Where it is</div>
+    ${mapPickHtml({ ...l, city }, 'lf')}
     <div class="hx-st-row hx-st-btns">
       <button type="button" class="hx-btn hx-btn-gold" data-st="saveListing"><i class="fa-solid fa-floppy-disk"></i> ${ui.editingDraft ? 'List it' : 'Save'}</button>
       <button type="button" class="hx-btn" data-st="cancelEdit">Cancel</button>
@@ -267,16 +362,17 @@ export function renderStoryteller (el, ui, ctx) {
   const state = getState()
   const tab = ui.tab ?? (state.requests.length ? 'inbox' : 'places')
   ui.tab = tab
-  const body = tab === 'inbox' ? inboxHtml(state) : tab === 'listings' ? listingsHtml(state, ui) : tab === 'empire' ? empireHtml(state) : placesHtml(state)
+  const body = tab === 'inbox' ? inboxHtml(state) : tab === 'listings' ? listingsHtml(state, ui) : tab === 'empire' ? empireHtml(state) : placesHtml(state, ui)
   const scroller = el.querySelector('.hx-body')
   const keep = scroller ? scroller.scrollTop : 0
   el.innerHTML = `<div class="hx hx-st">
-    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Holdings</strong><span class="hx-sub">Storyteller · last night run ${ago(state.lastRunAt)}</span></div>
-      <button class="hx-btn hx-btn-sm hx-btn-gold" data-st="night" title="Takings, regulars and raids for every place. Night Desk's Dusk does this by itself."><i class="fa-solid fa-moon"></i> Run night</button></header>
+    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Holdings</strong><span class="hx-sub">Storyteller · night run ${ago(state.lastRunAt)}</span></div>
+      <button class="hx-btn hx-btn-sm hx-btn-gold hx-night-btn" data-st="night" title="Run the night: takings, regulars and raids for every place. Night Desk's Dusk does this by itself."><i class="fa-solid fa-moon"></i><span>Night</span></button></header>
     ${tabsHtml(tab, state)}
     <div class="hx-body">${body}</div>
   </div>`
   if (keep && !ui.editingFresh) el.querySelector('.hx-body').scrollTop = keep
+  if (ui.editingFresh) el.querySelector('.hx-body').scrollTop = 0
   ui.editingFresh = false
   wire(el, ui, ctx)
 }
@@ -295,29 +391,18 @@ async function confirm (title, text) {
   return D.confirm({ window: { title }, content: `<p>${esc(text)}</p>`, rejectClose: false })
 }
 
-async function editProp (p) {
+/** Which Hustle job to send: trouble on the way, or someone who owes the place. */
+async function askJob (p) {
   const D = DialogV2()
-  if (!D) return null
-  const f = (k, label, type = 'number') => `<label style="display:flex;flex-direction:column;gap:2px;margin-bottom:6px">${label}<input type="${type}" name="${k}" value="${esc(p[k] ?? '')}"></label>`
+  if (!D) return 'protect'
   try {
-    return await D.prompt({
-      window: { title: `Edit ${p.name}` },
-      content: `${f('name', 'Name', 'text')}${f('take', 'In the safe ($)')}${f('vessels', 'Regulars left tonight')}${f('closed', 'Closed for (nights)')}${f('cash', 'Takings a night ($)')}${f('herd', 'Herd')}${f('haven', 'Haven dots')}${f('loan', 'Mortgage still owed ($)')}${f('lat', 'Latitude')}${f('lng', 'Longitude')}${f('note', 'Storyteller note (owner sees it)', 'text')}
-        <label style="display:flex;flex-direction:column;gap:2px;margin-bottom:6px">How it's held<select name="tenure">${Object.entries(TENURES).map(([k, t]) => `<option value="${k}"${p.tenure === k ? ' selected' : ''}>${t.label}</option>`).join('')}</select></label>
-        <label style="display:block;margin-bottom:6px"><input type="checkbox" name="damaged" ${p.damaged ? 'checked' : ''}> Damaged in a raid (Haven one down)</label>
-        <fieldset style="margin-top:6px"><legend>Upgrades</legend>${Object.entries(UPGRADES).filter(([, u]) => u.types.includes(p.type)).map(([id, u]) => `<label style="display:block"><input type="checkbox" name="up-${id}" ${p.upgrades.includes(id) ? 'checked' : ''}> ${esc(u.label)}</label>`).join('')}</fieldset>`,
-      ok: {
-        callback: (e, button) => {
-          const el = button.form.elements
-          const patch = {}
-          for (const k of ['name', 'note', 'tenure']) patch[k] = el[k].value
-          for (const k of ['take', 'vessels', 'closed', 'cash', 'herd', 'haven', 'loan']) patch[k] = Number(el[k].value)
-          for (const k of ['lat', 'lng']) patch[k] = el[k].value === '' ? null : Number(el[k].value)
-          patch.damaged = !!el.damaged.checked
-          patch.upgrades = Object.keys(UPGRADES).filter(id => el[`up-${id}`]?.checked)
-          return patch
-        }
-      },
+    return await D.wait({
+      window: { title: `Hustle job: ${p?.name ?? ''}` },
+      content: '<p>The owners get it in Hustle.</p><p><b>Trouble on the way</b>: if they fail, the place is hit.<br><b>Someone owes the place</b>: if they do it, the money comes in.</p>',
+      buttons: [
+        { action: 'protect', label: 'Trouble on the way', icon: 'fa-solid fa-shield-halved', default: true },
+        { action: 'collect', label: 'Someone owes the place', icon: 'fa-solid fa-hand-holding-dollar' }
+      ],
       rejectClose: false
     })
   } catch { return null }
@@ -338,12 +423,6 @@ function readListingForm (root) {
   return out
 }
 
-function pickFile (current, onPick) {
-  const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker
-  if (!FP) return
-  try { new FP({ type: 'image', current: current || '', callback: onPick }).render(true) } catch (err) { console.warn('Holdings | file picker failed', err) }
-}
-
 function wire (el, ui, ctx) {
   const root = el.querySelector('.hx')
   // Typing in the AI box and the city filter shouldn't redraw.
@@ -352,22 +431,95 @@ function wire (el, ui, ctx) {
   root.querySelector('[data-st-field="aiCity"]')?.addEventListener('change', (ev) => { ui.aiCity = ev.target.value })
   root.querySelector('[data-st-field="cityFilter"]')?.addEventListener('change', (ev) => { ui.cityFilter = ev.target.value; ctx.rerender() })
   root.querySelector('details.hx-ai')?.addEventListener('toggle', (ev) => { ui.aiOpen = ev.target.open })
-  // Tap the map to place a listing.
-  rebindPick()
-  function rebindPick () {
-    const svg = root.querySelector('.hx-map.is-pick')
+  // Tap the map to place a listing or a place.
+  root.querySelectorAll('[data-pick-for]').forEach(bindPick)
+  function bindPick (wrap) {
+    const attr = wrap.dataset.pickFor
+    const svg = wrap.querySelector('.hx-map.is-pick')
     if (!svg || svg.dataset.bound) return
     svg.dataset.bound = '1'
     svg.addEventListener('click', (ev) => {
       const u = clickToUnit(svg, ev)
-      const cityName = root.querySelector('[data-lf="city"]')?.value || 'Las Vegas'
+      const cityName = root.querySelector(`[data-${attr}="city"]`)?.value || 'Las Vegas'
       const ll = unproject(u.x, u.y, CITY_BOUNDS[cityName] ?? CITY_BOUNDS['Las Vegas'])
-      root.querySelector('[data-lf="lat"]').value = ll.lat
-      root.querySelector('[data-lf="lng"]').value = ll.lng
-      svg.parentElement.innerHTML = cityMapSvg({ city: cityName, picked: ll, cls: 'is-pick' })
-      rebindPick()
+      setSpot(attr, ll, cityName)
     })
   }
+  function setSpot (attr, ll, cityName) {
+    const wrap = root.querySelector(`[data-pick-for="${attr}"]`)
+    if (!wrap) return
+    root.querySelector(`[data-${attr}="lat"]`).value = ll ? ll.lat : ''
+    root.querySelector(`[data-${attr}="lng"]`).value = ll ? ll.lng : ''
+    wrap.innerHTML = cityMapSvg({ city: cityName || 'Las Vegas', picked: ll, cls: 'is-pick' })
+    const note = wrap.parentElement.querySelector('.hx-pick-note')
+    if (note) note.innerHTML = ll ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'
+    const clear = wrap.parentElement.querySelector(`[data-st="clearSpot"][data-for="${attr}"]`)
+    if (clear) clear.hidden = !ll
+    bindPick(wrap)
+  }
+  // Pictures: the place editor and the listing form.
+  for (const [attr, nameKey] of [['ed', 'name'], ['lf', 'name']]) {
+    const form = root.querySelector(attr === 'ed' ? '.hx-ed' : '.hx-form')
+    const block = form?.querySelector('[data-pic]')
+    if (!block) continue
+    const field = form.querySelector(`[data-${attr}="img"]`)
+    bindPicture(block, {
+      gm: true,
+      toast: (t) => toast(t, 'fa-solid fa-image'),
+      current: () => field?.value ?? '',
+      scoutQuery: () => `${form.querySelector(`[data-${attr}="area"]`)?.value || form.querySelector(`[data-${attr}="${nameKey}"]`)?.value || ''} ${form.querySelector(`[data-${attr}="city"]`)?.value || 'Las Vegas'} at night`.trim(),
+      scoutDir: () => { try { return game.settings.get('vtm-chronicle-scout', 'outDir') || `worlds/${game.world.id}/assets/scenes` } catch { return '' } },
+      apply: async ({ path, dataUrl }) => {
+        const out = dataUrl ? await savePicture(dataUrl, form.querySelector(`[data-${attr}="${nameKey}"]`)?.value || 'place') : path
+        if (dataUrl && !out) throw new Error('Foundry wouldn\'t save the file (check you may upload files).')
+        if (field) field.value = out ?? ''
+        if (block.querySelector('[data-pic-act="clear"]') == null && out) block.querySelector('.hx-pic-btns')?.insertAdjacentHTML('beforeend', '<button type="button" class="hx-btn hx-btn-sm hx-btn-ghost" data-pic-act="clear" aria-label="No picture"><i class="fa-solid fa-trash"></i></button>')
+        if (!out) block.querySelector('[data-pic-act="clear"]')?.remove()
+        return out ?? ''
+      }
+    })
+  }
+  // The place editor's own controls change in place, without redrawing.
+  const ed = root.querySelector('.hx-ed')
+  if (ed) {
+    ed.addEventListener('click', (ev) => {
+      const dot = ev.target.closest('.hx-dot-btn')
+      if (dot) {
+        const box = dot.closest('[data-dots]')
+        const n = Number(dot.dataset.n)
+        box.parentElement.querySelector(`[data-ed="${box.dataset.dots}"]`).value = n
+        box.querySelectorAll('.hx-dot-btn').forEach(x => { const k = Number(x.dataset.n); x.classList.toggle('on', k > 0 && k <= n); x.classList.toggle('is-cur', k === n) })
+        return
+      }
+      const step = ev.target.closest('[data-step]')
+      if (step) {
+        const input = step.parentElement.querySelector('input')
+        const next = Math.min(Number(input.max) || Infinity, Math.max(Number(input.min) || 0, (Number(input.value) || 0) + Number(step.dataset.step)))
+        input.value = next
+        return
+      }
+      const seg = ev.target.closest('[data-seg] .hx-seg-btn')
+      if (seg) {
+        const row = seg.closest('[data-seg]')
+        row.querySelectorAll('.hx-seg-btn').forEach(x => x.classList.toggle('on', x === seg))
+        ed.querySelector(`[data-ed="${row.dataset.seg}"]`).value = seg.dataset.v
+        const loan = ed.querySelector('.hx-ed-loan')
+        if (loan) loan.hidden = seg.dataset.v !== 'mortgage'
+      }
+    })
+    ed.addEventListener('change', (ev) => {
+      const box = ev.target.closest('[data-ed-up], [data-ed-use]')
+      if (box) box.closest('label')?.classList.toggle('on', box.checked)
+      if (ev.target.matches('[data-ed="city"]')) {
+        const lat = ed.querySelector('[data-ed="lat"]').value
+        setSpot('ed', lat === '' ? null : { lat: Number(lat), lng: Number(ed.querySelector('[data-ed="lng"]').value) }, ev.target.value)
+      }
+    })
+  }
+  root.querySelector('.hx-form [data-lf="city"]')?.addEventListener('change', (ev) => {
+    const lat = root.querySelector('[data-lf="lat"]').value
+    setSpot('lf', lat === '' ? null : { lat: Number(lat), lng: Number(root.querySelector('[data-lf="lng"]').value) }, ev.target.value)
+  })
   root.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-st]')
     if (!b || b.disabled) return
@@ -375,21 +527,15 @@ function wire (el, ui, ctx) {
     const state = getState()
     const act = b.dataset.st
     if (act === 'aiToggle') return
-    if (act === 'tab') { ui.tab = b.dataset.tab; ui.editing = null; ui.editingDraft = null; return ctx.rerender() }
+    if (act === 'tab') { ui.tab = b.dataset.tab; ui.editing = null; ui.editingDraft = null; ui.editingProp = null; return ctx.rerender() }
     if (act === 'new') { ui.editing = 'new'; ui.editingDraft = null; ui.editingFresh = true; return ctx.rerender() }
     if (act === 'editListing') { ui.editing = id; ui.editingDraft = null; ui.editingFresh = true; return ctx.rerender() }
     if (act === 'cancelEdit') { ui.editing = null; ui.editingDraft = null; ui.editingDraftIndex = null; return ctx.rerender() }
     if (act === 'comeAdd') { ev.preventDefault(); root.querySelector('.hx-comes-edit')?.insertAdjacentHTML('beforeend', comesRow()); return }
     if (act === 'comeDrop') { ev.preventDefault(); b.closest('[data-come]')?.remove(); return }
-    if (act === 'pickImg') { ev.preventDefault(); const input = root.querySelector('[data-lf="img"]'); return pickFile(input?.value, (path) => { if (input) input.value = path }) }
-    if (act === 'scoutImg') {
-      ev.preventDefault()
-      const name = root.querySelector('[data-lf="name"]')?.value ?? ''
-      const area = root.querySelector('[data-lf="area"]')?.value ?? ''
-      const city = root.querySelector('[data-lf="city"]')?.value ?? 'Las Vegas'
-      game.modules.get('vtm-chronicle-scout')?.api?.search?.(`${area || name} ${city} at night`.trim())
-      return toast('Scene Scout is searching. Save a picture there, then use "Choose a file" to pick it.', 'fa-solid fa-binoculars')
-    }
+    if (act === 'clearSpot') { ev.preventDefault(); const attr = b.dataset.for; return setSpot(attr, null, root.querySelector(`[data-${attr}="city"]`)?.value) }
+    if (act === 'edit') { ui.editingProp = id; ui.editingFresh = true; return ctx.rerender() }
+    if (act === 'cancelProp') { ui.editingProp = null; ui.editingFresh = true; return ctx.rerender() }
     if (act === 'draftDrop') { ui.drafts.splice(Number(b.dataset.i), 1); return ctx.rerender() }
     if (act === 'draftEdit') {
       const i = Number(b.dataset.i)
@@ -429,18 +575,19 @@ function wire (el, ui, ctx) {
         res = await request('stHit', { propId: id, why })
         if (res.status === 'ok') toast(res.lost ? `${usd(res.lost)} taken.` : 'Done.', 'fa-solid fa-burst')
       } else if (act === 'job') {
-        const kind = b.closest('.hx-st-row')?.querySelector('[data-st-field="jobKind"]')?.value || 'protect'
+        const kind = await askJob(state.props.find(x => x.id === id))
+        if (!kind) return
         res = await request('stJob', { propId: id, kind, pay: kind === 'collect' ? 0 : 1000 })
         if (res.status === 'ok') toast('Job sent to the owners\' Hustle.', 'fa-solid fa-briefcase')
         else if (res.status === 'noJobs') { toast('Hustle isn\'t active.', 'fa-solid fa-circle-exclamation'); res = null }
       } else if (act === 'import') {
         res = await request('stImport', {})
         if (res.status === 'ok') toast(res.count ? `Brought in ${res.count} haven${res.count === 1 ? '' : 's'}: ${res.names.join('; ')}. Edit each to put it on the map.` : 'Every haven on the sheets is already here.', 'fa-solid fa-file-import')
-      } else if (act === 'edit') {
-        const p = state.props.find(x => x.id === id)
-        const patch = p ? await editProp(p) : null
-        if (!patch) return
+      } else if (act === 'saveProp') {
+        const patch = readPropForm(root)
+        if (!patch.name) { toast('It needs a name.', 'fa-solid fa-circle-exclamation'); return }
         res = await request('stEditProp', { propId: id, patch })
+        if (res.status === 'ok') { ui.editingProp = null; ui.editingFresh = true; toast('Saved.', 'fa-solid fa-floppy-disk') }
       } else if (act === 'remove') {
         const p = state.props.find(x => x.id === id)
         if (!await confirm('Take it away', `${p?.name}: the owner loses it, with its map pin, its bills and what it put on the sheet.`)) return

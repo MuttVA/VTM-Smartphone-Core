@@ -275,4 +275,19 @@ export async function run ({ ok, S, O, R, nadia, actors, users, settings, wire, 
   r = await O.stApprove({ requestId: 'rq' })
   ok(r.status === 'declined' && S.getState().requests.length === reqs + 1 && !S.getState().props.some(x => x.listingId === 'sunset-cabs'), 'the Bank declines: nothing changes hands')
   ok(notes.length > 0, 'notifications still flowing')
+
+  // 0.2.1: pictures and the editor
+  {
+    const mine = S.getState().props.find(x => x.ownerId === 'a1')
+    let pr = await O.setPicture({ propId: mine.id, actorId: 'a1', img: 'https://example.com/a.jpg' }, p1)
+    ok(pr.status === 'ok' && S.getState().props.find(x => x.id === mine.id).img === 'https://example.com/a.jpg', 'the owner sets a picture from a link')
+    pr = await O.setPicture({ propId: mine.id, actorId: 'a1', img: 'javascript:alert(1)' }, p1)
+    ok(pr.status === 'badImage' && S.getState().props.find(x => x.id === mine.id).img === 'https://example.com/a.jpg', 'a link that isn\'t a picture is refused')
+    pr = await O.setPicture({ listingId: 'sunset-cabs', img: 'x.jpg' }, p1)
+    ok(pr.status === 'error', 'a player can\'t change a listing\'s picture')
+    pr = await O.setPicture({ propId: mine.id, actorId: 'a1', img: '' }, p1)
+    ok(pr.status === 'ok' && S.getState().props.find(x => x.id === mine.id).img === '', 'and can take it off again')
+    pr = await O.stEditProp({ propId: mine.id, patch: { city: 'Las Vegas', name: 'A very long name for a place that should never be cut short' } })
+    ok(pr.status === 'ok' && S.getState().props.find(x => x.id === mine.id).name.startsWith('A very long'), 'the editor renames and keeps the city')
+  }
 }

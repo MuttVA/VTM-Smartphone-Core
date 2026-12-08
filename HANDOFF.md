@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.13.3 |
-| vtm-chronicle-phone-holdings (Holdings) | 0.2.0 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.2.1 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -59,7 +59,16 @@ without the earlier conversations.
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-07): Holdings 0.2.0, the big pass
+## What changed recently (2026-12-08): Holdings 0.2.1 places editor + pictures
+
+Poorly found 0.2.0's GM Places cards and the plain Edit dialog ugly. 0.2.1: new
+`scripts/picture.js` (one picture block: drop, upload, Foundry files, Scout,
+link; `readImage` shrinks to 1600 px), player/GM op `setPicture` (the lead GM
+saves uploads to `worlds/<world>/assets/holdings` via `savePicture`), the GM
+place editor is an in-phone sheet (`propEditor` in st-view.js, `ui.editingProp`),
+`stEditProp` moves the map pin and keeps `city`. Tests 163.
+
+## Earlier (2026-12-07): Holdings 0.2.0, the big pass
 
 Poorly asked for every Holdings proposal plus AI-made listings, a Finance roll
 and merits/flaws on the sheet. Branch `claude/project-thread-4vflub`.

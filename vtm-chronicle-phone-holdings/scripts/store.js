@@ -518,6 +518,27 @@ async function letGo (state, idx, how, amount = 0) {
   return prop
 }
 
+export const PICTURE_DIR = () => `worlds/${game.world.id}/assets/holdings`
+
+/** Save a picture (a data: URL) into the world's Holdings folder. Returns its path, or '' if it couldn't. */
+export async function savePicture (dataUrl, name) {
+  try {
+    const m = /^data:(image\/(png|jpe?g|webp|gif|avif));base64,/i.exec(String(dataUrl))
+    if (!m) return ''
+    const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker
+    const dir = PICTURE_DIR()
+    for (const part of ['assets', 'assets/holdings']) await FP.createDirectory('data', `worlds/${game.world.id}/${part}`).catch(() => {})
+    const blob = await (await fetch(dataUrl)).blob()
+    const ext = m[2].toLowerCase() === 'jpeg' ? 'jpg' : m[2].toLowerCase()
+    const file = new File([blob], `${String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'place'}-${Date.now().toString(36)}.${ext}`, { type: m[1] })
+    const res = await FP.upload('data', dir, file, {}, { notify: false })
+    return res?.path ?? `${dir}/${file.name}`
+  } catch (err) {
+    console.warn(`${MODULE_ID} | couldn't save the picture`, err)
+    return ''
+  }
+}
+
 const OPS = {
   /**
    * A player makes an offer (rent, mortgage, buy outright), stakes a claim, asks for an upgrade, a
@@ -697,6 +718,33 @@ const OPS = {
   },
 
   /** What a place is for (live in, run, rent out). Running a business carries its running costs. */
+  /**
+   * A picture for a place (or, for the GM, a listing). `img` is a path or URL; `dataUrl` is a picture the
+   * player dropped or chose on their own computer, which the lead GM saves into the world's folder first.
+   */
+  async setPicture ({ propId = null, listingId = null, actorId = null, img = null, dataUrl = null, name = 'place' }, user) {
+    const state = getState()
+    const prop = propId ? state.props.find(p => p.id === propId) : null
+    const listing = !prop && listingId ? state.listings.find(l => l.id === listingId) : null
+    if (!prop && !listing) return { status: 'error' }
+    if (listing && !user?.isGM) return { status: 'error' }
+    if (prop && !user?.isGM && !mayManage(prop, user, game.actors.get(actorId))) return { status: 'error' }
+    let path = img == null ? null : String(img).trim()
+    if (dataUrl) {
+      path = await savePicture(dataUrl, name)
+      if (!path) return { status: 'uploadFailed' }
+    }
+    if (path == null) return { status: 'error' }
+    const target = prop ?? listing
+    target.img = path
+    const clean = prop ? normalizeProp(target) : normalizeListing(target)
+    if (path && !clean.img) return { status: 'badImage' }
+    if (prop) state.props[state.props.indexOf(prop)] = clean
+    else state.listings[state.listings.indexOf(listing)] = clean
+    await saveState(state)
+    return { status: 'ok', img: clean.img }
+  },
+
   async setUses ({ propId, actorId, uses: useList }, user) {
     const state = getState()
     const prop = state.props.find(p => p.id === propId)
@@ -867,11 +915,16 @@ const OPS = {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const keep = ['name', 'area', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes']
+    const keep = ['name', 'area', 'city', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes']
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => keep.includes(k)))
     const was = state.props[idx]
     state.props[idx] = normalizeProp({ ...was, ...clean })
     if (was.damaged !== state.props[idx].damaged || was.haven !== state.props[idx].haven) await syncHavenDots(state.props[idx])
+    const now = state.props[idx]
+    if (was.lat !== now.lat || was.lng !== now.lng || was.name !== now.name) {
+      await removePin(was)
+      now.pin = await placePin(now)
+    }
     await saveState(state)
     return { status: 'ok' }
   },
@@ -1011,7 +1064,7 @@ async function tellHit (prop, res, reason, raided = false) {
   wire(raided ? 'holdings.raided' : 'holdings.hit', { title: `${prop.name} was ${raided ? 'raided' : 'hit'}${res.lost ? `: ${usd(res.lost)} taken` : ''}`, detail: reason, actorId: prop.ownerId, severity: 'danger', location: locOf(prop), data: { propId: prop.id, lost: res.lost, damaged: !!res.damaged } })
 }
 
-const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed', 'bankIt', 'setUses'])
+const PLAYER_OPS = new Set(['ask', 'withdraw', 'collect', 'feed', 'bankIt', 'setUses', 'setPicture'])
 
 /* ------------------------------------------------------------ the rest of the suite talking back */
 

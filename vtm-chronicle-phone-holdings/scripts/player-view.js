@@ -12,6 +12,7 @@ import {
 } from './rules.js'
 import { getState, propsOf, coteriesOf, mayManage, request, realtorName, esc, MODULE_ID, dealFor, moneyFacts, financeRoll } from './store.js'
 import { cityMapSvg } from './citymap.js'
+import { pictureHtml, bindPicture } from './picture.js'
 
 const MAP_ID = 'vtm-chronicle-phone-map'
 
@@ -373,7 +374,7 @@ function mineHtml (actor, state) {
     ${out.length ? `<div class="hx-label">Waiting to hear back</div>${out.map(r => `<div class="hx-req"><i class="fa-solid fa-paper-plane"></i><span>${esc(KIND[r.kind] ? `${KIND[r.kind]} ${r.name}` : r.name)}${r.tenure && r.kind === 'buy' ? ` <em class="hx-muted">(${esc(TENURES[r.tenure]?.verb ?? '')})</em>` : ''}</span><button class="hx-link" data-hx="withdraw" data-id="${esc(r.id)}">Take back</button></div>`).join('')}` : ''}`
 }
 
-function propHtml (actor, state, id) {
+function propHtml (actor, state, id, ui = {}) {
   const p = state.props.find(x => x.id === id)
   if (!p || !mayManage(p, game.user, actor)) return '<div class="hx-empty"><strong>That place isn\'t yours anymore.</strong></div>'
   const asked = state.requests.filter(r => r.propId === p.id)
@@ -407,9 +408,10 @@ function propHtml (actor, state, id) {
   const resale = resaleValue(p)
   const sellLabel = p.tenure === 'rent' ? 'Give up the lease' : p.tenure === 'squat' ? 'Walk away' : resale ? `Sell · about ${shortUsd(resale)}` : 'Give it up'
   return `<div class="hx-detail">
-    ${heroHtml(p, 'hx-hero-big')}
+    ${ui.picOpen ? `<div class="hx-pic-sheet">${pictureHtml(p)}<button type="button" class="hx-btn hx-btn-sm" data-hx="picDone">Done</button></div>` : heroHtml(p, 'hx-hero-big')}
     <div class="hx-detail-body">
-      <div class="hx-detail-top"><div><h2 class="hx-detail-name">${esc(p.name)}</h2><span class="hx-card-area"><i class="fa-solid fa-location-dot"></i> ${esc(p.area || p.city)}</span></div>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed} night${p.closed === 1 ? '' : 's'}</span>` : ''}</div>
+      <div class="hx-detail-top"><div><h2 class="hx-detail-name">${esc(p.name)}</h2><span class="hx-card-area"><i class="fa-solid fa-location-dot"></i> ${esc(p.area || p.city)}</span></div>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed} night${p.closed === 1 ? '' : 's'}</span>` : ''}
+        ${ui.picOpen ? '' : `<button class="hx-icon-btn hx-pic-open" data-hx="picOpen" title="${p.img ? 'Change the picture' : 'Add a picture'}" aria-label="Picture"><i class="fa-solid fa-camera"></i></button>`}</div>
       <div class="hx-tenure"><i class="${TENURES[p.tenure].icon}"></i> ${esc(TENURES[p.tenure].label)}${p.how === 'imported' ? ' · from your sheet' : ''}</div>
       <div class="hx-summary hx-summary-tight">
         ${cap ? stat('In the safe', usd(p.take)) : ''}
@@ -452,7 +454,7 @@ export function renderPlayer (el, actor, ui, ctx) {
   const screen = ui.screen ?? 'mine'
   let body
   let head
-  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Holdings', { sub: `Listings by ${realtorName()}` }) }
+  if (screen === 'listing') { body = listingHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'prop') { body = propHtml(actor, state, ui.id, ui); head = header('', { back: true }) } else if (screen === 'mine') { body = mineHtml(actor, state); head = header('My places', { sub: actor.name }) } else { body = browseHtml(actor, state, ui); head = header('Holdings', { sub: `Listings by ${realtorName()}` }) }
   const keys = screen === 'mine' ? newKeys(propsOf(actor, state)) : null
   const scroller = el.querySelector('.hx-body')
   const keepScroll = scroller && el.dataset.hxScreen === `${screen}:${ui.id ?? ''}` ? scroller.scrollTop : 0
@@ -466,6 +468,20 @@ function wire (el, actor, ui, ctx) {
   const root = el.querySelector('.hx')
   const go = (patch) => { Object.assign(ui, patch); ctx.rerender() }
   root.querySelector('[data-hx-field="city"]')?.addEventListener('change', (ev) => go({ city: ev.target.value }))
+  const pic = root.querySelector('[data-pic]')
+  if (pic && ui.screen === 'prop') {
+    const p = getState().props.find(x => x.id === ui.id)
+    bindPicture(pic, {
+      toast: (t) => toast(t, 'fa-solid fa-image'),
+      current: () => getState().props.find(x => x.id === ui.id)?.img ?? '',
+      apply: async ({ path, dataUrl }) => {
+        const res = await request('setPicture', { propId: ui.id, actorId: actor.id, img: dataUrl ? null : path, dataUrl: dataUrl ?? null, name: p?.name ?? 'place' })
+        if (res.status === 'ok') return res.img
+        toast(res.status === 'offline' ? 'The Storyteller needs to be online to save a picture.' : res.status === 'badImage' ? 'That link isn\'t a picture Foundry can show.' : res.status === 'uploadFailed' ? 'The picture couldn\'t be saved.' : 'That didn\'t work.', 'fa-solid fa-circle-exclamation')
+        return null
+      }
+    })
+  }
   root.querySelectorAll('[data-hx-use]').forEach(box => box.addEventListener('change', () => {
     ui.uses = [...root.querySelectorAll('[data-hx-use]:checked')].map(b => b.dataset.hxUse)
     ctx.rerender()
@@ -488,13 +504,15 @@ function wire (el, actor, ui, ctx) {
     if (!b || b.disabled) return
     const id = b.dataset.id
     switch (b.dataset.hx) {
-      case 'tab': return go({ screen: b.dataset.tab, id: null })
+      case 'picOpen': return go({ picOpen: true })
+      case 'picDone': return go({ picOpen: false })
+      case 'tab': return go({ screen: b.dataset.tab, id: null, picOpen: false })
       case 'filter': return go({ filter: b.dataset.f })
       case 'view': return go({ view: b.dataset.v })
       case 'tenure': return go({ tenure: b.dataset.t })
       case 'listing': return go({ screen: 'listing', id, back: ui.screen, tenure: null, uses: null })
       case 'prop': return go({ screen: 'prop', id, back: ui.screen === 'listing' ? 'mine' : ui.screen })
-      case 'back': return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'listing' ? 'browse' : 'mine'), id: null, back: null })
+      case 'back': ui.picOpen = false; return go({ screen: ui.back && ui.back !== ui.screen ? ui.back : (ui.screen === 'listing' ? 'browse' : 'mine'), id: null, back: null })
       case 'map': return ctx.openApp?.(MAP_ID, { focus: { lat: Number(b.dataset.lat), lng: Number(b.dataset.lng), label: b.dataset.label } })
       case 'keysDone': {
         if (ev.target.closest('.hx-keys-card') && !ev.target.closest('button')) return
