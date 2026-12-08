@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-jobs",
-  "title": "VtM Chronicle Suite — Phone: Hustle (jobs)",
-  "description": "Mission jobs on the VtM Chronicle Phone. Storyteller characters text players with work (pickups, collections, tails, honey traps, wet work); players take or pass in the \"Hustle\" app, the spot lands privately on their map, and when the Storyteller settles it the money goes into their bank and the boon into their Contacts. A blown job can raise Heat. Rep grows with every job done. The Storyteller writes and settles jobs from their own phone, optionally with the Forge's AI. Requires vtm-chronicle-phone.",
-  "version": "0.1.1",
+  "title": "VtM Chronicle Suite — Phone: Dead Drop (jobs)",
+  "description": "Mission jobs on the VtM Chronicle Phone, in an app called Dead Drop (Hustle before 0.2). Storyteller characters text players with work (pickups, collections, tails, honey traps, wet work, protection); players take or pass, or pick jobs off the open board, the spot lands privately on their map and the crew gets a group chat. The Storyteller writes a job in three quick steps (or from an SPC's saved usual), settles it as Clean, Messy, Bonus or Blown, from the phone or the Night Desk, and the money goes into the bank, the boon into Contacts, a blown job raises Heat. Each SPC trusts each character more or less; follow-up jobs chain on; jobs can be tied to places players hold. The Co-Storyteller or the Forge can suggest jobs. Requires vtm-chronicle-phone.",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -27,10 +27,38 @@
       }
     ],
     "recommends": [
-      { "id": "vtm-chronicle-phone-map", "type": "module" },
-      { "id": "vtm-chronicle-phone-bank", "type": "module" },
-      { "id": "vtm-chronicle-phone-messages", "type": "module" },
-      { "id": "vtm-chronicle-phone-contacts", "type": "module" }
+      {
+        "id": "vtm-chronicle-phone-map",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-phone-bank",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-phone-messages",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-phone-contacts",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-nightdesk",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-soundboard",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-phone-holdings",
+        "type": "module"
+      },
+      {
+        "id": "vtm-chronicle-costoryteller",
+        "type": "module"
+      }
     ]
   },
   "esmodules": [

@@ -18,7 +18,7 @@ without the earlier conversations.
   fix on unrelated history, long superseded).
 - One stale live file was left out: `vtm-chronicle-phone-notes/templates/notes-app.hbs`
   (Notes 0.7 stopped using it; it can be deleted from the live folder by hand).
-- Start new work from master. Heat and Hustle are paused by Poorly; Holdings was unpaused 2026-12-07 (0.2.0).
+- Start new work from master. Heat is paused by Poorly; Hustle (now Dead Drop) was unpaused 2026-12-08 (0.2.0); Holdings was unpaused 2026-12-07 (0.2.0).
 - Most of the newest features have **not been tried in a real Foundry game**
   yet (see "Untested").
 
@@ -33,12 +33,12 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.2 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.6.0 |
+| vtm-chronicle-costoryteller | 0.6.1 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
-| vtm-chronicle-nightdesk | 0.6.1 |
+| vtm-chronicle-nightdesk | 0.6.2 |
 | vtm-chronicle-phone | 0.35.2 |
 | vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
@@ -47,10 +47,10 @@ without the earlier conversations.
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
-| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
-| vtm-chronicle-phone-messages | 0.14.1 |
+| vtm-chronicle-phone-messages | 0.14.2 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
 | vtm-chronicle-scout (Scene Scout) | 0.15.4 |
@@ -738,6 +738,26 @@ non-lead GM relays Heat-relevant wire events to the lead GM (socket op
 `wire`; Core only saves the lead GM's events), player log uses Heat's own
 words, PC types only, no island activity (it hid call timers).
 ## What changed recently
+
+**2026-12-08 (branch `claude/project-thread-b0quev`).** Hustle round 2: the app is
+renamed **Dead Drop** (module id unchanged, `vtm-chronicle-phone-jobs` 0.2.0) with a
+designed icon (`icons/dead-drop.svg`, shown through registerApp `color` as a CSS
+background; the `.hj-app-glyph` FA glyph is hidden). Poorly picked A1-5, B7-8,
+C11, C13-16: quick 3-step job (`quick.js`, MapLibre tap-pin using Maps 2.0's
+`map-styles.js`/`geo2.js` by dynamic import), SPC usuals (setting `templates`),
+folded From list (`picker.js`), settle sheet (`settle.js`: grade clean/messy/bonus,
+`present`, per-person `paid.each`; messy raises Heat via `api.raise` because Heat
+only hears `job.failed`), Night Desk panel (`desk.js`; Night Desk 0.6.2 adds
+`.nd-jobs-slot` on Tonight and calls `api.mountDesk`), crew chat (Messages 0.14.2
+`api.createGroup/addToGroup/sendGroup`, GM only), open board (`open`, `minTrust`),
+finish card (`finish.js`, socket `{type:'finish'}` + Soundboard `st-jackpot`/
+`st-riser`/`st-sirens` to the crew's users), trust per SPC (derived from history,
+no setting) and cold (setting `cold`, 3 Night Desk nights), Holdings places
+(`holding {propId, kind protect|deliver}`; blown protect calls Holdings `api.hit`;
+Holdings' own `stJob` jobs are still handled by Holdings' wire listener), chains
+(`chainFrom`/`chainWhen`, status `waiting`), suggestions (Co-Storyteller 0.6.1
+`propose_job` card -> `api.suggest`; Forge fallback). Tests: `tests/jobs-test.mjs`
+104 pass, costoryteller 177 pass. Not tried in Foundry.
 
 **2026-12-01 (branch `claude/project-thread-b0quev`, from master).** New module
 Phone: Hustle 0.1.0 (`vtm-chronicle-phone-jobs`), mission jobs for the "vampire

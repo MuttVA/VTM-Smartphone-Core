@@ -21,6 +21,9 @@ export const STANCES = ['', 'ally', 'friendly', 'neutral', 'wary', 'rival', 'ene
 export const BOON_LEVELS = ['Trivial', 'Minor', 'Major', 'Blood', 'Life']
 export const ORG_CATEGORIES = ['', 'sect', 'clan', 'coterie', 'cult', 'hunters', 'mortal', 'other']
 export const PLACE_KINDS = ['haven', 'club', 'district', 'landmark', 'business', 'other']
+// Dead Drop's job kinds (vtm-chronicle-phone-jobs rules.js JOB_TYPES)
+export const JOB_KINDS = ['pickup', 'collect', 'tail', 'retrieve', 'honey', 'message', 'wet', 'cleanup', 'escort', 'protect', 'custom']
+export const JOB_BOONS = ['', 'Trivial', 'Minor', 'Major']
 
 /**
  * The card types. fields: [key, label, kind, options?]. kind: 'text' | 'area' | 'select' | 'list' (comma separated) | 'number'.
@@ -90,6 +93,13 @@ export const CARD_TYPES = {
     fields: [['name', 'Place', 'text'], ['subtype', 'Kind', 'select', PLACE_KINDS], ['memory', 'Also in the Memory', 'select', ['yes', 'no']], ['summary', 'In a line or two', 'area'], ['description', 'Description', 'area'], ['atmosphere', 'Atmosphere', 'area'], ['holder', 'Who holds it', 'text'], ['feeding', 'Feeding and the Masquerade', 'area'], ['secrets', 'Secrets (GM only)', 'area']],
     title: d => d.name || 'Place'
   },
+  job: {
+    label: 'Dead Drop job',
+    icon: 'fa-envelope',
+    tool: 'propose_job',
+    fields: [['giver', 'From (the SPC who offers it)', 'text'], ['type', 'Kind of job', 'select', JOB_KINDS], ['title', 'Job name', 'text'], ['pitch', 'The text they send', 'area'], ['place', 'Where', 'text'], ['cash', 'Pay in dollars', 'number'], ['boon', 'Plus a boon', 'select', JOB_BOONS], ['offerTo', 'Offer to (comma separated; blank = the open board)', 'list'], ['brief', 'What the crew learns once in', 'area'], ['secret', 'What is really going on (GM only)', 'area']],
+    title: d => `${d.giver ? `${d.giver}: ` : ''}${d.title || 'a job'}`
+  },
   chat: {
     label: 'To the players\' chat',
     icon: 'fa-comment-dots',
@@ -117,6 +127,7 @@ export function normalizeData (type, raw = {}) {
     case 'journal': return { journal: str(r.journal, 160), page: str(r.page, 160), mode: oneOf(r.mode, ['replace', 'append'], 'replace'), text: str(r.text) }
     case 'board': return { id: str(r.id, 40), area: oneOf(r.area, AREA_IDS, 'spcs'), name: str(r.name, 160), status: oneOf(r.status, ['idea', 'agreed'], 'idea'), office: OFFICES.find(o => o.toLowerCase() === str(r.office, 40).toLowerCase()) ?? '', when: str(r.when, 80), truth: oneOf(r.truth, TRUTHS, ''), summary: str(r.summary, 600), detail: str(r.detail, 6000), ties: list(r.ties).slice(0, 16) }
     case 'place': return { name: str(r.name, 120), subtype: oneOf(r.subtype ?? r.kind, PLACE_KINDS, 'other'), memory: oneOf(r.memory, ['yes', 'no'], 'yes'), summary: str(r.summary, 600), description: str(r.description, 4000), atmosphere: str(r.atmosphere, 2000), holder: str(r.holder, 400), feeding: str(r.feeding, 2000), secrets: str(r.secrets, 3000) }
+    case 'job': return { giver: str(r.giver ?? r.from, 120), type: oneOf(r.type ?? r.kind, JOB_KINDS, 'custom'), title: str(r.title, 80), pitch: str(r.pitch ?? r.text, 600), place: str(r.place ?? r.where, 160), cash: Math.max(0, Math.round(Number(String(r.cash ?? r.pay ?? 0).replace(/[$,]/g, '')) || 0)), boon: JOB_BOONS.find(b => b.toLowerCase() === str(r.boon, 20).toLowerCase()) ?? '', offerTo: list(r.offerTo ?? r.offer_to ?? r.to).slice(0, 8), brief: str(r.brief, 1200), secret: str(r.secret, 1200) }
     case 'chat': return { text: str(r.text, 6000), speaker: str(r.speaker, 120), to: oneOf(r.to, ['everyone', 'gm', 'player'], 'everyone'), player: str(r.player, 120) }
     default: return {}
   }
@@ -134,6 +145,7 @@ export function cardProblem (type, d) {
     case 'journal': return !d.journal ? 'Name the journal.' : !d.text ? 'Write the text.' : ''
     case 'board': return d.name ? '' : 'Name it.'
     case 'place': return d.name ? '' : 'Name the place.'
+    case 'job': return !d.giver ? 'Say which SPC offers it.' : !d.title && !d.pitch ? 'Write the job.' : ''
     case 'chat': return !d.text ? 'Write the text.' : d.to === 'player' && !d.player ? 'Name the player or character.' : ''
     default: return 'Unknown card.'
   }

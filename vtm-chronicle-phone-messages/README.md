@@ -114,6 +114,12 @@ it in the box. Nothing is sent until you press send, so edit away. For macros an
 Maps' **Send** button texts a place to another character. It shows as a card with the name and
 address; tapping it opens Maps at that spot. API: `api.sendPlace(fromActorId, toActorId, { lat, lng, label, address })`.
 
+## Group chats for other apps (0.14.2)
+
+For the GM only, three API calls let another module run a group chat: `api.createGroup(creatorActorId, name, memberActorIds)`,
+`api.addToGroup(groupId, byActorId, actorId)` and `api.sendGroup(groupId, fromActorId, text)`. Dead Drop (the jobs app)
+uses them to put a job's crew and the SPC who gave it into one chat.
+
 ## Sending images and videos
 
 Players can tap the image button to pick or upload a photo *or a video* —

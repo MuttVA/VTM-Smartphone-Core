@@ -491,6 +491,13 @@ export class NightDeskApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render({ parts: ['side'] })
     })
 
+    /* ---- 0.6.2: Dead Drop's jobs at the top of Tonight (the jobs module draws and runs them) ---- */
+    el.querySelectorAll('.nd-jobs-slot').forEach(slot => {
+      const jobs = game.modules.get('vtm-chronicle-phone-jobs')
+      if (jobs?.active && typeof jobs.api?.mountDesk === 'function') jobs.api.mountDesk(slot)
+      else slot.remove()
+    })
+
     /* ---- 0.6: Tonight (the Co-Storyteller's night) ---- */
     on('[data-tonight=help]', 'click', (e) => tonightApi()?.help(e.currentTarget.dataset.kind))
     on('[data-tonight=spc]', 'change', (e) => { const v = e.currentTarget.value; if (v) tonightApi()?.help('spc', { spc: v }); e.currentTarget.value = '' })

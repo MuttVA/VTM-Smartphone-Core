@@ -5,12 +5,13 @@
  * them, each card says whose it is, and taking a job takes it as the character it was offered to.
  */
 
-import { jobsFor, statsFor, canAccept, payLine, money, JOB_TYPES, typeOf, payoutFor } from './rules.js'
-import { MODULE_ID, getJobs, getJob, request, appName, faceOf, actorName } from './store.js'
+import { jobsFor, statsFor, canAccept, payLine, money, JOB_TYPES, typeOf, payoutFor, boardFor, giverKey, trustWith, trustList, coldEntry, TRUST_TIERS } from './rules.js'
+import { MODULE_ID, getJobs, getJob, getCold, request, appName, faceOf, actorName, nowCtx } from './store.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 const STAMPS = { done: 'Paid', failed: 'Blown', cancelled: 'Called off', expired: 'Went cold' }
+const stampOf = (job) => (job.status === 'done' && job.grade === 'messy' ? 'Messy' : job.status === 'done' && job.grade === 'bonus' ? 'Bonus' : STAMPS[job.status] ?? job.status)
 
 export function riskFangs (risk) {
   let out = ''
@@ -26,8 +27,9 @@ export function mugshot (job, size = '') {
     : `<span class="hj-mug ${size} is-blank">${initial}</span>`
 }
 
+/** The app's mark: the black envelope with the fang seal (icons/dead-drop.svg). */
 export function logo () {
-  return `<svg class="hj-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="hjg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff2e88"/><stop offset="1" stop-color="#b3001b"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#hjg)"/><path d="M9 9v14M23 9v14M9 16h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M13 22l1.5 4 1.5-4M17 22l1.5 4 1.5-4" fill="#fff"/></svg>`
+  return `<img class="hj-logo" src="modules/${MODULE_ID}/icons/dead-drop.svg" alt="">`
 }
 
 export function ago (at) {
@@ -50,20 +52,26 @@ function whoseJob (job, actors) {
   return actors.find(a => job.crew.includes(a.id)) ?? actors.find(a => job.offeredTo.includes(a.id) && !job.declined.includes(a.id)) ?? actors[0]
 }
 
-function jobCard (job, actor, kind, many) {
+/** A character's standing with a job's giver, for canAccept. */
+function standingOf (job, actorId) {
+  const s = { tier: trustWith(getJobs(), actorId, giverKey(job)).id, cold: !!coldEntry(getCold(), giverKey(job), actorId, nowCtx()) }
+  return s
+}
+
+function jobCard (job, actor, kind, many, { locked = false } = {}) {
   const t = JOB_TYPES[typeOf(job)]
-  const verdict = kind === 'offer' ? canAccept(job, actor.id) : null
-  const stamp = kind === 'history' ? `<span class="hj-stamp is-${job.status}">${STAMPS[job.status] ?? job.status}</span>` : ''
+  const verdict = kind === 'offer' || kind === 'board' ? canAccept(job, actor.id, standingOf(job, actor.id)) : null
+  const stamp = kind === 'history' ? `<span class="hj-stamp is-${job.status}${job.grade ? ` is-${job.grade}` : ''}">${stampOf(job)}</span>` : ''
   const done = job.steps.filter(s => s.done).length
   const progress = kind === 'active' && job.steps.length
     ? `<span class="hj-progress" title="${done} of ${job.steps.length} done"><i style="width:${Math.round(100 * done / job.steps.length)}%"></i></span>`
     : ''
   const whose = many ? `<span class="hj-chip">${esc(actor.name.split(' ')[0])}</span>` : ''
-  const when = kind === 'offer' ? `<span class="hj-when">${ago(job.offeredAt)}</span>` : ''
-  return `<button class="hj-card is-${kind}" data-open="${esc(job.id)}" data-as="${esc(actor.id)}">
+  const when = kind === 'offer' || kind === 'board' ? `<span class="hj-when">${ago(job.offeredAt)}</span>` : ''
+  return `<button class="hj-card is-${kind}${locked ? ' is-locked' : ''}" data-open="${esc(job.id)}" data-as="${esc(actor.id)}">
     ${mugshot(job)}
     <span class="hj-card-main">
-      <span class="hj-card-from">${esc(job.giverName)}${when}${verdict === 'join' ? ' <span class="hj-chip is-hot">Crew wanted</span>' : ''}${whose}</span>
+      <span class="hj-card-from">${esc(job.giverName)}${when}${verdict === 'join' ? ' <span class="hj-chip is-hot">Crew wanted</span>' : ''}${locked ? ` <span class="hj-chip is-lock"><i class="fa-solid fa-lock"></i> ${esc(TRUST_TIERS[job.minTrust].label)}</span>` : ''}${whose}</span>
       <span class="hj-card-title">${esc(job.title)}</span>
       <span class="hj-card-meta"><i class="${t.icon}"></i> ${esc(t.label)} · <b class="hj-gold">${esc(payLine(job))}</b></span>
       ${progress}
@@ -88,7 +96,24 @@ function myLists (jobs, actors) {
 
 function tabs (state, counts) {
   const tab = (id, icon, label, n) => `<button class="hj-tab${state.tab === id ? ' on' : ''}" data-tab="${id}"><i class="${icon}"></i>${label}${n ? `<b class="hj-dot">${n}</b>` : ''}</button>`
-  return `<nav class="hj-tabs">${tab('offers', 'fa-solid fa-envelope-open-text', 'Offers', counts.offers)}${tab('active', 'fa-solid fa-crosshairs', 'On the job', counts.active)}${tab('record', 'fa-solid fa-crown', 'Rep', 0)}</nav>`
+  return `<nav class="hj-tabs">${tab('offers', 'fa-solid fa-envelope-open-text', 'Offers', counts.offers)}${tab('board', 'fa-solid fa-thumbtack', 'Board', counts.board)}${tab('active', 'fa-solid fa-crosshairs', 'On it', counts.active)}${tab('record', 'fa-solid fa-crown', 'Rep', 0)}</nav>`
+}
+
+/** The open board across my characters: each job once, as the character best placed to take it. */
+function myBoard (jobs, actors, mine) {
+  const cold = getCold()
+  const ctx = nowCtx()
+  const taken = new Set([...mine.offers, ...mine.active].map(x => x.job.id))
+  const best = new Map()
+  for (const a of actors) {
+    const list = boardFor(jobs, a.id, { tierOf: key => trustWith(jobs, a.id, key).id, coldOf: key => !!coldEntry(cold, key, a.id, ctx) })
+    for (const e of list) {
+      if (taken.has(e.job.id) || jobs.find(j => j.id === e.job.id)?.crew.some(id => actors.some(x => x.id === id))) continue
+      const prev = best.get(e.job.id)
+      if (!prev || (prev.locked && !e.locked)) best.set(e.job.id, { ...e, actor: a })
+    }
+  }
+  return [...best.values()].sort((x, y) => (x.locked - y.locked) || (y.job.offeredAt - x.job.offeredAt))
 }
 
 function homeScreen (actors, state) {
@@ -97,12 +122,17 @@ function homeScreen (actors, state) {
   const mine = myLists(jobs, actors)
   const repActor = actors.find(a => a.id === state.repActor) ?? actors[0]
   const stats = statsFor(jobs, repActor.id)
-  if (!state.tab) state.tab = mine.active.length && !mine.offers.length ? 'active' : 'offers'
+  const board = myBoard(jobs, actors, mine)
+  if (!state.tab) state.tab = mine.active.length && !mine.offers.length ? 'active' : !mine.offers.length && board.some(b => !b.locked) ? 'board' : 'offers'
   let body = ''
   if (state.tab === 'offers') {
     body = mine.offers.length
       ? mine.offers.map(x => jobCard(x.job, x.actor, 'offer', many)).join('')
       : `<div class="hj-empty"><i class="fa-solid fa-phone-slash"></i><p>Nobody's calling.</p><p class="hj-muted">Work comes to those who get known. Keep your phone close.</p></div>`
+  } else if (state.tab === 'board') {
+    body = board.length
+      ? `<p class="hj-hint">Work anyone can pick up. Whoever takes it first gets it.</p>${board.map(b => jobCard(b.job, b.actor, 'board', many, { locked: b.locked })).join('')}`
+      : `<div class="hj-empty"><i class="fa-solid fa-thumbtack"></i><p>The board is bare.</p><p class="hj-muted">Jobs anyone can take show up here. The ones from people who trust you come first.</p></div>`
   } else if (state.tab === 'active') {
     body = mine.active.length
       ? mine.active.map(x => jobCard(x.job, x.actor, 'active', many)).join('')
@@ -114,12 +144,19 @@ function homeScreen (actors, state) {
   const chipStats = statsFor(jobs, actors[0].id)
   return `<header class="hj-head">${logo()}<span class="hj-title">${esc(appName())}</span><span class="hj-rep-chip" title="Your rep">${esc(chipStats.rep.label)}</span></header>
     <div class="hj-body">${body}</div>
-    ${tabs(state, { offers: mine.offers.length, active: mine.active.length })}`
+    ${tabs(state, { offers: mine.offers.length, active: mine.active.length, board: board.filter(b => !b.locked).length })}`
 }
 
 function recordBody (stats, history, actor) {
-  const givers = stats.givers.length
-    ? stats.givers.map(g => `<li class="hj-giver">${mugshot({ giverName: g.name, giverImg: g.img, giverActorId: g.actorId }, 'is-s')}<span>${esc(g.name)}</span><b>${g.count}</b></li>`).join('')
+  const jobs = getJobs()
+  const cold = getCold()
+  const ctx = nowCtx()
+  const list = trustList(jobs, actor.id)
+  const givers = list.length
+    ? list.map(g => {
+      const c = coldEntry(cold, g.key, actor.id, ctx)
+      return `<li class="hj-giver${c ? ' is-cold' : ''}">${mugshot({ giverName: g.name, giverImg: g.img, giverActorId: g.actorId }, 'is-s')}<span><b class="hj-giver-name">${esc(g.name)}</b><small>${c ? `<i class="fa-solid fa-snowflake"></i> Not answering${c.until ? ` till night ${c.until}` : ' for now'}` : g.tier.next ? `${g.tier.toNext} more to ${esc(g.tier.next)}` : 'As close as it gets'}${g.tier.bonus ? ` · +${Math.round(g.tier.bonus * 100)}% pay` : ''}</small></span><em class="hj-tier is-t${g.tier.id}">${esc(g.tier.label)}</em></li>`
+    }).join('')
     : '<li class="hj-muted">Nobody yet.</li>'
   const span = stats.rep.ceil - stats.rep.floor
   const pct = stats.rep.next && span > 0 ? Math.round(100 * (stats.done - stats.rep.floor) / span) : 100
@@ -144,16 +181,20 @@ function recordBody (stats, history, actor) {
 function detailScreen (actors, state) {
   const job = getJob(state.jobId)
   if (!job) { state.screen = 'home'; return homeScreen(actors, state) }
-  const actor = actors.find(a => a.id === state.asActor && (job.crew.includes(a.id) || job.offeredTo.includes(a.id))) ?? whoseJob(job, actors)
+  const actor = actors.find(a => a.id === state.asActor && (job.crew.includes(a.id) || job.offeredTo.includes(a.id) || job.open)) ?? whoseJob(job, actors)
   state.asActor = actor.id
   const t = JOB_TYPES[typeOf(job)]
   const inCrew = job.crew.includes(actor.id)
-  const verdict = canAccept(job, actor.id)
+  const verdict = canAccept(job, actor.id, standingOf(job, actor.id))
+  const myTier = trustWith(getJobs(), actor.id, giverKey(job))
   const passed = job.declined.includes(actor.id) && !inCrew
   const each = payoutFor({ ...job, crew: inCrew ? job.crew : [...job.crew, actor.id] })
   const crew = job.crew.map(id => `<span class="hj-crew-face">${mugshot({ giverName: actorName(id), giverActorId: id }, 'is-s')}<span>${esc(actorName(id))}</span></span>`).join('')
   const map = job.place && Number.isFinite(job.place.lat) && game.modules.get('vtm-chronicle-phone-map')?.active ? `<button class="hj-btn is-ghost" data-act="map"><i class="fa-solid fa-map-location-dot"></i> Show on map</button>` : ''
-  const text = job.giverActorId && game.modules.get('vtm-chronicle-phone-messages')?.active ? `<button class="hj-btn is-ghost" data-act="text"><i class="fa-solid fa-comment"></i> Text ${esc(job.giverName.split(' ')[0])}</button>` : ''
+  const msgs = game.modules.get('vtm-chronicle-phone-messages')?.active
+  const text = inCrew && job.groupId && msgs
+    ? '<button class="hj-btn is-ghost" data-act="crew"><i class="fa-solid fa-comments"></i> Crew chat</button>'
+    : job.giverActorId && msgs ? `<button class="hj-btn is-ghost" data-act="text"><i class="fa-solid fa-comment"></i> Text ${esc(job.giverName.split(' ')[0])}</button>` : ''
   const steps = inCrew && job.steps.length
     ? `<div class="hj-label">The job <span class="hj-muted">${job.steps.filter(s => s.done).length}/${job.steps.length}</span></div><ul class="hj-steps">${job.steps.map(s => `<li><label class="hj-step${s.done ? ' is-done' : ''}"><input type="checkbox" data-step="${esc(s.id)}"${s.done ? ' checked' : ''}${job.status !== 'active' || state.busy ? ' disabled' : ''}><span>${esc(s.text)}</span></label></li>`).join('')}</ul>`
     : ''
@@ -162,12 +203,17 @@ function detailScreen (actors, state) {
     ? '<p class="hj-locked"><i class="fa-solid fa-lock"></i> The details come once you\'re in.</p>' : ''
   let actions = ''
   if (verdict === 'accept' || verdict === 'join') {
-    actions = `<div class="hj-actions"><button class="hj-btn is-go" data-act="accept"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-handshake"></i> ${verdict === 'join' ? 'Join the crew' : 'Take the job'}</button>${passed ? '' : `<button class="hj-btn is-ghost" data-act="decline"${state.busy ? ' disabled' : ''}>Pass</button>`}</div>`
+    actions = `<div class="hj-actions"><button class="hj-btn is-go" data-act="accept"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-handshake"></i> ${verdict === 'join' ? 'Join the crew' : 'Take the job'}</button>${passed || !job.offeredTo.includes(actor.id) ? '' : `<button class="hj-btn is-ghost" data-act="decline"${state.busy ? ' disabled' : ''}>Pass</button>`}</div>`
   } else if (verdict === 'full' && !inCrew) {
     actions = '<p class="hj-muted hj-center">The crew is full.</p>'
+  } else if (verdict === 'locked') {
+    actions = `<p class="hj-locked"><i class="fa-solid fa-lock"></i> ${esc(job.giverName.split(' ')[0])} only gives this to people they call ${esc(TRUST_TIERS[job.minTrust].label.toLowerCase())}. You're ${esc(myTier.label.toLowerCase())}.</p>`
+  } else if (verdict === 'cold') {
+    actions = `<p class="hj-locked"><i class="fa-solid fa-snowflake"></i> ${esc(job.giverName.split(' ')[0])} isn't taking your calls right now.</p>`
   }
-  const stamp = STAMPS[job.status] ? `<div class="hj-big-stamp is-${job.status}">${STAMPS[job.status]}</div>` : ''
-  const paid = job.status === 'done' && job.paid ? `<p class="hj-paid">${job.paid.cash ? `<b class="hj-gold">${money(job.paid.cash)}</b> paid in` : ''}${job.paid.cash && job.paid.boon ? ' · ' : ''}${job.paid.boon ? `${esc(job.giverName)} owes you a ${esc(job.paid.boon)} boon` : ''}</p>` : ''
+  const stamp = STAMPS[job.status] ? `<div class="hj-big-stamp is-${job.status}${job.grade ? ` is-${job.grade}` : ''}">${stampOf(job)}</div>` : ''
+  const myCash = job.paid?.each?.[actor.id] ?? job.paid?.cash ?? 0
+  const paid = job.status === 'done' && job.paid ? `<p class="hj-paid">${myCash ? `<b class="hj-gold">${money(myCash)}</b> paid in` : ''}${job.paid.cash && job.paid.boon ? ' · ' : ''}${job.paid.boon ? `${esc(job.giverName)} owes you a ${esc(job.paid.boon)} boon` : ''}</p>` : ''
   const forWho = actors.length > 1 ? `<div class="hj-for">for ${esc(actor.name)}</div>` : ''
   return `<header class="hj-head"><button class="hj-icon-btn" data-act="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button><span class="hj-title is-small"><i class="${t.icon}"></i> ${esc(t.label)}</span>${riskFangs(job.risk)}</header>
     <div class="hj-body">
@@ -182,7 +228,8 @@ function detailScreen (actors, state) {
       <div class="hj-facts">
         ${placeLine(job)}
         ${job.deadline ? `<div><i class="fa-solid fa-hourglass-half"></i> ${esc(job.deadline)}</div>` : ''}
-        <div><i class="fa-solid fa-sack-dollar"></i> <b class="hj-gold">${esc(payLine(job))}</b>${job.pay.split === 'split' && job.crewMax > 1 && job.pay.cash ? ` <span class="hj-muted">(${money(each.cash)} each so far)</span>` : ''}</div>
+        <div><i class="fa-solid fa-sack-dollar"></i> <b class="hj-gold">${esc(payLine(job))}</b>${job.pay.split === 'split' && job.crewMax > 1 && job.pay.cash ? ` <span class="hj-muted">(${money(each.cash)} each so far)</span>` : ''}${myTier.bonus && job.pay.cash && OPEN_OR_DRAFT(job) ? ` <span class="hj-chip is-trust">+${Math.round(myTier.bonus * 100)}% trust</span>` : ''}</div>
+        ${job.giverActorId || job.giverName ? `<div><i class="fa-solid fa-handshake-simple"></i> ${esc(job.giverName.split(' ')[0])} calls you <b>${esc(myTier.label.toLowerCase())}</b></div>` : ''}
         ${job.crewMax > 1 ? `<div><i class="fa-solid fa-people-group"></i> Crew of up to ${job.crewMax}</div>` : ''}
       </div>
       ${paid}
@@ -195,6 +242,8 @@ function detailScreen (actors, state) {
       ${map || text ? `<div class="hj-actions is-row">${map}${text}</div>` : ''}
     </div>`
 }
+
+const OPEN_OR_DRAFT = (job) => ['offered', 'active'].includes(job.status)
 
 function coreSound (name) {
   try { game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.(name) } catch { /* sound is a nicety */ }
@@ -223,7 +272,7 @@ export function renderPlayer (el, actors, state, ctx) {
     const res = await request(op, payload)
     state.busy = false
     if (res?.status === 'offline') ui.notifications.warn(`${appName()}: no Storyteller is online to take that. Try again when one is.`)
-    else if (res?.status !== 'ok') ui.notifications.warn(`${appName()}: that didn't go through${res?.reason === 'full' ? ' (the crew is full)' : res?.reason === 'closed' ? ' (the job is over)' : ''}.`)
+    else if (res?.status !== 'ok') ui.notifications.warn(`${appName()}: that didn't go through${{ full: ' (the crew is full)', closed: ' (the job is over)', locked: ' (they don\'t trust you enough yet)', cold: ' (they aren\'t taking your calls)' }[res?.reason] ?? ''}.`)
     else onOk?.(res)
     ctx.rerender()
   }
@@ -233,6 +282,10 @@ export function renderPlayer (el, actors, state, ctx) {
   act('map', () => {
     const job = getJob(state.jobId)
     if (job?.place) ctx.openApp?.('vtm-chronicle-phone-map', { focus: { lat: job.place.lat, lng: job.place.lng, label: `Job: ${job.title}` } })
+  })
+  act('crew', () => {
+    const job = getJob(state.jobId)
+    if (job?.groupId) ctx.openApp?.('vtm-chronicle-phone-messages', { groupId: job.groupId })
   })
   act('text', () => {
     const job = getJob(state.jobId)

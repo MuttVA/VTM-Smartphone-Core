@@ -5,13 +5,25 @@
         "name": "App name",
         "hint": "The in-world name of the jobs app on the phone."
       },
+      "crewChat": {
+        "name": "Crew chat",
+        "hint": "When someone takes a job, the crew and the SPC who gave it go into one group chat in Messages (needs Messages 0.14.2+)."
+      },
+      "finishCard": {
+        "name": "Finish card",
+        "hint": "When a job is settled, each crew member's player sees a full-screen JOB DONE or BLOWN card for a few seconds."
+      },
+      "finishSound": {
+        "name": "Finish sting",
+        "hint": "Play a Soundboard sting to the crew when a job is settled (Jackpot when it's done, Sirens when it's blown). Needs the Soundboard."
+      },
       "textOffers": {
         "name": "SPCs text their offers",
         "hint": "When a job is sent out, the Storyteller character who gives it also texts the pitch to each character it's offered to (needs the Messages app, and the giver must be an Actor)."
       }
     },
     "errors": {
-      "PhoneMissing": "Phone: Hustle needs the VtM Chronicle Phone module to be active."
+      "PhoneMissing": "Phone: Dead Drop needs the VtM Chronicle Phone module to be active."
     }
   }
 }

@@ -1,4 +1,4 @@
-// Phone: Hustle 0.1.0 (mission jobs): the rules, plus the ops run against a mocked Foundry as the lead GM.
+// Phone: Dead Drop 0.2.0 (mission jobs; Hustle before 0.2): the rules, plus the ops run against a mocked Foundry as the lead GM.
 //   node tests/jobs-test.mjs
 let pass = 0
 let fail = 0
@@ -192,6 +192,115 @@ const pending = S.request('resolve', { jobId: id4, outcome: 'cancelled' })
 ok(emitted?.op === 'resolve' && emitted.userId === 'gm2', 'a non-lead GM sends ops to the lead GM')
 game.user = users[0]
 void pending
+game.socket.emit = () => {}
+
+// ================================================================ 0.2
+// --- rules
+const base = R.normalizeJob({ id: 'g', status: 'active', giverActorId: 'spc', giverName: 'Vex', crew: ['a', 'b'], pay: { cash: 4000, split: 'split', boon: 'Minor' } })
+let lines = R.settlePay(base, { grade: 'messy' })
+ok(lines.length === 2 && lines[0].cash === 1000 && lines[0].boon === 'Trivial', 'messy: half pay, boon a level down, split')
+lines = R.settlePay(base, { grade: 'bonus', present: ['a'] })
+ok(lines.length === 1 && lines[0].actorId === 'a' && lines[0].cash === 6000, 'bonus 150%, split among who showed up only')
+lines = R.settlePay(R.normalizeJob({ ...base, pay: { cash: 1000 } }), { grade: 'clean', bonusOf: id => (id === 'a' ? 0.25 : 0) })
+ok(lines[0].cash === 1250 && lines[1].cash === 1000 && lines[0].bonus === 0.25, 'trust bonus on top, per person')
+ok(R.settlePay(base, { grade: 'clean', cash: 3000 })[0].cash === 1500, 'edited total wins')
+const hist = R.normalizeJobs([
+  { id: 't1', status: 'done', grade: 'clean', giverActorId: 'spc', crew: ['a'] },
+  { id: 't2', status: 'done', grade: 'bonus', giverActorId: 'spc', crew: ['a', 'b'], present: ['a'] },
+  { id: 't3', status: 'failed', giverActorId: 'spc', crew: ['b'] },
+  { id: 't4', status: 'done', grade: 'messy', giverActorId: 'spc', crew: ['a'] }
+])
+ok(R.trustWith(hist, 'a', 'spc').label === 'Trusted' && R.trustWith(hist, 'a', 'spc').bonus === 0.1, 'trust: clean +1, bonus +2, messy 0 -> Trusted (+10%)')
+ok(R.trustWith(hist, 'b', 'spc').label === 'Stranger' && R.trustWith(hist, 'b', 'spc').score === -2, 'absent from t2 does not count; blown -2')
+ok(R.trustList(hist, 'a')[0].tier.id === 2, 'trustList per giver')
+ok(R.statsFor(hist, 'b').done === 0 && R.statsFor(hist, 'a').done === 3, 'stats count only who showed up')
+const folded = R.foldGivers([{ id: 's1', name: 'Painted-Face Soldier 1' }, { id: 's2', name: 'Painted-Face Soldier 2' }, { id: 'v', name: 'Vex' }, { id: 'z', name: 'Agent 47' }], { v: 3 })
+ok(folded[0].name === 'Vex' && folded.some(g => g.many && g.name === 'Painted-Face Soldier' && g.ids.length === 2), 'From list: most used first, numbered copies folded')
+ok(folded.find(g => g.ids.includes('z')).name === 'Agent 47' && !folded.find(g => g.ids.includes('z')).many, 'a lone numbered name stays as it is')
+const chain = R.normalizeJobs([{ id: 'c1', status: 'waiting', chainFrom: 'p', chainWhen: 'done' }, { id: 'c2', status: 'waiting', chainFrom: 'p', chainWhen: 'failed' }, { id: 'c3', status: 'waiting', chainFrom: 'p', chainWhen: 'any' }])
+let cn = R.chainNext(chain, 'p', 'done')
+ok(cn.unlock.join() === 'c1,c3' && cn.drop.join() === 'c2', 'chains: done unlocks done/any, drops failed')
+ok(R.chainNext(chain, 'p', 'cancelled').unlock.length === 0, 'called off: every follow-up drops')
+const boardJob = R.normalizeJob({ id: 'bj', status: 'offered', open: true, minTrust: 2, giverActorId: 'spc' })
+ok(R.canAccept(boardJob, 'x', { tier: 1 }) === 'locked' && R.canAccept(boardJob, 'x', { tier: 2 }) === 'accept' && R.canAccept(boardJob, 'x', { tier: 3, cold: true }) === 'cold', 'board: trust gate and cold')
+ok(R.canAccept(R.normalizeJob({ ...boardJob, open: false }), 'x', { tier: 3 }) === 'notOffered', 'not on the board: offer only')
+const bf = R.boardFor([boardJob], 'x', { tierOf: () => 1, coldOf: () => false })
+ok(bf.length === 1 && bf[0].locked, 'board shows locked jobs')
+ok(R.boardFor([boardJob], 'x', { tierOf: () => 3, coldOf: () => true }).length === 0, 'cold giver hidden from the board')
+ok(R.coldEntry([{ giver: 'spc', actorId: 'a', until: 5, untilAt: 0 }], 'spc', 'a', { night: 4 }) && !R.coldEntry([{ giver: 'spc', actorId: 'a', until: 5 }], 'spc', 'a', { night: 5 }), 'cold until the night')
+const tpl = R.templateFromJob(base, { id: 'tp' })
+ok(tpl.giverActorId === 'spc' && /Vex's usual/.test(tpl.name) && R.draftFromTemplate(tpl).status === 'draft' && R.draftFromTemplate(tpl).crew.length === 0, 'templates')
+
+// --- ops
+const groups = []
+const heatRaised = []
+const hits = []
+const plays = []
+const finishes = []
+modules['vtm-chronicle-phone-messages'].api.createGroup = async (by, name, members) => { const g = { id: `grp${groups.length}`, by, name, members: [...members], msgs: [] }; groups.push(g); return g }
+modules['vtm-chronicle-phone-messages'].api.getGroup = (id) => groups.find(g => g.id === id) ?? null
+modules['vtm-chronicle-phone-messages'].api.addToGroup = async (id, by, who) => { groups.find(g => g.id === id).members.push(who) }
+modules['vtm-chronicle-phone-messages'].api.sendGroup = async (id, from, text) => { groups.find(g => g.id === id)?.msgs.push({ from, text }) }
+modules['vtm-chronicle-heat'] = { active: true, api: { raise: async (id, n, why) => heatRaised.push({ id, n, why }) } }
+modules['vtm-chronicle-phone-holdings'] = { active: true, api: { hit: async (spec) => hits.push(spec), state: () => ({ props: [] }) } }
+modules['vtm-chronicle-soundboard'] = { active: true, api: { play: (id, o) => plays.push({ id, ...o }), pads: () => [{ id: 'st-jackpot' }, { id: 'st-sirens' }, { id: 'st-riser' }] } }
+game.socket.emit = (ch, msg) => { if (msg.type === 'finish') finishes.push(msg) }
+settings.set('desk', null)
+res = await S.request('save', { job: { type: 'protect', giverActorId: 'spc', giverName: 'Vex', brief: 'They come at two. Bring friends.', offeredTo: ['a1', 'a2'], crewMax: 2, pay: { cash: 2000 }, heat: 1, holding: { propId: 'prop1', label: 'The Velvet Room', kind: 'protect' }, place: R.VEGAS_SPOTS[1] } })
+const pj = res.job.id
+ok(res.job.holding?.propId === 'prop1', 'a job keeps the place it is tied to')
+res = await S.request('save', { job: { type: 'retrieve', giverActorId: 'spc', giverName: 'Vex', chainFrom: pj, chainWhen: 'any', pay: { cash: 5000 } } })
+const kid = res.job.id
+ok(res.job.status === 'waiting', 'a follow-up waits for its job')
+await S.request('offer', { jobId: pj })
+await S.request('accept', { jobId: pj, actorId: 'a1' })
+ok(groups.length === 1 && groups[0].by === 'spc' && groups[0].members.join() === 'a1' && groups[0].msgs[0].text.startsWith("You're in. They come at two."), 'taking a job opens a crew chat with the SPC, who briefs them')
+ok(S.getJob(pj).groupId === 'grp0', 'the job remembers its crew chat')
+await S.request('accept', { jobId: pj, actorId: 'a2' })
+ok(groups.length === 1 && groups[0].members.join() === 'a1,a2' && /Dex is in too/.test(groups[0].msgs.at(-1).text), 'the second crew member joins the same chat')
+const depBefore = deposits.length
+res = await S.request('resolve', { jobId: pj, outcome: 'failed', present: ['a1'], note: 'They burned it down.' })
+ok(res.status === 'ok' && S.getJob(pj).present.join() === 'a1', 'blown, only Mara showed up')
+const f2 = wire.filter(w => w.type === 'job.failed').at(-1)
+ok(f2.data.actorIds.join() === 'a1' && f2.data.heat === 1, 'only who showed up takes the Heat')
+ok(hits.length === 1 && hits[0].propId === 'prop1', 'a blown protection job hits the place')
+ok(S.getCold().filter(c => c.giver === 'spc').map(c => c.actorId).join() === 'a1', 'the SPC goes cold on who blew it (only them)')
+ok(finishes.length === 1 && finishes[0].userId === 'u1' && finishes[0].card.kind === 'failed', 'the finish card goes to the crew who showed up')
+ok(plays.at(-1)?.id === 'st-sirens' && plays.at(-1).users.join() === 'u1', 'Sirens sting to the crew only')
+ok(groups[0].msgs.at(-1).text === 'They burned it down.', 'the last word lands in the crew chat')
+ok(deposits.length === depBefore, 'blown pays nothing')
+const kidJob = S.getJob(kid)
+ok(kidJob.status === 'offered' && kidJob.offeredTo.join() === 'a1' && res.unlocked === 1, 'the follow-up goes out on its own, to who showed up')
+const cold = S.standing(kidJob, 'a1')
+ok(cold.cold, 'Mara is cold with Vex now')
+ok((await S.request('accept', { jobId: kid, actorId: 'a1' })).status === 'ok', 'a job offered straight to you can still be taken while cold')
+await S.request('warm', { giver: 'spc', actorId: 'a1' })
+ok(!S.getCold().some(c => c.giver === 'spc'), 'the GM can warm an SPC up early')
+res = await S.request('resolve', { jobId: kid, outcome: 'done', grade: 'messy' })
+ok(deposits.at(-1).amount === 2500 && heatRaised.at(-1)?.id === 'a1' && heatRaised.at(-1).n === 1, 'messy: half pay and +1 Heat by hand')
+ok(wire.filter(w => w.type === 'job.done').at(-1).data.grade === 'messy' && finishes.at(-1).card.kind === 'messy' && plays.at(-1).id === 'st-riser', 'messy on the wire, card and sting')
+ok(S.getJob(kid).paid.each.a1 === 2500, 'paid per person is kept')
+
+// the open board
+const noteCount = notes.length
+res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', open: true, minTrust: 0, pay: { cash: 500 } } })
+const bid = res.job.id
+res = await S.request('offer', { jobId: bid })
+ok(res.status === 'ok' && res.job.status === 'offered', 'a board job goes out with nobody named')
+ok(notes.slice(noteCount).some(n => /posted a job/.test(n.title)), 'players hear about it once, quietly')
+ok((await S.request('accept', { jobId: bid, actorId: 'a2' })).status === 'ok', 'anyone can take it off the board')
+res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', open: true, minTrust: 3 } })
+await S.request('offer', { jobId: res.job.id })
+ok((await S.request('accept', { jobId: res.job.id, actorId: 'a2' })).reason === 'locked', 'inner-circle board jobs are locked to strangers')
+
+// templates
+res = await S.request('saveTemplate', { template: R.templateFromJob(S.getJob(bid), { id: '' }) })
+ok(res.status === 'ok' && S.getTemplates().length === 1 && S.getTemplates()[0].giverActorId === 'spc', 'save an SPC\'s usual')
+await S.request('removeTemplate', { id: res.template.id })
+ok(S.getTemplates().length === 0, 'forget it')
+ok(S.appName() === 'Dead Drop', 'a world on the old default name shows the new one')
+settings.set('appName', 'Side Gigs')
+ok(S.appName() === 'Side Gigs', 'a custom name stays')
 
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

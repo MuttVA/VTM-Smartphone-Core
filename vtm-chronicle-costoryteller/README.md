@@ -149,6 +149,13 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## Jobs for Dead Drop (0.6.1)
+
+A new card, **Dead Drop job** (tool `propose_job`): the Co-Storyteller can suggest a job an SPC
+offers the players, grown from what happened tonight. Applying it saves the job in Dead Drop (the
+phone's jobs app, 0.2.0+) as a *suggested* draft; the Storyteller looks it over and sends it from
+Dispatch. Dead Drop's **Suggest** button opens this window with that request already typed.
+
 ## Step 6: one board (0.6.0)
 
 The Night Desk is the one live board. Its new **Tonight** tab shows the night running here (the beat, the pace, the alerts with Help and
