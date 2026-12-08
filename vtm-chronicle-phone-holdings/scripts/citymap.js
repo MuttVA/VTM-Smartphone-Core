@@ -61,7 +61,7 @@ export function cityMapSvg ({ city = 'Las Vegas', pins = [], picked = null, cls 
     const y = Math.round(p.at.y * MAP_H)
     const text = String(p.text ?? '')
     const w = Math.max(30, text.length * 6.4 + 12)
-    return `<g class="hx-map-pin${p.dim ? ' is-dim' : ''}" data-pin="${esc(p.id)}" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="${esc(p.label ?? text)}">
+    return `<g class="hx-map-pin${p.dim ? ' is-dim' : ''}${p.on ? ' is-on' : ''}" data-pin="${esc(p.id)}" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="${esc(p.label ?? text)}">
       <circle class="hx-map-pin-dot" r="3.4" style="fill:${esc(p.color ?? '#e2b65c')}"/>
       <path class="hx-map-pin-tail" d="M-4 -7 L0 -2 L4 -7Z"/>
       <rect x="${-w / 2}" y="-24" width="${w}" height="17" rx="8.5"/>

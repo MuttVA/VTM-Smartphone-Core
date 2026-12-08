@@ -11,12 +11,13 @@
  *   Dusk does it by itself.
  */
 
-import { TYPES, TENURES, UPGRADES, USES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS, perText, empire, effectiveHaven, unproject, CITY_BOUNDS, HAVEN_TRAIT_NAMES, isHavenPlace } from './rules.js'
-import { getState, request, esc, realtorName, sheetBackgrounds, moneyFacts, askAiListings, savePicture } from './store.js'
+import { TYPES, TENURES, UPGRADES, USES, usd, shortUsd, cashPerNight, regularsPerNight, normalizeListing, CLOSED_NIGHTS, perText, empire, effectiveHaven, unproject, CITY_BOUNDS, HAVEN_TRAIT_NAMES, isHavenPlace, photosOf, rating } from './rules.js'
+import { getState, request, esc, realtorName, sheetBackgrounds, moneyFacts, askAiListings, savePicture, askAiReviews, fillPhotos } from './store.js'
 import { pictureHtml, bindPicture } from './picture.js'
 import { havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
+import { realMapHtml, mountRealMaps } from './realmap.js'
 
 const DialogV2 = () => foundry.applications?.api?.DialogV2
 
@@ -166,7 +167,8 @@ function stepField (key, label, value, { step = 1, min = 0, max = 99, money = fa
 function mapPickHtml (p, attr) {
   const has = Number.isFinite(p.lat) && Number.isFinite(p.lng)
   const city = p.city || 'Las Vegas'
-  return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${cityMapSvg({ city, picked: has ? { lat: p.lat, lng: p.lng } : null, cls: 'is-pick' })}</div>
+  const picked = has ? { lat: p.lat, lng: p.lng } : null
+  return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${realMapHtml({ pick: true, picked }, cityMapSvg({ city, picked, cls: 'is-pick' }))}</div>
     <div class="hx-pick-row"><span class="hx-pick-note">${has ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'}</span>
       <button type="button" class="hx-btn hx-btn-sm hx-btn-ghost" data-st="clearSpot" data-for="${attr}" ${has ? '' : 'hidden'}>Off the map</button></div>
     <input type="hidden" data-${attr}="lat" value="${has ? p.lat : ''}"><input type="hidden" data-${attr}="lng" value="${has ? p.lng : ''}">`
@@ -290,18 +292,24 @@ function listingsHtml (state, ui) {
       <div class="hx-st-row hx-st-btns"><button class="hx-btn hx-btn-sm hx-btn-gold" data-st="draftSave" data-i="${i}"><i class="fa-solid fa-check"></i> List it</button><button class="hx-btn hx-btn-sm" data-st="draftEdit" data-i="${i}"><i class="fa-solid fa-pen"></i> Edit</button><button class="hx-btn hx-btn-sm hx-btn-ghost" data-st="draftDrop" data-i="${i}"><i class="fa-solid fa-xmark"></i></button></div>
     </article>`).join('')}<button class="hx-btn hx-btn-sm" data-st="draftSaveAll"><i class="fa-solid fa-check-double"></i> List them all</button>` : ''
   const shown = state.listings.filter(l => city === 'all' || l.city === city)
+  const noPics = state.listings.filter(l => photosOf(l).length < 2).length
+  const noReviews = state.listings.filter(l => !l.reviews.length).length
   return `<div class="hx-st-row"><button class="hx-btn hx-btn-gold hx-btn-sm" data-st="new"><i class="fa-solid fa-plus"></i> New listing</button>
+      <button class="hx-btn hx-btn-sm" data-st="fillPhotos" ${ui.photoBusy ? 'disabled' : ''} title="Photos from Unsplash through Scene Scout's helper (it must be running on this computer). Places with fewer than 4 pictures get topped up.">${ui.photoBusy ? '<i class="fa-solid fa-spinner fa-spin"></i> Finding…' : `<i class="fa-solid fa-images"></i> Fill photos${noPics ? ` (${noPics})` : ''}`}</button>
+      ${forge?.active ? `<button class="hx-btn hx-btn-sm" data-st="reviewsAll" ${ui.reviewBusy ? 'disabled' : ''} title="The AI writes a host and a few in-world reviews for every listing that has none.">${ui.reviewBusy ? `<i class="fa-solid fa-spinner fa-spin"></i> ${esc(ui.reviewBusy)}` : `<i class="fa-solid fa-star"></i> Write reviews${noReviews ? ` (${noReviews})` : ''}`}</button>` : ''}
       ${cities.length > 1 ? `<select data-st-field="cityFilter"><option value="all">Every city</option>${cities.map(c => `<option${c === city ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
     ${ai}${drafts}
     ${shown.map(l => {
       const owner = taken.get(l.id)
-      return `<article class="hx-st-card hx-st-listing${l.hidden ? ' is-hidden' : ''}">
-        <div class="hx-st-listing-top">${heroHtml(l, 'hx-hero-thumb')}<div><strong>${esc(l.name)}</strong><span class="hx-muted">${esc(TYPES[l.type].label)} · ${esc(l.area || '—')} · ${esc(mapTagText(l))}${l.price && l.rent ? ` or ${shortUsd(l.rent)}/${l.rentEvery === 'week' ? 'wk' : 'mo'}` : ''}</span>
+      return `<article class="hx-st-card hx-st-listing hx-st-air${l.hidden ? ' is-hidden' : ''}">
+        <div class="hx-st-air-photo">${heroHtml(l)}<span class="hx-st-air-count"><i class="fa-regular fa-images"></i> ${photosOf(l).length}</span>${l.hidden ? '<span class="hx-badge hx-badge-sold">Hidden</span>' : ''}</div>
+        <div class="hx-st-listing-top"><div><strong>${esc(l.name)}</strong>${l.reviews.length ? `<span class="hx-air-rate"><i class="fa-solid fa-star"></i> ${rating(l.reviews).toFixed(2)} · ${l.reviews.length}${l.host ? ` · ${esc(l.host.name)}` : ''}</span>` : ''}<span class="hx-muted">${esc(TYPES[l.type].label)} · ${esc(l.area || '—')} · ${esc(mapTagText(l))}${l.price && l.rent ? ` or ${shortUsd(l.rent)}/${l.rentEvery === 'week' ? 'wk' : 'mo'}` : ''}</span>
         <span class="hx-muted">${[l.haven ? `Haven ${l.haven}` : '', l.herd ? `Herd ${l.herd}` : '', l.cash ? `${usd(l.cash)}/night` : '', l.comes.length ? `${l.comes.length} merit${l.comes.length === 1 ? '' : 's'}/flaw${l.comes.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span></div></div>
         ${owner ? `<p class="hx-hint"><i class="fa-solid fa-key"></i> Held by ${esc(game.actors.get(owner.ownerId)?.name ?? '?')}</p>` : `<div class="hx-st-row"><select data-st-field="grantTo">${ownerOptions()}</select><label class="hx-check" title="Add its Haven, Herd and what it comes with to the new owner's sheet"><input type="checkbox" data-st-field="grantSheet"> Sheet</label><button class="hx-btn hx-btn-sm" data-st="grant" data-id="${esc(l.id)}">Give</button></div>`}
         <div class="hx-st-row hx-st-btns">
           <button class="hx-btn hx-btn-sm" data-st="editListing" data-id="${esc(l.id)}"><i class="fa-solid fa-pen"></i> Edit</button>
           <button class="hx-btn hx-btn-sm" data-st="dupListing" data-id="${esc(l.id)}" title="Duplicate"><i class="fa-solid fa-clone"></i></button>
+          ${forge?.active ? `<button class="hx-btn hx-btn-sm" data-st="reviews" data-id="${esc(l.id)}" title="${l.reviews.length ? 'Write a new host and reviews' : 'Write a host and reviews'}" ${ui.reviewBusy ? 'disabled' : ''}><i class="fa-solid fa-star"></i></button>` : ''}
           <button class="hx-btn hx-btn-sm hx-btn-ghost" data-st="hide" data-id="${esc(l.id)}">${l.hidden ? 'Show' : 'Hide'}</button>
           <button class="hx-btn hx-btn-sm hx-btn-ghost" data-st="deleteListing" data-id="${esc(l.id)}"><i class="fa-solid fa-trash"></i></button>
         </div>
@@ -369,7 +377,7 @@ export function renderStoryteller (el, ui, ctx) {
   const scroller = el.querySelector('.hx-body')
   const keep = scroller ? scroller.scrollTop : 0
   el.innerHTML = `<div class="hx hx-st">
-    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Holdings</strong><span class="hx-sub">Storyteller · night run ${ago(state.lastRunAt)}</span></div>
+    <header class="hx-head">${LOGO}<div class="hx-head-text"><strong class="hx-title">Airbnb</strong><span class="hx-sub">Storyteller · night run ${ago(state.lastRunAt)}</span></div>
       <button class="hx-btn hx-btn-sm hx-btn-gold hx-night-btn" data-st="night" title="Run the night: takings, regulars and raids for every place. Night Desk's Dusk does this by itself."><i class="fa-solid fa-moon"></i><span>Night</span></button></header>
     ${tabsHtml(tab, state)}
     <div class="hx-body">${body}</div>
@@ -448,12 +456,15 @@ function wire (el, ui, ctx) {
       setSpot(attr, ll, cityName)
     })
   }
-  function setSpot (attr, ll, cityName) {
+  // The real map (Nocturne Maps) places the pin itself; this only fills the fields.
+  mountRealMaps(root, { pick: (ll, mapEl) => { const w = mapEl.closest('[data-pick-for]'); if (w) setSpot(w.dataset.pickFor, ll, null, true) } })
+  function setSpot (attr, ll, cityName, fromReal = false) {
     const wrap = root.querySelector(`[data-pick-for="${attr}"]`)
     if (!wrap) return
     root.querySelector(`[data-${attr}="lat"]`).value = ll ? ll.lat : ''
     root.querySelector(`[data-${attr}="lng"]`).value = ll ? ll.lng : ''
-    wrap.innerHTML = cityMapSvg({ city: cityName || 'Las Vegas', picked: ll, cls: 'is-pick' })
+    const real = wrap.querySelector('[data-realmap]')
+    if (real) { if (!ll) real._hxClearPick?.() } else if (!fromReal) wrap.innerHTML = cityMapSvg({ city: cityName || 'Las Vegas', picked: ll, cls: 'is-pick' })
     const note = wrap.parentElement.querySelector('.hx-pick-note')
     if (note) note.innerHTML = ll ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'
     const clear = wrap.parentElement.querySelector(`[data-st="clearSpot"][data-for="${attr}"]`)
@@ -634,6 +645,35 @@ function wire (el, ui, ctx) {
         for (const d of [...(ui.drafts ?? [])]) await request('stSaveListing', { listing: { ...d, id: null } })
         toast(`Listed ${ui.drafts.length}.`)
         ui.drafts = []
+        res = { status: 'ok' }
+      } else if (act === 'fillPhotos') {
+        ui.photoBusy = true
+        ctx.rerender()
+        try {
+          const r = await fillPhotos({ per: 4 })
+          toast(r.reason === 'needs-helper' ? 'Start Scene Scout\'s helper on this computer first (it fetches the photos).'
+            : r.reason === 'no-unsplash-key' ? 'Scene Scout\'s helper has no Unsplash key.'
+              : r.reason === 'enough' ? 'Every listing already has photos.'
+                : r.places ? `${r.given} photo${r.given === 1 ? '' : 's'} for ${r.places} place${r.places === 1 ? '' : 's'}.${r.limited ? ' Unsplash says to wait an hour for the rest.' : ''}`
+                  : r.limited ? 'Unsplash says to wait an hour.' : 'No photos came back. Try again later.', 'fa-solid fa-images')
+        } catch (err) {
+          toast(`Couldn't get photos: ${err?.message ?? err}`, 'fa-solid fa-circle-exclamation')
+        } finally { ui.photoBusy = false }
+        res = { status: 'ok' }
+      } else if (act === 'reviews' || act === 'reviewsAll') {
+        const list = act === 'reviews' ? state.listings.filter(l => l.id === id) : state.listings.filter(l => !l.reviews.length)
+        let done = 0
+        try {
+          for (const l of list) {
+            ui.reviewBusy = list.length > 1 ? `${done + 1} of ${list.length}…` : 'Writing…'
+            ctx.rerender()
+            const out = await askAiReviews(l)
+            if (out.reviews.length || out.host) { await request('stReviews', { listingId: l.id, host: out.host, reviews: out.reviews }); done++ }
+          }
+          toast(done ? `Host and reviews written for ${done} listing${done === 1 ? '' : 's'}.` : 'The AI didn\'t give back anything usable. Try again.', 'fa-solid fa-star')
+        } catch (err) {
+          toast(`The AI couldn't do it: ${err?.message ?? err}`, 'fa-solid fa-circle-exclamation')
+        } finally { ui.reviewBusy = null }
         res = { status: 'ok' }
       } else if (act === 'aiGo') {
         ui.aiPrompt = root.querySelector('[data-st-field="aiPrompt"]')?.value ?? ''

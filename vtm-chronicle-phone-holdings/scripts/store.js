@@ -16,7 +16,8 @@
 import {
   normalizeState, normalizeListing, normalizeProp, accrue, hit, raid, raidChance, feedFrom, resaleValue, nightSummary,
   canManage, TYPES, UPGRADES, TENURES, USES, usd, CLOSED_NIGHTS, terms, financeCheck, cleanRoom, effectiveHaven,
-  repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight, isHavenPlace
+  repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight, isHavenPlace,
+  normalizeHost, normalizeReviews, photoQuery, photosOf
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-holdings'
@@ -220,11 +221,32 @@ function wire (type, data) {
   try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit(type, { source: MODULE_ID, icon: 'fa-solid fa-key', ...data }) } catch { /* optional */ }
 }
 
+/* 0.4.0: the Inbox tab. Every message the app sends an owner is kept (newest first, 150 at most). */
+let inboxQueue = Promise.resolve()
+export function getInbox () {
+  try { const v = game.settings.get(MODULE_ID, 'inbox'); return Array.isArray(v?.items) ? v.items : [] } catch { return [] }
+}
+function keepInInbox (ownerId, title, body, params) {
+  if (!game.user?.isGM || !ownerId) return
+  inboxQueue = inboxQueue.then(async () => {
+    const items = [{ id: rid(), at: Date.now(), ownerId: String(ownerId), title: String(title ?? '').slice(0, 80), body: String(body ?? '').slice(0, 400), propId: params?.propId ?? null }, ...getInbox()].slice(0, 150)
+    try { await game.settings.set(MODULE_ID, 'inbox', { items }) } catch (err) { console.warn(`${MODULE_ID} | inbox`, err) }
+  })
+  return inboxQueue
+}
+/** The Inbox for a character: their own messages and their coteries'. */
+export function inboxFor (actor) {
+  if (!actor) return []
+  const ids = new Set([actor.id, ...coteriesOf(actor).map(c => c.id)])
+  return getInbox().filter(m => ids.has(m.ownerId))
+}
+
 async function notify (ownerId, title, body, params = null) {
+  await keepInInbox(ownerId, title, body, params)
   const p = phone()
   if (!p?.pushNotification) return
   for (const user of audience(ownerId)) {
-    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-key', appId: MODULE_ID, params }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await p.pushNotification({ title, body, icon: 'fa-brands fa-airbnb', appId: MODULE_ID, params }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -235,11 +257,11 @@ async function alertStoryteller (title, body) {
     if (toast) toast(body, { title, icon: 'fa-solid fa-key' })
     else ui.notifications?.info(`${title}: ${body}`)
   } catch { /* no UI */ }
-  try { await phone()?.pushNotification?.({ title, body, icon: 'fa-solid fa-key', appId: MODULE_ID, params: { screen: 'inbox' } }, game.user) } catch { /* optional */ }
+  try { await phone()?.pushNotification?.({ title, body, icon: 'fa-brands fa-airbnb', appId: MODULE_ID, params: { screen: 'inbox' } }, game.user) } catch { /* optional */ }
   try {
     if (typeof ChatMessage === 'undefined') return
     await ChatMessage.create({
-      content: `<div class="hx-chat"><div class="hx-chat-head"><i class="fa-solid fa-key"></i> ${esc(title)}</div><div>${esc(body)}</div><div class="hx-chat-foot">Open Holdings on your phone to answer.</div></div>`,
+      content: `<div class="hx-chat"><div class="hx-chat-head"><i class="fa-solid fa-key"></i> ${esc(title)}</div><div>${esc(body)}</div><div class="hx-chat-foot">Open Airbnb on your phone to answer.</div></div>`,
       whisper: game.users.filter(u => u.isGM).map(u => u.id),
       speaker: { alias: realtorName() }
     })
@@ -636,7 +658,7 @@ const OPS = {
       const res = await OPS.stApprove({ requestId: req.id, sheet: true, bills: true })
       if (res.status === 'ok') return { status: 'closed', propId: res.propId }
     }
-    await alertStoryteller('Holdings', what)
+    await alertStoryteller('Airbnb', what)
     return { status: 'sent', requestId: req.id }
   },
 
@@ -897,7 +919,7 @@ const OPS = {
     state.requests = state.requests.filter(r => r.id !== requestId)
     await saveState(state)
     const msg = req.kind === 'buy' ? `Your offer on ${req.name} was turned down.` : req.kind === 'claim' ? `${req.name}: someone already has a claim on it.` : `${req.name}: not tonight.`
-    await notify(req.ownerId ?? req.actorId, req.kind === 'buy' ? realtorName() : 'Holdings', reason ? `${msg} "${String(reason).slice(0, 120)}"` : msg)
+    await notify(req.ownerId ?? req.actorId, req.kind === 'buy' ? realtorName() : 'Airbnb', reason ? `${msg} "${String(reason).slice(0, 120)}"` : msg)
     return { status: 'ok' }
   },
 
@@ -977,6 +999,39 @@ const OPS = {
     return { status: 'ok', id: clean.id }
   },
 
+  /** 0.4.0: pictures for listings and places: items [{ kind: 'listing'|'prop', id, img, imgs, imgCredit }]. A listing's pictures go to places bought from it that have none. */
+  async stPhotos ({ items = [] }) {
+    const state = getState()
+    let n = 0
+    for (const it of items) {
+      const list = it.kind === 'prop' ? state.props : state.listings
+      const i = list.findIndex(x => x.id === it.id)
+      if (i < 0) continue
+      const next = { ...list[i], img: it.img ?? list[i].img, imgs: it.imgs ?? list[i].imgs, imgCredit: it.imgCredit ?? list[i].imgCredit }
+      list[i] = it.kind === 'prop' ? normalizeProp(next) : normalizeListing(next)
+      n++
+      if (it.kind !== 'prop') {
+        state.props = state.props.map(p => p.listingId === it.id && !p.img ? normalizeProp({ ...p, img: list[i].img, imgs: list[i].imgs, imgCredit: list[i].imgCredit }) : p)
+      }
+    }
+    if (n) await saveState(state)
+    return { status: 'ok', count: n }
+  },
+
+  /** 0.4.0: the host card and reviews of a listing (and the places bought from it). */
+  async stReviews ({ listingId, host = undefined, reviews = undefined }) {
+    const state = getState()
+    const i = state.listings.findIndex(l => l.id === listingId)
+    if (i < 0) return { status: 'error' }
+    const patch = {}
+    if (host !== undefined) patch.host = normalizeHost(host)
+    if (reviews !== undefined) patch.reviews = normalizeReviews(reviews)
+    state.listings[i] = normalizeListing({ ...state.listings[i], ...patch })
+    state.props = state.props.map(p => p.listingId === listingId ? normalizeProp({ ...p, ...patch }) : p)
+    await saveState(state)
+    return { status: 'ok' }
+  },
+
   async stDeleteListing ({ listingId }) {
     const state = getState()
     state.listings = state.listings.filter(l => l.id !== listingId)
@@ -1054,8 +1109,9 @@ const OPS = {
     state.lastRunAt = Date.now()
     const sum = nightSummary(results)
     const byOwner = {}
-    for (const r of results) if (r.earned) byOwner[r.prop.ownerId] = (byOwner[r.prop.ownerId] ?? 0) + r.earned
-    state.history.unshift({ night: state.lastNight, at: state.lastRunAt, earned: sum.earned, byOwner })
+    const byProp = {}
+    for (const r of results) if (r.earned) { byOwner[r.prop.ownerId] = (byOwner[r.prop.ownerId] ?? 0) + r.earned; byProp[r.prop.id] = r.earned }
+    state.history.unshift({ night: state.lastNight, at: state.lastRunAt, earned: sum.earned, byOwner, byProp })
     logLine(state, `Night ran: ${usd(sum.earned)} across ${sum.earners} place${sum.earners === 1 ? '' : 's'}${raids.length ? `, ${raids.length} raid${raids.length === 1 ? '' : 's'}` : ''}`)
     await saveState(state)
     for (const r of raids) {
@@ -1175,6 +1231,86 @@ ${KNOWN_FEATURES}`
   return list.map(raw => fromAi(raw, { city, makeId: () => `ai-${rid()}` })).filter(Boolean).slice(0, n)
 }
 
+/**
+ * 0.4.0: GM: ask the Forge's AI for a listing's host and a few in-world reviews (Kindred, ghouls and mortals who
+ * stayed or drank there). Returns { host, reviews } (not saved).
+ */
+export async function askAiReviews (listing, { count = 4 } = {}) {
+  const forge = modApi(FORGE_ID)
+  if (!forge?.ask) throw new Error('The Forge is not active.')
+  if (forge.isConfigured && !forge.isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
+  const n = Math.max(2, Math.min(6, Math.round(Number(count) || 4)))
+  const system = `You write the host blurb and guest reviews on a property app, inside a Vampire: The Masquerade 5th edition chronicle set in ${listing.city || 'Las Vegas'} in 2024. Reviews sound like real app reviews: short, casual, specific, some funny, some petty. Kindred reviewers write in code (they never say vampire, blood or Masquerade; they say things like "great for night owls", "the regulars are delicious company", "landlord never asks questions"). Hint at the neighborhood, trouble, who else hangs around, and what the place is really good for.`
+  const ask = `The place: ${listing.name} (${listing.type}) in ${listing.area || listing.city}. ${listing.blurb || ''}
+It comes with: ${(listing.comes ?? []).map(c => `${c.name} (${c.kind})`).join(', ') || 'nothing special'}.
+Selling or letting it: ${realtorName()}.
+
+Reply as JSON: {"host":{"name":"a person's name (the agent or owner)","blurb":"one or two sentences in their own voice, under 200 characters","since":"e.g. Hosting since 2011"},
+"reviews":[${n} of {"who":"a first name and last initial, or a handle","kind":"kindred"|"ghoul"|"mortal","stars":1-5,"when":"e.g. October 2024","text":"1-3 sentences, under 260 characters"}]}
+Mix the kinds and the stars (mostly 4-5, at least one lower).`
+  const out = await forge.ask(ask, { system, json: true, temperature: 1, withMemory: true, timeout: 120000 })
+  return { host: normalizeHost(out?.host), reviews: normalizeReviews(out?.reviews) }
+}
+
+const HELPER_DEFAULT = 'http://127.0.0.1:30777'
+const HELPER_FALLBACKS = ['http://127.0.0.1:30787', 'http://127.0.0.1:30797', 'http://127.0.0.1:30807']
+let helperBase = null
+/** Scene Scout's helper on this PC, if it's running. */
+export async function findScoutHelper () {
+  if (helperBase) return helperBase
+  let custom = ''
+  try { custom = String(game.settings.get('vtm-chronicle-scout', 'helperUrl') ?? '').trim().replace(/\/+$/, '') } catch { /* Scout not installed */ }
+  for (const base of [...new Set([custom, HELPER_DEFAULT, ...HELPER_FALLBACKS].filter(Boolean))]) {
+    try {
+      const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(1500) })
+      const h = await res.json()
+      if (h?.ok) { helperBase = base; return base }
+    } catch { /* not there */ }
+  }
+  return null
+}
+
+/** An Unsplash picture address re-cut wide for a listing (the helper cuts them square for faces). */
+export const widePhoto = (url) => String(url ?? '').replace(/([?&])w=\d+&h=\d+&fit=crop&crop=[^&]*/, '$1w=900&h=640&fit=crop&crop=entropy')
+
+/**
+ * 0.4.0: GM: photos for every listing (and owned place) that has fewer than `per` pictures, from Unsplash through
+ * Scene Scout's helper. Pictures stay on Unsplash (their rules) and keep the photographer's name.
+ * Returns { given, places, reason, limited }.
+ */
+export async function fillPhotos ({ per = 4, all = false } = {}) {
+  const base = await findScoutHelper()
+  if (!base) return { given: 0, places: 0, reason: 'needs-helper' }
+  const state = getState()
+  const targets = [
+    ...state.listings.filter(l => all || photosOf(l).length < per).map(l => ({ kind: 'listing', p: l })),
+    ...state.props.filter(p => !state.listings.some(l => l.id === p.listingId) && (all || photosOf(p).length < per)).map(p => ({ kind: 'prop', p }))
+  ]
+  if (!targets.length) return { given: 0, places: 0, reason: 'enough' }
+  const wants = {}
+  for (const t of targets) { const q = photoQuery(t.p); wants[q] = (wants[q] ?? 0) + per }
+  const seen = [...state.listings, ...state.props].flatMap(x => photosOf(x)).map(u => (String(u).match(/photo-[\w-]+/) ?? [])[0]).filter(Boolean)
+  const res = await fetch(`${base}/crowdpics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wants, seen }), signal: AbortSignal.timeout(120000) })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body?.error || `helper ${res.status}`)
+  if (body.ok === false) return { given: 0, places: 0, reason: body.reason || 'failed' }
+  const pics = body.pics ?? {}
+  const items = []
+  let given = 0
+  for (const t of targets) {
+    const got = []
+    const keep = all ? [] : photosOf(t.p).filter(u => !String(u).startsWith('data:'))
+    while (keep.length + got.length < per) { const x = pics[photoQuery(t.p)]?.shift(); if (!x?.url) break; got.push(x) }
+    if (!got.length) continue
+    const urls = [...keep, ...got.map(x => widePhoto(x.url))]
+    const credits = [...new Set(got.map(x => x.credit).filter(Boolean))].slice(0, 3).join(', ')
+    items.push({ kind: t.kind, id: t.p.id, img: urls[0], imgs: urls.slice(1), imgCredit: credits ? `Photos: ${credits} / Unsplash` : (t.p.imgCredit || 'Photos: Unsplash') })
+    given += got.length
+  }
+  if (items.length) await OPS.stPhotos({ items })
+  return { given, places: items.length, limited: !!body.limited, reason: items.length ? '' : 'none' }
+}
+
 /* ------------------------------------------------------------ the relay */
 
 let queue = Promise.resolve()
@@ -1236,3 +1372,4 @@ export function listenSocket () {
 }
 
 export const _OPS_FOR_TESTS = OPS
+export const _notifyForTests = notify

@@ -16,7 +16,7 @@
  */
 
 import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, havenFor, sleeperChoices, propsOf, isLeadGM, onOverdue, onJob, esc } from './store.js'
-import { renderPlayer, readyCount, widgetFacts, sparkline } from './player-view.js'
+import { renderPlayer, readyCount, widgetFacts, sparkline, unreadCount } from './player-view.js'
 import { usd, shortUsd } from './rules.js'
 import { renderStoryteller } from './st-view.js'
 
@@ -48,6 +48,10 @@ Hooks.once('init', () => {
       Hooks.callAll('vtmHoldingsChanged')
     }
   })
+  game.settings.register(MODULE_ID, 'inbox', {
+    scope: 'world', config: false, type: Object, default: { items: [] },
+    onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
+  })
   game.settings.register(MODULE_ID, 'realtorName', {
     name: 'Realtor name',
     hint: 'The in-world agency whose name is on the listings and the offer letters.',
@@ -56,7 +60,7 @@ Hooks.once('init', () => {
   })
   game.settings.register(MODULE_ID, 'autoNight', {
     name: 'Run the night at Dusk',
-    hint: 'When Night Desk starts a new night, every place earns its takings and its regulars come back. Off: use Run night on the Storyteller\'s Holdings app.',
+    hint: 'When Night Desk starts a new night, every place earns its takings and its regulars come back. Off: use Run night on the Storyteller\'s Airbnb app.',
     scope: 'world', config: true, type: Boolean, default: true
   })
   game.settings.register(MODULE_ID, 'raids', {
@@ -151,15 +155,15 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   setPhone(phone)
   phone.registerApp({
     id: MODULE_ID,
-    label: 'Holdings',
-    icon: 'fa-solid fa-key',
+    label: 'Airbnb',
+    icon: 'fa-brands fa-airbnb',
     order: 37,
-    color: '#b8862f',
+    color: '#ff385c',
     adminAccess: true,
     badge: (user, pinnedActor) => {
       if (user?.isGM && !pinnedActor) return getState().requests.length
       const actor = pinnedActor ?? user?.character
-      return actor ? readyCount(actor) : 0
+      return actor ? readyCount(actor) + unreadCount(actor) : 0
     },
     render: (contentEl, context) => {
       injectStylesheet()
@@ -194,12 +198,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   // 0.2.0: a "My empire" home screen widget, and "Takings ready" under the lock screen clock (Phone 0.35).
   phone.registerWidget?.('holdings', {
     label: 'My empire',
-    icon: 'fa-solid fa-key',
+    icon: 'fa-brands fa-airbnb',
     opens: MODULE_ID,
     html: ({ actor, wide }) => {
       if (!actor) return '<div class="hxw"><div class="hxw-kicker">My empire</div><div class="hxw-quiet">No character</div></div>'
       const { e, ready, state } = widgetFacts(actor)
-      if (!e.count) return '<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> Holdings</div><div class="hxw-quiet">Nothing yet. Every vampire needs somewhere to sleep.</div></div>'
+      if (!e.count) return '<div class="hxw"><div class="hxw-kicker"><i class="fa-brands fa-airbnb"></i> Airbnb</div><div class="hxw-quiet">Nothing yet. Every vampire needs somewhere to sleep.</div></div>'
       return `<div class="hxw"><div class="hxw-kicker"><i class="fa-solid fa-key"></i> My empire</div>
         <div class="hxw-value">${esc(usd(e.safes))}</div><div class="hxw-sub">${ready ? `in ${ready} safe${ready === 1 ? '' : 's'}` : 'in the safes'}</div>
         ${wide ? `<div class="hxw-row"><span>${esc(shortUsd(e.value))} held</span><span>${esc(usd(e.nightly))}/night</span><span>${e.count} place${e.count === 1 ? '' : 's'}</span></div>${sparkline(state.history, [actor.id])}` : `<div class="hxw-sub">${esc(usd(e.nightly))} a night</div>`}</div>`

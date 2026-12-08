@@ -229,5 +229,69 @@ ok(bg.haven === 2 && bg.herd === 1, 'reads Haven and Herd already on the sheet, 
 
 await import('./holdings-02-test.mjs').then(m => m.run({ ok, S, O, R, nadia, theo, actors, users, settings, wire, notes, chats, journals, makeActor }))
 
+// 0.3.0 redesign: per-place takings in the night history, stock-style charts, haven tiles
+{
+  await O.stRunNight({ force: true })
+  const h0 = S.getState().history[0]
+  const earners = S.getState().props.filter(x => h0.byProp?.[x.id])
+  ok(earners.length > 0 && earners.reduce((n, x) => n + h0.byProp[x.id], 0) === h0.earned, 'night history keeps what each place earned, adding up to the night')
+  const PV = await import('../vtm-chronicle-phone-holdings/scripts/player-view.js')
+  const hist = [{ byProp: { x: 30 }, byOwner: { a: 30 }, earned: 30 }, { byProp: { x: 10 }, byOwner: { a: 10, b: 5 }, earned: 15 }]
+  ok(PV.nightSeries(hist, { propId: 'x' }).join() === '10,30' && PV.nightSeries(hist, { ownerIds: ['a', 'b'] }).join() === '15,30', 'night series oldest first, per place or per owner')
+  ok(PV.runningTotal([10, 30, 5]).join() === '10,40,45', 'running total')
+  ok(PV.lineChart([5]) === '' && PV.lineChart([0, 0]) === '', 'no chart without two nights of takings')
+  ok(/hx-line-stroke/.test(PV.lineChart([4, 4, 4])) && /is-down/.test(PV.lineChart([1, 2], { down: true })), 'flat and falling lines draw')
+  const HV = await import('../vtm-chronicle-phone-holdings/scripts/haven.js')
+  const hp = R.normalizeProp({ id: 'hv', type: 'haven', haven: 2, upgrades: ['shutters'], sleepers: ['a1'], traits: [{ kind: 'flaw', name: 'Creepy', dots: 1, note: 'whispers' }], havenText: 'Room 12', ownerNotes: 'secret' })
+  const html = HV.havenViewHtml(hp, { canEdit: true })
+  ok((html.match(/class="hx-tile[ "]/g) || []).length === 6 && /hx-tile on[^"]*"[^>]*>.*?Sun sealed/s.test(html) && /is-flaw/.test(html), 'haven tiles: level, four locks (lit when on), a flaw')
+  ok(/Nadia Reyes sleeps here/.test(html) && /data-hx="havenEdit"/.test(html) && /secret/.test(html), 'who sleeps there, edit button, private notes')
+  ok(!/secret/.test(HV.havenViewHtml(hp, { showNotes: false })), 'notes hidden when asked')
+}
+
+// 0.4.0: photos, hosts and reviews, the Inbox, tappable haven tiles
+{
+  const l = R.normalizeListing({ id: 'z', name: 'Test', imgs: ['a.jpg', 'javascript:x', 'b.webp'], host: { name: ' Marisol ', blurb: 'hi' }, reviews: [{ who: 'D', kind: 'kindred', stars: 9, text: 'good' }, { text: '' }, { kind: 'vampire', text: 'ok' }] })
+  ok(l.imgs.join() === 'a.jpg,b.webp' && l.host.name === 'Marisol' && l.reviews.length === 2 && l.reviews[0].stars === 5 && l.reviews[1].kind === 'mortal', 'photos, host and reviews are cleaned')
+  ok(R.normalizeHost({ name: '' }) === null && R.rating([{ stars: 5 }, { stars: 4 }]) === 4.5 && R.rating([]) === 0, 'empty host, rating average')
+  ok(R.photosOf({ img: 'a', imgs: ['a', 'b'] }).join() === 'a,b', 'photos of a place, main first, no repeats')
+  ok(R.photoQuery({ name: 'Lucky Spin Laundromat' }) === 'laundromat night' && R.photoQuery({ name: 'Somewhere', type: 'club' }) === 'nightclub neon', 'photo search words from the name, else the type')
+  ok(S.widePhoto('https://images.unsplash.com/photo-1?ixid=x&w=320&h=320&fit=crop&crop=faces,entropy&q=75&fm=jpg').includes('w=900&h=640&fit=crop&crop=entropy&q=75'), 'Unsplash pictures re-cut wide')
+  const first = S.getState().listings[0]
+  let r2 = await O.stPhotos({ items: [{ kind: 'listing', id: first.id, img: 'p1.jpg', imgs: ['p2.jpg'], imgCredit: 'Photos: X / Unsplash' }] })
+  ok(r2.count === 1 && S.getState().listings[0].img === 'p1.jpg' && S.getState().listings[0].imgs[0] === 'p2.jpg', 'photos saved on a listing')
+  r2 = await O.stReviews({ listingId: first.id, host: { name: 'Vic' }, reviews: [{ who: 'A', stars: 4, text: 'fine' }] })
+  ok(r2.status === 'ok' && S.getState().listings[0].host.name === 'Vic' && S.getState().listings[0].reviews.length === 1, 'host and reviews saved')
+  const held = S.getState().props.find(p => p.listingId === first.id)
+  if (held) ok(held.host?.name === 'Vic', 'places bought from it get the reviews too')
+  settings.set('inbox', { items: [] })
+  await S._notifyForTests('a1', 'Keys', 'It is yours.', { propId: 'x' })
+  await S._notifyForTests('g1', 'Takings ready', '$5 came in.')
+  await S._notifyForTests('a2', 'Keys', 'Theo stuff.')
+  ok(S.inboxFor(nadia).map(m => m.title).join() === 'Takings ready,Keys', 'the Inbox keeps a character\'s and their coterie\'s messages, newest first')
+  const HV2 = await import('../vtm-chronicle-phone-holdings/scripts/haven.js')
+  const hp2 = R.normalizeProp({ id: 'hv2', type: 'haven', haven: 1 })
+  const tiles = HV2.havenViewHtml(hp2, { canEdit: true, upgradable: ['security', 'watchmen'], asked: ['watchmen'] })
+  ok(/data-hx="upgrade" data-id="hv2" data-up="security"/.test(tiles) && !/data-up="watchmen"/.test(tiles) && /Asked for/.test(tiles) && !/data-up="postern"/.test(tiles), 'dark lock tiles ask for the upgrade; asked-for ones say so')
+}
+
+// 0.4.0: Fill photos through Scene Scout's helper (mocked)
+{
+  const realFetch = globalThis.fetch
+  let asked = null
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).endsWith('/health')) return { ok: true, json: async () => ({ ok: true }) }
+    asked = JSON.parse(opts.body)
+    const pics = {}
+    for (const [q, n] of Object.entries(asked.wants)) pics[q] = Array.from({ length: n }, (_, i) => ({ id: `${q}-${i}`, url: `https://images.unsplash.com/photo-${i}?ixid=1&w=320&h=320&fit=crop&crop=faces,entropy&q=75&fm=jpg`, credit: 'Ann Lee' }))
+    return { ok: true, json: async () => ({ ok: true, pics }) }
+  }
+  const r3 = await S.fillPhotos({ per: 3 })
+  globalThis.fetch = realFetch
+  const ls = S.getState().listings
+  ok(r3.places > 0 && ls.every(l => R.photosOf(l).length >= 3) && /Ann Lee/.test(ls[1].imgCredit) && ls[1].img.includes('w=900'), 'Fill photos tops every listing up with wide Unsplash pictures and credits')
+  ok(asked && Object.keys(asked.wants).includes('laundromat night'), 'one search per kind of place')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)
