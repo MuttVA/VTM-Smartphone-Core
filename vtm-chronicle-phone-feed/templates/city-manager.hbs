@@ -100,8 +100,9 @@
         </header>
         {{#if this.showOriginal}}<blockquote class="nf-x-original">{{this.text}}{{#if this.quoted}}<span class="nf-x-quoted">{{localize "vtm-chronicle-phone-feed.XQueue.Quoting" name=this.quoted.name}}: {{this.quoted.text}}</span>{{/if}}</blockquote>{{/if}}
         <textarea class="nf-x-draft" data-field="x-draft" rows="3" maxlength="1000" placeholder="{{localize "vtm-chronicle-phone-feed.XQueue.DraftPlaceholder"}}">{{this.draft}}</textarea>
-        {{#if this.hasPhotos}}
+        {{#if this.hasMedia}}
         <div class="nf-x-photos">
+          {{#if this.video}}<span class="nf-x-photo"><video src="{{this.video.path}}" muted playsinline preload="metadata"></video><span class="nf-x-vid"><i class="fa-solid fa-play"></i> {{this.videoLabel}}</span><button type="button" data-act="x-unvideo" title="{{localize "vtm-chronicle-phone-feed.XQueue.RemoveVideo"}}"><i class="fa-solid fa-xmark"></i></button></span>{{/if}}
           {{#each this.photos}}<span class="nf-x-photo"><img src="{{this.src}}" alt=""><button type="button" data-act="x-unphoto" data-i="{{this.i}}" title="{{localize "vtm-chronicle-phone-feed.XQueue.RemovePhoto"}}"><i class="fa-solid fa-xmark"></i></button></span>{{/each}}
         </div>
         {{/if}}

@@ -149,7 +149,7 @@ export async function fetchXPost (link) {
         signal: AbortSignal.timeout(45000)
       })
       const body = await res.json().catch(() => ({}))
-      if (res.ok && typeof body?.text === 'string') return body
+      if (res.ok && typeof body?.text === 'string') return { ...body, base }
       // An older helper doesn't know /xpost yet: carry on without it.
       if (!/unknown endpoint/i.test(body?.error ?? '')) helperError = new Error(body?.error || `The helper answered ${res.status}.`)
     } catch (err) {
@@ -236,7 +236,7 @@ export function makeXQueue (deps) {
       for (const [i, link] of links.entries()) {
         onProgress?.(i, links.length)
         const q = readQueue()
-        if (Object.values(q.items).some(it => it.tweetId === link.id) || q.posted[link.id]) { dupes++; continue }
+        if (Object.values(q.items).some(it => it.tweetId === link.id)) { dupes++; continue }
         try {
           const got = await fetchXPost(link)
           const slugName = `x-${link.id}`
@@ -246,9 +246,22 @@ export function makeXQueue (deps) {
             if (path) photos.push(path)
           }
           const avatar = (await keep(got.avatarData, `${slugName}-avatar`)) || got.avatar || ''
+          // 0.14.1: the video itself, copied from the helper's cache into the world's folder
+          let video = null
+          if (got.clip?.cache && got.base && deps.uploadVideo) {
+            try {
+              const res = await fetch(`${got.base}${got.clip.cache}`)
+              if (!res.ok) throw new Error(`The helper answered ${res.status}.`)
+              const path = await deps.uploadVideo(new File([await res.blob()], `${slugName}.mp4`, { type: 'video/mp4' }))
+              if (path) video = { path, secs: Number(got.clip.secs) || 0, aspect: Number(got.clip.aspect) || 0, gif: !!got.clip.gif }
+            } catch (err) {
+              console.warn(`${MODULE_ID} | could not keep the video of ${link.url}`, err)
+            }
+          }
           let note = ''
           if (got.via === 'oembed' && got.photoCount) note = got.helper ? 'photos-failed' : 'photos-need-helper'
-          if (got.video) note = note || 'video'
+          if (got.video && !video) note = note || (got.via === 'oembed' ? 'photos-need-helper' : 'video')
+          if (q.posted[link.id]) note = note || 'posted-before'
           const item = {
             id: foundry.utils.randomID(),
             kind: 'link',
@@ -261,6 +274,7 @@ export function makeXQueue (deps) {
             text: String(got.text ?? '').slice(0, 1000),
             draft: String(got.text ?? '').slice(0, 1000),
             photos,
+            video,
             likes: Number.isFinite(Number(got.likes)) && got.likes !== null ? Number(got.likes) : null,
             quoted: got.quoted?.text ? got.quoted : null,
             when: String(got.created ?? ''),
@@ -377,6 +391,7 @@ export function makeXQueue (deps) {
       const original = [
         `${item.name || 'Someone'}${item.handle ? ` (@${item.handle})` : ''}: ${item.text || '(no words, just the photo)'}`,
         item.quoted?.text ? `Quoting ${item.quoted.name || item.quoted.handle}: ${item.quoted.text}` : '',
+        item.video?.path ? '(It is a short video, which will be kept.)' : '',
         item.photos.length ? `(It has ${item.photos.length === 1 ? 'a photo' : `${item.photos.length} photos`}, which will be kept.)` : ''
       ].filter(Boolean).join('\n')
       const got = await deps.rewrite({ original, accounts, note })
@@ -399,10 +414,13 @@ export function makeXQueue (deps) {
         acc = { id: `x_${handle}`, name: item.name || item.handle || 'Someone', handle, avatar: item.avatar || '', bio: '', verified: !!item.verified, followers: followersFromLikes(item.likes) }
       }
       const text = String(item.draft ?? '').trim()
-      if (!text && !item.photos.length) throw new Error('Nothing to post: no words and no photo.')
+      const video = item.video?.path ? item.video : null
+      if (!text && !item.photos.length && !video) throw new Error('Nothing to post: no words, photo or video.')
       const now = Date.now()
       const at = later ? (deps.planTimes(1, now + 3 * 60 * 1000, now + Math.max(0.25, hours) * 3600 * 1000)[0] ?? now + 3600 * 1000) : now
-      const postId = await deps.post({ acc, draft: { text, images: item.photos, location: item.location }, opts: later ? { created: at, scheduled: true } : {} })
+      const postId = await deps.post({ acc, draft: video
+        ? { text, location: item.location, reel: { desc: text.slice(0, 120) || 'a video', video: video.path, secs: video.secs, aspect: video.aspect, loop: video.gif } }
+        : { text, images: item.photos, location: item.location }, opts: later ? { created: at, scheduled: true } : {} })
       const q = readQueue()
       delete q.items[id]
       if (item.tweetId) q.posted[item.tweetId] = postId || true

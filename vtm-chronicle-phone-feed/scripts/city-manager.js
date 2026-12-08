@@ -163,7 +163,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       { id: 'auto', label: L('XQueue.Auto') },
       ...roster.filter(a => a.active !== false).map(a => ({ id: a.id, label: `${a.name} (@${a.handle})` }))
     ].map(o => ({ ...o, selected: o.id === it.account }))
-    const notes = { 'photos-need-helper': 'PhotosNeedHelper', 'photos-failed': 'PhotosFailed', video: 'Video', 'read-failed': 'ReadFailed', 'no-ai': 'NoAi' }
+    const notes = { 'posted-before': 'PostedBefore', 'photos-need-helper': 'PhotosNeedHelper', 'photos-failed': 'PhotosFailed', video: 'Video', 'read-failed': 'ReadFailed', 'no-ai': 'NoAi' }
     return {
       ...it,
       isShot: it.kind === 'shot',
@@ -171,7 +171,8 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
       likesLabel: it.likes === null || it.likes === undefined ? '' : compact(it.likes),
       when: Number.isFinite(Date.parse(it.when)) && /\d{4}-\d\d-\d\dT/.test(it.when ?? '') ? new Date(it.when).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : (it.when || ''),
       showOriginal: !!it.text && it.text.trim() !== String(it.draft ?? '').trim(),
-      hasPhotos: (it.photos ?? []).length > 0,
+      hasMedia: (it.photos ?? []).length > 0 || !!it.video?.path,
+      videoLabel: it.video?.gif ? 'GIF' : (it.video?.secs ? `${Math.floor(it.video.secs / 60)}:${String(Math.round(it.video.secs % 60)).padStart(2, '0')}` : L('XQueue.VideoShort')),
       photos: (it.photos ?? []).map((src, i) => ({ src, i })),
       noteText: notes[it.note] ? L(`XQueue.Note.${notes[it.note]}`) : '',
       accounts
@@ -316,6 +317,10 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
         await x.update(id, { photos: it.photos.filter((p, i) => i !== Number(btn.dataset.i)) })
         return this.render()
       }
+      case 'x-unvideo':
+        await this._xSaveDraft(id)
+        await x.update(id, { video: null })
+        return this.render()
       case 'x-wholeshot': {
         const it = x.list().find(i => i.id === id)
         if (!it?.shot) return

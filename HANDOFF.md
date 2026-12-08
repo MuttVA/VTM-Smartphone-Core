@@ -39,13 +39,13 @@ without the earlier conversations.
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.1 |
-| vtm-chronicle-phone | 0.35.1 |
+| vtm-chronicle-phone | 0.35.2 |
 | vtm-chronicle-phone-bank | 0.4.0 |
 | vtm-chronicle-phone-calendar | 0.5.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.14.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.14.1 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.1 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.1 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.2 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -207,6 +207,14 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
+## What changed recently (2026-12-08, later): X videos, centred viewer
+
+Nightfeed 0.14.1 + Scout helper 0.15.2: X videos come through (helper
+`x_video` caches the mp4, client copies it via `uploadToWorld` into
+worlds/<world>/nightfeed-x, posts it as `reel` with `aspect`/`loop`; reelView
+`shape` gives `.nf-reel--fit`). Phone 0.35.2: `openImageViewer` applied its
+centring transform only after a click; now from the start (CSS + initial call).
+
 ## What changed recently (2026-12-08): posts picked from X
 
 Poorly wanted real social posts in Nightfeed; X's API is paid, Reddit keys are

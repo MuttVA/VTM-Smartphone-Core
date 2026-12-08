@@ -50,7 +50,7 @@
   {{#if reel}}
   <div class="nf-media nf-media--reel" data-dbl="{{id}}">
     {{#if reel.video}}
-    <button type="button" class="nf-reel" data-action="reel-play" title="{{reel.desc}}"><video src="{{reel.video}}" muted loop playsinline preload="metadata"></video><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span></button>
+    <button type="button" class="nf-reel {{#if reel.shape}}nf-reel--fit{{/if}}" data-action="reel-play" title="{{reel.desc}}" {{#if reel.shape}}style="{{reel.shape}}"{{/if}}><video src="{{reel.video}}" muted loop playsinline preload="metadata"></video><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span></button>
     {{else}}
     <div class="nf-reel nf-ghost" style="{{reel.style}}" role="img" aria-label="{{reel.desc}}" title="{{reel.desc}}"><span class="nf-ghost-glow"></span><span class="nf-reel-play"><i class="fa-solid fa-play"></i></span><em class="nf-reel-tag"><i class="fa-solid fa-clapperboard"></i> {{localize "vtm-chronicle-phone-feed.Reel.Tag"}}</em><span class="nf-reel-meta"><span><i class="fa-solid fa-play"></i> {{reel.plays}}</span><span>{{reel.secs}}</span></span><span class="nf-reel-bar"><i></i></span></div>
     {{/if}}

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.15.1)
+# VtM Chronicle Suite — Scene Scout (0.15.2)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -64,7 +64,10 @@ Higgsfield features need the `higgsfield` CLI signed in (`higgsfield auth login`
 
 Generated images are cached in `%LOCALAPPDATA%\VtmSceneScout\cache`.
 
-## Nightfeed's X links (0.15.1)
+## Nightfeed's X links (0.15.1, videos 0.15.2)
+
+0.15.2: a post's video (or GIF) is saved as `x-<id>.mp4` in the helper's cache
+and served from `/cache/` for Nightfeed to copy.
 
 The helper answers `POST /xpost {url, token}` for Nightfeed 0.14's "From X"
 queue: one post on X read through X's public embed data (no account or key),

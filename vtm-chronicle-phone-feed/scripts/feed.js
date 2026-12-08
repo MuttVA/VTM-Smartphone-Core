@@ -977,7 +977,10 @@ function reelView (post) {
     video: r.video || null,
     secs: clock(r.secs || reelSeconds(r.desc, post.id)),
     style: photoStyle(r.desc || 'night video', `${post.id}:reel`),
-    plays: compact(viewsOf(post))
+    plays: compact(viewsOf(post)),
+    // 0.14.1: a video brought in from X keeps its own shape (wide or tall) instead of the reel's crop
+    shape: r.video && Number(r.aspect) > 0 ? `aspect-ratio: ${Math.min(2.4, Math.max(0.5, Number(r.aspect))).toFixed(4)}` : '',
+    gif: !!r.loop
   }
 }
 
@@ -3440,6 +3443,8 @@ function cityPostRecord (acc, draft, { created = Date.now(), scheduled = false, 
     city: acc.id,
     ...(photos.length ? { photos } : {}),
     ...(images.length ? { images, image: images[0] } : {}),
+    // 0.14.1: a real video (from X) plays as a reel, in its own shape
+    ...(draft.reel?.video ? { reel: { desc: String(draft.reel.desc ?? '').slice(0, 120), video: draft.reel.video, secs: Number(draft.reel.secs) || reelSeconds(draft.reel.desc ?? '', created), ...(draft.reel.aspect ? { aspect: Number(draft.reel.aspect) } : {}), ...(draft.reel.loop ? { loop: true } : {}) } } : {}),
     ...(draft.spicy ? { spicy: true } : {}),
     ...(scheduled ? { scheduled: true } : {})
   }
@@ -3464,7 +3469,7 @@ async function writeCityPosts (items) {
   const ids = []
   const synced = new Set()
   for (const { acc, draft, opts } of items) {
-    if (!draft?.text?.trim() && !(draft?.photos ?? []).length && !(draft?.images ?? []).length) continue
+    if (!draft?.text?.trim() && !(draft?.photos ?? []).length && !(draft?.images ?? []).length && !draft?.reel?.video) continue
     if (!synced.has(acc.id)) { Object.assign(changes, cityProfileChanges(acc)); synced.add(acc.id) }
     const post = cityPostRecord(acc, draft, opts)
     if (!post.scheduled) knownPostIds.add(post.id)
@@ -3659,6 +3664,7 @@ const cityController = {
   get x () {
     xQueue ??= makeXQueue({
       upload: file => phoneRef?.uploadImageFile?.(file) ?? null,
+      uploadVideo: file => uploadToWorld(file, 'nightfeed-x'),
       roster: () => getRoster(),
       aiReady: () => forgeReady(),
       readShot: url => readPostScreenshot(url),
@@ -3674,6 +3680,15 @@ const cityController = {
   }
 }
 let xQueue = null
+
+/** 0.14.1: a file (an X video) into worlds/<world>/<sub>, made if missing. Returns its path. */
+async function uploadToWorld (file, sub) {
+  const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker?.implementation ?? globalThis.FilePicker
+  const dir = `worlds/${game.world.id}/${sub}`
+  try { await FP.createDirectory('data', dir) } catch { /* it's there already */ }
+  const result = await FP.upload('data', dir, file, {}, { notify: false })
+  return result?.path ?? null
+}
 
 let cityApp = null
 function openCityManager (tab = 'accounts') {

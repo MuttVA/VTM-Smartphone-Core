@@ -2161,6 +2161,46 @@ class _OembedText(HTMLParser):
             self.parts.append(data)
 
 
+def x_video(tid, md, max_bytes=120_000_000):
+    """An X video (or GIF) as an mp4 in the cache: {cache, secs, aspect, gif}, or None. Picks the best quality up to ~2.5 Mbps."""
+    variants = [v for v in ((md.get('video_info') or {}).get('variants') or []) if v.get('content_type') == 'video/mp4' and v.get('url')]
+    if not variants:
+        return None
+    variants.sort(key=lambda v: v.get('bitrate') or 0)
+    good = [v for v in variants if (v.get('bitrate') or 0) <= 2_600_000]
+    pick = (good or variants[:1])[-1]
+    out = CACHE / f'x-{tid}.mp4'
+    try:
+        if not out.exists() or out.stat().st_size == 0:
+            r = HTTP.get(pick['url'], timeout=60, stream=True, headers=BROWSER_HEAD)
+            if r.status_code != 200:
+                r.close()
+                return None
+            size = 0
+            with open(out, 'wb') as fh:
+                for chunk in r.iter_content(1 << 16):
+                    size += len(chunk)
+                    if size > max_bytes:
+                        break
+                    fh.write(chunk)
+            if size > max_bytes:
+                out.unlink(missing_ok=True)
+                return None
+    except Exception as e:
+        print(f'[scout] x video: {e}')
+        try:
+            out.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return None
+    info = md.get('video_info') or {}
+    ratio = info.get('aspect_ratio') or []
+    orig = md.get('original_info') or {}
+    aspect = (ratio[0] / ratio[1]) if len(ratio) == 2 and ratio[1] else ((orig.get('width') or 16) / (orig.get('height') or 9))
+    return dict(cache=f'/cache/{out.name}', secs=round((info.get('duration_millis') or 0) / 1000), aspect=round(aspect, 4),
+                gif=md.get('type') == 'animated_gif')
+
+
 def x_oembed(url):
     r = HTTP.get('https://publish.twitter.com/oembed', params={'url': url, 'omit_script': '1', 'dnt': '1'}, timeout=20, headers=UA)
     r.raise_for_status()
@@ -2203,11 +2243,15 @@ def do_xpost(body):
             text = text.replace(mm['url'], '')
     text = re.sub(r'\s*https://t\.co/\w+\s*$', '', text).strip()
     text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
-    photos, video = [], False
+    photos, video, clip = [], False, None
     for md in (t.get('mediaDetails') or [])[:4]:
         src = md.get('media_url_https') or ''
         if md.get('type') in ('video', 'animated_gif'):
             video = True
+            if clip is None:
+                clip = x_video(tid, md)          # 0.15.2: the video itself, kept in the cache for Nightfeed to copy
+                if clip:
+                    continue                     # its still frame isn't needed as a photo then
         if src:
             sep = '&' if '?' in src else '?'
             photos.append(dict(src=src, data=x_data_url(f'{src}{sep}name=medium') or x_data_url(src)))
@@ -2220,7 +2264,7 @@ def do_xpost(body):
         verified=bool(user.get('verified') or user.get('is_blue_verified')),
         text=text, created=t.get('created_at') or '',
         likes=t.get('favorite_count'), replies=t.get('conversation_count'),
-        photos=photos, photoCount=len(photos), video=video,
+        photos=photos, photoCount=len(photos), video=video, clip=clip,
         quoted=dict(name=(q.get('user') or {}).get('name') or '', handle=(q.get('user') or {}).get('screen_name') or '', text=q.get('text') or '') if q else None,
         url=url, via='helper')
 
@@ -2509,7 +2553,7 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read_bytes()
             self.send_response(200)
             self._cors()
-            self.send_header('Content-Type', 'image/jpeg' if f.suffix == '.jpg' else 'image/png')
+            self.send_header('Content-Type', {'.jpg': 'image/jpeg', '.mp4': 'video/mp4'}.get(f.suffix, 'image/png'))
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -2542,7 +2586,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.15.1'
+VERSION = '0.15.2'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

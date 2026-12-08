@@ -3035,6 +3035,8 @@
   left: 50%;
   max-width: 92vw;
   max-height: 85vh;
+  /* 0.35.2: centred from the first frame (the script only set this after a click or drag). */
+  transform: translate(-50%, -50%);
   transform-origin: center center;
   cursor: grab;
   user-select: none;

@@ -355,6 +355,15 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## Videos from X (0.14.1)
+
+With Scene Scout's helper running, an X link with a video (or GIF) brings the
+video itself: the helper fetches it (best quality up to about 2.5 Mbps), and
+Nightfeed copies it into `worlds/<world>/nightfeed-x/`. It posts as a video
+that plays in its own shape (wide or tall) instead of a cropped reel. A post
+brought in before can be added again (with a note). Restart the helper after
+updating.
+
 ## Posts picked from X (0.14.0)
 
 GM: **City accounts → From X**. Paste links to posts on X (one or many at a

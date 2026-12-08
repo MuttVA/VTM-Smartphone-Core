@@ -81,11 +81,13 @@ try {
   })
   let helperUp = true
   const xposts = []
-  await page.route(/127\.0\.0\.1:30[0-9]{3}\/(health|xpost)/, async r => {
+  await page.route(/127\.0\.0\.1:30[0-9]{3}\/(health|xpost|cache)/, async r => {
     if (!helperUp || !/:30777\//.test(r.request().url())) return r.abort()
+    if (/\/cache\/x-\d+\.mp4$/.test(r.request().url())) return r.fulfill({ contentType: 'video/mp4', body: Buffer.from('fake mp4 bytes') })
     if (r.request().url().endsWith('/health')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) })
     const body = JSON.parse(r.request().postData())
     xposts.push(body)
+    if (/status\/1865000000000000777/.test(body.url)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Strip Cam', handle: 'stripcam', avatar: '', avatarData: '', verified: false, text: 'fountain show at 2am, nobody around', created: '', likes: 900, photos: [], photoCount: 0, video: true, clip: { cache: '/cache/x-1865000000000000777.mp4', secs: 75, aspect: 1.7778, gif: false }, quoted: null, url: body.url, via: 'helper' }) })
     r.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Vegas Eats', handle: 'Vegas_Eats', avatar: 'https://pbs.twimg.com/a.jpg', avatarData: PNG, verified: true, text: 'the 3am taco line on Fremont is longer than the club line. priorities', created: '2026-12-07T09:00:00Z', likes: 12400, replies: 30, photos: [{ src: 'https://pbs.twimg.com/m.jpg', data: PNG }], photoCount: 1, video: false, quoted: null, url: body.url, via: 'helper' }) })
   })
   await page.goto(`http://127.0.0.1:${PORT}/tests/browser/phone-shell.html?as=gm&apps=vtm-chronicle-phone-feed`)
@@ -94,6 +96,8 @@ try {
     window.ASKS = []
     window.UPLOADS = []
     PHONE.uploadImageFile = async file => { UPLOADS.push(file.name); return '/tests/browser/pics/street.png' }
+    window.VIDEOS = []
+    foundry.applications.apps.FilePicker.implementation = { createDirectory: async () => {}, upload: async (src, dir, file) => { VIDEOS.push(`${dir}/${file.name}`); return { path: `${dir}/${file.name}` } } }
     game.modules.set('vtm-chronicle-forge', {
       id: 'vtm-chronicle-forge',
       active: true,
@@ -143,7 +147,28 @@ try {
   await page.fill(`${W} [data-field="x-links"]`, 'https://x.com/Vegas_Eats/status/1865000000000000001')
   await page.click(`${W} [data-act="x-add"]`)
   await settle(page, 600)
-  ok((await queue()).length === 0 && /already/.test(await page.locator(`${W} .nf-cm-status`).textContent()), 'a post already brought in is not added again')
+  q = await queue()
+  ok(q.length === 1 && q[0].note === 'posted-before' && /before/.test(await page.locator(`${W} .nf-x-note`).textContent()), 'a post brought in before can come again, with a note')
+  await page.click(`${W} .nf-x-item [data-act="x-skip"]`)
+  await settle(page, 400)
+  await page.fill(`${W} [data-field="x-links"]`, 'https://x.com/stripcam/status/1865000000000000777 https://x.com/stripcam/status/1865000000000000777')
+  await page.click(`${W} [data-act="x-add"]`)
+  await settle(page, 800)
+  ok((await queue()).length === 1 && /already/.test(await page.locator(`${W} .nf-cm-status`).textContent()) === false, 'the same link twice in one paste comes in once')
+  await page.click(`${W} .nf-x-item [data-act="x-skip"]`)
+  await settle(page, 400)
+
+  // ---- a video post: the helper keeps the mp4, Nightfeed copies it into the world and posts it as a video
+  await page.fill(`${W} [data-field="x-links"]`, 'https://x.com/stripcam/status/1865000000000000777')
+  await page.click(`${W} [data-act="x-add"]`)
+  await settle(page, 800)
+  q = await queue()
+  ok(q.length === 1 && /nightfeed-x\/x-1865000000000000777\.mp4$/.test(q[0].video?.path) && q[0].video.secs === 75 && !q[0].note, 'a video comes in as the video itself, copied into the world')
+  ok(await page.locator(`${W} .nf-x-photo video`).count() === 1 && /1:15/.test(await page.locator(`${W} .nf-x-vid`).textContent()), 'the queue shows it with its length')
+  await page.click(`${W} .nf-x-item [data-act="x-post"]`)
+  await settle(page, 700)
+  p = (await posts()).find(x => x.persona?.handle === 'stripcam')
+  ok(p?.reel?.video?.endsWith('.mp4') && p.reel.aspect === 1.7778 && p.reel.secs === 75 && !p.images?.length, 'posted as a video in its own shape')
 
   // ---- without the helper: X's embed answer, words only
   helperUp = false
@@ -201,6 +226,15 @@ try {
   await page.evaluate(async () => { await PHONE.open(); await PHONE.mainView.unlockAndShow(); await PHONE.mainView.openApp('vtm-chronicle-phone-feed') })
   await settle(page, 800)
   ok(await page.locator('#vtm-phone-frame .nf-slide img').count() >= 1, 'the as-is post shows its photo in the feed')
+  ok(/aspect-ratio: 1\.7778/.test(await page.locator('#vtm-phone-frame .nf-reel--fit').first().getAttribute('style') ?? ''), 'the video plays in its own wide shape')
+
+  // ---- the phone's picture viewer opens centred (Phone 0.35.2)
+  await page.evaluate(() => PHONE.openImageViewer('/tests/browser/pics/street.png'))
+  await page.waitForFunction(() => document.querySelector('.vtm-image-viewer-image')?.complete)
+  const box = await page.locator('.vtm-image-viewer-image').boundingBox()
+  const vp = page.viewportSize()
+  ok(Math.abs(box.x + box.width / 2 - vp.width / 2) < 4 && Math.abs(box.y + box.height / 2 - vp.height / 2) < 4, `a tapped picture opens centred (${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)})`)
+  await page.keyboard.press('Escape')
 
   const real = errors.filter(e => !/AbortError/.test(e))
   assert.deepEqual(real, [], 'no page errors')

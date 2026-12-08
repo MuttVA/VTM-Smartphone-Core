@@ -796,8 +796,8 @@
       "DropHint": "Screenshots of posts from X, Instagram, Threads, TikTok… The AI reads the author and words, and cuts out the photo. You can also paste one with Ctrl+V.",
       "DropHintNoAi": "Screenshots of posts from any app. Without the Forge's AI they come in blank: type the words and pick an account.",
       "Browse": "Choose files",
-      "HelperOn": "Scene Scout's helper is running: links bring their photos and the author's picture.",
-      "HelperOff": "Links bring the words and author. Start Scene Scout's helper on this PC to get their photos and profile pictures too.",
+      "HelperOn": "Scene Scout's helper is running: links bring their photos, videos and the author's picture.",
+      "HelperOff": "Links bring the words and author. Start Scene Scout's helper on this PC to get their photos, videos and profile pictures too.",
       "Waiting": "{count} waiting",
       "LaterLabel": "Schedule spreads them",
       "LaterHours": "over the next {hours} h",
@@ -837,12 +837,15 @@
       "ClearTitle": "Clear the queue",
       "ClearConfirm": "Remove everything waiting in the From X queue? Nothing is posted.",
       "Note": {
-        "PhotosNeedHelper": "This post has photos. Start Scene Scout's helper and add the link again to bring them, or drop a screenshot instead.",
+        "PhotosNeedHelper": "This post has photos or a video. Start Scene Scout's helper and add the link again to bring them, or drop a screenshot instead.",
         "PhotosFailed": "This post has photos that X wouldn't hand over. Drop a screenshot instead to keep them.",
-        "Video": "The original is a video; only its still frame comes along.",
+        "Video": "The original is a video, but X wouldn't hand it over; only its still frame comes along.",
         "ReadFailed": "The AI couldn't read this screenshot. Type the words, or use the whole screenshot as the picture.",
-        "NoAi": "Without the Forge's AI the screenshot isn't read: type the words, or use the whole screenshot as the picture."
-      }
+        "NoAi": "Without the Forge's AI the screenshot isn't read: type the words, or use the whole screenshot as the picture.",
+        "PostedBefore": "You brought this post in before; posting it again makes a second copy."
+      },
+      "RemoveVideo": "Leave the video out",
+      "VideoShort": "Video"
     }
   }
 }

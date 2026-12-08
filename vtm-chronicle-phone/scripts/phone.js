@@ -2923,6 +2923,8 @@ class ChroniclePhone {
       imgEl.style.transform = `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px) scale(${scale})`
     }
 
+    applyTransform()
+
     const clampOffset = () => {
       const w = imgEl.offsetWidth * scale
       const h = imgEl.offsetHeight * scale
