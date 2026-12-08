@@ -7,7 +7,7 @@
  * goes into the world data.
  */
 
-import { applyPreset, presetSampling, presetReasoning, readPresetList } from './presets.js'
+import { applyPreset, presetSampling, presetReasoning, readPresetList, presetIsEmpty } from './presets.js'
 
 export const MODULE_ID = 'vtm-chronicle-forge'
 
@@ -141,7 +141,7 @@ export function readUsage (u, model = '') {
 export function usageLine (u) {
   if (!u || u.none) return ''
   const n = x => Number(x).toLocaleString()
-  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}`
+  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}${u.preset ? ` · preset "${u.preset}"` : ''}`
 }
 
 /** Claude models (direct or through a router such as OpenRouter) cache only what is marked. */
@@ -261,6 +261,8 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
       usage = body?.usage
     }
     const u = readUsage(usage, model)
+    // 0.49.0: which preset wrapped this request, so the usage line shows it was applied
+    if (u && preset && !presetIsEmpty(preset)) u.preset = preset.name
     usageLog.push(u ?? { none: true, model, at: Date.now() })
     if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
     Hooks.callAll(`${MODULE_ID}.usage`, u)

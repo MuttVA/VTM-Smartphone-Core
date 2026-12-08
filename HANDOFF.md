@@ -33,10 +33,10 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.2 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.6.1 |
+| vtm-chronicle-costoryteller | 0.7.1 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.48.2 |
+| vtm-chronicle-forge | 0.49.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.2 |
 | vtm-chronicle-phone | 0.35.2 |
@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -58,6 +58,18 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-08): Instruction presets that change the writing
+
+Forge 0.49.0 + Co-Storyteller 0.7.0. Poorly's preset had no felt effect.
+`presets.js applyPreset` now labels the parts (HOUSE STYLE with a precedence note
+over the task's own style notes, THE TASK, HOUSE RULES) and adds a closing
+"Storyteller's reminder" to the newest user message (main prompt again if
+<= 1,500 chars, banned phrases, post-history). Co-ST `model.js callModel` now
+applies the preset (it bypassed `chat()`). Every other module already went
+through Forge `api.ask` -> `chat()`. Presets card: "Show what is sent"; usage
+line names the preset. Presets are CLIENT settings (only the browser they were
+made in).
 
 ## What changed recently (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 
@@ -232,6 +244,15 @@ CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
 fame bar and week; action `game-toggle` (chart button inline in app.hbs: home
 header after the avatar, profile actions). Inline, not a partial: an extra
 partial raced the un-awaited loadTemplates on first render. x-look-smoke 17.
+
+0.16.3 (Poorly: "Do all of them"): view `tweet` (screen.tweetId; post view
+`isFocus`, replies forced open), `rt-menu`/`retweet` (plain repost, undo via
+`myRetweetOf`), `xGrid`/`gridCount` CSS grid, compose `xCompose` (Cancel,
+`maxLen()` 280, counter `--pct` ring), `xTimeLabel` (chronicle-time "3h"),
+`screen.exploreTab` (TOPICS from crowd.js for News/Sports/Entertainment),
+`screen.activityTab` + `faces`, `joinedLabel`. Body taps open the tweet after
+260 ms (dblclick still likes). CSS block "0.16.3" at the end of feed.css.
+x-look-smoke 29 checks.
 
 ## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 
@@ -755,7 +776,7 @@ finish card (`finish.js`, socket `{type:'finish'}` + Soundboard `st-jackpot`/
 no setting) and cold (setting `cold`, 3 Night Desk nights), Holdings places
 (`holding {propId, kind protect|deliver}`; blown protect calls Holdings `api.hit`;
 Holdings' own `stJob` jobs are still handled by Holdings' wire listener), chains
-(`chainFrom`/`chainWhen`, status `waiting`), suggestions (Co-Storyteller 0.6.1
+(`chainFrom`/`chainWhen`, status `waiting`), suggestions (Co-Storyteller 0.7.1
 `propose_job` card -> `api.suggest`; Forge fallback). Tests: `tests/jobs-test.mjs`
 104 pass, costoryteller 177 pass. Not tried in Foundry.
 

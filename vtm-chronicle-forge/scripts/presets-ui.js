@@ -6,7 +6,7 @@
  */
 
 import { MODULE_ID } from './ai.js'
-import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty } from './presets.js'
+import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty, applyPreset } from './presets.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -42,11 +42,12 @@ export function presetsCard (st) {
       <label class="vtm-forge-label">Sampling <span class="vtm-forge-quiet">(blank = the Forge's own setting for each task)</span></label>
       <div class="vtm-forge-row vtm-forge-preset-sampling">${Object.entries(SAMPLING).map(([k, s]) => `<label class="vtm-forge-inline">${s.label} <input type="number" name="preset_${k}" min="${s.min}" max="${s.max}" step="${k === 'topK' ? 1 : 0.05}" value="${p.sampling[k] ?? ''}"></label>`).join('')}</div>
       <p class="vtm-forge-hint">A temperature here replaces the Forge's own, which it varies by task (low for sorting and checking, higher for prose). Top K and the penalties aren't accepted by every service; if one is refused, the request is sent again without them.</p>
-      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="preset-save"><i class="fa-solid fa-floppy-disk"></i> Save preset</button><button type="button" data-act="preset-export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" data-act="preset-duplicate"><i class="fa-solid fa-clone"></i> Duplicate</button><button type="button" data-act="preset-delete"><i class="fa-solid fa-trash"></i> Delete</button></div>`
+      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="preset-save"><i class="fa-solid fa-floppy-disk"></i> Save preset</button><button type="button" data-act="preset-export"><i class="fa-solid fa-file-export"></i> Export</button><button type="button" data-act="preset-duplicate"><i class="fa-solid fa-clone"></i> Duplicate</button><button type="button" data-act="preset-delete"><i class="fa-solid fa-trash"></i> Delete</button><button type="button" data-act="preset-preview"><i class="fa-solid fa-eye"></i> ${st.presetPreview ? 'Hide what is sent' : 'Show what is sent'}</button></div>
+      ${st.presetPreview ? previewHtml(p) : ''}`
     : '<p class="vtm-forge-quiet">No preset in use: the Forge sends only its own instructions.</p>'
   return `<section class="vtm-forge-card vtm-forge-presets">
     <h3><i class="fa-solid fa-sliders"></i> Instruction presets</h3>
-    <p class="vtm-forge-hint">Your own standing instructions for the model, like a SillyTavern preset: who it is, how it should think, house rules and a last reminder, plus sampling. The preset in use wraps <strong>every</strong> request the Forge sends (SPCs, profiles, lore, sessions, the Co-GM), around the Forge's own instructions, which stay in place because each tool needs its answer in a fixed format. Saved in this browser only.</p>
+    <p class="vtm-forge-hint">Your own standing instructions for the model, like a SillyTavern preset: who it is, how it should think, house rules and a last reminder, plus sampling. The preset in use wraps <strong>every</strong> AI request in the suite (the Forge's SPCs, profiles, lore and sessions, the Co-Storyteller, and the phone apps that write through the Forge: Twitter, Nightcap, Airbnb, Hustle, Messages, Scout, the Night Desk). Your main prompt and house rules outrank the Forge's own notes on voice and style, and are repeated at the end of each request; only the reply format and the chronicle's facts outrank them. The usage line after each request names the preset it used. Saved in this browser only.</p>
     <div class="vtm-forge-row">
       <label class="vtm-forge-inline">Use <select name="presetActive"><option value="">None</option>${list.map(x => `<option value="${esc(x.id)}" ${x.id === activeId ? 'selected' : ''}>${esc(x.name)}${presetIsEmpty(x) ? ' (empty)' : ''}</option>`).join('')}</select></label>
       <button type="button" data-act="preset-new"><i class="fa-solid fa-plus"></i> New</button>
@@ -55,6 +56,16 @@ export function presetsCard (st) {
     ${editor}
     ${st.presetNote ? `<p class="${st.presetOk === false ? 'vtm-forge-error' : 'vtm-forge-hint'}">${esc(st.presetNote)}</p>` : ''}
   </section>`
+}
+
+/** 0.49.0: the preset wrapped around a stand-in request, exactly as it is sent. */
+function previewHtml (p) {
+  const sample = applyPreset([
+    { role: 'system', content: '[The task\'s own instructions: what to write and the exact reply format, plus the Chronicle Memory]' },
+    { role: 'user', content: '[The request]' }
+  ], p)
+  const text = sample.map(m => `── ${m.role.toUpperCase()} ──\n${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`).join('\n\n')
+  return `<p class="vtm-forge-hint">What this preset adds around a request (the bracketed lines stand for the task's own text):</p><pre class="vtm-forge-preset-preview">${esc(text)}</pre>`
 }
 
 /** Wire the card. `saveConnection` keeps whatever was typed in the connection fields before a redraw. */
@@ -114,6 +125,12 @@ export function bindPresets (app, { on, val, saveConnection }) {
     await savePresets(getPresets().filter(p => p.id !== src.id))
     await setActive('')
     done(`Deleted "${src.name}". No preset is in use now.`)
+  })
+  on('[data-act="preset-preview"]', async () => {
+    await saveConnection()
+    await keepEdits()
+    st.presetPreview = !st.presetPreview
+    return app.draw()
   })
   on('[data-act="preset-export"]', async () => {
     await keepEdits()
