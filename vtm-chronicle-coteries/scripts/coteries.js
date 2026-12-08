@@ -367,3 +367,5 @@ function linkedCopy (real, actor) {
 }
 
 Hooks.on('deleteActor', () => refreshOpenDirectory())
+// Holdings (the phone's property app) changed: the coterie's Haven may be shown from there.
+Hooks.on('vtmHoldingsChanged', () => refreshOpenDirectory())

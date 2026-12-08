@@ -123,6 +123,26 @@ export function normalizeComes (list) {
     .slice(0, 6)
 }
 
+/** A haven's own merits and flaws (what the owners keep track of; not the sheet). */
+export function normalizeTraits (list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(t => t && String(t.name ?? '').trim())
+    .map((t, i) => ({
+      id: String(t.id ?? '').replace(/[^\w-]/g, '').slice(0, 24) || `t${i}${Math.random().toString(36).slice(2, 7)}`,
+      name: String(t.name).trim().slice(0, 60),
+      kind: t.kind === 'flaw' ? 'flaw' : 'merit',
+      dots: clampInt(t.dots ?? 1, 0, 5),
+      note: String(t.note ?? t.description ?? '').trim().slice(0, 300)
+    }))
+    .slice(0, 20)
+}
+
+/** Merit and flaw names a haven (or a place) often has, for the name boxes. */
+export const HAVEN_TRAIT_NAMES = ['Business Establishment', 'Cell', 'Creepy', 'Compromised', 'Furcus', 'Guardian', 'Haunted', 'Hidden Armory', 'Holy Ground', 'House of Leaves', 'Laboratory', 'Library', 'Location', 'Luxury', 'Machine Shop', 'Mobile Shelter', 'Nightspot', 'Obvious Predator', 'Postern', 'Red-flagged', 'Resilient', 'Secret Lair', 'Security System', 'Shared', 'Shrine', 'Spawning Pool', 'Steady Income', 'Stomping Grounds', 'Surgery', 'Terrific Acoustics', 'Total Eyesore', 'Unusual', 'Warding', 'Watchmen', 'Watering Hole']
+
+/** Somewhere you can sleep: a haven, or any place someone lives in. */
+export const isHavenPlace = (p) => !!p && (p.type === 'haven' || (p.uses ?? []).includes('live'))
+
 /** A listing as stored, with every missing or broken value fixed. */
 export function normalizeListing (raw = {}) {
   const type = typeOf(raw.type)
@@ -183,7 +203,11 @@ export function normalizeProp (raw = {}) {
     sheetItemIds: Array.isArray(raw.sheetItemIds) ? raw.sheetItemIds.filter(Boolean) : [],
     sheetLinkId: raw.sheetLinkId ? String(raw.sheetLinkId) : null,
     pin: raw.pin && raw.pin.id ? { id: String(raw.pin.id), store: String(raw.pin.store ?? 'gm') } : null,
-    note: String(raw.note ?? '').slice(0, 400)
+    note: String(raw.note ?? '').slice(0, 400),
+    sleepers: [...new Set((Array.isArray(raw.sleepers) ? raw.sleepers : []).map(String).filter(Boolean))].slice(0, 12),
+    traits: normalizeTraits(raw.traits),
+    havenText: String(raw.havenText ?? '').slice(0, 2000),
+    ownerNotes: String(raw.ownerNotes ?? '').slice(0, 1500)
   }
 }
 

@@ -32,11 +32,18 @@ Requires `vtm-chronicle-phone`. Works best with the Bank (`vtm-chronicle-phone-b
   from the world or a compendium (the Chronicle Library first), named after the place, and they
   come off again when the place is sold or lost. Upgrades that are merits (Security System,
   Postern, Watchmen) go on the sheet too.
-- Each place's page: tenure and bills, **Bank it** (launder cash from the wallet through a front;
+- Each place's page: the camera button sets its picture (drop one, upload one, or a link); tenure and bills, **Bank it** (launder cash from the wallet through a front;
   more than 3 nights' worth tonight raises Heat), switch uses, **Fix it up** after a raid,
   **Pay it off** early, upgrades, **Sell** (about 60% back, less what's still owed) or end the lease.
 - The first time a place is yours you get the **keys** moment, and the phone's home and lock
   screen can show a **My empire** widget and "Takings ready".
+
+## The haven
+
+Any place someone lives in (a haven, or a place with **Live in** ticked) has a Haven panel: who
+sleeps there, what it's like, its merits and flaws, and private notes only the owners and the
+Storyteller see. A coterie's haven is also the coterie's Haven in the Coteries window: the
+description and merits/flaws there are these.
 
 ## The rules
 
@@ -65,8 +72,8 @@ Requires `vtm-chronicle-phone`. Works best with the Bank (`vtm-chronicle-phone-b
 
 - **Inbox**: offers, claims, upgrades, sales. Each shows the buyer's money, the deal, the Finance
   roll and what comes with it, with tick boxes for **Add to the sheet** and **Add the bills**.
-- **Places**: every place by owner: **Hit**, **Edit** (tenure, uses, safe, loan, damaged, numbers,
-  upgrades, map position, a note), **Remove**, **Import havens** already on character sheets, and a
+- **Places**: every place by owner: **Edit** (a sheet in the phone: picture, name, tap the map for
+  the pin, tenure, uses, safe, loan, damaged, Haven and Herd dots, upgrades, a note), **Hit**, **Job**, **Take**, **Import havens** already on character sheets, and a
   **Hustle job** to protect a place or collect from it.
 - **Listings**: a city filter; **Ask the AI** ("five dive bars off Boulder Highway, cheap") makes
   drafts through the Forge, each with type, price, rent, Haven, regulars, cash, a spot on the map
@@ -102,6 +109,23 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.2.2 (2026-12-08): Holdings is the **Haven Manager**. Every place someone lives in has a Haven
+  panel on its page: who sleeps there (the owner, coterie members and coterie-mates), what it's
+  like, its own merits and flaws (with what it came with shown as on the sheet), and private notes
+  for the owners and the Storyteller. Owners edit it on the phone; the Storyteller in the place
+  editor and can put anyone there. A coterie's haven is the coterie's Haven in the Coteries app
+  (Coteries 0.4.6 reads and writes it here). Heat's "lie low" list includes havens you sleep at as a
+  guest. API `havenFor(coterieId)`, `setHaven(propId, patch)`, `sleeperChoices(propId)`; hook
+  `vtmHoldingsChanged`. Not yet tried in Foundry.
+- 0.2.1 (2026-12-08): the Storyteller's places look and work properly. Place cards show the whole
+  name, the picture, what it gives and four even buttons (Edit, Hit, Job, Take). **Edit** opens a
+  sheet inside the phone in sections (picture, name and place, where it is, how it's held,
+  tonight, what it gives, upgrades, a note) with steppers, dot pickers and a tap-the-map pin
+  instead of latitude/longitude; saving moves the map pin. **Pictures** everywhere: drop one on
+  the preview, pick one from your computer (saved into `worlds/<world>/assets/holdings`),
+  Foundry files, Scene Scout or a link; owners can set their own place's picture from its page
+  (the camera button). Listing form uses the same picture and map blocks. Names never cut off.
+  Not yet tried in Foundry.
 - 0.2.0 (2026-12-07): the big pass. Rent / Paying it off / Owned outright with Live in / Run it /
   Rent it out; a Finance + Resources roll for big mortgages; listings carry merits and flaws that go
   on the sheet; the Storyteller can ask the AI for new listings; For sale map and To rent filter;

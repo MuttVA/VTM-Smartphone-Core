@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-holdings",
   "title": "VtM Chronicle Suite — Phone: Holdings",
   "description": "A property app for the VtM Chronicle Phone. Players buy or claim havens, fronts, clubs and blood sources around Las Vegas; fronts fill a safe with cash every night to collect into the Bank, clubs and blood sources bring back regulars to feed on (the Herd), havens put Haven dots on the sheet. Upgrades, hits, sales, map pins, Chronicle Wire events. The Storyteller answers offers on their own phone, and Night Desk's Dusk runs the night. Requires vtm-chronicle-phone.",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

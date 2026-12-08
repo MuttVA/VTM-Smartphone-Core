@@ -21,6 +21,17 @@
     <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="territoryDescription" rows="2">{{this.domain.territoryDescription}}</textarea>
   </div>
 
+  {{#if this.havenLink}}
+  <div class="vtm-coteries-haven-link">
+    <div class="vtm-coteries-haven-link-img"{{#if this.havenLink.img}} style="background-image:url('{{this.havenLink.img}}')"{{/if}}>{{#unless this.havenLink.img}}<i class="fa-solid fa-house-chimney-window"></i>{{/unless}}</div>
+    <div class="vtm-coteries-haven-link-text">
+      <strong>{{this.havenLink.name}}</strong>
+      <span>{{#if this.havenLink.dots}}Haven {{this.havenLink.dots}}{{/if}}{{#if this.havenLink.area}} · {{this.havenLink.area}}{{/if}}{{#if this.havenLink.damaged}} · tossed in a raid{{/if}}</span>
+      {{#if this.havenLink.sleepers}}<span>Sleeps here: {{this.havenLink.sleepers}}</span>{{/if}}
+      <em>Kept in Holdings on the phone. Changes here show there too.</em>
+    </div>
+  </div>
+  {{/if}}
   <div class="vtm-coteries-form-row">
     <label>{{this.domainLabels.haven}} Description</label>
     <textarea class="vtm-coteries-domain-field" data-coterie-id="{{this.id}}" data-field="havenDescription" rows="2">{{this.domain.havenDescription}}</textarea>

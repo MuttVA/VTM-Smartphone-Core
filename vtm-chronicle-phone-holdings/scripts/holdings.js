@@ -15,7 +15,7 @@
  *   st-view.js      the Storyteller's side
  */
 
-import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, propsOf, isLeadGM, onOverdue, onJob, esc } from './store.js'
+import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, havenFor, sleeperChoices, propsOf, isLeadGM, onOverdue, onJob, esc } from './store.js'
 import { renderPlayer, readyCount, widgetFacts, sparkline } from './player-view.js'
 import { usd, shortUsd } from './rules.js'
 import { renderStoryteller } from './st-view.js'
@@ -45,6 +45,7 @@ Hooks.once('init', () => {
     onChange: () => {
       redrawAll()
       game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.()
+      Hooks.callAll('vtmHoldingsChanged')
     }
   })
   game.settings.register(MODULE_ID, 'realtorName', {
@@ -124,6 +125,12 @@ Hooks.once('ready', () => {
     hit: (spec) => request('stHit', spec),
     /** GM: hand a listing to a character or coterie. tenure own | rent | mortgage | squat; bills: put its bills on Lifestyle. */
     grant: (listingId, ownerId, { sheet = true, tenure = 'own', bills = false } = {}) => request('stGrant', { listingId, ownerId, sheet, tenure, bills }),
+    /** The coterie's haven (a place it holds that someone lives in), or null. Coteries shows it as the coterie's Haven. */
+    havenFor: (coterieId) => havenFor(coterieId),
+    /** Change a place's haven side: { sleepers: [actorId], traits: [{kind, name, dots, note}], havenText, ownerNotes }. */
+    setHaven: (propId, patch, actorId = null) => request('setHaven', { propId, actorId, patch }),
+    /** Who could sleep at a place (actors). */
+    sleeperChoices: (propId) => { const p = getState().props.find(x => x.id === propId); return p ? sleeperChoices(p) : [] },
     /** GM: bring in the havens already on player sheets. */
     importHavens: () => request('stImport', {}),
     /** GM: run a night by hand. */

@@ -26,6 +26,7 @@ import {
   setMemberRole
 } from './coterie-data.js'
 import { readMemberData, getMemberTypeLabel } from './actor-data.js'
+import { linkedHaven, havenCard, traitsOf, setDescription, addTrait, removeTrait, adoptOldHaven } from './holdings-link.js'
 import { getHealthDollData } from './health-doll.js'
 import { getWillpowerEyeData } from './willpower-eye.js'
 import {
@@ -188,6 +189,17 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
 
       if (visibility === 'gm' || visibility === 'member') {
         selected.domain = getDomain(selectedActor)
+        // The coterie's haven in Holdings (the phone's property app) is the Haven, when there is one.
+        const linked = linkedHaven(selectedActor.id)
+        if (linked) {
+          selected.havenLink = havenCard(linked)
+          if (linked.havenText || (linked.traits ?? []).length) {
+            selected.domain.havenDescription = linked.havenText ?? ''
+            selected.domain.havenTraits = traitsOf(linked)
+          } else {
+            adoptOldHaven(linked, selected.domain).catch(err => console.warn(`${MODULE_ID} | haven move`, err))
+          }
+        }
       } else {
         // Known (non-member) viewers only ever get the sect, the
         // territory's name (not its full description), and whatever
@@ -407,7 +419,9 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
 
     root.querySelectorAll('.vtm-coteries-domain-field').forEach(el => {
       el.addEventListener('change', async () => {
-        await updateDomain(el.dataset.coterieId, { [el.dataset.field]: el.value })
+        const linked = el.dataset.field === 'havenDescription' ? linkedHaven(el.dataset.coterieId) : null
+        if (linked) await setDescription(linked, el.value)
+        else await updateDomain(el.dataset.coterieId, { [el.dataset.field]: el.value })
         this.render()
       })
     })
@@ -428,14 +442,18 @@ export class CoterieDirectoryApp extends HandlebarsApplicationMixin(ApplicationV
         const dots = parseInt(row.querySelector('.vtm-coteries-haven-trait-dots').value) || 0
         const description = row.querySelector('.vtm-coteries-haven-trait-desc').value.trim()
         if (!name) return
-        await addHavenTrait(btn.dataset.coterieId, { type, name, dots, description })
+        const linked = linkedHaven(btn.dataset.coterieId)
+        if (linked) await addTrait(linked, { type, name, dots, description })
+        else await addHavenTrait(btn.dataset.coterieId, { type, name, dots, description })
         this.render()
       })
     })
 
     root.querySelectorAll('[data-action="remove-haven-trait"]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        await removeHavenTrait(btn.dataset.coterieId, btn.dataset.entryId)
+        const linked = linkedHaven(btn.dataset.coterieId)
+        if (linked) await removeTrait(linked, btn.dataset.entryId)
+        else await removeHavenTrait(btn.dataset.coterieId, btn.dataset.entryId)
         this.render()
       })
     })

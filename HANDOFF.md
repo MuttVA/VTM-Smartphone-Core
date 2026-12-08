@@ -34,7 +34,7 @@ without the earlier conversations.
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.0 |
 | vtm-chronicle-costoryteller | 0.6.0 |
-| vtm-chronicle-coteries | 0.4.5 |
+| vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.48.2 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.14.0 |
-| vtm-chronicle-phone-holdings (Holdings) | 0.2.0 |
+| vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -59,7 +59,26 @@ without the earlier conversations.
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-07): Holdings 0.2.0, the big pass
+## What changed recently (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
+
+Poorly: Holdings is the Haven Manager. Props gained `sleepers`, `traits`
+(`normalizeTraits`), `havenText`, `ownerNotes`; op `setHaven` (players limited
+to `sleeperChoices`); `scripts/haven.js` (view/edit panel, used on the place
+page and in the GM editor). Coteries `scripts/holdings-link.js`: when
+Holdings' `havenFor(coterieId)` finds a lived-in coterie place, the Haven
+description/traits read and write there (old coterie text moves over once,
+GM); Coteries re-renders on hook `vtmHoldingsChanged`. Tests 169.
+
+## Earlier (2026-12-08): Holdings 0.2.1 places editor + pictures
+
+Poorly found 0.2.0's GM Places cards and the plain Edit dialog ugly. 0.2.1: new
+`scripts/picture.js` (one picture block: drop, upload, Foundry files, Scout,
+link; `readImage` shrinks to 1600 px), player/GM op `setPicture` (the lead GM
+saves uploads to `worlds/<world>/assets/holdings` via `savePicture`), the GM
+place editor is an in-phone sheet (`propEditor` in st-view.js, `ui.editingProp`),
+`stEditProp` moves the map pin and keeps `city`. Tests 163.
+
+## Earlier (2026-12-07): Holdings 0.2.0, the big pass
 
 Poorly asked for every Holdings proposal plus AI-made listings, a Finance roll
 and merits/flaws on the sheet. Branch `claude/project-thread-4vflub`.
