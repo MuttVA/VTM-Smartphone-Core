@@ -105,6 +105,13 @@ try {
     ok(await page.locator(`${F} .nf-top .nf-avatar--me`).count() === 1, 'your picture top-left')
     const timeShown = await page.locator(`${F} .nf-post .nf-who time`).first().evaluate(el => { const r = el.getBoundingClientRect(); const box = el.closest('.nf-who').getBoundingClientRect(); return r.width > 4 && r.right <= box.right + 1 })
     ok(timeShown, 'the time shows on every tweet row')
+    // 0.16.2: the game tools hide behind a small button in the Twitter look
+    ok(await page.locator(`${F} .nf-status-strip`).count() === 0, 'Heat strip tucked away')
+    await page.click(`${F} .nf-top [data-action="game-toggle"]`)
+    await settle(page, 400)
+    ok(await page.locator(`${F} .nf-status-strip`).count() === 1, 'the button shows the Heat strip')
+    await page.click(`${F} .nf-top [data-action="game-toggle"]`)
+    await settle(page, 400)
   } else {
     ok(await page.locator(`${F} .nf-wordmark`).count() === 1, 'photo look keeps the Nightfeed wordmark')
   }
@@ -127,6 +134,13 @@ try {
   await page.evaluate(() => PHONE.mainView.openApp('vtm-chronicle-phone-feed', { profile: 'p_clubvelvet' }))
   await settle(page, 800)
   if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-profile${LOOK ? '-' + LOOK : ''}.png` })
+  if (LOOK !== 'photo') {
+    ok(await page.locator(`${F} .nf-fame`).count() === 0, 'fame bar tucked away on profiles')
+    await page.click(`${F} .nf-profile-actions [data-action="game-toggle"]`)
+    await settle(page, 400)
+    ok(await page.locator(`${F} .nf-fame`).count() === 1, 'the profile button shows the fame bar')
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-profile-game.png` })
+  }
   await page.click(`${F} [data-action="tab-explore"]`).catch(() => {})
   await settle(page, 600)
   if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-explore${LOOK ? '-' + LOOK : ''}.png` })

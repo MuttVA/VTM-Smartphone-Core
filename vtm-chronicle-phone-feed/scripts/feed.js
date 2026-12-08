@@ -1382,6 +1382,9 @@ async function renderFeed (contentEl, context) {
     isGM,
     view: screen.view,
     xLook: xLook(),
+    // 0.16.2: in the Twitter look the game tools (Heat strip, fame bar, badges, the week) hide behind a small button.
+    showGame: !xLook() || screen.gameOpen === true,
+    gameOpen: screen.gameOpen === true,
     is: { [screen.view.replace(/-(\w)/g, (m, c) => c.toUpperCase())]: true },
     me,
     myKey,
@@ -2369,6 +2372,9 @@ function wireFeed (contentEl, context, screen, identity) {
       }
       case 'shell-more':
         screen.shellMenu = !contentEl.querySelector('.nf-shell-menu')
+        return renderFeed(contentEl, context)
+      case 'game-toggle':
+        screen.gameOpen = screen.gameOpen !== true
         return renderFeed(contentEl, context)
       case 'week-toggle':
         screen.weekOpen = screen.weekOpen !== true

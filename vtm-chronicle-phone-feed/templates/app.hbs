@@ -126,7 +126,7 @@
     {{else}}
     <button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-shell" data-action="shell-back" title="{{localize "vtm-chronicle-phone-feed.Shell.Home"}}"><i class="fa-solid fa-chevron-left"></i></button>
     {{/if}}
-    {{#if is.home}}{{#if xLook}}{{#if myKey}}<button type="button" class="nf-avatar nf-avatar--me" data-action="tab-profile" title="{{localize "vtm-chronicle-phone-feed.Nav.Profile"}}">{{#if me.avatar}}<img src="{{me.avatar}}" alt="">{{else}}<span>{{me.initials}}</span>{{/if}}</button>{{else}}<span class="nf-avatar nf-avatar--me"><span><i class="fa-solid fa-user"></i></span></span>{{/if}}<span class="nf-brand nf-brand--x" title="Twitter"><i class="fa-brands fa-twitter"></i></span>{{else}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>{{/if}}
+    {{#if is.home}}{{#if xLook}}{{#if myKey}}<button type="button" class="nf-avatar nf-avatar--me" data-action="tab-profile" title="{{localize "vtm-chronicle-phone-feed.Nav.Profile"}}">{{#if me.avatar}}<img src="{{me.avatar}}" alt="">{{else}}<span>{{me.initials}}</span>{{/if}}</button>{{else}}<span class="nf-avatar nf-avatar--me"><span><i class="fa-solid fa-user"></i></span></span>{{/if}}{{#if isGM}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{else if heat.level}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{else if heat.note}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{/if}}<span class="nf-brand nf-brand--x" title="Twitter"><i class="fa-brands fa-twitter"></i></span>{{else}}<span class="nf-brand"><span class="nf-logo"><i class="fa-solid fa-moon"></i></span><span class="nf-wordmark">nightfeed</span></span>{{/if}}
     {{else if is.explore}}<span class="nf-title">{{#if tag}}{{tag}}{{else}}{{localize "vtm-chronicle-phone-feed.Nav.Explore"}}{{/if}}</span>
     {{else if is.activity}}<span class="nf-title">{{localize "vtm-chronicle-phone-feed.Nav.Activity"}}</span>
     {{else if is.profile}}<span class="nf-title">{{profile.name}}<small>{{profile.postCount}} {{nfWord profile.postCount "Profile.PostsLower"}}</small></span>
@@ -194,7 +194,7 @@
     </div>
 
     {{!-- Players only see the meter once the city is talking (a Silent meter is just an empty row). --}}
-    {{#if isGM}}{{> nf-heat}}{{else if heat.level}}{{> nf-heat}}{{else if heat.note}}{{> nf-heat}}{{/if}}
+    {{#if showGame}}{{#if isGM}}{{> nf-heat}}{{else if heat.level}}{{> nf-heat}}{{else if heat.note}}{{> nf-heat}}{{/if}}{{/if}}
 
     <div class="nf-segment nf-segment--sticky">
       {{#each feedTabs}}<button type="button" class="{{#if this.active}}is-active{{/if}}" data-action="feed-tab" data-tab="{{this.id}}">{{this.label}}</button>{{/each}}
@@ -298,6 +298,7 @@
           {{#if hasPfp}}<button type="button" class="nf-pfp-reset" data-action="remove-avatar" title="{{localize "vtm-chronicle-phone-feed.Profile.ResetPicture"}}"><i class="fa-solid fa-rotate-left"></i></button>{{/if}}{{/if}}
         </div>
         <div class="nf-profile-actions">
+          {{#if xLook}}<button type="button" class="nf-icon-btn nf-icon-btn--ghost nf-game-btn {{#if gameOpen}}is-on{{/if}}" data-action="game-toggle" title="{{localize "vtm-chronicle-phone-feed.GameStats"}}"><i class="fa-solid fa-chart-line"></i></button>{{/if}}
           {{#if canTrail}}<button type="button" class="nf-icon-btn" data-action="trail" title="{{localize "vtm-chronicle-phone-feed.Geo.Trail"}}"><i class="fa-solid fa-map-location-dot"></i></button>{{/if}}
           {{#if canAi}}<button type="button" class="nf-icon-btn" data-action="ai-profile" title="{{localize "vtm-chronicle-phone-feed.Npc.Write"}}" {{#if aiBusy}}disabled{{/if}}><i class="fa-solid {{#if aiBusy}}fa-spinner fa-spin{{else}}fa-moon{{/if}}"></i></button>{{/if}}
           {{#if canEdit}}<button type="button" class="nf-pill {{#if editing}}is-on{{/if}}" data-action="edit-profile">{{#if editing}}{{localize "vtm-chronicle-phone-feed.Profile.Cancel"}}{{else}}{{localize "vtm-chronicle-phone-feed.Profile.Edit"}}{{/if}}</button>{{/if}}
@@ -339,10 +340,12 @@
       {{#if profile.link}}<p class="nf-link"><i class="fa-solid fa-link"></i> {{profile.link}}</p>{{/if}}
       {{/if}}
 
+      {{#if showGame}}
       {{#if badges.length}}
       <div class="nf-badges">
         {{#each badges}}<span class="nf-badge-chip nf-badge-chip--{{this.id}} {{#if this.custom}}is-custom{{/if}}" title="{{this.hint}}"><i class="{{this.icon}}"></i> {{this.label}}{{#if this.custom}}{{#if ../isGM}}<button type="button" class="nf-badge-x" data-action="badge-remove" data-badge="{{this.id}}" title="{{localize "vtm-chronicle-phone-feed.Badge.Remove"}}"><i class="fa-solid fa-xmark"></i></button>{{/if}}{{/if}}</span>{{/each}}
       </div>
+      {{/if}}
       {{/if}}
 
       {{#if highlights.length}}
@@ -359,6 +362,7 @@
       </div>
       {{#if mutuals}}<p class="nf-mutuals">{{mutuals}}</p>{{/if}}
 
+      {{#if showGame}}
       <div class="nf-fame">
         <div class="nf-row"><span class="nf-fame-tier"><i class="fa-solid fa-star"></i> {{profile.tierLabel}}</span><span class="nf-spacer"></span><span class="nf-fame-next">{{profile.nextLabel}}</span></div>
         <div class="nf-fame-bar"><span style="width: {{profile.progress}}%"></span></div>
@@ -387,6 +391,7 @@
         {{/if}}
         {{/if}}
       </div>
+      {{/if}}
       {{/if}}
 
       {{#if hunter}}

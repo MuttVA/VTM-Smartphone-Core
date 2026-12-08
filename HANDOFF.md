@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.1 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -226,6 +226,12 @@ Messages + `.nf-fab`, trend `volume` (city-sized, from posts + engagement),
 post head handle wrapped in `.nf-who-handle` so the time never truncates.
 CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
 13 checks incl. a pop-out scroll check.
+
+0.16.2: Poorly asked to tuck the game tools behind a small button. Data
+`showGame` (= photo look or `screen.gameOpen`) wraps the Heat strip, badges,
+fame bar and week; action `game-toggle` (chart button inline in app.hbs: home
+header after the avatar, profile actions). Inline, not a partial: an extra
+partial raced the un-awaited loadTemplates on first render. x-look-smoke 17.
 
 ## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 

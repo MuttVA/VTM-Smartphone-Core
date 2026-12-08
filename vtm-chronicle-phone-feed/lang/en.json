@@ -917,6 +917,7 @@
       "FolderUnreadable": "Couldn't read {dir}: {error}"
     },
     "AppLabelX": "Twitter",
+    "GameStats": "Game stats (Heat, fame, badges, the week)",
     "XWords": {
       "Composer": {
         "Placeholder": "What's happening?",

@@ -381,6 +381,12 @@ Tweets / Replies / Media, a "Search Twitter" pill and trends written like
 Twitter's (Tweet, Retweet, "X Retweeted"): they live in `lang/en.json` under
 `XWords` and are swapped in at startup.
 
+**0.16.2:** the game tools that Twitter doesn't have (the Heat strip on the
+timeline; the fame bar, badges and "Your week" on profiles) are tucked behind a
+small chart button: next to your picture in the top bar, and beside Edit
+profile on a profile. Tap it to show them, tap again to hide. The photo look
+shows them as before.
+
 ## The city crowd (0.15.0, 0.15.1)
 
 Comments from strangers used to come from a tiny name builder, so the same
