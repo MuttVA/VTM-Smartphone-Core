@@ -54,6 +54,8 @@ async function boot () {
   for (const p of [post('p1', 'a1', 'Neon never sleeps on Fremont tonight.', '/tests/browser/pics/a.svg', 5), post('p2', 'a2', 'Who left the Bellagio fountains running red?', '/tests/browser/pics/b.svg', 20), post('p3', 'a3', 'Lucky streak at the Golden Nugget. Again.', null, 40), post('p4', 'a1', 'Arts District gallery opening, invite only.', '/tests/browser/pics/c.svg', 80)]) posts[p.id] = p
   const stories = { s1: { id: 's1', authorUserId: 'U1', authorActorId: 'a2', authorName: null, persona: null, image: '/tests/browser/pics/d.svg', caption: 'up all night', closeFriends: false, created: Date.now() - 60000, views: {}, likes: {}, deleted: false, crowdViews: 12 } }
   await page.evaluate(async ({ posts, stories }) => {
+    // Stories live in the photo look (0.16: the Twitter look has no stories row)
+    await game.settings.set('vtm-chronicle-phone-feed', 'look', 'photo')
     await JournalEntry.create({ name: 'Nightfeed', flags: { 'vtm-chronicle-phone-feed': { isFeedStore: true, posts, stories, threads: {} } } })
   }, { posts, stories })
   return page

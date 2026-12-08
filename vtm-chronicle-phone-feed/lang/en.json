@@ -248,6 +248,12 @@
         "little": "A little",
         "normal": "Its fair share",
         "lots": "Lots"
+      },
+      "Look": {
+        "Name": "Look",
+        "Hint": "Twitter: a text-first timeline that looks like Twitter and is called Twitter on the phone. Photo: the original Nightfeed look (photo-first, stories on top). Posts, accounts and the crowd are the same either way.",
+        "twitter": "Twitter",
+        "photo": "Nightfeed (photo)"
       }
     },
     "City": {
@@ -320,7 +326,8 @@
       "Trending": "Trending tonight",
       "WhoToFollow": "Who to follow",
       "Photos": "Popular photos",
-      "TagPostsOne": "{n} post"
+      "TagPostsOne": "{n} post",
+      "TrendingX": "What's happening"
     },
     "Activity": {
       "Someone": "Someone",
@@ -907,6 +914,7 @@
       "FolderUsed": "Every picture in that folder is already in use.",
       "FolderShort": "The folder ran out of pictures.",
       "FolderUnreadable": "Couldn't read {dir}: {error}"
-    }
+    },
+    "AppLabelX": "Twitter"
   }
 }

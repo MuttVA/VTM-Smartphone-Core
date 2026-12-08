@@ -4064,3 +4064,105 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 .nf-cm-more { display: block; margin: 8px auto 0; }
 .nf-person-credit { margin: 4px 12px 0; font-size: 10.5px; color: var(--nf-faint); }
 .nf-crowd-folder input[type="text"] { flex: 1 1 240px; min-width: 160px; }
+
+/* ==================================================================
+   0.16: the Twitter look (world setting look = twitter, the default)
+   Everything below only applies inside .nf.nf--x; the photo look is untouched.
+   ================================================================== */
+.nf.nf--x {
+  --nf-pink: #1d9bf0;
+  --nf-violet: #1d9bf0;
+  --nf-brand: #1d9bf0;
+  --nf-ring: conic-gradient(#1d9bf0, #1d9bf0);
+  --nf-text: #e7e9ea;
+  --nf-bright: #e7e9ea;
+  --nf-dim: #71767b;
+  --nf-faint: #71767b;
+  --nf-line: #2f3336;
+  --nf-line-strong: #536471;
+  --nf-bg: #000;
+  --nf-card: #16181c;
+  --nf-hover: rgba(231, 233, 234, 0.03);
+  --nf-glass: rgba(0, 0, 0, 0.65);
+  --nf-like: #f91880;
+  --nf-success: #00ba7c;
+  --nf-focus: 0 0 0 2px rgba(29, 155, 240, 0.45);
+  font-family: 'TwitterChirp', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.32;
+}
+/* top bar: frosted black, the bird in the middle */
+.nf.nf--x .nf-top { background: rgba(0, 0, 0, 0.65); border-bottom-color: var(--nf-line); }
+.nf.nf--x .nf-brand--x { margin-left: 4px; font-size: 22px; color: #e7e9ea; }
+.nf.nf--x .nf-input:focus { border-color: #1d9bf0; box-shadow: none; }
+/* X has no stories row */
+.nf.nf--x .nf-rail { display: none; }
+/* For you / Following */
+.nf.nf--x .nf-segment { margin-top: 0; }
+.nf.nf--x .nf-segment > button,
+.nf.nf--x .nf-tabs-under > button { height: 44px; font-size: 13.5px; font-weight: 500; color: var(--nf-dim); }
+.nf.nf--x .nf-segment > button.is-active,
+.nf.nf--x .nf-tabs-under > button.is-active { color: var(--nf-bright); font-weight: 700; }
+.nf.nf--x .nf-segment > button.is-active::after,
+.nf.nf--x .nf-tabs-under > button.is-active::after { background: #1d9bf0; height: 4px; border-radius: 2px; }
+/* posts */
+.nf.nf--x .nf-post { padding: 10px 14px 2px; gap: 2px; }
+.nf.nf--x .nf-post:hover { background: rgba(255, 255, 255, 0.03); }
+.nf.nf--x .nf-post-head { gap: 10px; align-items: flex-start; }
+.nf.nf--x .nf-post-head > .nf-avatar { --size: 38px; }
+.nf.nf--x .nf-who { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 4px; padding-top: 1px; overflow: hidden; }
+.nf.nf--x .nf-who strong { flex: 0 1 auto; max-width: 62%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--nf-bright); }
+.nf.nf--x .nf-who > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--nf-dim); }
+.nf.nf--x .nf-post > .nf-body,
+.nf.nf--x .nf-post > .nf-location,
+.nf.nf--x .nf-post > .nf-sponsored,
+.nf.nf--x .nf-post > .nf-media,
+.nf.nf--x .nf-post > .nf-poll,
+.nf.nf--x .nf-post > .nf-embed,
+.nf.nf--x .nf-post > .nf-actions,
+.nf.nf--x .nf-post > .nf-replies,
+.nf.nf--x .nf-post > .nf-scrubbed--gm,
+.nf.nf--x .nf-post > .nf-menu { margin-left: 48px; }
+.nf.nf--x .nf-post > .nf-body { margin-top: -18px; font-size: 13.5px; line-height: 1.36; color: var(--nf-text); }
+.nf.nf--x .nf-post-head .nf-icon-btn--ghost { width: 26px; height: 26px; color: var(--nf-dim); }
+.nf.nf--x .nf-flag { margin-left: 30px; font-size: 11.5px; font-weight: 700; color: var(--nf-dim); }
+.nf.nf--x .nf-tag { color: #1d9bf0; }
+.nf.nf--x .nf-verified { color: #1d9bf0; }
+.nf.nf--x .nf-media { margin-top: 8px; border-radius: 16px; border-color: var(--nf-line); }
+.nf.nf--x .nf-slide img { max-height: 300px; }
+.nf.nf--x .nf-embed { border-radius: 16px; border-color: var(--nf-line); }
+.nf.nf--x .nf-chip { background: transparent; border: none; padding: 0; color: var(--nf-dim); font-weight: 600; }
+.nf.nf--x .nf-chip--breaking { color: #f4212e; }
+.nf.nf--x .nf-post.is-breaking { background: none; box-shadow: none; }
+/* the action row: reply, repost, like, views, bookmark */
+.nf.nf--x .nf-actions { margin-top: 4px; margin-right: 0; max-width: 100%; }
+.nf.nf--x .nf-action { color: var(--nf-dim); font-size: 12px; height: 32px; }
+.nf.nf--x .nf-action i { font-size: 14.5px; }
+.nf.nf--x .nf-action:not(.is-static):not(:disabled):hover { color: #1d9bf0; background: rgba(29, 155, 240, 0.1); }
+.nf.nf--x .nf-action--save:not(:disabled):hover,
+.nf.nf--x .nf-action--save.is-on { color: #1d9bf0 !important; background: rgba(29, 155, 240, 0.1) !important; }
+.nf.nf--x .nf-action.is-on { color: #1d9bf0; }
+/* replies read like a thread */
+.nf.nf--x .nf-replies { border-top: 1px solid var(--nf-line); padding-top: 6px; }
+.nf.nf--x .nf-reply-who strong { font-size: 12.5px; }
+.nf.nf--x .nf-reply-compose .nf-input { border-radius: 999px; background: transparent; border-color: var(--nf-line); }
+/* buttons and pills: X's white and blue pills */
+.nf.nf--x .nf-pill { border-radius: 999px; border-color: #536471; background: transparent; color: var(--nf-bright); font-weight: 700; }
+.nf.nf--x .nf-pill.is-primary { background: #eff3f4; border-color: #eff3f4; color: #0f1419; }
+.nf.nf--x .nf-btn,
+.nf.nf--x .nf-icon-btn--brand { background: #1d9bf0; color: #fff; border-radius: 999px; box-shadow: none; }
+/* profile */
+.nf.nf--x .nf-banner { background: #333639; border-radius: 0; }
+.nf.nf--x .nf-avatar--framed { box-shadow: 0 0 0 4px #000; }
+.nf.nf--x .nf-profile-name strong { font-size: 18px; font-weight: 800; }
+.nf.nf--x .nf-profile-name span { color: var(--nf-dim); }
+/* explore */
+.nf.nf--x .nf-h { font-size: 17px; font-weight: 800; color: var(--nf-bright); }
+.nf.nf--x .nf-h > i { display: none; }
+.nf.nf--x .nf-search,
+.nf.nf--x .nf-search-input { border-radius: 999px; background: #202327; border-color: transparent; }
+/* bottom tabs: home, search, post, bell, you */
+.nf.nf--x .nf-tabbar { background: #000; border-top: 1px solid var(--nf-line); }
+.nf.nf--x .nf-tabbar > button { color: #e7e9ea; }
+.nf.nf--x .nf-tabbar > .nf-tab-create { width: 40px; height: 40px; border-radius: 50%; background: #1d9bf0; box-shadow: 0 4px 12px rgba(29, 155, 240, 0.35); }
+.nf.nf--x .nf-badge { background: #1d9bf0; }

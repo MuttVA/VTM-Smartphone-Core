@@ -355,6 +355,19 @@ is redrawn on a turn, so what you were typing, an open story or live, and where 
 phone's own top bar, so it has its own turn button next to the ⋯ menu (the Control Center tile and Alt+R work too). Test:
 `tests/browser/feed-wide-smoke.mjs`.
 
+## The Twitter look (0.16.0)
+
+New world setting **Look** (Configure Settings → Nightfeed), **Twitter** by
+default. In the Twitter look the app is called **Twitter** on the phone with
+the bird icon, and it reads like Twitter: black background, the bird in the
+top bar, no stories row, For you / Following with the blue underline, posts
+with the name, @handle and time on one line, rounded media, the reply /
+repost / like / views / bookmark row in Twitter's colours, a blue post
+button, a bell for notifications, and "What's happening" in Explore.
+**Nightfeed (photo)** brings back the original photo-app look. Posts,
+accounts, the crowd and everything else stay the same either way; changing
+the setting reloads Foundry. Test: `tests/browser/x-look-smoke.mjs`.
+
 ## The city crowd (0.15.0, 0.15.1)
 
 Comments from strangers used to come from a tiny name builder, so the same

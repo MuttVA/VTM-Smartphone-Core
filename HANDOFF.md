@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.15.1 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.16.0 |
 | vtm-chronicle-phone-holdings (Holdings) | 0.2.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
@@ -207,7 +207,17 @@ World setting `standoff` ("0"/"20"/"45"/"90"/"hold", default 45). (2) A winning 
 (all vampire-line actors start at Hunger 1). `rollItem` now gives a pool-less weapon its V5 pool (`scripts/weapons.js`), the pool editor offers
 "Save to weapon", and `scripts/hunger-guard.js` wraps `WOD5eDice.Roll` so non-Kindred vampire-line actors (ghouls, ghoul Quick SPCs) never roll
 Hunger dice or 0 dice, sheet rolls included (world setting `ghoulDice`). Test: `tests/battle-mode-standoff-test.mjs`. Not tried in real Foundry.
-## What changed recently (2026-12-08, latest): crowd pictures without the SPC folder
+## What changed recently (2026-12-08, latest): the Twitter look
+
+Nightfeed 0.16.0: Poorly wanted Nightfeed to look like Twitter and be called
+Twitter (personal use). World setting `look` (twitter default | photo,
+requiresReload). `xLook()` in feed.js picks the phone label (`AppLabelX`),
+bird icon and colour at registerApp; the template root gets `nf--x`; the skin
+is the last block of styles/feed.css (only `.nf.nf--x` rules). Template
+tweaks: bird brand, bell tab, "What's happening". Test
+`tests/browser/x-look-smoke.mjs` (LOOK=photo for the old look).
+
+## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 
 Nightfeed 0.15.1 + Scout helper 0.15.4: Poorly keeps the SPC folder for SPCs,
 so the Crowd tab no longer uses it. **Fetch from Unsplash**: `picQuery(member)`

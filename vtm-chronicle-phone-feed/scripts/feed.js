@@ -297,6 +297,12 @@ function myProfileKey (identity) {
 // ------------------------------------------------------------------ the city crowd (0.15)
 
 const CROWD_DEFAULT = { seed: 0, count: 400, removed: {}, edits: {} }
+/** 0.16: the Twitter look (the default) or the original photo-app look. */
+function xLook () {
+  try { return game.settings.get(MODULE_ID, 'look') !== 'photo' } catch { return true }
+}
+const appLabel = () => L(xLook() ? 'AppLabelX' : 'AppLabel')
+
 function crowdState () {
   try { return { ...CROWD_DEFAULT, ...(game.settings.get(MODULE_ID, 'cityCrowd') ?? {}) } } catch { return { ...CROWD_DEFAULT } }
 }
@@ -1354,6 +1360,7 @@ async function renderFeed (contentEl, context) {
   const data = {
     isGM,
     view: screen.view,
+    xLook: xLook(),
     is: { [screen.view.replace(/-(\w)/g, (m, c) => c.toUpperCase())]: true },
     me,
     myKey,
@@ -2503,7 +2510,7 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!holder || !post) return
         const current = getSaved(context)
         await holder.setFlag(MODULE_ID, 'saved', { ...current, [id]: current[id] ? null : Date.now() })
-        if (!current[id]) coreUi()?.toast?.(L('Post.SavedToast'), { title: L('AppLabel'), tone: 'accent' })
+        if (!current[id]) coreUi()?.toast?.(L('Post.SavedToast'), { title: appLabel(), tone: 'accent' })
         return renderFeed(contentEl, context)
       }
       case 'vote': {
@@ -2886,7 +2893,7 @@ function wireFeed (contentEl, context, screen, identity) {
         if (!key) return
         if (aiCityOn()) ui.notifications.info(L('Ai.Writing'))
         await exposeAccount(key, button.dataset.type)
-        coreUi()?.toast?.(L('Exposure.Posted'), { title: L('AppLabel'), tone: 'warn' })
+        coreUi()?.toast?.(L('Exposure.Posted'), { title: appLabel(), tone: 'warn' })
         return
       }
       case 'open-prompts':
@@ -4787,7 +4794,7 @@ async function addToHighlight (key, story) {
     changes[`profiles.${key}.highlights.${hid}.cover`] = story.image
   }
   await writeStore(changes)
-  coreUi()?.toast?.(L('Highlight.Saved'), { title: L('AppLabel') })
+  coreUi()?.toast?.(L('Highlight.Saved'), { title: appLabel() })
 }
 
 // ------------------------------------------------------------------ api
@@ -4951,6 +4958,17 @@ Hooks.once('init', () => {
   registerXQueueSetting()
   // 0.15: the city crowd (who comments). Built from a seed, so only the GM's changes are stored.
   game.settings.register(MODULE_ID, 'cityCrowd', { scope: 'world', config: false, type: Object, default: CROWD_DEFAULT })
+  // 0.16: the app's look. Twitter (a text-first timeline, called Twitter on the phone) or Photo (the original Nightfeed look).
+  game.settings.register(MODULE_ID, 'look', {
+    name: `${MODULE_ID}.Settings.Look.Name`,
+    hint: `${MODULE_ID}.Settings.Look.Hint`,
+    scope: 'world',
+    config: true,
+    type: String,
+    choices: { twitter: `${MODULE_ID}.Settings.Look.twitter`, photo: `${MODULE_ID}.Settings.Look.photo` },
+    default: 'twitter',
+    requiresReload: true
+  })
   game.settings.register(MODULE_ID, 'heat', {
     scope: 'world',
     config: false,
@@ -5173,10 +5191,11 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
 
   phone.registerApp({
     id: MODULE_ID,
-    label: `${MODULE_ID}.AppLabel`,
-    icon: 'fa-solid fa-moon',
+    // 0.16: called Twitter, with the bird, in the Twitter look
+    label: xLook() ? `${MODULE_ID}.AppLabelX` : `${MODULE_ID}.AppLabel`,
+    icon: xLook() ? 'fa-brands fa-twitter' : 'fa-solid fa-moon',
     order: 25,
-    color: 'linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%)',
+    color: xLook() ? '#1d9bf0' : 'linear-gradient(145deg, #ff2d6f 0%, #b02cc8 55%, #5b1fa8 100%)',
     // Listed in the GM Panel too: the GM's own phone is where outlets and
     // personas post from and where the heat meter is driven.
     adminAccess: true,
