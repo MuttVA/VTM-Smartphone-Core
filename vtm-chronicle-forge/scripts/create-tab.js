@@ -9,6 +9,7 @@
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { coteriesList, coterieBlock } from './memory.js'
 import { requestContext } from './context.js'
+import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 import { withLibrary } from './library-menu.js'
 import { liveVocab } from './vocab.js'
 import { spcSystemPrompt, itemSystemPrompt, buildSpcRequest, buildItemRequest, buildRevision } from './prompts.js'
@@ -330,7 +331,10 @@ export function bindCreate (app, root, on, val) {
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
       const request = cs.mode === 'spc' ? [requestWithBrief(cs.request, cs.brief, cs.spcType) || (cs.blueprint ? 'Create the SPC the blueprint below describes.' : ''), blueprintRequestText(cs.blueprint, 'create')].filter(Boolean).join('\n\n') : cs.request
       const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}\n${briefAbout(cs.brief, cs.spcType)}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
-      const { text: context } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
+      const { text: base } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
+      // 0.52.0: the people and places the request names, with their sheets, journals, bonds, map pins and property records
+      const known = cs.mode === 'spc' ? worldFactsFor(request, { selfId: cs.editActorId ?? '' }).text : ''
+      const context = known ? `${base}\n\n${known}` : base
       const system = cs.mode === 'spc' ? spcSystemPrompt(vocab) : itemSystemPrompt(vocab)
       // 0.31.0: a new power is measured against real powers of the same Discipline and level
       const cal = cs.mode === 'power' && disciplineName && cs.level ? await calibrationContext({ discipline: disciplineName, level: cs.level }) : { text: '', picks: [] }
@@ -360,6 +364,7 @@ export function bindCreate (app, root, on, val) {
       const spcName = cs.mode === 'spc' ? cs.prepared?.spec?.name ?? '' : ''
       const namesLine = [names.note, names.pool.some(p => p.role === 'main') && spcName && !usedOffered(spcName, names.pool) ? `The AI did not take one of the real names offered for "${spcName}".` : ''].filter(Boolean).join(' ')
       cs.history = [...messages, { role: 'assistant', content: reply }]
+      await checkSpcWorld()
       await rewriteSpcMotifs()
       cs.prompt = request
       cs.place = placeName(cs)
@@ -367,6 +372,27 @@ export function bindCreate (app, root, on, val) {
       cs.note = [cal.picks.length ? `Measured against ${cal.picks.length} real ${disciplineName} level ${cs.level} power${cal.picks.length === 1 ? '' : 's'}: ${cs.calibrated.join(', ')}.` : '', namesLine].filter(Boolean).join(' ')
     })
   }
+  /**
+   * 0.52.0: what the SPC says about people and places already in the chronicle is checked against
+   * their sheets, journals, bonds, map pins and property records, and corrected in one patch.
+   */
+  async function checkSpcWorld () {
+    if (cs.mode !== 'spc' || !cs.prepared?.spec) return
+    const spec = cs.prepared.spec
+    const check = worldFixInstruction(worldFactsFor(JSON.stringify(spec), { selfName: spec.name, selfId: cs.editActorId ?? '' }))
+    const base = check ? lastJson(cs.history, extractJson) : null
+    if (!base) return
+    cs.busy = 'Checking what it says about people and places already in the chronicle…'
+    await app.draw()
+    try {
+      const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(check, 'the SPC above') }], { area: 'forge.spc' })
+      const { merged, fields } = applyPatch(base, extractJson(reply))
+      if (!fields?.length) return
+      await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
+      cs.history = compactHistory(cs.history, merged)
+    } catch (err) { console.error(`${MODULE_ID} |`, err) }
+  }
+
   /**
    * 0.45.0: any SPC text that still uses a banned motif (style.js) is rewritten once, alone; whatever
    * is left after that is flagged on the preview.
@@ -416,6 +442,7 @@ export function bindCreate (app, root, on, val) {
       const { merged, fields } = applyPatch(base, extractJson(reply))
       await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
       cs.history = compactHistory(cs.history, merged)
+      await checkSpcWorld()
       cs.note = changedLine(fields)
     })
   })

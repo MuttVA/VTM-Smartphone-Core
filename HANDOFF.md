@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 0.10.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.51.2 |
+| vtm-chronicle-forge | 0.52.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -77,7 +77,7 @@ keepTracks, snapshots in the "Forge Revisions" journal folder, undoRevision), `r
 window; sheet title-bar feather button, Roster feather, `api.revise(actor)`). Fixes:
 `build-item.js` fitHitToSpec (compendium copies keep the sheet's dots/text) and zeroDropped,
 `blueprint-lock.js` mergeEntry + sheetGaps, `spec-item.js` splitLumpedGear, prompts ask for
-descriptions/one item per entry/powers per dot. 0.51.1: `people-facts.js` gives the profile step the sheet facts + Forge Lore journal of every existing character it touches, and re-checks the finished profile against them (Sterling/Sebastian bug); `world-cast.js` factsOf. 0.51.2: cast entries carry `rels` (profile relationships + sire) and `epitaph`, sent with each mentioned person (Dahlia/Vincent bond). Tests: tests/forge-revise-test.mjs. Not tried in
+descriptions/one item per entry/powers per dot. 0.51.1: `people-facts.js` gives the profile step the sheet facts + Forge Lore journal of every existing character it touches, and re-checks the finished profile against them (Sterling/Sebastian bug); `world-cast.js` factsOf. 0.51.2: cast entries carry `rels` (profile relationships + sire) and `epitaph`, sent with each mentioned person (Dahlia/Vincent bond). 0.52.0: `places-facts.js` (placeIndex over Forge Lore journals, hand-written journals named for a place, Maps pins, Holdings props/listings, Register orgs, cast places; worldFactsFor/worldFixInstruction) feeds named people AND places into Create-tab SPCs, Profile and Revise, with one after-check each (Create SPC now also gets the people check). Tests: tests/forge-places-test.mjs. Tests: tests/forge-revise-test.mjs. Not tried in
 Foundry with a real model yet.
 
 ## What changed recently (2026-12-09): Co-Storyteller 0.10.0 Start fresh

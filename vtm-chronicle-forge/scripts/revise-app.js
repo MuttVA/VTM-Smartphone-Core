@@ -28,7 +28,7 @@ import {
   newConceptSheetRequest, fineTuneRequest, profileRevisionExtras
 } from './revise.js'
 import { readCharacter, saveRevision, listRevisions, undoRevision } from './revise-world.js'
-import { peopleFactsFor, peopleFixInstruction } from './people-facts.js'
+import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 
 const { ApplicationV2 } = foundry.applications.api
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -329,7 +329,7 @@ class ReviseApp extends ApplicationV2 {
       const locked = lockedSectionsText(info.kind, info.before, info.profile, locks)
       const base = (await requestContext({ about: [this.actor.name, st.note].join('\n') })).text
       // 0.51.1: the people this character (and the note) touch, with what their own sheets and journals say
-      const people = peopleFactsFor([st.note, JSON.stringify(info.before), info.profile ? JSON.stringify(info.profile) : '', info.notes].join('\n'), { selfName: this.actor.name, selfId: this.actor.id })
+      const people = worldFactsFor([st.note, JSON.stringify(info.before), info.profile ? JSON.stringify(info.profile) : '', info.notes].join('\n'), { selfName: this.actor.name, selfId: this.actor.id }).text
       const ctx = people ? `${base}\n\n${people}` : base
       const others = game.actors.filter(a => a.id !== this.actor.id).map(a => a.name)
       const warnings = []
@@ -400,9 +400,9 @@ class ReviseApp extends ApplicationV2 {
         profile = normalizeProfile(extractJson(await this.ask([{ role: 'system', content: profileSystemPrompt(tier) }, { role: 'user', content: user }], { area: 'forge.profile.prose', timeout: 300000 })))
       }
       // 0.51.1: check what it now says about people already in the chronicle
-      const check = peopleFactsFor(JSON.stringify(profile), { selfName: after.name, selfId: this.actor.id })
+      const check = worldFixInstruction(worldFactsFor(JSON.stringify(profile), { selfName: after.name, selfId: this.actor.id }))
       if (check) {
-        this.st.busy = 'Checking what it says about people already in the chronicle…'
+        this.st.busy = 'Checking what it says about people and places already in the chronicle…'
         await this.render()
         try {
           const pj = JSON.stringify(profile)
@@ -410,7 +410,7 @@ class ReviseApp extends ApplicationV2 {
             { role: 'system', content: profileSystemPrompt(tier) },
             { role: 'user', content: `Here is the locked character sheet and the profile to check:\n${sheetForProse(after, vocab)}\n\nProfile:\n${pj}` },
             { role: 'assistant', content: pj },
-            { role: 'user', content: buildProfilePatch(peopleFixInstruction(check)) }
+            { role: 'user', content: buildProfilePatch(check) }
           ], { area: 'forge.profile.prose', timeout: 240000 }))
           if (!patchIsEmpty(patch)) profile = normalizeProfile(mergePatch(profile, patch))
         } catch (err) {
@@ -433,7 +433,7 @@ class ReviseApp extends ApplicationV2 {
     if (st.mode === 'concept') {
       const request = [`REVISION: NEW CONCEPT. Rebuild this EXISTING character around: ${st.note.trim()}`, `Keep what still fits from the character as they are now:\n${json}`, info.notes ? `What is written on their sheet now:\n${info.notes}` : '', locked, `Names already used by other actors (never reuse): ${others.slice(0, 150).join('; ')}`].filter(Boolean).join('\n\n')
       const reply = await this.ask([{ role: 'system', content: spcSystemPrompt(vocab) }, { role: 'user', content: buildSpcRequest({ request, spcType: info.before.spcType, tier: info.before.tier, context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.spc') }) }], { area: 'forge.spc' })
-      return normalizeSpc(extractJson(reply), vocab, { spcType: info.before.spcType })
+      return this.checkSpc(normalizeSpc(extractJson(reply), vocab, { spcType: info.before.spcType }), vocab)
     }
     const messages = [
       { role: 'system', content: spcSystemPrompt(vocab) },
@@ -442,7 +442,28 @@ class ReviseApp extends ApplicationV2 {
       { role: 'user', content: buildPatchRevision([st.note.trim(), locked].filter(Boolean).join('\n\n'), 'the SPC above') }
     ]
     const patch = extractJson(await this.ask(messages, { area: 'forge.spc', timeout: 150000 }))
-    return patchIsEmpty(patch) ? info.before : normalizeSpc(mergePatch(info.before, patch), vocab, { spcType: info.before.spcType })
+    return patchIsEmpty(patch) ? info.before : this.checkSpc(normalizeSpc(mergePatch(info.before, patch), vocab, { spcType: info.before.spcType }), vocab)
+  }
+
+  /** 0.52.0: what a revised SPC says about people and places already in the chronicle is checked against them. */
+  async checkSpc (spc, vocab) {
+    const check = worldFixInstruction(worldFactsFor(JSON.stringify(spc), { selfName: spc.name, selfId: this.actor.id }))
+    if (!check) return spc
+    this.st.busy = 'Checking what it says about people and places already in the chronicle…'
+    await this.render()
+    try {
+      const json = JSON.stringify(spc)
+      const patch = extractJson(await this.ask([
+        { role: 'system', content: spcSystemPrompt(vocab) },
+        { role: 'user', content: `Here is the SPC to check:\n${json}\n\nFirst, return it exactly as it is.` },
+        { role: 'assistant', content: json },
+        { role: 'user', content: buildPatchRevision(check, 'the SPC above') }
+      ], { area: 'forge.spc', timeout: 150000 }))
+      return patchIsEmpty(patch) ? spc : normalizeSpc(mergePatch(spc, patch), vocab, { spcType: spc.spcType })
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err)
+      return spc
+    }
   }
 
   async save () {
