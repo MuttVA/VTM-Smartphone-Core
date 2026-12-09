@@ -10,6 +10,7 @@
  * Storyteller Utility page), or Markdown copied for the manuscript.
  */
 
+import { titledName } from './spec-item.js'
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { coteriesList, coterieBlock, addSection, updateSection } from './memory.js'
 import { requestContext } from './context.js'
@@ -141,7 +142,7 @@ function itemTicks (prepared, vocab) {
     ...(r.clan ? [`Clan: ${esc(r.clan.name)} ${mark(r.clan.hit)}`] : []),
     ...(r.predator ? [`Predator type: ${esc(r.predator.name)} ${r.predator.hit ? mark(r.predator.hit) : '<span class="vtm-forge-quiet">(noted in the biography)</span>'}`] : []),
     ...r.powers.map(p => `<span class="vtm-forge-lvl">Lv ${p.spec.level}</span> ${esc(p.spec.name)} <em>(${esc(discName(p.discipline))})</em> ${mark(p.hit)}`),
-    ...r.advantages.map(a => `${esc(a.spec.name)} <em>(${a.spec.kind}, ${a.spec.points})</em> ${mark(a.hit)}`),
+    ...r.advantages.map(a => `${esc(titledName(a.spec))} <em>(${a.spec.kind}, ${a.spec.points})</em> ${mark(a.hit)}`),
     ...r.equipment.map(e => `${esc(e.spec.name)} <em>(${e.spec.kind})</em> ${mark(e.hit)}`)
   ]
   return rows.length ? `<details class="vtm-forge-bio"><summary>What will be built on the sheet (${rows.length})</summary><ul class="vtm-forge-items">${rows.map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''

@@ -69,6 +69,16 @@ function normalizeTags (v) {
 }
 
 /** "•• Spare Plates", "Flaw: Dark Secret" -> "Spare Plates", "Dark Secret". */
+/** 0.54.0: "Resources (Darling Enterprises)" -> { name: 'Resources', title: 'Darling Enterprises' }. Pure. */
+export function splitTitle (name) {
+  const m = String(name ?? '').match(/^(.+?)\s*\((.+)\)\s*$/)
+  return m ? { name: m[1].trim(), title: m[2].trim() } : { name: String(name ?? ''), title: '' }
+}
+const cleanTitle = s => str(s, 80).replace(/^[("']+|[)"]+$/g, '').trim()
+
+/** 0.54.0: the name a Background, Merit or Flaw goes by on the sheet: its title in brackets. Pure. */
+export const titledName = item => (item?.title && !String(item.name).includes('(') ? `${item.name} (${item.title})` : item?.name ?? '')
+
 export const cleanName = s => str(s, 100).replace(/^[\s•·●○◦*\-–—]+/, '').replace(/^(merit|flaw|background|boon|power|unique (?:power|ability))\s*:\s*/i, '').trim()
 
 /** A pool written as an array or as "Dexterity + Athletics" -> valid, de-duplicated paths (max 4). */
@@ -162,6 +172,10 @@ export function normalizeItem (raw, vocab, { forceKind, discipline, allowed, fal
     item.amalgam = kind === 'power' ? str(raw.amalgam, 200) : ''
     item.prerequisite = str(raw.prerequisite, 160)
   } else if (kind === 'merit' || kind === 'flaw' || kind === 'background') {
+    // 0.54.0: the specific thing it is, shown in brackets on the sheet: "Resources (The Booty Ho' & Entertainment Empire)"
+    const split = splitTitle(item.name)
+    item.name = split.name
+    item.title = cleanTitle(raw.title ?? raw.subject ?? raw.specific) || split.title
     item.points = int(raw.points ?? raw.dots ?? raw.cost, 0, 5, kind === 'background' ? 1 : 1)
     if (GRANTABLE.includes(kind)) {
       const grants = normalizeGrants(raw.grants, vocab, warnings)

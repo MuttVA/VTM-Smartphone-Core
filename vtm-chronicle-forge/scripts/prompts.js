@@ -47,7 +47,7 @@ const SPC_SCHEMA = `{
   "werewolf": { "auspice": "ragabash | theurge | philodox | galliard | ahroun", "tribe": "a real Garou tribe, e.g. 'Silver Fangs', 'Bone Gnawers', 'Black Furies'", "rage": 3, "renown": { "glory": 1, "honor": 1, "wisdom": 1 } },
   "gifts": [ { "gift": "a Gift category key from the list below (an auspice, a tribe, 'native', or 'rite')", "dots": 2, "powers": [ { "name": "a real Gift name of that category, or an invented one", "level": 1, "cost": 1, "willpowerCost": 0, "renown": "glory | honor | wisdom", "description": "short rules/flavor text (only needed if you invent it)" } ] } ],
   "traits": [ { "name": "Special ability or trait", "dice": 6, "text": "what it does" } ],
-  "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "points": 2, "text": "how it shows up", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
+  "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "title": "the specific thing it is, as a short proper title (Contacts: LVMPD Vice; Resources: The Booty Ho' & Entertainment Empire)", "points": 2, "text": "how it shows up", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "gear": [ { "kind": "weapon", "name": "Glock 19", "weaponType": "ranged", "weaponValue": 3, "text": "concealable" }, { "kind": "armor", "name": "Kevlar vest", "armorValue": 2 }, { "kind": "gear", "name": "Burner phone" } ],
   "bio": { "concept": "", "ambition": "", "desire": "", "appearance": "", "personality": "", "history": "", "secrets": "GM-only truths", "hooks": ["adventure hooks tied to the chronicle"] }
 }`

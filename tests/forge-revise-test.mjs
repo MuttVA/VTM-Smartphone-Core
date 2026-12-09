@@ -26,6 +26,15 @@ ok(BI.fitHitToSpec(structuredClone(fit), spec).system.description.match(/vtm-for
 const power = BI.fitHitToSpec({ name: 'Awe', type: 'power', system: { discipline: 'Presence', level: 1 } }, { kind: 'power', name: 'Awe' }, { discipline: 'presence' })
 ok(power.system.discipline === 'presence', 'a library power sits under the sheet\'s Discipline key')
 
+// ---------------------------------------------------- 0.54.0: titles in brackets
+const titled = SI.normalizeItem({ name: 'Resources', title: "The Booty Ho' & Entertainment Empire", points: 4 }, vocab, { forceKind: 'background' })
+ok(titled.name === 'Resources' && SI.titledName(titled) === "Resources (The Booty Ho' & Entertainment Empire)", 'a Background keeps its plain name and shows its title in brackets')
+const back = SI.normalizeItem({ name: 'Contacts (LVMPD Vice)', points: 2 }, vocab, { forceKind: 'background' })
+ok(back.name === 'Contacts' && back.title === 'LVMPD Vice', 'a sheet item read back splits into name and title')
+ok(BI.buildItemData(titled, {}).name === "Resources (The Booty Ho' & Entertainment Empire)", 'a new item gets the titled name')
+ok(BI.fitHitToSpec(structuredClone(resources), titled).name === "Resources (The Booty Ho' & Entertainment Empire)", 'a library copy gets the titled name')
+ok(SI.titledName(SI.normalizeItem({ name: 'Iron Will', points: 5 }, vocab, { forceKind: 'merit' })) === 'Iron Will', 'no title, no brackets')
+
 // ---------------------------------------------------- lumped gear
 const split = SI.splitLumpedGear(['Designer couture, jewelry, luxury vehicles, private correspondence and prestation records.', { kind: 'weapon', name: 'Knife, serrated', weaponValue: 2 }, 'Burner phone'])
 ok(split.length === 7 && split[0].name === 'Designer couture' && split[4].name === 'Prestation records', 'a comma list of gear becomes one entry per thing')

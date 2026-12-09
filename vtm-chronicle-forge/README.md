@@ -1173,3 +1173,9 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 - Foundry can't change an actor's type, so **Create full ..., replacing the SPC** makes a new actor in the SPC's folder and moves every link the suite kept to the old one: its own flags (phone number, Twitter account, cast place and stance), ownership, coterie, token art, other modules' sheet items, every suite world setting (Maps, Holdings, Bank, Dead Drop, Calls...), users' suite flags, the suite flags of journals, actors and items, journal @UUID links, coterie member lists and scene tokens. The result says what moved.
 - The old SPC is kept, renamed "(converted)" in a "Converted SPCs" folder and left out of the cast; delete it once you're happy.
 - New `scripts/convert-world.js`; tests in `tests/forge-convert-test.mjs`.
+
+## 0.54.0 (2026-12-09): Backgrounds, Merits and Flaws show what they are
+
+- Every Background, Merit and Flaw the AI writes now has a `title`, the specific business, person, place or thing behind it, and goes on the sheet as **Resources (The Booty Ho' & Entertainment Empire)**, **Contacts (LVMPD Vice)**, **Enemy (Detective Ana Ruiz)**. Traits with nothing specific behind them (Iron Will) stay plain.
+- Profile sheets, Quick SPCs and compendium copies all get it; the compendium is still searched by the plain name, so the book text is still found. A sheet read back (Revise, Profile edit) splits "Name (Title)" again, so titles survive revisions.
+- Existing characters: Revise -> Fine-tune with a note like "give every Background, Merit and Flaw its title".

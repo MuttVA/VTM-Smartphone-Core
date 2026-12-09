@@ -18,7 +18,7 @@
  * silent edits: the Storyteller stays the final word.
  */
 
-import { normalizeItem, splitLumpedGear } from './spec-item.js'
+import { normalizeItem, splitLumpedGear, titledName } from './spec-item.js'
 import { normalizeDisciplines, normalizeEdges, normalizeGifts, ordinal } from './spec-spc.js'
 import { groupByType } from './vocab.js'
 
@@ -396,7 +396,7 @@ export function traitLines (sheet, vocab) {
   add('Disciplines and Powers', sheet.disciplines.map(d => `${nameOf(vocab.disciplines, d.discipline)} ${d.dots}${d.powers.length ? ` (${d.powers.map(p => p.name).join(', ')})` : ''}`).join('; '))
   add('Edges and Perks', sheet.edges.map(e => `${nameOf(vocab.edges, e.edge)} ${e.dots}${e.perks.length ? ` (${e.perks.map(p => p.name).join(', ')})` : ''}`).join('; '))
   add('Gifts', sheet.gifts.map(g => `${nameOf(vocab.gifts, g.gift)} ${g.dots}${g.powers.length ? ` (${g.powers.map(p => p.name).join(', ')})` : ''}`).join('; '))
-  add('Advantages', [...sheet.advantages.map(a => `${a.name} ${a.points}${a.note ? ` (${a.note})` : ''}`), ...sheet.distinctions].join('; '))
+  add('Advantages', [...sheet.advantages.map(a => `${titledName(a)} ${a.points}${a.note ? ` (${a.note})` : ''}`), ...sheet.distinctions].join('; '))
   add('Flaws', sheet.flaws.map(f => `${f.name} ${f.points}${f.note ? ` (${f.note})` : ''}`).join('; '))
   add('Equipment', sheet.equipment.map(e => `${e.name}${e.kind === 'weapon' ? ` (weapon ${e.weaponValue})` : e.kind === 'armor' ? ` (armor ${e.armorValue})` : ''}`).join('; '))
   add('Common Dice Pools', sheet.dicePools.map(p => `${p.label}: ${p.paths.map(vocab.label).join(' + ')} (${poolDice(p.paths, sheet)} dice)`).join('; '))

@@ -107,7 +107,7 @@ function entryText (e) {
   if (e.conviction) return `${e.conviction}${e.touchstone ? ` (Touchstone: ${e.touchstone})` : ''}`
   if (e.skill && e.value != null) return `${titled(e.skill)} ${e.value}`
   if (e.people) return `${list(e.people).map(p => `${p.name}${p.stance ? ` (${p.stance})` : ''}`).join(', ')}: ${e.text ?? ''}`
-  const head = e.name ?? e.title ?? e.label ?? ''
+  const head = e.name && e.title && e.points != null && !String(e.name).includes('(') ? `${e.name} (${e.title})` : e.name ?? e.title ?? e.label ?? ''
   const dots = e.points != null ? ` ${e.points}` : e.dice != null ? ` ${e.dice} dice` : ''
   const rating = e.rating ? ` [${e.rating}]` : ''
   const body = e.note ?? e.text ?? e.description ?? e.brief ?? (e.paths ? e.paths.join(' + ') : '')

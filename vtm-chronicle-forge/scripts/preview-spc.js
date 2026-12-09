@@ -7,6 +7,7 @@
  * be copied) or is new (it will be generated).
  */
 
+import { titledName } from './spec-item.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { sourceLabel } from './packs.js'
 
@@ -58,7 +59,7 @@ export function spcPreview (spec, resolved, vocab, { busy = false, qty = 1, edit
 
   const traits = spec.traits.length ? `<h4>Traits</h4>${spec.traits.map(t => `<div class="vtm-forge-feature"><strong>${esc(t.name)}</strong>${t.dice ? ` <span class="vtm-forge-mech">${t.dice} dice</span>` : ''} ${esc(t.text)}</div>`).join('')}` : ''
 
-  const features = spec.features.length ? `<h4>Merits, flaws and backgrounds</h4><ul class="vtm-forge-items">${spec.features.map(f => `<li>${esc(f.name)} <em>(${f.kind}, ${f.points})</em> ${mark(featureHits.get(f))}</li>`).join('')}</ul>` : ''
+  const features = spec.features.length ? `<h4>Merits, flaws and backgrounds</h4><ul class="vtm-forge-items">${spec.features.map(f => `<li>${esc(titledName(f))} <em>(${f.kind}, ${f.points})</em> ${mark(featureHits.get(f))}</li>`).join('')}</ul>` : ''
   const gear = spec.gear.length ? `<h4>Gear</h4><ul class="vtm-forge-items">${spec.gear.map(g => `<li>${esc(g.name)} <em>(${g.kind}${g.kind === 'weapon' ? `, ${g.weaponType}, value ${g.weaponValue}` : g.kind === 'armor' ? `, armor ${g.armorValue}` : ''})</em> ${mark(gearHits.get(g))}</li>`).join('')}</ul>` : ''
 
   return `<section class="vtm-forge-card vtm-forge-preview">

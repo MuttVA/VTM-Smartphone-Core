@@ -14,7 +14,7 @@
  */
 
 import { MODULE_ID } from './ai.js'
-import { POWER_KINDS } from './spec-item.js'
+import { POWER_KINDS, titledName } from './spec-item.js'
 import { findPreferredPowerPack } from './packs.js'
 
 const ICON = {
@@ -111,7 +111,7 @@ export function buildItemData (item, { vocab, folder, prompt, model, place } = {
   }
 
   return {
-    name: item.name,
+    name: titledName(item),
     type: ITEM_TYPE[item.kind],
     img: ICON[item.kind],
     ...(folder ? { folder } : {}),
@@ -147,6 +147,7 @@ export function fitHitToSpec (data, spec, { discipline = '' } = {}) {
   }
   if (FEATURE_KINDS.includes(spec.kind)) {
     if (Number.isFinite(Number(spec.points))) data.system.points = Number(spec.points)
+    if (spec.title) data.name = titledName({ name: data.name, title: spec.title })
     if (!data.system.featuretype) data.system.featuretype = spec.kind
     withOwn()
   } else if (GEAR_KINDS.includes(spec.kind)) {
