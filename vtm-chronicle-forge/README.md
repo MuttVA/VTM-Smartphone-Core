@@ -1194,3 +1194,9 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 
 - The default "Keep out of the writing" list is now only the words that turn into "the Ledger" / "the Compact" naming: audit, ledger, paperwork, dossier, spreadsheet, accounting, bookkeeping, invoice, clipboard, compact, accord, concord, charter, tally. Plain nouns (record, file, document, archive, protocol, registry, receipt, catalog, inventory) are off it, and taken off a list you saved once; add any back if you want them.
 - After a profile is written, passages that still use a banned word are rewritten 4 fields at a time, in up to two rounds, instead of all at once (which left most of them).
+
+## 0.55.3 (2026-12-09): no more entries cut off with "…"
+
+- Profile entries had hard safety caps (Domain and Thralls entries 900 characters, about 150 words) that a Major or Prince profile easily runs past, so they were cut with "…" before Tighten to length ever saw them. The caps are raised well above every tier's targets (Domain, Thralls, Schemes and Relationships 2,000 characters; Mask and Mien 2,400; the two histories 8,000), and the length warning plus Tighten to length handle long profiles.
+- If something still runs past a cap, it now ends at the last whole sentence instead of mid-thought.
+- Entries already saved cut off stay that way: Revise -> Fine-tune "finish the Domain and Thralls entries that end in …".

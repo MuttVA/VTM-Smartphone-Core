@@ -80,7 +80,19 @@ const str = (v, max = 6000) => (typeof v === 'string' ? v.trim().slice(0, max) :
 // boundary rather than hard-sliced, so an AI reply that overruns its cap loses a clause at the end,
 // not a mid-word/mid-sentence fragment — and the "…" it leaves behind is a visible sign it happened,
 // where a raw slice would silently look like the AI just stopped there on its own.
-const prose = (v, max) => clip(typeof v === 'string' ? v.trim() : v == null ? '' : String(v), max)
+// 0.55.3: an overrun now ends at the last whole sentence that fits (no "…" mid-thought); the word-boundary
+// clip with "…" is only the fallback when no sentence ends in the last 40%
+export function sentenceClip (s, n) {
+  s = String(s ?? '')
+  if (s.length <= n) return s
+  const cut = s.slice(0, n)
+  let end = -1
+  const re = /[.!?]["”’')\]]*(?=\s|$)/g
+  let m
+  while ((m = re.exec(cut))) end = m.index + m[0].length
+  return end > n * 0.6 ? cut.slice(0, end).trimEnd() : clip(s, n)
+}
+const prose = (v, max) => sentenceClip(typeof v === 'string' ? v.trim() : v == null ? '' : String(v), max)
 const list = v => (Array.isArray(v) ? v : v ? [v] : [])
 const strings = (v, max = 400) => list(v).map(x => str(x, max)).filter(Boolean)
 const cap = s => (s ? `${s[0].toUpperCase()}${s.slice(1)}` : s)
@@ -103,7 +115,7 @@ const verdict = v => {
 function normalizeRelationship (r) {
   const people = list(r?.people).map(p => (typeof p === 'string' ? { name: str(p, 120), stance: '' } : { name: str(p?.name, 120), stance: cap(str(p?.stance ?? p?.emotion, 60)) })).filter(p => p.name).slice(0, 4)
   if (!people.length && r?.name) people.push({ name: str(r.name, 120), stance: cap(str(r?.stance ?? r?.emotion, 60)) })
-  return { people, name: people.map(p => p.name).join(', '), stance: people[0]?.stance ?? '', text: prose(r?.text ?? r?.description, 1200) }
+  return { people, name: people.map(p => p.name).join(', '), stance: people[0]?.stance ?? '', text: prose(r?.text ?? r?.description, 2000) }
 }
 
 /** The bold label of a relationship bullet: "Medgar (Brotherhood) Langston (Loyal)". */
@@ -120,9 +132,9 @@ export function normalizeProfile (raw) {
     epitaph: str(raw.epitaph, 120),
     quote: str(raw.quote, 500).replace(/^["“”']+|["“”']+$/g, ''),
     mortalTitle: str(raw.mortalTitle ?? raw.mortalSubtitle, 120),
-    mortalDays: prose(raw.mortalDays, 5000),
+    mortalDays: prose(raw.mortalDays, 8000),
     nightsTitle: str(raw.nightsTitle ?? raw.nightsSubtitle ?? raw.kindredTitle, 120),
-    nights: prose(raw.nights ?? raw.kindredNights, 5000),
+    nights: prose(raw.nights ?? raw.kindredNights, 8000),
     // Per-entry caps below are sized so that maxing every field AND every entry at once — the
     // AI ignoring the word-count guidance entirely — still lands in the low tens of thousands of
     // characters, not the ~77,000 the old caps allowed (mortalDays/nights 6000 each, mask/mien 3000
@@ -131,22 +143,24 @@ export function normalizeProfile (raw) {
     // silently cut off mid-sentence to fit). This is still a generous backstop, not the real target;
     // the "aim for ~N words" line in the prompt is what should actually keep a well-behaved model in
     // range — these caps only stop a model that ignores it from running unbounded.
-    schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 1200]]),
-    domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 900]]),
-    tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 900]]),
+    // 0.55.3: raised again (a Major profile's 150-word Domain entries were being cut at 900 characters
+    // before Tighten to length ever saw them); the length check and Tighten handle overruns now.
+    schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 2000]]),
+    domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
+    tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
     relationships: list(raw.relationships).slice(0, 6).map(normalizeRelationship).filter(r => r.name),
     whispers: list(raw.whispers).slice(0, 5).map(w => ({
       title: str(w?.title ?? w?.name, 160),
-      text: prose(w?.text ?? w?.rumor, 600),
+      text: prose(w?.text ?? w?.rumor, 1000),
       verdict: verdict(w?.verdict),
-      explanation: prose(w?.explanation, 700),
+      explanation: prose(w?.explanation, 1200),
       evidence: str(w?.evidence, 500),
       consequence: str(w?.consequence, 500)
     })).filter(w => w.title),
-    mask: prose(raw.mask, 1500),
-    mien: prose(raw.mien, 1500),
+    mask: prose(raw.mask, 2400),
+    mien: prose(raw.mien, 2400),
     statNote: prose(raw.statNote ?? raw.note, 600),
-    presentation: prose(raw.presentation, 1000),
+    presentation: prose(raw.presentation, 1800),
     canonConnections: strings(raw.canonConnections, 400).slice(0, 12),
     newLore: strings(raw.newLore, 400).slice(0, 12),
     knowledge: {

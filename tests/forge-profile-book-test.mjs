@@ -128,5 +128,11 @@ ok(rows.find(x => x.label === 'Attributes').groups.flat().every(i => i.path.star
 ok(rows.find(x => x.label === 'Skills').add.options.some(o => o[0] === 'athletics') && !rows.find(x => x.label === 'Skills').add.options.some(o => o[0] === 'brawl'), 'the add list offers only Skills not yet rated')
 ok(SE.parseSkill('Grappling, Boxing 3').specialties.join() === 'Grappling,Boxing', 'specialties before the number')
 
+// 0.55.3: long Domain entries are kept, and an overrun ends on a whole sentence
+const longText = 'Evelyn keeps the floor. '.repeat(60)
+const lp = SP.normalizeProfile({ domain: [{ name: 'Penthouse 47', text: longText.slice(0, 1400) }] })
+ok(lp.domain[0].text.length >= 1350 && !lp.domain[0].text.endsWith('…'), 'a 1,400-character Domain entry is kept whole')
+ok(SP.sentenceClip('One two three. Four five six seven. Eight nine ten eleven', 45) === 'One two three. Four five six seven.', 'an overrun ends on the last whole sentence')
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)
