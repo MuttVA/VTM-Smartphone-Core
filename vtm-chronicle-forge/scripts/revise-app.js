@@ -303,7 +303,7 @@ class ReviseApp extends ApplicationV2 {
   }
 
   /** A streamed AI reply with a live character count. */
-  async ask (messages, area, timeout = 240000) {
+  async ask (messages, { area = 'forge.profile.sheet', timeout = 240000 } = {}) {
     const base = this.st.busy
     const onProgress = text => {
       const line = this.element?.querySelector('.vtm-forge-status')
@@ -349,7 +349,7 @@ class ReviseApp extends ApplicationV2 {
           request: newConceptSheetRequest({ note: st.note, sheetJson, charType: info.before.charType, notes: info.notes, locked }),
           charType: info.before.charType, ageClass: '', powerTier: st.powerTier, existingNames: others, context: ctx
         })
-        const reply = await this.ask([{ role: 'system', content: sheetSystemPrompt(vocab, st.powerTier) }, { role: 'user', content: user }], 'forge.profile.sheet')
+        const reply = await this.ask([{ role: 'system', content: sheetSystemPrompt(vocab, st.powerTier) }, { role: 'user', content: user }], { area: 'forge.profile.sheet' })
         after = normalizeSheet(extractJson(reply), vocab, { charType: info.before.charType, powerTier: st.powerTier })
       } else {
         const messages = [
@@ -358,7 +358,7 @@ class ReviseApp extends ApplicationV2 {
           { role: 'assistant', content: sheetJson },
           { role: 'user', content: buildSheetPatch([st.note.trim(), locked].filter(Boolean).join('\n\n')) }
         ]
-        const patch = extractJson(await this.ask(messages, 'forge.profile.sheet', 150000))
+        const patch = extractJson(await this.ask(messages, { area: 'forge.profile.sheet', timeout: 150000 }))
         after = patchIsEmpty(patch) ? info.before : normalizeSheet(mergePatch(info.before, patch), vocab, { charType: info.before.charType, powerTier: info.before.powerTier })
       }
       after = enforceLocks('sheet', info.before, after, locks)
@@ -389,11 +389,11 @@ class ReviseApp extends ApplicationV2 {
           { role: 'assistant', content: profileJson },
           { role: 'user', content: buildProfilePatch(extras, sheetRows.some(r => r.changed) ? sheetForProse(after, vocab) : '') }
         ]
-        const patch = extractJson(await this.ask(messages, 'forge.profile.prose', 300000))
+        const patch = extractJson(await this.ask(messages, { area: 'forge.profile.prose', timeout: 300000 }))
         profile = patchIsEmpty(patch) ? info.profile : normalizeProfile(mergePatch(info.profile, patch))
       } else {
         const user = buildProfileRequest({ request: extras, detail: tier, sheetJson: sheetForProse(after, vocab), context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.profile.prose') })
-        profile = normalizeProfile(extractJson(await this.ask([{ role: 'system', content: profileSystemPrompt(tier) }, { role: 'user', content: user }], 'forge.profile.prose', 300000)))
+        profile = normalizeProfile(extractJson(await this.ask([{ role: 'system', content: profileSystemPrompt(tier) }, { role: 'user', content: user }], { area: 'forge.profile.prose', timeout: 300000 })))
       }
       profile = enforceProfileLocks(info.profile, profile, locks)
       const rows = diffSections('sheet', info.before, after, { beforeProfile: info.profile, afterProfile: profile })
@@ -409,7 +409,7 @@ class ReviseApp extends ApplicationV2 {
     await this.render()
     if (st.mode === 'concept') {
       const request = [`REVISION: NEW CONCEPT. Rebuild this EXISTING character around: ${st.note.trim()}`, `Keep what still fits from the character as they are now:\n${json}`, info.notes ? `What is written on their sheet now:\n${info.notes}` : '', locked, `Names already used by other actors (never reuse): ${others.slice(0, 150).join('; ')}`].filter(Boolean).join('\n\n')
-      const reply = await this.ask([{ role: 'system', content: spcSystemPrompt(vocab) }, { role: 'user', content: buildSpcRequest({ request, spcType: info.before.spcType, tier: info.before.tier, context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.spc') }) }], 'forge.spc')
+      const reply = await this.ask([{ role: 'system', content: spcSystemPrompt(vocab) }, { role: 'user', content: buildSpcRequest({ request, spcType: info.before.spcType, tier: info.before.tier, context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.spc') }) }], { area: 'forge.spc' })
       return normalizeSpc(extractJson(reply), vocab, { spcType: info.before.spcType })
     }
     const messages = [
@@ -418,7 +418,7 @@ class ReviseApp extends ApplicationV2 {
       { role: 'assistant', content: json },
       { role: 'user', content: buildPatchRevision([st.note.trim(), locked].filter(Boolean).join('\n\n'), 'the SPC above') }
     ]
-    const patch = extractJson(await this.ask(messages, 'forge.spc', 150000))
+    const patch = extractJson(await this.ask(messages, { area: 'forge.spc', timeout: 150000 }))
     return patchIsEmpty(patch) ? info.before : normalizeSpc(mergePatch(info.before, patch), vocab, { spcType: info.before.spcType })
   }
 
