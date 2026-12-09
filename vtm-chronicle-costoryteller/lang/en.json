@@ -353,6 +353,27 @@
       "SwitchTitle": "Another night is running",
       "SwitchConfirm": "{title} is still running. Stop it and start this one? Its record stays on its journal, and you can carry it on later.",
       "DraftGone": "That prep draft is gone."
+    },
+    "Fresh": {
+      "Title": "Start fresh",
+      "Hint": "Clears what the Co-Storyteller has built up so it starts again from the chronicle as it is now, for example after you finish the court's sheets. Nothing is deleted: what you tick goes into a \"Co-Storyteller archive\" journal folder, and you can put it back.",
+      "Kept": "Always kept: every character and sheet, the Forge's Chronicle Memory, Register, threads, boons, Cast, Lore and session journals, the other apps, and this persona and its settings. Cards you already applied stay applied.",
+      "Go": "Start fresh…",
+      "Restore": "Restore the last archive",
+      "Empty": "nothing yet",
+      "Count": {
+        "talk": "{n} conversation(s)",
+        "city": "{n} board entries",
+        "prep": "{n} draft(s)",
+        "night": "{n} saved",
+        "library": "{n} file(s)"
+      },
+      "NonePicked": "Tick at least one thing to clear.",
+      "Confirm": "Archive and clear: {parts}. They go into the \"Co-Storyteller archive\" folder in the Journal tab, and Restore the last archive puts them back. Go ahead?",
+      "Done": "Started fresh. The old ones are in the journal \"{name}\" and its folder.",
+      "RestoreConfirm": "Put back what \"{name}\" archived? Anything you have started since (a new conversation journal, board or drafts) stays, and that part of the archive stays archived.",
+      "Restored": "Restored: {back}.",
+      "Skipped": "Left archived because a new one was started or it was deleted: {skipped}."
     }
   }
 }

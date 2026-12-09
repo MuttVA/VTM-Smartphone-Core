@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.9.0 |
+| vtm-chronicle-costoryteller | 0.10.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.50.0 |
@@ -58,6 +58,16 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Co-Storyteller 0.10.0 Start fresh
+
+Poorly wanted a soft reset after starting Co-ST before the court's sheets were done. New
+`scripts/reset.js` (Persona tab panel): archives instead of deleting. Each chosen journal
+(flags `isConversations`, `isCity`, `isPrep`, `isLibrary`) is renamed, moved into the
+"Co-Storyteller archive" folder, flag swapped for `archivedFlag`; settings `night`/`seeds` and
+the `night`/`runSheet` flags on session journals are copied into an archive journal (flag
+`archive`) and cleared. Restore puts back what has not started over since. Window restarts via
+hook `vtm-chronicle-costoryteller.fresh`. Mock-tested in Node; not tried in Foundry.
 
 ## What changed recently (2026-12-09): Maps 1.6.0 place photos and pin colours
 

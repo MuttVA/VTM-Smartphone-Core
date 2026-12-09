@@ -11,6 +11,7 @@
  * template strings and re-bound after each draw, like the Forge.
  */
 
+import { PARTS, DEFAULT_PARTS, whatIsThere, startFresh, lastArchive, restoreLast } from './reset.js'
 import { chronicleCity, isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAttachment, forgeApi } from './forge-bridge.js'
 import { runTurn, toolMode } from './agent.js'
 import { applyCard } from './apply.js'
@@ -278,7 +279,21 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       <label class="vtm-cost-switch"><input type="checkbox" name="includeTable" ${setting('includeTable', true) ? 'checked' : ''}> ${L('IncludeTable')}</label>
       <hr>
       <p class="vtm-cost-hint">${L('ConnectionHint', { model: esc(getConnection().model || L('NoModel')) })} <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="open-forge">${L('OpenForge')}</button></p>
+      ${this.freshPanel()}
     </div>`
+  }
+
+  // 0.10: Start fresh (a soft reset that archives instead of deleting)
+  freshPanel () {
+    const there = whatIsThere()
+    const last = lastArchive()
+    return `<hr><section class="vtm-cost-fresh">
+      <h3><i class="fa-solid fa-broom"></i> ${L('Fresh.Title')}</h3>
+      <p class="vtm-cost-hint">${L('Fresh.Hint')}</p>
+      ${Object.entries(PARTS).map(([id, [, label]]) => `<label class="vtm-cost-switch"><input type="checkbox" name="fresh-${id}" ${DEFAULT_PARTS.includes(id) ? 'checked' : ''}> ${esc(label)} <span class="vtm-cost-quiet">(${there[id] ? esc(L(`Fresh.Count.${id}`, { n: there[id] })) : L('Fresh.Empty')})</span></label>`).join('')}
+      <p class="vtm-cost-hint">${L('Fresh.Kept')}</p>
+      <div class="vtm-cost-row"><button type="button" class="vtm-cost-btn" data-act="fresh-start"><i class="fa-solid fa-broom"></i> ${L('Fresh.Go')}</button>${last ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="fresh-restore" title="${esc(last.name)}"><i class="fa-solid fa-clock-rotate-left"></i> ${L('Fresh.Restore')}</button>` : ''}</div>
+    </section>`
   }
 
   // ------------------------------------------------------------------ bind
@@ -492,6 +507,28 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     on('[name="toolMode"]', async (e, n) => { await game.settings.set(MODULE_ID, 'toolMode', n.value); this.draw() }, 'change')
     on('[name="includeTable"]', async (e, n) => { await game.settings.set(MODULE_ID, 'includeTable', n.checked) }, 'change')
     on('[data-act="forget-learned"]', async () => { await game.settings.set(MODULE_ID, 'learnedModes', {}); this.draw() })
+    on('[data-act="fresh-start"]', async () => {
+      if (this.busy) return ui.notifications.warn(L('City.Busy'))
+      const parts = Object.keys(PARTS).filter(id => this.root.querySelector(`[name="fresh-${id}"]`)?.checked)
+      if (!parts.length) return ui.notifications.warn(L('Fresh.NonePicked'))
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Fresh.Title') }, content: `<p>${esc(L('Fresh.Confirm', { parts: parts.map(id => PARTS[id][1]).join('; ') }))}</p>` })
+      if (!ok) return
+      try {
+        const a = await startFresh(parts)
+        ui.notifications.info(L('Fresh.Done', { name: a.name }))
+        Hooks.callAll(`${MODULE_ID}.fresh`)
+      } catch (err) { console.error(`${MODULE_ID} |`, err); ui.notifications.error(err.message) }
+    })
+    on('[data-act="fresh-restore"]', async () => {
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Fresh.Restore') }, content: `<p>${esc(L('Fresh.RestoreConfirm', { name: lastArchive()?.name ?? '' }))}</p>` })
+      if (!ok) return
+      try {
+        const { back, skipped } = await restoreLast()
+        ui.notifications.info(L('Fresh.Restored', { back: back.join(', ') || '—' }))
+        if (skipped.length) ui.notifications.warn(L('Fresh.Skipped', { skipped: skipped.join(', ') }))
+        Hooks.callAll(`${MODULE_ID}.fresh`)
+      } catch (err) { console.error(`${MODULE_ID} |`, err); ui.notifications.error(err.message) }
+    })
   }
 
   // ------------------------------------------------------------------ send

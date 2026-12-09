@@ -425,3 +425,7 @@ body:not(.vtmc-ui) #vtm-cost-toggle { border: 1px solid #c0384c; background: rad
 .vtm-cost-livephones { display: grid; gap: 6px; margin: 8px 0; }
 .vtm-cost-livephones .vtm-cost-handout { display: grid; gap: 4px; }
 .vtm-cost-livephones .vtm-cost-btn { justify-self: start; }
+
+/* 0.10: Start fresh */
+.vtm-cost-fresh { display: grid; gap: 6px; }
+.vtm-cost-fresh h3 { margin: 0; }

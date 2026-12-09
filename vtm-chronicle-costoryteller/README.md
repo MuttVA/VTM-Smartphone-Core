@@ -149,6 +149,21 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## Start fresh (0.10.0)
+
+A soft reset, at the bottom of the **Persona** tab. Tick what to clear: conversations, the city
+board, the prep drafts, Tonight and Dawn (the night running, the Dawn seeds and the nights recorded
+on session journals) and, unticked by default, the reference library. **Start fresh** archives them
+instead of deleting: the journals are renamed "(archived …)" and moved to a **Co-Storyteller
+archive** journal folder, with an archive journal that keeps the settings and the night records.
+The window then reopens on an empty Overview. **Restore the last archive** puts it all back, except
+any part you have started over since.
+
+Never touched: actors and sheets, the Forge's Chronicle Memory, Register, threads, boons, Cast,
+Lore and session journals, the other apps, and the persona and its settings. The Co-Storyteller
+reads the chronicle fresh on every request anyway, so once the sheets are done it sees them.
+Not yet tried in Foundry.
+
 ## The phones, the map and the pictures (0.8.0)
 
 The Co-Storyteller now reaches the rest of the suite. Each part works only when its module is on,

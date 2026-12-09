@@ -29,6 +29,14 @@ export function openCoStoryteller ({ message = '', tab = '' } = {}) {
   return app
 }
 
+// 0.10: after Start fresh / Restore, the window starts over (its conversation, city and prep state are in memory)
+Hooks.on(`${MODULE_ID}.fresh`, async () => {
+  const was = app
+  app = null
+  await was?.close?.()
+  openCoStoryteller({ tab: 'overview' })
+})
+
 // ------------------------------------------------------------ toggle button
 
 const clamp = (x, y) => ({ x: Math.min(Math.max(x, 8), Math.max(8, window.innerWidth - SIZE - 8)), y: Math.min(Math.max(y, 8), Math.max(8, window.innerHeight - SIZE - 8)) })
