@@ -913,6 +913,15 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.51.2 (2026-12-09): relationships between existing characters are kept too
+
+0.51.1 sent each mentioned person's facts and the start of their journal, which could miss who they
+are bound to: Sterling's profile made Dahlia du Pont a free agent courting nobody, though her own
+profile has her as Vincent Morello's lover and closest confidant. Each mentioned person now also comes
+with their relationships from their own profile and their sire (the ones with the new character and
+with the other people mentioned first, in full), and the check after writing rewrites any dealings
+their bonds rule out.
+
 ## 0.51.1 (2026-12-09): people already in the chronicle are written as they are
 
 A new profile could name someone who already has a sheet (Sterling's rival Sebastian St. Clair) and

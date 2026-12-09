@@ -147,5 +147,15 @@ ok(/never add facts/.test(block) && /9th Generation/.test(block) && /tolerates S
 ok(PF.peopleBlock([], () => '') === '', 'nobody mentioned: no block')
 ok(/Correct anything that contradicts/.test(PF.peopleFixInstruction(block)), 'the fix instruction asks for corrections only')
 
+// 0.51.2: their relationships go with them, the ones with the new character and the others mentioned first
+const dahlia = { id: 'd', name: 'Dahlia du Pont', what: 'Toreador', facts: 'vampire; Toreador; 9th Generation', epitaph: 'The Darling', rels: [{ name: 'Miriam Heller', stance: 'Rival', text: 'Polite warfare.' }, { name: 'Vincent Morello', stance: 'Possessive Love', text: 'She has loved Vincent since 1998 and is his most trusted confidant.' }] }
+const rl = PF.relationshipLines(dahlia, { about: 'Sterling Goldwyn', others: ['Vincent Morello'] })
+ok(rl.startsWith('- Vincent Morello (Possessive Love)') && rl.includes('Miriam Heller'), 'relationships with the other people mentioned come first')
+const db = PF.peopleBlock([dahlia], () => '', 'Sterling Goldwyn')
+ok(/Possessive Love/.test(db) && /where their loyalty lies/.test(db) && (db.match(/Toreador/g) || []).length === 1, 'the block carries their bonds, once-only facts, and asks for loyalty to be respected')
+ok(/courting the vote/.test(PF.peopleFixInstruction(db)), 'the check rewrites dealings their bonds rule out')
+const ce = W.castEntry({ id: 'v', name: 'Vincent Morello', type: 'vampire', system: { headers: { sire: 'Salvatore Falcone' } }, flags: { 'vtm-chronicle-forge': { generated: true, profile: { epitaph: 'The Prince', relationships: [{ name: "Dahlia 'Dolly' du Pont", stance: 'Possessive Love', text: 'Dolly is his Herald.' }] } } }, items: [] })
+ok(ce.rels.length === 2 && ce.rels[0].stance === 'Sire' && ce.epitaph === 'The Prince', 'a cast entry carries the profile\'s relationships and the sire')
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

@@ -121,7 +121,12 @@ export function castEntry (a, { pcIds = new Set(), groupsOf = {}, moduleId = 'vt
 
   const facts = factsOf({ kind, clan, sect, concept, sheet, spec, headers, sys })
 
-  return { id, name: a.name, what, facts, place, placeFrom: f.castPlace ? 'gm' : place ? 'sheet' : '', groups, stance, pc, note, bio, card: pc ? null : card({ bioHtml, gmHtml, headers, spec, profile, ties, summary }) }
+  // 0.51.2: who they are bound to, from their own Forge profile (lover, sire, rival...), so others are written consistently with it
+  const rels = (profile.relationships ?? []).map(r => ({ name: r.name ?? '', stance: r.stance ?? '', text: plain(r.text) })).filter(r => r.name)
+  if (headers.sire && !rels.some(r => norm(r.name) === norm(plain(headers.sire)))) rels.unshift({ name: plain(headers.sire), stance: 'Sire', text: '' })
+  const epitaph = profile.epitaph || ''
+
+  return { id, name: a.name, what, facts, rels, epitaph, place, placeFrom: f.castPlace ? 'gm' : place ? 'sheet' : '', groups, stance, pc, note, bio, card: pc ? null : card({ bioHtml, gmHtml, headers, spec, profile, ties, summary }) }
 }
 
 const ordinalOf = g => {
