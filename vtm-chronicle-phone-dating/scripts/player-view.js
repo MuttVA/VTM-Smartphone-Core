@@ -357,7 +357,7 @@ function wireDrag (el, actor, state, ctx) {
 }
 
 let swiping = false
-export async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0 } = {}) {
+export async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0, extra = null } = {}) {
   if (swiping) return
   const card = [...el.querySelectorAll('.nc-card')].at(-1)
   if (!card) return
@@ -374,7 +374,7 @@ export async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0 } =
   if (dx || dy) card.style.transform = `translate(${dx * 4}px, ${dy * 4}px) rotate(${dx / 8}deg)`
   try {
     await new Promise(r => setTimeout(r, 260))
-    await swipe(actor, id, kind)
+    await swipe(actor, id, kind, typeof extra === 'function' ? extra(id) : (extra ?? {}))
     state.lastSwipe = { id, kind }
     state.rewound = null
   } finally {

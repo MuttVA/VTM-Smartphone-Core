@@ -16,6 +16,7 @@
 import {
   normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES, BOOST_MS, boostLeft
 } from './data.js'
+import { has } from './subs.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-dating'
 const NOTES_FLAG = 'notesStore'
@@ -138,10 +139,14 @@ export function myProfile (actor) {
 const newMsg = (from, text) => ({ from, text: String(text).trim().slice(0, 600), at: Date.now() })
 
 /** A player swipes. Likes are saved as pending; the lead GM's client answers them. */
-export async function swipe (actor, candId, kind) {
+export async function swipe (actor, candId, kind, { note = '', likedYou = false } = {}) {
   const upd = { [`flags.${MODULE_ID}.swipes.${candId}`]: { v: kind, at: Date.now() } }
   if (kind === 'like' || kind === 'shot') {
-    upd[`flags.${MODULE_ID}.matches.${candId}`] = { status: 'pending', kind, at: Date.now(), unread: 0 }
+    const m = { status: 'pending', kind, at: Date.now(), unread: 0 }
+    // 0.6: they liked you first (the Likes tab), so it's a match; Platinum can send a note with a Super Like.
+    if (likedYou) m.likedYou = true
+    if (note && String(note).trim()) m.msgs = { [foundry.utils.randomID()]: newMsg('me', note) }
+    upd[`flags.${MODULE_ID}.matches.${candId}`] = m
   }
   await actor.update(upd)
 }
@@ -258,9 +263,10 @@ export async function answer (actor, { aiReply = null } = {}) {
       handled.add(key)
       if (sec.replyMode === 'gm') {
         await setMatch(actor, m.id, { asked: Date.now() })
-        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.kind === 'shot' ? `Sent a ${setting('look') === 'classic' ? 'Last Call' : 'Super Like'}. Match or pass?` : 'Match or pass?', { candId: m.id })
+        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.likedYou ? `${prof.name} liked them first (the Likes tab). Match or pass?` : m.kind === 'shot' ? `Sent a ${setting('look') === 'classic' ? 'Last Call' : 'Super Like'}. Match or pass?` : 'Match or pass?', { candId: m.id })
       } else {
-        const yes = Math.random() * 100 < matchChance(sec.interest, m.kind, boostLeft(boostUntil(actor), m.at || Date.now()) > 0)
+        const priority = boostLeft(boostUntil(actor), m.at || Date.now()) > 0 || has(actor, 3)
+        const yes = !!m.likedYou || Math.random() * 100 < matchChance(sec.interest, m.kind, priority)
         // A like taken back with Rewind meanwhile gets no answer.
         later(pause(), () => { const now = matchOf(actor, m.id); if (now?.status === 'pending' && now.at === m.at) return decide(actor, m.id, yes) })
       }
