@@ -28,6 +28,7 @@ import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
+import { peopleFactsFor, peopleFixInstruction } from './people-facts.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
@@ -352,7 +353,9 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 // 0.48.0: the portrait goes first, and "mien" is written from it
 const freshProfileMessages = async (ps, sheet, context) => {
   const sent = await aiAttachments(ps)
-  const text = buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs('forge.profile.prose') })
+  // 0.51.1: the people the sheet and the request name, with their sheet facts and journals
+  const people = peopleFactsFor(`${fullRequest(ps)}\n${JSON.stringify(sheet)}`, { selfName: sheet?.name, selfId: ps.editActorId })
+  const text = buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context: people ? `${context}\n\n${people}` : context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs('forge.profile.prose') })
   return [
     { role: 'system', content: profileSystemPrompt(ps.detail) },
     { role: 'user', content: withAttachments(sent.portrait ? `${text}\n\n${portraitLine('"mien" (and the physical side of "presentation")')}` : text, sent.attachments) }
@@ -368,8 +371,29 @@ const freshProfileMessages = async (ps, sheet, context) => {
  * call, just run automatically so noticing it is never necessary in the first place.
  */
 async function autoTighten (app, ps) {
+  await checkPeople(app, ps)
   await tightenOnce(app, ps)
   await rewriteMotifs(app, ps)
+}
+
+/**
+ * 0.51.1: everyone already in the chronicle that the profile mentions is checked against their own
+ * sheet and Forge Lore journal, and the AI corrects what contradicts them or was made up about them
+ * (Sterling's profile called Sebastian St. Clair "a Toreador elder" his sheet doesn't support).
+ */
+async function checkPeople (app, ps) {
+  const { sheet, profile } = ps.prepared ?? {}
+  if (!profile) return
+  const block = peopleFactsFor(JSON.stringify(profile), { selfName: sheet?.name, selfId: ps.editActorId })
+  if (!block) return
+  ps.busy = 'Checking what it says about people already in the chronicle…'
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(peopleFixInstruction(block)) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+  }
 }
 
 /**

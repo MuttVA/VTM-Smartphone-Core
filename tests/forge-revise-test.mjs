@@ -132,5 +132,20 @@ if (itemPlan) {
   ok(kept.health.superficial === 2 && kept.health.aggravated === 1 && kept.health.value === 4 && kept.hunger.value === 1 && kept.humanity.stains === 1 && kept.humanity.value === 5, 'damage, Hunger and stains are kept on save')
 } else ok(false, 'revise-world.js imports in Node')
 
+
+// ---------------------------------------------------- 0.51.1: facts about people a character mentions
+const W = await import(`${S}world-cast.js`)
+const PF = await import(`${S}people-facts.js`)
+const seb = W.castEntry({ id: 's1', name: 'Sebastian St. Clair', type: 'vampire', system: { headers: { generation: '9' }, biography: '<p>Patron of the arts at the Bellagio.</p>', blood: { potency: 2 } }, flags: { 'vtm-chronicle-forge': { generated: true, sheet: { charType: 'vampire', clan: 'Toreador', generation: '9th', sect: 'Camarilla', embraced: '1961', ageClass: 'ancilla' } } }, items: [] })
+ok(/9th Generation/.test(seb.facts) && /ancilla/.test(seb.facts) && /Embraced 1961/.test(seb.facts), `a person's sheet facts are read (${seb.facts})`)
+ok(/\[facts: .*ancilla/.test(W.castLine(seb)) && !/\[facts: [^\]]*Toreador/.test(W.castLine(seb)), 'the cast line carries the facts its "what" does not already say')
+const sterlingText = 'Sterling resents Sebastian, the Toreador elder with deeper pockets.'
+const found = PF.mentionedPeople(sterlingText, [seb, { id: 'x', name: 'Sterling Goldwyn' }], { selfName: 'Sterling Goldwyn' })
+ok(found.length === 1 && found[0].name === 'Sebastian St. Clair', 'the people a profile mentions are found by first name, leaving out the character himself')
+const block = PF.peopleBlock(found, () => 'Book Profile\nSebastian was Embraced in 1961.\n\nHe tolerates Sterling at Elysium.', 'Sterling Goldwyn')
+ok(/never add facts/.test(block) && /9th Generation/.test(block) && /tolerates Sterling/.test(block), 'the block gives their facts and the journal lines about the new character')
+ok(PF.peopleBlock([], () => '') === '', 'nobody mentioned: no block')
+ok(/Correct anything that contradicts/.test(PF.peopleFixInstruction(block)), 'the fix instruction asks for corrections only')
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

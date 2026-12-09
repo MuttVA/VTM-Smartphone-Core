@@ -119,7 +119,45 @@ export function castEntry (a, { pcIds = new Set(), groupsOf = {}, moduleId = 'vt
     gmHtml.trim() ? `### For the Storyteller only\n${blocks(gmHtml)}` : ''
   ].filter(Boolean).join('\n\n')
 
-  return { id, name: a.name, what, place, placeFrom: f.castPlace ? 'gm' : place ? 'sheet' : '', groups, stance, pc, note, bio, card: pc ? null : card({ bioHtml, gmHtml, headers, spec, profile, ties, summary }) }
+  const facts = factsOf({ kind, clan, sect, concept, sheet, spec, headers, sys })
+
+  return { id, name: a.name, what, facts, place, placeFrom: f.castPlace ? 'gm' : place ? 'sheet' : '', groups, stance, pc, note, bio, card: pc ? null : card({ bioHtml, gmHtml, headers, spec, profile, ties, summary }) }
+}
+
+const ordinalOf = g => {
+  const t = String(g ?? '').trim()
+  if (!/^\d+$/.test(t)) return t
+  const n = Number(t)
+  return `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+}
+
+/**
+ * 0.51.1: the hard facts on someone's sheet (kind, clan, Generation, age class, when Embraced and
+ * born, true and apparent age, Blood Potency, sect, role), one line. A new character written next to
+ * them must never contradict these, and must not make up the ones that are missing.
+ */
+export function factsOf ({ kind = '', clan = '', sect = '', concept = '', sheet = {}, spec = {}, headers = {}, sys = {} } = {}) {
+  const v = spec.vampire ?? {}
+  const gen = ordinalOf(sheet.generation || v.generation || headers.generation || '')
+  const embraced = sheet.embraced || (['vampire', 'thinblood'].includes(kind) ? sys.bio?.dateof?.death : '') || ''
+  const born = sheet.born || sys.bio?.dateof?.birth || ''
+  const trueAge = sheet.actualAge || sys.bio?.age?.trueage || ''
+  const looks = sheet.apparentAge || sys.bio?.age?.apparent || ''
+  const bp = sheet.bloodPotency ?? v.bloodPotency ?? sys.blood?.potency
+  const isVamp = ['vampire', 'thinblood'].includes(kind)
+  return [
+    KIND_TEXT[kind] ?? '',
+    clan,
+    isVamp && gen ? `${gen} Generation` : '',
+    sheet.ageClass || '',
+    isVamp && Number.isFinite(Number(bp)) && bp !== '' && bp != null ? `Blood Potency ${bp}` : '',
+    embraced ? `Embraced ${plain(embraced)}` : '',
+    born ? `born ${plain(born)}` : '',
+    trueAge ? `true age ${plain(trueAge)}` : '',
+    looks ? `looks ${plain(looks)}` : '',
+    sect,
+    concept ? `role: ${plain(concept)}` : ''
+  ].filter(Boolean).join('; ')
 }
 
 // which sections answer which question, first match wins
@@ -176,7 +214,9 @@ export const withInferredPlaces = (entries, inferred) => entries.map(e => {
   return p ? { ...e, place: p, placeFrom: 'journal' } : e
 })
 
-export const castLine = e => `- ${e.name}${e.what ? ` (${e.what})` : ''}${e.place ? `, ${e.place}` : ''}${e.groups?.length && !e.groups.every(g => norm(g) === norm(e.place)) ? `, of ${e.groups.join(' and ')}` : ''}${e.stance ? `, ${STANCE_TEXT[e.stance]}` : ''}${e.note ? `: ${e.note}` : ''}`
+/** The facts not already said in `what` (so a line never repeats its clan or sect). */
+const extraFacts = e => String(e.facts ?? '').split('; ').filter(f => f && !norm(e.what).includes(norm(f)) && !(norm(f).startsWith('role ') && norm(e.what).includes(norm(f.slice(6))))).join('; ')
+export const castLine = e => `- ${e.name}${e.what ? ` (${e.what})` : ''}${e.place ? `, ${e.place}` : ''}${e.groups?.length && !e.groups.every(g => norm(g) === norm(e.place)) ? `, of ${e.groups.join(' and ')}` : ''}${e.stance ? `, ${STANCE_TEXT[e.stance]}` : ''}${e.note ? `: ${e.note}` : ''}${extraFacts(e) ? ` [facts: ${extraFacts(e)}]` : ''}`
 
 /**
  * The cast a request bears on: { text, picked, keys }. Everyone the request names, then those of a place or coterie it names
@@ -211,7 +251,7 @@ export function castFor (entries, { request = '', present = [], max = CAST_DEFAU
     const others = entries.filter(e => !picked.has(e.id)).map(e => e.name)
     let list = ''
     for (const n of others) { if (list.length + n.length + 2 > roster) { list += '…'; break } list += (list ? '; ' : '') + n }
-    if (list) parts.push(`EVERYONE ELSE ALREADY IN THE CHRONICLE (names only; don't reuse or echo these names for someone new)\n${list}`)
+    if (list) parts.push(`EVERYONE ELSE ALREADY IN THE CHRONICLE (names only; don't reuse or echo these names for someone new. If you mention one of them, say nothing about them you were not given here: no clan, age, Generation, rank or history of your own invention)\n${list}`)
   }
   return { text: parts.join('\n\n'), picked: fresh.map(e => ({ id: e.id, name: e.name, named: named.has(e.id) })), keys: fresh.map(e => `cast:${e.id}`) }
 }

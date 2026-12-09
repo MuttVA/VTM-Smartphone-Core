@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 0.10.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.51.0 |
+| vtm-chronicle-forge | 0.51.1 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -69,7 +69,7 @@ keepTracks, snapshots in the "Forge Revisions" journal folder, undoRevision), `r
 window; sheet title-bar feather button, Roster feather, `api.revise(actor)`). Fixes:
 `build-item.js` fitHitToSpec (compendium copies keep the sheet's dots/text) and zeroDropped,
 `blueprint-lock.js` mergeEntry + sheetGaps, `spec-item.js` splitLumpedGear, prompts ask for
-descriptions/one item per entry/powers per dot. Tests: tests/forge-revise-test.mjs. Not tried in
+descriptions/one item per entry/powers per dot. 0.51.1: `people-facts.js` gives the profile step the sheet facts + Forge Lore journal of every existing character it touches, and re-checks the finished profile against them (Sterling/Sebastian bug); `world-cast.js` factsOf. Tests: tests/forge-revise-test.mjs. Not tried in
 Foundry with a real model yet.
 
 ## What changed recently (2026-12-09): Co-Storyteller 0.10.0 Start fresh

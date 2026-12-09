@@ -28,6 +28,7 @@ import {
   newConceptSheetRequest, fineTuneRequest, profileRevisionExtras
 } from './revise.js'
 import { readCharacter, saveRevision, listRevisions, undoRevision } from './revise-world.js'
+import { peopleFactsFor, peopleFixInstruction } from './people-facts.js'
 
 const { ApplicationV2 } = foundry.applications.api
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -326,7 +327,10 @@ class ReviseApp extends ApplicationV2 {
       const info = this._info = readCharacter(this.actor, vocab)
       const locks = [...st.locks]
       const locked = lockedSectionsText(info.kind, info.before, info.profile, locks)
-      const ctx = (await requestContext({ about: [this.actor.name, st.note].join('\n') })).text
+      const base = (await requestContext({ about: [this.actor.name, st.note].join('\n') })).text
+      // 0.51.1: the people this character (and the note) touch, with what their own sheets and journals say
+      const people = peopleFactsFor([st.note, JSON.stringify(info.before), info.profile ? JSON.stringify(info.profile) : '', info.notes].join('\n'), { selfName: this.actor.name, selfId: this.actor.id })
+      const ctx = people ? `${base}\n\n${people}` : base
       const others = game.actors.filter(a => a.id !== this.actor.id).map(a => a.name)
       const warnings = []
 
@@ -394,6 +398,25 @@ class ReviseApp extends ApplicationV2 {
       } else {
         const user = buildProfileRequest({ request: extras, detail: tier, sheetJson: sheetForProse(after, vocab), context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.profile.prose') })
         profile = normalizeProfile(extractJson(await this.ask([{ role: 'system', content: profileSystemPrompt(tier) }, { role: 'user', content: user }], { area: 'forge.profile.prose', timeout: 300000 })))
+      }
+      // 0.51.1: check what it now says about people already in the chronicle
+      const check = peopleFactsFor(JSON.stringify(profile), { selfName: after.name, selfId: this.actor.id })
+      if (check) {
+        this.st.busy = 'Checking what it says about people already in the chronicle…'
+        await this.render()
+        try {
+          const pj = JSON.stringify(profile)
+          const patch = extractJson(await this.ask([
+            { role: 'system', content: profileSystemPrompt(tier) },
+            { role: 'user', content: `Here is the locked character sheet and the profile to check:\n${sheetForProse(after, vocab)}\n\nProfile:\n${pj}` },
+            { role: 'assistant', content: pj },
+            { role: 'user', content: buildProfilePatch(peopleFixInstruction(check)) }
+          ], { area: 'forge.profile.prose', timeout: 240000 }))
+          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergePatch(profile, patch))
+        } catch (err) {
+          console.error(`${MODULE_ID} |`, err)
+          warnings.push('Could not check what the profile says about other characters; read those parts yourself.')
+        }
       }
       profile = enforceProfileLocks(info.profile, profile, locks)
       const rows = diffSections('sheet', info.before, after, { beforeProfile: info.profile, afterProfile: profile })

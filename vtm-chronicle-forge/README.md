@@ -913,6 +913,21 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.51.1 (2026-12-09): people already in the chronicle are written as they are
+
+A new profile could name someone who already has a sheet (Sterling's rival Sebastian St. Clair) and
+invent things about them ("a Toreador elder"), because only the people the request itself named were
+sent with their details; everyone else was a bare name. Now:
+
+- The profile step gets every existing character the request, the sheet (sire, Touchstones...) or, in
+  Revise, the old version names, with their sheet facts (kind, clan, Generation, age class, when
+  Embraced and born, true and apparent age, Blood Potency, sect, role) and their Forge Lore journal.
+- After a profile is written (Profile tab, its revisions, and Revise), every existing character it
+  mentions is checked against their sheet and journal; the AI corrects what contradicts them and
+  drops what it made up about them, changing nothing else.
+- The names-only list now tells the AI to say nothing about those people it was not given, and the
+  cast lines carry each person's facts.
+
 ## 0.51.0 (2026-12-09): Revise any character, and sheets filled in properly
 
 **Revise** (the feather button in any character sheet's title bar, GM only, or the feather on the
