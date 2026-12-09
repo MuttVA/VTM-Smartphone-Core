@@ -9,6 +9,7 @@
 
 import { applyPreset, presetSampling, presetReasoning, readPresetList, presetIsEmpty } from './presets.js'
 import { resolvePreset, readAreaMap, readHouse, areaLabel } from './preset-areas.js'
+import { parseMotifs, motifRule, hasMotifRule, DEFAULT_MOTIFS } from './style.js'
 
 export const MODULE_ID = 'vtm-chronicle-forge'
 
@@ -179,6 +180,19 @@ export function withCacheMarks (messages) {
 // A service that refused the cache marks or the usage request once is not sent them again this session
 let plainOnly = false
 
+/** 0.55.0: the Storyteller's "Keep out of the writing" list, added to the system message when the request lacks it. */
+export function withMotifRule (messages) {
+  let list
+  try { list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs')) } catch { list = [...DEFAULT_MOTIFS] }
+  const rule = motifRule(list)
+  if (!rule || hasMotifRule(messages)) return messages
+  const out = messages.map(m => ({ ...m }))
+  const i = out.findIndex(m => m.role === 'system')
+  if (i >= 0 && typeof out[i].content === 'string') out[i].content = `${out[i].content}\n\n${rule}`
+  else out.unshift({ role: 'system', content: rule })
+  return out
+}
+
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '' } = {}) {
   const conn = getConnection()
   const { baseUrl, apiKey, model, maxTokens } = conn
@@ -191,6 +205,8 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   const reasoningEffort = pr.effort ?? conn.reasoningEffort
   const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
+  // 0.55.0: the "Keep out of the writing" list reaches every request, not only SPCs and profiles
+  messages = withMotifRule(messages)
   rememberSent(area, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature

@@ -37,7 +37,20 @@ export const focusLine = focus => FOCUS_LINES[FOCUS[focus] ? focus : DEFAULT_FOC
 
 export const SCENARIO_RULE = 'Never invent facts about events, operations, trials or plots that the chronicle memory or the request already names: who planned, ran, staffed, funded or guarded them, where they happen, how the character came to be in them, or who reports to whom. Use only what you are given about them. Where the entry needs more, keep it vague, or propose it plainly in newLore. Established characters do only what the memory says they do; never hand them new actions, subordinates or schemes to make a plot work.'
 
-export const DEFAULT_MOTIFS = ['audit', 'ledger', 'paperwork', 'document', 'dossier', 'file', 'record', 'receipt', 'spreadsheet', 'catalog', 'inventory', 'accounting', 'bookkeeping', 'invoice', 'clipboard']
+export const DEFAULT_MOTIFS = ['audit', 'ledger', 'paperwork', 'document', 'dossier', 'file', 'record', 'receipt', 'spreadsheet', 'catalog', 'inventory', 'accounting', 'bookkeeping', 'invoice', 'clipboard', 'compact', 'accord', 'concord', 'charter', 'protocol', 'tally', 'registry', 'archive']
+
+/** 0.55.0: the words added to the default list, added once to a list the Storyteller already saved. */
+export const ADDED_MOTIFS_055 = ['compact', 'accord', 'concord', 'charter', 'protocol', 'tally', 'registry', 'archive']
+
+/** 0.55.0: the short form sent with EVERY Forge request (the long motifLine still goes with SPCs and profiles). */
+export function motifRule (motifs) {
+  const list = parseMotifs(motifs)
+  if (!list.length) return ''
+  return `KEEP OUT OF THE WRITING (a hard style rule from the Storyteller, for every name, title, line and description you write): never build a name, title, group, plot, image or turn of phrase on ${list.join(', ')}, their plurals, or anything like them (bureaucracy, records-keeping, formal agreements named like documents: no "the Ledger", no "the Compact", no "the Accord"). Not even figuratively. Reach instead for appetite, the body, ritual, performance, faith, family, music, territory, the city and its nights.`
+}
+
+/** Does any message already carry a KEEP OUT rule? Pure. */
+export const hasMotifRule = messages => messages.some(m => String(typeof m.content === 'string' ? m.content : (m.content ?? []).map(p => p?.text ?? '').join(' ')).includes('KEEP OUT OF THE WRITING'))
 
 /** "audits, ledgers; paperwork" -> ['audits', 'ledgers', 'paperwork'] (trimmed, lower case, unique). */
 export function parseMotifs (text) {

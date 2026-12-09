@@ -8,7 +8,7 @@
  * ToolsRefused error so the caller can switch to the JSON protocol.
  */
 
-import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID, activePreset, rememberSent, applyPreset, presetSampling, presetReasoning, presetIsEmpty, areaLabel } from './forge-bridge.js'
+import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID, activePreset, rememberSent, applyPreset, presetSampling, presetReasoning, presetIsEmpty, areaLabel, withMotifRule } from './forge-bridge.js'
 import { foldToolDeltas, finishToolCalls, refusedTools } from './protocol.js'
 
 export class ToolsRefused extends Error {}
@@ -90,6 +90,8 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
   const reasoningEffort = pr.effort ?? conn.reasoningEffort
   const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
+  // 0.10.1: the Forge's "Keep out of the writing" list too
+  if (withMotifRule) messages = withMotifRule(messages)
   rememberSent?.(area, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature

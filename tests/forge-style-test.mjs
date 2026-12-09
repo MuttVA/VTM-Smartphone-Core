@@ -44,5 +44,11 @@ BP.applyBlueprint(st, r.data, { tab: 'profile' })
 ok(st.focus === 'life' && BP.exportBlueprint(st, 'profile').settings.focus === 'life', 'blueprint focus applied and exported')
 ok(BP.readBlueprint({ settings: { focus: 'everything' } }, { tab: 'profile', options: {} }).warnings.some(w => /Focus/.test(w)), 'bad focus warns')
 
+// 0.55.0: the list reaches every request
+ok(ST.DEFAULT_MOTIFS.includes('compact') && ST.ADDED_MOTIFS_055.every(w => ST.DEFAULT_MOTIFS.includes(w)), 'compact-type words are in the default list')
+ok(ST.motifRule(['ledger', 'compact']).includes('ledger, compact') && ST.motifRule([]) === '', 'the every-request rule')
+ok(ST.hasMotifRule([{ role: 'user', content: ST.motifLine(['ledger']) }]) && !ST.hasMotifRule([{ role: 'user', content: 'hi' }]), 'a request that already has it is not given it twice')
+ok(ST.motifHits('They signed the Compact and the Accords.', ST.DEFAULT_MOTIFS).length === 2, 'Compact and Accords are caught')
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

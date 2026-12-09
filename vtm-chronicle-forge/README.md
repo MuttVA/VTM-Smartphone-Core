@@ -1179,3 +1179,9 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 - Every Background, Merit and Flaw the AI writes now has a `title`, the specific business, person, place or thing behind it, and goes on the sheet as **Resources (The Booty Ho' & Entertainment Empire)**, **Contacts (LVMPD Vice)**, **Enemy (Detective Ana Ruiz)**. Traits with nothing specific behind them (Iron Will) stay plain.
 - Profile sheets, Quick SPCs and compendium copies all get it; the compendium is still searched by the plain name, so the book text is still found. A sheet read back (Revise, Profile edit) splits "Name (Title)" again, so titles survive revisions.
 - Existing characters: Revise -> Fine-tune with a note like "give every Background, Merit and Flaw its title".
+
+## 0.55.0 (2026-12-09): the "Keep out of the writing" list applies everywhere
+
+- The banned-motif list (audit, ledger, paperwork...) used to reach only SPCs, Profile and Revise. Now every Forge AI request carries it: lore, sessions, encounters, items, the Register, the Co-GM, and other modules asking through the Forge (Twitter, Night Desk, Dead Drop...). The Co-Storyteller adds it too (0.10.1).
+- New words in the default list: compact, accord, concord, charter, protocol, tally, registry, archive. A list you already saved gets them once; take any out under "Keep out of the writing" and it stays out.
+- SPCs and profiles are still checked afterwards and rewritten if a word slips through; everywhere else it is a rule in the request.

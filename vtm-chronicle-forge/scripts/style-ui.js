@@ -7,7 +7,7 @@
  */
 
 import { MODULE_ID, activePreset } from './ai.js'
-import { FOCUS, DEFAULT_FOCUS, DEFAULT_MOTIFS, parseMotifs } from './style.js'
+import { FOCUS, DEFAULT_FOCUS, DEFAULT_MOTIFS, ADDED_MOTIFS_055, parseMotifs } from './style.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -24,6 +24,17 @@ export function getMotifs (area = 'forge.spc') {
 
 export function registerStyleSettings () {
   game.settings.register(MODULE_ID, 'avoidMotifs', { scope: 'world', config: false, type: String, default: DEFAULT_MOTIFS.join(', ') })
+  game.settings.register(MODULE_ID, 'motifsAdded', { scope: 'world', config: false, type: Number, default: 0 })
+  // 0.55.0: a list saved before this version gets the new words once (taking one out later sticks)
+  Hooks.once('ready', async () => {
+    if (!game.user.isGM) return
+    try {
+      if (game.settings.get(MODULE_ID, 'motifsAdded') >= 55) return
+      const list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs'))
+      await game.settings.set(MODULE_ID, 'avoidMotifs', parseMotifs([...list, ...ADDED_MOTIFS_055]).join(', '))
+      await game.settings.set(MODULE_ID, 'motifsAdded', 55)
+    } catch (err) { console.warn(`${MODULE_ID} | adding the new banned motifs`, err) }
+  })
 }
 
 /** The Focus dropdown (a label for the tab's options row). */

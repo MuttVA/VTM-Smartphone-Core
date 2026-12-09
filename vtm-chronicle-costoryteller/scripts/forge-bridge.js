@@ -9,7 +9,7 @@
  * this is the only file to change.
  */
 
-export { MODULE_ID as FORGE_ID, REASONING_EFFORTS, activePreset, rememberSent, getConnection, isConfigured, extractJson, readUsage, usageLog, lastUsage, usageLine, wantsCacheMarks, withCacheMarks } from '../../vtm-chronicle-forge/scripts/ai.js'
+export { MODULE_ID as FORGE_ID, REASONING_EFFORTS, activePreset, rememberSent, getConnection, isConfigured, extractJson, readUsage, usageLog, lastUsage, usageLine, wantsCacheMarks, withCacheMarks, withMotifRule } from '../../vtm-chronicle-forge/scripts/ai.js'
 export { getContext, getSections, addSection, updateSection, getSettings, coteriesList, coterieBlock, pageText } from '../../vtm-chronicle-forge/scripts/memory.js'
 export { requestContext, followUpContext } from '../../vtm-chronicle-forge/scripts/context.js'
 export { castOfWorld, presentNames } from '../../vtm-chronicle-forge/scripts/cast-world.js'

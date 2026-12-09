@@ -219,3 +219,7 @@ a fight breaking out, and anyone going down. For macros: `game.modules.get('vtm-
 ## Presets per area (0.9.0, 2026-12-09)
 
 With Forge 0.50.0, each Co-Storyteller request names its area: the chat is **Co-Storyteller chat**, the Prep tab's run sheet is **Prep run sheets**, and reading the reference library is a background job (no preset unless chosen). The Forge's Connection tab picks a preset for each. Not yet tried in Foundry.
+
+## 0.10.1 (2026-12-09)
+
+- Requests carry the Forge's "Keep out of the writing" list (Forge 0.55.0), so no "the Ledger" or "the Compact" in chat, Prep or background jobs.
