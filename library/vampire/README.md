@@ -2,7 +2,7 @@
 
 Everything in the **Vampire** folder of the Storyteller's Chronicle Library module
 (`vtm-chronicle-library` 1.9.0), exported as readable files: 2920 items.
-**Stats-only edition:** names, folders, levels, dots, costs, dice pools and book pages, without the book text, because the repository is public. Once it is private, re-run the exporter with `--full` to add every item's full text and `data/`.
+This is private sourcebook material imported from the Storyteller's own PDFs, for use in this chronicle only. Keep this repository private.
 
 | Pack | What | Items | Folder |
 |---|---|---:|---|

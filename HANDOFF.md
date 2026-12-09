@@ -60,9 +60,9 @@ without the earlier conversations.
 (see Conventions). Its **Vampire** content is exported read-only to
 [`library/vampire/`](library/vampire/README.md) (2,920 items: powers, merits, flaws,
 backgrounds, loresheets, clans, bloodlines, predator types, resonances) so Claude
-threads can read every real power and merit. While the repo is public it is the
-stats-only edition (no book text); once Poorly makes the repo private, re-run the
-exporter with `--full` and push. Search `library/vampire/index.json`
+threads can read every real power and merit, full text included (`--full`; the
+repo went private 2026-12-09). If the repo ever goes public again, re-run without
+`--full` first. Search `library/vampire/index.json`
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
