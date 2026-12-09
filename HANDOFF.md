@@ -57,7 +57,15 @@ without the earlier conversations.
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
-(see Conventions).
+(see Conventions). Its **Vampire** content is exported read-only to
+[`library/vampire/`](library/vampire/README.md) (2,920 items: powers, merits, flaws,
+backgrounds, loresheets, clans, bloodlines, predator types, resonances) so Claude
+threads can read every real power and merit, full text included (`--full`; the
+repo went private 2026-12-09). If the repo ever goes public again, re-run without
+`--full` first. Search `library/vampire/index.json`
+first, then open the Markdown file it names. Refresh with
+`tools/library-export/export_vampire.py` after a new library import. The Forge
+does not read it (it reads the installed compendiums in Foundry).
 
 ## What changed recently (2026-12-09): Forge 0.51.0 Revise + sheet-filling fixes
 
@@ -1108,8 +1116,10 @@ modules call (`api.tonight`, `api.send`, `api.ring`, `api.voicemail`,
   asking, and give Eki the link. `gh` is not installed on Eki's PC, so give a
   compare link (`https://github.com/MuttVA/VTM-Smartphone-Core/compare/master...<branch>`);
   Eki opens the PR from it. If auto mode blocks a push, ask Eki to approve it.
-- **Never commit `vtm-chronicle-library`** (private sourcebook imports,
-  personal use only).
+- **Never commit the `vtm-chronicle-library` module itself** (private sourcebook
+  imports, personal use only). The read-only text export in `library/vampire/`
+  (Poorly's request, 2026-12-09) is the one exception, and only while the repo
+  is private.
 - **Never commit API keys.** Scene Scout keys live in
   `%LOCALAPPDATA%\VtmSceneScout\config.json`, outside the repo.
 - Repo files are **LF**. Python text-mode writes on Windows turn them CRLF;
