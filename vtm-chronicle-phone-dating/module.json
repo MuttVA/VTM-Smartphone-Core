@@ -1,8 +1,8 @@
 {
   "id": "vtm-chronicle-phone-dating",
-  "title": "VtM Chronicle Suite — Phone: Bleedr",
-  "description": "Adds \"Bleedr\", a swipe-style dating app, to the VtM Chronicle Phone for hunting vessels. The Storyteller writes (or rolls, or has the Forge write) the profiles; players swipe, match, chat and ask people out. Resonance shows only as a profile's vibe tags, Hunger changes the app itself, a set date unlocks a real hunt roll with Hunger dice, and the Storyteller's phone answers as each profile, then feeds: Hunger drops, the Resonance is recorded and the player learns how the blood tasted. Posts to the Chronicle Wire. Requires vtm-chronicle-phone.",
-  "version": "0.3.0",
+  "title": "VtM Chronicle Suite — Phone: Tinder (was Bleedr)",
+  "description": "Adds \"Tinder\" (formerly Bleedr), a swipe-dating app that looks and works like Tinder, to the VtM Chronicle Phone for hunting vessels. The Storyteller writes (or rolls, or has the Forge write) the profiles; players swipe, match, chat and ask people out. Resonance shows only as a profile's vibe tags, Hunger changes the app itself, a set date unlocks a real hunt roll with Hunger dice, and the Storyteller's phone answers as each profile, then feeds: Hunger drops, the Resonance is recorded and the player learns how the blood tasted. Posts to the Chronicle Wire. Requires vtm-chronicle-phone.",
+  "version": "0.6.0",
   "compatibility": { "minimum": "14", "verified": "14" },
   "relationships": {
     "systems": [{ "id": "wod5e", "type": "system", "compatibility": { "minimum": "5.3.0" } }],

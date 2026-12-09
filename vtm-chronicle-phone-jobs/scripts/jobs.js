@@ -1,5 +1,5 @@
 /**
- * VtM Chronicle Suite — Phone: Hustle (mission jobs)
+ * VtM Chronicle Suite — Phone: Dead Drop (mission jobs; called Hustle before 0.2)
  *
  * Storyteller characters text players with jobs: a pickup at Fremont, a debt to collect, a honey trap,
  * wet work. Players take or pass on the phone; the spot drops on their map; the Storyteller settles
@@ -10,21 +10,43 @@
  *   player-view.js  the player's app
  *   st-view.js      the Storyteller's dispatch on the GM's own phone
  *   forge-link.js   optional AI writing through the Forge
+ *   quick.js        0.2: the three-step quick job; picker.js the short From list; places.js map and places
+ *   settle.js       0.2: Clean / Messy / Bonus / Blown and who showed up; desk.js the Night Desk panel
+ *   finish.js       0.2: the full-screen finish card; suggest.js suggested jobs (Co-Storyteller, Forge)
  */
 
-import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn, charactersOf } from './store.js'
+import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn, charactersOf, APP_GLYPH, DEFAULT_NAME } from './store.js'
 import { jobsFor } from './rules.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
+import { quickState } from './quick.js'
+import { mountDesk } from './desk.js'
+import { showFinish } from './finish.js'
+import { suggestJob } from './suggest.js'
+
+/**
+ * 0.2.4: the home-screen icon is Poorly's own picture (icons/dead-drop.png), a plain inbox-and-arrow
+ * "downloads" style app, so Dead Drop looks like an everyday app. The fang-seal art stays inside the app.
+ * The URL must be ABSOLUTE: the phone puts this into the --vtm-app-color custom property, and a relative
+ * url() there resolves against the phone's own stylesheet (device.css), which is why the 0.2.x drawn
+ * tile came up blank. The inbox glyph under it hides (jobs.css) and shows in the Tinted/Dark/Clear styles.
+ */
+function iconArt () {
+  const path = `modules/${MODULE_ID}/icons/dead-drop.png`
+  let url = null
+  try { url = foundry.utils.getRoute(path) } catch { url = null }
+  if (!url || !url.startsWith('/')) url = `${globalThis.ROUTE_PREFIX ? `/${globalThis.ROUTE_PREFIX}` : ''}/${path}`
+  return `url("${url}") center / cover no-repeat, linear-gradient(160deg, #7390b5, #31446a)`
+}
 
 const mounts = new Set()
 
 function redrawAll () {
   for (const m of [...mounts]) {
     if (!m.el.isConnected || m.el.dataset.hjMount !== m.token) { mounts.delete(m); continue }
-    if (m.state.busy || m.state.aiBusy) continue
+    if (m.state.busy || m.state.aiBusy || m.state.q?.busy || m.state.settle?.busy) continue
     // Don't wipe a form the Storyteller is typing in.
-    if (m.state.screen === 'edit') continue
+    if (['edit', 'quick', 'settle'].includes(m.state.screen)) continue
     m.draw()
   }
 }
@@ -42,7 +64,7 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'appName', {
     name: `${MODULE_ID}.settings.appName.name`,
     hint: `${MODULE_ID}.settings.appName.hint`,
-    scope: 'world', config: true, type: String, default: 'Hustle',
+    scope: 'world', config: true, type: String, default: DEFAULT_NAME,
     onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
   })
   game.settings.register(MODULE_ID, 'textOffers', {
@@ -50,6 +72,23 @@ Hooks.once('init', () => {
     hint: `${MODULE_ID}.settings.textOffers.hint`,
     scope: 'world', config: true, type: Boolean, default: true
   })
+  game.settings.register(MODULE_ID, 'crewChat', {
+    name: `${MODULE_ID}.settings.crewChat.name`,
+    hint: `${MODULE_ID}.settings.crewChat.hint`,
+    scope: 'world', config: true, type: Boolean, default: true
+  })
+  game.settings.register(MODULE_ID, 'finishCard', {
+    name: `${MODULE_ID}.settings.finishCard.name`,
+    hint: `${MODULE_ID}.settings.finishCard.hint`,
+    scope: 'world', config: true, type: Boolean, default: true
+  })
+  game.settings.register(MODULE_ID, 'finishSound', {
+    name: `${MODULE_ID}.settings.finishSound.name`,
+    hint: `${MODULE_ID}.settings.finishSound.hint`,
+    scope: 'world', config: true, type: Boolean, default: true
+  })
+  game.settings.register(MODULE_ID, 'templates', { scope: 'world', config: false, type: Array, default: [], onChange: () => redrawAll() })
+  game.settings.register(MODULE_ID, 'cold', { scope: 'world', config: false, type: Array, default: [], onChange: () => redrawAll() })
   game.settings.register(MODULE_ID, 'jobs', {
     scope: 'world', config: false, type: Array, default: [],
     onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
@@ -60,6 +99,7 @@ Hooks.once('ready', () => {
   injectStylesheet()
   listenSocket()
   watchDawn()
+  Hooks.on(`${MODULE_ID}.finish`, (card) => { try { showFinish(card) } catch (err) { console.warn(`${MODULE_ID} | finish card failed`, err) } })
   game.modules.get(MODULE_ID).api = {
     /** Every job, normalized. */
     jobs: () => getJobs(),
@@ -76,14 +116,26 @@ Hooks.once('ready', () => {
       if (send) await request('offer', { jobId: res.job.id })
       return res.job
     },
-    /** GM: settle a job. outcome = 'done' | 'failed' | 'cancelled'. */
-    resolve: (jobId, outcome, note = '') => (game.user.isGM ? request('resolve', { jobId, outcome, note }) : Promise.resolve({ status: 'error' })),
-    /** Opens the app (for the GM, the Dispatch) on a job. */
-    async open (jobId = null) {
+    /**
+     * GM: settle a job. outcome = 'done' | 'failed' | 'cancelled'.
+     * opts: { grade: 'clean' | 'messy' | 'bonus', present: [actorId], cash, heat }
+     */
+    resolve: (jobId, outcome, note = '', opts = {}) => (game.user.isGM ? request('resolve', { ...opts, jobId, outcome, note }) : Promise.resolve({ status: 'error' })),
+    /**
+     * GM: a suggested job (the Co-Storyteller's job card uses this). Saved as a draft marked suggested.
+     *   { giver, type, title, pitch, place, cash, boon, offerTo: [names], brief, secret, why }
+     */
+    suggest: (spec) => suggestJob(spec),
+    /** GM: draw the jobs panel into an element (the Night Desk's Tonight tab). */
+    mountDesk: (el) => (game.user.isGM ? mountDesk(el, mounts) : null),
+    /** Shows the finish card here (for testing the look). */
+    showFinish,
+    /** Opens the app (for the GM, the Dispatch) on a job, or on a new quick job with { quick: true }. */
+    async open (jobId = null, { quick = false } = {}) {
       const phone = game.modules.get('vtm-chronicle-phone')?.api
       if (!phone) return
       if (!phone.isOpen) await phone.open?.()
-      await phone.mainView?.openApp(MODULE_ID, jobId ? { jobId } : null)
+      await phone.mainView?.openApp(MODULE_ID, jobId ? { jobId } : quick ? { quick: true } : null)
     }
   }
   if (!game.modules.get('vtm-chronicle-phone')?.active) {
@@ -96,10 +148,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phone.registerApp({
     id: MODULE_ID,
     label: () => appName(),
-    icon: 'fa-solid fa-briefcase',
+    icon: APP_GLYPH,
     order: 38,
-    color: '#d1105a',
+    color: iconArt(),
     adminAccess: true,
+    // Phone 0.32+: its own sideways layout (styles, all scoped to data-orient="wide").
+    wide: true,
     badge: (user, pinnedActor) => {
       const jobs = getJobs()
       const ids = new Set()
@@ -115,7 +169,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const token = foundry.utils.randomID()
       contentEl.dataset.hjMount = token
       const params = context.params ?? {}
-      const state = params.jobId ? { screen: 'job', jobId: params.jobId, asActor: params.actorId ?? null } : { screen: storyteller ? 'list' : 'home' }
+      const state = params.jobId ? { screen: 'job', jobId: params.jobId, asActor: params.actorId ?? null }
+        : params.quick && storyteller ? { screen: 'quick', q: quickState() }
+          : { screen: storyteller ? 'list' : 'home' }
       const mount = { el: contentEl, token, state, draw: null }
       const ctx = { phone, user: context.user, openApp: context.openApp, rerender: () => mount.draw() }
       mount.draw = () => {
@@ -132,4 +188,6 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     }
   })
   game.modules.get('vtm-chronicle-core')?.api?.registerModule?.(MODULE_ID, { title: `Phone: ${appName()} (jobs)` })
+  // The look of the finish card and the Night Desk panel lives in jobs.css; make sure it's loaded for everyone.
+  injectStylesheet()
 })

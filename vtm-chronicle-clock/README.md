@@ -46,4 +46,5 @@ Manage Modules**.
 
 ## Changelog
 
+- **0.2.3** — To dusk / To dawn follow the chronicle's Night hours (Kindred wake-up 7 PM, dawn 6 AM, the Phone's settings) through the Calendar's `advanceToSun`. Not yet tried in Foundry.
 - **0.2.2** — Map weather for Weather 0.4.0's desert conditions: Extreme Heat plays FXMaster's heat-wave haze, Flash Flood its monsoon rain; Wildfire Smoke and Snow show nothing on the map (no matching preset known). Old Miami keys still map. Not yet tried in Foundry.

@@ -1,11 +1,49 @@
-# VtM Chronicle Suite — Phone: Hustle (mission jobs)
+# VtM Chronicle Suite — Phone: Dead Drop (mission jobs)
 
 Storyteller characters text the players with work, crime-game style. A pickup at the cargo lots, a debt
 to collect on Boulder Highway, a honey trap in an Industrial Road club, wet work on Fremont. Players take
-or pass in the **Hustle** app; the spot drops privately on their map; when the Storyteller settles it,
+or pass in the **Dead Drop** app (called Hustle before 0.2); the spot drops privately on their map; when the Storyteller settles it,
 the money lands in their bank and the boon in their Contacts. Blow a job and the city notices.
 
 Not yet tried in Foundry.
+
+## New in 0.2 (Dead Drop)
+
+- **The name and icon.** The app is called **Dead Drop**. On the home screen it hides behind a
+  plain inbox-and-arrow icon (`icons/dead-drop.png`, 0.2.4); inside the app its own mark is a black envelope sealed
+  with blood-red wax pressed with fangs (`icons/dead-drop.svg`). A world still set to the old default
+  name "Hustle" shows the new one; a name you picked yourself stays.
+- **Quick job (Storyteller).** **+** opens three short steps sized for a ~270 px phone: *Who and what*
+  (the SPC and the kind of job), *Where* (tap the map, search, a place a player holds, or a Vegas
+  spot) and *Pay and send* (pay, boon, crew, risk, who gets it). The Forge writes the title, text,
+  details and steps on Send when the job still has the stock wording. **More** opens the full form.
+- **Their usual.** Save a job as an SPC's usual; next time it's one tap in a quick job from them.
+- **A shorter From list.** The SPCs you use most come first, numbered copies ("Painted-Face Soldier
+  1" to "10") fold into one entry, and a search box finds the rest.
+- **Settle properly.** **Clean** (full pay), **Messy** (half pay, the boon a level down, +1 Heat each),
+  **Bonus** (150%), **Blown** (Heat, and the SPC goes cold) or **Call off**, and tick who actually
+  showed up: only they are paid, gain trust or take Heat. The pay and Heat can be changed before
+  you confirm.
+- **On the Night Desk.** The Tonight tab lists the jobs out and running with **Settle** right there
+  (Night Desk 0.6.2+).
+- **Crew chat.** Taking a job puts the crew and the SPC into one Messages group, and the SPC briefs
+  them there; the last word on settling lands there too (Messages 0.14.2+, setting *Crew chat*).
+- **Open board.** A job can go on the board instead of (or as well as) to named characters. Anyone
+  can take it; a board job can be kept for those an SPC calls Known, Trusted or Inner circle.
+- **Finish card.** When a job settles, each crew member's player gets a full-screen JOB DONE /
+  MESSY / BLOWN card with the money counting up, plus a Soundboard sting (Jackpot, Riser, Sirens)
+  played only to them. Settings *Finish card* and *Finish sting*.
+- **Trust per SPC.** Each SPC keeps score with each character (clean +1, bonus +2, messy 0, blown
+  -2): Stranger, Known (1), Trusted (3, +10% pay), Inner circle (6, +25% pay). A blown job makes the
+  SPC go cold on whoever blew it for 3 nights (Night Desk nights, else 3 days): their board jobs
+  vanish for them. The Storyteller sees it on the send-to chips and can forgive early.
+- **Places players hold.** Pick a Holdings place as a job's spot: *Protect it* (a blown job means the
+  place gets hit, through Holdings' `api.hit`) or *Deliver there*. A new **Protection** job type.
+- **Follow-ups.** From a job, **Follow-up** writes the next job from the same SPC. It waits, then goes
+  out by itself when the first settles (if done, if blown, or either way), to whoever showed up.
+- **Suggestions.** The wand in Dispatch asks the Co-Storyteller (0.7.1+) for jobs grown from tonight;
+  its job cards land here as *suggested* drafts to approve and send. Without it, the Forge suggests
+  three from the Chronicle Wire.
 
 ## Players
 
@@ -62,6 +100,21 @@ member's own Maps 0.5 store as private pins (`jobId` on the item), so nobody els
 without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 ## Changelog
+
+- 0.2.4 (2026-12-09): the home-screen icon is Poorly's own picture, a plain slate-blue inbox with a down arrow (`icons/dead-drop.png`), in place of the Dropbox stand-in. Its path is absolute so it shows (a relative path inside the phone's icon color resolves against the phone's stylesheet). Tinted/Dark/Clear icon styles show an inbox glyph. Not yet tried in Foundry.
+- 0.2.3 (2026-12-09): the home-screen icon is now the real Dropbox logo (Font Awesome brands) on Dropbox blue, so the app looks like an everyday app, built the same way as the Twitter, Tinder and Airbnb tiles. The old drawn tile came up blank (its picture path broke inside the phone's stylesheet). The fang-seal mark stays inside the app. Not yet tried in Foundry.
+- 0.2.2 (2026-12-09): with Forge 0.50.0, AI jobs and job suggestions name the **Dead Drop** preset area (parts: Jobs, Job suggestions), so the preset picked for Dead Drop on the Forge's Connection tab writes them. Not yet tried in Foundry.
+- 0.2.1 (2026-12-08): sideways phone (Phone 0.32 wide mode). The tab bar becomes a rail on the left,
+  job cards sit side by side, and an open job shows the pitch and facts on the left and the crew,
+  steps and buttons on the right (player and Storyteller). Upright is unchanged. Test:
+  `tests/browser/jobs-holdings-wide-smoke.mjs` (also `AS=gm`). Not yet tried in Foundry.
+- 0.2.0 (2026-12-08): renamed **Dead Drop** with a designed fang-seal icon; quick three-step job,
+  SPC usuals, folded From list, Clean/Messy/Bonus/Blown settling with who showed up, Night Desk
+  panel, crew chat, open board, finish card and sting, trust per SPC and cold-shoulder, Holdings
+  places and the Protection type, follow-up chains, suggested jobs from the Co-Storyteller or Forge.
+  API: `resolve(jobId, outcome, note, { grade, present, cash, heat })`, `suggest(spec)`,
+  `mountDesk(el)`, `showFinish(card)`, `open(jobId, { quick })`. Wire `job.done` carries `grade`.
+  Not yet tried in Foundry; Node tests and a stand-in browser at 270 px.
 
 - 0.1.1 (2026-12-02): review pass. A player who owns two characters sees both characters' offers
   (each card says whose). An offer buzzes once: the SPC's text, or a Hustle notification when no

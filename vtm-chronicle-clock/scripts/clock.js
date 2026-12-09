@@ -144,7 +144,9 @@ async function onClick(ev) {
       if (!game.user.isGM || !capi) return;
       const raw = t.dataset.step;
       const v = MOMENT_HOURS[raw] !== undefined ? raw : (Number.isFinite(Number(raw)) ? Number(raw) : raw);
-      if (MOMENT_HOURS[v] !== undefined) await capi.advanceToHour(MOMENT_HOURS[v]);
+      // 0.2.3: dusk/dawn follow the chronicle's Night hours (Calendar 0.6 + Phone 0.36: 7 PM wake-up, 6 AM dawn).
+      if ((v === "dusk" || v === "dawn") && capi.advanceToSun) await capi.advanceToSun(v);
+      else if (MOMENT_HOURS[v] !== undefined) await capi.advanceToHour(MOMENT_HOURS[v]);
       else if (v === "week") await capi.advanceTime("week", 1);
       else if (v === "month") await capi.advanceTime("month", 1);
       else if (typeof v === "number") await capi.advanceSeconds(v);

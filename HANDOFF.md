@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-07**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-08**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -18,7 +18,7 @@ without the earlier conversations.
   fix on unrelated history, long superseded).
 - One stale live file was left out: `vtm-chronicle-phone-notes/templates/notes-app.hbs`
   (Notes 0.7 stopped using it; it can be deleted from the live folder by hand).
-- Start new work from master. Heat and Hustle are paused by Poorly; Holdings was unpaused 2026-12-07 (0.2.0).
+- Start new work from master. Heat is paused by Poorly; Hustle (now Dead Drop) was unpaused 2026-12-08 (0.2.0); Holdings was unpaused 2026-12-07 (0.2.0).
 - Most of the newest features have **not been tried in a real Foundry game**
   yet (see "Untested").
 
@@ -30,34 +30,120 @@ without the earlier conversations.
 | minds-theater-wod5e (Battle Mode) | 0.24.0 |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.1 |
 | vtm-chronicle-beast | 0.2.2 |
-| vtm-chronicle-clock | 0.2.2 |
+| vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.6.0 |
+| vtm-chronicle-costoryteller | 0.9.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.48.2 |
+| vtm-chronicle-forge | 0.50.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
-| vtm-chronicle-nightdesk | 0.6.1 |
-| vtm-chronicle-phone | 0.35.2 |
-| vtm-chronicle-phone-bank | 0.4.0 |
-| vtm-chronicle-phone-calendar | 0.5.0 |
+| vtm-chronicle-nightdesk | 0.6.3 |
+| vtm-chronicle-phone | 0.36.0 |
+| vtm-chronicle-phone-bank | 0.4.2 |
+| vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
-| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
-| vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
-| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
+| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.4 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
-| vtm-chronicle-phone-messages | 0.14.1 |
+| vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
-| vtm-chronicle-phone-weather | 0.5.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.4 |
+| vtm-chronicle-phone-weather | 0.6.0 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.5 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Bleedr 0.4.0, the Tinder look; 0.5.0 called Tinder
+
+0.6.0: real Plus/Gold/Platinum (scripts/subs.js): Bank payBill + Lifestyle monthly bill, flag `sub`; Rewind needs Plus, Gold reveals Likes (likedYou = instant match), Platinum Priority Likes + Super Like notes, Boost $7.99 or free monthly for Gold+.
+0.5.0: Poorly said copy Tinder EXACTLY, so the app name is now Tinder (one-time move of the old
+default via hidden world setting `renamedTinder`), Likes tab with Likes/Top Picks segments, Discovery
+Settings sheet, gold Likes tile, video icon, Block row, verified tick, Tinder push wording.
+
+Branch `claude/project-thread-2lhyoc`. Poorly asked for Bleedr to match Tinder the way Nightfeed
+matches Twitter. New world setting `look` (tinder default | classic); `scripts/tinder-view.js` draws
+the Tinder look (renderPlayer hands over to it), CSS scoped `.nc.nc--t`; classic is untouched.
+Rewind = store `unswipe` (only while the like is pending/declined; the auto answer skips a rewound
+like), Boost = actor flag `boostUntil` (+10 to matchChance for 30 min). Profiles gained `photos`
+(up to 5 extra, editor thumbnails). Client setting `showGame` = the droplet (Hunger strip, hunt
+result). App name stays Bleedr (world setting); icon/colour switch to flame/pink-orange with the
+look. Test: `tests/browser/tinder-look-smoke.mjs` (PICS=dir for nicer screenshots). Untested in Foundry.
+
+## What changed recently (2026-12-08): night hours, dawn warnings, payday, sideways phase 6
+
+Branch `claude/project-thread-hgszwy` (master + Holdings 0.4.1 from 4vflub).
+- **Night hours** (Poorly): Kindred wake-up 19:00, dawn 06:00. Phone 0.36.0 owns them (settings
+  `sunsetTime`/`sunriseTime`, renamed "Night hours: ..."; `phone.nightHours()`; a one-time lead-GM
+  switch via `nightHoursVersion`). Calendar 0.6.0 `getNight` uses them instead of Weather's real
+  sun times; Weather 0.6.0 `climate.setNightHours` makes its sunrise/sunset the same; Clock 0.2.3
+  To dusk/To dawn go through Calendar `advanceToSun`.
+- **Dawn warnings** moved into Calendar 0.6.0 (`agenda.dueDawnWarning`, world setting
+  `dawnWarnings` default 60/30/10, per-user bell = user flag `dawnAlerts`, GM off by default).
+  Phone's own sunrise warnings stay quiet while Calendar `api.dawnWarnings` is true.
+- **Payday**: Lifestyle 0.2.1 `runPayday` is OFF by default (Poorly): world setting `paydayDay`
+  (0 = off, 1-28; picker on the ST list page; changing it clears hidden `paydayMonth`, so it
+  never pays on the spot) calls Bank `api.payday({ month, skipPaid })`; accounts carry
+  `paydayMonth`, manual Payday buttons mark it too. Bank 0.4.2: per-character `pay` on the
+  account (null = money table), op `stPay`, `api.payOf/setPay`; editable on the Bank ST account
+  page and the Lifestyle ST character card. (0.2.0's `autoPayday` setting is gone.)
+- **Sideways phase 6**: Dead Drop 0.2.1 + Holdings 0.4.2 `wide: true`, CSS scoped to
+  `data-orient="wide"`; Dead Drop job screens wrap in `.hj-col-a/.hj-col-b` (display: contents
+  upright). Heat is still paused, so it has no wide layout yet.
+- Tests: weather-calendar (17), lifestyle 52, bank 213, `tests/browser/jobs-holdings-wide-smoke.mjs`
+  (44 player + 25 with `AS=gm`). Not yet tried in Foundry.
+
+## What changed recently (2026-12-08): Co-Storyteller 0.8.0 reaches the suite
+
+Branch `claude/project-thread-cg951s` (from master, fast-forwarded into master).
+New `scripts/suite.js` is the only file that talks to the other apps: Phone card
+(`propose_phone`: Messages `api.send` / Calls `api.ring`), Nightfeed card
+(`propose_post`: Nightfeed `api.post`), Map pin card (`propose_pin`: Maps
+`api.addPin`, address found by importing Maps' `scripts/v2/geo2.js` geocode /
+photon inside a Las Vegas box). Phone and Nightfeed cards can wait: `when`
+scene/time queue a Night Desk drop by importing `nightdesk/scripts/drops.js`
+`addDrop` (Night Desk has no api for it); time is read by pure `parseWhen`
+(23:30, 1am, +45m) against Calendar `getCurrentDate`. New SPC cards: `portrait`
+(pick opens Core `portraits.pick`, sets img + token) and `social` (Forge
+`quickSpc({ nightfeed: { mode } })`). Prep: beat buttons Find a picture (Scout
+`api.search`) and Pin on the map; Make the missing documents turns phone
+handouts into Phone cards and news into Nightfeed cards (when = the beat's
+scene). Tonight: the beat's texts/news with Send now (the click is the
+approval), Find a picture. Also fixed the missing `Card.job` label. Tests: 199
+pass. Not tried in Foundry.
+
+## What changed recently (2026-12-09): Dead Drop icon
+
+Dead Drop 0.2.4: the home tile is Poorly's ChatGPT-made picture `icons/dead-drop.png` (inbox + arrow,
+slate blue; 0.2.3 was a Dropbox-logo stand-in), set via an absolute url in registerApp `color`. Gotcha: a registerApp `color`
+holding a relative `url(...)` breaks, because the phone puts it in `--vtm-app-color` and the url resolves
+against the phone's device.css; that is why the old fang-seal tile was blank. Seal art stays in-app.
+
+## What changed recently (2026-12-09): presets per area
+
+Forge 0.50.0 + small bumps in Co-ST 0.9.0, Nightfeed 0.17.0, Bleedr 0.3.1, Holdings 0.4.3, Dead Drop
+0.2.2, Messages 0.14.3, Scout 0.15.5, Night Desk 0.6.3. Every AI call passes `area` (ids in
+`vtm-chronicle-forge/scripts/preset-areas.js`); `ai.js activePreset(area)` resolves sub-area -> area ->
+default (background jobs: none) and adds the house rules. Client settings: `presets`, `activePreset`
+(= default), `presetAreas`, `houseRules`. Vegas starter set in `preset-starters.js`. A NEW AI CALL MUST
+PASS AN AREA: `tests/forge-preset-areas-test.mjs` fails otherwise (add a new area to preset-areas.js).
+
+## What changed recently (2026-12-08): Instruction presets that change the writing
+
+Forge 0.49.0 + Co-Storyteller 0.7.0. Poorly's preset had no felt effect.
+`presets.js applyPreset` now labels the parts (HOUSE STYLE with a precedence note
+over the task's own style notes, THE TASK, HOUSE RULES) and adds a closing
+"Storyteller's reminder" to the newest user message (main prompt again if
+<= 1,500 chars, banned phrases, post-history). Co-ST `model.js callModel` now
+applies the preset (it bypassed `chat()`). Every other module already went
+through Forge `api.ask` -> `chat()`. Presets card: "Show what is sent"; usage
+line names the preset. Presets are CLIENT settings (only the browser they were
+made in).
 
 ## What changed recently (2026-12-08): Holdings 0.3.0 redesign
 
@@ -82,7 +168,7 @@ tabs Explore/Saved/My places/Inbox, world setting `inbox` filled by notify()
 0.4.1: `scripts/realmap.js` mounts Nocturne Maps' MapLibre (window.maplibregl +
 its v2/map-styles.js styleFor('night'), imported by URL) for Explore's map,
 the listing mini map and the GM pin picker; citymap.js is the fallback.
-0.4.2: typed address on the pin picker (`findAddress` in realmap.js imports
+0.4.4: typed address on the pin picker (`findAddress` in realmap.js imports
 Maps' v2/geo2.js: geocode with key, else photon); field `address` on
 listings/props.
 
@@ -259,6 +345,15 @@ CSS is the "0.16.1" block at the end of styles/feed.css. x-look-smoke now has
 fame bar and week; action `game-toggle` (chart button inline in app.hbs: home
 header after the avatar, profile actions). Inline, not a partial: an extra
 partial raced the un-awaited loadTemplates on first render. x-look-smoke 17.
+
+0.16.3 (Poorly: "Do all of them"): view `tweet` (screen.tweetId; post view
+`isFocus`, replies forced open), `rt-menu`/`retweet` (plain repost, undo via
+`myRetweetOf`), `xGrid`/`gridCount` CSS grid, compose `xCompose` (Cancel,
+`maxLen()` 280, counter `--pct` ring), `xTimeLabel` (chronicle-time "3h"),
+`screen.exploreTab` (TOPICS from crowd.js for News/Sports/Entertainment),
+`screen.activityTab` + `faces`, `joinedLabel`. Body taps open the tweet after
+260 ms (dblclick still likes). CSS block "0.16.3" at the end of feed.css.
+x-look-smoke 29 checks.
 
 ## What changed recently (2026-12-08, earlier): crowd pictures without the SPC folder
 
@@ -765,6 +860,26 @@ non-lead GM relays Heat-relevant wire events to the lead GM (socket op
 `wire`; Core only saves the lead GM's events), player log uses Heat's own
 words, PC types only, no island activity (it hid call timers).
 ## What changed recently
+
+**2026-12-08 (branch `claude/project-thread-b0quev`).** Hustle round 2: the app is
+renamed **Dead Drop** (module id unchanged, `vtm-chronicle-phone-jobs` 0.2.0) with a
+designed icon (`icons/dead-drop.svg`, shown through registerApp `color` as a CSS
+background; the `.hj-app-glyph` FA glyph is hidden). Poorly picked A1-5, B7-8,
+C11, C13-16: quick 3-step job (`quick.js`, MapLibre tap-pin using Maps 2.0's
+`map-styles.js`/`geo2.js` by dynamic import), SPC usuals (setting `templates`),
+folded From list (`picker.js`), settle sheet (`settle.js`: grade clean/messy/bonus,
+`present`, per-person `paid.each`; messy raises Heat via `api.raise` because Heat
+only hears `job.failed`), Night Desk panel (`desk.js`; Night Desk 0.6.2 adds
+`.nd-jobs-slot` on Tonight and calls `api.mountDesk`), crew chat (Messages 0.14.2
+`api.createGroup/addToGroup/sendGroup`, GM only), open board (`open`, `minTrust`),
+finish card (`finish.js`, socket `{type:'finish'}` + Soundboard `st-jackpot`/
+`st-riser`/`st-sirens` to the crew's users), trust per SPC (derived from history,
+no setting) and cold (setting `cold`, 3 Night Desk nights), Holdings places
+(`holding {propId, kind protect|deliver}`; blown protect calls Holdings `api.hit`;
+Holdings' own `stJob` jobs are still handled by Holdings' wire listener), chains
+(`chainFrom`/`chainWhen`, status `waiting`), suggestions (Co-Storyteller 0.7.1
+`propose_job` card -> `api.suggest`; Forge fallback). Tests: `tests/jobs-test.mjs`
+104 pass, costoryteller 177 pass. Not tried in Foundry.
 
 **2026-12-01 (branch `claude/project-thread-b0quev`, from master).** New module
 Phone: Hustle 0.1.0 (`vtm-chronicle-phone-jobs`), mission jobs for the "vampire

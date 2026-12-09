@@ -40,7 +40,7 @@ function giverSketch (actorId) {
 }
 
 /** Writes title, pitch, brief, steps and secret for a draft. */
-export async function draftJob (draft, note = '') {
+export async function draftJob (draft, note = '', { trust = '' } = {}) {
   const api = forgeApi()
   if (!api) throw new Error('the Forge is not active')
   const t = JOB_TYPES[typeOf(draft)]
@@ -51,7 +51,7 @@ export async function draftJob (draft, note = '') {
 From: ${draft.giverName}${sketch ? ` (${sketch})` : ''}.
 Where: ${draft.place ? `${draft.place.label}${draft.place.area ? `, ${draft.place.area}` : ''}` : 'somewhere in the city, your choice'}.
 Risk: ${draft.risk} of 5. Pay: ${draft.pay.cash ? `$${draft.pay.cash}` : 'no cash'}${draft.pay.boon ? ` and a ${draft.pay.boon} boon` : ''}.
-${note ? `The Storyteller wants: ${note}\n` : ''}${draft.pitch ? `Their draft of the text, to improve or replace: ${draft.pitch}\n` : ''}
+${trust ? `How far the giver trusts the crew: ${trust}. Trusted and inner-circle crews get bigger, more delicate jobs; strangers get small tests.\n` : ''}${note ? `The Storyteller wants: ${note}\n` : ''}${draft.pitch ? `Their draft of the text, to improve or replace: ${draft.pitch}\n` : ''}
 Return {
  "title": 2-5 word job name, punchy,
  "pitch": the text message, 1-3 sentences,
@@ -59,7 +59,7 @@ Return {
  "steps": 2-5 short objectives,
  "secret": one or two sentences only the Storyteller sees: what is really going on or what will go wrong
 }`
-  const reply = await api.ask(prompt, { system, json: true, temperature: 0.95, withMemory: true, timeout: 90000 })
+  const reply = await api.ask(prompt, { system, json: true, temperature: 0.95, withMemory: true, timeout: 90000, area: 'deaddrop.jobs' })
   const out = {}
   if (reply?.title) out.title = String(reply.title).slice(0, 80)
   if (reply?.pitch) out.pitch = String(reply.pitch).slice(0, 600)
@@ -68,4 +68,28 @@ Return {
   const steps = normalizeSteps(Array.isArray(reply?.steps) ? reply.steps.map(String) : [])
   if (steps.length) out.steps = steps
   return out
+}
+
+/**
+ * With no Co-Storyteller: the Forge suggests a few jobs from tonight's events on the Chronicle Wire.
+ * Returns [{ giver, type, title, pitch, place, cash, boon, brief, secret, why }].
+ */
+export async function suggestJobs ({ givers = [], players = [], count = 3 } = {}) {
+  const api = forgeApi()
+  if (!api) throw new Error('the Forge is not active')
+  const events = (game.modules.get('vtm-chronicle-core')?.api?.wire?.recent?.({ limit: 30 }) ?? [])
+    .filter(e => !String(e.type).startsWith('job.'))
+    .map(e => `- ${e.title}${e.detail ? `: ${String(e.detail).slice(0, 140)}` : ''}`).join('\n')
+  const kinds = Object.keys(JOB_TYPES).filter(k => k !== 'custom').join(', ')
+  const system = `You are the Storyteller's assistant for a Vampire: The Masquerade 5th edition chronicle set in ${city()} in 2024, played like a vampire crime story. Answer in JSON only.`
+  const prompt = `Suggest ${count} jobs that Storyteller characters could text the players tonight, grown from what happened.
+What happened lately:
+${events || '- Nothing on the wire yet. Use the chronicle memory.'}
+Storyteller characters who could give work (use these names exactly when they fit): ${givers.slice(0, 40).join(', ') || 'anyone fitting'}.
+Player characters: ${players.join(', ') || 'unknown'}.
+Kinds: ${kinds}.
+Return { "jobs": [ { "giver": name, "type": kind, "title": 2-5 words, "pitch": the text, 1-3 sentences, careful on a phone, "place": a real ${city()} spot, "cash": dollars, "boon": "" | "Trivial" | "Minor", "brief": what the crew learns once in, "secret": what is really going on, "why": one line on which event it grows from } ] }`
+  const reply = await api.ask(prompt, { system, json: true, temperature: 0.9, withMemory: true, timeout: 90000, area: 'deaddrop.suggest' })
+  const list = Array.isArray(reply?.jobs) ? reply.jobs : Array.isArray(reply) ? reply : []
+  return list.slice(0, count)
 }

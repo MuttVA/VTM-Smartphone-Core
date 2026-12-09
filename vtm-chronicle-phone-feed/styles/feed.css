@@ -4273,3 +4273,143 @@ body.vtmc-reduce-motion .nf .nf-post.is-spicy .nf-ghost::before { animation: non
 .nf.nf--x .nf-trend span { font-size: 11.5px; color: #71767b; }
 .nf.nf--x .nf-account { padding: 10px 14px; }
 .nf.nf--x .nf-account .nf-pill { height: 30px; padding: 0 14px; font-size: 12.5px; }
+
+/* ==================================================================
+   0.16.3: Twitter round 3 (tweet page, retweet menu, picture grid,
+   compose screen, notifications tabs, explore tabs, messages)
+   ================================================================== */
+/* The tweet page: the opened tweet is bigger, with its full time, views and totals. */
+.nf.nf--x .nf-post--focus { padding-top: 12px; }
+.nf.nf--x .nf-post--focus:hover { background: none; }
+.nf.nf--x .nf-post--focus > .nf-body { margin-left: 0; margin-top: 10px !important; font-size: 16px; line-height: 1.4; }
+.nf.nf--x .nf-post--focus > :is(.nf-location, .nf-media, .nf-poll, .nf-embed, .nf-sponsored, .nf-scrubbed--gm, .nf-menu, .nf-actions, .nf-replies) { margin-left: 0; }
+.nf.nf--x .nf-post--focus .nf-post-head > .nf-who { flex-direction: column; align-items: flex-start; gap: 0; }
+.nf.nf--x .nf-post--focus .nf-who > span { flex: none; max-width: 100%; }
+.nf.nf--x .nf-post--focus .nf-who > span > time,
+.nf.nf--x .nf-post--focus .nf-who > span { min-width: 0; }
+.nf.nf--x .nf-post--focus .nf-who > span > time { display: none; }
+.nf.nf--x .nf-post--focus .nf-who strong { max-width: 100%; font-size: 14px; }
+.nf.nf--x .nf-focus-time { margin: 12px 0 0; padding-bottom: 12px; border-bottom: 1px solid #2f3336; color: #71767b; font-size: 13px; }
+.nf.nf--x .nf-focus-time b,
+.nf.nf--x .nf-focus-stats b { color: #e7e9ea; font-weight: 700; }
+.nf.nf--x .nf-focus-stats { display: flex; gap: 16px; padding: 11px 0; border-bottom: 1px solid #2f3336; color: #71767b; font-size: 13px; }
+.nf.nf--x .nf-post--focus > .nf-actions { margin-top: 0; padding: 2px 0; border-bottom: 1px solid #2f3336; justify-content: space-around; }
+.nf.nf--x .nf-post--focus > .nf-actions .nf-action > span { display: none; }
+.nf.nf--x .nf-post--focus > .nf-actions .nf-action i { font-size: 17px; }
+/* Its replies read as tweets: the reply box first, then each reply as its own row. */
+.nf.nf--x .nf-post--focus > .nf-replies { display: flex; flex-direction: column; margin: 0 -14px; padding: 0; border-top: none; gap: 0; }
+.nf.nf--x .nf-post--focus .nf-reply-compose { order: -1; margin: 0; padding: 8px 14px; }
+.nf.nf--x .nf-post--focus .nf-reply { gap: 10px; padding: 10px 14px; border-bottom: 1px solid #2f3336; }
+.nf.nf--x .nf-post--focus .nf-reply .nf-avatar--sm { --size: 38px; font-size: 13px; }
+.nf.nf--x .nf-post--focus .nf-reply-who { gap: 4px; }
+.nf.nf--x .nf-post--focus .nf-reply-who strong { font-size: 13px; }
+.nf.nf--x .nf-post--focus .nf-reply-who time::before { content: '· '; }
+.nf.nf--x .nf-post--focus .nf-reply-body .nf-body { font-size: 13.5px; line-height: 1.36; color: #e7e9ea; }
+.nf.nf--x .nf-reply-handle { margin-left: 2px; font-weight: 400; color: #71767b; }
+
+/* Retweet button: a small menu (Retweet / Quote), green once you've retweeted. */
+.nf.nf--x .nf-rt-wrap { position: relative; display: inline-flex; }
+.nf.nf--x .nf-action--repost.is-retweeted { color: #00ba7c; }
+.nf.nf--x .nf-rt-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 2px);
+  left: -8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px 0;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.2), 0 0 2px rgba(255, 255, 255, 0.25);
+}
+.nf.nf--x .nf-rt-menu > button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border: none; background: none; color: #e7e9ea; font-size: 13.5px; font-weight: 700; text-align: left; }
+.nf.nf--x .nf-rt-menu > button:hover { background: rgba(255, 255, 255, 0.04); }
+.nf.nf--x .nf-rt-menu > button i { width: 16px; color: #e7e9ea; }
+
+/* 2 to 4 pictures sit in a grid, like Twitter (no swiping, no dots). */
+.nf.nf--x .nf-carousel.nf-grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 210px; overflow: hidden; scroll-snap-type: none; }
+.nf.nf--x .nf-grid4 > .nf-slide { flex: none; min-width: 0; min-height: 0; height: 100%; aspect-ratio: auto; max-height: none; }
+.nf.nf--x .nf-grid4 > .nf-slide img { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
+.nf.nf--x .nf-grid4--3 > .nf-slide:first-child { grid-row: span 2; }
+.nf.nf--x .nf-grid4--3,
+.nf.nf--x .nf-grid4--4 { grid-template-rows: 1fr 1fr; }
+.nf.nf--x .nf-grid4 > .nf-slide:nth-child(n + 5) { display: none; }
+.nf.nf--x .nf-grid4 ~ .nf-dots { display: none; }
+
+/* Writing a tweet: Cancel, the blue Tweet pill, your picture beside the text, "Everyone can reply", the ring. */
+.nf.nf--x .nf-x-cancel { padding: 0 4px; border: none; background: none; color: #e7e9ea; font-size: 14px; font-weight: 400; }
+.nf.nf--x[data-view="compose"] .nf-top .nf-title { visibility: hidden; }
+.nf.nf--x[data-view="compose"] .nf-top .nf-btn { height: 32px; padding: 0 16px; font-size: 13.5px; font-weight: 700; }
+.nf.nf--x[data-view="compose"] .nf-top .nf-btn:disabled { opacity: 0.5; }
+.nf.nf--x .nf-compose,
+.nf.nf--x .nf-compose.is-typing,
+.nf.nf--x .nf-compose.is-breaking { background: none; border: none; box-shadow: none; animation: none; }
+/* Compose is a full screen on Twitter: no tab bar, no floating button, no phone buttons in its top bar. */
+.nf.nf--x[data-view="compose"] .nf-tabbar,
+.nf.nf--x[data-view="compose"] .nf-top .nf-shell { display: none; }
+.nf.nf--x:is([data-view="tweet"], [data-view="thread"]) .nf-fab { display: none; }
+.nf.nf--x .nf-compose--me { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+.nf.nf--x .nf-compose--me > * { grid-column: 2; }
+.nf.nf--x .nf-compose--me > .nf-persona { grid-column: 1; grid-row: 1 / span 2; padding: 0; background: none; border: none; }
+.nf.nf--x .nf-compose--me > .nf-persona > .nf-who { display: none; }
+.nf.nf--x .nf-compose--me > .nf-persona > .nf-avatar { --size: 40px; }
+.nf.nf--x .nf-compose-text { min-height: 120px; padding: 6px 0; border: none; background: transparent; font-size: 16px; line-height: 1.35; color: #e7e9ea; box-shadow: none !important; }
+.nf.nf--x .nf-compose-text::placeholder { color: #71767b; }
+.nf.nf--x .nf-x-scope { padding: 10px 0; border-bottom: 1px solid #2f3336; color: #1d9bf0; font-size: 13px; font-weight: 700; }
+.nf.nf--x .nf-x-scope i { margin-right: 4px; }
+.nf.nf--x .nf-toolbar .nf-tool { color: #1d9bf0; background: none; border: none; }
+.nf.nf--x .nf-toolbar .nf-tool.is-on { color: #1d9bf0; background: rgba(29, 155, 240, 0.12); }
+.nf.nf--x .nf-counter {
+  --pct: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(#000 58%, transparent 60%), conic-gradient(#1d9bf0 calc(var(--pct) * 1%), #2f3336 0);
+  font-size: 0;
+  color: #71767b;
+}
+.nf.nf--x .nf-counter.is-low { width: 28px; height: 28px; font-size: 10px; background: radial-gradient(#000 60%, transparent 62%), conic-gradient(#ffd400 calc(var(--pct) * 1%), #2f3336 0); }
+.nf.nf--x .nf-counter.is-over { color: #f4212e; background: radial-gradient(#000 60%, transparent 62%), conic-gradient(#f4212e 100%, #f4212e 0); }
+.nf.nf--x .nf-toggles { color: #71767b; }
+
+/* Underlined tab rows (Explore: For you / Trending / News…, Notifications: All / Mentions). */
+.nf.nf--x .nf-x-tabs { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid #2f3336; }
+.nf.nf--x .nf-x-tabs::-webkit-scrollbar { display: none; }
+.nf.nf--x .nf-x-tabs > button { position: relative; flex: none; height: 42px; padding: 0 14px; border: none; background: none; color: #71767b; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.nf.nf--x .nf-x-tabs--even > button { flex: 1 1 0; }
+.nf.nf--x .nf-x-tabs > button.is-active { color: #e7e9ea; font-weight: 700; }
+.nf.nf--x .nf-x-tabs > button.is-active::after { content: ''; position: absolute; left: 50%; bottom: 0; width: min(56px, 70%); height: 4px; border-radius: 2px; background: #1d9bf0; transform: translateX(-50%); }
+.nf.nf--x .nf-account .nf-account-name span { color: #71767b; }
+
+/* Notifications: a big coloured icon, a row of faces, then the words. */
+.nf.nf--x .nf-act { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; padding: 12px 14px; }
+.nf.nf--x .nf-act.is-unread { background: rgba(29, 155, 240, 0.05); }
+.nf.nf--x .nf-act.is-unread::before { display: none; }
+.nf.nf--x .nf-act-icon { grid-column: 1; grid-row: 1 / span 2; justify-self: end; width: auto; height: auto; background: none !important; font-size: 21px; }
+.nf.nf--x .nf-act-icon--like i { color: #f91880; }
+.nf.nf--x :is(.nf-act-icon--repost, .nf-act-icon--quote) i { color: #00ba7c; }
+.nf.nf--x :is(.nf-act-icon--follow, .nf-act-icon--request, .nf-act-icon--reply, .nf-act-icon--fans, .nf-act-icon--mention) i { color: #1d9bf0; }
+.nf.nf--x .nf-act-icon--milestone i { color: #f91880; }
+.nf.nf--x .nf-act-faces { grid-column: 2; display: flex; gap: 4px; }
+.nf.nf--x .nf-act-faces .nf-avatar { --size: 28px; font-size: 10px; padding: 0; }
+.nf.nf--x .nf-act-body { grid-column: 2; }
+.nf.nf--x .nf-act-body p { font-size: 13px; color: #e7e9ea; }
+.nf.nf--x .nf-act > :is(.nf-pill, .nf-act-thumb, .nf-act-pair) { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+
+/* Messages: blue bubbles for you, grey for them; Twitter's inbox rows. */
+.nf.nf--x .nf-bubble { border-radius: 22px 22px 22px 4px; background: #2f3336; color: #e7e9ea; }
+.nf.nf--x .nf-bubble-row.is-mine .nf-bubble { border-radius: 22px 22px 4px 22px; background: #1d9bf0; }
+.nf.nf--x .nf-thread-row { padding: 12px 14px; border-bottom: none; }
+.nf.nf--x .nf-thread-row .nf-ring { padding: 0; background: none; }
+.nf.nf--x .nf-thread-text span { color: #71767b; }
+.nf.nf--x .nf-dm-compose .nf-input { border-radius: 16px; background: #202327; border-color: transparent; }
+.nf.nf--x .nf-dm-compose .nf-icon-btn--brand { background: transparent; color: #1d9bf0; box-shadow: none; }
+.nf.nf--x .nf-dm-compose .nf-icon-btn--ghost { color: #1d9bf0; }
+.nf.nf--x .nf-chat-intro { border-bottom: 1px solid #2f3336; }
+.nf.nf--x .nf-seen { color: #71767b; }
+
+/* Profile: "Joined March 2016". */
+.nf.nf--x .nf-joined { color: #71767b; }

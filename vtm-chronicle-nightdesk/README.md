@@ -61,6 +61,12 @@ Untested in a live Foundry world so far.
   works without The Beast too.
 - **Not checked:** in Foundry (mocked harness only).
 
+## 0.6.2 (2026-12-08): jobs on Tonight
+
+With Dead Drop (the jobs module, 0.2.0+) on, the top of the Tonight tab lists the jobs that are out
+and running, with Settle right there (Clean, Messy, Bonus, Blown, and who showed up), so a job can
+be closed without picking up the phone. The jobs module draws that panel; the desk only leaves room for it.
+
 ## 0.6.1 (2026-11-30): Tonight's set list
 
 The top of the **Tonight** tab shows Mind's Theater's set list (the backdrops planned for tonight, 0.26.0), with Back, Next and the list;
@@ -124,3 +130,7 @@ controls moved to where you'd look for them.
   entrance motion that switches off with Reduce motion, and friendlier empty
   states.
 - **Not checked:** in Foundry (mocked browser harness only).
+
+## 0.6.3 (2026-12-09): presets per area
+
+With Forge 0.50.0, the Dawn recap names the **Night Desk Dawn recap** preset area, so the preset picked for it on the Forge's Connection tab writes it. Not yet tried in Foundry.

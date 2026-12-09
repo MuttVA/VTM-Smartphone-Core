@@ -14,6 +14,7 @@ import { lineKey, mergeLine } from './board.js'
 import { cardProblem } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
+import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
 
 const lc = s => String(s ?? '').toLowerCase().trim()
 const MARKDOWN = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -86,9 +87,12 @@ async function applyPerson (d) {
 async function applyNpc (d) {
   const api = forgeApi()
   if (!api?.quickSpc) throw new Error('This needs Forge 0.35.0 or later (its quickSpc).')
-  const { actor, copies } = await api.quickSpc({ request: d.request, spcType: d.spcType, tier: d.tier, stance: d.stance, place: d.place, depth: 'detailed' })
+  const { actor, copies } = await api.quickSpc({ request: d.request, spcType: d.spcType, tier: d.tier, stance: d.stance, place: d.place, depth: 'detailed', ...(d.social ? { nightfeed: { mode: d.social } } : {}) })
   if (!actor) throw new Error('The Forge made no character.')
-  return `made ${actor.name}${copies?.length ? ` and ${copies.length} copies` : ''}`
+  // 0.8: a face from the portraits drawer (the sheet is already made, so a closed drawer just leaves the Forge's art)
+  let face = ''
+  if (d.portrait === 'pick') { try { face = await pickPortrait(actor) } catch (err) { console.warn(`${MODULE_ID} | portrait`, err) } }
+  return `made ${actor.name}${copies?.length ? ` and ${copies.length} copies` : ''}${face ? ` ${face}` : ''}`
 }
 
 async function applyJournal (d) {
@@ -166,7 +170,16 @@ async function applyPlace (d) {
   return what
 }
 
-const APPLY = { board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+/** A job for Dead Drop (vtm-chronicle-phone-jobs 0.2+): saved there as a suggested draft for the Storyteller to send. */
+async function applyJob (d, card) {
+  const jobs = game.modules.get('vtm-chronicle-phone-jobs')
+  if (!jobs?.active || typeof jobs.api?.suggest !== 'function') throw new Error('Dead Drop (the jobs app, 0.2 or later) is not active.')
+  const job = await jobs.api.suggest({ ...d, why: card?.why ?? '' })
+  if (!job) throw new Error('Dead Drop could not save the job.')
+  return `saved in Dead Drop as a suggested job${job.offeredTo?.length ? '' : ' for the open board'}; send it from Dispatch`
+}
+
+const APPLY = { phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {
@@ -175,7 +188,7 @@ export async function applyCard (card) {
   if (problem) throw new Error(problem)
   const fn = APPLY[card.type]
   if (!fn) throw new Error('Unknown card.')
-  const result = await fn(card.data)
+  const result = await fn(card.data, card)
   // A card made by "port to the Forge" marks its board entry as ported
   if (card.link?.boardId) await markPorted(card.link.boardId, { kind: card.type, ref: '', result })
   try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('costoryteller.applied', { type: card.type, result }) } catch { /* the wire is optional */ }

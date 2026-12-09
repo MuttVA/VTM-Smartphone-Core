@@ -150,8 +150,23 @@ function atMinutes (date, minutes) {
   return d
 }
 
-/** Sunrise and sunset over Las Vegas on the calendar day of `date`, as Dates. */
+/**
+ * 0.6.0: the chronicle's fixed night hours ({ wake: [h, m], dawn: [h, m] }, the phone's Night
+ * hours settings). While set, "sunset" is the Kindred wake-up and "sunrise" is dawn, every day.
+ */
+let fixedHours = null
+export function setNightHours (hours) {
+  fixedHours = hours?.wake && hours?.dawn ? { wake: hours.wake, dawn: hours.dawn } : null
+}
+
+/** Sunrise and sunset over Las Vegas on the calendar day of `date`, as Dates (or the fixed night hours). */
 export function sunTimes (date) {
+  if (fixedHours) {
+    return {
+      sunrise: atMinutes(date, fixedHours.dawn[0] * 60 + fixedHours.dawn[1]),
+      sunset: atMinutes(date, fixedHours.wake[0] * 60 + fixedHours.wake[1])
+    }
+  }
   const dst = isDST(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12)) ? 60 : 0
   return {
     sunrise: atMinutes(date, lerpTable(SUNRISE_STD, date) + dst),

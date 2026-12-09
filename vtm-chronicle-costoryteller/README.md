@@ -149,6 +149,45 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## The phones, the map and the pictures (0.8.0)
+
+The Co-Storyteller now reaches the rest of the suite. Each part works only when its module is on,
+and nothing goes out until you apply the card (or press Send now at the table).
+
+- **Phone** card (tool `propose_phone`): a text or a call from an SPC to a player character's phone,
+  through Messages or Calls. A call nobody answers leaves the words as a voicemail.
+- **Nightfeed** card (`propose_post`): a post on the city feed (Twitter look or not) by a character,
+  or by an account such as a news outlet, with an optional location tag and picture.
+- Both can go out **now**, **when a scene opens** (type the scene's name), or **at a time** on the
+  chronicle clock (23:30, 1am, +45m). The later ones are queued as Night Desk timed drops.
+- **Map pin** card (`propose_pin`): a pin on Nocturne Maps, found by address or place name in Las
+  Vegas through the map's own search. Only you see it unless you change who sees it.
+- **New SPC** cards have two more fields: **Portrait** (pick, the default, opens Core's SPC portraits
+  drawer once the sheet is made, and sets the sheet and token art) and **Nightfeed account**.
+- **Prep**: each beat with a place has **Find a picture** (opens Scout searching for it) and **Pin on
+  the map** (a Map pin card). *Make the missing documents* now turns the run sheet's texts into Phone
+  cards and its news into Nightfeed cards, set to go out when the beat's scene opens (pick the scene
+  if no Foundry scene has the place's name). Letters and other handouts stay journal pages.
+- **Tonight**: the current beat lists its texts and news with **Send now**, and **Find a picture**
+  opens Scout on the beat's place.
+- Fixed: the Dead Drop job card showed its raw label key.
+
+Not yet tried in Foundry.
+
+## Jobs for Dead Drop (0.7.1)
+
+A new card, **Dead Drop job** (tool `propose_job`): the Co-Storyteller can suggest a job an SPC
+offers the players, grown from what happened tonight. Applying it saves the job in Dead Drop (the
+phone's jobs app, 0.2.0+) as a *suggested* draft; the Storyteller looks it over and sends it from
+Dispatch. Dead Drop's **Suggest** button opens this window with that request already typed.
+
+## 0.7.0 (2026-12-08): the Forge's instruction preset applies here too
+
+Every Co-Storyteller request (the chat, Prep's run sheet, the library) is now
+wrapped in the Forge's instruction preset in use, with its sampling and thinking
+settings, the same way the Forge's own requests are (Forge 0.49.0). It used to
+skip the preset. Not yet tried in Foundry.
+
 ## Step 6: one board (0.6.0)
 
 The Night Desk is the one live board. Its new **Tonight** tab shows the night running here (the beat, the pace, the alerts with Help and
@@ -161,3 +200,7 @@ a fight breaking out, and anyone going down. For macros: `game.modules.get('vtm-
 - Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
 - 0.5.0's Overview was also checked by drawing it against a mocked Foundry in Node. Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
+
+## Presets per area (0.9.0, 2026-12-09)
+
+With Forge 0.50.0, each Co-Storyteller request names its area: the chat is **Co-Storyteller chat**, the Prep tab's run sheet is **Prep run sheets**, and reading the reference library is a background job (no preset unless chosen). The Forge's Connection tab picks a preset for each. Not yet tried in Foundry.

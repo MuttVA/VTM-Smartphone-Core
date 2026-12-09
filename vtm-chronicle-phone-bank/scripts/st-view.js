@@ -6,9 +6,17 @@
 import { TIERS, money, parseAmount, freeBelow, DEFAULT_TABLE } from './money.js'
 import { TIER_NAMES } from './words.js'
 import {
-  MODULE_ID, getAccount, hasAccount, resourcesDots, financeDots, request, rollTrigger, table, bankName, styleOf
+  MODULE_ID, getAccount, hasAccount, resourcesDots, financeDots, request, rollTrigger, table, bankName, styleOf, payOf
 } from './store.js'
 import { esc, header } from './player-view.js'
+
+/** 0.4.1: the chronicle month 'YYYY-MM' (the Calendar's date, else the real one); a manual payday marks it paid. */
+function chronicleMonth () {
+  let d = null
+  try { d = game.modules.get('vtm-chronicle-phone-calendar')?.api?.getCurrentDate?.() } catch { /* none */ }
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
 
 const dotsText = (n) => '●'.repeat(n) + '○'.repeat(5 - n)
 
@@ -85,10 +93,15 @@ export function renderStoryteller (contentEl, state, ctx) {
         ${styleOf(actor) === 'ledger' ? '' : `<label>Cash in wallet<input name="cash" inputmode="decimal" value="${esc(acct.cash.toFixed(2))}"></label>`}
         <button class="mmb-btn ghost" type="submit">Save balances</button>
       </form>
+      <form class="mmb-card mmb-form" data-form="pay">
+        <label>Monthly pay<input name="pay" inputmode="decimal" value="${acct.pay == null ? '' : esc(acct.pay.toFixed(2))}" placeholder="${esc(money(table().levels[dots].income))} (Resources ${dots})"></label>
+        <p class="mmb-sub">What Payday puts in checking. Leave it empty to use the money table for their Resources dots; 0 means no pay.</p>
+        <button class="mmb-btn ghost" type="submit">Save pay</button>
+      </form>
       <div class="mmb-actions two">
         <button class="mmb-btn ghost" data-act="reseed">Reset to Resources</button>
         <button class="mmb-btn ghost" data-act="strain0">Reset strain</button>
-        <button class="mmb-btn ghost" data-act="payday-one">Payday (${esc(money(table().levels[dots].income))})</button>
+        <button class="mmb-btn ghost" data-act="payday-one">Payday (${esc(money(payOf(actor, acct)))})</button>
         <button class="mmb-btn ${acct.frozen ? '' : 'danger'}" data-act="freeze">${acct.frozen ? 'Lift restriction' : 'Restrict account'}</button>
       </div>
       <ul class="mmb-card mmb-list"><li class="mmb-list-title">Recent activity</li>
@@ -186,6 +199,12 @@ export function renderStoryteller (contentEl, state, ctx) {
       if (!Number.isFinite(n) || !Number.isFinite(sv)) return ui.notifications.warn('Enter a number.')
       const cash = data.cash == null ? null : Number(String(data.cash).replace(/[$,\s]/g, ''))
       await act('stSetBalance', { actorId: state.actorId, balance: n, savings: sv, cash: Number.isFinite(cash) ? cash : null })
+    } else if (form.dataset.form === 'pay') {
+      const raw = String(data.pay ?? '').replace(/[$,\s]/g, '')
+      const n = raw === '' ? null : Number(raw)
+      if (n !== null && !Number.isFinite(n)) return ui.notifications.warn('Enter an amount, or leave it empty.')
+      await act('stPay', { actorId: state.actorId, pay: n })
+      ui.notifications.info(n === null ? 'Pay follows the money table again.' : `Monthly pay set to ${money(Math.max(0, n))}.`)
     } else if (form.dataset.form === 'table') {
       const num = (k) => Math.max(0, Math.round(Number(String(data[k]).replace(/[$,\s]/g, '')) || 0))
       const next = {
@@ -211,11 +230,11 @@ export function renderStoryteller (contentEl, state, ctx) {
     if (a === 'table-default') { await game.settings.set(MODULE_ID, 'moneyTable', foundry.utils.deepClone(DEFAULT_TABLE)); return ctx.rerender() }
     if (a === 'payday-all') {
       const ids = game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id)
-      const r = await act('payday', { actorIds: ids })
+      const r = await act('payday', { actorIds: ids, month: chronicleMonth() })
       if (r?.count != null) ui.notifications.info(`Payday: ${r.count} account${r.count === 1 ? '' : 's'} paid.`)
       return
     }
-    if (a === 'payday-one') return act('payday', { actorIds: [state.actorId] })
+    if (a === 'payday-one') return act('payday', { actorIds: [state.actorId], month: chronicleMonth() })
     if (a === 'style') return act('stStyle', { actorId: state.actorId, style: btn.dataset.val })
     if (a === 'reseed') return act('stReseed', { actorId: state.actorId })
     if (a === 'strain0') return act('stResetStrain', { actorId: state.actorId })

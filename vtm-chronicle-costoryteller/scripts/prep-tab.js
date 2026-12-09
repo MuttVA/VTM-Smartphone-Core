@@ -10,6 +10,7 @@
  * handouts as cards, and send it to the Forge's Session tab to run live.
  */
 
+import { scoutAvailable, mapAvailable, scoutPlace } from './suite.js'
 import { coteriesList, isConfigured } from './forge-bridge.js'
 import { tablePcs, ripeNow, chronicleHas, castNames, listDrafts, loadDraft, saveDraft, deleteDraft, buildRunSheet, reviseRunSheet, continueRunSheet, sendToSession, openInForge } from './prep-world.js'
 import { LENGTHS, pcLine, checkRunSheet, documentCards, runSheetHtml, runSheetSummary, fixChange, passageAt } from './prep.js'
@@ -92,7 +93,7 @@ function sheetView (app, ps) {
       ${problems.length ? `<button type="button" class="vtm-cost-btn" data-act="prep-fix" ${ps.busy ? 'disabled' : ''}><i class="fa-solid fa-wrench"></i> ${L('Prep.Fix', { n: problems.length })}</button>` : ''}
       ${d.cutOff ? `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="prep-continue" ${ps.busy ? 'disabled' : ''}><i class="fa-solid fa-forward"></i> ${L('Prep.Continue')}</button>` : ''}
     </div>
-    ${runSheetHtml(d, { live: true, checks })}`
+    ${runSheetHtml(d, { live: true, checks, tools: { scout: scoutAvailable(), map: mapAvailable() } })}`
 }
 
 export function drawPrep (app) {
@@ -220,7 +221,7 @@ export function bindPrep (app, on) {
   on('[data-act="prep-docs"]', () => {
     const made = documentCards(d, { has: chronicleHas() })
     const why = L('Prep.DocWhy', { title: d.session.title })
-    const keepOthers = ps.cards.filter(c => c.status === 'pending' && c.type === 'chat')
+    const keepOthers = ps.cards.filter(c => c.status === 'pending' && (c.type === 'chat' || c.type === 'pin'))
     ps.cards = [...keepOthers, ...made.map(([type, data, label]) => blankCard(type, data, { why, link: { label } }))]
     d.cards = ps.cards
     saveDraft(d)
@@ -231,6 +232,17 @@ export function bindPrep (app, on) {
     const text = passageAt(d, n.dataset.prepchat)
     if (!text) return
     ps.cards = [...ps.cards, blankCard('chat', { text, to: 'everyone' }, { why: L('Prep.ChatWhy'), link: { label: d.session.title } })]
+    redraw()
+    root.querySelector('.vtm-cost-preppane')?.scrollTo?.({ top: 0 })
+  })
+  // 0.8: a beat's place in Scout, or on the map as a card
+  on('[data-prepscout]', (e, n) => { const b = d.session.beats[Number(n.dataset.prepscout)]; if (b?.location?.name) scoutPlace(b.location.name, b.location.description) })
+  on('[data-preppin]', (e, n) => {
+    const b = d.session.beats[Number(n.dataset.preppin)]
+    if (!b?.location?.name) return
+    const text = `${b.location.name} ${b.location.description ?? ''}`
+    const kind = /elysi/i.test(text) ? 'elysium' : /haven/i.test(text) ? 'haven' : /club|bar|lounge|casino/i.test(text) ? 'nightlife' : /feed|hunting/i.test(text) ? 'feeding' : 'pin'
+    ps.cards = [...ps.cards, blankCard('pin', { label: b.location.name, where: b.location.name, kind, vis: 'gm', description: b.location.description ?? '' }, { why: L('Prep.PinWhy', { beat: b.title }), link: { label: d.session.title } })]
     redraw()
     root.querySelector('.vtm-cost-preppane')?.scrollTo?.({ top: 0 })
   })

@@ -1226,7 +1226,7 @@ Write ${n} listing${n === 1 ? '' : 's'}. Reply as JSON: {"listings":[{...}]} whe
 - lat, lng (real coordinates${b ? ` between latitude ${b.south} and ${b.north}, longitude ${b.west} and ${b.east}` : ''})
 - comes: 0-3 of [{"name","kind":"merit"|"flaw","dots":1-2,"note":"why, in under 15 words"}], names from this list:
 ${KNOWN_FEATURES}`
-  const out = await forge.ask(ask, { system, json: true, temperature: 0.95, withMemory: true, timeout: 120000 })
+  const out = await forge.ask(ask, { system, json: true, temperature: 0.95, withMemory: true, timeout: 120000, area: 'airbnb' })
   const list = Array.isArray(out?.listings) ? out.listings : Array.isArray(out) ? out : []
   return list.map(raw => fromAi(raw, { city, makeId: () => `ai-${rid()}` })).filter(Boolean).slice(0, n)
 }
@@ -1248,7 +1248,7 @@ Selling or letting it: ${realtorName()}.
 Reply as JSON: {"host":{"name":"a person's name (the agent or owner)","blurb":"one or two sentences in their own voice, under 200 characters","since":"e.g. Hosting since 2011"},
 "reviews":[${n} of {"who":"a first name and last initial, or a handle","kind":"kindred"|"ghoul"|"mortal","stars":1-5,"when":"e.g. October 2024","text":"1-3 sentences, under 260 characters"}]}
 Mix the kinds and the stars (mostly 4-5, at least one lower).`
-  const out = await forge.ask(ask, { system, json: true, temperature: 1, withMemory: true, timeout: 120000 })
+  const out = await forge.ask(ask, { system, json: true, temperature: 1, withMemory: true, timeout: 120000, area: 'airbnb' })
   return { host: normalizeHost(out?.host), reviews: normalizeReviews(out?.reviews) }
 }
 

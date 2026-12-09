@@ -14,11 +14,12 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 /**
  * The banned motifs: the world list (or the default if it can't be read), plus the banned phrases of
  * the instruction preset in use (0.47.0), so both are checked and rewritten the same way.
+ * 0.50.0: the preset and house rules of the tab's area (SPCs, or profile prose).
  */
-export function getMotifs () {
+export function getMotifs (area = 'forge.spc') {
   let list
   try { list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs')) } catch { list = [...DEFAULT_MOTIFS] }
-  return parseMotifs([...list, ...(activePreset()?.banned ?? [])])
+  return parseMotifs([...list, ...(activePreset(area)?.banned ?? [])])
 }
 
 export function registerStyleSettings () {
@@ -32,14 +33,14 @@ export function focusSelect (state, { busy = false } = {}) {
 }
 
 /** The "Keep out of the writing" fold-out. */
-export function motifsPanel ({ busy = false } = {}) {
+export function motifsPanel ({ busy = false, area = 'forge.spc' } = {}) {
   let list
   try { list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs')) } catch { list = [...DEFAULT_MOTIFS] }
-  const fromPreset = activePreset()?.banned ?? []
+  const fromPreset = activePreset(area)?.banned ?? []
   return `<details class="vtm-forge-brief vtm-forge-motifs">
     <summary><i class="fa-solid fa-ban"></i> Keep out of the writing <span class="vtm-forge-quiet">${list.length ? esc(list.slice(0, 6).join(', ') + (list.length > 6 ? ` and ${list.length - 6} more` : '')) : 'nothing banned'}</span></summary>
     <p class="vtm-forge-hint">Words and images the AI must not build anything on: no scheme titles, metaphors or plots about them. Separate them with commas. This list is for every character in this world. The Profile tab also checks the finished text and has the AI rewrite any passage that still uses them; the SPC preview flags them.</p>
-    ${fromPreset.length ? `<p class="vtm-forge-quiet">Also banned by the instruction preset in use: ${esc(fromPreset.join(', '))} (edit those on the Connection tab).</p>` : ''}
+    ${fromPreset.length ? `<p class="vtm-forge-quiet">Also banned by the instruction preset and house rules for this tab: ${esc(fromPreset.join(', '))} (edit those on the Connection tab).</p>` : ''}
     <div class="vtm-forge-row"><input type="text" data-style-motifs value="${esc(list.join(', '))}" ${busy ? 'disabled' : ''}><button type="button" data-act="style-motifs-reset" ${busy ? 'disabled' : ''} title="Back to: ${esc(DEFAULT_MOTIFS.join(', '))}">Default list</button></div>
   </details>`
 }

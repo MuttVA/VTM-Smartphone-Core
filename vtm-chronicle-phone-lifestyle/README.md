@@ -40,6 +40,23 @@ in-game date when `vtm-chronicle-phone-calendar` is on; without it, the real dat
 - Paused bills just move their due date on.
 - Autopay runs on the lead GM: when the Calendar's date changes, on load, and once a minute.
 
+## Payday (0.2.1: off unless you set it)
+
+There is no automatic payday unless the Storyteller picks one. On the
+Storyteller's Lifestyle page, **Automatic payday** is Off (the Bank's
+Payday buttons only) or a day from the 1st to the 28th. On that day of each
+in-game month (the Calendar's date), every player character gets their
+monthly pay from the Bank, just before that day's bills. If the GM jumps
+past the day, it pays once on the first day the clock reaches after it. A
+Payday pressed by hand in the Bank that month counts, so nobody is paid
+twice. Switching it on never pays on the spot: if the day is already past
+this month, the first payday is next month's.
+
+**Monthly pay**: on a character's Lifestyle page the Storyteller can set
+their own amount (also on their Bank account page). Empty means the Bank
+money table's Income for their Resources; 0 means no pay. Needs Bank 0.4.2
+and the Calendar app. The world setting is **Automatic payday** (default Off).
+
 ## The Storyteller's side
 
 The GM's own phone lists every player character with their monthly cost and anything overdue, and a
@@ -87,6 +104,8 @@ on a Holdings rent or mortgage bill end in eviction or foreclosure there.
 
 ## Changelog
 
+- **0.2.1** — No automatic payday unless the Storyteller picks a day (Off or the 1st to the 28th, on the Storyteller page or in settings); Monthly pay per character (Bank 0.4.2). Not yet tried in Foundry.
+- **0.2.0** — Payday runs itself on the 1st of each chronicle month (Bank 0.4.1 `api.payday`), before the day's bills; Next payday shown. Not yet tried in Foundry.
 - 0.1.1 (2026-12-07): bills can carry a `source`; new kinds Property tax and Business running
   costs; `api.addBill`, `api.removeBill`, `api.removeBySource` for Holdings 0.2. Not yet tried in
   Foundry.

@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Phone: Bleedr
+# VtM Chronicle Suite — Phone: Tinder (was Bleedr)
 
 A swipe-style dating app for the VtM Chronicle Phone, for finding vessels. In-world it is just a dating
 app in Las Vegas, 2024. Underneath, the Storyteller decides who is on it and what their blood carries.
@@ -59,9 +59,53 @@ Turned wide, the tab bar becomes a rail on the left, the card sits beside its
 swipe buttons, a profile shows the photo beside the words, and chats and lists
 keep a readable width. Upright is unchanged.
 
+## The Tinder look (0.4.0)
+
+World setting **Look**: Tinder (the default) or Classic (the original midnight look). The Tinder look
+is the real app's layout: flame logo, five icon tabs (Home, Explore, Top Picks, Messages, Profile), a
+card stack with photo bars you tap through, LIKE / NOPE / SUPER LIKE stamps while dragging, and the five
+round buttons. **Rewind** takes back the last swipe (unless they already answered); **Boost** lasts 30
+real minutes and makes automatic profiles 10% keener. **Explore** groups people by what they're here for
+(a tile filters the stack), **Top Picks** lists the Top Pick / Rare Find profiles, **Messages** has
+search, New Matches and "Your Turn", a chat has the Safety Toolkit (Unmatch) and It's a Match! lets you
+send the first line straight away. Profiles can carry up to five extra pictures (the + next to the photo
+in the Roster editor). The game hides behind the small droplet in the top bar: Hunger and how it is
+changing the app, and the hunt result on a date. "Make your move" stays on a set date. Not yet tried in
+Foundry (browser harness only: `node tests/browser/tinder-look-smoke.mjs`).
+
+## Called Tinder (0.5.0)
+
+Poorly: "literally make it Tinder". The app is now called **Tinder** (world setting App name; a world still
+on the old default Nightcap/Bleedr moves over once, any other name is kept). Closer to the real app: the
+third tab is **Likes** with "N Likes | N Top Picks" (Likes is the Gold paywall: blurred faces and See Who
+Likes You), a gold Likes tile leads the New Matches row, the home bar has the bell and **Discovery
+Settings** (Relationship Goals filter the stack), chats have the video and shield icons, the profile
+page ends with Share / Block / Report, your profile shows the grey verified tick and the Platinum card,
+match pushes read "You have a new match! 🔥". Module id and settings keys are unchanged.
+
+## Plus, Gold and Platinum for real (0.6.0)
+
+Poorly picked real purchases. The profile banner, the Likes paywall, Rewind and Boost open the plans
+screen (Plus $24.99, Gold $39.99, Platinum $49.99 a month). Continue charges the character's checking
+through Bank `payBill` (declined = "Your card was declined."; no GM online = try again later); with
+Lifestyle on it becomes a locked monthly Subscription bill (source `tinder`) that renews with the other
+bills, and a missed payment ends the plan. Cancel from the profile banner (Manage). Character flag `sub`.
+
+- Plus: Rewind (free users get the paywall).
+- Gold: See Who Likes You (the Likes tab shows real profiles; liking one back is an instant match for
+  automatic profiles, and the GM's inbox says they liked first), one free Boost per chronicle month.
+- Platinum: Priority Likes (automatic profiles 10% keener, like a running Boost) and Message before
+  matching (a Super Like asks for a note, which arrives with it).
+- Anyone can buy a single Boost for $7.99. Anyone who likes one of their "Likes" back matches instantly,
+  Gold or not, like the real app.
+
 ## API
 
 `game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,
 `addProfile(profile, secret)`, `feed(actor, id, {slake, drained})`, `decide(actor, id, yes)`, `reply(actor, id, text)`.
 
 Tests: `node tests/dating-test.mjs`. Untested in a real Foundry so far (checked in a mocked harness).
+
+## Presets per area (0.3.1, 2026-12-09)
+
+With Forge 0.50.0, Bleedr's AI requests name their area (Bleedr: profiles, chat replies), so the preset picked for Bleedr on the Forge's Connection tab writes them. Not yet tried in Foundry.

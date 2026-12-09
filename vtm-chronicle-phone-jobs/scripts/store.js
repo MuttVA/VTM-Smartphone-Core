@@ -8,8 +8,9 @@
  */
 
 import {
-  normalizeJobs, normalizeJob, canAccept, payoutFor, pinItem, expiringAtDawn, payLine, money, JOB_TYPES, typeOf,
-  offerTargets, samePlace
+  normalizeJobs, normalizeJob, canAccept, pinItem, expiringAtDawn, payLine, money, JOB_TYPES, typeOf,
+  offerTargets, samePlace, GRADES, settlePay, trustWith, giverKey, normalizeCold, coldEntry, pruneCold, COLD_NIGHTS,
+  chainNext, normalizeTemplates, normalizeTemplate
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-jobs'
@@ -26,9 +27,36 @@ const api = (id) => {
   return mod?.active ? mod.api ?? null : null
 }
 
+export const DEFAULT_NAME = 'Dead Drop'
+/** The app's name. 0.2 renamed it Dead Drop; a world still on the old default follows the new one. */
 export function appName () {
-  try { return String(game.settings.get(MODULE_ID, 'appName') ?? '').trim() || 'Hustle' } catch { return 'Hustle' }
+  try {
+    const n = String(game.settings.get(MODULE_ID, 'appName') ?? '').trim()
+    return !n || n === 'Hustle' ? DEFAULT_NAME : n
+  } catch { return DEFAULT_NAME }
 }
+
+/** The glyph behind the designed icon (hidden by jobs.css where the icon art shows). */
+export const APP_GLYPH = 'fa-solid fa-inbox hj-app-glyph'
+
+export function getTemplates () {
+  try { return normalizeTemplates(game.settings.get(MODULE_ID, 'templates')) } catch { return [] }
+}
+export function getCold () {
+  try { return normalizeCold(game.settings.get(MODULE_ID, 'cold')) } catch { return [] }
+}
+/** Tonight's number on the Night Desk (0 when there is no Night Desk). */
+export function deskNight () {
+  try { return Number(game.settings.get('vtm-chronicle-nightdesk', 'desk')?.night) || 0 } catch { return 0 }
+}
+export const nowCtx = () => ({ night: deskNight(), now: Date.now() })
+
+/** A character's standing with a job's giver: { tier, cold }. */
+export function standing (job, actorId, jobs = getJobs(), cold = getCold()) {
+  const key = giverKey(job)
+  return { tier: trustWith(jobs, actorId, key), cold: coldEntry(cold, key, actorId, nowCtx()) }
+}
+const setting = (k, dflt) => { try { return game.settings.get(MODULE_ID, k) ?? dflt } catch { return dflt } }
 
 export function getJobs () {
   try { return normalizeJobs(game.settings.get(MODULE_ID, 'jobs')) } catch { return [] }
@@ -100,7 +128,7 @@ async function notify (users, data) {
   const phone = getPhone()
   if (!phone?.pushNotification) return
   for (const u of users) {
-    try { await phone.pushNotification({ icon: 'fa-solid fa-briefcase', appId: MODULE_ID, ...data }, u) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await phone.pushNotification({ icon: APP_GLYPH, appId: MODULE_ID, ...data }, u) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -152,8 +180,8 @@ async function clearPins (job) {
 
 // ------------------------------------------------------------- payout
 
-async function giveBoon (job, actorId) {
-  if (!job.pay.boon || !job.giverActorId) return false
+async function giveBoon (job, actorId, level = job.pay.boon) {
+  if (!level || !job.giverActorId) return false
   if (!game.modules.get(CONTACTS_ID)?.active) return false
   let given = false
   for (const user of ownersOf(actorId)) {
@@ -163,7 +191,7 @@ async function giveBoon (job, actorId) {
       c = { id: foundry.utils.randomID(), name: job.giverName, actorId: job.giverActorId, img: '' }
       contacts.push(c)
     }
-    c.boonsOwing = [...(c.boonsOwing ?? []), { id: foundry.utils.randomID(), level: job.pay.boon, text: `For the job: ${job.title}` }]
+    c.boonsOwing = [...(c.boonsOwing ?? []), { id: foundry.utils.randomID(), level, text: `For the job: ${job.title}` }]
     await user.setFlag(CONTACTS_ID, 'contacts', contacts)
     given = true
   }
@@ -178,9 +206,67 @@ async function payCash (job, actorId, amount) {
   return res?.status === 'ok'
 }
 
+// ------------------------------------------------------------- crew chat (Messages 0.14.2+)
+
+const MSG_ID = 'vtm-chronicle-phone-messages'
+const firstName = (actorId) => actorName(actorId).split(' ')[0]
+
+/** Taking a job puts the crew (and the SPC, when it's an Actor) into one Messages group. Returns the group id. */
+async function crewChat (job, actorId) {
+  if (!setting('crewChat', true)) return job.groupId
+  const msg = api(MSG_ID)
+  if (!msg?.createGroup) return job.groupId
+  const giver = job.giverActorId && game.actors.get(job.giverActorId) ? job.giverActorId : null
+  try {
+    if (job.groupId && msg.getGroup?.(job.groupId)) {
+      await msg.addToGroup(job.groupId, giver ?? job.crew[0], actorId)
+      if (giver) await msg.sendGroup(job.groupId, giver, `${firstName(actorId)} is in too. Play nice.`)
+      return job.groupId
+    }
+    // A crew chat needs someone to talk to: the SPC, or a second crew member.
+    if (!giver && job.crew.length < 2) return null
+    const group = await msg.createGroup(giver ?? job.crew[0], `Job: ${job.title}`.slice(0, 60), job.crew)
+    if (!group?.id) return null
+    if (giver) {
+      const brief = String(job.brief || '').split(/(?<=[.!?])\s+/)[0]
+      await msg.sendGroup(group.id, giver, brief ? `You're in. ${brief}` : 'You\'re in. Talk here, not on the street.')
+    }
+    return group.id
+  } catch (err) {
+    console.warn(`${MODULE_ID} | crew chat failed`, err)
+    return job.groupId
+  }
+}
+
+async function crewChatSay (job, text) {
+  const msg = api(MSG_ID)
+  if (!job.groupId || !msg?.sendGroup || !job.giverActorId || !text) return
+  try { await msg.sendGroup(job.groupId, job.giverActorId, text) } catch { /* the group may be gone */ }
+}
+
+// ------------------------------------------------------------- the finish card + sting
+
+/** Lead GM: show each crew member's player the big card, and play the Soundboard sting to them. */
+function finishFor (job, kind, lines) {
+  const byUser = new Map()
+  for (const l of lines) for (const u of ownersOf(l.actorId)) if (!byUser.has(u.id)) byUser.set(u.id, l)
+  if (setting('finishCard', true)) {
+    for (const [userId, l] of byUser) {
+      const card = { kind, title: job.title, giverName: job.giverName, giverImg: job.giverImg || faceOf(job.giverActorId), cash: l.cash ?? 0, boon: l.boon ?? '', heat: l.heat ?? 0, bonus: l.bonus ?? 0, note: job.outcome || '', who: actorName(l.actorId), jobId: job.id }
+      if (userId === game.user.id) Hooks.callAll(`${MODULE_ID}.finish`, card)
+      else game.socket.emit(SOCKET, { type: 'finish', userId, card })
+    }
+  }
+  const pad = setting('finishSound', true) ? ({ failed: 'st-sirens', messy: 'st-riser' }[kind] ?? 'st-jackpot') : null
+  const sb = api('vtm-chronicle-soundboard')
+  if (pad && sb?.play && byUser.size && sb.pads?.().some(p => p.id === pad)) {
+    try { sb.play(pad, { users: [...byUser.keys()] }) } catch { /* sound is a nicety */ }
+  }
+}
+
 // ------------------------------------------------------------- ops
 
-const GM_ONLY = new Set(['save', 'offer', 'resolve', 'remove', 'expireDawn'])
+const GM_ONLY = new Set(['save', 'offer', 'resolve', 'remove', 'expireDawn', 'saveTemplate', 'removeTemplate', 'warm'])
 
 const OPS = {
   /** GM: create or edit a job. Only drafts and offers can be edited freely. */
@@ -196,7 +282,8 @@ const OPS = {
       moved = keep.status === 'active' && !samePlace(keep.place, next.place)
       jobs[i] = next
     } else {
-      next.status = 'draft'
+      // A follow-up waits for the job it comes after.
+      next.status = next.chainFrom && getJob(next.chainFrom) && !['done', 'failed', 'cancelled', 'expired'].includes(getJob(next.chainFrom).status) ? 'waiting' : 'draft'
       jobs.unshift(next)
     }
     await saveJobs(jobs)
@@ -218,16 +305,27 @@ const OPS = {
   async offer ({ jobId, nudge = false }) {
     const job = getJob(jobId)
     if (!job) return { status: 'error' }
-    if (!job.offeredTo.length) return { status: 'error', reason: 'noone' }
+    if (!job.offeredTo.length && !job.open) return { status: 'error', reason: 'noone' }
     if (!['draft', 'offered', 'active'].includes(job.status)) return { status: 'error' }
     const fresh = job.status === 'draft'
     const targets = offerTargets(job, { nudge })
+    // The open board: everyone trusted enough (and not cold with this SPC) hears about it once, quietly.
+    let boardTargets = []
+    if (job.open && !nudge) {
+      const jobs = getJobs()
+      const cold = getCold()
+      boardTargets = playerCharacters().map(a => a.id).filter(id => !job.sentTo.includes(id) && !targets.includes(id) && !job.crew.includes(id) && !job.declined.includes(id))
+        .filter(id => { const s = standing(job, id, jobs, cold); return !s.cold && s.tier.id >= job.minTrust })
+    }
     const next = await patchJob(jobId, j => ({
       ...j,
       status: j.status === 'draft' ? 'offered' : j.status,
       offeredAt: j.offeredAt || Date.now(),
-      sentTo: [...new Set([...j.sentTo, ...targets])]
+      sentTo: [...new Set([...j.sentTo, ...targets, ...boardTargets])]
     }))
+    for (const actorId of boardTargets) {
+      await notify(ownersOf(actorId), { title: `${next.giverName} posted a job`, body: `${next.title} · ${payLine(next)}`, params: { jobId, actorId } })
+    }
     const textOffers = game.settings.get(MODULE_ID, 'textOffers')
     const messages = api('vtm-chronicle-phone-messages')
     for (const actorId of targets) {
@@ -246,7 +344,7 @@ const OPS = {
     if (fresh) {
       wire('job.offered', {
         title: `${next.giverName} offers a job: ${next.title}`,
-        detail: `To ${next.offeredTo.map(actorName).join(', ')}. ${payLine(next)}.`,
+        detail: `${next.offeredTo.length ? `To ${next.offeredTo.map(actorName).join(', ')}` : 'On the open board'}${next.offeredTo.length && next.open ? ' and the open board' : ''}. ${payLine(next)}.`,
         icon: 'fa-solid fa-briefcase', severity: 'info', location: wireLocation(next), data: { jobId }
       })
     }
@@ -256,7 +354,8 @@ const OPS = {
   /** Player: take the job (or join the crew of one already running). */
   async accept ({ jobId, actorId }) {
     const job = getJob(jobId)
-    const verdict = canAccept(job, actorId)
+    const st = job ? standing(job, actorId) : null
+    const verdict = canAccept(job, actorId, { tier: st?.tier.id ?? 0, cold: !!st?.cold })
     if (verdict !== 'accept' && verdict !== 'join') return { status: 'error', reason: verdict }
     let next = await patchJob(jobId, j => ({
       ...j,
@@ -267,6 +366,8 @@ const OPS = {
     }))
     const pins = await placePins(next)
     next = await patchJob(jobId, j => ({ ...j, pins }))
+    const groupId = await crewChat(next, actorId)
+    if (groupId !== next.groupId) next = await patchJob(jobId, j => ({ ...j, groupId }))
     const who = actorName(actorId)
     wire('job.accepted', {
       title: `${who} ${verdict === 'join' ? 'joins' : 'takes'} ${next.giverName}'s job: ${next.title}`,
@@ -299,52 +400,116 @@ const OPS = {
     return { status: 'ok', job: next }
   },
 
-  /** GM: it's over. done pays out, failed can bring Heat, cancelled just ends it. */
-  async resolve ({ jobId, outcome, note = '' }) {
+  /**
+   * GM: it's over. outcome done | failed | cancelled.
+   *   grade (done): clean | messy (half pay, a little Heat) | bonus
+   *   present: who actually showed up (only they are paid, gain trust or take the Heat); default the whole crew
+   *   cash: the job's total as settled (default pay × the grade); heat: Heat each (blown: the job's; messy: 1)
+   */
+  async resolve ({ jobId, outcome, note = '', grade = 'clean', present = null, cash = null, heat = null }) {
     const job = getJob(jobId)
     if (!job || !['done', 'failed', 'cancelled'].includes(outcome)) return { status: 'error' }
-    if (!['offered', 'active', 'draft'].includes(job.status)) return { status: 'error' }
+    if (!['offered', 'active', 'draft', 'waiting'].includes(job.status)) return { status: 'error' }
+    const who = (Array.isArray(present) ? present : job.crew).filter(id => job.crew.includes(id))
+    const g = outcome === 'done' ? (GRADES[grade] ? grade : 'clean') : ''
     const pins = await clearPins(job)
+    const jobsBefore = getJobs()
     let paid = null
     const problems = []
+    let lines = []
     if (outcome === 'done') {
-      const each = payoutFor(job)
-      for (const actorId of job.crew) {
-        if (!(await payCash(job, actorId, each.cash))) problems.push(`${actorName(actorId)}: money not paid (is the Bank app on?)`)
-        if (job.pay.boon && !(await giveBoon(job, actorId))) problems.push(`${actorName(actorId)}: boon not written to Contacts`)
+      lines = settlePay(job, { grade: g, present: who, cash, bonusOf: id => trustWith(jobsBefore, id, giverKey(job)).bonus })
+      for (const l of lines) {
+        if (!(await payCash(job, l.actorId, l.cash))) problems.push(`${actorName(l.actorId)}: money not paid (is the Bank app on?)`)
+        if (l.boon && !(await giveBoon(job, l.actorId, l.boon))) problems.push(`${actorName(l.actorId)}: boon not written to Contacts`)
       }
-      paid = { cash: each.cash, boon: job.pay.boon }
+      paid = { cash: lines[0]?.cash ?? 0, boon: lines[0]?.boon ?? '', each: Object.fromEntries(lines.map(l => [l.actorId, l.cash])) }
     }
-    const next = await patchJob(jobId, j => ({ ...j, status: outcome, pins, paid, outcome: String(note ?? ''), resolvedAt: Date.now() }))
+    const heatEach = outcome === 'failed' ? Math.max(0, Math.round(heat ?? job.heat)) : g === 'messy' ? Math.max(0, Math.round(heat ?? GRADES.messy.heat)) : 0
+    const next = await patchJob(jobId, j => ({ ...j, status: outcome, pins, paid, grade: g, present: who, outcome: String(note ?? ''), resolvedAt: Date.now() }))
     const loc = wireLocation(next)
-    const crewNames = next.crew.map(actorName).join(', ')
+    const crewNames = who.map(actorName).join(', ')
+    const heatApi = api('vtm-chronicle-heat')
     if (outcome === 'done') {
+      const gl = GRADES[g]
       wire('job.done', {
-        title: `Job done: ${next.title}`, detail: `${crewNames || 'Nobody'} for ${next.giverName}. ${payLine(next)}.`,
-        icon: 'fa-solid fa-sack-dollar', severity: 'good', actorId: next.crew[0] ?? null, location: loc,
-        data: { jobId, actorIds: next.crew, cash: paid.cash, boon: paid.boon }
+        title: `Job done${g !== 'clean' ? ` (${gl.label.toLowerCase()})` : ''}: ${next.title}`, detail: `${crewNames || 'Nobody'} for ${next.giverName}. ${lines.length ? money(lines[0].cash) + (lines.length > 1 ? ' each' : '') : payLine(next)}.`,
+        icon: 'fa-solid fa-sack-dollar', severity: g === 'messy' ? 'warn' : 'good', actorId: who[0] ?? null, location: loc,
+        data: { jobId, actorIds: who, cash: paid.cash, boon: paid.boon, grade: g }
       })
-      for (const actorId of next.crew) {
-        const bits = [paid.cash ? `${money(paid.cash)} paid in` : '', paid.boon ? `${next.giverName} owes you a ${paid.boon} boon` : ''].filter(Boolean).join('. ')
-        await notify(ownersOf(actorId), { title: `Job complete: ${next.title}`, body: bits || `${next.giverName} won't forget it.`, params: { jobId } })
+      // Messy: the Heat module only listens for blown jobs, so this one is raised by hand.
+      if (heatEach && heatApi?.raise) {
+        for (const id of who) { try { await heatApi.raise(id, heatEach, `Messy job: ${next.title}`, { source: 'jobs' }) } catch { problems.push(`${actorName(id)}: Heat not raised`) } }
       }
+      for (const l of lines) {
+        const bits = [l.cash ? `${money(l.cash)} paid in` : '', l.boon ? `${next.giverName} owes you a ${l.boon} boon` : ''].filter(Boolean).join('. ')
+        await notify(ownersOf(l.actorId), { title: `Job ${g === 'messy' ? 'done, messy' : 'complete'}: ${next.title}`, body: bits || `${next.giverName} won't forget it.`, params: { jobId } })
+      }
+      finishFor(next, g, lines.map(l => ({ ...l, heat: heatEach })))
     } else if (outcome === 'failed') {
       // The Heat module listens for this and raises each crew member's Heat by data.heat.
       wire('job.failed', {
         title: `Job blown: ${next.title}`, detail: `${crewNames || 'Nobody'} for ${next.giverName}.${note ? ` ${note}` : ''}`,
-        icon: 'fa-solid fa-burst', severity: next.heat ? 'danger' : 'warn', actorId: next.crew[0] ?? null, location: loc,
-        data: { jobId, actorIds: next.crew, heat: next.heat }
+        icon: 'fa-solid fa-burst', severity: heatEach ? 'danger' : 'warn', actorId: who[0] ?? null, location: loc,
+        data: { jobId, actorIds: who, heat: heatEach }
       })
-      for (const actorId of next.crew) {
-        await notify(ownersOf(actorId), { title: `${next.giverName}`, body: note || 'You blew it. Don\'t call me for a while.', params: { jobId } })
+      // The SPC goes cold on whoever blew it for a few nights.
+      const { night, now } = nowCtx()
+      const key = giverKey(next)
+      const cold = pruneCold(getCold(), { night, now }).filter(c => !(c.giver === key && who.includes(c.actorId)))
+      for (const id of who) cold.push({ giver: key, actorId: id, until: night ? night + COLD_NIGHTS : 0, untilAt: now + COLD_NIGHTS * 86400000, why: next.title })
+      await game.settings.set(MODULE_ID, 'cold', cold)
+      // A blown protection job: the place gets hit.
+      if (next.holding?.kind === 'protect') {
+        const holdings = api('vtm-chronicle-phone-holdings')
+        try { await holdings?.hit?.({ propId: next.holding.propId, why: `Nobody stopped them: ${next.title}.` }) } catch { problems.push('Holdings: the place was not hit') }
       }
+      for (const id of who) {
+        await notify(ownersOf(id), { title: `${next.giverName}`, body: note || 'You blew it. Don\'t call me for a while.', params: { jobId } })
+      }
+      finishFor(next, 'failed', who.map(actorId => ({ actorId, heat: heatEach })))
     } else {
       wire('job.cancelled', { title: `Job called off: ${next.title}`, detail: next.giverName, icon: 'fa-solid fa-xmark', data: { jobId, actorIds: next.crew } })
       for (const actorId of next.crew) {
         await notify(ownersOf(actorId), { title: `${next.giverName}`, body: note || 'Forget the job. It\'s off.', params: { jobId } })
       }
     }
-    return { status: 'ok', job: next, problems }
+    // The SPC's last word lands in the crew chat too.
+    await crewChatSay(next, note || (outcome === 'done' ? GRADES[g].line : outcome === 'failed' ? 'You blew it. Lose this number for a while.' : 'It\'s off. Forget you heard about it.'))
+    // Follow-ups: unlock the ones this outcome opens, drop the rest.
+    const { unlock, drop } = chainNext(getJobs(), jobId, outcome)
+    for (const id of drop) await patchJob(id, j => ({ ...j, status: 'cancelled', outcome: 'Never happened.', resolvedAt: Date.now() }))
+    let unlocked = 0
+    for (const id of unlock) {
+      const child = await patchJob(id, j => ({ ...j, status: 'draft', offeredTo: j.offeredTo.length || j.open ? j.offeredTo : (who.length ? who : next.crew) }))
+      if (child && (child.offeredTo.length || child.open)) {
+        const r = await OPS.offer({ jobId: id })
+        if (r?.status === 'ok') unlocked++
+      }
+    }
+    return { status: 'ok', job: getJob(jobId) ?? next, problems, unlocked }
+  },
+
+  /** GM: save a template ({ template }); a new one gets an id. */
+  async saveTemplate ({ template }) {
+    const list = getTemplates()
+    const t = normalizeTemplate({ ...template, id: template?.id || foundry.utils.randomID() })
+    const i = list.findIndex(x => x.id === t.id)
+    if (i >= 0) list[i] = t
+    else list.unshift(t)
+    await game.settings.set(MODULE_ID, 'templates', list.slice(0, 200))
+    return { status: 'ok', template: t }
+  },
+
+  async removeTemplate ({ id }) {
+    await game.settings.set(MODULE_ID, 'templates', getTemplates().filter(t => t.id !== id))
+    return { status: 'ok' }
+  },
+
+  /** GM: an SPC forgives early. */
+  async warm ({ giver, actorId }) {
+    await game.settings.set(MODULE_ID, 'cold', getCold().filter(c => !(c.giver === giver && (!actorId || c.actorId === actorId))))
+    return { status: 'ok' }
   },
 
   /** GM: delete a job (drafts and finished ones). */
@@ -353,7 +518,8 @@ const OPS = {
     if (!job) return { status: 'error' }
     if (job.status === 'active') return { status: 'error', reason: 'active' }
     await clearPins(job)
-    await saveJobs(getJobs().filter(j => j.id !== jobId))
+    // Follow-ups waiting on it become plain drafts.
+    await saveJobs(getJobs().filter(j => j.id !== jobId).map(j => (j.chainFrom === jobId ? { ...j, chainFrom: null, status: j.status === 'waiting' ? 'draft' : j.status } : j)))
     return { status: 'ok' }
   },
 
@@ -405,6 +571,10 @@ export async function request (op, payload = {}) {
 export function listenSocket () {
   game.socket.on(SOCKET, async (msg) => {
     if (!msg || typeof msg !== 'object') return
+    if (msg.type === 'finish') {
+      if (msg.userId === game.user.id) Hooks.callAll(`${MODULE_ID}.finish`, msg.card)
+      return
+    }
     if (msg.type === 'done') {
       if (msg.userId !== game.user.id) return
       const cb = waiting.get(msg.reqId)

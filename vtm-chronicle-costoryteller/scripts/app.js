@@ -225,14 +225,14 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
           : `<input class="vtm-cost-input" type="${kind === 'number' ? 'number' : 'text'}" ${name} value="${esc(v)}" ${dis}>`
       return `<label class="vtm-cost-field ${kind === 'area' ? 'is-wide' : ''}"><span>${esc(label)}</span>${input}</label>`
     }
-    return `<div class="vtm-cost-card is-${c.status} ${c.type === 'chat' ? 'is-outward' : ''}" data-card="${mi}:${c.id}">
+    return `<div class="vtm-cost-card is-${c.status} ${c.type === 'chat' || t.outward ? 'is-outward' : ''}" data-card="${mi}:${c.id}">
       ${head}
       ${c.why ? `<p class="vtm-cost-card-why">${esc(c.why)}</p>` : ''}
-      ${c.type === 'chat' ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-eye"></i> ${L('ChatWarn')}</p>` : ''}
+      ${c.type === 'chat' ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-eye"></i> ${L('ChatWarn')}</p>` : t.outward ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-mobile-screen"></i> ${L('PhoneWarn')}</p>` : ''}
       <div class="vtm-cost-fields">${t.fields.map(field).join('')}</div>
       ${c.error ? `<p class="vtm-cost-error">${esc(c.error)}</p>` : ''}
       ${c.result ? `<p class="vtm-cost-card-result">${esc(c.result)}</p>` : ''}
-      <footer>${c.status === 'pending' ? `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-apply="${mi}:${c.id}" ${c.applying ? 'disabled' : ''}><i class="fa-solid ${c.applying ? 'fa-spinner fa-spin' : 'fa-check'}"></i> ${L(c.type === 'chat' ? 'ApplyChat' : 'Apply')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-dismiss="${mi}:${c.id}">${L('Dismiss')}</button>` : `<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('HideCard')}</button>`}</footer>
+      <footer>${c.status === 'pending' ? `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-apply="${mi}:${c.id}" ${c.applying ? 'disabled' : ''}><i class="fa-solid ${c.applying ? 'fa-spinner fa-spin' : 'fa-check'}"></i> ${L(c.type === 'chat' ? 'ApplyChat' : t.outward ? 'ApplyPhone' : 'Apply')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-dismiss="${mi}:${c.id}">${L('Dismiss')}</button>` : `<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('HideCard')}</button>`}</footer>
     </div>`
   }
 

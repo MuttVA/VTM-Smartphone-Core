@@ -913,6 +913,57 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.50.0 (2026-12-09): a preset for each part of the chronicle
+
+The Instruction presets card on the Connection tab now has four parts:
+
+- **Presets**: the library. Pick one to edit; New, Import, Export, Duplicate, Delete, Show what is sent.
+  **Add the Vegas starter set** adds eight presets in the chronicle's voice (immersive, gritty, dark,
+  sexy, adult, Las Vegas, modern crime-saga): a house voice, a sourcebook voice, Twitter, Bleedr,
+  Airbnb, Dead Drop and Messages. It never replaces your default or an area you already chose.
+- **Default preset**: what every area set to Default uses (the old "Use" choice; it carries over).
+- **House rules for everything**: rules and banned phrases added on top of whatever preset an area
+  uses, so shared rules live in one place.
+- **Where each preset is used**: a row for every part of the suite (Forge tabs, Co-Storyteller,
+  Twitter, Bleedr, Airbnb, Dead Drop, Messages, Night Desk Dawn, Scout scenes, background jobs). Rows
+  with parts (Profiles: sheet and prose; Twitter: DMs, replies...; Dead Drop; Bleedr; background jobs)
+  fold open so a part can have its own preset. **None** sends no preset and no house rules. The eye
+  shows the last real request from that part this session, exactly as sent.
+- **Background jobs** (connection test, brief sorting, Real Names, library reading, the Twitter memory
+  digest, reading a screenshot, Scout search terms) use no preset unless you choose one.
+- **Export all / Import all** move the whole setup to another browser or GM (it is saved per browser).
+- The usage line reads, for example, `· Twitter · DMs · preset "Twitter: Vegas after dark + house rules"`.
+- The banned phrases checked by Create and Profile are those of the SPC and profile-prose areas.
+
+Under the hood: every AI call names its area (`chat(messages, { area })`, `api.ask(prompt, { area })`;
+the list is `scripts/preset-areas.js`). A request with no area (a module not yet updated) uses the
+default preset. `tests/forge-preset-areas-test.mjs` reads every AI call in the suite and fails if one
+has no area or names one that doesn't exist; `tests/browser/forge-presets-card-smoke.mjs` drives the
+card. Not yet tried in Foundry.
+
+## 0.49.0 (2026-12-08): Instruction presets you can feel
+
+Poorly filled in a preset and the writing didn't change. Three reasons, all fixed:
+the main prompt sat at the very top of a long system message and was followed by
+a line that read as "style matters less than the format"; the Forge's own notes on
+voice came later and won; and the Co-Storyteller didn't use the preset at all.
+
+- The preset is now sent as labelled parts: **THE STORYTELLER'S HOUSE STYLE**
+  (main prompt, How to think) with a note that it outranks every note on voice,
+  tone and style in the task instructions (only the reply format and the
+  chronicle's facts outrank it), then **THE TASK** (the Forge's own text), then
+  **THE STORYTELLER'S HOUSE RULES** (After + banned phrases).
+- A **Storyteller's reminder** goes at the end of the newest message: the house
+  style again (when the main prompt is 1,500 characters or less), the banned
+  phrases, then your Post-history instructions.
+- The Co-Storyteller (Co-Storyteller 0.7.0) uses the preset, its sampling and its
+  thinking settings too.
+- **Show what is sent** on the presets card shows the preset wrapped around a
+  stand-in request, exactly as sent.
+- The usage line after each request ends with `· preset "Name"` when one was used.
+
+Not yet tried in Foundry: checked with `node --check` and `tests/forge-presets-test.mjs`.
+
 ## 0.48.2 (2026-12-07): one portrait picker
 
 **Browse SPC portraits** opens the suite's portrait picker (Chronicle Core 0.8)

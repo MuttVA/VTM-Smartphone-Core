@@ -109,10 +109,15 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
-- 0.4.2 (2026-12-09): **Where it is** takes a typed address as well as a tap on the map (Storyteller's
+- 0.4.4 (2026-12-09): **Where it is** takes a typed address as well as a tap on the map (Storyteller's
   place editor and listing form). Find looks it up through Nocturne Maps' search (Geoapify with its
   key, the free search without), you pick from up to 4 matches, the pin jumps there and the address
   is saved and shown on the listing and the place. Not yet tried in Foundry.
+- 0.4.3 (2026-12-09): with Forge 0.50.0, AI listings and host reviews name the **Airbnb** preset area, so the preset picked for Airbnb on the Forge's Connection tab writes them. Not yet tried in Foundry.
+- 0.4.2 (2026-12-08): sideways phone (Phone 0.32 wide mode). The tab bar becomes a rail on the left,
+  Explore and Saved show three cards a row, My places puts the empire chart beside your places, a
+  listing or place shows its photos beside the details, and the Storyteller's place cards sit two by
+  two. Upright is unchanged. Test: `tests/browser/jobs-holdings-wide-smoke.mjs`. Not yet tried in Foundry.
 - 0.4.1 (2026-12-08): the maps are the **real map** when Nocturne Maps is on: Explore's map view,
   the "Where it is" map on a listing and the Storyteller's tap-to-pin map use Maps' MapLibre and its
   night look over real Las Vegas streets, with white price pills at the true spots (tap one for its

@@ -491,7 +491,7 @@ export function bindRegister (app, root, on) {
       ? buildOrgRequest({ request: s.request, place: s.place, orgs, mentions: adoptable().map(c => c.name), context })
       : buildOrgRewrite(s.mode, self, { orgs, members: peopleOf(self), steer: s.steer, rename: s.rename, context })
     const messages = [{ role: 'system', content: orgSystemPrompt(s.mode, s.detail) }, { role: 'user', content: user }]
-    const reply = await chat(messages)
+    const reply = await chat(messages, { area: 'forge.register' })
     takeDraft(s, extractJson(reply))
     s.history = [...messages, { role: 'assistant', content: reply }]
   })
@@ -509,7 +509,7 @@ export function bindRegister (app, root, on) {
     return runGen('Revising…', async s => {
       const base = lastJson(s.history, extractJson)
       if (!base) throw new Error("Couldn't read back the draft. Try a different one.")
-      const reply = await chat([...s.history, { role: 'user', content: buildPatchRevision(ask, 'the organization above') }])
+      const reply = await chat([...s.history, { role: 'user', content: buildPatchRevision(ask, 'the organization above') }], { area: 'forge.register' })
       const { merged, fields } = applyPatch(base, extractJson(reply))
       takeDraft(s, merged)
       s.history = compactHistory(s.history, merged)
@@ -536,7 +536,7 @@ export function bindRegister (app, root, on) {
     const people = peopleOf(org)
     const { text: context } = await requestContext({ about: [org.name, org.kindLine, org.wants].filter(Boolean).join('\n'), notes: getConnection().notes })
     const messages = [{ role: 'system', content: loreSystemPrompt('organization') }, { role: 'user', content: buildLoreRequest({ request: writeUpRequest(org, people), subtype: org.category === 'coterie' ? 'coterie' : '', context }) }]
-    const spec = normalizeLore(extractJson(await chat(messages)), 'organization')
+    const spec = normalizeLore(extractJson(await chat(messages, { area: 'forge.register' })), 'organization')
     spec.name = org.name
     const done = []
     if (journal) {

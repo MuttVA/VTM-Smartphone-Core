@@ -1,4 +1,4 @@
-<article class="nf-post {{#if isFresh}}is-fresh{{/if}} {{#if isBreaking}}is-breaking{{/if}} {{#if isScrubbed}}is-scrubbed{{/if}} {{#if isBreach}}is-breach{{/if}} {{#if isTrending}}is-trending{{/if}} {{#if sponsored}}is-sponsored{{/if}} {{#if isSpicy}}is-spicy{{/if}}" data-id="{{id}}">
+<article class="nf-post {{#if isFocus}}nf-post--focus{{/if}} {{#if isFresh}}is-fresh{{/if}} {{#if isBreaking}}is-breaking{{/if}} {{#if isScrubbed}}is-scrubbed{{/if}} {{#if isBreach}}is-breach{{/if}} {{#if isTrending}}is-trending{{/if}} {{#if sponsored}}is-sponsored{{/if}} {{#if isSpicy}}is-spicy{{/if}}" data-id="{{id}}">
   {{#if hidden}}
   <p class="nf-scrubbed"><i class="fa-solid fa-ban"></i> {{localize "vtm-chronicle-phone-feed.Post.Scrubbed"}}</p>
   {{else}}
@@ -58,7 +58,7 @@
   </div>
   {{else if hasMedia}}
   <div class="nf-media" data-dbl="{{id}}">
-    <div class="nf-carousel {{#if multi}}is-multi{{/if}}">
+    <div class="nf-carousel {{#if multi}}is-multi{{/if}} {{#if xGrid}}nf-grid4 nf-grid4--{{gridCount}}{{/if}}">
       {{#each images}}<button type="button" class="nf-slide" data-action="image" data-src="{{this.src}}"><img src="{{this.src}}" alt="" loading="lazy"></button>{{/each}}
       {{#each ghosts}}<div class="nf-slide nf-ghost" style="{{this.style}}" role="img" aria-label="{{this.desc}}" title="{{this.desc}}"><span class="nf-ghost-glow"></span><i class="fa-regular fa-image"></i></div>{{/each}}
     </div>
@@ -101,14 +101,33 @@
   {{/if}}
   {{/if}}
 
+  {{#if isFocus}}
+  <div class="nf-focus-time"><time>{{#if timeFull}}{{timeFull}}{{else}}{{timeLabel}}{{/if}}</time>{{#if hasViews}} · <b>{{views}}</b> {{localize "vtm-chronicle-phone-feed.Post.ViewsWord"}}{{/if}}</div>
+  {{#if hasReposts}}<div class="nf-focus-stats">{{#if hasReposts}}<span><b>{{repostCount}}</b> {{localize "vtm-chronicle-phone-feed.Post.RetweetsWord"}}</span>{{/if}}{{#if hasLikes}}<span><b>{{likeCount}}</b> {{localize "vtm-chronicle-phone-feed.Post.LikesWord"}}</span>{{/if}}</div>
+  {{else if hasLikes}}<div class="nf-focus-stats"><span><b>{{likeCount}}</b> {{localize "vtm-chronicle-phone-feed.Post.LikesWord"}}</span></div>{{/if}}
+  {{/if}}
   <footer class="nf-actions">
     <button type="button" class="nf-action {{#if expanded}}is-on{{/if}}" data-action="toggle-replies" data-id="{{id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Replies"}}">
       <i class="fa-regular fa-comment"></i><span>{{#if replyCount}}{{replyCount}}{{/if}}</span>
     </button>
     {{#if canRepost}}
+    {{#if @root.xLook}}
+    <span class="nf-rt-wrap">
+    <button type="button" class="nf-action nf-action--repost {{#if retweeted}}is-retweeted{{/if}}" data-action="rt-menu" data-id="{{id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Repost"}}">
+      <i class="fa-solid fa-retweet"></i><span>{{#if hasReposts}}{{repostCount}}{{/if}}</span>
+    </button>
+    {{#if rtOpen}}
+    <div class="nf-rt-menu">
+      <button type="button" data-action="retweet" data-id="{{id}}"><i class="fa-solid fa-retweet"></i> {{#if retweeted}}{{localize "vtm-chronicle-phone-feed.Post.UndoRetweet"}}{{else}}{{localize "vtm-chronicle-phone-feed.Post.Repost"}}{{/if}}</button>
+      <button type="button" data-action="compose" data-quote="{{id}}"><i class="fa-solid fa-pen"></i> {{localize "vtm-chronicle-phone-feed.Post.Quote"}}</button>
+    </div>
+    {{/if}}
+    </span>
+    {{else}}
     <button type="button" class="nf-action nf-action--repost" data-action="compose" data-quote="{{id}}" title="{{localize "vtm-chronicle-phone-feed.Post.Repost"}}">
       <i class="fa-solid fa-retweet"></i><span>{{#if hasReposts}}{{repostCount}}{{/if}}</span>
     </button>
+    {{/if}}
     {{else}}
     <span class="nf-action is-static"><i class="fa-solid fa-retweet"></i><span>{{#if hasReposts}}{{repostCount}}{{/if}}</span></span>
     {{/if}}
@@ -133,7 +152,7 @@
       <span class="nf-avatar nf-avatar--sm {{#if this.author.isFan}}nf-avatar--crowd{{/if}}" {{#if this.author.isFan}}style="--hue: {{this.author.hue}}"{{/if}}>{{#if this.author.avatar}}<img src="{{this.author.avatar}}" alt="">{{else}}<span>{{this.author.initials}}</span>{{/if}}</span>
       {{/if}}
       <div class="nf-reply-body">
-        <div class="nf-reply-who">{{#if this.author.isFan}}<strong class="nf-crowd-name" {{#if this.author.crowdId}}data-action="crowd" data-id="{{this.author.crowdId}}"{{/if}}>{{this.author.name}} <span class="nf-reply-handle">@{{this.author.handle}}</span></strong>{{else}}<strong>{{this.author.name}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}</strong>{{/if}}<time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
+        <div class="nf-reply-who">{{#if this.author.isFan}}<strong class="nf-crowd-name" {{#if this.author.crowdId}}data-action="crowd" data-id="{{this.author.crowdId}}"{{/if}}>{{this.author.name}} <span class="nf-reply-handle">@{{this.author.handle}}</span></strong>{{else}}<strong>{{this.author.name}}{{#if this.author.verified}} <i class="fa-solid fa-circle-check nf-verified"></i>{{/if}}{{#if @root.xLook}} <span class="nf-reply-handle">@{{this.author.handle}}</span>{{/if}}</strong>{{/if}}<time title="{{this.timeFull}}">{{this.timeLabel}}</time>{{#if this.isNpc}}<i class="fa-solid fa-wand-magic-sparkles nf-npc-mark" title="{{localize "vtm-chronicle-phone-feed.Cast.NpcMark"}}"></i>{{/if}}</div>
         <div class="nf-body">{{{this.html}}}</div>
       </div>
       {{#if this.canDelete}}

@@ -9,7 +9,7 @@
  */
 
 import {
-  normalizePlan, normalizeBill, duePayments, nextAfter, lateFee, kindOf, cents, keyOf, packageBills, monthlyTotal
+  normalizePlan, normalizeBill, duePayments, nextAfter, lateFee, kindOf, cents, keyOf, packageBills, monthlyTotal, paydayDue, nextPaydayDate, ordinal
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-lifestyle'
@@ -21,6 +21,9 @@ const MAX_LOG = 120
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
 export const autoDraw = () => setting('autoDraw') !== false
 export const lateFeePct = () => Math.max(0, Number(setting('lateFeePct') ?? 5) || 0)
+/** 0.2.1: the payday's day of the month (1-28), or 0 when there's no automatic payday (the default). */
+export const paydayDay = () => { const d = Math.round(Number(setting('paydayDay')) || 0); return d >= 1 ? Math.min(28, d) : 0 }
+export const autoPayday = () => paydayDay() > 0
 export const strikes = () => Math.max(1, Math.round(Number(setting('strikes') ?? 2) || 2))
 
 /* ------------------------------------------------------------------ the date */
@@ -100,6 +103,12 @@ const bank = () => game.modules.get(BANK)?.api ?? null
 export const bankReady = () => typeof bank()?.payBill === 'function'
 export const bankSummary = (actor) => { try { return bank()?.summary?.(actor) ?? null } catch { return null } }
 export const openBank = (actor) => bank()?.openAccount?.(actor)
+/** 0.2.1: a character's monthly pay from the Bank (0.4.2+), or null on an older Bank. */
+export const payOf = (actor) => { try { const f = bank()?.payOf; return typeof f === 'function' ? Number(f(actor)) || 0 : null } catch { return null } }
+/** 0.2.1: is the pay amount the Storyteller's own (not the money table's)? */
+export const payIsOwn = (actor) => { const a = actor?.getFlag?.(BANK, 'account'); return a?.pay != null && Number.isFinite(Number(a.pay)) }
+/** 0.2.1 (GM): set a character's monthly pay in the Bank; null = back to the money table. */
+export const setPay = (actor, pay) => (typeof bank()?.setPay === 'function' ? bank().setPay({ actorId: actor.id, pay }) : Promise.resolve({ status: 'error' }))
 
 async function charge (actor, bill, amount, meta) {
   const b = bank()
@@ -246,14 +255,51 @@ export async function runActor (actor, today = todayKey()) {
 
 const isLeadGM = () => !!game.user?.isGM && (game.users.activeGM ? game.users.activeGM.id === game.user.id : true)
 
+/**
+ * 0.2.0/0.2.1: payday on the Storyteller's chosen day of each chronicle month (setting `paydayDay`,
+ * off by default; Bank `api.payday`, every player-owned character at the pay amount set in the Bank,
+ * an account already paid that month by hand is skipped). Lead GM, Calendar date only.
+ * -> { month, count } when it paid, else null.
+ */
+export async function runPayday (today = todayKey()) {
+  if (!autoPayday() || !usingCalendar()) return null
+  const api = bank()
+  if (typeof api?.payday !== 'function') return null
+  const day = paydayDay()
+  const due = paydayDue(today, setting('paydayMonth'), day)
+  if (!due.record) return null
+  // Record first, so a second GM screen or a quick second run can't pay the same month twice.
+  await game.settings.set(MODULE_ID, 'paydayMonth', due.month)
+  if (!due.pay) return null
+  const r = await api.payday({ month: due.month, skipPaid: true, meta: `the ${ordinal(day)}` })
+  return { month: due.month, count: r?.count ?? 0 }
+}
+
+/** When the next automatic payday is ('YYYY-MM-DD'), or null when it's off. */
+export function nextPayday (today = todayKey()) {
+  if (!autoPayday() || !usingCalendar() || typeof bank()?.payday !== 'function') return null
+  return nextPaydayDate(today, paydayDay())
+}
+
+/** 0.2.1 (GM): switch the automatic payday off (0) or onto a day (1-28). Starts fresh: no payout the moment it's set. */
+export async function setPaydayDay (day) {
+  if (!game.user?.isGM) return
+  const d = Math.max(0, Math.min(28, Math.round(Number(day) || 0)))
+  await game.settings.set(MODULE_ID, 'paydayDay', d) // its onChange clears the recorded month
+}
+
 let running = null
-/** Run every character's bills (lead GM only; a second call while one runs waits for it). */
+/** Run payday and every character's bills (lead GM only; a second call while one runs waits for it). */
 export async function runAll ({ force = false } = {}) {
-  if (!game.user?.isGM || (!force && (!isLeadGM() || !autoDraw()))) return null
+  if (!game.user?.isGM || (!force && !isLeadGM())) return null
   if (!bankReady()) return null
   if (running) return running
   running = (async () => {
     const today = todayKey()
+    // Payday first: on payday the money is in before that day's rent goes out.
+    let payday = null
+    try { payday = await runPayday(today) } catch (err) { console.error(`${MODULE_ID} | payday failed`, err) }
+    if (!force && !autoDraw()) return { paid: 0, missed: 0, today, payday }
     let paid = 0; let missed = 0
     for (const actor of game.actors.contents ?? []) {
       if (!hasPlan(actor)) continue
@@ -262,7 +308,7 @@ export async function runAll ({ force = false } = {}) {
         paid += r.paid.length; missed += r.missed.length
       } catch (err) { console.error(`${MODULE_ID} | bills for ${actor.name} failed`, err) }
     }
-    return { paid, missed, today }
+    return { paid, missed, today, payday }
   })()
   try { return await running } finally { running = null }
 }

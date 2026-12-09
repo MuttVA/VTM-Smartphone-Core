@@ -17,8 +17,17 @@ const msgs = [{ role: 'system', content: 'FORGE SYSTEM' }, { role: 'user', conte
 const out = P.applyPreset(msgs, p)
 const sys = out[0].content
 ok(sys.indexOf('You are a grim writer.') < sys.indexOf('HOW TO THINK') && sys.indexOf('HOW TO THINK') < sys.indexOf('FORGE SYSTEM') && sys.indexOf('FORGE SYSTEM') < sys.indexOf('No clichés.'), 'system order: main, thinking, Forge, after')
-ok(sys.includes('must still be exactly the format the Forge asks for'), 'the Forge format reminder is kept')
-ok(out[3].content[0].text === 'newest\n\nStay grounded.' && out[3].content[1].type === 'image_url' && out[1].content === 'first', 'post-history goes on the newest user message, images kept')
+ok(sys.includes(P.STYLE_PRECEDENCE) && sys.indexOf(P.STYLE_PRECEDENCE) < sys.indexOf('FORGE SYSTEM'), '0.49.0: precedence note says the house style outranks the task\'s style notes')
+ok(sys.includes("THE STORYTELLER'S HOUSE STYLE\nYou are a grim writer.") && sys.includes("THE STORYTELLER'S HOUSE RULES") && sys.includes('THE TASK\nFORGE SYSTEM'), '0.49.0: labelled sections')
+{
+  const t = out[3].content[0].text
+  ok(t.startsWith('newest\n\nSTORYTELLER\'S REMINDER') && t.includes('House style, again:\nYou are a grim writer.') && t.endsWith('Stay grounded.') && out[3].content[1].type === 'image_url' && out[1].content === 'first', '0.49.0: closing reminder (house style again, then post-history) on the newest user message, images kept')
+  const long = P.normalizePreset({ main: 'x'.repeat(P.REPEAT_MAIN_MAX + 1) })
+  const lt = P.applyPreset([{ role: 'system', content: 'S' }, { role: 'user', content: 'u' }], long)[1].content
+  ok(lt.includes('house style') && !lt.includes('House style, again'), '0.49.0: a long main prompt is pointed to, not repeated')
+  ok(P.closingReminder(P.normalizePreset({ postHistory: 'Only this.' })) === "STORYTELLER'S REMINDER\nOnly this.", '0.49.0: post-history alone, no style line')
+  ok(P.closingReminder(P.normalizePreset({ banned: 'ledger' })).includes('Never use: "ledger".'), '0.49.0: banned phrases repeated at the end')
+}
 ok(msgs[0].content === 'FORGE SYSTEM' && msgs[3].content[0].text === 'newest', 'inputs unchanged')
 ok(P.applyPreset(msgs, P.newPreset()) === msgs && P.applyPreset(msgs, null) === msgs, 'empty or no preset: untouched')
 ok(P.applyPreset([{ role: 'user', content: 'u' }], P.normalizePreset({ main: 'M' }))[0].role === 'system', 'no system message: one is added')

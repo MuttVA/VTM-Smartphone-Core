@@ -76,6 +76,8 @@ export function getAccount (actor) {
       pending: Array.isArray(stored.pending) ? stored.pending : [],
       lowerAsk: stored.lowerAsk ?? null,
       lastPayday: stored.lastPayday ?? null,
+      paydayMonth: typeof stored.paydayMonth === 'string' ? stored.paydayMonth : null,
+      pay: stored.pay != null && Number.isFinite(Number(stored.pay)) ? Math.max(0, Number(stored.pay)) : null,
       style: stored.style === 'ledger' || stored.style === 'bank' ? stored.style : null,
       seeded: true
     }
@@ -93,9 +95,17 @@ export function getAccount (actor) {
     pending: [],
     lowerAsk: null,
     lastPayday: null,
+    paydayMonth: null,
+    pay: null,
     style: null,
     seeded: false
   }
+}
+
+/** 0.4.2: this character's monthly pay: the Storyteller's own amount if set, else the money table's for their dots. */
+export function payOf (actor, acct = getAccount(actor)) {
+  if (acct?.pay != null && Number.isFinite(Number(acct.pay))) return Math.max(0, Number(acct.pay))
+  return table().levels[resourcesDots(actor)].income
 }
 
 export const hasAccount = (actor) => !!actor?.getFlag?.(MODULE_ID, 'account')
@@ -504,6 +514,16 @@ const OPS = {
     return { status: 'ok' }
   },
 
+  /** 0.4.2: the Storyteller sets this character's monthly pay (null or '' = back to the money table). */
+  async stPay ({ actorId, pay }) {
+    const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
+    const acct = getAccount(actor)
+    const n = pay === null || pay === '' || pay === undefined ? null : Number(pay)
+    acct.pay = n === null || !Number.isFinite(n) ? null : Math.max(0, cents(n) || 0)
+    await saveAccount(actor, acct)
+    return { status: 'ok', pay: acct.pay }
+  },
+
   async stSetBalance ({ actorId, balance, savings, cash }) {
     const actor = game.actors.get(actorId); if (!actor) return { status: 'error' }
     const acct = getAccount(actor)
@@ -552,14 +572,18 @@ const OPS = {
   },
 
   /** Monthly income for the given accounts (or every account the GM can see in the bank). */
-  async payday ({ actorIds }) {
+  // 0.4.1: `month` ('YYYY-MM', the chronicle month) is recorded on each account paid; with
+  // `skipPaid` (Lifestyle's automatic payday on the 1st) an account already paid that month is skipped.
+  async payday ({ actorIds, month = null, skipPaid = false, meta = null }) {
     let n = 0
     for (const id of actorIds ?? []) {
       const actor = game.actors.get(id); if (!actor) continue
       const dots = resourcesDots(actor)
-      const income = table().levels[dots].income
-      if (!(income > 0)) continue
       const acct = getAccount(actor)
+      const income = payOf(actor, acct)
+      if (!(income > 0)) continue
+      if (skipPaid && month && acct.paydayMonth === month) continue
+      if (month) acct.paydayMonth = month
       acct.balance = Math.round((acct.balance + income) * 100) / 100
       const style = styleOf(actor)
       acct.tx.unshift(newTx(INCOME_SOURCES[style][dots], income, 'in', words(style).txPayday))
@@ -568,12 +592,12 @@ const OPS = {
       await notify(actor, bankName(), words(style).nPayday(money(income)))
       n++
     }
-    if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid`, severity: 'good' })
+    if (n) wire('bank.deposit', { title: `Payday: ${n} account${n === 1 ? '' : 's'} paid${meta ? ` (${meta})` : ''}`, severity: 'good' })
     return { status: 'ok', count: n }
   }
 }
 
-const GM_ONLY = new Set(['stStyle', 'stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'payday'])
+const GM_ONLY = new Set(['stStyle', 'stPrompt', 'stAllow', 'stDecline', 'stLower', 'stPost', 'stSetBalance', 'stReseed', 'stResetStrain', 'stFreeze', 'stPay', 'payday'])
 
 /** GM: a bank message on the phones of whoever owns this character (Suite links: "unusual activity"). */
 export async function noticeOwner (actorId, body, title = null) {

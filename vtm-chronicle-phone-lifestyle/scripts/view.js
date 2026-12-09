@@ -10,11 +10,11 @@
 
 import {
   KINDS, GROUPS, EVERY, FROM, kindOf, sortBills, statusOf, dueLabel, shortDate, monthly, monthlyTotal,
-  homeBill, firstDue, normKey, packageFor, parseKey
+  homeBill, firstDue, normKey, packageFor, parseKey, daysBetween, ordinal
 } from './rules.js'
 import {
   MODULE_ID, getPlan, todayKey, usingCalendar, upsertBill, removeBill, payNow, applyPackage, forgive,
-  runAll, runActor, bankReady, bankSummary, openBank, planFacts, newId
+  runAll, runActor, bankReady, bankSummary, openBank, planFacts, newId, nextPayday, payOf, payIsOwn, setPay, paydayDay, setPaydayDay
 } from './store.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -98,6 +98,14 @@ function homeHtml (actor, state, ctx) {
         return `<section class="lsy-card lsy-st">
           <div class="lsy-st-head"><i class="fa-solid fa-crown"></i> Storyteller</div>
           <p class="lsy-st-text">Resources ${dots}: <b>${esc(pkg.title)}</b>, about ${esc(money0(pkgTotal))} a month. ${esc(pkg.blurb)}</p>
+          ${payOf(actor) === null ? '' : `<div class="lsy-pay">
+            <label class="lsy-pay-label" for="lsy-pay-${esc(actor.id)}">Monthly pay</label>
+            <div class="lsy-pay-row">
+              <input id="lsy-pay-${esc(actor.id)}" name="pay" inputmode="decimal" value="${payIsOwn(actor) ? esc(String(payOf(actor))) : ''}" placeholder="${esc(money0(payOf(actor)))} (Resources ${dots})">
+              <button type="button" class="lsy-btn sm" data-act="savePay">Save</button>
+            </div>
+            <p class="lsy-dim">What payday puts in their checking. Empty: the Bank's money table for their Resources; 0: no pay.</p>
+          </div>`}
           <div class="lsy-row-btns">
             <button type="button" class="lsy-btn" data-act="package">${plan.bills.length ? 'Replace with this set' : 'Start with this set'}</button>
             <button type="button" class="lsy-btn ghost" data-act="runOne"><i class="fa-solid fa-rotate"></i> Draw due bills now</button>
@@ -112,6 +120,7 @@ function homeHtml (actor, state, ctx) {
     <div class="lsy-hero-amt">${esc(money0(total))}<small>/month</small></div>
     <div class="lsy-hero-sub">${home ? `<i class="${esc(kindOf(home.kind).icon)}"></i> ${esc(home.payee || home.name)}` : 'No home on file'}</div>
     ${next ? `<div class="lsy-next"><span>Next up</span><b>${esc(next.name)}, ${esc(money(next.amount))}</b><em>${esc(dueLabel(next.nextDue, today))}</em></div>` : ''}
+    ${nextPayday(today) ? `<div class="lsy-next"><span>Payday</span><b>${esc(shortDate(nextPayday(today)))}</b><em>${(() => { const n = daysBetween(today, nextPayday(today)); const p = payOf(actor); return (n === 1 ? 'tomorrow' : `in ${n} days`) + (p > 0 ? ` · ${money0(p)}` : '') })()}</em></div>` : ''}
     ${acct && acct.style !== 'ledger'
       ? `<button type="button" class="lsy-bank" data-act="bank"><span><i class="fa-solid fa-building-columns"></i> Checking <b>${esc(acct.balanceText)}</b></span><span>Savings <b>${esc(acct.savingsText)}</b></span><i class="fa-solid fa-chevron-right"></i></button>`
       : acct ? `<button type="button" class="lsy-bank" data-act="bank"><span><i class="fa-solid fa-book"></i> Cash on hand <b>${esc(acct.balanceText)}</b></span><i class="fa-solid fa-chevron-right"></i></button>` : ''}
@@ -251,6 +260,13 @@ export function renderPlan (el, actor, state, ctx) {
         await forgive(actor, id)
       } else if (act === 'forgiveAll') {
         await forgive(actor)
+      } else if (act === 'savePay') {
+        const raw = String(el.querySelector('[name="pay"]')?.value ?? '').replace(/[$,\s]/g, '')
+        const n = raw === '' ? null : Number(raw)
+        if (n !== null && !(Number.isFinite(n) && n >= 0)) { toast('Enter an amount, or leave it empty.', 'warn'); return }
+        const r = await setPay(actor, n)
+        if (r?.status === 'ok') toast(n === null ? 'Pay follows the money table again.' : `Monthly pay: ${money(n)}.`)
+        else toast('The Bank couldn\'t save that (Bank 0.4.2 or later needed).', 'warn')
       }
     } finally {
       btn.disabled = false
@@ -309,6 +325,13 @@ export function renderList (el, state, ctx) {
           <div class="lsy-eyebrow">Storyteller</div>
           <div class="lsy-hero-sub">Bills are drawn from each character's Bank account on their due date, by the chronicle's date${usingCalendar() ? '' : ' (no Calendar installed: the real date)'}.</div>
           <div class="lsy-next"><span>Today</span><b>${esc(shortDate(today))}, ${esc(parseKey(today)?.y)}</b></div>
+          <label class="lsy-pay">
+            <span class="lsy-pay-label">Automatic payday</span>
+            <select name="paydayDay">${[0, ...Array.from({ length: 28 }, (_, i) => i + 1)].map(d => `<option value="${d}" ${d === paydayDay() ? 'selected' : ''}>${d ? `On the ${ordinal(d)} of each month` : 'Off (Bank buttons only)'}</option>`).join('')}</select>
+          </label>
+          ${nextPayday(today) ? `<div class="lsy-next"><span>Next payday</span><b>${esc(shortDate(nextPayday(today)))}</b></div>` : ''}
+          ${paydayDay() && !usingCalendar() ? '<p class="lsy-dim">Automatic payday needs the Calendar app.</p>' : ''}
+          ${paydayDay() ? '<p class="lsy-dim">Set each character\'s amount on their page here (Monthly pay).</p>' : ''}
           <div class="lsy-row-btns"><button type="button" class="lsy-btn" data-act="runAll"><i class="fa-solid fa-rotate"></i> Draw due bills now</button></div>
           ${bankReady() ? '' : '<p class="lsy-bad">The Bank app (0.4.0 or later) isn\'t active, so nothing can be paid.</p>'}
         </section>
@@ -319,7 +342,13 @@ export function renderList (el, state, ctx) {
     </div>
   </div>`
   el.dataset.lsyScreen = 'list'
-  el.onchange = null
+  el.onchange = async (ev) => {
+    if (ev.target.name !== 'paydayDay') return
+    const d = Number(ev.target.value) || 0
+    await setPaydayDay(d)
+    toast(d ? `Payday on the ${ordinal(d)} of each in-game month.` : 'Automatic payday is off.')
+    ctx.rerender()
+  }
   el.onclick = async (ev) => {
     const btn = ev.target.closest('[data-act]')
     if (!btn || !el.contains(btn)) return
@@ -327,7 +356,8 @@ export function renderList (el, state, ctx) {
     if (btn.dataset.act === 'runAll') {
       btn.disabled = true
       const r = await runAll({ force: true })
-      toast(r ? (r.paid || r.missed ? `${r.paid} paid, ${r.missed} missed.` : 'Nothing is due yet.') : 'Bills can\'t be drawn right now.')
+      const pd = r?.payday ? `Payday: ${r.payday.count} paid. ` : ''
+      toast(r ? pd + (r.paid || r.missed ? `${r.paid} paid, ${r.missed} missed.` : 'Nothing is due yet.') : 'Bills can\'t be drawn right now.')
       ctx.rerender()
     }
   }

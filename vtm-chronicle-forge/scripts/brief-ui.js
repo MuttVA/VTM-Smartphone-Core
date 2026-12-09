@@ -151,7 +151,7 @@ export function bindBrief ({ get, set, getType = () => '', setType = null }, on,
     b.pasteNote = ''
     redraw()
     try {
-      const reply = await chat(briefSortMessages(text, getType()), { json: true, temperature: 0.2, timeout: 90000 })
+      const reply = await chat(briefSortMessages(text, getType()), { json: true, temperature: 0.2, timeout: 90000, area: 'background.brief' })
       fill(get(), briefFromAi(extractJson(reply), text), 'Sorted by the AI; check the boxes.')
     } catch (err) {
       console.error(`${MODULE_ID} | brief: AI sort`, err)

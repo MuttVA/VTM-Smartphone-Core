@@ -200,8 +200,10 @@ Hooks.once(`${CORE_ID}.ready`, () => {
      *   await api.ask('Write three posts about…', { system: 'You write…', json: true })
      * 0.48.1: images (up to 4 image URLs, usually data: URLs) go with the prompt for a vision-capable
      * model, the way the Create tab's attachments do. Nightfeed's "make accounts from pictures" uses it.
+     * 0.50.0: area names the part of the suite asking ('twitter.dm', 'airbnb'...; preset-areas.js), so
+     * the Storyteller's preset for that area wraps it. Without one, the default preset is used.
      */
-    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000, images = [] } = {}) {
+    async ask (prompt, { system = '', json = false, temperature = 0.9, withMemory = true, timeout = 90000, images = [], area = '' } = {}) {
       if (!game.user.isGM) throw new Error('The Forge AI connection is GM-only.')
       if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
       const context = withMemory ? worldContext({ memory: getContext(), notes: getConnection().notes }) : ''
@@ -213,7 +215,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
         { role: 'system', content: [system, context].filter(Boolean).join('\n\n') || 'You are a helpful assistant.' },
         { role: 'user', content }
       ]
-      const text = await chat(messages, { json, temperature, timeout })
+      const text = await chat(messages, { json, temperature, timeout, area })
       return json ? extractJson(text) : text
     },
     /** Adds a Chronicle Memory section with this title, or replaces the text of the one that already has it. GM-only. */
@@ -252,7 +254,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       const reply = await chat([
         { role: 'system', content: spcSystemPrompt(vocab) },
         { role: 'user', content: buildSpcRequest({ request: String(request), spcType: type, tier: lvl, depth, context }) }
-      ])
+      ], { area: 'forge.spc' })
       const prepared = await prepareSpc(extractJson(reply), vocab, { spcType: type })
       const n = Math.max(1, Math.min(10, Number(qty) || 1))
       const flags = nightfeed ? feedFlags({ ...newNightfeed(), ...nightfeed }) : null

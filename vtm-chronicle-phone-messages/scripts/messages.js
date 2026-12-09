@@ -154,7 +154,8 @@ async function draftNpcText (myActorId, otherActorId) {
     json: true,
     temperature: 0.9,
     withMemory: true,
-    timeout: 60000
+    timeout: 60000,
+    area: 'messages'
   })
   return String(reply?.text ?? '').trim()
 }
@@ -2316,6 +2317,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
      */
     send: (fromActorId, toActorId, text) => (game.user.isGM && fromActorId && toActorId && String(text ?? '').trim()
       ? sendMessage(fromActorId, toActorId, { text: String(text) }, { force: true })
+      : Promise.resolve(null)),
+    /** 0.14.2 (GM): a group chat made by one Actor (an SPC can start a crew chat). Resolves to the group, or null. */
+    createGroup: (creatorActorId, name, memberActorIds = []) => (game.user.isGM && creatorActorId
+      ? createGroup(creatorActorId, name, (memberActorIds ?? []).filter(Boolean))
+      : Promise.resolve(null)),
+    /** 0.14.2 (GM): add someone to a group. */
+    addToGroup: (groupId, byActorId, actorId) => (game.user.isGM && groupId && actorId ? addGroupMember(groupId, byActorId, actorId) : Promise.resolve(null)),
+    /** 0.14.2 (GM): post in a group as one of its members, as if typed on their phone. */
+    sendGroup: (groupId, fromActorId, text) => (game.user.isGM && groupId && fromActorId && String(text ?? '').trim()
+      ? sendGroupMessage(groupId, fromActorId, { text: String(text) }, { force: true })
       : Promise.resolve(null))
   }
 

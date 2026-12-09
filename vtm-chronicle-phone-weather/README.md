@@ -71,6 +71,10 @@ folder's `Data\modules\`, restart Foundry, and enable it under
 
 ## Changelog
 
+- **0.6.0** — Sunset and sunrise are the chronicle's Night hours (the Phone
+  module's settings: Kindred wake-up 7 PM, dawn 6 AM), so Weather, the
+  Calendar and the Clock agree. Without the phone's setting it falls back to
+  real Las Vegas sun times. Not yet tried in Foundry.
 - **0.5.0** — Sideways phone: turned wide, today's weather stays on the left
   and the forecast tiles fill the rest. Upright is unchanged.
 - **0.4.0** — Las Vegas desert weather. Miami's Hurricane and Tropical Storm

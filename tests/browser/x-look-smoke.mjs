@@ -79,6 +79,7 @@ try {
     await JournalEntry.create({ name: 'Nightfeed', flags: { 'vtm-chronicle-phone-feed': { isFeedStore: true, posts: {
       x1: { id: 'x1', authorActorId: 'a2', text: 'Anyone else hear the sirens on Fremont? Third night in a row. #vegas', created: now - 5 * 60000, likes: {}, replies: {}, crowd: { likes: 812, reposts: 40, done: true } },
       x2: { id: 'x2', authorUserId: 'G1', persona: { name: 'Club Velvet', handle: 'clubvelvet', avatar: '' }, text: 'Doors at 11. Dress code is black. 🖤', images: ['/tests/browser/pics/street.png'], image: '/tests/browser/pics/street.png', created: now - 40 * 60000, likes: {}, replies: {}, crowd: { likes: 2300, reposts: 120, done: true } },
+      x4: { id: 'x4', authorUserId: 'G1', persona: { name: 'Roxy Vane', handle: 'roxyvane', avatar: '' }, text: 'Three looks from last night. Pick one.', images: ['/tests/browser/pics/street.png', '/tests/browser/pics/street.png', '/tests/browser/pics/street.png'], image: '/tests/browser/pics/street.png', created: now - 90 * 60000, likes: {}, replies: { r1: { id: 'r1', authorUserId: 'G1', persona: { name: 'Kenji', handle: 'kenji702' }, text: 'the second one, no question', created: now - 80 * 60000 } }, crowd: { likes: 512, reposts: 12, done: true } },
       x3: { id: 'x3', authorUserId: 'G1', persona: { name: 'Neon Valley News', handle: 'neonvalleynews', avatar: '' }, kind: 'news', text: 'BREAKING: Power out across parts of Paradise after a transformer fire near Tropicana.', created: now - 2 * 3600000, likes: {}, replies: {}, crowd: { likes: 15400, reposts: 2200, done: true } }
     }, stories: {}, threads: {} } } })
     await game.modules.get('vtm-chronicle-phone-feed').api.fillFeed({ count: 6, hours: 3, source: 'builtin' })
@@ -127,8 +128,47 @@ try {
     if (SHOTS) await page.locator(S).screenshot({ path: `${SHOTS}/look-popout-scrolled.png` })
     await page.evaluate(() => PHONE._secondaryFrames.get('popout').frameEl.remove())
   }
+  if (LOOK !== 'photo') {
+    // 0.16.3: pictures in a grid, the retweet menu, the tweet page, Cancel/ring compose, tabs
+    ok(await page.locator(`${F} .nf-post[data-id="x4"] .nf-grid4--3`).count() === 1, '3 pictures sit in a grid')
+    await page.click(`${F} .nf-post[data-id="x1"] [data-action="rt-menu"]`)
+    await settle(page, 300)
+    ok(await page.locator(`${F} .nf-rt-menu`).isVisible(), 'retweet menu opens')
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-rtmenu.png` })
+    await page.click(`${F} .nf-rt-menu [data-action="retweet"]`)
+    await settle(page, 500)
+    const rts = await page.evaluate(() => Object.values(game.journal.find(j => j.flags?.['vtm-chronicle-phone-feed']?.isFeedStore)?.flags['vtm-chronicle-phone-feed'].posts ?? {}).filter(p => p.repostOf === 'x1' && !p.deleted && !p.text).length)
+    ok(rts === 1, `Retweet makes a plain retweet (${rts})`)
+    ok(await page.locator(`${F} .nf-post[data-id="x1"] .nf-action--repost.is-retweeted`).count() === 1, 'the button turns green')
+    await page.click(`${F} .nf-post[data-id="x4"] [data-action="toggle-replies"]`)
+    await settle(page, 500)
+    ok(await page.locator(`${F} .vtm-feed[data-view="tweet"] .nf-post--focus`).count() === 1, 'reply opens the tweet page')
+    ok(await page.locator(`${F} .nf-post--focus .nf-focus-time`).count() === 1, 'the tweet page shows its full time and views')
+    ok(await page.locator(`${F} .nf-post--focus .nf-reply`).count() === 1, 'its replies are listed under it')
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-tweet.png` })
+    await page.click(`${F} [data-action="back"]`)
+    await settle(page, 400)
+    await page.click(`${F} .nf-fab`)
+    await settle(page, 400)
+    ok(await page.locator(`${F} .nf-x-cancel`).count() === 1 && await page.locator(`${F} .nf-x-scope`).count() === 1, 'compose: Cancel and Everyone can reply')
+    await page.fill(`${F} [data-field="draft"]`, 'x'.repeat(265))
+    await settle(page, 200)
+    const ring = await page.locator(`${F} .nf-counter`).evaluate(el => ({ low: el.classList.contains('is-low'), text: el.textContent }))
+    ok(ring.low && ring.text === '15', `the ring counts down from 280 (${JSON.stringify(ring)})`)
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-compose.png` })
+    await page.click(`${F} .nf-x-cancel`)
+    await settle(page, 400)
+    await page.click(`${F} [data-action="tab-activity"]`)
+    await settle(page, 400)
+    // The GM here has no account of their own, so render the Activity tabs check through a player-like identity only when present.
+    const hasKey = await page.evaluate(() => !!document.querySelector('#vtm-phone-frame .nf-activity'))
+    ok(!hasKey || await page.locator(`${F} .nf-x-tabs [data-tab="mentions"]`).count() === 1, 'notifications have All / Mentions')
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-activity.png` })
+    await page.click(`${F} [data-action="tab-home"]`)
+    await settle(page, 400)
+  }
   // a post with replies open
-  await page.click(`${F} [data-action="toggle-replies"]`)
+  if (LOOK === 'photo') await page.click(`${F} [data-action="toggle-replies"]`)
   await settle(page, 500)
   if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-replies${LOOK ? '-' + LOOK : ''}.png` })
   await page.evaluate(() => PHONE.mainView.openApp('vtm-chronicle-phone-feed', { profile: 'p_clubvelvet' }))
@@ -144,6 +184,12 @@ try {
   await page.click(`${F} [data-action="tab-explore"]`).catch(() => {})
   await settle(page, 600)
   if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-explore${LOOK ? '-' + LOOK : ''}.png` })
+  if (LOOK !== 'photo') {
+    ok(await page.locator(`${F} .nf-x-tabs [data-tab="news"]`).count() === 1, 'Explore has For you / Trending / News tabs')
+    await page.click(`${F} .nf-x-tabs [data-tab="news"]`)
+    await settle(page, 400)
+    ok(await page.locator(`${F} .nf-post[data-id="x3"]`).count() === 1, 'the News tab shows the news')
+  }
   assert.deepEqual(errors, [], 'no page errors')
   console.log(`x look smoke: ${passed} checks passed`)
 } catch (err) {

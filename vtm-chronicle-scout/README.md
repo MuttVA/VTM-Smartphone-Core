@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.15.4)
+# VtM Chronicle Suite — Scene Scout (0.15.5)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -248,3 +248,7 @@ Restart the helper. A source with a key is on automatically; untick it under Opt
 - *Helper address* (per browser): default `http://127.0.0.1:30777`.
 - *Save folder* (world): blank = `worlds/<world>/assets/scenes/<city>`.
 - City, sources, upscale mode etc. are remembered from the panel.
+
+## Presets per area (0.15.5, 2026-12-09)
+
+With Forge 0.50.0, the scene description for the image generator names the **Scout scene descriptions** preset area; the photo search terms are a background job (no preset unless chosen). Not yet tried in Foundry.

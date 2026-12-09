@@ -14,8 +14,9 @@
  */
 
 import {
-  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES
+  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES, BOOST_MS, boostLeft
 } from './data.js'
+import { has } from './subs.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-dating'
 const NOTES_FLAG = 'notesStore'
@@ -24,7 +25,7 @@ const MAX_MSGS = 120
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
 /** Bleedr 0.2: how steamy the app reads (sweet | flirty | steamy). */
 export const spice = () => normSpice(setting('spice'))
-export const appName = () => String(setting('appName') || 'Bleedr').trim() || 'Bleedr'
+export const appName = () => String(setting('appName') || 'Tinder').trim() || 'Tinder'
 
 const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? null
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -138,12 +139,34 @@ export function myProfile (actor) {
 const newMsg = (from, text) => ({ from, text: String(text).trim().slice(0, 600), at: Date.now() })
 
 /** A player swipes. Likes are saved as pending; the lead GM's client answers them. */
-export async function swipe (actor, candId, kind) {
+export async function swipe (actor, candId, kind, { note = '', likedYou = false } = {}) {
   const upd = { [`flags.${MODULE_ID}.swipes.${candId}`]: { v: kind, at: Date.now() } }
   if (kind === 'like' || kind === 'shot') {
-    upd[`flags.${MODULE_ID}.matches.${candId}`] = { status: 'pending', kind, at: Date.now(), unread: 0 }
+    const m = { status: 'pending', kind, at: Date.now(), unread: 0 }
+    // 0.6: they liked you first (the Likes tab), so it's a match; Platinum can send a note with a Super Like.
+    if (likedYou) m.likedYou = true
+    if (note && String(note).trim()) m.msgs = { [foundry.utils.randomID()]: newMsg('me', note) }
+    upd[`flags.${MODULE_ID}.matches.${candId}`] = m
   }
   await actor.update(upd)
+}
+
+/** Bleedr 0.4 Rewind: take back the last swipe, unless they already matched or answered. */
+export async function unswipe (actor, candId) {
+  const m = matchOf(actor, candId)
+  if (m && !['pending', 'declined'].includes(m.status)) return false
+  const upd = { [`flags.${MODULE_ID}.swipes.-=${candId}`]: null }
+  if (m) upd[`flags.${MODULE_ID}.matches.-=${candId}`] = null
+  await actor.update(upd)
+  return true
+}
+
+/** Bleedr 0.4 Boost: 30 minutes in which automatic profiles are a little keener. */
+export const boostUntil = (actor) => Number(actor?.getFlag?.(MODULE_ID, 'boostUntil')) || 0
+export async function boost (actor) {
+  const until = Date.now() + BOOST_MS
+  await actor.update({ [`flags.${MODULE_ID}.boostUntil`]: until })
+  return until
 }
 
 export async function sendMessage (actor, candId, text, from = 'me') {
@@ -205,7 +228,7 @@ export async function notifyOwners (actor, title, body, params = {}) {
   const p = phone()
   if (!p?.pushNotification) return
   for (const user of owners(actor)) {
-    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-martini-glass', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await p.pushNotification({ title, body, icon: setting('look') === 'classic' ? 'fa-solid fa-martini-glass' : 'fa-solid fa-fire-flame-curved', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -213,7 +236,7 @@ export async function notifyOwners (actor, title, body, params = {}) {
 export async function alertStoryteller (actor, title, body, params = {}) {
   if (!game.user?.isGM) return
   try { ui.notifications?.info(`${appName()}: ${title}. ${body}`) } catch { /* no UI in tests */ }
-  try { await phone()?.pushNotification?.({ title: `${appName()}: ${title}`, body, icon: 'fa-solid fa-martini-glass', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, game.user) } catch (err) { console.warn(`${MODULE_ID} | GM notification failed`, err) }
+  try { await phone()?.pushNotification?.({ title: `${appName()}: ${title}`, body, icon: setting('look') === 'classic' ? 'fa-solid fa-martini-glass' : 'fa-solid fa-fire-flame-curved', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, game.user) } catch (err) { console.warn(`${MODULE_ID} | GM notification failed`, err) }
 }
 
 export function wire (type, data) {
@@ -240,10 +263,12 @@ export async function answer (actor, { aiReply = null } = {}) {
       handled.add(key)
       if (sec.replyMode === 'gm') {
         await setMatch(actor, m.id, { asked: Date.now() })
-        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.kind === 'shot' ? 'Sent a Last Call. Match or pass?' : 'Match or pass?', { candId: m.id })
+        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.likedYou ? `${prof.name} liked them first (the Likes tab). Match or pass?` : m.kind === 'shot' ? `Sent a ${setting('look') === 'classic' ? 'Last Call' : 'Super Like'}. Match or pass?` : 'Match or pass?', { candId: m.id })
       } else {
-        const yes = Math.random() * 100 < matchChance(sec.interest, m.kind)
-        later(pause(), () => decide(actor, m.id, yes))
+        const priority = boostLeft(boostUntil(actor), m.at || Date.now()) > 0 || has(actor, 3)
+        const yes = !!m.likedYou || Math.random() * 100 < matchChance(sec.interest, m.kind, priority)
+        // A like taken back with Rewind meanwhile gets no answer.
+        later(pause(), () => { const now = matchOf(actor, m.id); if (now?.status === 'pending' && now.at === m.at) return decide(actor, m.id, yes) })
       }
       continue
     }
@@ -293,7 +318,7 @@ export async function decide (actor, candId, yes) {
     const id = foundry.utils.randomID()
     await actor.update({ [`flags.${MODULE_ID}.matches.${candId}.msgs.${id}`]: { from: 'them', text: prof.opener, at: Date.now() + 1 } })
   }
-  await notifyOwners(actor, appName(), `It's a match! You and ${prof.name} like each other.`, { candId, screen: 'match' })
+  await notifyOwners(actor, appName(), setting('look') === 'classic' ? `It's a match! You and ${prof.name} like each other.` : 'You have a new match! 🔥', { candId, screen: 'match' })
   wire('dating.match', { title: `${actor.name} matched with ${prof.name}`, detail: `On ${appName()}.`, actorId: actor.id })
 }
 

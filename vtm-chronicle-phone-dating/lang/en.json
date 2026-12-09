@@ -33,10 +33,16 @@
         "sweet": "Sweet",
         "flirty": "Flirty",
         "steamy": "Steamy (recommended)"
+      },
+      "look": {
+        "name": "Look",
+        "hint": "Tinder: the app looks and works like Tinder (card stack, Like / Nope / Super Like, Rewind and Boost, Explore, Top Picks, It's a Match). The droplet button in its top bar shows each player's Hunger and the hunt. Classic: the original midnight look.",
+        "tinder": "Tinder (recommended)",
+        "classic": "Classic"
       }
     },
     "errors": {
-      "PhoneMissing": "Bleedr needs the VtM Chronicle Phone module (vtm-chronicle-phone) to be active."
+      "PhoneMissing": "Tinder needs the VtM Chronicle Phone module (vtm-chronicle-phone) to be active."
     }
   }
 }

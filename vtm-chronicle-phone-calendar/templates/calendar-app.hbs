@@ -3,7 +3,8 @@
     <div class="vcal-time">{{timeLabel}}</div>
     <div class="vcal-date">{{dateLabel}}</div>
     <div class="vcal-night {{#if nightBar.urgent}}is-urgent{{/if}}">
-      <div class="vcal-night-ends"><span><i class="fa-solid fa-moon"></i> {{nightBar.dusk}}</span><span class="vcal-night-status">{{nightBar.status}}</span><span>{{nightBar.dawn}} <i class="fa-solid fa-sun"></i></span></div>
+      <div class="vcal-night-ends"><span title="Kindred wake-up"><i class="fa-solid fa-moon"></i> {{nightBar.dusk}}</span><span class="vcal-night-status">{{nightBar.status}}</span><span title="Dawn">{{nightBar.dawn}} <i class="fa-solid fa-sun"></i></span>{{#if nightBar.alertsAvailable}}<button type="button" class="vcal-dawn-bell {{#if nightBar.alerts}}is-on{{/if}}" data-action="dawn-alerts" title="{{#if nightBar.alerts}}Dawn warnings on (tap to mute){{else}}Dawn warnings off (tap to turn on){{/if}}" aria-label="Dawn warnings"><i class="fa-{{#if nightBar.alerts}}solid{{else}}regular{{/if}} fa-bell{{#unless nightBar.alerts}}-slash{{/unless}}"></i></button>{{/if}}</div>
+      {{#if nightBar.shelter}}<div class="vcal-night-shelter"><i class="fa-solid fa-triangle-exclamation"></i> {{nightBar.shelter}}</div>{{/if}}
       <div class="vcal-night-track"><div class="vcal-night-fill" style="width: {{nightBar.progress}}%"></div>{{#if nightBar.dark}}<div class="vcal-night-now" style="left: {{nightBar.progress}}%"></div>{{/if}}</div>
     </div>
     {{#unless running}}<div class="vcal-paused"><i class="fa-solid fa-pause"></i> Time is paused</div>{{/unless}}
@@ -107,8 +108,8 @@
       <button type="button" class="vcal-chip is-accent" data-action="toggle-running">{{#if running}}<i class="fa-solid fa-pause"></i> Pause{{else}}<i class="fa-solid fa-play"></i> Resume{{/if}}</button>
       <button type="button" class="vcal-chip" data-advance="sec:600">+10m</button>
       <button type="button" class="vcal-chip" data-advance="hour:1">+1h</button>
-      <button type="button" class="vcal-chip" data-advance="sun:dusk"><i class="fa-solid fa-moon"></i> To sunset</button>
-      <button type="button" class="vcal-chip" data-advance="sun:dawn"><i class="fa-solid fa-sun"></i> To sunrise</button>
+      <button type="button" class="vcal-chip" data-advance="sun:dusk"><i class="fa-solid fa-moon"></i> To wake-up</button>
+      <button type="button" class="vcal-chip" data-advance="sun:dawn"><i class="fa-solid fa-sun"></i> To dawn</button>
       <button type="button" class="vcal-chip" data-advance="hour:-1">−1h</button>
       <button type="button" class="vcal-chip" data-advance="hour:4">+4h</button>
       <button type="button" class="vcal-chip" data-advance="day:1">+1 day</button>

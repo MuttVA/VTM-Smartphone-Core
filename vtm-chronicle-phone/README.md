@@ -187,6 +187,17 @@ usual place. Dragging the round phone button brings the upright phone back
 beside the button. Customize > Reset Position resets the phone and the button.
 Test: `tests/browser/phone-move-smoke.mjs`.
 
+## Night hours: wake at 7 PM, sun up at 6 AM (0.36.0)
+
+The two settings **Night hours: Kindred wake-up** (19:00) and **Night hours:
+Dawn (sun up)** (06:00) are now the chronicle's night for the whole suite:
+the Clock app and Sunrise widget here, the Calendar's night bar and To
+dusk/To dawn, the Weather app's sun times and the Chronicle Clock's buttons
+all read `phone.nightHours()`. A world is switched to 19:00 / 06:00 once, by
+the lead GM, on the first load of 0.36.0; change them any time in the module
+settings. With the Calendar app on, the Calendar sends the dawn warnings and
+the phone's own (60 and 15 minutes) stay quiet.
+
 ## Picture viewer opens centred (0.35.2)
 
 A tapped picture (Nightfeed, Messages, Photos) opened low and to the right

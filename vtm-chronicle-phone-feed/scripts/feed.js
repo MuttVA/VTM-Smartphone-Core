@@ -39,7 +39,7 @@ import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
 import { fanHandle, fanCount } from './fame.js'
-import { buildCrowd, pickCommenters, lineFor, describe as describeMember, initialsOf as crowdInitials, hashString, PERSONAS, personaMix, picQuery } from './crowd.js'
+import { TOPICS, buildCrowd, pickCommenters, lineFor, describe as describeMember, initialsOf as crowdInitials, hashString, PERSONAS, personaMix, picQuery } from './crowd.js'
 import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
@@ -586,6 +586,56 @@ function compactStamp (label, today = chronicleToday()) {
 }
 
 const timeLabel = entry => entry.chronicleLabel ? compactStamp(entry.chronicleLabel) : relativeTime(entry.created)
+
+let nowCache = { at: 0, value: null }
+/** The chronicle's current date and time (a Date), or null without the calendar. */
+function chronicleNow () {
+  if (Date.now() - nowCache.at < 1000) return nowCache.value
+  let value = null
+  const cal = game.modules.get(CALENDAR_ID)
+  const api = cal?.active ? cal.api : null
+  try { if (api?.getCurrentDate) value = new Date(api.getCurrentDate().getTime()) } catch (err) { value = null }
+  nowCache = { at: Date.now(), value }
+  return value
+}
+
+/** 0.16.3 Twitter look: "now", "12m", "3h" inside a day (in chronicle time), then "Sep 14". */
+function xTimeLabel (entry) {
+  const label = entry.chronicleLabel
+  if (!label) return relativeTime(entry.created)
+  const [date, time] = String(label).split(' · ')
+  const parts = String(date).split(' ')
+  const now = chronicleNow()
+  if (now && time && parts.length === 3) {
+    const t = new Date(`${parts[1]} ${parts[2]}, ${now.getFullYear()} ${String(time).replace(/[\u202f\u00a0]/g, ' ')}`)
+    if (!isNaN(t)) {
+      if (t - now > 30 * 86400000) t.setFullYear(t.getFullYear() - 1)
+      const diff = now - t
+      if (diff >= -60000 && diff < 86400000) {
+        const m = Math.max(0, Math.floor(diff / 60000))
+        return m < 1 ? L('Time.Now') : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`
+      }
+    }
+  }
+  return parts.length === 3 ? `${parts[1]} ${parts[2]}` : date
+}
+
+/** 0.16.3: how many characters a post may have (Twitter's 280 in the Twitter look). */
+const maxLen = () => xLook() ? 280 : MAX_LEN
+
+/** 0.16.3: this identity's plain retweet of a post, if any. */
+function myRetweetOf (postId, identity) {
+  if (!identity) return null
+  return getAllPosts().find(p => p.repostOf === postId && !p.deleted && !p.text && !imagesOf(p).length && !p.reel && isMine(p, identity)) ?? null
+}
+
+/** 0.16.3: "Joined March 2016": stored on the profile, or a steady made-up year from the handle. */
+function joinedLabel (key, stored = {}) {
+  if (stored.joined) return String(stored.joined)
+  const h = hashTag(key)
+  const month = new Date(2000, h % 12, 1).toLocaleString('en-US', { month: 'long' })
+  return `${month} ${2009 + ((h >>> 4) % 15)}`
+}
 const timeFull = entry => entry.chronicleLabel || ''
 
 /** Escapes, then lights up #tags and @handles. The only HTML in the result is the spans this adds. */
@@ -1018,6 +1068,10 @@ function screenFor (contentEl, context) {
       peopleKind: 'followers',
       editingProfile: false,
       expanded: new Set(),
+      tweetId: null, // 0.16.3: the Twitter look's tweet page
+      rtFor: null,
+      exploreTab: 'foryou',
+      activityTab: 'all',
       replyDrafts: {},
       menuFor: null,
       cutoff: 0,
@@ -1163,6 +1217,8 @@ function relativeLeft (ms) {
 
 function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePinned = null }) {
   const hidden = post.scrubbed && !isGM
+  const x = xLook()
+  const stamp = x ? xTimeLabel : timeLabel
   // A scrubbed post takes its whole thread down with it for players.
   const replies = hidden ? [] : Object.values(post.replies ?? {}).filter(r => !r.deleted).sort((a, b) => a.created - b.created)
   const crowd = post.crowd ?? {}
@@ -1194,7 +1250,7 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     sponsored: !!post.sponsored && !hidden,
     isSpicy: !!post.spicy && !hidden,
     blindAbout: isGM && post.blindAbout ? game.actors.get(post.blindAbout)?.name ?? '' : '',
-    timeLabel: timeLabel(post),
+    timeLabel: stamp(post),
     timeFull: timeFull(post),
     isBreaking: post.kind === 'news',
     isBreach: !!post.breach && isGM,
@@ -1212,6 +1268,11 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     burst,
     repostCount: compact(reposts),
     hasReposts: reposts > 0,
+    retweeted: x && !!myRetweetOf(post.id, identity),
+    rtOpen: x && screen.rtFor === post.id,
+    isFocus: x && screen.view === 'tweet' && screen.tweetId === post.id,
+    xGrid: x && slides > 1,
+    gridCount: Math.min(4, slides),
     views: compact(views),
     hasViews: views > 0,
     saved: !!saved?.[post.id],
@@ -1223,7 +1284,7 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
       id: r.id,
       author: authorOf(r),
       html: richText(r.text),
-      timeLabel: timeLabel(r),
+      timeLabel: stamp(r),
       timeFull: timeFull(r),
       canDelete: isGM || isMine(r, identity),
       isNpc: !!r.npc && isGM
@@ -1385,6 +1446,7 @@ async function renderFeed (contentEl, context) {
     // 0.16.2: in the Twitter look the game tools (Heat strip, fame bar, badges, the week) hide behind a small button.
     showGame: !xLook() || screen.gameOpen === true,
     gameOpen: screen.gameOpen === true,
+    xCompose: xLook() && screen.view === 'compose',
     is: { [screen.view.replace(/-(\w)/g, (m, c) => c.toUpperCase())]: true },
     me,
     myKey,
@@ -1427,8 +1489,20 @@ async function renderFeed (contentEl, context) {
       data.emptyFollowing = screen.feedTab === 'following'
       break
     }
+    case 'tweet': {
+      // 0.16.3: one tweet on its own page, its replies listed under it.
+      const p = getPost(screen.tweetId)
+      if (p && !p.deleted && (isGM || !p.scrubbed)) {
+        const v = pv(p)
+        data.tweet = { ...v, expanded: true, isFocus: true }
+      }
+      break
+    }
     case 'explore': {
       const q = screen.query.trim().toLowerCase().replace(/^@/, '')
+      if (xLook()) {
+        data.exploreTabs = ['foryou', 'trending', 'news', 'sports', 'fun'].map(id => ({ id, label: L(`Explore.Tab.${id}`), active: (screen.exploreTab || 'foryou') === id }))
+      }
       data.query = screen.query
       data.tag = screen.tag
       if (screen.tag) {
@@ -1454,7 +1528,14 @@ async function renderFeed (contentEl, context) {
           const eng = tagged.reduce((sum, p) => sum + engagementOf(p), 0)
           return compact(Math.round(tagged.length * 37 + eng / 6 + (hashTag(tag) % 90)))
         }
-        data.trending = trendingTags(recent, 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0), volume: volumeOf(tag) }))
+        const xTab = xLook() ? (screen.exploreTab || 'foryou') : 'foryou'
+        data.exploreTab = xTab
+        data.xTrending = xTab === 'trending'
+        data.trending = trendingTags(recent, xTab === 'trending' ? 20 : 8).map((tag, i) => ({ tag, rank: i + 1, count: compact(counts.get(tag) ?? 0), volume: volumeOf(tag) }))
+        if (['news', 'sports', 'fun'].includes(xTab)) {
+          const match = { news: p => p.kind === 'news' || TOPICS.news.test(p.text ?? '') || TOPICS.crime.test(p.text ?? ''), sports: p => TOPICS.sports.test(p.text ?? '') || TOPICS.casino.test(p.text ?? ''), fun: p => TOPICS.music.test(p.text ?? '') || TOPICS.night.test(p.text ?? '') }[xTab]
+          data.topicPosts = visible.filter(p => !p.scrubbed && !p.repostOf && match(p)).sort((a, b) => b.created - a.created).slice(0, 30).map(p => pv(p))
+        }
         const followed = new Set(followingKeys(myKey))
         data.suggested = allAccountKeys().filter(k => k !== myKey && !followed.has(k))
           .sort((a, b) => followerCount(b) - followerCount(a)).slice(0, 6)
@@ -1490,6 +1571,7 @@ async function renderFeed (contentEl, context) {
           ...item,
           icon: { like: 'fa-solid fa-heart', milestone: 'fa-solid fa-fire', reply: 'fa-solid fa-comment', fans: 'fa-solid fa-comments', quote: 'fa-solid fa-quote-left', repost: 'fa-solid fa-retweet', mention: 'fa-solid fa-at', follow: 'fa-solid fa-user-plus', request: 'fa-solid fa-lock' }[item.type],
           actor: actors[0] ?? null,
+          faces: actors.slice(0, 6),
           line,
           quote: item.text ? String(item.text).slice(0, 120) : '',
           thumb: post ? imagesOf(post)[0] ?? null : null,
@@ -1503,6 +1585,12 @@ async function renderFeed (contentEl, context) {
         const newest = Math.max(...data.items.map(i => i.ts))
         game.user.setFlag(MODULE_ID, 'activitySeen', { ...(game.user.getFlag(MODULE_ID, 'activitySeen') ?? {}), [myKey]: newest })
           .then(() => phoneRef?.refreshHomeScreens())
+      }
+      if (xLook()) {
+        // 0.16.3: Twitter's All / Mentions tabs, and a row of faces on likes and follows.
+        const tabNow = screen.activityTab || 'all'
+        data.activityTabs = ['all', 'mentions'].map(id => ({ id, label: L(`Activity.Tab.${id}`), active: tabNow === id }))
+        if (tabNow === 'mentions') data.items = data.items.filter(i => ['mention', 'reply', 'quote'].includes(i.type))
       }
       break
     }
@@ -1544,7 +1632,7 @@ async function renderFeed (contentEl, context) {
           canDeal: tierIndex(followerCount(key)) >= 2,
           canHunt: !hunterOn(key)
         } : null,
-        profile: { ...profile, link: stored.link ?? '', hasStory: storyRail(myKey).some(r => r.key === key) },
+        profile: { ...profile, link: stored.link ?? '', hasStory: storyRail(myKey).some(r => r.key === key), joined: joinedLabel(key, stored) },
         isMe,
         canFollow: !!myKey && !isMe,
         following: !!myKey && isFollowing(myKey, key),
@@ -1631,7 +1719,7 @@ async function renderFeed (contentEl, context) {
         poll: c.poll ? { options: c.poll.options.map((text, i) => ({ text, i, n: i + 1 })), canAdd: c.poll.options.length < 4, canRemove: c.poll.options.length > 2 } : null,
         quote: c.quoteOf ? buildEmbed(getPost(c.quoteOf), isGM) : null,
         deal: activeDeal(myKey),
-        max: MAX_LEN,
+        max: maxLen(),
         reel: c.reel ? { ...c.reel, style: photoStyle(c.reel.desc || 'night video', 'draft'), canVideo: game.user.can?.('FILES_BROWSE') !== false } : null,
         places: placeSuggestions(myKey),
         canAddImage: !c.reel && c.images.length < MAX_IMAGES,
@@ -1911,7 +1999,7 @@ async function submitPost (contentEl, context, screen, identity) {
   const reel = c.reel && (c.reel.desc?.trim() || c.reel.video) ? { desc: String(c.reel.desc ?? '').trim().slice(0, 120), video: c.reel.video || null, secs: reelSeconds(c.reel.desc ?? '', Date.now()) } : null
   if (c.reel && !reel) return ui.notifications.warn(L('Reel.NeedDesc'))
   if (!text && !c.images.length && !c.quoteOf && !reel) return
-  if (text.length > MAX_LEN) return ui.notifications.warn(L('Composer.TooLong', { max: MAX_LEN }))
+  if (text.length > maxLen()) return ui.notifications.warn(L('Composer.TooLong', { max: maxLen() }))
   const options = (c.poll?.options ?? []).map(o => String(o ?? '').trim()).filter(Boolean)
   if (c.poll && options.length < 2) return ui.notifications.warn(L('Poll.NeedTwo'))
 
@@ -1951,7 +2039,7 @@ async function submitReply (contentEl, context, screen, identity, postId) {
   const field = contentEl.querySelector(`[data-field="reply"][data-id="${postId}"]`)
   const text = field?.value.trim() ?? ''
   if (!text) return
-  if (text.length > MAX_LEN) return ui.notifications.warn(L('Composer.TooLong', { max: MAX_LEN }))
+  if (text.length > maxLen()) return ui.notifications.warn(L('Composer.TooLong', { max: maxLen() }))
   const reply = {
     id: foundry.utils.randomID(),
     authorUserId: game.user.id,
@@ -2112,6 +2200,7 @@ function go (contentEl, context, screen, view, patch = {}) {
   if (screen.back.length > 20) screen.back.shift()
   screen.view = view
   screen.menuFor = null
+  screen.rtFor = null
   Object.assign(screen, patch)
   contentEl.scrollTop = 0
   return renderFeed(contentEl, context)
@@ -2237,9 +2326,13 @@ function wireFeed (contentEl, context, screen, identity) {
   const draftField = root.querySelector('[data-field="draft"]')
   const updateCounter = () => {
     if (!counter || !draftField) return
-    const left = MAX_LEN - draftField.value.length
+    const max = maxLen()
+    const left = max - draftField.value.length
     counter.textContent = left
-    counter.classList.toggle('is-low', left < 40)
+    counter.classList.toggle('is-low', left < (xLook() ? 20 : 40))
+    // 0.16.3: Twitter's ring fills as you type; the number only shows near the end.
+    counter.style.setProperty('--pct', String(Math.min(100, Math.round(draftField.value.length / max * 100))))
+    counter.classList.toggle('is-over', left < 0)
     root.querySelector('[data-action="post"]')?.toggleAttribute('disabled', !(draftField.value.trim() || screen.compose.images.length || screen.compose.quoteOf || screen.compose.reel?.desc?.trim() || screen.compose.reel?.video))
   }
   draftField?.addEventListener('input', updateCounter)
@@ -2348,9 +2441,18 @@ function wireFeed (contentEl, context, screen, identity) {
   root.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-action]')
     if (!button || !root.contains(button)) {
-      if ((screen.menuFor || root.querySelector('.nf-shell-menu')) && !event.target.closest('.nf-menu')) {
+      if ((screen.menuFor || screen.rtFor || root.querySelector('.nf-shell-menu')) && !event.target.closest('.nf-menu, .nf-rt-menu')) {
         screen.menuFor = null
+        screen.rtFor = null
         renderFeed(contentEl, context)
+        return
+      }
+      // 0.16.3 Twitter look: tapping a tweet opens it (a beat later, so a double-tap can still like it).
+      const body = xLook() ? event.target.closest('.nf-post:not(.nf-post--focus) > .nf-body, .nf-post:not(.nf-post--focus) > .nf-post-head') : null
+      const tweet = body?.closest('.nf-post')?.dataset.id
+      if (tweet && !event.target.closest('button, a, input')) {
+        clearTimeout(pendingImageOpen)
+        pendingImageOpen = setTimeout(() => go(contentEl, context, screen, 'tweet', { tweetId: tweet }), 260)
       }
       return
     }
@@ -2372,6 +2474,29 @@ function wireFeed (contentEl, context, screen, identity) {
       }
       case 'shell-more':
         screen.shellMenu = !contentEl.querySelector('.nf-shell-menu')
+        return renderFeed(contentEl, context)
+      case 'rt-menu':
+        captureDrafts(contentEl, screen)
+        screen.rtFor = screen.rtFor === id ? null : id
+        screen.menuFor = null
+        return renderFeed(contentEl, context)
+      case 'retweet': {
+        // 0.16.3: a plain retweet straight from the menu (tap again to undo it).
+        screen.rtFor = null
+        if (!identity || !post) return renderFeed(contentEl, context)
+        const mineRt = myRetweetOf(id, identity)
+        if (mineRt) return patchPost(mineRt.id, { deleted: true })
+        const rt = { ...newPostRecord(identity), text: '', images: [], image: null, reel: null, repostOf: id, location: '', sponsored: false, poll: null }
+        if (identity.persona) { rt.persona = personaFromScreen(contentEl, screen); rt.kind = 'post' }
+        knownPostIds.add(rt.id)
+        coreUi()?.sound?.('success')
+        return writeStore({ [`posts.${rt.id}`]: rt })
+      }
+      case 'explore-tab':
+        screen.exploreTab = button.dataset.tab
+        return renderFeed(contentEl, context)
+      case 'activity-tab':
+        screen.activityTab = button.dataset.tab
         return renderFeed(contentEl, context)
       case 'game-toggle':
         screen.gameOpen = screen.gameOpen !== true
@@ -2553,6 +2678,8 @@ function wireFeed (contentEl, context, screen, identity) {
         return writeStore({ [`posts.${id}.poll.votes.${myKey}`]: button.dataset.option })
       }
       case 'toggle-replies':
+        if (xLook() && screen.view !== 'tweet') return go(contentEl, context, screen, 'tweet', { tweetId: id })
+        if (xLook()) return contentEl.querySelector(`[data-field="reply"][data-id="${id}"]`)?.focus()
         captureDrafts(contentEl, screen)
         if (screen.expanded.has(id)) screen.expanded.delete(id)
         else screen.expanded.add(id)
@@ -2590,6 +2717,7 @@ function wireFeed (contentEl, context, screen, identity) {
         captureDrafts(contentEl, screen)
         const target = getPost(id)
         if (!target) return
+        if (xLook()) return go(contentEl, context, screen, 'tweet', { tweetId: id })
         screen.expanded.add(id)
         return openProfile(contentEl, context, screen, profileKeyOf(target))
       }

@@ -112,7 +112,7 @@ export function bindCharSum (app, root, on, val) {
       const { text: context } = await requestContext({ about: cs.request.slice(0, 4000) })
       const user = buildCharSummaryRequest({ text: cs.request, context })
       const messages = [{ role: 'system', content: charSummarySystemPrompt() }, { role: 'user', content: withAttachments(user, cs.attachments) }]
-      const reply = await chat(messages)
+      const reply = await chat(messages, { area: 'forge.charsum' })
       reset(cs)
       cs.prepared = normalizeCharSummary(extractJson(reply))
       cs.history = [...messages, { role: 'assistant', content: reply }]
@@ -131,7 +131,7 @@ export function bindCharSum (app, root, on, val) {
     }
     return run(app, 'Revising…', async () => {
       const messages = [...cs.history, { role: 'user', content: buildRevision(instruction, 'the character summary above') }]
-      const reply = await chat(messages)
+      const reply = await chat(messages, { area: 'forge.charsum' })
       cs.prepared = normalizeCharSummary(extractJson(reply))
       cs.history = [...messages, { role: 'assistant', content: reply }]
     })

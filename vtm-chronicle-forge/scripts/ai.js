@@ -7,17 +7,28 @@
  * goes into the world data.
  */
 
-import { applyPreset, presetSampling, presetReasoning, readPresetList } from './presets.js'
+import { applyPreset, presetSampling, presetReasoning, readPresetList, presetIsEmpty } from './presets.js'
+import { resolvePreset, readAreaMap, readHouse, areaLabel } from './preset-areas.js'
 
 export const MODULE_ID = 'vtm-chronicle-forge'
 
-/** 0.46.0: the instruction preset in use in this browser (presets.js), or null for none. */
-export function activePreset () {
+/**
+ * The instruction preset for a request from this area (presets.js, preset-areas.js), with the house
+ * rules added, or null for none. 0.50.0: each area of the suite can use its own preset; with no
+ * area (a module that hasn't been updated) it is the default preset, as before.
+ */
+export function activePreset (area = '') {
   try {
-    const id = game.settings.get(MODULE_ID, 'activePreset')
-    if (!id) return null
-    return readPresetList(game.settings.get(MODULE_ID, 'presets')).find(p => p.id === id) ?? null
+    const get = k => game.settings.get(MODULE_ID, k)
+    return resolvePreset(area, { list: readPresetList(get('presets')), map: readAreaMap(get('presetAreas')), defaultId: get('activePreset'), house: readHouse(get('houseRules')) })
   } catch { return null }
+}
+
+/** 0.50.0: the last request sent for each area this session, as sent (after the preset), for the card's eye button. */
+export const lastSent = {}
+export function rememberSent (area, messages) {
+  const cut = c => (typeof c === 'string' ? c.slice(0, 60000) : Array.isArray(c) ? c.map(p => (p?.type === 'text' ? { ...p, text: String(p.text).slice(0, 60000) } : { type: p?.type ?? 'part' })) : c)
+  lastSent[area || ''] = { at: Date.now(), messages: messages.map(m => ({ role: m.role, content: cut(m.content) })) }
 }
 
 export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -141,7 +152,7 @@ export function readUsage (u, model = '') {
 export function usageLine (u) {
   if (!u || u.none) return ''
   const n = x => Number(x).toLocaleString()
-  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}`
+  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}${u.area ? ` · ${u.area}` : ''}${u.preset ? ` · preset "${u.preset}"` : (u.area ? ' · no preset' : '')}`
 }
 
 /** Claude models (direct or through a router such as OpenRouter) cache only what is marked. */
@@ -168,17 +179,19 @@ export function withCacheMarks (messages) {
 // A service that refused the cache marks or the usage request once is not sent them again this session
 let plainOnly = false
 
-export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress } = {}) {
+export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '' } = {}) {
   const conn = getConnection()
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   // 0.46.0: the Storyteller's instruction preset wraps every request, and may set the sampling
-  const preset = activePreset()
+  // 0.50.0: the preset for this area of the suite (or the default one)
+  const preset = activePreset(area)
   // 0.47.0: and its own thinking settings, over the Connection tab's
   const pr = presetReasoning(preset)
   const reasoningEffort = pr.effort ?? conn.reasoningEffort
   const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
+  rememberSent(area, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature
   delete sampling.temperature
@@ -261,6 +274,9 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
       usage = body?.usage
     }
     const u = readUsage(usage, model)
+    // 0.49.0: which preset wrapped this request, so the usage line shows it was applied
+    if (u && preset && !presetIsEmpty(preset)) u.preset = preset.name
+    if (u && area) u.area = areaLabel(area)
     usageLog.push(u ?? { none: true, model, at: Date.now() })
     if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
     Hooks.callAll(`${MODULE_ID}.usage`, u)

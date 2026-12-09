@@ -1,5 +1,5 @@
 /**
- * VtM Chronicle Suite — Forge: instruction presets (0.46.0)
+ * VtM Chronicle Suite — Forge: instruction presets (0.46.0, stronger in 0.49.0)
  *
  * Pure logic, no Foundry calls, so it is checked in Node.
  *
@@ -100,37 +100,67 @@ function appendTo (content, extra) {
   return extra
 }
 
+/** 0.49.0: the main prompt is repeated in the closing reminder when it is at most this long. */
+export const REPEAT_MAIN_MAX = 1500
+
+/** 0.49.0: the precedence note under the house style (it used to read as "style matters less than format"). */
+export const STYLE_PRECEDENCE = 'This is the Storyteller\'s own standing direction. It OUTRANKS every note on voice, tone, style, word choice or prose quality in the task instructions that follow: where they differ, write it this way. Apply it to every piece of prose you write, including the text inside JSON fields, posts, messages, listings and descriptions; keep each piece in its own medium (a post still reads like a post). Only two things outrank it: the exact reply format the task asks for, and the chronicle\'s established facts.'
+
 /**
- * The messages with the preset applied. The system message becomes: main prompt, HOW TO THINK,
- * the Forge's own system prompt, then the preset's after-text. Post-history instructions go at the
- * end of the newest user message. The inputs are not changed.
+ * The messages with the preset applied. The system message becomes: the house style (main prompt,
+ * HOW TO THINK, the precedence note), the Forge's own system prompt, then the house rules (after-text
+ * and banned phrases). The newest user message gets a closing reminder (0.49.0): the house style
+ * again when it is short, then the post-history instructions, because a model weighs the end of the
+ * newest message most and the Forge's own prompts can be long. The inputs are not changed.
  */
 export function applyPreset (messages, preset) {
   if (!preset || presetIsEmpty(preset)) return messages
   const out = messages.map(m => ({ ...m }))
+  const main = preset.main.trim()
+  const thinking = preset.thinking.trim()
+  const after = preset.after.trim()
+  const banned = bannedRule(preset.banned)
   const head = [
-    preset.main.trim(),
-    preset.thinking.trim() ? `HOW TO THINK (the Storyteller's standing instructions for your reasoning before you answer)\n${preset.thinking.trim()}` : ''
+    main ? `THE STORYTELLER'S HOUSE STYLE\n${main}` : '',
+    thinking ? `HOW TO THINK (the Storyteller's standing instructions for your reasoning before you answer)\n${thinking}` : '',
+    main || after || banned ? STYLE_PRECEDENCE : ''
   ].filter(Boolean).join('\n\n')
-  const tail = [preset.after.trim(), bannedRule(preset.banned)].filter(Boolean).join('\n\n')
+  const tail = after || banned
+    ? `THE STORYTELLER'S HOUSE RULES (these outrank the task instructions above wherever they differ, except the reply format)\n${[after, banned].filter(Boolean).join('\n\n')}`
+    : ''
   if (head || tail) {
     const i = out.findIndex(m => m.role === 'system')
-    const keep = '(Whatever the instructions above and below say about style or thinking, the reply must still be exactly the format the Forge asks for.)'
     if (i >= 0) {
       const own = textOf(out[i].content)
-      out[i].content = [head, head ? keep : '', own, tail].filter(Boolean).join('\n\n')
+      out[i].content = [head, own ? `THE TASK\n${own}` : '', tail].filter(Boolean).join('\n\n')
     } else {
       out.unshift({ role: 'system', content: [head, tail].filter(Boolean).join('\n\n') })
     }
   }
-  const post = preset.postHistory.trim()
-  if (post) {
+  const reminder = closingReminder(preset)
+  if (reminder) {
     let j = -1
     for (let k = out.length - 1; k >= 0; k--) if (out[k].role === 'user') { j = k; break }
-    if (j >= 0) out[j].content = appendTo(out[j].content, post)
-    else out.push({ role: 'user', content: post })
+    if (j >= 0) out[j].content = appendTo(out[j].content, reminder)
+    else out.push({ role: 'user', content: reminder })
   }
   return out
+}
+
+/** The text added to the end of the newest user message ('' when the preset sets no writing rules). */
+export function closingReminder (preset) {
+  if (!preset) return ''
+  const main = preset.main.trim()
+  const post = preset.postHistory.trim()
+  const rules = main || preset.after.trim() || (preset.banned ?? []).length
+  const lines = []
+  if (rules) {
+    lines.push('Write this in the Storyteller\'s house style and keep their house rules (both in the system message): they outrank the default voice of the task instructions; only the reply format and the chronicle\'s facts outrank them.')
+    if (main && main.length <= REPEAT_MAIN_MAX) lines.push(`House style, again:\n${main}`)
+    if ((preset.banned ?? []).length) lines.push(`Never use: ${preset.banned.map(x => `"${x}"`).join(', ')}.`)
+  }
+  if (post) lines.push(post)
+  return lines.length ? `STORYTELLER'S REMINDER\n${lines.join('\n\n')}` : ''
 }
 
 /** The request-body fields the preset's sampling settings become (an empty object when none). */

@@ -886,7 +886,38 @@ button.hx-msg:hover .hx-msg-text strong { color: var(--hx-gold); }
 .hx-real .maplibregl-ctrl-attrib { font-size: 9px; }
 .hx-mapcard-slot { display: contents; }
 
-/* ---- 0.4.2: type an address on "Where it is" */
+/* ------------------------------------------------------------------ 0.4.2: sideways phone (Phone 0.32 wide mode)
+   Every rule needs the frame's data-orient="wide", so the upright phone is untouched. The bottom tab bar
+   becomes a rail on the left, lists become grids, and a place's photos sit beside its details. */
+#vtm-phone-frame[data-orient="wide"] .hx:has(> .hx-tabs) { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+#vtm-phone-frame[data-orient="wide"] .hx:has(> .hx-tabs) > :not(.hx-tabs) { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .hx > .hx-tabs { grid-column: 1; grid-row: 1 / span 2; flex-direction: column; justify-content: center; gap: 14px; padding: 8px 4px; border-top: 0; border-right: 1px solid var(--hx-line); }
+#vtm-phone-frame[data-orient="wide"] .hx > .hx-tabs .hx-tab { flex: none; padding: 6px 2px; }
+#vtm-phone-frame[data-orient="wide"] .hx-head { padding-inline: max(14px, calc((100% - 900px) / 2)); }
+#vtm-phone-frame[data-orient="wide"] .hx-segs { margin-inline: max(12px, calc((100% - 900px) / 2)); }
+#vtm-phone-frame[data-orient="wide"] .hx-body { padding-inline: max(14px, calc((100% - 900px) / 2)); }
+/* lists side by side */
+#vtm-phone-frame[data-orient="wide"] .hx-air-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+#vtm-phone-frame[data-orient="wide"] .hx-air-list .hx-air-photo .hx-hero { padding-bottom: 62%; }
+#vtm-phone-frame[data-orient="wide"] .hx-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 14px; }
+/* My places: the empire card, then the places beside it when there is room */
+#vtm-phone-frame[data-orient="wide"] .hx-screen-mine .hx-body:has(> .hx-rh) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 12px 18px; }
+#vtm-phone-frame[data-orient="wide"] .hx-screen-mine .hx-body:has(> .hx-rh) > * { grid-column: 2; }
+#vtm-phone-frame[data-orient="wide"] .hx-screen-mine .hx-body:has(> .hx-rh) > .hx-rh { grid-column: 1; grid-row: 1 / span 8; align-self: start; }
+#vtm-phone-frame[data-orient="wide"] .hx-screen-mine .hx-body:has(> .hx-rh) .hx-rows { grid-template-columns: minmax(0, 1fr); }
+/* a listing or a place: photos on the left, the details on the right */
+#vtm-phone-frame[data-orient="wide"] .hx-air-detail { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: start; gap: 0 18px; min-height: 0; }
+#vtm-phone-frame[data-orient="wide"] .hx-air-detail > :first-child { position: sticky; top: 0; border-radius: 16px; overflow: hidden; }
+#vtm-phone-frame[data-orient="wide"] .hx-air-detail > :first-child .hx-hero-big, #vtm-phone-frame[data-orient="wide"] .hx-air-detail > .hx-hero-big { height: 300px; }
+#vtm-phone-frame[data-orient="wide"] .hx-air-detail > .hx-sheet { margin-top: 0; border-radius: 16px; padding-top: 4px; }
+#vtm-phone-frame[data-orient="wide"] .hx-air-detail > :not(:first-child):not(.hx-sheet) { grid-column: 1 / -1; }
+#vtm-phone-frame[data-orient="wide"] .hx-mapwrap-full { min-height: 300px; }
+/* Storyteller: place cards two by two, names, editors and forms full width */
+#vtm-phone-frame[data-orient="wide"] .hx-st > .hx-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px 14px; }
+#vtm-phone-frame[data-orient="wide"] .hx-st > .hx-body > :not(.hx-pc):not(.hx-st-card) { grid-column: 1 / -1; }
+#vtm-phone-frame[data-orient="wide"] .hx-st > .hx-body > .hx-pc { margin: 0; }
+
+/* ---- 0.4.4: type an address on "Where it is" */
 .hx-addr { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .hx-addr-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--hx-line); background: rgba(255, 255, 255, 0.04); }
 .hx-addr-row > i { color: var(--hx-muted); font-size: 13px; }

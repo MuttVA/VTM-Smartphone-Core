@@ -187,7 +187,7 @@ export function bindLore (app, root, on, val) {
       const { text: context } = await requestContext({ about: [ls.request, LORE_KINDS[ls.kind], ls.subtype].filter(Boolean).join('\n'), place: coterieBlock(ls.coterieId), notes: c.notes })
       const user = buildLoreRequest({ request: ls.request, subtype: ls.subtype, context })
       const messages = [{ role: 'system', content: loreSystemPrompt(ls.kind) }, { role: 'user', content: withAttachments(user, ls.attachments) }]
-      const reply = await chat(messages)
+      const reply = await chat(messages, { area: 'forge.lore' })
       const prepared = normalizeLore(extractJson(reply), ls.kind)
       reset(ls)
       ls.prepared = prepared
@@ -222,13 +222,13 @@ export function bindLore (app, root, on, val) {
     const base = lastJson(ls.history, extractJson)
     if (!base && fullAsk) {
       const messages = [...ls.history, { role: 'user', content: fullAsk }]
-      const reply = await chat(messages)
+      const reply = await chat(messages, { area: 'forge.lore' })
       ls.prepared = normalizeLore(extractJson(reply), ls.kind)
       ls.history = [...messages, { role: 'assistant', content: reply }]
       ls.note = ''
     } else {
       if (!base) throw new Error("Couldn't read back the draft to add to. Try a different one.")
-      const reply = await chat([...ls.history, { role: 'user', content: patchAsk }])
+      const reply = await chat([...ls.history, { role: 'user', content: patchAsk }], { area: 'forge.lore' })
       const { merged, fields } = applyPatch(base, extractJson(reply))
       ls.prepared = normalizeLore(merged, ls.kind)
       ls.history = compactHistory(ls.history, merged)

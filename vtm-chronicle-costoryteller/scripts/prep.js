@@ -361,6 +361,19 @@ export function documentCards ({ session, sheet }, { has = {}, sessionTitle = ''
     if (m.kind === 'thread' && !has.thread?.(m.name)) out.push(['thread', { title: m.name, status: 'open', detail: m.brief || m.why, ties: [] }, m.name])
   }
   for (const h of sheet.handouts) {
+    // 0.8: texts and news go to the phones (sent when their scene opens, when a Foundry scene matches the beat's place;
+    // otherwise as soon as you apply them, so edit the "when" first). The rest stay handout pages.
+    const at = session.beats.find(b => b.id === h.beat)?.location?.name ?? ''
+    const scene = (at && has.scene?.(at)) || ''
+    const when = scene ? { when: 'scene', scene, at: '' } : { when: 'scene', scene: at, at: '' }
+    if (h.kind === 'phone' && h.from && h.to && has.phone?.()) {
+      out.push(['phone', { from: h.from, to: h.to, how: 'text', text: h.text, ...when }, `Text: ${h.from} to ${h.to}`])
+      continue
+    }
+    if (h.kind === 'news' && has.feed?.()) {
+      out.push(['post', { by: h.from || 'Las Vegas Local News', text: h.title && !h.text.startsWith(h.title) ? `${h.title}\n\n${h.text}` : h.text, news: h.from && has.actor?.(h.from) ? 'no' : 'yes', ...when }, h.title || 'News post'])
+      continue
+    }
     const page = h.kind === 'phone' ? `Text: ${h.from || '?'} to ${h.to || '?'}${h.title ? ` (${h.title})` : ''}` : h.title || `${h.kind} for ${h.beat || 'the session'}`
     const body = h.kind === 'phone' ? `**${h.from || 'Unknown number'}** → ${h.to || '?'}\n\n${h.text}` : h.text
     out.push(['journal', { journal: `Handouts: ${title}`, page, mode: 'replace', text: body }, page])
@@ -389,12 +402,13 @@ export function pacingBar ({ sheet }) {
  * The run sheet as HTML. `live: true` adds the buttons the Prep tab binds (read-aloud to chat). The same HTML (without
  * them) is the "Run Sheet" page in the Forge session journal.
  */
-export function runSheetHtml ({ session, sheet }, { live = false, checks = [] } = {}) {
+export function runSheetHtml ({ session, sheet }, { live = false, checks = [], tools = {} } = {}) {
   const d = session.dashboard
   const minutesOf = id => sheet.pacing.find(p => p.beat === id)?.minutes
   const beat = (b, i) => `<details class="vtm-cost-beat" ${live && i > 0 ? '' : 'open'}>
     <summary><span class="vtm-cost-beat-id">${esc(b.id)}</span> <strong>${esc(b.title)}</strong>${b.location ? ` <span class="vtm-cost-quiet">· ${esc(b.location.name)}</span>` : ''}${b.mood ? ` <span class="vtm-cost-key">${esc(b.mood)}</span>` : ''}${minutesOf(b.id) ? ` <span class="vtm-cost-key">${minutesOf(b.id)}′</span>` : ''}</summary>
     ${b.location?.description ? `<p class="vtm-cost-quiet">${esc(b.location.description)}</p>` : ''}
+    ${live && b.location?.name ? `<p class="vtm-cost-row vtm-cost-placebtns">${tools.scout ? `<button type="button" class="vtm-cost-link" data-prepscout="${i}"><i class="fa-solid fa-image"></i> Find a picture</button>` : ''}${tools.map ? `<button type="button" class="vtm-cost-link" data-preppin="${i}"><i class="fa-solid fa-map-pin"></i> Pin on the map</button>` : ''}</p>` : ''}
     ${field('Comes up when', b.entryTrigger)}${field('The stakes', b.question)}
     ${readAloud(b.readAloud, live ? `beat:${i}` : '')}
     ${b.setup ? `<div class="vtm-cost-gm">${para(b.setup)}</div>` : ''}

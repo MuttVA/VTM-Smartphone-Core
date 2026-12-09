@@ -9,7 +9,7 @@
  *   statsFor      a character's record: jobs done, money earned, who trusts them
  */
 
-export const STATUSES = ['draft', 'offered', 'active', 'done', 'failed', 'cancelled', 'expired']
+export const STATUSES = ['draft', 'waiting', 'offered', 'active', 'done', 'failed', 'cancelled', 'expired']
 export const OPEN = ['offered', 'active']
 export const CLOSED = ['done', 'failed', 'cancelled', 'expired']
 export const BOON_LEVELS = ['', 'Trivial', 'Minor', 'Major']
@@ -68,6 +68,12 @@ export const JOB_TYPES = {
     title: 'Precious cargo',
     pitch: 'Someone important needs to get from {place} to me in one piece. You drive, you watch.',
     steps: ['Meet them at {place}', 'Get them across town', 'Deliver them safe']
+  },
+  protect: {
+    label: 'Protection', icon: 'fa-solid fa-shield-halved', mapKind: 'business', risk: 3,
+    title: 'Watch the door',
+    pitch: 'Word is somebody is coming for {place} tonight. Be there when they do.',
+    steps: ['Get to {place}', 'Wait for the visitors', 'Make sure they don\'t come back']
   },
   custom: {
     label: 'Other', icon: 'fa-solid fa-briefcase', mapKind: 'pin', risk: 1,
@@ -188,7 +194,18 @@ export function normalizeJob (raw = {}) {
     expireAtDawn: raw.expireAtDawn !== false,
     pins: raw.pins && typeof raw.pins === 'object' ? { ...raw.pins } : {},
     outcome: str(raw.outcome, 600),
-    paid: raw.paid && typeof raw.paid === 'object' ? { cash: Math.max(0, Number(raw.paid.cash) || 0), boon: BOON_LEVELS.includes(raw.paid.boon) ? raw.paid.boon : '' } : null,
+    paid: raw.paid && typeof raw.paid === 'object' ? { cash: Math.max(0, Number(raw.paid.cash) || 0), boon: BOON_LEVELS.includes(raw.paid.boon) ? raw.paid.boon : '', each: raw.paid.each && typeof raw.paid.each === 'object' ? { ...raw.paid.each } : null } : null,
+    // 0.2: the board, trust, crew chat, chains, Holdings, how it was settled
+    open: !!raw.open,
+    minTrust: num(raw.minTrust, 0, TRUST_TIERS.length - 1, 0),
+    groupId: str(raw.groupId, 40) || null,
+    chainFrom: str(raw.chainFrom, 40) || null,
+    chainWhen: CHAIN_WHEN.includes(raw.chainWhen) ? raw.chainWhen : 'done',
+    holding: normalizeHolding(raw.holding),
+    present: Array.isArray(raw.present) ? ids(raw.present) : null,
+    grade: GRADES[raw.grade] ? raw.grade : '',
+    suggested: !!raw.suggested,
+    why: str(raw.why, 400),
     createdAt: Number(raw.createdAt) || 0,
     offeredAt: Number(raw.offeredAt) || 0,
     acceptedAt: Number(raw.acceptedAt) || 0,
@@ -231,10 +248,16 @@ export function samePlace (a, b) {
 }
 
 /** Is this job open to this character? Returns 'accept', 'join' or a reason it isn't. */
-export function canAccept (job, actorId) {
+export function canAccept (job, actorId, { tier = 0, cold = false } = {}) {
   if (!job || !actorId) return 'no'
   if (job.crew.includes(actorId)) return 'already'
-  if (!job.offeredTo.includes(actorId)) return 'notOffered'
+  if (!job.offeredTo.includes(actorId)) {
+    // 0.2: a job on the open board is anyone's who is trusted enough and not in the giver's bad books.
+    if (!job.open) return 'notOffered'
+    if (!OPEN.includes(job.status)) return 'closed'
+    if (cold) return 'cold'
+    if (tier < job.minTrust) return 'locked'
+  }
   if (job.status === 'offered') return 'accept'
   if (job.status === 'active') return job.crew.length < job.crewMax ? 'join' : 'full'
   return 'closed'
@@ -260,7 +283,7 @@ export function jobsFor (jobs, actorId) {
 
 /** What each crew member is paid on completion. */
 export function payoutFor (job) {
-  const n = Math.max(1, job.crew.length)
+  const n = Math.max(1, (job.present ?? job.crew).length)
   const cash = job.pay.split === 'split' ? Math.floor(job.pay.cash / n) : job.pay.cash
   return { cash, boon: job.pay.boon }
 }
@@ -277,11 +300,11 @@ export function statsFor (jobs, actorId) {
   const out = { done: 0, failed: 0, cash: 0, boons: 0, givers: [] }
   const givers = new Map()
   for (const j of jobs) {
-    if (!j.crew.includes(actorId)) continue
+    if (!(j.present ?? j.crew).includes(actorId)) continue
     if (j.status === 'failed') out.failed++
     if (j.status !== 'done') continue
     out.done++
-    out.cash += j.paid?.cash ?? payoutFor(j).cash
+    out.cash += j.paid?.each?.[actorId] ?? j.paid?.cash ?? payoutFor(j).cash
     if (j.paid?.boon ?? j.pay.boon) out.boons++
     const key = j.giverActorId || j.giverName
     const g = givers.get(key) ?? { key, name: j.giverName, img: j.giverImg, actorId: j.giverActorId, count: 0 }
@@ -295,7 +318,7 @@ export function statsFor (jobs, actorId) {
 
 /** Offers still unanswered at dawn go cold. Returns the ids to expire. */
 export function expiringAtDawn (jobs) {
-  return jobs.filter(j => j.status === 'offered' && j.expireAtDawn).map(j => j.id)
+  return jobs.filter(j => j.status === 'offered' && j.expireAtDawn && !j.crew.length).map(j => j.id)
 }
 
 export function money (n) {
@@ -349,4 +372,178 @@ export function parseCash (text) {
   if (!m) return NaN
   const mult = m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1
   return Math.round(Number(m[1]) * mult)
+}
+
+// ================================================================ 0.2
+
+/** How a finished job went. mult: share of the pay; heat: Heat each crew member takes by default. */
+export const GRADES = {
+  clean: { label: 'Clean', icon: 'fa-solid fa-check', mult: 1, heat: 0, trust: 1, line: 'Clean work. Paid in full.' },
+  messy: { label: 'Messy', icon: 'fa-solid fa-droplet', mult: 0.5, heat: 1, trust: 0, line: 'It got done. It got loud. Half pay.' },
+  bonus: { label: 'Bonus', icon: 'fa-solid fa-gem', mult: 1.5, heat: 0, trust: 2, line: 'Better than asked. A little extra.' }
+}
+export const CHAIN_WHEN = ['done', 'failed', 'any']
+export const HOLDING_KINDS = {
+  protect: { label: 'Protect it', hint: 'Blown: the place gets hit' },
+  deliver: { label: 'Deliver there', hint: 'Just the destination' }
+}
+
+/** Trust between a character and one SPC. score: clean +1, bonus +2, messy 0, blown -2. */
+export const TRUST_TIERS = [
+  { id: 0, min: -Infinity, label: 'Stranger', bonus: 0 },
+  { id: 1, min: 1, label: 'Known', bonus: 0 },
+  { id: 2, min: 3, label: 'Trusted', bonus: 0.1 },
+  { id: 3, min: 6, label: 'Inner circle', bonus: 0.25 }
+]
+/** Nights an SPC stays cold after a blown job. */
+export const COLD_NIGHTS = 3
+
+export function normalizeHolding (h) {
+  if (!h || typeof h !== 'object' || !str(h.propId, 40)) return null
+  return { propId: str(h.propId, 40), label: str(h.label, 120), kind: HOLDING_KINDS[h.kind] ? h.kind : 'protect', ownerId: str(h.ownerId, 40) || null }
+}
+
+/** Who a job is "from", for trust and cold: the Actor, else the name. */
+export function giverKey (job) {
+  return job?.giverActorId || `name:${String(job?.giverName ?? '').trim().toLowerCase()}`
+}
+
+export function trustTier (score) {
+  let tier = TRUST_TIERS[0]
+  for (const t of TRUST_TIERS) if (score >= t.min) tier = t
+  const next = TRUST_TIERS.find(t => t.min > score) ?? null
+  return { ...tier, score, next: next?.label ?? null, toNext: next ? next.min - score : 0 }
+}
+
+/** What a character has done for one giver. */
+export function trustWith (jobs, actorId, key) {
+  let score = 0
+  for (const j of jobs) {
+    if (giverKey(j) !== key || !(j.present ?? j.crew).includes(actorId)) continue
+    if (j.status === 'done') score += GRADES[j.grade || 'clean'].trust
+    else if (j.status === 'failed') score -= 2
+  }
+  return trustTier(score)
+}
+
+/** Every giver a character has worked for, with the tier. */
+export function trustList (jobs, actorId) {
+  const seen = new Map()
+  for (const j of jobs) {
+    if (!(j.present ?? j.crew).includes(actorId) || !['done', 'failed'].includes(j.status)) continue
+    const key = giverKey(j)
+    if (!seen.has(key)) seen.set(key, { key, name: j.giverName, img: j.giverImg, actorId: j.giverActorId, jobs: 0 })
+    seen.get(key).jobs++
+  }
+  return [...seen.values()].map(g => ({ ...g, tier: trustWith(jobs, actorId, g.key) })).sort((a, b) => b.tier.score - a.tier.score || b.jobs - a.jobs)
+}
+
+/** cold: [{ giver, actorId, until (night), untilAt (ms) }]. Night counts when both sides know it. */
+export function normalizeCold (list) {
+  return (Array.isArray(list) ? list : []).filter(c => c && c.giver && c.actorId).map(c => ({ giver: str(c.giver, 80), actorId: str(c.actorId, 40), until: Number(c.until) || 0, untilAt: Number(c.untilAt) || 0, why: str(c.why, 160) }))
+}
+export function coldEntry (cold, key, actorId, { night = 0, now = 0 } = {}) {
+  return normalizeCold(cold).find(c => c.giver === key && c.actorId === actorId && (night && c.until ? night < c.until : now < c.untilAt)) ?? null
+}
+export function pruneCold (cold, { night = 0, now = 0 } = {}) {
+  return normalizeCold(cold).filter(c => (night && c.until ? night < c.until : now < c.untilAt))
+}
+
+/** Open-board jobs a character can see. Locked ones (not trusted enough) show, cold givers' don't. */
+export function boardFor (jobs, actorId, { tierOf = () => 0, coldOf = () => false } = {}) {
+  const out = []
+  for (const j of jobs) {
+    if (!j.open || !OPEN.includes(j.status) || j.crew.includes(actorId) || j.declined.includes(actorId)) continue
+    if (j.status === 'active' && j.crew.length >= j.crewMax) continue
+    const key = giverKey(j)
+    if (coldOf(key)) continue
+    const tier = tierOf(key)
+    out.push({ job: j, locked: tier < j.minTrust, tier })
+  }
+  return out.sort((a, b) => (a.locked - b.locked) || (b.job.offeredAt - a.job.offeredAt))
+}
+
+const BOON_DOWN = { Major: 'Minor', Minor: 'Trivial', Trivial: '', '': '' }
+
+/**
+ * What everyone who showed up gets. cash = the job's total as settled (defaults to pay × the grade);
+ * each person's share gets their trust bonus with the giver on top. Messy drops the boon a level.
+ */
+export function settlePay (job, { grade = 'clean', present = null, cash = null, bonusOf = () => 0 } = {}) {
+  const g = GRADES[grade] ?? GRADES.clean
+  const who = (present ?? job.crew).filter(id => job.crew.includes(id))
+  const total = cash == null || !Number.isFinite(Number(cash)) ? Math.round(job.pay.cash * g.mult) : Math.max(0, Math.round(Number(cash)))
+  const base = job.pay.split === 'split' ? Math.floor(total / Math.max(1, who.length)) : total
+  const boon = grade === 'messy' ? BOON_DOWN[job.pay.boon] : job.pay.boon
+  return who.map(actorId => {
+    const bonus = Number(bonusOf(actorId)) || 0
+    return { actorId, cash: Math.round(base * (1 + bonus)), boon, bonus }
+  })
+}
+
+/** After a job settles: which follow-ups unlock and which never happen. */
+export function chainNext (jobs, parentId, outcome) {
+  const unlock = []
+  const drop = []
+  for (const j of jobs) {
+    if (j.chainFrom !== parentId || j.status !== 'waiting') continue
+    const hit = outcome !== 'cancelled' && (j.chainWhen === 'any' || j.chainWhen === outcome)
+    ;(hit ? unlock : drop).push(j.id)
+  }
+  return { unlock, drop }
+}
+
+/** "Painted-Face Soldier 7" → "Painted-Face Soldier". */
+export function baseName (name) {
+  return String(name ?? '').replace(/\s*[#№]?\s*\d+\s*$/, '').trim() || String(name ?? '').trim()
+}
+
+/**
+ * The From list: numbered copies folded into one entry, most used first.
+ * actors: [{ id, name }]; uses: { actorId: n }. Returns [{ key, name, ids, uses, many }].
+ */
+export function foldGivers (actors, uses = {}) {
+  const groups = new Map()
+  for (const a of actors) {
+    const b = baseName(a.name)
+    const numbered = b !== String(a.name).trim()
+    const key = numbered ? `group:${b.toLowerCase()}` : a.id
+    if (!groups.has(key)) groups.set(key, { key, name: numbered ? b : a.name, ids: [], uses: 0 })
+    const g = groups.get(key)
+    g.ids.push(a.id)
+    g.uses += Number(uses[a.id]) || 0
+  }
+  // A "group" of one is just that actor.
+  const out = [...groups.values()].map(g => (g.ids.length === 1 ? { ...g, key: g.ids[0], name: actors.find(a => a.id === g.ids[0]).name, many: false } : { ...g, many: true }))
+  return out.sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name))
+}
+
+/** How often each giver has been used (jobs and templates). */
+export function giverUses (jobs, templates = []) {
+  const uses = {}
+  for (const j of jobs) if (j.giverActorId) uses[j.giverActorId] = (uses[j.giverActorId] ?? 0) + 1
+  for (const t of templates) if (t.giverActorId) uses[t.giverActorId] = (uses[t.giverActorId] ?? 0) + 2
+  return uses
+}
+
+/** A saved template: the reusable part of a job. */
+export function normalizeTemplate (raw = {}) {
+  const j = normalizeJob({ ...raw, id: raw.id || 'tmp' })
+  return {
+    id: str(raw.id, 40),
+    name: str(raw.name, 60) || j.title,
+    giverActorId: j.giverActorId, giverName: j.giverName, giverImg: j.giverImg,
+    type: j.type, title: j.title, pitch: j.pitch, brief: j.brief, secret: j.secret,
+    steps: j.steps.map(s => s.text), place: j.place, pay: j.pay, crewMax: j.crewMax, risk: j.risk, heat: j.heat,
+    deadline: j.deadline, open: j.open, minTrust: j.minTrust, holding: j.holding, uses: Math.max(0, Number(raw.uses) || 0)
+  }
+}
+export function normalizeTemplates (list) {
+  return (Array.isArray(list) ? list : []).map(normalizeTemplate).filter(t => t.id)
+}
+export function templateFromJob (job, { id, name = '' } = {}) {
+  return normalizeTemplate({ ...job, id, name: name || `${job.giverName.split(' ')[0]}'s usual: ${job.title}` })
+}
+export function draftFromTemplate (t, { now = 0 } = {}) {
+  return normalizeJob({ ...t, id: '', status: 'draft', steps: t.steps, createdAt: now, templateId: t.id })
 }

@@ -124,6 +124,18 @@ const b1 = S.getAccount(nadia).balance
 await S.request('payday', { actorIds: ['a1', 'a3'] })
 ok(S.getAccount(nadia).balance === b1 + 2200, 'payday pays the income for the current dots')
 ok(S.getAccount(broke).tx[0].name !== 'Cash deposit', 'no payday at 0 dots')
+// 0.4.2: the Storyteller's own pay amount
+await S.request('stPay', { actorId: 'a1', pay: 3500 })
+ok(S.payOf(nadia) === 3500, 'own pay amount set')
+let b2 = S.getAccount(nadia).balance
+await S.request('payday', { actorIds: ['a1'] })
+ok(S.getAccount(nadia).balance === b2 + 3500, 'payday pays the set amount')
+await S.request('stPay', { actorId: 'a1', pay: 0 })
+b2 = S.getAccount(nadia).balance
+await S.request('payday', { actorIds: ['a1'] })
+ok(S.getAccount(nadia).balance === b2, 'pay 0: nothing paid')
+await S.request('stPay', { actorId: 'a1', pay: null })
+ok(S.payOf(nadia) === 2200 && S.getAccount(nadia).pay === null, 'empty pay: back to the money table')
 await S.request('stPost', { actorId: 'a1', kind: 'charge', name: 'Room 1412', amount: 1180, meta: 'Debit card · 4:02 AM' })
 ok(S.getAccount(nadia).tx[0].name === 'Room 1412', 'Storyteller posts a charge')
 

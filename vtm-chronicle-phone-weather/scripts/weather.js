@@ -21,7 +21,7 @@
 import {
   CONDITIONS, conditionFor, typicalTemp, typicalHighLow, sunTimes, nightWindow, isDark,
   hourlyUntilDawn, moonPhase, moonLitPath, humidityFor, windFor, advisoryFor, inSeason,
-  rollWeather, spanLabel
+  rollWeather, spanLabel, setNightHours
 } from './climate.js'
 
 const MODULE_ID = 'vtm-chronicle-phone-weather'
@@ -397,7 +397,14 @@ Hooks.on('updateSetting', (setting) => {
   if (setting?.key === `${CALENDAR_ID}.chronicleTime`) refreshOpenWeatherApp()
 })
 
+// 0.6.0: the chronicle's Night hours (phone settings: Kindred wake-up, dawn) are the sun times.
+function syncNightHours (phone = game.modules.get('vtm-chronicle-phone')?.api) {
+  try { setNightHours(phone?.nightHours?.() ?? null) } catch { setNightHours(null) }
+}
+Hooks.on('vtm-chronicle-phone.nightHours', () => { syncNightHours(); refreshOpenWeatherApp() })
+
 Hooks.once('vtm-chronicle-phone.ready', (phone) => {
+  syncNightHours(phone)
   phone.registerApp({
     id: MODULE_ID,
     label: `${MODULE_ID}.AppLabel`,
