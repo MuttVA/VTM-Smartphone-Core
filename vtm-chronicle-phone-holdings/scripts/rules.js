@@ -232,6 +232,9 @@ function normalizeCost (c) {
 }
 
 /** An owned place as stored. */
+/** The note a sheet import leaves; it goes away once the place has a spot, an address or an area. */
+export const IMPORT_NOTE = 'Brought in from the character sheet. Edit it to set where it is.'
+
 export function normalizeProp (raw = {}) {
   const base = normalizeListing(raw)
   const ups = Array.isArray(raw.upgrades) ? raw.upgrades.filter(u => UPGRADES[u]?.types.includes(base.type)) : []
@@ -260,12 +263,17 @@ export function normalizeProp (raw = {}) {
     sheetItemIds: Array.isArray(raw.sheetItemIds) ? raw.sheetItemIds.filter(Boolean) : [],
     sheetLinkId: raw.sheetLinkId ? String(raw.sheetLinkId) : null,
     pin: raw.pin && raw.pin.id ? { id: String(raw.pin.id), store: String(raw.pin.store ?? 'gm') } : null,
-    note: String(raw.note ?? '').slice(0, 400),
+    note: importNoteDone(raw, base) ? '' : String(raw.note ?? '').slice(0, 400),
     sleepers: [...new Set((Array.isArray(raw.sleepers) ? raw.sleepers : []).map(String).filter(Boolean))].slice(0, 12),
     traits: normalizeTraits(raw.traits),
     havenText: String(raw.havenText ?? '').slice(0, 2000),
     ownerNotes: String(raw.ownerNotes ?? '').slice(0, 1500)
   }
+}
+
+function importNoteDone (raw, base) {
+  if (String(raw.note ?? '').trim() !== IMPORT_NOTE) return false
+  return (Number.isFinite(base.lat) && Number.isFinite(base.lng)) || !!base.address || !!base.area
 }
 
 /** 0.2.0: a stored starting listing from 0.1 gets the new fields (rent, what it comes with) once. */

@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.4 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.5 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -171,6 +171,8 @@ the listing mini map and the GM pin picker; citymap.js is the fallback.
 0.4.4: typed address on the pin picker (`findAddress` in realmap.js imports
 Maps' v2/geo2.js: geocode with key, else photon); field `address` on
 listings/props.
+0.4.5: rules.js IMPORT_NOTE is dropped in normalizeProp once a prop has
+lat/lng, an address or an area.
 
 ## Earlier (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 

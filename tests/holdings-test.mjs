@@ -302,5 +302,14 @@ await import('./holdings-02-test.mjs').then(m => m.run({ ok, S, O, R, nadia, the
   ok(R.normalizeListing({ address: 'x'.repeat(300) }).address.length === 160, 'addresses are kept short')
 }
 
+{
+  // 0.4.5: the sheet-import note goes once the place has a spot, an address or an area
+  const a = R.normalizeProp({ id: 'imp', name: 'H', type: 'haven', note: R.IMPORT_NOTE })
+  ok(a.note === R.IMPORT_NOTE, 'an imported haven without a spot keeps its note')
+  ok(R.normalizeProp({ ...a, lat: 36.1, lng: -115.1 }).note === '', 'a map spot clears the import note')
+  ok(R.normalizeProp({ ...a, address: '1 Main St' }).note === '', 'an address clears the import note')
+  ok(R.normalizeProp({ ...a, note: 'Keep me', lat: 36.1, lng: -115.1 }).note === 'Keep me', 'a Storyteller note stays')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

@@ -17,7 +17,7 @@ import {
   normalizeState, normalizeListing, normalizeProp, accrue, hit, raid, raidChance, feedFrom, resaleValue, nightSummary,
   canManage, TYPES, UPGRADES, TENURES, USES, usd, CLOSED_NIGHTS, terms, financeCheck, cleanRoom, effectiveHaven,
   repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight, isHavenPlace,
-  normalizeHost, normalizeReviews, photoQuery, photosOf
+  normalizeHost, normalizeReviews, photoQuery, photosOf, IMPORT_NOTE
 } from './rules.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-holdings'
@@ -1052,7 +1052,7 @@ const OPS = {
         if (pts < 1 || linked.has(item.id) || item.getFlag?.(MODULE_ID, 'propId')) continue
         const inside = /\(([^)]+)\)/.exec(item.name ?? '')?.[1]?.trim()
         const name = inside && inside.length > 2 ? inside : `${actor.name.split(' ')[0]}'s haven`
-        const prop = normalizeProp({ id: rid(), name, type: 'haven', haven: pts, ownerId: actor.id, how: 'imported', tenure: 'own', uses: ['live'], at: Date.now(), sheetLinkId: item.id, note: 'Brought in from the character sheet. Edit it to set where it is.' })
+        const prop = normalizeProp({ id: rid(), name, type: 'haven', haven: pts, ownerId: actor.id, how: 'imported', tenure: 'own', uses: ['live'], at: Date.now(), sheetLinkId: item.id, note: IMPORT_NOTE })
         state.props.push(prop)
         made.push(`${actor.name}: ${name}`)
       }

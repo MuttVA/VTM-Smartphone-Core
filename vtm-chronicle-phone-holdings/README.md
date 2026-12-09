@@ -109,6 +109,7 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.4.5 (2026-12-09): the "Brought in from the character sheet. Edit it to set where it is." note on an imported haven goes away by itself once the place has a map spot, an address or an area (old saves clean up on load). Not yet tried in Foundry.
 - 0.4.4 (2026-12-09): **Where it is** takes a typed address as well as a tap on the map (Storyteller's
   place editor and listing form). Find looks it up through Nocturne Maps' search (Geoapify with its
   key, the free search without), you pick from up to 4 matches, the pin jumps there and the address
