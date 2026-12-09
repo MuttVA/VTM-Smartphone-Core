@@ -609,3 +609,53 @@ body.vtmc-reduce-motion .nc-card .nc-photo, body.vtmc-reduce-motion .nc-h5::befo
 .nc--t .tt-linkrow { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .nc--t .tt-linkrow small { font-size: 11.5px; color: var(--tt-muted); font-weight: 400; }
 .nc--t .tt-linkrow.red + .tt-linkrow.red { margin-top: -8px; }
+
+/* ---------- 0.6.0: Tinder Plus / Gold / Platinum ---------- */
+.nc--t .tt-tiertag { font-style: normal; font-size: 8.5px; font-weight: 900; letter-spacing: 0.12em; padding: 2px 5px; border-radius: 4px; margin-left: 4px; align-self: center; background: var(--tt-pink); color: #fff; }
+.nc--t .tt-tier-gold { background: linear-gradient(90deg, #d5a541, #f5d785) !important; color: #3a2600 !important; }
+.nc--t .tt-tier-platinum { background: #e5e5e5 !important; color: #111 !important; }
+.nc--t .tt-tier-plus { background: var(--tt-brand) !important; color: #fff !important; }
+.nc--t .tt-upsell-on small { color: var(--tt-like); }
+.nc--t .tt-plans { position: absolute; inset: 0; z-index: 40; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 14px 18px; background: linear-gradient(180deg, #2b2f37 0%, #0e0f11 55%); }
+.nc--t .tt-plans-gold { background: linear-gradient(180deg, #4a3a14 0%, #0e0f11 55%); }
+.nc--t .tt-plans-plus { background: linear-gradient(180deg, #4a1426 0%, #0e0f11 55%); }
+.nc--t .tt-plans-x { align-self: flex-start; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--tt-muted); font-size: 18px; }
+.nc--t .tt-plans-logo { display: flex; align-items: center; gap: 4px; margin-top: -6px; }
+.nc--t .tt-plans-logo b { font-size: 26px; font-weight: 800; letter-spacing: -0.045em; color: #fff; }
+.nc--t .tt-plans-logo .tt-flame { width: 22px; height: 26px; }
+.nc--t .tt-plans-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+.nc--t .tt-plans-tabs button { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: var(--tt-muted); }
+.nc--t .tt-plans-tabs button.on { background: #fff; color: #111; }
+.nc--t .tt-plans-tabs button i { color: var(--tt-like); font-size: 11px; }
+.nc--t .tt-plans-head { font-size: 18px; font-weight: 800; text-align: center; letter-spacing: -0.02em; }
+.nc--t .tt-plans-price { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; border: 2px solid #fff; background: rgba(255, 255, 255, 0.04); }
+.nc--t .tt-plans-gold .tt-plans-price { border-color: #e9b949; }
+.nc--t .tt-plans-plus .tt-plans-price { border-color: var(--tt-pink); }
+.nc--t .tt-plans-price span { font-weight: 700; }
+.nc--t .tt-plans-price strong { font-size: 20px; font-weight: 800; }
+.nc--t .tt-plans-price small { font-size: 12px; font-weight: 600; color: var(--tt-muted); }
+.nc--t .tt-feats { width: 100%; display: flex; flex-direction: column; gap: 9px; }
+.nc--t .tt-feats li { display: flex; gap: 10px; align-items: flex-start; }
+.nc--t .tt-feats li > i { width: 18px; margin-top: 2px; text-align: center; color: var(--tt-like); }
+.nc--t .tt-feats li.no { opacity: 0.4; }
+.nc--t .tt-feats li.no > i { color: var(--tt-muted); }
+.nc--t .tt-feats span { display: flex; flex-direction: column; }
+.nc--t .tt-feats strong { font-size: 13.5px; }
+.nc--t .tt-feats small { font-size: 11.5px; color: var(--tt-muted); }
+.nc--t .tt-plans-go { width: 100%; padding: 13px; border-radius: 999px; background: #fff; color: #111; font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: 0.03em; }
+.nc--t .tt-plans-gold .tt-plans-go { background: linear-gradient(90deg, #d5a541, #f5d785 50%, #d5a541); color: #3a2600; }
+.nc--t .tt-plans-plus .tt-plans-go { background: var(--tt-brand); color: #fff; }
+.nc--t .tt-plans-go.quiet { background: none !important; color: var(--tt-muted) !important; border: 1px solid #3a3e47; }
+.nc--t .tt-plans-go[disabled] { opacity: 0.6; }
+.nc--t .tt-fine { margin: 0; font-size: 10.5px; color: var(--tt-muted); text-align: center; }
+.nc--t .tt-boostsheet { align-items: center; text-align: center; }
+.nc--t .tt-boostbolt { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; color: #fff; background: var(--tt-boost); box-shadow: 0 0 24px rgba(178, 91, 255, 0.7); }
+.nc--t .tt-boostsheet > strong { font-size: 14px; }
+.nc--t .tt-purple { background: var(--tt-boost) !important; width: 100%; }
+.nc--t .tt-blue { background: var(--tt-super) !important; }
+.nc--t .tt-notesheet strong i { color: var(--tt-super); }
+.nc--t .tt-rewind:not([disabled]) { opacity: 1; }
+.nc--t .tt-top .tt-brand { overflow: hidden; }
+.nc--t .tt-top .tt-tiertag { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.08em; flex: none; }
+.nc--t .tt-top .tt-brand:has(.tt-tiertag) b { font-size: 20px; }
+.nc--t .tt-top .tt-brand:has(.tt-tiertag) .tt-flame { width: 17px; height: 21px; }

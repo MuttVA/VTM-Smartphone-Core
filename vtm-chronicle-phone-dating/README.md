@@ -83,6 +83,22 @@ Settings** (Relationship Goals filter the stack), chats have the video and shiel
 page ends with Share / Block / Report, your profile shows the grey verified tick and the Platinum card,
 match pushes read "You have a new match! 🔥". Module id and settings keys are unchanged.
 
+## Plus, Gold and Platinum for real (0.6.0)
+
+Poorly picked real purchases. The profile banner, the Likes paywall, Rewind and Boost open the plans
+screen (Plus $24.99, Gold $39.99, Platinum $49.99 a month). Continue charges the character's checking
+through Bank `payBill` (declined = "Your card was declined."; no GM online = try again later); with
+Lifestyle on it becomes a locked monthly Subscription bill (source `tinder`) that renews with the other
+bills, and a missed payment ends the plan. Cancel from the profile banner (Manage). Character flag `sub`.
+
+- Plus: Rewind (free users get the paywall).
+- Gold: See Who Likes You (the Likes tab shows real profiles; liking one back is an instant match for
+  automatic profiles, and the GM's inbox says they liked first), one free Boost per chronicle month.
+- Platinum: Priority Likes (automatic profiles 10% keener, like a running Boost) and Message before
+  matching (a Super Like asks for a note, which arrives with it).
+- Anyone can buy a single Boost for $7.99. Anyone who likes one of their "Likes" back matches instantly,
+  Gold or not, like the real app.
+
 ## API
 
 `game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,

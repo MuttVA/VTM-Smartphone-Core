@@ -16,6 +16,7 @@ import {
   MODULE_ID, roster, profileById, swipesOf, matchesOf, matchOf, myProfile, hungerOf, isVampire, appName, setting,
   swipe, sendMessage, askDate, unmatch, saveMe, markRead, unswipe, boost, boostUntil
 } from './store.js'
+import { TIERS, FEATURES, BOOST_PRICE, subOf, has, subscribe, cancel, freeBoostLeft, payForBoost, failWords, brand } from './subs.js'
 import { esc, toast, when, visibleMatches, unreadCount, askSheet, moveSheet, doSwipe, huntRoll } from './player-view.js'
 
 export const look = () => (setting('look') === 'classic' ? 'classic' : 'tinder')
@@ -42,7 +43,7 @@ const bars = (n, i) => (n > 1 ? `<div class="tt-bars">${Array.from({ length: n }
 
 function topBar (state, { right = '' } = {}) {
   return `<header class="nc-head tt-top">
-    <span class="tt-brand">${FLAME()}<b>${esc(appName().toLowerCase())}</b></span>
+    <span class="tt-brand">${FLAME()}<b>${esc(appName().toLowerCase())}</b>${state.tier ? `<em class="tt-tiertag tt-tier-${state.tier}">${esc(TIERS[state.tier].label.toUpperCase())}</em>` : ''}</span>
     <span class="nc-head-right">
       <button class="tt-game${showGame() ? ' on' : ''}" data-nc="game" aria-label="Game details" title="Game details (Hunger, the hunt)"><i class="fa-solid fa-droplet"></i></button>
       ${right}
@@ -169,7 +170,8 @@ function exploreHtml (actor, state) {
 function likersOf (actor, state) {
   const deck = deckFor(actor, { ...state, filter: null, rewound: null })
   const n = deck.length ? 1 + (hash(`${actor.id}:likes:${new Date().toDateString()}`) % Math.min(9, deck.length + 2)) : 0
-  return { n, faces: [...deck].sort((a, b) => hash(`${actor.id}${a.id}`) - hash(`${actor.id}${b.id}`)).slice(0, Math.min(n, 6)) }
+  const faces = [...deck].sort((a, b) => hash(`${actor.id}${a.id}`) - hash(`${actor.id}${b.id}`)).slice(0, Math.min(n, 6))
+  return { n: faces.length, faces, ids: new Set(faces.map(p => p.id)) }
 }
 
 function likesHtml (actor, state) {
@@ -179,12 +181,16 @@ function likesHtml (actor, state) {
   const head = `<div class="tt-seg"><button class="${seg === 'likes' ? 'on' : ''}" data-nc="seg" data-seg="likes">${likes.n} ${likes.n === 1 ? 'Like' : 'Likes'}</button><button class="${seg === 'picks' ? 'on' : ''}" data-nc="seg" data-seg="picks">${picks.length} Top Picks</button></div>`
   if (seg === 'likes') {
     if (!likes.n) return `${head}<div class="nc-empty tt-empty"><i class="fa-solid fa-heart"></i><strong>No likes yet</strong><span>Spot standout profiles and keep swiping.</span></div>`
+    if (has(actor, 2)) {
+      return `${head}<div class="tt-sub">Like them back to match instantly.</div>
+      <div class="tt-grid">${likes.faces.map(p => `<button class="tt-pick" data-nc="profile" data-id="${esc(p.id)}">${pic(p)}<span class="tt-pick-info"><strong>${esc(p.name)}, ${esc(p.age)}</strong><small>${esc(miles(p))}</small></span></button>`).join('')}</div>`
+    }
     return `${head}<div class="tt-sub">Upgrade to Gold to see people who already liked you.</div>
       <div class="tt-grid">${likes.faces.map(p => `<div class="tt-pick tt-blur">${pic(p)}</div>`).join('')}</div>
-      <button class="tt-goldbtn" data-nc="upsell">See Who Likes You</button>`
+      <button class="tt-goldbtn" data-nc="plans" data-tier="gold">See Who Likes You</button>`
   }
   if (!picks.length) return `${head}<div class="nc-empty tt-empty"><i class="fa-solid fa-gem"></i><strong>No Top Picks today</strong><span>Featured profiles show up here. Check back tomorrow.</span></div>`
-  return `${head}<div class="tt-sub">Upgrade to Tinder Gold™ for more Top Picks!</div>
+  return `${head}${has(actor, 2) ? '' : `<div class="tt-sub">Upgrade to ${esc(appName())} Gold™ for more Top Picks!</div>`}
     <div class="tt-grid">${picks.map(p => `<button class="tt-pick" data-nc="profile" data-id="${esc(p.id)}">${pic(p)}
       <span class="tt-pick-info"><strong>${esc(p.name)}, ${esc(p.age)}</strong>${p.intent ? `<small>${esc(p.intent)}</small>` : ''}</span>
       <span class="tt-badge sm${badgeFor(p) === 'Rare Find' ? ' rare' : ''}"><i class="fa-solid fa-gem"></i> ${esc(badgeFor(p))}</span></button>`).join('')}</div>
@@ -258,7 +264,7 @@ function matchesHtml (actor, state) {
 function likesTile (actor, state) {
   const l = likersOf(actor, state)
   if (!l.n) return ''
-  return `<button class="nc-fresh-one tt-freshone tt-likestile" data-nc="tab" data-tab="likes">${l.faces[0] ? pic(l.faces[0], 'tt-freshpic tt-blur') : '<div class="tt-freshpic"></div>'}<b class="tt-likescount">${l.n}</b><span>${l.n} ${l.n === 1 ? 'Like' : 'Likes'}</span></button>`
+  return `<button class="nc-fresh-one tt-freshone tt-likestile" data-nc="tab" data-tab="likes">${l.faces[0] ? pic(l.faces[0], `tt-freshpic${has(actor, 2) ? '' : ' tt-blur'}`) : '<div class="tt-freshpic"></div>'}<b class="tt-likescount">${l.n}</b><span>${l.n} ${l.n === 1 ? 'Like' : 'Likes'}</span></button>`
 }
 
 function chatHtml (actor, m, state) {
@@ -337,7 +343,9 @@ function meHtml (actor) {
       <button data-nc="photo" class="small"><i class="fa-solid fa-camera"></i><span>Add media</span></button>
     </div>
     <div class="tt-stats"><span><strong>${sent}</strong> Likes sent</span><span><strong>${visibleMatches(actor).length}</strong> Matches</span></div>
-    <button class="tt-upsell" data-nc="upsell"><span class="tt-plat">${FLAME('ttp')} ${esc(appName().toLowerCase())} <b>PLATINUM</b></span><small>Level up every action you take on ${esc(appName())}</small><em>Get ${esc(appName())} Platinum™</em></button>
+    ${subOf(actor)
+    ? `<button class="tt-upsell tt-upsell-on" data-nc="plans" data-tier="${subOf(actor).tier}"><span class="tt-plat">${FLAME('ttp')} ${esc(appName().toLowerCase())} <b class="tt-tier-${subOf(actor).tier}">${esc(TIERS[subOf(actor).tier].label.toUpperCase())}</b></span><small><i class="fa-solid fa-circle-check"></i> Active${freeBoostLeft(actor) ? ' · free Boost waiting' : ''}</small><em>Manage</em></button>`
+    : `<button class="tt-upsell" data-nc="plans" data-tier="platinum"><span class="tt-plat">${FLAME('ttp')} ${esc(appName().toLowerCase())} <b>PLATINUM</b></span><small>Level up every action you take on ${esc(appName())}</small><em>Get ${esc(appName())} Platinum™</em></button>`}
     <div class="tt-dots"><i class="on"></i><i></i><i></i><i></i></div>
   </div>`
 }
@@ -355,6 +363,46 @@ function editHtml (actor) {
     <input type="hidden" name="photo" value="${esc(me.photo)}">
     <button type="submit" class="tt-save">Save</button>
   </form></div>`
+}
+
+/* ------------------------------------------------------------- Plus / Gold / Platinum */
+
+function plansHtml (actor, state) {
+  const mine = subOf(actor)
+  const t = TIERS[state.planTier] ?? TIERS[mine?.tier] ?? TIERS.platinum
+  const current = mine?.tier === t.id
+  const fmt = (n) => `$${n.toFixed(2)}`
+  return `<div class="tt-plans tt-plans-${t.id}">
+    <button class="tt-plans-x" data-nc="tab" data-tab="${['discover', 'explore', 'likes', 'matches', 'me'].includes(state.backTo) ? state.backTo : 'me'}" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+    <div class="tt-plans-logo">${FLAME('ttq')}<b>${esc(appName().toLowerCase())}</b><em class="tt-tiertag tt-tier-${t.id}">${esc(t.label.toUpperCase())}</em></div>
+    <div class="tt-plans-tabs">${Object.values(TIERS).map(x => `<button class="${x.id === t.id ? 'on' : ''}" data-nc="plantier" data-tier="${x.id}">${esc(x.label)}${mine?.tier === x.id ? ' <i class="fa-solid fa-circle-check"></i>' : ''}</button>`).join('')}</div>
+    <div class="tt-plans-head">${current ? `You have ${esc(brand(t.id))}™` : `Upgrade to ${esc(brand(t.id))}™`}</div>
+    <div class="tt-plans-price"><span>1 month</span><strong>${fmt(t.price)}<small>/mo</small></strong></div>
+    <ul class="tt-feats">${FEATURES.map(f => `<li class="${f.rank <= t.rank ? 'yes' : 'no'}"><i class="fa-solid ${f.rank <= t.rank ? 'fa-check' : 'fa-lock'}"></i><span><strong>${esc(f.text)}</strong><small>${esc(f.sub)}</small></span></li>`).join('')}</ul>
+    ${current
+    ? '<button class="tt-plans-go quiet" data-nc="unsub">Cancel subscription</button>'
+    : `<button class="tt-plans-go" data-nc="buy" data-tier="${t.id}"${state.paying ? ' disabled' : ''}>${state.paying ? 'Processing…' : `Continue · ${fmt(t.price)}`}</button>`}
+    <p class="tt-fine">Charged to your checking account. ${mine && !current ? `Replaces ${esc(brand(mine.tier))}. ` : ''}Renews every month with your bills; cancel anytime in your profile.</p>
+  </div>`
+}
+
+function boostSheet (actor) {
+  return `<div class="nc-sheet-bg" data-nc="close"></div><div class="nc-sheet tt-sheet tt-boostsheet">
+    <div class="tt-boostbolt"><i class="fa-solid fa-bolt"></i></div>
+    <strong>Be a top profile in your area for 30 minutes to get more matches.</strong>
+    <button class="tt-save tt-purple" data-nc="buyboost">1 Boost · $${BOOST_PRICE.toFixed(2)}</button>
+    ${has(actor, 2) ? '' : `<button class="tt-sheetrow quiet" data-nc="plans" data-tier="gold">Get ${esc(appName())} Gold™ for a free Boost every month</button>`}
+    <button class="tt-sheetrow quiet" data-nc="close">No thanks</button>
+  </div>`
+}
+
+function noteSheet (p) {
+  return `<div class="nc-sheet-bg" data-nc="close"></div><form class="nc-sheet tt-sheet tt-notesheet" data-nc="noteform">
+    <strong><i class="fa-solid fa-star"></i> Super Like ${esc(p?.name ?? '')}</strong>
+    <span class="tt-sub left">Add a note. They'll see it before you match.</span>
+    <textarea name="note" rows="3" maxlength="140" placeholder="Say something nice…"></textarea>
+    <button type="submit" class="tt-save tt-blue">Send Super Like</button>
+  </form>`
 }
 
 /* ------------------------------------------------------------- it's a match */
@@ -380,6 +428,7 @@ export function renderTinder (el, actor, state, ctx) {
   }
   const hunger = isVampire(actor) ? hungerOf(actor) : 0
   state.screen ??= 'discover'
+  state.tier = subOf(actor)?.tier ?? null
   const s = state.screen
   let body = ''
   let full = false
@@ -401,6 +450,9 @@ export function renderTinder (el, actor, state, ctx) {
   } else if (s === 'edit') {
     body = editHtml(actor)
     full = true
+  } else if (s === 'plans') {
+    body = plansHtml(actor, state)
+    full = true
   } else {
     const inner = s === 'matches' ? matchesHtml(actor, state) : s === 'me' ? meHtml(actor) : s === 'explore' ? exploreHtml(actor, state) : s === 'likes' ? likesHtml(actor, state) : homeHtml(actor, state)
     const icon = (nc, i, label, extra = '') => `<button class="nc-icon-btn tt-hicon" data-nc="${nc}" ${extra} aria-label="${label}" title="${label}"><i class="fa-solid ${i}"></i></button>`
@@ -410,7 +462,10 @@ export function renderTinder (el, actor, state, ctx) {
     body = topBar(state, { right }) + `<div class="nc-body tt-body">${inner}</div>`
   }
   const picks = s !== 'likes' && deckFor(actor, { filter: null }).some(p => badgeFor(p))
-  const sheet = state.sheet === 'discovery' && !full ? discoverySheet(actor, state) : ''
+  const noteFor = state.sheet === 'note' ? profileById(state.noteFor) : null
+  const sheet = state.sheet === 'discovery' && !full ? discoverySheet(actor, state)
+    : state.sheet === 'boost' ? boostSheet(actor)
+      : noteFor ? noteSheet(noteFor) : ''
   el.innerHTML = `<div class="nc nc--t nc-h${hunger} nc-screen-${s}${showGame() ? ' tt-showgame' : ''}">${body}${full ? '' : tabbar(s, unreadCount(actor), picks)}${sheet}</div>`
   wire(el, actor, state, ctx)
   if (s === 'chat') { const t = el.querySelector('.nc-thread'); if (t) t.scrollTop = t.scrollHeight }
@@ -418,16 +473,18 @@ export function renderTinder (el, actor, state, ctx) {
 
 function go (state, ctx, patch) { Object.assign(state, { sheet: null }, patch); ctx.rerender() }
 
-async function swipeById (actor, state, ctx, id, kind) {
+const extraFor = (actor, state, note = '') => (id) => ({ likedYou: likersOf(actor, state).ids.has(id), note })
+
+async function swipeById (actor, state, ctx, id, kind, note = '') {
   const hunger = isVampire(actor) ? hungerOf(actor) : 0
   if (kind === 'pass' && setting('beastSwipes') !== false && beastOverrides(hunger, Math.random())) {
     kind = 'like'
     toast('Your thumb slipped. Or something did.')
   }
-  await swipe(actor, id, kind)
+  await swipe(actor, id, kind, extraFor(actor, state, note)(id))
   state.lastSwipe = { id, kind }
   state.rewound = null
-  go(state, ctx, { screen: 'discover', candId: null, from: null })
+  go(state, ctx, { screen: state.from === 'likes' ? 'likes' : 'discover', candId: null, from: null })
 }
 
 function wire (el, actor, state, ctx) {
@@ -446,13 +503,34 @@ function wire (el, actor, state, ctx) {
     if (what === 'chat') return go(state, ctx, { screen: 'chat', candId: b.dataset.id })
     if (what === 'game') { await game.settings.set(MODULE_ID, 'showGame', !showGame()); return ctx.rerender() }
     if (what === 'swipe') {
+      const topId = state.screen === 'profile' ? state.candId : [...el.querySelectorAll('.nc-card')].at(-1)?.dataset.id
+      if (b.dataset.kind === 'shot' && has(actor, 3) && topId) return go(state, ctx, { sheet: 'note', noteFor: topId })
       if (state.screen === 'profile') return swipeById(actor, state, ctx, state.candId, b.dataset.kind)
-      return doSwipe(el, actor, state, ctx, b.dataset.kind)
+      return doSwipe(el, actor, state, ctx, b.dataset.kind, { extra: extraFor(actor, state) })
+    }
+    if (what === 'plans') return go(state, ctx, { screen: 'plans', planTier: b.dataset.tier || null, backTo: state.screen === 'plans' ? state.backTo : state.screen })
+    if (what === 'plantier') return go(state, ctx, { planTier: b.dataset.tier })
+    if (what === 'buy') {
+      state.paying = true; ctx.rerender()
+      const res = await subscribe(actor, b.dataset.tier)
+      state.paying = false
+      if (['paid', 'covered'].includes(res?.status)) { toast(`Welcome to ${brand(b.dataset.tier)}™`); return go(state, ctx, { screen: 'me' }) }
+      toast(failWords(res))
+      return ctx.rerender()
+    }
+    if (what === 'unsub') { await cancel(actor); toast('Your subscription has been cancelled.'); return go(state, ctx, { screen: 'me' }) }
+    if (what === 'buyboost') {
+      b.disabled = true
+      const res = await payForBoost(actor)
+      if (['paid', 'covered', 'free'].includes(res?.status)) { await boost(actor); toast('You\'re being Boosted! More people will see you for the next 30 minutes.'); return go(state, ctx, {}) }
+      toast(failWords(res))
+      return go(state, ctx, {})
     }
     if (what === 'rewind') {
       const last = state.lastSwipe
       if (!last) return
       b.disabled = true
+      if (!has(actor, 1)) return go(state, ctx, { screen: 'plans', planTier: 'plus', backTo: state.screen })
       if (await unswipe(actor, last.id)) { state.lastSwipe = null; state.rewound = last.id; return ctx.rerender() }
       toast('Too late to take that one back.')
       state.lastSwipe = null
@@ -461,9 +539,12 @@ function wire (el, actor, state, ctx) {
     if (what === 'boost') {
       const left = boostLeft(boostUntil(actor))
       if (left > 0) return toast(`You're being Boosted. ${Math.ceil(left / 60000)} min left.`)
-      await boost(actor)
-      toast('You\'re being Boosted! More people will see you for the next 30 minutes.')
-      return ctx.rerender()
+      if (freeBoostLeft(actor)) {
+        await payForBoost(actor); await boost(actor)
+        toast('Your free monthly Boost is on! More people will see you for the next 30 minutes.')
+        return ctx.rerender()
+      }
+      return go(state, ctx, { sheet: 'boost' })
     }
     if (what === 'seg') return go(state, ctx, { seg: b.dataset.seg })
     if (what === 'video') return toast('Face to Face isn\'t turned on for this match yet.')
@@ -478,7 +559,6 @@ function wire (el, actor, state, ctx) {
     if (what === 'edit') return go(state, ctx, { screen: 'edit' })
     if (what === 'share') return toast('Profile link copied.')
     if (what === 'report') { go(state, ctx, {}); return toast('Thanks. We\'ll look into it.') }
-    if (what === 'upsell') return toast('Your card was declined.')
     if (what === 'unmatch') {
       b.disabled = true
       await unmatch(actor, state.candId)
@@ -510,6 +590,13 @@ function wire (el, actor, state, ctx) {
       f.querySelector('input').value = ''
       await sendMessage(actor, state.candId, text)
       if (f.dataset.nc === 'matchsay') go(state, ctx, { screen: 'chat' })
+    } else if (f.dataset.nc === 'noteform') {
+      const id = state.noteFor
+      const note = String(data.note ?? '').trim()
+      state.sheet = null
+      if (state.screen === 'profile') return swipeById(actor, state, ctx, id, 'shot', note)
+      ctx.rerender()
+      return doSwipe(el, actor, state, ctx, 'shot', { extra: extraFor(actor, state, note) })
     } else if (f.dataset.nc === 'askform') {
       const place = String(data.place || data.placeOther || '').trim() || 'Somewhere quiet'
       await askDate(actor, state.candId, { place, when: data.when })
