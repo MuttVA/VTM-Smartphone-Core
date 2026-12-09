@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-phone-map",
   "title": "VtM Chronicle Suite — Phone: Maps (Nocturne Maps)",
   "description": "Nocturne Maps: the phone's maps app, working like the big real-world maps apps over the real city. Search real places and addresses, category chips, place details, a live dot for every character, and directions by car, bus, on foot or with Celerity, with real street routes and turn-by-turn steps. Kindred pins (Elysium, feeding grounds, havens, Heat, last seen) with who-can-see-it. Free OpenStreetMap and Esri data, no API key. Requires vtm-chronicle-phone.",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

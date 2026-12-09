@@ -59,6 +59,10 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.5.2 (2026-12-09): upright pin icons
+
+The diamond pins for Kindred places (havens and the like) showed a square with a tilted, off-centre icon: MapLibre sets the marker's own transform, which wiped out the 45-degree turn while the icon kept its counter-turn. The diamond is now drawn behind the icon, so the icon stays upright and centred. Not yet tried in Foundry.
+
 ## 1.5.1 (2026-12-07): home badge
 
 - A player's blip shows a little gold house when they're standing at one of their Holdings havens

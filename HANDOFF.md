@@ -49,7 +49,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.5 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
-| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.2 |
 | vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
@@ -230,6 +230,7 @@ and merits/flaws on the sheet. Branch `claude/project-thread-4vflub`.
 - **Phone 0.35.0**: `phone.registerWidget(kind, {label, html, lockLabel, lock})`
   for other modules' home and lock widgets.
 - **Maps 1.5.1**: gold house badge on a person within 120 m of their haven.
+- **Maps 1.5.2**: Kindred diamond pins draw the diamond in ::before (MapLibre overwrites the marker's transform), icon upright.
 - Tests: `tests/holdings-test.mjs` + `tests/holdings-02-test.mjs` (158),
   lifestyle 42. Not yet tried in Foundry.
 
