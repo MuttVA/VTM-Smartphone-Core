@@ -13,6 +13,7 @@ import {
   MODULE_ID, roster, profileById, swipesOf, matchesOf, matchOf, myProfile, hungerOf, isVampire, appName, setting, spice,
   swipe, sendMessage, askDate, unmatch, saveMe, markRead, setMatch
 } from './store.js'
+import { renderTinder, look } from './tinder-view.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
@@ -33,13 +34,13 @@ export function photoHtml (p, cls = '') {
   return `<div class="nc-photo nc-photo-drawn ${cls}" style="--a:${a};--b:${b}"><span>${esc(initials(p?.name))}</span></div>`
 }
 
-function toast (text) {
+export function toast (text) {
   const t = game.modules.get('vtm-chronicle-core')?.api?.ui?.toast
-  if (t) t(text, { icon: 'fa-solid fa-martini-glass' })
+  if (t) t(text, { icon: setting('look') === 'classic' ? 'fa-solid fa-martini-glass' : 'fa-solid fa-fire-flame-curved' })
   else ui.notifications?.info(text)
 }
 
-function when (at) {
+export function when (at) {
   const mins = (Date.now() - at) / 60000
   if (mins < 1) return 'now'
   if (mins < 60) return `${Math.round(mins)}m`
@@ -47,7 +48,7 @@ function when (at) {
   return new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-function chipsHtml (p) {
+export function chipsHtml (p) {
   const mode = setting('resonanceDisplay') ?? 'vibes'
   const chips = []
   if (mode !== 'hidden') for (const v of vibesFor(p)) chips.push(`<span class="nc-chip">${esc(v)}</span>`)
@@ -58,7 +59,7 @@ function chipsHtml (p) {
   return chips.join('')
 }
 
-const visibleMatches = (actor) => matchesOf(actor).filter(m => ['matched', 'date', 'dateSet', 'fed', 'drained', 'ghosted'].includes(m.status) && profileById(m.id))
+export const visibleMatches = (actor) => matchesOf(actor).filter(m => ['matched', 'date', 'dateSet', 'fed', 'drained', 'ghosted'].includes(m.status) && profileById(m.id))
 
 /** The badge on the app icon: unread messages. */
 export function unreadCount (actor) {
@@ -186,7 +187,7 @@ function chatHtml (actor, m, state) {
     ${state.sheet === 'ask' ? askSheet(p) : ''}${state.sheet === 'move' ? moveSheet(actor, p) : ''}`
 }
 
-function askSheet (p) {
+export function askSheet (p) {
   return `<div class="nc-sheet-bg" data-nc="close"></div><form class="nc-sheet" data-nc="askform">
     <strong>Ask ${esc(p.name)} out</strong>
     <label>Where<select name="place">${PLACES.map(x => `<option>${esc(x)}</option>`).join('')}<option value="">Somewhere else…</option></select></label>
@@ -196,7 +197,7 @@ function askSheet (p) {
   </form>`
 }
 
-function moveSheet (actor, p) {
+export function moveSheet (actor, p) {
   const sys = actor.system ?? {}
   const val = (o) => Number(o?.value) || 0
   return `<div class="nc-sheet-bg" data-nc="close"></div><div class="nc-sheet">
@@ -208,7 +209,7 @@ function moveSheet (actor, p) {
     }).join('')}
   </div>`
 }
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 function meHtml (actor) {
   const me = myProfile(actor)
@@ -239,6 +240,7 @@ function matchOverlay (actor, p) {
 /* ---------------------------------------------------------------- render */
 
 export function renderPlayer (el, actor, state, ctx) {
+  if (look() === 'tinder') return renderTinder(el, actor, state, ctx)
   if (!actor) {
     el.innerHTML = `<div class="nc nc-solo">${header(appName())}<div class="nc-empty"><i class="fa-solid fa-user-slash"></i><strong>No character</strong><span>Pick a character to use ${esc(appName())}.</span></div></div>`
     return
@@ -355,7 +357,7 @@ function wireDrag (el, actor, state, ctx) {
 }
 
 let swiping = false
-async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0 } = {}) {
+export async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0 } = {}) {
   if (swiping) return
   const card = [...el.querySelectorAll('.nc-card')].at(-1)
   if (!card) return
@@ -373,6 +375,8 @@ async function doSwipe (el, actor, state, ctx, kind, { dx = 0, dy = 0 } = {}) {
   try {
     await new Promise(r => setTimeout(r, 260))
     await swipe(actor, id, kind)
+    state.lastSwipe = { id, kind }
+    state.rewound = null
   } finally {
     swiping = false
     state.busy = false

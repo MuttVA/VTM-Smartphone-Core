@@ -87,6 +87,7 @@ function editHtml (state) {
   const R = RESONANCE_INFO[p.resonance] ?? RESONANCE_INFO.none
   return `<form class="nc-st-edit" data-st="editform">
     <button type="button" class="nc-me-photo" data-st="photo">${photoHtml(p, 'nc-avatar-xl')}<span><i class="fa-solid fa-camera"></i></span></button>
+    <div class="nc-st-photos" title="More pictures: players tap through them on the card">${(p.photos ?? []).map((u, i) => `<span class="nc-st-thumb" style="background-image:url('${esc(u)}')"><button type="button" data-st="rmphoto" data-i="${i}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button></span>`).join('')}${(p.photos ?? []).length < 5 ? '<button type="button" class="nc-st-thumb nc-st-add" data-st="addphoto" aria-label="Add a picture"><i class="fa-solid fa-plus"></i></button>' : ''}</div>
     <div class="nc-grid2"><label>Name<input name="name" value="${esc(p.name)}" maxlength="40"></label><label>Age<input type="number" name="age" value="${esc(p.age)}" min="18" max="99"></label></div>
     <label>Job<input name="job" value="${esc(p.job)}" maxlength="60"></label>
     <div class="nc-grid2"><label>Neighborhood<input name="area" value="${esc(p.area)}" maxlength="50"></label><label>Miles away<input type="number" name="distance" value="${esc(p.distance || distanceOf(p))}" min="0" max="99" step="0.5"></label></div>
@@ -240,6 +241,15 @@ function wireSt (el, state, ctx) {
         const path = await ctx.phone?.pickImage?.({ title: 'Profile photo', crop: { aspectRatio: 3 / 4 } })
         if (path) { const f = root.querySelector('form[data-st="editform"]'); Object.assign(state.draft, readEditor(f, state).profile, { photo: path }); state.draftSecret = readEditor(f, state).secret; ctx.rerender() }
         return
+      }
+      if (what === 'addphoto' || what === 'rmphoto') {
+        const f = root.querySelector('form[data-st="editform"]')
+        Object.assign(state.draft, readEditor(f, state).profile); state.draftSecret = readEditor(f, state).secret
+        const list = [...(state.draft.photos ?? [])]
+        if (what === 'rmphoto') list.splice(Number(b.dataset.i), 1)
+        else { const path = await ctx.phone?.pickImage?.({ title: 'Another picture', crop: { aspectRatio: 3 / 4 } }); if (!path) return; list.push(path) }
+        state.draft.photos = list.slice(0, 5)
+        return ctx.rerender()
       }
       if (what === 'delete') { await removeProfile(state.draft.id); return go({ screen: 'roster' }) }
       if (what === 'reset') { await resetCharacter(game.actors.get(b.dataset.actor)); return ctx.rerender() }

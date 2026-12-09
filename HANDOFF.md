@@ -44,7 +44,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
-| vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
+| vtm-chronicle-phone-dating (Bleedr) | 0.4.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.1 |
@@ -58,6 +58,17 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Bleedr 0.4.0, the Tinder look
+
+Branch `claude/project-thread-2lhyoc`. Poorly asked for Bleedr to match Tinder the way Nightfeed
+matches Twitter. New world setting `look` (tinder default | classic); `scripts/tinder-view.js` draws
+the Tinder look (renderPlayer hands over to it), CSS scoped `.nc.nc--t`; classic is untouched.
+Rewind = store `unswipe` (only while the like is pending/declined; the auto answer skips a rewound
+like), Boost = actor flag `boostUntil` (+10 to matchChance for 30 min). Profiles gained `photos`
+(up to 5 extra, editor thumbnails). Client setting `showGame` = the droplet (Hunger strip, hunt
+result). App name stays Bleedr (world setting); icon/colour switch to flame/pink-orange with the
+look. Test: `tests/browser/tinder-look-smoke.mjs` (PICS=dir for nicer screenshots). Untested in Foundry.
 
 ## What changed recently (2026-12-08): night hours, dawn warnings, payday, sideways phase 6
 

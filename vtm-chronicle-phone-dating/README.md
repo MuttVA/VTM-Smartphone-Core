@@ -59,6 +59,20 @@ Turned wide, the tab bar becomes a rail on the left, the card sits beside its
 swipe buttons, a profile shows the photo beside the words, and chats and lists
 keep a readable width. Upright is unchanged.
 
+## The Tinder look (0.4.0)
+
+World setting **Look**: Tinder (the default) or Classic (the original midnight look). The Tinder look
+is the real app's layout: flame logo, five icon tabs (Home, Explore, Top Picks, Messages, Profile), a
+card stack with photo bars you tap through, LIKE / NOPE / SUPER LIKE stamps while dragging, and the five
+round buttons. **Rewind** takes back the last swipe (unless they already answered); **Boost** lasts 30
+real minutes and makes automatic profiles 10% keener. **Explore** groups people by what they're here for
+(a tile filters the stack), **Top Picks** lists the Top Pick / Rare Find profiles, **Messages** has
+search, New Matches and "Your Turn", a chat has the Safety Toolkit (Unmatch) and It's a Match! lets you
+send the first line straight away. Profiles can carry up to five extra pictures (the + next to the photo
+in the Roster editor). The game hides behind the small droplet in the top bar: Hunger and how it is
+changing the app, and the hunt result on a date. "Make your move" stays on a set date. Not yet tried in
+Foundry (browser harness only: `node tests/browser/tinder-look-smoke.mjs`).
+
 ## API
 
 `game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,

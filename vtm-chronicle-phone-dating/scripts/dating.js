@@ -15,6 +15,7 @@ import {
 import { renderPlayer, unreadCount } from './player-view.js'
 import { renderStoryteller, inboxItems } from './st-view.js'
 import { draftReply, forgeReady } from './forge-link.js'
+import { look } from './tinder-view.js'
 
 const mounts = new Set()
 
@@ -58,6 +59,14 @@ Hooks.once('init', () => {
     scope: 'world', config: true, type: String, default: 'draft',
     choices: { off: `${MODULE_ID}.settings.aiReplies.off`, draft: `${MODULE_ID}.settings.aiReplies.draft`, auto: `${MODULE_ID}.settings.aiReplies.auto` }
   })
+  // Bleedr 0.4: the Tinder look (default) or the original midnight look.
+  reg('look', {
+    scope: 'world', config: true, type: String, default: 'tinder',
+    choices: { tinder: `${MODULE_ID}.settings.look.tinder`, classic: `${MODULE_ID}.settings.look.classic` },
+    onChange: () => { redrawAll(); refreshBadges() }
+  })
+  // The droplet button in the Tinder look: Hunger and the hunt, for this user only.
+  game.settings.register(MODULE_ID, 'showGame', { scope: 'client', config: false, type: Boolean, default: false, onChange: () => redrawAll() })
   reg('instant', { scope: 'world', config: true, type: Boolean, default: false })
   game.settings.register(MODULE_ID, 'roster', { scope: 'world', config: false, type: Array, default: [], onChange: () => { redrawAll(); refreshBadges() } })
 })
@@ -109,9 +118,9 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
   phone.registerApp({
     id: MODULE_ID,
     label: () => appName(),
-    icon: 'fa-solid fa-martini-glass',
+    icon: () => (look() === 'tinder' ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-martini-glass'),
     order: 42,
-    color: 'linear-gradient(135deg, #ff5470, #b0134a)',
+    color: () => (look() === 'tinder' ? 'linear-gradient(45deg, #fd267a, #ff7854)' : 'linear-gradient(135deg, #ff5470, #b0134a)'),
     adminAccess: true,
     wide: true,
     badge: (user, pinnedActor) => {

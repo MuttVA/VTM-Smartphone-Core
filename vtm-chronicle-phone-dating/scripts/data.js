@@ -92,11 +92,18 @@ export function buildDeck (roster, { actorId, swipes = {}, hunger = 0 } = {}) {
   return list.sort((a, b) => hash(`${actorId}:${a.id}`) - hash(`${actorId}:${b.id}`))
 }
 
-/** How likely an auto-mode profile likes back (0-100). A "Last Call" (super like) adds 20. */
-export function matchChance (interest, kind = 'like') {
+/** How likely an auto-mode profile likes back (0-100). A super like adds 20, a running Boost 10. */
+export function matchChance (interest, kind = 'like', boosted = false) {
   const base = clamp(interest ?? 60, 0, 100)
-  return clamp(base + (kind === 'shot' ? 20 : 0), 0, 100)
+  return clamp(base + (kind === 'shot' ? 20 : 0) + (boosted ? 10 : 0), 0, 100)
 }
+
+/** Every picture of a profile, main one first. */
+export const photosOf = (p) => [p?.photo, ...(Array.isArray(p?.photos) ? p.photos : [])].filter(Boolean)
+
+/** Bleedr 0.4: a Boost lasts 30 real minutes. */
+export const BOOST_MS = 30 * 60000
+export const boostLeft = (until, now = Date.now()) => Math.max(0, (Number(until) || 0) - now)
 
 /** At Hunger 5 the Beast can override a pass (one in three, from a 0-1 random). */
 export const beastOverrides = (hunger, rnd) => hunger >= 5 && rnd < 1 / 3
@@ -247,6 +254,8 @@ export function normalizeProfile (p = {}) {
     area: str(p.area, 50),
     bio: str(p.bio, 400),
     photo: str(p.photo, 500),
+    // Bleedr 0.4: more pictures, tapped through on the card like Tinder.
+    photos: (Array.isArray(p.photos) ? p.photos : []).map(x => str(x, 500)).filter(Boolean).slice(0, 5),
     prompts: (Array.isArray(p.prompts) ? p.prompts : []).map(x => ({ q: str(x?.q, 60), a: str(x?.a, 160) })).filter(x => x.q && x.a).slice(0, 3),
     opener: str(p.opener, 200),
     intent: str(p.intent, 40),

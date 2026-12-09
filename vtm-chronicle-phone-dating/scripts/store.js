@@ -14,7 +14,7 @@
  */
 
 import {
-  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES
+  normalizeProfile, normalizeSecret, matchChance, RESONANCE_INFO, INTENSITY_INFO, normResonance, normIntensity, clamp, normSpice, DATE_LINES, BOOST_MS, boostLeft
 } from './data.js'
 
 export const MODULE_ID = 'vtm-chronicle-phone-dating'
@@ -146,6 +146,24 @@ export async function swipe (actor, candId, kind) {
   await actor.update(upd)
 }
 
+/** Bleedr 0.4 Rewind: take back the last swipe, unless they already matched or answered. */
+export async function unswipe (actor, candId) {
+  const m = matchOf(actor, candId)
+  if (m && !['pending', 'declined'].includes(m.status)) return false
+  const upd = { [`flags.${MODULE_ID}.swipes.-=${candId}`]: null }
+  if (m) upd[`flags.${MODULE_ID}.matches.-=${candId}`] = null
+  await actor.update(upd)
+  return true
+}
+
+/** Bleedr 0.4 Boost: 30 minutes in which automatic profiles are a little keener. */
+export const boostUntil = (actor) => Number(actor?.getFlag?.(MODULE_ID, 'boostUntil')) || 0
+export async function boost (actor) {
+  const until = Date.now() + BOOST_MS
+  await actor.update({ [`flags.${MODULE_ID}.boostUntil`]: until })
+  return until
+}
+
 export async function sendMessage (actor, candId, text, from = 'me') {
   if (!String(text ?? '').trim()) return
   const id = foundry.utils.randomID()
@@ -205,7 +223,7 @@ export async function notifyOwners (actor, title, body, params = {}) {
   const p = phone()
   if (!p?.pushNotification) return
   for (const user of owners(actor)) {
-    try { await p.pushNotification({ title, body, icon: 'fa-solid fa-martini-glass', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
+    try { await p.pushNotification({ title, body, icon: setting('look') === 'classic' ? 'fa-solid fa-martini-glass' : 'fa-solid fa-fire-flame-curved', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, user) } catch (err) { console.warn(`${MODULE_ID} | notification failed`, err) }
   }
 }
 
@@ -213,7 +231,7 @@ export async function notifyOwners (actor, title, body, params = {}) {
 export async function alertStoryteller (actor, title, body, params = {}) {
   if (!game.user?.isGM) return
   try { ui.notifications?.info(`${appName()}: ${title}. ${body}`) } catch { /* no UI in tests */ }
-  try { await phone()?.pushNotification?.({ title: `${appName()}: ${title}`, body, icon: 'fa-solid fa-martini-glass', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, game.user) } catch (err) { console.warn(`${MODULE_ID} | GM notification failed`, err) }
+  try { await phone()?.pushNotification?.({ title: `${appName()}: ${title}`, body, icon: setting('look') === 'classic' ? 'fa-solid fa-martini-glass' : 'fa-solid fa-fire-flame-curved', appId: MODULE_ID, params: { actorId: actor.id, ...params } }, game.user) } catch (err) { console.warn(`${MODULE_ID} | GM notification failed`, err) }
 }
 
 export function wire (type, data) {
@@ -240,10 +258,11 @@ export async function answer (actor, { aiReply = null } = {}) {
       handled.add(key)
       if (sec.replyMode === 'gm') {
         await setMatch(actor, m.id, { asked: Date.now() })
-        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.kind === 'shot' ? 'Sent a Last Call. Match or pass?' : 'Match or pass?', { candId: m.id })
+        await alertStoryteller(actor, `${actor.name} liked ${prof.name}`, m.kind === 'shot' ? `Sent a ${setting('look') === 'classic' ? 'Last Call' : 'Super Like'}. Match or pass?` : 'Match or pass?', { candId: m.id })
       } else {
-        const yes = Math.random() * 100 < matchChance(sec.interest, m.kind)
-        later(pause(), () => decide(actor, m.id, yes))
+        const yes = Math.random() * 100 < matchChance(sec.interest, m.kind, boostLeft(boostUntil(actor), m.at || Date.now()) > 0)
+        // A like taken back with Rewind meanwhile gets no answer.
+        later(pause(), () => { const now = matchOf(actor, m.id); if (now?.status === 'pending' && now.at === m.at) return decide(actor, m.id, yes) })
       }
       continue
     }
