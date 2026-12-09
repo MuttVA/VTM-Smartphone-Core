@@ -1189,3 +1189,8 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 ## 0.55.1 (2026-12-09): blueprint ties find actors by nickname-style names
 
 - A blueprint tie to 'Dahlia "Dolly" du Pont' used to be "no one by that name" because the actor is called Dahlia du Pont. Ties now ignore a quoted nickname and anything in brackets, and a short name ("Sal") finds the one actor whose name holds it. The import notes which actor it matched; two possible matches still ask you to choose.
+
+## 0.55.2 (2026-12-09): banned motifs that make sense, and a cleanup that finishes
+
+- The default "Keep out of the writing" list is now only the words that turn into "the Ledger" / "the Compact" naming: audit, ledger, paperwork, dossier, spreadsheet, accounting, bookkeeping, invoice, clipboard, compact, accord, concord, charter, tally. Plain nouns (record, file, document, archive, protocol, registry, receipt, catalog, inventory) are off it, and taken off a list you saved once; add any back if you want them.
+- After a profile is written, passages that still use a banned word are rewritten 4 fields at a time, in up to two rounds, instead of all at once (which left most of them).

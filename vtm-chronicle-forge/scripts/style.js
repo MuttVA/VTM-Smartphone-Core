@@ -37,10 +37,15 @@ export const focusLine = focus => FOCUS_LINES[FOCUS[focus] ? focus : DEFAULT_FOC
 
 export const SCENARIO_RULE = 'Never invent facts about events, operations, trials or plots that the chronicle memory or the request already names: who planned, ran, staffed, funded or guarded them, where they happen, how the character came to be in them, or who reports to whom. Use only what you are given about them. Where the entry needs more, keep it vague, or propose it plainly in newLore. Established characters do only what the memory says they do; never hand them new actions, subordinates or schemes to make a plot work.'
 
-export const DEFAULT_MOTIFS = ['audit', 'ledger', 'paperwork', 'document', 'dossier', 'file', 'record', 'receipt', 'spreadsheet', 'catalog', 'inventory', 'accounting', 'bookkeeping', 'invoice', 'clipboard', 'compact', 'accord', 'concord', 'charter', 'protocol', 'tally', 'registry', 'archive']
+// 0.55.2: only the words that turn into "the Ledger" / "the Compact" naming; plain nouns (records, files,
+// archive...) are fine in a sentence and an information broker can hardly avoid them
+export const DEFAULT_MOTIFS = ['audit', 'ledger', 'paperwork', 'dossier', 'spreadsheet', 'accounting', 'bookkeeping', 'invoice', 'clipboard', 'compact', 'accord', 'concord', 'charter', 'tally']
+
+/** 0.55.2: plain nouns taken off the default list, and off a saved list once. */
+export const DROPPED_MOTIFS_0552 = ['document', 'file', 'record', 'receipt', 'catalog', 'inventory', 'protocol', 'registry', 'archive']
 
 /** 0.55.0: the words added to the default list, added once to a list the Storyteller already saved. */
-export const ADDED_MOTIFS_055 = ['compact', 'accord', 'concord', 'charter', 'protocol', 'tally', 'registry', 'archive']
+export const ADDED_MOTIFS_055 = ['compact', 'accord', 'concord', 'charter', 'tally']
 
 /** 0.55.0: the short form sent with EVERY Forge request (the long motifLine still goes with SPCs and profiles). */
 export function motifRule (motifs) {

@@ -7,7 +7,7 @@
  */
 
 import { MODULE_ID, activePreset } from './ai.js'
-import { FOCUS, DEFAULT_FOCUS, DEFAULT_MOTIFS, ADDED_MOTIFS_055, parseMotifs } from './style.js'
+import { FOCUS, DEFAULT_FOCUS, DEFAULT_MOTIFS, ADDED_MOTIFS_055, DROPPED_MOTIFS_0552, parseMotifs } from './style.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -29,10 +29,15 @@ export function registerStyleSettings () {
   Hooks.once('ready', async () => {
     if (!game.user.isGM) return
     try {
-      if (game.settings.get(MODULE_ID, 'motifsAdded') >= 55) return
-      const list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs'))
-      await game.settings.set(MODULE_ID, 'avoidMotifs', parseMotifs([...list, ...ADDED_MOTIFS_055]).join(', '))
-      await game.settings.set(MODULE_ID, 'motifsAdded', 55)
+      const done = game.settings.get(MODULE_ID, 'motifsAdded')
+      if (done >= 56) return
+      let list = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs'))
+      if (done < 55) list = parseMotifs([...list, ...ADDED_MOTIFS_055])
+      // 0.55.2: plain nouns off the list (records, files, archive...): they are fine in a sentence
+      const drop = new Set(DROPPED_MOTIFS_0552)
+      list = list.filter(w => !drop.has(w) && !drop.has(w.replace(/s$/, '')))
+      await game.settings.set(MODULE_ID, 'avoidMotifs', list.join(', '))
+      await game.settings.set(MODULE_ID, 'motifsAdded', 56)
     } catch (err) { console.warn(`${MODULE_ID} | adding the new banned motifs`, err) }
   })
 }

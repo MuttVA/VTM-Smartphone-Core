@@ -10,7 +10,9 @@ const [ST, P, PP, BP] = await Promise.all(['style', 'prompts', 'prompts-profile'
 // motif detection
 const t = 'The Captivity Audit: he is cataloging guard rotations in a mental ledger; documents, files and Recorded footage. Her Nightfeed account. A profile. Accounting. Inventories.'
 const hits = ST.motifHits(t, ST.DEFAULT_MOTIFS)
-for (const w of ['audit', 'cataloging', 'ledger', 'documents', 'files', 'recorded', 'accounting', 'inventories']) ok(hits.includes(w), `default list catches "${w}"`)
+for (const w of ['audit', 'ledger', 'accounting']) ok(hits.includes(w), `default list catches "${w}"`)
+// 0.55.2: plain nouns are no longer on the default list
+for (const w of ['cataloging', 'documents', 'files', 'recorded', 'inventories']) ok(!hits.includes(w), `default list leaves "${w}" alone`)
 ok(!hits.includes('account') && !hits.includes('profile'), 'no false hits on "account" or "profile"')
 ok(ST.motifHits('He cataloged a catalogue', 'catalogues').length === 2, 'a plural in the list folds its forms')
 ok(ST.motifHits('a paper trail', 'paper trail').join() === 'paper trail', 'phrases work')
@@ -20,7 +22,8 @@ ok(ST.parseMotifs('Audits; ledgers,\naudits').join() === 'audits,ledgers', 'list
 // profile fields
 const profile = { epitaph: 'The Patient Predator', mortalDays: 'He grew up.', nights: 'He kept a ledger of slights.', schemes: [{ title: 'The Captivity Audit', text: 'Watching guards.' }, { title: 'Iris', text: 'A sire.' }], domain: [], tools: [], relationships: [{ text: 'cataloguing weaknesses' }], whispers: [{ title: 'Tape', text: 'footage', explanation: '', evidence: 'the files' }], sampleLines: [] }
 const ph = ST.profileMotifHits(profile, ST.DEFAULT_MOTIFS)
-ok(ph.map(h => h.label).join('|') === 'nights|schemes[0] ("The Captivity Audit")|relationships[0]|whispers[0] ("Tape")', 'the right fields are flagged')
+ok(ph.map(h => h.label).join('|') === 'nights|schemes[0] ("The Captivity Audit")', 'the right fields are flagged')
+ok(ST.profileMotifHits(profile, ['catalog', 'file']).map(h => h.label).join('|') === 'relationships[0]|whispers[0] ("Tape")', 'a custom list still catches its own words')
 const instr = ST.motifRewriteInstruction(ph, ST.DEFAULT_MOTIFS)
 ok(instr.includes('Rewrite ONLY these fields') && instr.includes('schemes[0]') && ST.motifRewriteInstruction([], []) === '', 'rewrite instruction')
 

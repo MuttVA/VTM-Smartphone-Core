@@ -419,15 +419,24 @@ async function checkPeople (app, ps) {
  */
 async function rewriteMotifs (app, ps) {
   const motifs = getMotifs('forge.profile.prose')
-  const hits = profileMotifHits(ps.prepared?.profile, motifs)
-  if (!hits.length) return
-  ps.busy = `Rewriting ${hits.length} passage${hits.length === 1 ? '' : 's'} that use${hits.length === 1 ? 's' : ''} a banned motif…`
-  await app.draw()
-  try {
-    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(motifRewriteInstruction(hits, motifs)) }], { patch: true })
-    if (r.changed) ps.prepared.profile = r.profile
-  } catch (err) {
-    console.error(`${MODULE_ID} |`, err)
+  // 0.55.2: a few fields at a time, and a second round for what is left, so it actually finishes
+  for (let round = 0; round < 2; round++) {
+    const hits = profileMotifHits(ps.prepared?.profile, motifs)
+    if (!hits.length) return
+    const fields = [...new Set(hits.map(h => h.field))]
+    for (let i = 0; i < fields.length; i += 4) {
+      const group = fields.slice(i, i + 4)
+      const now = profileMotifHits(ps.prepared?.profile, motifs).filter(h => group.includes(h.field))
+      if (!now.length) continue
+      ps.busy = `Rewriting passages that use a banned motif (${group.join(', ')})…`
+      await app.draw()
+      try {
+        const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(motifRewriteInstruction(now, motifs)) }], { patch: true })
+        if (r.changed) ps.prepared.profile = r.profile
+      } catch (err) {
+        console.error(`${MODULE_ID} |`, err)
+      }
+    }
   }
 }
 
