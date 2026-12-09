@@ -1417,3 +1417,107 @@ body.vtmc-ui .vtm-coteries-app :is(h1, h2, h3) {
 }
 .vtm-coteries-haven-link-text strong { font-size: 13px; color: #f1e8e6; overflow-wrap: anywhere; }
 .vtm-coteries-haven-link-text em { font-size: 11px; opacity: 0.7; }
+
+/* 0.4.7: coteries, organizations, cells and packs in the Actors sidebar look
+   like ordinary Foundry folders. Foundry lays an actor row out as a centered
+   flex row; wod5e turns that row into a column for its group "folders", so
+   each header shrank to its text and floated in the middle at its own width.
+   wod5e also paints each group type its own colour. Here every group header
+   is full width, left-aligned, one height and one colour, and nested groups
+   indent with a guide line the way subfolders do. */
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: none;
+  text-align: left;
+  background: none;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  flex: none;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 6px 0 8px;
+  background: rgba(0, 0, 0, 0.5) !important;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.55);
+  color: var(--color-text-light-highlight, #efe6e2);
+  text-align: left;
+  text-shadow: none;
+  cursor: pointer;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-family: var(--font-primary, inherit);
+  font-size: var(--font-size-14, 14px);
+  font-weight: 600;
+  line-height: 30px;
+  color: inherit;
+  text-align: left;
+  text-shadow: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: none;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header h3 > i {
+  flex: none;
+  width: 1.25em;
+  margin: 0;
+  text-align: center;
+  opacity: 0.85;
+  transform: none;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header :is(.create-button, .ownership-viewer) {
+  flex: 0 0 auto;
+  margin: 0 0 0 4px;
+  opacity: 0.6;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .group-header .create-button:hover {
+  opacity: 1;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item > .subdirectory {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0 0 0 10px;
+  padding: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item.collapsed > .subdirectory {
+  display: none;
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item.droptarget > .group-header {
+  box-shadow: inset 0 0 0 1px var(--color-border-highlight, #ff6400);
+}
+:is(#actors, .actors-sidebar) .directory-list .directory-item.group-item.droptarget > .group-header :is(h3, h3 i) {
+  font-size: var(--font-size-14, 14px);
+  transform: none;
+}

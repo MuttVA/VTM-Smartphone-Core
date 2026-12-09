@@ -34,7 +34,7 @@ without the earlier conversations.
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
 | vtm-chronicle-costoryteller | 0.9.0 |
-| vtm-chronicle-coteries | 0.4.6 |
+| vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.50.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
@@ -58,6 +58,18 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Coteries 0.4.7 tidy group folders
+
+Poorly's Actors sidebar showed coterie/organization rows as centered bars of
+different widths and colours. Cause: Foundry lays a directory row out as a
+centered flex row; wod5e (and our drawNestedGroup) make the group row a
+column, so each `.group-header` shrank to its text and sat centered; wod5e
+also colours by group type (coterie red, others grey, collapsed darker).
+0.4.7 is CSS only (end of `styles/coteries.css`, scoped to
+`#actors, .actors-sidebar`): full-width left-aligned headers, one height and
+colour, nested `.subdirectory` indented with a guide line. Live; not yet seen
+in Foundry by me (Poorly checks).
 
 ## What changed recently (2026-12-09): Bleedr 0.4.0, the Tinder look; 0.5.0 called Tinder
 
