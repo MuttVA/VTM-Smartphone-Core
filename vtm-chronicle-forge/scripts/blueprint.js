@@ -16,7 +16,7 @@
  */
 
 import { BRIEF_FIELDS, TONES, TIE_ROLES, NOTES_MAX, newBrief, briefFieldId } from './brief.js'
-import { lockCount, lockedText, sheetIsComplete, SHEET_SCHEMA, SPC_SCHEMA } from './blueprint-lock.js'
+import { lockCount, lockedText, sheetIsComplete, sheetGaps, SHEET_SCHEMA, SPC_SCHEMA } from './blueprint-lock.js'
 import { FOCUS } from './style.js'
 
 const listKeys = schema => Object.entries(schema).filter(([, s]) => s.kind === 'list' || s.kind === 'map').map(([k]) => k)
@@ -251,7 +251,7 @@ export function summarize (data, ctx = {}) {
     ambiguousTies: data.brief.ties.filter(t => t.status === 'ambiguous').length,
     notesWords: data.brief.notes.split(/\s+/).filter(Boolean).length,
     mechanics: mech.block ? `${mech.mode === 'exact' ? 'Exact (locked)' : 'Guided'}: ${locked} value${locked === 1 ? '' : 's'}${mech.closed?.length ? `, closed lists: ${mech.closed.join(', ')}` : ''}` : 'None (the AI builds them)',
-    skipsSheetStep: data.generator === 'profile' && mech.mode === 'exact' && mech.complete !== false && !!ctx.vocab && sheetIsComplete(mech.block, ctx.vocab),
+    skipsSheetStep: data.generator === 'profile' && mech.mode === 'exact' && mech.complete !== false && !!ctx.vocab && sheetIsComplete(mech.block, ctx.vocab) && !sheetGaps(mech.block).length,
     xp: data.creation.startingXP != null || data.creation.xpLog?.length ? `${data.creation.startingXP ?? '?'} XP${data.creation.xpLog?.length ? `, ${data.creation.xpLog.length} advancement${data.creation.xpLog.length === 1 ? '' : 's'} logged (${data.creation.xpLog.reduce((s, x) => s + x.cost, 0)} spent)` : ''}` : 'None',
     nightfeed: data.nightfeed ? [data.nightfeed.mode && `mode ${data.nightfeed.mode}`, data.nightfeed.history && `${data.nightfeed.history} history`, data.nightfeed.notes && 'a note'].filter(Boolean).join(', ') || 'Empty' : 'Not set',
     portrait: data.assets.portrait || ''

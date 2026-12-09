@@ -15,7 +15,7 @@
 
 import { MODULE_ID } from './ai.js'
 import { findItem, itemData } from './packs.js'
-import { buildItemData, ensureFolder } from './build-item.js'
+import { buildItemData, ensureFolder, fitHitToSpec, zeroDropped } from './build-item.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
@@ -110,16 +110,17 @@ export async function buildActorData (spec, { vocab, resolved, folder, place, pr
   const meta = { vocab, prompt, model, place }
 
   // An existing entry is copied as it is; only new things are generated
-  const embed = async (hit, generate) => {
-    const data = (hit ? await itemData(hit) : null) ?? generate()
+  const embed = async (hit, generate, spec = null, opts = {}) => {
+    const copied = hit ? await itemData(hit) : null
+    const data = copied ? fitHitToSpec(copied, spec, opts) : generate()
     if (data) items.push(data)
   }
 
-  for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta))
+  for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta), p.spec, { discipline: p.discipline })
   for (const p of resolved?.perks ?? []) await embed(p.hit, () => perkItemData(p.spec, p.edge))
   for (const g of resolved?.gifts ?? []) await embed(g.hit, () => giftItemData(g.spec, g.gift))
-  for (const f of resolved?.features ?? []) await embed(f.hit, () => buildItemData(f.spec, meta))
-  for (const g of resolved?.gear ?? []) await embed(g.hit, () => buildItemData(g.spec, meta))
+  for (const f of resolved?.features ?? []) await embed(f.hit, () => buildItemData(f.spec, meta), f.spec)
+  for (const g of resolved?.gear ?? []) await embed(g.hit, () => buildItemData(g.spec, meta), g.spec)
 
   for (const t of spec.traits) {
     items.push({ name: t.name, type: 'trait', img: 'systems/wod5e/assets/icons/items/item-default.svg', system: { description: paragraphs(t.text), dice: t.dice } })
@@ -207,7 +208,7 @@ export async function updateSpcActor (actor, spec, options = {}) {
   if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
   await actor.update({
     name: data.name,
-    system: data.system,
+    system: zeroDropped(data.system, actor.system?.toObject?.() ?? actor.system),
     flags: data.flags,
     ...(data.img ? { img: data.img, prototypeToken: data.prototypeToken } : {})
   })

@@ -33,7 +33,7 @@ import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachments, portraitForAi, portraitLine, describeFromPortrait } from './portrait.js'
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
-import { mergeLocked, lockConflicts, sheetIsComplete, SHEET_SCHEMA } from './blueprint-lock.js'
+import { mergeLocked, lockConflicts, sheetIsComplete, sheetGaps, SHEET_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
 import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction } from './style.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
@@ -471,7 +471,8 @@ export function bindProfile (app, root, on, val) {
         await app.draw()
         const block = lockedBlock(ps.blueprint)
         let sheet
-        if (block && ps.blueprint.mechanics.complete !== false && sheetIsComplete(block, ps.vocab)) {
+        const gaps = block ? sheetGaps(block) : []
+        if (block && ps.blueprint.mechanics.complete !== false && sheetIsComplete(block, ps.vocab) && !gaps.length) {
           // 0.44.0: the blueprint's sheet is complete, so it IS the sheet; the AI writes only the prose around it
           ps.sheetRaw = lockSheetRaw(ps, {})
           sheet = lockedSheet(ps)
@@ -483,6 +484,8 @@ export function bindProfile (app, root, on, val) {
           const sent = await aiAttachments(ps)
           const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sent.portrait ? `${sheetUser}\n\nThe first attached image is this character's portrait: their apparent age, look and bearing should fit it.` : sheetUser, sent.attachments) }]
           ;({ sheet } = await fetchSheet(app, ps, messages))
+          // 0.51.0: a complete blueprint sheet with gaps (powerless Disciplines, bare Backgrounds, lumped gear) is filled in by the AI, its locked values kept
+          if (gaps.length) ps.note = `The blueprint's sheet was missing ${gaps.join(', ')}, so the AI filled those in; every locked value was kept.`
           // 0.48.0: a name the request gave wins over any other the AI chose
           if (names.given && !keepsGivenName(sheet.name, names.given)) {
             sheet.name = names.given

@@ -8,7 +8,7 @@
  * Ported in spirit from the DnD Bestiary module's spec.js.
  */
 
-import { normalizeItem, cleanName } from './spec-item.js'
+import { normalizeItem, cleanName, splitLumpedGear } from './spec-item.js'
 
 export const SPC_TYPES = { mortal: 'Mortal', ghoul: 'Ghoul', vampire: 'Vampire', hunter: 'Hunter', werewolf: 'Werewolf' }
 
@@ -246,7 +246,7 @@ export function normalizeSpc (raw, vocab, { spcType: askedType } = {}) {
   }
 
   spec.features = list(raw.features).slice(0, 12).map(f => normalizeItem(f, vocab, { forceKind: ['merit', 'flaw', 'background'].includes(str(f?.kind).toLowerCase()) ? str(f.kind).toLowerCase() : 'merit' }))
-  spec.gear = list(raw.gear ?? raw.equipment).slice(0, 12).map(x => normalizeItem(typeof x === 'string' ? { name: x } : x, vocab))
+  spec.gear = splitLumpedGear(list(raw.gear ?? raw.equipment)).slice(0, 12).map(x => normalizeItem(typeof x === 'string' ? { name: x } : x, vocab))
     .filter(x => ['weapon', 'armor', 'gear'].includes(x.kind))
   return spec
 }

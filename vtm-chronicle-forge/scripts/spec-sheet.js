@@ -18,7 +18,7 @@
  * silent edits: the Storyteller stays the final word.
  */
 
-import { normalizeItem } from './spec-item.js'
+import { normalizeItem, splitLumpedGear } from './spec-item.js'
 import { normalizeDisciplines, normalizeEdges, normalizeGifts, ordinal } from './spec-spc.js'
 import { groupByType } from './vocab.js'
 
@@ -212,7 +212,7 @@ export function normalizeSheet (raw, vocab, { charType, powerTier } = {}) {
     advantages: normalizeFeatures(raw.advantages ?? raw.merits, vocab, 'merit', 'Source'),
     flaws: normalizeFeatures(raw.flaws, vocab, 'flaw', 'Consequence'),
     distinctions: strings(raw.distinctions, 300).slice(0, 6),
-    equipment: list(raw.equipment ?? raw.gear).slice(0, 12).map(x => normalizeItem(typeof x === 'string' ? { name: x } : x, vocab)).filter(x => ['weapon', 'armor', 'gear'].includes(x.kind)),
+    equipment: splitLumpedGear(list(raw.equipment ?? raw.gear)).slice(0, 12).map(x => normalizeItem(typeof x === 'string' ? { name: x } : x, vocab)).filter(x => ['weapon', 'armor', 'gear'].includes(x.kind)),
     dicePools: [],
     warnings
   }
@@ -332,6 +332,7 @@ export function checkSheet (sheet, { existingNames = [] } = {}) {
     for (const d of group) {
       const label = d.discipline ?? d.edge ?? d.gift
       if (d.dots > pt.disciplines.max) w.push(`${label} has ${d.dots} dots — over the ${pt.disciplines.max}-dot max "${tierName}" allows for any one ${noun}.`)
+      if (d.dots > 0 && !(d.powers ?? d.perks ?? []).length) w.push(`${label} has ${d.dots} dot${d.dots === 1 ? '' : 's'} but no ${sheet.charType === 'hunter' ? 'Perks' : 'powers'} listed.`)
       for (const p of d.powers ?? d.perks ?? []) if (p.level > d.dots) w.push(`"${p.name}" is a level ${p.level} power but the character has only ${d.dots} dot${d.dots === 1 ? '' : 's'} in that ${noun}.`)
     }
   }

@@ -913,6 +913,45 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.51.0 (2026-12-09): Revise any character, and sheets filled in properly
+
+**Revise** (the feather button in any character sheet's title bar, GM only, or the feather on the
+Roster) works on every vampire, ghoul, mortal, hunter, werewolf and SPC sheet: player characters,
+SPCs, Forge-made or made by hand (a hand-made sheet is read back from the actor itself).
+
+- **Fine-tune** changes only what the note names ("give her powers that fit", "swap Obfuscate for
+  Fortitude", "darker bio, add a debt to Morello"). **New concept** rebuilds the whole character
+  around the note: clan, stats, powers, Merits, Flaws, gear and the full profile.
+- **Keep exactly as is**: lock any part (name, identity, Attributes, powers, history, schemes...).
+  Locked parts are shown to the AI as fixed and put back afterwards whatever it writes. A box takes
+  lore lines you wrote yourself that must survive word for word (checked afterwards).
+- **Side by side**: every part that changed is shown Now / Revised with a tick; only ticked parts are
+  saved. Rules warnings (powers above their dots, more powers than dots, Blood Potency outside the
+  Generation's range...) and, for player characters, the XP the change would cost under V5.
+- **Saving** writes the same actor and its **Forge Lore journal** together (only the Book Profile
+  and Storyteller Utility pages; pages you added are left alone; a journal is written if there is
+  none). Damage, Hunger, Humanity stains and XP are never touched. Only the items of ticked parts
+  change, and an item with the same name is kept and re-rated, not replaced. A player's sheet asks
+  first. Biography/Appearance boxes are only rewritten when the box is ticked.
+- **Undo**: every save keeps a GM-only copy in the **Forge Revisions** journal folder (the last 8 per
+  character). Restore any of them from the Revise window; restoring saves the current version first.
+
+Fixes to how sheets are filled:
+
+- Merits, Backgrounds and Flaws copied from a compendium kept the compendium's own dots (so every
+  Background came out at 1) and lost the character's source. The sheet's dots now win, and the
+  character's own description and source sit above the book text.
+- A blueprint with a complete sheet skipped the AI's sheet step entirely, so Disciplines with dots but
+  no powers stayed powerless, Backgrounds stayed bare, and gear stayed one long line. Such a sheet now
+  still goes through the AI (every locked value kept), and a locked entry keeps what the AI adds to it
+  (powers, sources, descriptions).
+- Gear written as one comma list is split into one item per thing; the prompts now ask for one item
+  per entry with a description, a description and source for every Merit, Background and Flaw, real
+  dots, at least one Flaw, and one power per Discipline dot.
+- Saving an edit (Roster's Edit, Create's SPC edit) left a dropped Skill or Discipline at its old dots;
+  it is now set to 0.
+- An empty Concept box takes the profile's epitaph.
+
 ## 0.50.0 (2026-12-09): a preset for each part of the chronicle
 
 The Instruction presets card on the Connection tab now has four parts:

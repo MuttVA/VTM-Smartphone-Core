@@ -18,6 +18,8 @@
  * AI left it out. A list named in `closed` holds ONLY the locked entries.
  */
 
+import { splitLumpedGear } from './spec-item.js'
+
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const list = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v])
 const lower = s => String(s ?? '').trim().toLowerCase()
@@ -91,6 +93,35 @@ function mergeObject (ai, locked) {
   return out
 }
 
+const blank = v => v == null || v === '' || (Array.isArray(v) && !v.length)
+
+/**
+ * 0.51.0: one locked list entry laid over the AI's entry with the same key. Every value the
+ * blueprint gives still wins, but what it leaves out or blank (a Discipline's powers, a
+ * Background's source and description, a gear item's details) is taken from the AI instead of
+ * being dropped. Before this a locked "Presence 5" with no powers stayed powerless even when the
+ * AI picked five. A locked powers list keeps exactly its own powers, each with the AI's details.
+ */
+export function mergeEntry (ai, locked) {
+  if (!isObj(locked)) return isObj(ai) && typeof locked === 'string' && nameKey(ai) === nameKey(locked) ? ai : locked
+  if (!isObj(ai)) return locked
+  const out = { ...ai }
+  for (const [k, v] of Object.entries(locked)) {
+    if (blank(v) && !blank(ai[k])) continue
+    if ((k === 'powers' || k === 'perks') && Array.isArray(v)) {
+      const byName = new Map(list(ai[k]).filter(isObj).map(p => [nameKey(p), p]))
+      out[k] = v.map(p => mergeEntry(byName.get(nameKey(p)), p))
+      continue
+    }
+    out[k] = v
+  }
+  const dots = Number(locked.dots ?? locked.value ?? locked.rating)
+  for (const k of ['powers', 'perks']) {
+    if (blank(locked[k]) && Array.isArray(out[k]) && Number.isFinite(dots)) out[k] = out[k].filter(p => !isObj(p) || !(Number(p.level) > dots))
+  }
+  return out
+}
+
 /**
  * The AI's raw reply with every locked value written over it. `closed`: list/map keys that hold only
  * the locked entries. Returns a new object; neither input is changed.
@@ -117,10 +148,11 @@ export function mergeLocked (aiRaw, lockedRaw, schema, vocab, { closed = [] } = 
     }
     // list
     const keyOf = listKey(spec, vocab)
-    const lockedList = list(v)
+    const lockedList = k === 'equipment' || k === 'gear' ? splitLumpedGear(list(v)) : list(v)
     const lockedKeys = new Set(lockedList.map(keyOf))
     const kept = shut.has(k) ? [] : list(aiVal).filter(e => !lockedKeys.has(keyOf(e)))
-    out[k] = [...kept, ...lockedList]
+    const aiByKey = new Map(list(aiVal).map(e => [keyOf(e), e]))
+    out[k] = [...kept, ...lockedList.map(e => mergeEntry(aiByKey.get(keyOf(e)), e))]
   }
   for (const k of shut) {
     if (lockedRaw?.[k] !== undefined || (schema[k]?.alias && lockedRaw?.[schema[k].alias] !== undefined)) continue
@@ -189,7 +221,7 @@ export function lockConflicts (final, lockedRaw, schema, vocab, { closed = [] } 
     // list
     const keyOf = listKey(spec, vocab)
     const finals = list(got)
-    for (const e of list(v)) {
+    for (const e of (k === 'equipment' || k === 'gear' ? splitLumpedGear(list(v)) : list(v))) {
       const key = keyOf(e)
       const name = typeof e === 'string' ? e : e?.[spec.field] ?? e?.name ?? e?.conviction ?? e?.label ?? key
       if (key.startsWith('?')) { out.push(`"${name}" is locked in ${label(k)}, but it isn't one this world has, so it would be dropped.`); continue }
@@ -223,6 +255,30 @@ export function sheetIsComplete (lockedRaw, vocab) {
   return all.length > 0 && all.every(id => got.has(id)) && entries(lockedRaw.skills, 'skill').length > 0
 }
 
+const lumped = name => String(name ?? '').replace(/\.$/, '').split(/\s*(?:,|;|\band\b|&)\s*/i).filter(x => x.trim()).length >= 3
+
+/**
+ * 0.51.0: what a "complete" locked sheet still leaves for the AI to write: Disciplines (Edges,
+ * Gifts) with dots but no powers, Merits/Backgrounds/Flaws with no source or description, gear
+ * written as one long list. A complete sheet with gaps still goes through the AI's
+ * sheet step (every locked value enforced afterwards), instead of being used bare. Pure.
+ */
+export function sheetGaps (lockedRaw) {
+  if (!isObj(lockedRaw)) return []
+  const out = []
+  for (const k of ['disciplines', 'edges', 'gifts']) {
+    const bare = list(lockedRaw[k]).filter(d => isObj(d) && Number(d.dots ?? d.value ?? d.rating ?? 0) > 0 && blank(d.powers ?? d.perks))
+    if (bare.length) out.push(`${bare.length} ${k === 'edges' ? 'Edge' : k === 'gifts' ? 'Gift' : 'Discipline'}${bare.length === 1 ? '' : 's'} with dots but no powers`)
+  }
+  const feats = [...list(lockedRaw.advantages ?? lockedRaw.merits), ...list(lockedRaw.flaws)]
+  const thin = feats.filter(f => typeof f === 'string' || (isObj(f) && blank(f.description ?? f.text) && blank(f.source ?? f.consequence)))
+  if (thin.length) out.push(`${thin.length} Merit${thin.length === 1 ? '' : 's'}, Background${thin.length === 1 ? '' : 's'} or Flaw${thin.length === 1 ? '' : 's'} with no detail`)
+  const gear = list(lockedRaw.equipment ?? lockedRaw.gear)
+  if (gear.some(g => lumped(typeof g === 'string' ? g : g?.name))) out.push('gear written as one long list')
+  if (!blank(gear) && gear.every(g => typeof g === 'string' || blank(g?.description ?? g?.text))) out.push('gear with no descriptions')
+  return out
+}
+
 /** How many values a locked block fixes (for the import preview). */
 export function lockCount (lockedRaw) {
   let n = 0
@@ -242,6 +298,7 @@ export function lockedText (lockedRaw, { closed = [], what = 'sheet' } = {}) {
   return [
     `LOCKED MECHANICS (from the Storyteller's blueprint; these values are fixed and will be enforced on the ${what} whatever you write, so reproduce them exactly and build everything else to fit them)`,
     JSON.stringify(shown, null, 1),
-    closed.length ? `These lists hold ONLY the locked entries; add nothing else to them: ${closed.join(', ')}.` : 'Fill in everything not locked yourself, consistent with the locked values.'
+    closed.length ? `These lists hold ONLY the locked entries; add nothing else to them: ${closed.join(', ')}.` : 'Fill in everything not locked yourself, consistent with the locked values.',
+    'Where a locked Discipline, Edge or Gift lists no powers, choose its powers yourself (one per dot, none above its dots). Where a locked Merit, Background or Flaw has no source, consequence or description, write them. Write each piece of gear as its own entry with a description.'
   ].join('\n')
 }

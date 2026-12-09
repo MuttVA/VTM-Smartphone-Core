@@ -18,7 +18,7 @@
 
 import { MODULE_ID } from './ai.js'
 import { findItem, itemData } from './packs.js'
-import { buildItemData, ensureFolder } from './build-item.js'
+import { buildItemData, ensureFolder, fitHitToSpec, zeroDropped } from './build-item.js'
 import { perkItemData, giftItemData } from './build-spc.js'
 import { profileBlocks, blocksToHtml, blocksToMarkdown } from './spec-profile.js'
 
@@ -141,15 +141,16 @@ export function privateNotes (sheet, profile, vocab) {
 export async function buildProfileActor (sheet, profile, { vocab, resolved, folder, place, prompt, model, img, tier, flags = null } = {}) {
   const items = []
   const meta = { vocab, prompt, model, place }
-  const embed = async (hit, generate) => {
-    const data = (hit ? await itemData(hit) : null) ?? generate()
+  const embed = async (hit, generate, spec = null, opts = {}) => {
+    const copied = hit ? await itemData(hit) : null
+    const data = copied ? fitHitToSpec(copied, spec, opts) : generate()
     if (data) items.push(data)
   }
-  for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta))
+  for (const p of resolved?.powers ?? []) await embed(p.hit, () => buildItemData(p.spec, meta), p.spec, { discipline: p.discipline })
   for (const p of resolved?.perks ?? []) await embed(p.hit, () => perkItemData(p.spec, p.edge))
   for (const g of resolved?.gifts ?? []) await embed(g.hit, () => giftItemData(g.spec, g.gift))
-  for (const f of resolved?.advantages ?? []) await embed(f.hit, () => buildItemData(f.spec, meta))
-  for (const g of resolved?.equipment ?? []) await embed(g.hit, () => buildItemData(g.spec, meta))
+  for (const f of resolved?.advantages ?? []) await embed(f.hit, () => buildItemData(f.spec, meta), f.spec)
+  for (const g of resolved?.equipment ?? []) await embed(g.hit, () => buildItemData(g.spec, meta), g.spec)
   if (sheet.clan) await embed(resolved?.clan?.hit, () => ({ name: sheet.clan, type: 'clan', img: 'systems/wod5e/assets/icons/items/feature.svg', system: { description: '', bane: '' } }))
   if (resolved?.predator?.hit) await embed(resolved.predator.hit, () => null)
   // Creed/Tribe only ever come from a real compendium match (see resolveSheetItems) — their own
@@ -167,6 +168,8 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
     sheet.werewolf?.tribe && !resolved?.tribe?.hit ? `<p><strong>Tribe:</strong> ${esc(sheet.werewolf.tribe)}</p>` : ''
   ].join('')
   const system = sheetSystemData(sheet, { biography: pub.biography + facts, appearance: pub.appearance, privatenotes: privateNotes(sheet, profile, vocab) })
+  // 0.51.0: an empty Concept box (a blueprint sheet without one) takes the profile's epitaph
+  if (!system.headers.concept && profile?.epitaph) system.headers.concept = profile.epitaph
 
   return {
     name: sheet.name,
@@ -209,7 +212,7 @@ export async function updateProfileActor (actor, sheet, profile, options = {}) {
   if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
   await actor.update({
     name: data.name,
-    system: data.system,
+    system: zeroDropped(data.system, actor.system?.toObject?.() ?? actor.system),
     flags: data.flags,
     ...(data.img ? { img: data.img, prototypeToken: data.prototypeToken } : {})
   })

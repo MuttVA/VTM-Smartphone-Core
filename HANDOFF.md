@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-08**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-09**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 0.10.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.50.0 |
+| vtm-chronicle-forge | 0.51.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -58,6 +58,19 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Forge 0.51.0 Revise + sheet-filling fixes
+
+Poorly asked to revise whole existing characters (player sheets and SPCs, Forge-made or not), and
+reported Dahlia du Pont's sheet (blueprint import) had 1-dot Backgrounds, no powers and one lumped
+gear line. New `scripts/revise.js` (pure: sections, diff, locks, combine, read-back of hand-made
+actors, legality, V5 XP cost), `revise-world.js` (readCharacter, saveRevision with itemPlan and
+keepTracks, snapshots in the "Forge Revisions" journal folder, undoRevision), `revise-app.js` (the
+window; sheet title-bar feather button, Roster feather, `api.revise(actor)`). Fixes:
+`build-item.js` fitHitToSpec (compendium copies keep the sheet's dots/text) and zeroDropped,
+`blueprint-lock.js` mergeEntry + sheetGaps, `spec-item.js` splitLumpedGear, prompts ask for
+descriptions/one item per entry/powers per dot. Tests: tests/forge-revise-test.mjs. Not tried in
+Foundry with a real model yet.
 
 ## What changed recently (2026-12-09): Co-Storyteller 0.10.0 Start fresh
 

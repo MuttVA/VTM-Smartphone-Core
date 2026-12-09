@@ -120,6 +120,63 @@ export function buildItemData (item, { vocab, folder, prompt, model, place } = {
   }
 }
 
+// ------------------------------------------------- compendium copies (0.51.0)
+
+const FEATURE_KINDS = ['merit', 'flaw', 'background']
+const GEAR_KINDS = ['weapon', 'armor', 'gear']
+const plainEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const plainParagraphs = text => String(text ?? '').split(/\n\s*\n|\n/).map(t => t.trim()).filter(Boolean).map(t => `<p>${plainEsc(t)}</p>`).join('')
+
+/**
+ * A compendium entry copied onto a character, fitted to what the sheet says about it. Before
+ * 0.51.0 the copy was taken as it was, so every Background came out at the compendium's own 1 dot
+ * and lost the in-world source the AI wrote ("Resources 5 — Darling Enterprises" became a bare
+ * Resources 1). Now the sheet's dots win, the character's own text (what it is for THEM, its
+ * source or consequence) is put above the book text, a power always sits under the sheet's
+ * Discipline, and gear keeps its quantity. Pure: `data` is changed and returned.
+ */
+export function fitHitToSpec (data, spec, { discipline = '' } = {}) {
+  if (!data || !spec) return data
+  data.system ??= {}
+  const own = [spec.flavor ? `<p><em>${plainEsc(spec.flavor)}</em></p>` : '', plainParagraphs(spec.description)].join('')
+  const withOwn = () => {
+    if (!own) return
+    const book = String(data.system.description ?? '')
+    if (book.includes('vtm-forge-own')) return
+    data.system.description = `<div class="vtm-forge-own">${own}</div>${book ? `<hr>${book}` : ''}`
+  }
+  if (FEATURE_KINDS.includes(spec.kind)) {
+    if (Number.isFinite(Number(spec.points))) data.system.points = Number(spec.points)
+    if (!data.system.featuretype) data.system.featuretype = spec.kind
+    withOwn()
+  } else if (GEAR_KINDS.includes(spec.kind)) {
+    if (Number.isFinite(Number(spec.quantity))) data.system.quantity = Number(spec.quantity)
+    withOwn()
+  } else if (data.type === 'power' && discipline) {
+    data.system.discipline = discipline
+  }
+  data.flags = { ...(data.flags ?? {}), [MODULE_ID]: { ...(data.flags?.[MODULE_ID] ?? {}), fromLibrary: true, specName: spec.name } }
+  return data
+}
+
+/**
+ * 0.51.0: an update MERGES into the actor's system data, so a Skill, Discipline, Edge or Gift the
+ * new sheet dropped would keep its old dots. This fills `system` with an explicit 0 for every one
+ * the actor has rated that the new data leaves out. Pure: `system` is changed and returned.
+ */
+export function zeroDropped (system, current) {
+  for (const group of ['skills', 'disciplines', 'edges', 'gifts', 'exceptionaldicepools']) {
+    const have = current?.[group]
+    if (!have || typeof have !== 'object') continue
+    for (const [id, v] of Object.entries(have)) {
+      if (!(Number(v?.value) > 0) || system[group]?.[id]) continue
+      system[group] ??= {}
+      system[group][id] = group === 'skills' ? { value: 0, bonuses: [] } : group === 'exceptionaldicepools' ? { value: 0, active: false } : { value: 0 }
+    }
+  }
+  return system
+}
+
 // --------------------------------------------------------------- world writes
 
 /** A named folder of the given document type ('Item' or 'Actor'), made on first use. */

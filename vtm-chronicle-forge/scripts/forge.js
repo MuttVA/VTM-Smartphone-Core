@@ -23,6 +23,7 @@ import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from 
 import { STANCES } from './world-cast.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { feedFlags, newNightfeed } from './nightfeed-ui.js'
+import { openRevise, addReviseButton } from './revise-app.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -187,6 +188,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 
   game.modules.get(MODULE_ID).api = {
     open: openForge,
+    /** 0.51.0: open the Revise window for an actor: api.revise(actor). */
+    revise: actor => openRevise(typeof actor === 'string' ? game.actors.get(actor) : actor),
     /** Open the Session tab on a session journal: api.openSession(journal.id). */
     openSession,
     getContext,
@@ -305,3 +308,7 @@ Hooks.once('ready', () => {
   // GM or player, wherever the drop happens — a compendium drag, not only Forge's own "give to actor".
   if (game.system.id === REQUIRED_SYSTEM) registerGrantHook()
 })
+
+// 0.51.0: a Revise button in every character sheet's title bar (GM only)
+Hooks.on('renderActorSheetV2', (app, element) => addReviseButton(app, element))
+Hooks.on('renderActorSheet', (app, element) => addReviseButton(app, element))

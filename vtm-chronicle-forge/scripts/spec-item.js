@@ -191,6 +191,26 @@ export function normalizeItem (raw, vocab, { forceKind, discipline, allowed, fal
 }
 
 /** The AI's reply as a list of items (it may send one object, or {items: [...]}). */
+/**
+ * 0.51.0: one gear entry that is really a list ("Designer couture, jewelry, luxury vehicles and
+ * private correspondence.") becomes one entry per thing, so each lands on the sheet as its own
+ * item instead of one long line. Only plain gear with no rules values is split; a weapon or armor
+ * named "Knife, serrated" is left alone. Pure.
+ */
+export function splitLumpedGear (entries) {
+  const out = []
+  for (const e of Array.isArray(entries) ? entries : entries ? [entries] : []) {
+    const obj = typeof e === 'string' ? { name: e } : e
+    const name = String(obj?.name ?? '').trim()
+    const kind = String(obj?.kind ?? '').trim().toLowerCase()
+    const parts = name.replace(/\.$/, '').split(/\s*(?:,|;|\band\b|&)\s*/i).map(x => x.trim()).filter(Boolean)
+    const lumped = (!kind || kind === 'gear') && parts.length >= 3 && obj?.weaponValue == null && obj?.armorValue == null
+    if (!lumped) { out.push(e); continue }
+    for (const part of parts) out.push({ kind: 'gear', name: part[0].toUpperCase() + part.slice(1), description: '' })
+  }
+  return out
+}
+
 export function normalizeItemResponse (raw, vocab, options) {
   if (Array.isArray(raw)) raw = { items: raw }
   const items = raw?.items ? list(raw.items) : raw?.name ? [raw] : []
