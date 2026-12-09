@@ -47,7 +47,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.5.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.3 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.3 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
 | vtm-chronicle-phone-messages | 0.14.3 |
@@ -118,8 +118,8 @@ pass. Not tried in Foundry.
 
 ## What changed recently (2026-12-09): Dead Drop icon
 
-Dead Drop 0.2.3: the home tile is `fa-brands fa-dropbox` on Dropbox blue `#0061fe`, like
-Twitter/Tinder/Airbnb (Poorly wanted an existing, inconspicuous icon). Gotcha: a registerApp `color`
+Dead Drop 0.2.4: the home tile is Poorly's ChatGPT-made picture `icons/dead-drop.png` (inbox + arrow,
+slate blue; 0.2.3 was a Dropbox-logo stand-in), set via an absolute url in registerApp `color`. Gotcha: a registerApp `color`
 holding a relative `url(...)` breaks, because the phone puts it in `--vtm-app-color` and the url resolves
 against the phone's device.css; that is why the old fang-seal tile was blank. Seal art stays in-app.
 

@@ -188,7 +188,12 @@ body.vtmc-reduce-motion .hj-card, body.vtmc-reduce-motion .hj-btn { transition: 
    0.2 Dead Drop
    ===================================================================== */
 
-/* ---- the app icon (0.2.3): the Dropbox logo shows as a plain glyph on Dropbox blue, like the other apps */
+/* ---- the app icon (0.2.4): the picture is the tile background (registerApp color) and the inbox
+   glyph hides; the Tinted / Dark / Clear icon styles swap the background, so the glyph shows there. */
+[data-app-id="vtm-chronicle-phone-jobs"] i.hj-app-glyph,
+.vtm-phone-peek-icon i.hj-app-glyph { opacity: 0; }
+#vtm-phone-frame:is([data-icon-style="tinted"], [data-icon-style="dark"], [data-icon-style="clear"]) [data-app-id="vtm-chronicle-phone-jobs"] i.hj-app-glyph { opacity: 1; }
+#vtm-phone-frame[data-icon-style="dark"] [data-app-id="vtm-chronicle-phone-jobs"] i.hj-app-glyph { background: none; color: #fff; }
 img.hj-logo { border-radius: 7px; object-fit: cover; filter: drop-shadow(0 0 6px rgba(196, 18, 47, 0.55)); }
 
 /* ---- small shared bits */

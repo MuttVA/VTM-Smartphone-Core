@@ -37,7 +37,7 @@ export function appName () {
 }
 
 /** The glyph behind the designed icon (hidden by jobs.css where the icon art shows). */
-export const APP_GLYPH = 'fa-brands fa-dropbox hj-app-glyph'
+export const APP_GLYPH = 'fa-solid fa-inbox hj-app-glyph'
 
 export function getTemplates () {
   try { return normalizeTemplates(game.settings.get(MODULE_ID, 'templates')) } catch { return [] }

@@ -25,12 +25,19 @@ import { showFinish } from './finish.js'
 import { suggestJob } from './suggest.js'
 
 /**
- * 0.2.3: on the home screen Dead Drop hides as an everyday app, Dropbox: its real logo (Font Awesome
- * brands) on Dropbox blue, built like the Twitter, Tinder and Airbnb tiles. The fang-seal art stays
- * inside the app. (The old drawn tile came up blank: its relative url() inside the phone's
- * --vtm-app-color property resolved against the phone's stylesheet and 404'd.)
+ * 0.2.4: the home-screen icon is Poorly's own picture (icons/dead-drop.png), a plain inbox-and-arrow
+ * "downloads" style app, so Dead Drop looks like an everyday app. The fang-seal art stays inside the app.
+ * The URL must be ABSOLUTE: the phone puts this into the --vtm-app-color custom property, and a relative
+ * url() there resolves against the phone's own stylesheet (device.css), which is why the 0.2.x drawn
+ * tile came up blank. The inbox glyph under it hides (jobs.css) and shows in the Tinted/Dark/Clear styles.
  */
-const ICON_COLOR = '#0061fe'
+function iconArt () {
+  const path = `modules/${MODULE_ID}/icons/dead-drop.png`
+  let url = null
+  try { url = foundry.utils.getRoute(path) } catch { url = null }
+  if (!url || !url.startsWith('/')) url = `${globalThis.ROUTE_PREFIX ? `/${globalThis.ROUTE_PREFIX}` : ''}/${path}`
+  return `url("${url}") center / cover no-repeat, linear-gradient(160deg, #7390b5, #31446a)`
+}
 
 const mounts = new Set()
 
@@ -143,7 +150,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     label: () => appName(),
     icon: APP_GLYPH,
     order: 38,
-    color: ICON_COLOR,
+    color: iconArt(),
     adminAccess: true,
     // Phone 0.32+: its own sideways layout (styles, all scoped to data-orient="wide").
     wide: true,
