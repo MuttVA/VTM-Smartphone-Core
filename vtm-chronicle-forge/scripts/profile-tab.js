@@ -19,6 +19,7 @@ import { sheetSystemPrompt, buildSheetRequest, profileSystemPrompt, buildProfile
 import { CHAR_TYPES, AGE_CLASSES, POWER_TIERS, normalizeSheet, checkSheet, summarizeSheet } from './spec-sheet.js'
 import { DETAIL, profileTier, normalizeProfile, checkProfile, profileBlocks, blocksToHtml, condenseProfile } from './spec-profile.js'
 import { statRows, statPatch, statValue } from './stat-edit.js'
+import { conversionStart, moveActorLinks } from './convert-world.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
 import { mark } from './preview-spc.js'
 import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
@@ -49,7 +50,7 @@ export function newProfileState () {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
     attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(),
-    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS, convertFrom: '', convertName: ''
   }
 }
 
@@ -71,7 +72,7 @@ const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
 
-const existingNames = () => game.actors.map(a => a.name)
+const existingNames = (ps = {}) => game.actors.filter(a => a.id !== ps.convertFrom).map(a => a.name)
 
 /**
  * Fill the Profile tab with a request from elsewhere (the Register's "To create" list), setting
@@ -80,7 +81,17 @@ const existingNames = () => game.actors.map(a => a.name)
 export function startProfile (ps, { request, detail = 'notable', charType = 'vampire' }) {
   park(ps)
   reset(ps)
-  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: false, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
+  Object.assign(ps, { request, detail: profileTier(detail), charType, ageClass: '', attachments: [], editActorId: '', convertFrom: '', convertName: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: false, brief: newBrief(), blueprint: null, lockConflicts: [], lockAck: false })
+}
+
+/**
+ * 0.53.0: turn a Quick SPC into a full character. The tab is filled with the SPC as it stands; saving
+ * makes a new actor and moves every suite link from the old one to it (convert-world.js).
+ */
+export function startConversion (ps, actor, vocab) {
+  const c = conversionStart(actor, vocab)
+  startProfile(ps, { request: c.request, detail: 'notable', charType: c.charType })
+  Object.assign(ps, { convertFrom: actor.id, convertName: c.name, portraitPath: c.img && !/mystery-man/.test(c.img) ? c.img : '', currentImg: c.img || '' })
 }
 
 /**
@@ -94,6 +105,8 @@ export async function startEditProfile (ps, actor, vocab) {
   const profile = actor.getFlag(MODULE_ID, 'profile')
   if (!sheet || !profile) throw new Error(`${actor.name} has no Forge data to edit — it predates this feature, or wasn't made by the Forge.`)
   reset(ps)
+  ps.convertFrom = ''
+  ps.convertName = ''
   const sheetJson = JSON.stringify(sheet)
   const profileJson = JSON.stringify(profile)
   const tier = profileTier(actor.getFlag(MODULE_ID, 'tier'))
@@ -219,7 +232,7 @@ function preview (ps) {
         <button type="button" data-act="revise" ${busy}><i class="fa-solid fa-pen-to-square"></i> Revise</button></div>
       ${profile && tightenInstruction(profile, ps.detail) ? `<div class="vtm-forge-row"><button type="button" data-act="tighten" ${busy} title="Shorten only the fields that ran over their own length guidance, by exactly how much they're over — not a fresh guess at a word count"><i class="fa-solid fa-compress"></i> Tighten to length</button></div>` : ''}</div>
     <div class="vtm-forge-row vtm-forge-actions">
-      <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid ${ps.editActorId ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${done('actor') ? (ps.editActorId ? 'Saved' : 'Actor created') : ps.editActorId ? 'Save changes' : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
+      <button type="button" class="vtm-forge-primary" data-act="create-actor" ${busy || done('actor') ? 'disabled' : ''}><i class="fa-solid ${ps.editActorId ? 'fa-floppy-disk' : 'fa-user-plus'}"></i> ${done('actor') ? (ps.editActorId ? 'Saved' : 'Actor created') : ps.editActorId ? 'Save changes' : ps.convertFrom ? `Create full ${esc(CHAR_TYPES[sheet.charType].toLowerCase())}, replacing the SPC` : `Create ${esc(CHAR_TYPES[sheet.charType].toLowerCase())} actor`}</button>
       <button type="button" data-act="create-journal" ${busy || !profile || done('journal') ? 'disabled' : ''}><i class="fa-solid fa-book"></i> ${done('journal') ? 'Journal created' : 'Create journal'}</button>
       <button type="button" data-act="save-memory" ${busy || !profile || done('memory') ? 'disabled' : ''} title="Add a compact summary (names, relationships, open threads) to the Chronicle Memory — not the full text, so it stays cheap to send with every request"><i class="fa-solid fa-brain"></i> ${done('memory') ? 'Saved to Memory' : 'Save to Memory'}</button>
       <button type="button" data-act="copy-book" ${busy || !profile ? 'disabled' : ''} title="The book profile only, as Markdown, ready for the manuscript"><i class="fa-solid fa-copy"></i> Copy book text</button>
@@ -239,6 +252,7 @@ export function drawProfile (app) {
   return `
     ${configured ? '' : '<p class="vtm-forge-warn"><i class="fa-solid fa-triangle-exclamation"></i> Set up the AI connection first. <button type="button" data-tab="connection">Open Connection</button></p>'}
     <section class="vtm-forge-card">
+      ${ps.convertFrom ? `<p class="vtm-forge-hint vtm-forge-join"><i class="fa-solid fa-arrow-up-right-dots"></i> Converting the Quick SPC <strong>${esc(ps.convertName)}</strong> into a full character. Creating the actor makes a new one and moves every link (map, properties, phone, Twitter, coteries, tokens) over to it; the old SPC is kept in "Converted SPCs". <button type="button" data-act="convert-off" title="Stop converting: this becomes an ordinary new character">×</button></p>` : ''}
       <p class="vtm-forge-hint">A full character for the book: a complete sheet (Attributes, Skills, Disciplines, Advantages, Touchstones) and an 11-section profile written against it, in two steps. It takes a minute or two. For a quick stat block, use an SPC on the Create tab.</p>
       <label class="vtm-forge-label">Describe the character</label>
       <textarea name="request" rows="4" placeholder="${esc(PLACEHOLDER)}" ${disabled}>${esc(ps.request)}</textarea>
@@ -487,7 +501,8 @@ export function bindProfile (app, root, on, val) {
       // 0.38.0: real names (Name Bridge): the character chooses from a few, the people the entry names take the rest
       ps.busy = 'Step 1 of 2: getting real names, then designing the character sheet…'
       await app.draw()
-      const names = await takeRealNames({ request: requestForNames(ps.request, ps.brief, ps.charType), cast: 6, choose: chooseNamePages, charType: ps.charType, ageClass: ps.ageClass, city: chronicleCity() })
+      // 0.53.0: a conversion keeps its name and everyone it names, so it takes no real names
+      const names = ps.convertFrom ? { pool: [], note: '', given: ps.convertName } : await takeRealNames({ request: requestForNames(ps.request, ps.brief, ps.charType), cast: 6, choose: chooseNamePages, charType: ps.charType, ageClass: ps.ageClass, city: chronicleCity() })
       ps.realNames = namesBlock(names.pool)
       ps.realNamesCast = namesBlock(names.pool.filter(p => p.role === 'cast')) // the profile step: the name is locked by then
       const namesNote = names.note
@@ -505,7 +520,7 @@ export function bindProfile (app, root, on, val) {
           ps.sheetHistory = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: `Here is the character sheet, fixed by the Storyteller's blueprint:\n${sheetJson}` }, { role: 'assistant', content: sheetJson }]
           ps.note = 'The blueprint\'s sheet is complete, so it was used exactly as given; the AI wrote only the profile.'
         } else {
-          const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(), context: ctx, realNames: ps.realNames })
+          const sheetUser = buildSheetRequest({ request: fullRequest(ps), charType: ps.charType, ageClass: ps.ageClass, powerTier: ps.powerTier, existingNames: existingNames(ps), context: ctx, realNames: ps.realNames })
           const sent = await aiAttachments(ps)
           const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sent.portrait ? `${sheetUser}\n\nThe first attached image is this character's portrait: their apparent age, look and bearing should fit it.` : sheetUser, sent.attachments) }]
           ;({ sheet } = await fetchSheet(app, ps, messages))
@@ -640,6 +655,7 @@ export function bindProfile (app, root, on, val) {
   on('[data-act="copy-book"]', () => copy(profileMarkdown(ps.prepared.sheet, ps.prepared.profile, ps.vocab)))
   on('[data-act="copy-full"]', () => copy(profileMarkdown(ps.prepared.sheet, ps.prepared.profile, ps.vocab, { stOnly: true })))
 
+  on('[data-act="convert-off"]', () => { ps.convertFrom = ''; ps.convertName = ''; redraw() })
   on('[data-act="create-actor"]', () => {
     const editing = !!ps.editActorId
     if (lockBlocks(ps)) {
@@ -657,9 +673,19 @@ export function bindProfile (app, root, on, val) {
         ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
         ps.editActorId = ''
       } else {
-        const actor = await createProfileActor(sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved, flags: feedFlags(ps.nightfeed) })
+        const old = ps.convertFrom ? game.actors.get(ps.convertFrom) : null
+        if (old && ps.convertName && sheet.name !== ps.convertName) sheet.name = ps.convertName
+        const actor = await createProfileActor(sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved, flags: old ? null : feedFlags(ps.nightfeed) })
         await stampActor(actor, ps)
-        ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
+        if (old) {
+          // 0.53.0: the new actor takes over everything the suite tied to the Quick SPC
+          if (old.folder && old.folder.id !== actor.folder?.id) await actor.update({ folder: old.folder.id })
+          ps.busy = `Moving ${old.name}'s links to the new actor…`
+          await app.draw()
+          const moved = await moveActorLinks(old, actor)
+          ps.results.push({ key: 'actor', text: `${actor.name} is now a full ${actor.type}, in the old SPC's folder. Moved over: ${moved.length ? moved.join(', ') : 'nothing else was linked to them'}. The old Quick SPC is kept, renamed "(converted)", in the Converted SPCs folder; delete it once you're happy.`, action: 'open-actor', id: actor.id })
+          ps.convertFrom = ''
+        } else ps.results.push({ key: 'actor', text: `${actor.name} created as a ${actor.type} in the Forge actors folder. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
       }
     })
   })

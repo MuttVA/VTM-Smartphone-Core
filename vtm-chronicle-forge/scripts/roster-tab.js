@@ -18,7 +18,7 @@ import { SPC_TYPES } from './spec-spc.js'
 import { CHAR_TYPES } from './spec-sheet.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { startEditSpc } from './create-tab.js'
-import { startEditProfile } from './profile-tab.js'
+import { startEditProfile, startConversion } from './profile-tab.js'
 import { openRevise } from './revise-app.js'
 import { LORE_KINDS } from './spec-lore.js'
 import { saveLoreToMemory, markLoreSavedToMemory } from './build-lore.js'
@@ -82,7 +82,7 @@ export function drawRoster (app) {
         <img src="${esc(a.img)}" alt="">
         <div class="vtm-forge-npc-text"><strong>${esc(a.name)}</strong><small>${esc(meta.label)}${generated(a) ? ' · <span class="vtm-forge-ai">Forge</span>' : ''}</small></div>
         <button type="button" data-act="open-actor" data-id="${a.id}" title="Open the sheet"><i class="fa-solid fa-file-lines"></i></button>
-        ${editButton(a, meta)}${reviseButton(a)}
+        ${editButton(a, meta)}${reviseButton(a)}${a.type === 'spc' && !a.getFlag(MODULE_ID, 'convertedTo') ? `<button type="button" data-act="convert-actor" data-id="${a.id}" title="Make a full profile: a complete sheet and book profile from this Quick SPC, taking over all its links"><i class="fa-solid fa-arrow-up-right-dots"></i></button>` : ''}
         ${meta.clonable ? `<button type="button" data-act="copy-toggle" data-id="${a.id}" title="Make more of this SPC"><i class="fa-solid fa-clone"></i></button>` : ''}
         <button type="button" data-act="delete-actor" data-id="${a.id}" title="Delete this character"><i class="fa-solid fa-trash"></i></button>
       </li>${rs.copyFor === a.id ? `<li class="vtm-forge-copyform"><label class="vtm-forge-inline">Make <input type="number" name="copyCount" min="1" max="50" value="${rs.copyCount}"> more of ${esc(a.name)}</label><button type="button" class="vtm-forge-primary" data-act="copy-go" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make copies</button><button type="button" data-act="copy-toggle" data-id="${a.id}">Cancel</button></li>` : ''}`
@@ -146,6 +146,16 @@ export function bindRoster (app, root, on, val) {
   }
 
   on('[data-act="revise-actor"]', (e, n) => { const a = game.actors.get(n.dataset.id); if (a) openRevise(a) })
+  // 0.53.0: Quick SPC -> full character, on the Profile tab
+  on('[data-act="convert-actor"]', async (e, n) => {
+    const a = game.actors.get(n.dataset.id)
+    if (!a) return
+    try {
+      startConversion(app.st.profile, a, await withLibrary(liveVocab()))
+      app.st.tab = 'profile'
+      app.draw({ resetScroll: true })
+    } catch (err) { ui.notifications.error(err.message) }
+  })
   on('[data-act="open-actor"]', (e, n) => game.actors.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-item"]', (e, n) => game.items.get(n.dataset.id)?.sheet.render(true))
   on('[data-act="open-power"]', async (e, n) => (await fromUuid(n.dataset.uuid))?.sheet.render(true))

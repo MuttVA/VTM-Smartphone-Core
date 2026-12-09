@@ -24,6 +24,8 @@ import { STANCES } from './world-cast.js'
 import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
 import { feedFlags, newNightfeed } from './nightfeed-ui.js'
 import { openRevise, addReviseButton } from './revise-app.js'
+import { startConversion } from './profile-tab.js'
+import { withLibrary } from './library-menu.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -43,6 +45,19 @@ function openSession (journalId) {
   if (!app) app = new ForgeApp()
   Object.assign(app.st.session, { journalId: journalId ?? '', liveResult: null, liveTruncated: false, liveHistory: [], liveText: '', liveAsk: '', liveStreamingPreview: null, recapPreview: null })
   app.st.tab = 'session'
+  if (app.rendered) app.draw({ resetScroll: true })
+  app.render(true)
+}
+
+/** 0.53.0: open the Profile tab filled from a Quick SPC, to convert it into a full character. */
+async function openConversion (actor) {
+  const a = typeof actor === 'string' ? game.actors.get(actor) : actor
+  if (!a) return
+  if (!app) app = new ForgeApp()
+  try {
+    startConversion(app.st.profile, a, await withLibrary(liveVocab()))
+  } catch (err) { return ui.notifications.error(err.message) }
+  app.st.tab = 'profile'
   if (app.rendered) app.draw({ resetScroll: true })
   app.render(true)
 }
@@ -190,6 +205,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     open: openForge,
     /** 0.51.0: open the Revise window for an actor: api.revise(actor). */
     revise: actor => openRevise(typeof actor === 'string' ? game.actors.get(actor) : actor),
+    /** 0.53.0: turn a Quick SPC into a full character on the Profile tab: api.convert(actor). */
+    convert: openConversion,
     /** Open the Session tab on a session journal: api.openSession(journal.id). */
     openSession,
     getContext,

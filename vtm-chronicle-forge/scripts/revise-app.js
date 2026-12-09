@@ -137,6 +137,7 @@ class ReviseApp extends ApplicationV2 {
     const head = `<section class="vtm-forge-card vtm-forge-revise-head">
       <img src="${esc(a.img)}" alt="">
       <div><h3>${esc(a.name)}</h3><div class="vtm-forge-row">${badges}</div>
+      ${info.kind === 'spc' && !a.getFlag(MODULE_ID, 'convertedTo') ? '<p class="vtm-forge-hint"><button type="button" data-act="convert"><i class="fa-solid fa-arrow-up-right-dots"></i> Make a full profile instead</button> A complete sheet and book profile on the Profile tab; the new actor takes over every link this SPC has.</p>' : ''}
       ${info.isPlayer ? '<p class="vtm-forge-warn">This is a player\'s sheet. Nothing is saved until you press Save and confirm, Health and Willpower damage, Hunger and XP are left as they are, and the old version is kept so you can undo it.</p>' : ''}</div>
     </section>`
     const status = st.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(st.busy)}</p>` : ''
@@ -272,6 +273,7 @@ class ReviseApp extends ApplicationV2 {
     }
     const redraw = () => { keep(); return this.render() }
     on('[data-mode]', (e, n) => { st.mode = n.dataset.mode; redraw() })
+    on('[data-act="convert"]', () => { game.modules.get(MODULE_ID).api?.convert?.(this.actor); this.close() })
     on('[data-lock]', (e, n) => { n.checked ? st.locks.add(n.dataset.lock) : st.locks.delete(n.dataset.lock) }, 'change')
     on('[data-take]', (e, n) => { n.checked ? st.take.add(n.dataset.take) : st.take.delete(n.dataset.take); redraw() }, 'change')
     on('[data-act="all"]', () => { for (const r of st.result.rows) if (r.changed) st.take.add(r.id); redraw() })

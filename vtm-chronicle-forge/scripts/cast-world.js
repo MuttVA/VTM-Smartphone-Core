@@ -42,7 +42,8 @@ export function castOfWorld ({ all = false } = {}) {
   if (!game.actors) return []
   const pcIds = new Set(game.actors.filter(a => a.hasPlayerOwner && a.type !== 'spc' && a.type !== 'group').map(a => a.id))
   const groupsOf = groupsByActor()
-  const entries = game.actors.contents
+  // 0.53.0: a Quick SPC converted into a full character is kept only as a backup, never as a person
+  const entries = game.actors.contents.filter(a => !a.flags?.[MODULE_ID]?.convertedTo)
     .map(a => castEntry({ id: a.id, name: a.name, type: a.type, system: a.system, flags: all ? { ...a.flags, [MODULE_ID]: { ...a.flags?.[MODULE_ID], castHidden: false } } : a.flags, items: a.items.contents.map(i => ({ type: i.type, name: i.name })), prototypeToken: a.prototypeToken }, { pcIds, groupsOf, moduleId: MODULE_ID }))
     .filter(Boolean)
   return withInferredPlaces(entries, inferPlaces(loreJournals())).sort((a, b) => a.name.localeCompare(b.name))
