@@ -188,9 +188,7 @@ body.vtmc-reduce-motion .hj-card, body.vtmc-reduce-motion .hj-btn { transition: 
    0.2 Dead Drop
    ===================================================================== */
 
-/* ---- the designed app icon: the art is the tile background (registerApp color), the glyph hides */
-[data-app-id="vtm-chronicle-phone-jobs"] i.hj-app-glyph,
-.vtm-phone-peek-icon i.hj-app-glyph { opacity: 0; }
+/* ---- the app icon (0.2.3): the Dropbox logo shows as a plain glyph on Dropbox blue, like the other apps */
 img.hj-logo { border-radius: 7px; object-fit: cover; filter: drop-shadow(0 0 6px rgba(196, 18, 47, 0.55)); }
 
 /* ---- small shared bits */

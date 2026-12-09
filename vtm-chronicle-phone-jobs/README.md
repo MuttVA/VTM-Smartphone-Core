@@ -9,7 +9,8 @@ Not yet tried in Foundry.
 
 ## New in 0.2 (Dead Drop)
 
-- **The name and icon.** The app is called **Dead Drop**, with its own icon: a black envelope sealed
+- **The name and icon.** The app is called **Dead Drop**. On the home screen it hides behind the
+  real Dropbox logo on Dropbox blue (0.2.3); inside the app its own mark is a black envelope sealed
   with blood-red wax pressed with fangs (`icons/dead-drop.svg`). A world still set to the old default
   name "Hustle" shows the new one; a name you picked yourself stays.
 - **Quick job (Storyteller).** **+** opens three short steps sized for a ~270 px phone: *Who and what*
@@ -100,6 +101,7 @@ without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 ## Changelog
 
+- 0.2.3 (2026-12-09): the home-screen icon is now the real Dropbox logo (Font Awesome brands) on Dropbox blue, so the app looks like an everyday app, built the same way as the Twitter, Tinder and Airbnb tiles. The old drawn tile came up blank (its picture path broke inside the phone's stylesheet). The fang-seal mark stays inside the app. Not yet tried in Foundry.
 - 0.2.2 (2026-12-09): with Forge 0.50.0, AI jobs and job suggestions name the **Dead Drop** preset area (parts: Jobs, Job suggestions), so the preset picked for Dead Drop on the Forge's Connection tab writes them. Not yet tried in Foundry.
 - 0.2.1 (2026-12-08): sideways phone (Phone 0.32 wide mode). The tab bar becomes a rail on the left,
   job cards sit side by side, and an open job shows the pitch and facts on the left and the crew,

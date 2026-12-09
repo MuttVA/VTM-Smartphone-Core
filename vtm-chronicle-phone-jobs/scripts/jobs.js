@@ -24,8 +24,13 @@ import { mountDesk } from './desk.js'
 import { showFinish } from './finish.js'
 import { suggestJob } from './suggest.js'
 
-/** The designed icon: the art fills the tile; the glyph under it is hidden by jobs.css. */
-const ICON_ART = `url(modules/${MODULE_ID}/icons/dead-drop.svg) center / cover no-repeat, #0b0709`
+/**
+ * 0.2.3: on the home screen Dead Drop hides as an everyday app, Dropbox: its real logo (Font Awesome
+ * brands) on Dropbox blue, built like the Twitter, Tinder and Airbnb tiles. The fang-seal art stays
+ * inside the app. (The old drawn tile came up blank: its relative url() inside the phone's
+ * --vtm-app-color property resolved against the phone's stylesheet and 404'd.)
+ */
+const ICON_COLOR = '#0061fe'
 
 const mounts = new Set()
 
@@ -138,7 +143,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     label: () => appName(),
     icon: APP_GLYPH,
     order: 38,
-    color: ICON_ART,
+    color: ICON_COLOR,
     adminAccess: true,
     // Phone 0.32+: its own sideways layout (styles, all scoped to data-orient="wide").
     wide: true,
