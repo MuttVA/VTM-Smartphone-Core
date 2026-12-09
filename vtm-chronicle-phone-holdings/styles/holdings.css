@@ -885,3 +885,18 @@ button.hx-msg:hover .hx-msg-text strong { color: var(--hx-gold); }
 .hx-rpick { font-size: 30px; color: #ff385c; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); line-height: 1; }
 .hx-real .maplibregl-ctrl-attrib { font-size: 9px; }
 .hx-mapcard-slot { display: contents; }
+
+/* ---- 0.4.2: type an address on "Where it is" */
+.hx-addr { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.hx-addr-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--hx-line); background: rgba(255, 255, 255, 0.04); }
+.hx-addr-row > i { color: var(--hx-muted); font-size: 13px; }
+.hx-addr-row input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0; font-size: 13px; }
+.hx-addr-row .hx-btn { flex: none; border-radius: 999px; }
+.hx-addr-hits { display: flex; flex-direction: column; }
+.hx-addr-hit { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 6px; border-bottom: 1px solid var(--hx-line); text-align: left; }
+.hx-addr-hit:last-child { border-bottom: 0; }
+.hx-addr-hit:hover strong { color: var(--hx-gold); }
+.hx-addr-hit > i { color: var(--hx-gold); margin-top: 3px; }
+.hx-addr-hit > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.hx-addr-hit strong { font-size: 13px; overflow-wrap: anywhere; }
+.hx-addr-hit span span { font-size: 11px; color: var(--hx-muted); overflow-wrap: anywhere; }

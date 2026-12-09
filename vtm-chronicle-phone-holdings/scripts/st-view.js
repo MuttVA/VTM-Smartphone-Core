@@ -17,7 +17,7 @@ import { pictureHtml, bindPicture } from './picture.js'
 import { havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
-import { realMapHtml, mountRealMaps } from './realmap.js'
+import { realMapHtml, mountRealMaps, findAddress } from './realmap.js'
 
 const DialogV2 = () => foundry.applications?.api?.DialogV2
 
@@ -169,6 +169,11 @@ function mapPickHtml (p, attr) {
   const city = p.city || 'Las Vegas'
   const picked = has ? { lat: p.lat, lng: p.lng } : null
   return `<div class="hx-mapwrap hx-mapwrap-pick" data-pick-for="${attr}">${realMapHtml({ pick: true, picked }, cityMapSvg({ city, picked, cls: 'is-pick' }))}</div>
+    <div class="hx-addr" data-addr-for="${attr}">
+      <div class="hx-addr-row"><i class="fa-solid fa-magnifying-glass"></i><input type="text" data-${attr}="address" value="${esc(p.address ?? '')}" placeholder="Type an address, e.g. 3570 S Las Vegas Blvd" autocomplete="off">
+        <button type="button" class="hx-btn hx-btn-sm" data-addr-go>Find</button></div>
+      <div class="hx-addr-hits" data-addr-hits></div>
+    </div>
     <div class="hx-pick-row"><span class="hx-pick-note">${has ? '<i class="fa-solid fa-location-dot"></i> Pinned. Tap anywhere to move it.' : '<i class="fa-regular fa-hand-pointer"></i> Tap the map where it is.'}</span>
       <button type="button" class="hx-btn hx-btn-sm hx-btn-ghost" data-st="clearSpot" data-for="${attr}" ${has ? '' : 'hidden'}>Off the map</button></div>
     <input type="hidden" data-${attr}="lat" value="${has ? p.lat : ''}"><input type="hidden" data-${attr}="lng" value="${has ? p.lng : ''}">`
@@ -228,7 +233,7 @@ function readPropForm (root) {
   const form = root.querySelector('.hx-ed')
   const v = (k) => form.querySelector(`[data-ed="${k}"]`)
   const patch = {}
-  for (const k of ['name', 'area', 'city', 'note', 'tenure', 'img']) patch[k] = (v(k)?.value ?? '').trim()
+  for (const k of ['name', 'area', 'address', 'city', 'note', 'tenure', 'img']) patch[k] = (v(k)?.value ?? '').trim()
   patch.name = patch.name.replace(/\s+/g, ' ')
   for (const k of ['take', 'vessels', 'closed', 'cash', 'herd', 'haven', 'loan']) if (v(k)) patch[k] = Math.max(0, Number(v(k).value) || 0)
   for (const k of ['lat', 'lng']) patch[k] = v(k)?.value === '' ? null : Number(v(k)?.value)
@@ -458,6 +463,35 @@ function wire (el, ui, ctx) {
   }
   // The real map (Nocturne Maps) places the pin itself; this only fills the fields.
   mountRealMaps(root, { pick: (ll, mapEl) => { const w = mapEl.closest('[data-pick-for]'); if (w) setSpot(w.dataset.pickFor, ll, null, true) } })
+  // Type an address: Nocturne Maps' search (Geoapify with its key, the free one without) finds it on the map.
+  root.querySelectorAll('[data-addr-for]').forEach(box => {
+    if (box.dataset.bound) return
+    box.dataset.bound = '1'
+    const attr = box.dataset.addrFor
+    const input = box.querySelector('input')
+    const hits = box.querySelector('[data-addr-hits]')
+    const find = async () => {
+      const q = input.value.trim()
+      if (!q) return
+      const cityName = root.querySelector(`[data-${attr}="city"]`)?.value || 'Las Vegas'
+      hits.innerHTML = '<span class="hx-hint"><i class="fa-solid fa-spinner fa-spin"></i> Looking…</span>'
+      let found = []
+      try { found = await findAddress(/\d|,/.test(q) && !new RegExp(cityName, 'i').test(q) ? `${q}, ${cityName}` : q, cityName) } catch (err) { console.warn(err) }
+      if (!found.length) { hits.innerHTML = '<span class="hx-hint">Nothing found. Try the street number and name, or tap the map.</span>'; return }
+      hits.innerHTML = found.slice(0, 4).map((f, i) => `<button type="button" class="hx-addr-hit" data-i="${i}"><i class="fa-solid fa-location-dot"></i><span><strong>${esc(f.name)}</strong>${f.address ? `<span>${esc(f.address)}</span>` : ''}</span></button>`).join('')
+      hits.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => {
+        const f = found[Number(b.dataset.i)]
+        const ll = { lat: Math.round(f.lat * 1e5) / 1e5, lng: Math.round(f.lng * 1e5) / 1e5 }
+        input.value = [f.name, f.address].filter(Boolean).join(', ')
+        const real = root.querySelector(`[data-pick-for="${attr}"] [data-realmap]`)
+        real?._hxSetPick?.(ll)
+        setSpot(attr, ll, cityName, !!real)
+        hits.innerHTML = ''
+      }))
+    }
+    box.querySelector('[data-addr-go]').addEventListener('click', (ev) => { ev.preventDefault(); find() })
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); find() } })
+  })
   function setSpot (attr, ll, cityName, fromReal = false) {
     const wrap = root.querySelector(`[data-pick-for="${attr}"]`)
     if (!wrap) return

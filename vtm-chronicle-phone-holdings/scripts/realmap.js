@@ -12,6 +12,7 @@
  */
 
 import { esc } from './store.js'
+import { CITY_BOUNDS } from './rules.js'
 
 const MAP_ID = 'vtm-chronicle-phone-map'
 const VEGAS = { lat: 36.1447, lng: -115.1729 }
@@ -55,6 +56,22 @@ function pickEl () {
   return e
 }
 
+let geoMod = null
+/**
+ * An address to places [{ name, address, lat, lng }], through Nocturne Maps' own search (its Geoapify key
+ * when the Storyteller set one, the free search otherwise), kept to the city when it knows the city.
+ */
+export async function findAddress (q, city = 'Las Vegas') {
+  if (!game.modules.get(MAP_ID)?.active) return []
+  geoMod ??= await import(new URL(`../../${MAP_ID}/scripts/v2/geo2.js`, import.meta.url).href)
+  const b = CITY_BOUNDS[city]
+  const box = b ? [b.west, b.south, b.east, b.north] : null
+  const near = b ? { lat: (b.south + b.north) / 2, lng: (b.west + b.east) / 2 } : null
+  let out = geoMod.hasKey() ? await geoMod.geocode(q, { box, near, full: true, limit: 5 }) : []
+  if (!out.length) out = await geoMod.photon(q, { box, near, limit: 5 })
+  return out.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+}
+
 /** Turn every map placeholder under root into a live map. Old maps that left the page are freed. */
 export async function mountRealMaps (root, handlers = {}) {
   for (const m of [...live]) if (!m.getContainer().isConnected) { try { m.remove() } catch { /* gone */ } live.delete(m) }
@@ -96,6 +113,11 @@ export async function mountRealMaps (root, handlers = {}) {
         handlers.pick?.(ll, el)
       })
       el._hxClearPick = () => { marker?.remove(); marker = null }
+      el._hxSetPick = (ll) => {
+        if (marker) marker.setLngLat([ll.lng, ll.lat])
+        else marker = new ml.Marker({ element: pickEl(), anchor: 'bottom' }).setLngLat([ll.lng, ll.lat]).addTo(map)
+        map.flyTo({ center: [ll.lng, ll.lat], zoom: Math.max(map.getZoom(), 15), duration: 700 })
+      }
     } else if (handlers.background) {
       map.on('click', () => handlers.background(map))
     }

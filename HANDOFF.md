@@ -46,7 +46,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.3.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.16.2 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.1 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
 | vtm-chronicle-phone-jobs (Hustle) | 0.1.1 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.1.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
@@ -82,6 +82,9 @@ tabs Explore/Saved/My places/Inbox, world setting `inbox` filled by notify()
 0.4.1: `scripts/realmap.js` mounts Nocturne Maps' MapLibre (window.maplibregl +
 its v2/map-styles.js styleFor('night'), imported by URL) for Explore's map,
 the listing mini map and the GM pin picker; citymap.js is the fallback.
+0.4.2: typed address on the pin picker (`findAddress` in realmap.js imports
+Maps' v2/geo2.js: geocode with key, else photon); field `address` on
+listings/props.
 
 ## Earlier (2026-12-08): Holdings 0.2.2 Haven Manager + Coteries 0.4.6
 

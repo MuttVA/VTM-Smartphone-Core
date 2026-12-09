@@ -293,5 +293,14 @@ await import('./holdings-02-test.mjs').then(m => m.run({ ok, S, O, R, nadia, the
   ok(asked && Object.keys(asked.wants).includes('laundromat night'), 'one search per kind of place')
 }
 
+// 0.4.2: an address on a place
+{
+  const pr = S.getState().props[0]
+  await O.stEditProp({ propId: pr.id, patch: { address: '3570 S Las Vegas Blvd', lat: 36.1162, lng: -115.1747 } })
+  const after = S.getState().props.find(x => x.id === pr.id)
+  ok(after.address === '3570 S Las Vegas Blvd' && after.lat === 36.1162, 'the Storyteller can give a place a typed address and its spot')
+  ok(R.normalizeListing({ address: 'x'.repeat(300) }).address.length === 160, 'addresses are kept short')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

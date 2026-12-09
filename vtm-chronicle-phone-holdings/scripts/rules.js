@@ -152,6 +152,7 @@ export function normalizeListing (raw = {}) {
     type,
     city: String(raw.city ?? '').trim().slice(0, 40) || 'Las Vegas',
     area: String(raw.area ?? '').trim().slice(0, 60),
+    address: String(raw.address ?? '').trim().slice(0, 160),
     blurb: String(raw.blurb ?? '').trim().slice(0, 500),
     price: money(raw.price),
     claim: !!raw.claim,

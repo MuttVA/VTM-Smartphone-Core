@@ -404,7 +404,7 @@ function listingHtml (actor, state, id, ui) {
       ${l.reviews.length ? `<div class="hx-hr"></div>${reviewsHtml(l)}` : ''}
       ${ups.length ? `<div class="hx-hr"></div><div class="hx-air-h2">Upgrades you can add</div>${ups.map(u => infoRow(u.icon, esc(u.label), esc(u.blurb), shortUsd(u.cost))).join('')}` : ''}
       ${hasSpot ? `<div class="hx-hr"></div><div class="hx-air-h2">Where it is</div><div class="hx-mapwrap hx-mapwrap-mini">${(() => { const pins = [{ id: l.id, lat: l.lat, lng: l.lng, text: mapTagText(l), color: TYPES[l.type].color, label: l.name }]; return realMapHtml({ pins, interactive: false }, cityMapSvg({ city: l.city, pins })) })()}</div>
-        <div class="hx-air-sub">${esc(l.area || l.city)}</div>${mapButton(l)}` : ''}
+        <div class="hx-air-sub">${esc(l.address || l.area || l.city)}</div>${mapButton(l)}` : ''}
       ${deal.body ? `<div class="hx-hr"></div>${deal.body}` : ''}
     </div>
     ${deal.bar}
@@ -612,7 +612,7 @@ function propHtml (actor, state, id, ui = {}) {
   return `<div class="hx-detail hx-air-detail hx-prop-detail">
     ${ui.picOpen ? `<div class="hx-pic-sheet">${pictureHtml(p)}<button type="button" class="hx-btn hx-btn-sm" data-hx="picDone">Done</button></div>` : galleryHtml(p)}
     <div class="hx-sheet">
-      <div class="hx-detail-top"><div><h2 class="hx-air-title">${esc(p.name)}</h2><span class="hx-card-area"><i class="fa-solid fa-location-dot"></i> ${esc(p.area || p.city)}</span></div>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed} night${p.closed === 1 ? '' : 's'}</span>` : ''}
+      <div class="hx-detail-top"><div><h2 class="hx-air-title">${esc(p.name)}</h2><span class="hx-card-area"><i class="fa-solid fa-location-dot"></i> ${esc(p.address || p.area || p.city)}</span></div>${p.closed ? `<span class="hx-status hx-status-closed">Closed ${p.closed} night${p.closed === 1 ? '' : 's'}</span>` : ''}
         ${ui.picOpen ? '' : `<button class="hx-icon-btn hx-pic-open" data-hx="picOpen" title="${p.img ? 'Change the picture' : 'Add a picture'}" aria-label="Picture"><i class="fa-solid fa-camera"></i></button>`}</div>
       <div class="hx-air-sub"><i class="${TENURES[p.tenure].icon}"></i> ${esc(TENURES[p.tenure].label)} · ${esc(TYPES[p.type].label)}${p.how === 'imported' ? ' · from your sheet' : ''}</div>
       ${cap ? (() => {

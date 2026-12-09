@@ -975,7 +975,7 @@ const OPS = {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
-    const keep = ['name', 'area', 'city', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes', 'sleepers', 'traits', 'havenText', 'ownerNotes']
+    const keep = ['name', 'area', 'address', 'city', 'blurb', 'cash', 'herd', 'haven', 'take', 'vessels', 'closed', 'note', 'upgrades', 'img', 'lat', 'lng', 'tenure', 'uses', 'damaged', 'loan', 'comes', 'sleepers', 'traits', 'havenText', 'ownerNotes']
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => keep.includes(k)))
     const was = state.props[idx]
     state.props[idx] = normalizeProp({ ...was, ...clean })
