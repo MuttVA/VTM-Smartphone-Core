@@ -49,7 +49,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.5 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
-| vtm-chronicle-phone-map (Nocturne Maps) | 1.5.2 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.6.0 |
 | vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
@@ -58,6 +58,20 @@ without the earlier conversations.
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
+
+## What changed recently (2026-12-09): Maps 1.6.0 place photos and pin colours
+
+Poorly asked for a colour picker for the map's pin icons and Google-Maps-like photos for places.
+New `scripts/v2/photos.js` (strip on the place/pin card, viewer, Google Images grid, Add photos)
+and `scripts/v2/photo-rules.js` (pure). Automatic photos come from Wikimedia Commons
+(`nearcoord:600m,lat,lng <name>` search, then geosearch nearby; OSM `wikimedia_commons`/`image`
+and Wikidata P18 when the details have them), straight from the browser (CORS `origin=*`).
+Unsplash search reuses Scene Scout's helper `/crowdpics` (no helper change) and re-cuts the
+square face crops wide; it only works on the PC running the helper, so players start on the
+Wikimedia tab. Added photos live in each user's map store, flag `photos` ({setId: {name, lat,
+lng, itemId, list, hide}}). Pin colours: world setting `pinColors` (GM, everyone) and
+`prefs2.colors` (personal), applied through host.itemColor; the pin editor has an "Any" colour
+well. Tests: tests/nocturne2-photos-rules-test.mjs, tests/browser/nocturne2-photos-smoke.mjs.
 
 ## What changed recently (2026-12-09): Coteries 0.4.7 tidy group folders
 

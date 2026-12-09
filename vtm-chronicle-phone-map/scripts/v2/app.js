@@ -21,9 +21,11 @@ import { hoursText, websiteOf, phoneOf } from '../place-rules.js'
 import * as Dir from './directions.js'
 import { isOnRoad, progress, splitPath } from './trip-rules.js'
 import { stacksOf, namesText, meters } from './people-rules.js'
+import * as Photos from './photos.js'
+import { shade, inkOn } from './photo-rules.js'
 
 let H = null
-export function setHost (host) { H = host; Dir.setHost(host) }
+export function setHost (host) { H = host; Dir.setHost(host); Photos.setup(host, api) }
 /** The host map.js made (for tests and the preview page). */
 export function host () { return H }
 
@@ -261,9 +263,17 @@ function live () {
   return out
 }
 
-export function onItemsChanged () { for (const inst of live()) { refreshItems(inst); if (inst.sheet.kind === 'item') reopenItem(inst) } }
+export function onItemsChanged () { for (const inst of live()) { refreshItems(inst); if (inst.sheet.kind === 'item') reopenItem(inst); else Photos.refresh(inst) } }
 export function onPeopleChanged () { for (const inst of live()) refreshPeople(inst) }
-export function onLookChanged () { for (const inst of live()) applyLook(inst) }
+export function onLookChanged () { for (const inst of live()) { applyLook(inst); recolor(inst) } }
+
+/** 1.6.0: pin colours changed: redraw the pins that use them. */
+function recolor (inst) {
+  if (!inst.map) return
+  refreshItems(inst)
+  for (const m of inst.chipMarkers) paintPoi(m.getElement())
+  if (inst.pin) paintPin(inst.pin.getElement())
+}
 
 // ------------------------------------------------------------------ look and 3D
 
@@ -626,8 +636,20 @@ function showChipPlaces (inst, chip, places, { fit = true } = {}) {
   if (inst.sheet.kind === 'chip') setSheetBody(inst, chipSheet(inst, chip, places))
 }
 
+/** The search pin in its chosen colour (a darker rim and glyph, like the real one). */
+function paintPin (d) {
+  const c = H.pinColor('pick', null)
+  if (c) { d.style.setProperty('--pin', c); d.style.setProperty('--pin-rim', shade(c, 0.3)); d.style.setProperty('--pin-ink', shade(c, 0.55)) } else { d.style.removeProperty('--pin'); d.style.removeProperty('--pin-rim'); d.style.removeProperty('--pin-ink') }
+  return d
+}
+function paintPoi (d) {
+  const c = H.pinColor('places', null)
+  if (c) { d.style.setProperty('--c', c); d.style.setProperty('--ink', inkOn(c)) } else { d.style.removeProperty('--c'); d.style.removeProperty('--ink') }
+  return d
+}
+
 function chipMarkerEl (chip, place, onClick) {
-  const d = el('button', `n2-poi${place.named === false ? ' is-plain' : ''}`, `<i class="${esc(place.icon || chip.icon)}"></i>`)
+  const d = paintPoi(el('button', `n2-poi${place.named === false ? ' is-plain' : ''}`, `<i class="${esc(place.icon || chip.icon)}"></i>`))
   d.type = 'button'
   d.title = place.name
   d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
@@ -713,6 +735,47 @@ function renderLayers (inst) {
     })
     box.append(l)
   }
+  box.append(button('n2-layers-colors', '<i class="fa-solid fa-palette"></i><span>Pin colours</span><i class="fa-solid fa-chevron-right"></i>', () => { box.hidden = true; openColors(inst) }, 'Choose the colours of the map\'s pins'))
+}
+
+// ------------------------------------------------------------------ pin colours (1.6.0)
+
+function openColors (inst) {
+  inst.sheet.kind = 'colors'
+  renderColors(inst, { open: true })
+}
+
+function renderColors (inst, { open = false } = {}) {
+  const gm = game.user.isGM
+  const { mine, everyone } = H.pinColors()
+  const own = gm ? everyone : mine
+  const wrap = el('div', 'n2-list n2-colors')
+  const head = el('div', 'n2-head')
+  head.append(el('div', 'n2-head-text', `<h3>Pin colours</h3><div class="n2-sub">${gm ? 'For everyone. Players can still pick their own.' : 'Just on your map'}</div>`))
+  head.append(button('n2-icon n2-close', '<i class="fa-solid fa-xmark"></i>', () => closeSheet(inst), 'Close'))
+  wrap.append(head)
+  for (const [slot, label, icon, builtIn] of H.colorSlots()) {
+    const now = H.pinColor(slot, builtIn)
+    const kindred = !['pick', 'places', 'pin', 'business', 'nightlife', 'transit', 'watched', 'danger', 'kill'].includes(slot)
+    const r = el('label', 'n2-color-row')
+    r.innerHTML = `<span class="n2-color-chip${kindred ? ' is-kindred' : ''}${slot === 'pick' ? ' is-pick' : ''}" style="--c:${esc(now)};--ink:${esc(inkOn(now))}"><i class="${esc(icon)}"></i></span><span class="n2-color-name">${esc(label)}${!gm && everyone[slot] && !mine[slot] ? '<small>Storyteller\'s colour</small>' : ''}</span><input type="color" value="${esc(now)}" aria-label="${esc(label)} colour">`
+    const input = r.querySelector('input')
+    // The chip follows the colour as it's dragged; it's saved when the picker closes.
+    input.addEventListener('input', () => r.querySelector('.n2-color-chip').style.setProperty('--c', input.value))
+    input.addEventListener('change', async () => { await H.setPinColor(slot, input.value); renderColors(inst) })
+    if (own[slot]) {
+      r.append(button('n2-icon n2-color-reset', '<i class="fa-solid fa-rotate-left"></i>', async () => { await H.setPinColor(slot, null); renderColors(inst) }, 'Back to the usual colour'))
+    } else r.append(el('span', 'n2-color-reset is-blank'))
+    wrap.append(r)
+  }
+  if (Object.keys(own).length) {
+    const foot = el('div', 'n2-actions n2-colors-foot')
+    foot.append(button('n2-btn', '<i class="fa-solid fa-rotate-left"></i><span>Reset all</span>', async () => { await H.resetPinColors(); renderColors(inst) }))
+    wrap.append(foot)
+  }
+  wrap.append(el('div', 'n2-note', 'A single pin can have its own colour too: open it and tap Edit.'))
+  const keep = !open && inst.sheet.kind === 'colors'
+  if (keep) { const top = inst.sheet.body.scrollTop; setSheetBody(inst, wrap); inst.sheet.body.scrollTop = top } else openSheet(inst, 'colors', wrap, 'full')
 }
 
 function flyTo (inst, pt, zoom = 16) {
@@ -875,7 +938,7 @@ function clearPlace (inst) {
 
 function dropPinEl (place) {
   const d = el('div', `n2-pin${place.precision === 'approx' ? ' is-approx' : ''}`, `<span class="n2-pin-head"><i class="${esc(place.icon && place.category !== 'Address' && place.category !== 'Street' ? place.icon : 'fa-solid fa-circle')}"></i></span>${place.precision === 'approx' ? '<span class="n2-pin-halo"></span>' : ''}`)
-  return d
+  return paintPin(d)
 }
 
 /** Selects a place: red pin, fly there, the card peeks up. */
@@ -945,6 +1008,7 @@ function renderPlaceSheet (inst, place, { keepState = false } = {}) {
   actions.append(button(`n2-btn${saved ? ' is-on' : ''}`, `<i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i><span>${saved ? 'Saved' : 'Save'}</span>`, () => toggleSave(inst, place)))
   if (H.canSendPlaces?.()) actions.append(button('n2-btn', '<i class="fa-solid fa-paper-plane"></i><span>Send</span>', () => sendPlaceSheet(inst, place)))
   peek.append(actions)
+  peek.append(Photos.strip(inst, place))
   wrap.append(peek)
 
   const rows = el('div', 'n2-infos')
@@ -1039,7 +1103,9 @@ function itemMarkerEl (item, onClick) {
   const kindred = H.isKindredItem(item)
   const d = el('button', `n2-saved${kindred ? ' is-kindred' : ''}`, `<i class="${esc(H.itemIcon(item))}"></i>`)
   d.type = 'button'
-  d.style.setProperty('--c', H.itemColor(item))
+  const c = H.itemColor(item)
+  d.style.setProperty('--c', c)
+  d.style.setProperty('--ink', inkOn(c))
   d.title = item.label || H.itemLabel(item)
   d.addEventListener('click', (ev) => { ev.stopPropagation(); onClick() })
   return d
@@ -1066,7 +1132,7 @@ export function refreshItems (inst) {
     inst.itemMarkers.set(id, m)
   }
 }
-const sigOf = (item) => `${item.lat},${item.lng},${item.color},${item.kind},${item.icon},${item.label}`
+const sigOf = (item) => `${item.lat},${item.lng},${H.itemColor(item)},${item.kind},${H.itemIcon(item)},${item.label}`
 
 export function showItem (inst, item, { fly = false } = {}) {
   closePanel(inst)
@@ -1096,6 +1162,7 @@ export function showItem (inst, item, { fly = false } = {}) {
     actions.append(button('n2-btn', '<i class="fa-solid fa-pen"></i><span>Edit</span>', () => H.editItem(inst, item)))
   }
   peek.append(actions)
+  peek.append(Photos.strip(inst, itemAsPlace(item)))
   wrap.append(peek)
   const rows = el('div', 'n2-infos')
   if (item.address) rows.append(infoRow('fa-solid fa-location-dot', esc(item.address)))

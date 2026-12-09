@@ -59,6 +59,14 @@ suite under **Game Settings → Manage Modules**.
 - Bundles [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause) locally —
   see `lib/leaflet/LICENSE-leaflet.txt`.
 
+## 1.6.0 (2026-12-09): place photos and pin colours
+
+- **Photos on every place card, like Google Maps.** Under the buttons: a wide first photo, then a sideways strip, "+N" and an Add tile. Tap a photo for the full-screen viewer (swipe, arrow keys, photographer and licence, Source link). The count on the first photo (or "+N") opens **See all**: every photo in a Google Images style grid.
+- **Automatic photos**, free and keyless: Wikimedia Commons pictures of the place, found by its name near its spot (Bellagio, Golden Nugget, the Mob Museum...), plus its own OSM/Wikidata picture when it has one. A pin with a private name, a dropped pin or an address gets pictures taken right there instead ("taken nearby"). A wrong one: tap the eye in the viewer ("Not this place"); the Storyteller's hide is for everyone, a player's just for them.
+- **Add your own** to any place, saved pin or Kindred pin: Unsplash search (through Scene Scout's helper, so on the PC that runs it), Wikimedia search, Choose a picture (the phone's picker: Photos, files, paste), several files at once, drag a picture onto the card, Ctrl+V, or paste a picture link. Everyone sees added photos, first; the adder or the Storyteller can remove them. Kept in the adder's own map store (flag `photos`).
+- **Pin colours.** Layers > Pin colours: any colour for each kind of pin (Elysium, haven, feeding ground, Heat...), the search result pin and the nearby-places dots. The Storyteller's choice is for everyone; a player can pick their own on top. The pin editor (Edit) also takes any colour now, not only the swatches.
+- Tested in the browser smoke test (tests/browser/nocturne2-photos-smoke.mjs) at a 270 px phone; not yet tried in Foundry.
+
 ## 1.5.2 (2026-12-09): upright pin icons
 
 The diamond pins for Kindred places (havens and the like) showed a square with a tilted, off-centre icon: MapLibre sets the marker's own transform, which wiped out the 45-degree turn while the icon kept its counter-turn. The diamond is now drawn behind the icon, so the icon stays upright and centred. Not yet tried in Foundry.

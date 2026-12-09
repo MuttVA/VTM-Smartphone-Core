@@ -194,6 +194,37 @@ async function writeMapItem (item) {
   return clean
 }
 
+/** 1.6.0: photos people added to places, from every store, each tagged with its store (storeKey is never saved). */
+function getAllPhotoSets () {
+  const out = []
+  for (const journal of allStores()) {
+    const key = storeOwner(journal)
+    for (const set of Object.values(journal.getFlag(MODULE_ID, 'photos') ?? {})) {
+      if (set?.id) out.push({ ...set, storeKey: key })
+    }
+  }
+  return out
+}
+
+async function writePhotoSet (set) {
+  const key = set.storeKey ?? (game.user.isGM ? 'gm' : game.user.id)
+  const journal = storeFor(key) ?? (game.user.isGM ? gmStore() : null)
+  if (!journal) {
+    ui.notifications.warn(game.i18n.localize(`${MODULE_ID}.warnings.NoStoreYet`))
+    return null
+  }
+  const { storeKey, ...clean } = set
+  // Its lists are arrays, which an update replaces whole (never merges).
+  await journal.update({ [`flags.${MODULE_ID}.photos.${clean.id}`]: clean })
+  return clean
+}
+
+async function deletePhotoSet (set) {
+  const journal = storeFor(set.storeKey ?? 'gm')
+  if (!journal) return
+  await journal.update({ [`flags.${MODULE_ID}.photos.-=${set.id}`]: null })
+}
+
 async function deleteMapItemStore (item) {
   const journal = storeFor(item.storeKey ?? 'gm')
   if (!journal) return
@@ -1428,6 +1459,8 @@ Hooks.once('init', () => {
   game.settings.register(MODULE_ID, 'spcs', { scope: 'world', config: false, type: Object, default: {}, onChange: () => V2.onPeopleChanged() })
   game.settings.register(MODULE_ID, 'groups', { scope: 'world', config: false, type: Array, default: [], onChange: () => V2.onPeopleChanged() })
   game.settings.register(MODULE_ID, 'prefs2', { scope: 'client', config: false, type: Object, default: {}, onChange: () => V2.onLookChanged() })
+  // 1.6.0: pin colours the Storyteller picked for everyone ({ slot: '#rrggbb' }); a player's own choices live in prefs2.
+  game.settings.register(MODULE_ID, 'pinColors', { scope: 'world', config: false, type: Object, default: {}, onChange: () => V2.onLookChanged() })
 })
 
 function onStoreChange (journal) {
@@ -1496,7 +1529,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     setLocationFor: (...a) => NM.setLocationFor(...a),
     writeMapItem,
     deleteMapItemStore,
-    saveDefaultViewAt
+    saveDefaultViewAt,
+    photoSets: getAllPhotoSets,
+    writePhotoSet,
+    deletePhotoSet
   })
   startTripClock(v2Host, () => V2.onPeopleChanged())
   G2.configure({

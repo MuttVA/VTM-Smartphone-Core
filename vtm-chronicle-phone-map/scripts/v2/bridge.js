@@ -9,6 +9,7 @@ import * as G from './geo2.js'
 import { KINDS, VISIBILITY, KINDRED_KINDS, kindOf, visOf, safeColor, clampHeat } from '../map-rules.js'
 import { formatDuration, MODES } from '../travel-rules.js'
 import { tokenOf, TOKEN_STYLES, COLORS, PIN_GLYPHS, isGlyph, isColor } from './me-rules.js'
+import { COLOR_SLOTS, cleanColors, colorFor } from './photo-rules.js'
 import { startedTrip, arrivedEarly, isOnRoad, positionOn, isDue, minutesAhead, onTheRoad, untilText } from './trip-rules.js'
 import { spcKey, isSpcKey, actorIdOf, spcOf, cleanGroups, groupOf, partyOf, withGroup, withoutGroup, withoutMember, namesText, quickOf, quickMatch } from './people-rules.js'
 
@@ -22,7 +23,44 @@ export function makeHost (deps) {
     ...deps,
     /** A pin's own icon (picked in the editor) wins over its kind's. */
     itemIcon: (item) => item?.type === 'marker' && isGlyph(item.glyph) ? item.glyph : deps.itemIcon(item),
-    itemColor: (item) => item?.type === 'marker' && isColor(item.color) && item.colorPicked ? item.color : deps.itemColor(item),
+    itemColor: (item) => item?.type === 'marker' && isColor(item.color) && item.colorPicked ? item.color : host.pinColor(kindOf(item), deps.itemColor(item)),
+
+    // ---------------------------------------------------------------- pin colours (1.6.0)
+
+    /** Every slot a colour can be set for: [slot, label, icon, built-in colour]. */
+    colorSlots () {
+      return [...COLOR_SLOTS, ...Object.entries(KINDS).map(([k, v]) => [k, v.label, v.icon, v.color])]
+    },
+    /** { mine, everyone }: a player's own colours and the Storyteller's for everyone. */
+    pinColors () {
+      const slots = new Set(host.colorSlots().map(s => s[0]))
+      let mine = {}
+      let everyone = {}
+      try { mine = game.settings.get(MODULE_ID, 'prefs2')?.colors ?? {} } catch { /* tests */ }
+      try { everyone = game.settings.get(MODULE_ID, 'pinColors') ?? {} } catch { /* tests */ }
+      return { mine: cleanColors(mine, slots), everyone: cleanColors(everyone, slots) }
+    },
+    pinColor (slot, fallback) {
+      const { mine, everyone } = host.pinColors()
+      return colorFor(slot, mine, everyone, fallback)
+    },
+    /** Set (or with null, clear) a slot's colour: for everyone (Storyteller) or just for me. */
+    async setPinColor (slot, color, { everyone = game.user.isGM } = {}) {
+      if (everyone && game.user.isGM) {
+        const cur = { ...host.pinColors().everyone }
+        if (isColor(color)) cur[slot] = color; else delete cur[slot]
+        await game.settings.set(MODULE_ID, 'pinColors', cur)
+      } else {
+        const prefs = { ...(game.settings.get(MODULE_ID, 'prefs2') ?? {}) }
+        const cur = { ...host.pinColors().mine }
+        if (isColor(color)) cur[slot] = color; else delete cur[slot]
+        await game.settings.set(MODULE_ID, 'prefs2', { ...prefs, colors: cur })
+      }
+    },
+    async resetPinColors ({ everyone = game.user.isGM } = {}) {
+      if (everyone && game.user.isGM) await game.settings.set(MODULE_ID, 'pinColors', {})
+      else await game.settings.set(MODULE_ID, 'prefs2', { ...(game.settings.get(MODULE_ID, 'prefs2') ?? {}), colors: {} })
+    },
 
     /** How someone's blip looks: { style, color, img, set } (set = they chose it themselves). */
     tokenFor (key) {
@@ -170,13 +208,16 @@ export function makeHost (deps) {
         .filter(([k]) => k !== 'gm' || game.user.isGM || vis === 'gm')
         .map(([k, v]) => `<option value="${k}"${vis === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')
       const cotOpts = coteries.map(c => `<option value="${c.id}"${item.coterieId === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
+      // 1.6.0: any colour, not only the swatches.
+      const customOn = item.colorPicked && isColor(item.color) && !COLORS.includes(item.color)
+      const customStart = item.colorPicked && isColor(item.color) ? item.color : (isColor(host.itemColor(item)) ? host.itemColor(item) : '#b3123b')
       const content = `
         <div class="n2-form">
           <label>Name <input name="label" type="text" maxlength="60" value="${esc(item.label ?? '')}"></label>
           <label>Address <input name="address" type="text" maxlength="120" value="${esc(item.address ?? '')}"></label>
           <label>What is it <select name="kind">${kinds}</select></label>
           <div class="n2-form-pick"><span>Icon</span><div class="n2-form-glyphs">${PIN_GLYPHS.map(([g, t], i) => `<label title="${esc(t)}"><input type="radio" name="glyph" value="${g}"${(item.glyph ? item.glyph === g : i === 0 && !item.kind) ? ' checked' : ''}><i class="${g}"></i></label>`).join('')}<label title="Use the kind's icon"><input type="radio" name="glyph" value=""${!item.glyph && item.kind ? ' checked' : ''}><span>Auto</span></label></div></div>
-          <div class="n2-form-pick"><span>Colour</span><div class="n2-form-colors">${COLORS.map(c => `<label style="--c:${c}"><input type="radio" name="color" value="${c}"${item.colorPicked && item.color === c ? ' checked' : ''}><i></i></label>`).join('')}<label title="Use the kind's colour"><input type="radio" name="color" value=""${!item.colorPicked ? ' checked' : ''}><span>Auto</span></label></div></div>
+          <div class="n2-form-pick"><span>Colour</span><div class="n2-form-colors">${COLORS.map(c => `<label style="--c:${c}"><input type="radio" name="color" value="${c}"${item.colorPicked && item.color === c ? ' checked' : ''}><i></i></label>`).join('')}<label class="n2-form-custom" title="Any colour you like"><input type="radio" name="color" value="custom"${customOn ? ' checked' : ''}><input type="color" name="customColor" value="${esc(customStart)}" aria-label="Pick any colour"><span>Any</span></label><label title="Use the kind's colour"><input type="radio" name="color" value=""${!item.colorPicked ? ' checked' : ''}><span>Auto</span></label></div></div>
           <label>Who can see it <select name="vis">${visOpts}</select></label>
           ${cotOpts ? `<label>Coterie <select name="coterieId">${cotOpts}</select></label>` : ''}
           <label>Heat (Heat hotspots) <input name="heat" type="number" min="1" max="5" value="${esc(item.heat ?? 2)}"></label>
@@ -186,6 +227,12 @@ export function makeHost (deps) {
         window: { title: 'Edit place', icon: 'fa-solid fa-location-dot' },
         content,
         rejectClose: false,
+        // Touching the colour well picks "Any".
+        render: (ev, dialog) => {
+          const root = dialog?.element ?? ev?.target?.element
+          const well = root?.querySelector?.('input[name="customColor"]')
+          well?.addEventListener('input', () => { const r = root.querySelector('input[name="color"][value="custom"]'); if (r) r.checked = true })
+        },
         buttons: [
           { action: 'delete', label: 'Delete', icon: 'fa-solid fa-trash' },
           { action: 'save', label: 'Save', icon: 'fa-solid fa-check', default: true, callback: (ev, b) => Object.fromEntries(new FormData(b.form).entries()) }
@@ -197,6 +244,7 @@ export function makeHost (deps) {
         return
       }
       if (!result || typeof result !== 'object') return
+      if (result.color === 'custom' || (isColor(result.customColor) && result.customColor.toLowerCase() !== customStart.toLowerCase() && result.color !== '')) result.color = result.customColor
       const kind = KINDS[result.kind] ? result.kind : 'pin'
       const label = String(result.label ?? '').trim()
       if (!label) { ui.notifications.warn('Give it a name first.'); return }
