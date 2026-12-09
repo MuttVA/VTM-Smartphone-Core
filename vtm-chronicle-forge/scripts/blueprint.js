@@ -57,6 +57,27 @@ export function safeImagePath (p) {
  * charTypes, details, ageClasses, powerTiers }, coteries: [{id,name}], people: [{id,name,what}] }.
  * Returns { ok, errors, warnings, data, summary }. `data` is the cleaned blueprint (only what can be used).
  */
+/**
+ * 0.55.1: actors a tie's name means when no actor has exactly that name. Pure. Nicknames in quotes
+ * and notes in brackets are ignored ('Dahlia "Dolly" du Pont' -> Dahlia du Pont), the nickname itself
+ * also counts, and a short name matches an actor whose name holds all its words ("Sal" -> Sal Moretti).
+ */
+export function looseMatches (name, people) {
+  const words = s => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean)
+  const bare = s => words(String(s ?? '').replace(/["\u201c\u201d][^"\u201c\u201d]*["\u201c\u201d]/g, ' ').replace(/\([^)]*\)/g, ' ')).join(' ')
+  const nick = (String(name).match(/["\u201c\u201d]([^"\u201c\u201d]+)["\u201c\u201d]/) ?? [])[1]
+  const want = bare(name)
+  if (!want) return []
+  let hits = people.filter(p => bare(p.name) === want)
+  if (hits.length) return hits
+  if (nick) {
+    hits = people.filter(p => words(p.name).join(' ').includes(words(nick).join(' ')))
+    if (hits.length === 1) return hits
+  }
+  const w = want.split(' ')
+  return people.filter(p => { const pw = words(bare(p.name)); return w.every(x => pw.includes(x)) || (pw.length > 1 && pw.every(x => w.includes(x))) })
+}
+
 export function readBlueprint (json, ctx = {}) {
   const errors = []
   const warnings = []
@@ -163,10 +184,17 @@ export function readBlueprint (json, ctx = {}) {
     if (roleRaw && role === 'other' && roleRaw !== 'other') warnings.push(`Tie role "${str(t.role ?? t.relationship, 30)}" for ${str(t.name) || t.actorId} isn't one the Forge knows; kept as "Other" with the role in its note.`)
     const note = [str(t.note ?? t.notes, 300), role === 'other' && roleRaw && roleRaw !== 'other' ? `(${str(t.role ?? t.relationship, 40)})` : ''].filter(Boolean).join(' ')
     const byId = str(t.actorId) ? people.find(p => p.id === str(t.actorId)) : null
-    const byName = people.filter(p => lower(p.name) === lower(t.name))
+    let byName = people.filter(p => lower(p.name) === lower(t.name))
+    // 0.55.1: 'Dahlia "Dolly" du Pont' is the actor Dahlia du Pont; "Sal" is Sal Moretti when he is the only Sal
+    let loose = false
+    if (!byName.length && str(t.name)) {
+      byName = looseMatches(t.name, people)
+      loose = byName.length === 1
+    }
     let status = 'unresolved'
     let match = null
     if (byId) { status = 'id'; match = byId } else if (byName.length === 1) { status = 'name'; match = byName[0] } else if (byName.length > 1) status = 'ambiguous'
+    if (loose && !byId) warnings.push(`Tie to "${str(t.name)}": matched to the actor ${byName[0].name}.`)
     if (str(t.actorId) && !byId) warnings.push(`Tie to ${str(t.name) || 'someone'}: actor id ${str(t.actorId, 40)} isn't in this world${status === 'name' ? '; matched by name instead' : ''}.`)
     if (status === 'ambiguous') warnings.push(`Tie to "${str(t.name)}": ${byName.length} actors have that name; choose which one below.`)
     if (status === 'unresolved') warnings.push(`Tie to "${str(t.name) || t.actorId}": no one by that name in this world; kept as an unresolved tie (the AI gets the name).`)

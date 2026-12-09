@@ -1185,3 +1185,7 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 - The banned-motif list (audit, ledger, paperwork...) used to reach only SPCs, Profile and Revise. Now every Forge AI request carries it: lore, sessions, encounters, items, the Register, the Co-GM, and other modules asking through the Forge (Twitter, Night Desk, Dead Drop...). The Co-Storyteller adds it too (0.10.1).
 - New words in the default list: compact, accord, concord, charter, protocol, tally, registry, archive. A list you already saved gets them once; take any out under "Keep out of the writing" and it stays out.
 - SPCs and profiles are still checked afterwards and rewritten if a word slips through; everywhere else it is a rule in the request.
+
+## 0.55.1 (2026-12-09): blueprint ties find actors by nickname-style names
+
+- A blueprint tie to 'Dahlia "Dolly" du Pont' used to be "no one by that name" because the actor is called Dahlia du Pont. Ties now ignore a quoted nickname and anything in brackets, and a short name ("Sal") finds the one actor whose name holds it. The import notes which actor it matched; two possible matches still ask you to choose.
