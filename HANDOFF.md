@@ -44,7 +44,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
-| vtm-chronicle-phone-dating (Bleedr) | 0.4.0 |
+| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.5.0 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.3 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.2 |
@@ -59,7 +59,11 @@ without the earlier conversations.
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions).
 
-## What changed recently (2026-12-09): Bleedr 0.4.0, the Tinder look
+## What changed recently (2026-12-09): Bleedr 0.4.0, the Tinder look; 0.5.0 called Tinder
+
+0.5.0: Poorly said copy Tinder EXACTLY, so the app name is now Tinder (one-time move of the old
+default via hidden world setting `renamedTinder`), Likes tab with Likes/Top Picks segments, Discovery
+Settings sheet, gold Likes tile, video icon, Block row, verified tick, Tinder push wording.
 
 Branch `claude/project-thread-2lhyoc`. Poorly asked for Bleedr to match Tinder the way Nightfeed
 matches Twitter. New world setting `look` (tinder default | classic); `scripts/tinder-view.js` draws

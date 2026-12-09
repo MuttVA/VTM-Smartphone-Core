@@ -349,7 +349,7 @@ body.vtmc-reduce-motion .nc-card .nc-photo, body.vtmc-reduce-motion .nc-h5::befo
 .nc--t .tt-tab i { font-size: 20px; }
 .nc--t .tt-tab.on { color: var(--tt-pink); }
 .nc--t .tt-tab-discover.on i { background: var(--tt-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.nc--t .tt-tab-picks.on { color: var(--tt-gold); }
+.nc--t .tt-tab-likes.on { color: var(--tt-gold); }
 .nc--t .tt-tab .nc-dot { background: var(--tt-pink); right: 0; }
 .nc--t .tt-dot-gold { position: absolute; top: 2px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--tt-gold); }
 
@@ -586,3 +586,26 @@ body.vtmc-reduce-motion .nc-card .nc-photo, body.vtmc-reduce-motion .nc-h5::befo
 .nc-st-thumb { position: relative; width: 40px; height: 54px; border-radius: 6px; background: #2a2036 center / cover no-repeat; border: 1px solid var(--nc-line); }
 .nc-st-thumb button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; background: #000; color: #fff; font-size: 10px; display: grid; place-items: center; }
 .nc-st-add { display: grid; place-items: center; color: var(--nc-muted); border-style: dashed; }
+
+/* ---------- 0.5.0: closer to the real Tinder ---------- */
+.nc--t .tt-seg { gap: 0; }
+.nc--t .tt-seg button { flex: 1; padding: 6px 4px 9px; font-weight: 800; font-size: 14px; color: var(--tt-muted); }
+.nc--t .tt-seg button.on { color: var(--tt-ink); box-shadow: inset 0 -2px 0 var(--tt-gold); }
+.nc--t .tt-blur > .nc-photo { filter: blur(9px) brightness(0.85); transform: scale(1.15); }
+.nc--t .tt-pick.tt-blur { height: 160px; }
+.nc--t .tt-goldbtn { position: sticky; bottom: 6px; align-self: center; padding: 11px 26px; border-radius: 999px; background: linear-gradient(90deg, #d5a541, #f5d785 50%, #d5a541); color: #3a2600; font-weight: 800; text-transform: uppercase; font-size: 12.5px; letter-spacing: 0.04em; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+.nc--t .tt-likestile { position: relative; }
+.nc--t .tt-likestile .tt-freshpic { border: 2px solid #e9b949; overflow: hidden; background: #2a2416; }
+.nc--t .tt-likescount { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); min-width: 30px; height: 30px; padding: 0 6px; border-radius: 999px; background: #e9b949; color: #2a1d00; font-weight: 900; font-size: 13px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.nc--t .tt-verif { color: #5d636e; font-size: 16px; vertical-align: 2px; }
+.nc--t .tt-dots { display: flex; gap: 6px; justify-content: center; }
+.nc--t .tt-dots i { width: 6px; height: 6px; border-radius: 50%; background: #3a3e47; }
+.nc--t .tt-dots i.on { background: var(--tt-ink); }
+.nc--t .tt-disc { gap: 8px; }
+.nc--t .tt-discrow { display: flex; justify-content: space-between; padding: 11px 12px; border-radius: 10px; background: var(--tt-bg); font-weight: 600; font-size: 13.5px; }
+.nc--t .tt-discrow em { font-style: normal; color: var(--tt-muted); font-weight: 400; }
+.nc--t button.tt-chip { cursor: pointer; }
+.nc--t .tt-chip.on { border-color: var(--tt-pink) !important; color: #fff !important; background: rgba(253, 38, 122, 0.18) !important; }
+.nc--t .tt-linkrow { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.nc--t .tt-linkrow small { font-size: 11.5px; color: var(--tt-muted); font-weight: 400; }
+.nc--t .tt-linkrow.red + .tt-linkrow.red { margin-top: -8px; }

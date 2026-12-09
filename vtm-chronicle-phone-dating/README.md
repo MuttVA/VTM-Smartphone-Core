@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Phone: Bleedr
+# VtM Chronicle Suite — Phone: Tinder (was Bleedr)
 
 A swipe-style dating app for the VtM Chronicle Phone, for finding vessels. In-world it is just a dating
 app in Las Vegas, 2024. Underneath, the Storyteller decides who is on it and what their blood carries.
@@ -72,6 +72,16 @@ send the first line straight away. Profiles can carry up to five extra pictures 
 in the Roster editor). The game hides behind the small droplet in the top bar: Hunger and how it is
 changing the app, and the hunt result on a date. "Make your move" stays on a set date. Not yet tried in
 Foundry (browser harness only: `node tests/browser/tinder-look-smoke.mjs`).
+
+## Called Tinder (0.5.0)
+
+Poorly: "literally make it Tinder". The app is now called **Tinder** (world setting App name; a world still
+on the old default Nightcap/Bleedr moves over once, any other name is kept). Closer to the real app: the
+third tab is **Likes** with "N Likes | N Top Picks" (Likes is the Gold paywall: blurred faces and See Who
+Likes You), a gold Likes tile leads the New Matches row, the home bar has the bell and **Discovery
+Settings** (Relationship Goals filter the stack), chats have the video and shield icons, the profile
+page ends with Share / Block / Report, your profile shows the grey verified tick and the Platinum card,
+match pushes read "You have a new match! 🔥". Module id and settings keys are unchanged.
 
 ## API
 

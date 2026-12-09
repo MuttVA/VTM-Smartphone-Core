@@ -24,7 +24,7 @@ const MAX_MSGS = 120
 export const setting = (key) => { try { return game.settings.get(MODULE_ID, key) } catch { return undefined } }
 /** Bleedr 0.2: how steamy the app reads (sweet | flirty | steamy). */
 export const spice = () => normSpice(setting('spice'))
-export const appName = () => String(setting('appName') || 'Bleedr').trim() || 'Bleedr'
+export const appName = () => String(setting('appName') || 'Tinder').trim() || 'Tinder'
 
 const phone = () => game.modules.get('vtm-chronicle-phone')?.api ?? null
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -312,7 +312,7 @@ export async function decide (actor, candId, yes) {
     const id = foundry.utils.randomID()
     await actor.update({ [`flags.${MODULE_ID}.matches.${candId}.msgs.${id}`]: { from: 'them', text: prof.opener, at: Date.now() + 1 } })
   }
-  await notifyOwners(actor, appName(), `It's a match! You and ${prof.name} like each other.`, { candId, screen: 'match' })
+  await notifyOwners(actor, appName(), setting('look') === 'classic' ? `It's a match! You and ${prof.name} like each other.` : 'You have a new match! 🔥', { candId, screen: 'match' })
   wire('dating.match', { title: `${actor.name} matched with ${prof.name}`, detail: `On ${appName()}.`, actorId: actor.id })
 }
 

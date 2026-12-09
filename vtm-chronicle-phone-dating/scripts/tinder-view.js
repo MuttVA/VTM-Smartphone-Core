@@ -55,7 +55,7 @@ function tabbar (screen, unread, picks) {
   return `<nav class="nc-tabs tt-tabs">
     ${tab('discover', 'fa-solid fa-fire-flame-curved', 'Home')}
     ${tab('explore', 'fa-solid fa-table-cells-large', 'Explore')}
-    ${tab('picks', 'fa-solid fa-star', 'Top Picks', picks ? '<b class="tt-dot-gold"></b>' : '')}
+    ${tab('likes', 'fa-solid fa-star', 'Likes', picks ? '<b class="tt-dot-gold"></b>' : '')}
     ${tab('matches', 'fa-solid fa-comments', 'Messages', unread ? `<b class="nc-dot">${unread}</b>` : '')}
     ${tab('me', 'fa-solid fa-user', 'Profile')}
   </nav>`
@@ -165,14 +165,30 @@ function exploreHtml (actor, state) {
       ${pic(list[0])}<strong>${esc(intent)}</strong><small>${list.length} ${list.length === 1 ? 'person' : 'people'}</small></button>`).join('')}</div>`
 }
 
-function picksHtml (actor, state) {
+/** Tinder's paywalled Likes: blurred faces, a gold button. Stable per character, never names anyone. */
+function likersOf (actor, state) {
+  const deck = deckFor(actor, { ...state, filter: null, rewound: null })
+  const n = deck.length ? 1 + (hash(`${actor.id}:likes:${new Date().toDateString()}`) % Math.min(9, deck.length + 2)) : 0
+  return { n, faces: [...deck].sort((a, b) => hash(`${actor.id}${a.id}`) - hash(`${actor.id}${b.id}`)).slice(0, Math.min(n, 6)) }
+}
+
+function likesHtml (actor, state) {
+  const seg = state.seg === 'picks' ? 'picks' : 'likes'
   const picks = deckFor(actor, { ...state, filter: null, rewound: null }).filter(p => badgeFor(p))
-  const head = '<div class="tt-seg"><span class="on">Top Picks</span></div>'
-  if (!picks.length) return `${head}<div class="nc-empty tt-empty"><i class="fa-solid fa-gem"></i><strong>No Top Picks tonight</strong><span>Featured profiles show up here. Check back tomorrow.</span></div>`
-  return `${head}<div class="tt-sub">Featured profiles of the night, picked just for you.</div>
+  const likes = likersOf(actor, state)
+  const head = `<div class="tt-seg"><button class="${seg === 'likes' ? 'on' : ''}" data-nc="seg" data-seg="likes">${likes.n} ${likes.n === 1 ? 'Like' : 'Likes'}</button><button class="${seg === 'picks' ? 'on' : ''}" data-nc="seg" data-seg="picks">${picks.length} Top Picks</button></div>`
+  if (seg === 'likes') {
+    if (!likes.n) return `${head}<div class="nc-empty tt-empty"><i class="fa-solid fa-heart"></i><strong>No likes yet</strong><span>Spot standout profiles and keep swiping.</span></div>`
+    return `${head}<div class="tt-sub">Upgrade to Gold to see people who already liked you.</div>
+      <div class="tt-grid">${likes.faces.map(p => `<div class="tt-pick tt-blur">${pic(p)}</div>`).join('')}</div>
+      <button class="tt-goldbtn" data-nc="upsell">See Who Likes You</button>`
+  }
+  if (!picks.length) return `${head}<div class="nc-empty tt-empty"><i class="fa-solid fa-gem"></i><strong>No Top Picks today</strong><span>Featured profiles show up here. Check back tomorrow.</span></div>`
+  return `${head}<div class="tt-sub">Upgrade to Tinder Gold™ for more Top Picks!</div>
     <div class="tt-grid">${picks.map(p => `<button class="tt-pick" data-nc="profile" data-id="${esc(p.id)}">${pic(p)}
       <span class="tt-pick-info"><strong>${esc(p.name)}, ${esc(p.age)}</strong>${p.intent ? `<small>${esc(p.intent)}</small>` : ''}</span>
-      <span class="tt-badge sm${badgeFor(p) === 'Rare Find' ? ' rare' : ''}"><i class="fa-solid fa-gem"></i> ${esc(badgeFor(p))}</span></button>`).join('')}</div>`
+      <span class="tt-badge sm${badgeFor(p) === 'Rare Find' ? ' rare' : ''}"><i class="fa-solid fa-gem"></i> ${esc(badgeFor(p))}</span></button>`).join('')}</div>
+    <div class="tt-sub">Featured profiles of the day, picked just for you.</div>`
 }
 
 /* ------------------------------------------------------------- full profile */
@@ -200,7 +216,8 @@ function profileHtml (actor, p, state) {
       ${section('Essentials', `<ul class="tt-ess">${ess}</ul>`)}
       ${section('Interests', chips ? `<div class="tt-chips out">${chips}</div>` : '')}
       ${p.prompts.map(x => `<section class="tt-sec tt-prompt"><h4>${esc(x.q)}</h4><p>${esc(x.a)}</p></section>`).join('')}
-      <button class="tt-linkrow" data-nc="share">Share ${esc(p.name)}'s profile</button>
+      <button class="tt-linkrow" data-nc="share">Share ${esc(p.name)}'s Profile<small>See what a friend thinks</small></button>
+      <button class="tt-linkrow red" data-nc="report">Block ${esc(p.name)}</button>
       <button class="tt-linkrow red" data-nc="report">Report ${esc(p.name)}</button>
     </div>
   </div>
@@ -230,12 +247,18 @@ function matchesHtml (actor, state) {
   }
   return `${search}
     <div class="tt-h2">New Matches</div>
-    <div class="nc-fresh tt-fresh">${fresh.length ? fresh.map(m => {
+    <div class="nc-fresh tt-fresh">${likesTile(actor, state)}${fresh.length ? fresh.map(m => {
       const p = profileById(m.id)
       return `<button class="nc-fresh-one tt-freshone" data-nc="chat" data-id="${esc(m.id)}" data-name="${esc(p.name.toLowerCase())}">${pic(p, 'tt-freshpic')}<span>${esc(p.name)}</span></button>`
-    }).join('') : '<span class="tt-nofresh">Matches you haven\'t messaged show up here.</span>'}</div>
+    }).join('') : ''}</div>
     <div class="tt-h2">Messages</div>
     ${rest.length ? `<ul class="nc-rows tt-rows">${rest.map(row).join('')}</ul>` : '<div class="tt-sub left">No messages yet.</div>'}`
+}
+
+function likesTile (actor, state) {
+  const l = likersOf(actor, state)
+  if (!l.n) return ''
+  return `<button class="nc-fresh-one tt-freshone tt-likestile" data-nc="tab" data-tab="likes">${l.faces[0] ? pic(l.faces[0], 'tt-freshpic tt-blur') : '<div class="tt-freshpic"></div>'}<b class="tt-likescount">${l.n}</b><span>${l.n} ${l.n === 1 ? 'Like' : 'Likes'}</span></button>`
 }
 
 function chatHtml (actor, m, state) {
@@ -262,6 +285,7 @@ function chatHtml (actor, m, state) {
       <button class="nc-chat-who tt-who" data-nc="profile" data-id="${esc(p.id)}">${pic(p, 'nc-avatar-sm')}<strong>${esc(p.name)}</strong></button>
       <span class="nc-head-right">
         ${canAsk ? '<button class="nc-icon-btn tt-hicon" data-nc="ask" aria-label="Ask out" title="Ask out"><i class="fa-solid fa-calendar-plus"></i></button>' : ''}
+        <button class="nc-icon-btn tt-hicon" data-nc="video" aria-label="Video chat" title="Video chat"><i class="fa-solid fa-video"></i></button>
         <button class="nc-icon-btn tt-hicon" data-nc="safety" aria-label="Safety Toolkit" title="Safety Toolkit"><i class="fa-solid fa-shield-halved"></i></button>
       </span>
     </header>
@@ -281,6 +305,22 @@ function safetySheet (p, closed) {
   </div>`
 }
 
+/** Discovery Settings: what they're looking for filters the stack, like the real one's Relationship Goals. */
+function discoverySheet (actor, state) {
+  const deck = deckFor(actor, { ...state, filter: null, rewound: null })
+  const far = deck.length ? Math.max(...deck.map(p => distanceOf(p))) : 0
+  const goals = [...new Set(deck.map(p => p.intent).filter(Boolean))]
+  return `<div class="nc-sheet-bg" data-nc="close"></div><div class="nc-sheet tt-sheet tt-disc">
+    <strong>Discovery Settings</strong>
+    <div class="tt-discrow"><span>Location</span><em>Las Vegas, NV</em></div>
+    <div class="tt-discrow"><span>Maximum Distance</span><em>${Math.max(5, Math.ceil(far))} mi.</em></div>
+    <div class="tt-discrow"><span>Show Me</span><em>Everyone</em></div>
+    <div class="tt-h3">Relationship Goals</div>
+    <div class="tt-chips out">${goals.map(g => `<button class="tt-chip${state.filter === g ? ' on' : ''}" data-nc="filter" data-intent="${esc(g)}">${esc(g)}</button>`).join('')}${state.filter ? '<button class="tt-chip" data-nc="clearfilter">Anyone</button>' : ''}</div>
+    <button class="tt-save" data-nc="close">Done</button>
+  </div>`
+}
+
 /* ------------------------------------------------------------- your profile */
 
 function meHtml (actor) {
@@ -290,14 +330,15 @@ function meHtml (actor) {
   const sent = Object.values(swipesOf(actor)).filter(s => s.v !== 'pass').length
   return `<div class="tt-me">
     <div class="tt-ring" style="--pct:${pct}">${pic(me, 'tt-meav')}<span class="tt-pct">${pct}% complete</span></div>
-    <div class="tt-name dark center"><strong>${esc(me.name || actor.name)}</strong>${me.age ? `, <span>${esc(me.age)}</span>` : ''}</div>
+    <div class="tt-name dark center"><strong>${esc(me.name || actor.name)}</strong>${me.age ? `, <span>${esc(me.age)}</span>` : ''} <i class="fa-solid fa-circle-check tt-verif"></i></div>
     <div class="tt-mebtns">
       <button data-nc="edit" class="small"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
       <button data-nc="edit" class="main"><i class="fa-solid fa-pen"></i><span>Edit profile</span></button>
       <button data-nc="photo" class="small"><i class="fa-solid fa-camera"></i><span>Add media</span></button>
     </div>
     <div class="tt-stats"><span><strong>${sent}</strong> Likes sent</span><span><strong>${visibleMatches(actor).length}</strong> Matches</span></div>
-    <button class="tt-upsell" data-nc="upsell"><span class="tt-plat">${FLAME('ttp')} ${esc(appName().toLowerCase())} <b>PLATINUM</b></span><small>Priority Likes, See who Likes You &amp; more</small><em>Get ${esc(appName())} Platinum™</em></button>
+    <button class="tt-upsell" data-nc="upsell"><span class="tt-plat">${FLAME('ttp')} ${esc(appName().toLowerCase())} <b>PLATINUM</b></span><small>Level up every action you take on ${esc(appName())}</small><em>Get ${esc(appName())} Platinum™</em></button>
+    <div class="tt-dots"><i class="on"></i><i></i><i></i><i></i></div>
   </div>`
 }
 
@@ -361,11 +402,16 @@ export function renderTinder (el, actor, state, ctx) {
     body = editHtml(actor)
     full = true
   } else {
-    const inner = s === 'matches' ? matchesHtml(actor, state) : s === 'me' ? meHtml(actor) : s === 'explore' ? exploreHtml(actor, state) : s === 'picks' ? picksHtml(actor, state) : homeHtml(actor, state)
-    body = topBar(state, { right: s === 'discover' ? '<button class="nc-icon-btn tt-hicon" data-nc="tab" data-tab="explore" aria-label="Discovery"><i class="fa-solid fa-sliders"></i></button>' : '' }) + `<div class="nc-body tt-body">${inner}</div>`
+    const inner = s === 'matches' ? matchesHtml(actor, state) : s === 'me' ? meHtml(actor) : s === 'explore' ? exploreHtml(actor, state) : s === 'likes' ? likesHtml(actor, state) : homeHtml(actor, state)
+    const icon = (nc, i, label, extra = '') => `<button class="nc-icon-btn tt-hicon" data-nc="${nc}" ${extra} aria-label="${label}" title="${label}"><i class="fa-solid ${i}"></i></button>`
+    const right = s === 'discover' ? icon('tab', 'fa-bell', 'Notifications', 'data-tab="matches"') + icon('discovery', 'fa-sliders', 'Discovery Settings')
+      : s === 'matches' || s === 'likes' ? icon('safetyinfo', 'fa-shield-halved', 'Safety Center')
+        : s === 'me' ? icon('safetyinfo', 'fa-shield-halved', 'Safety Center') + icon('edit', 'fa-gear', 'Settings') : ''
+    body = topBar(state, { right }) + `<div class="nc-body tt-body">${inner}</div>`
   }
-  const picks = s !== 'picks' && deckFor(actor, { filter: null }).some(p => badgeFor(p))
-  el.innerHTML = `<div class="nc nc--t nc-h${hunger} nc-screen-${s}${showGame() ? ' tt-showgame' : ''}">${body}${full ? '' : tabbar(s, unreadCount(actor), picks)}</div>`
+  const picks = s !== 'likes' && deckFor(actor, { filter: null }).some(p => badgeFor(p))
+  const sheet = state.sheet === 'discovery' && !full ? discoverySheet(actor, state) : ''
+  el.innerHTML = `<div class="nc nc--t nc-h${hunger} nc-screen-${s}${showGame() ? ' tt-showgame' : ''}">${body}${full ? '' : tabbar(s, unreadCount(actor), picks)}${sheet}</div>`
   wire(el, actor, state, ctx)
   if (s === 'chat') { const t = el.querySelector('.nc-thread'); if (t) t.scrollTop = t.scrollHeight }
 }
@@ -419,7 +465,11 @@ function wire (el, actor, state, ctx) {
       toast('You\'re being Boosted! More people will see you for the next 30 minutes.')
       return ctx.rerender()
     }
-    if (what === 'filter') return go(state, ctx, { screen: 'discover', filter: b.dataset.intent, rewound: null })
+    if (what === 'seg') return go(state, ctx, { seg: b.dataset.seg })
+    if (what === 'video') return toast('Face to Face isn\'t turned on for this match yet.')
+    if (what === 'discovery') return go(state, ctx, { sheet: 'discovery' })
+    if (what === 'safetyinfo') return toast('Safety Center: meet in public, tell a friend, stay sober enough to leave.')
+    if (what === 'filter') return go(state, ctx, { screen: 'discover', filter: b.dataset.intent, rewound: null, sheet: state.sheet === 'discovery' ? 'discovery' : null })
     if (what === 'clearfilter') return go(state, ctx, { filter: null })
     if (what === 'ask') return go(state, ctx, { sheet: 'ask' })
     if (what === 'move') return go(state, ctx, { sheet: 'move' })
