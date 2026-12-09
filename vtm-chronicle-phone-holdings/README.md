@@ -109,6 +109,7 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.4.3 (2026-12-09): with Forge 0.50.0, AI listings and host reviews name the **Airbnb** preset area, so the preset picked for Airbnb on the Forge's Connection tab writes them. Not yet tried in Foundry.
 - 0.4.2 (2026-12-08): sideways phone (Phone 0.32 wide mode). The tab bar becomes a rail on the left,
   Explore and Saved show three cards a row, My places puts the empire chart beside your places, a
   listing or place shows its photos beside the details, and the Storyteller's place cards sit two by

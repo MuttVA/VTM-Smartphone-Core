@@ -145,7 +145,7 @@ export async function writeDigest ({ onStep } = {}) {
     n++
     if (r.notesFresh) continue
     onStep?.(`Reading ${r.title} (${n} of ${recaps.length})…`)
-    r.notes = (await chat(notesMessages(r), { json: false, temperature: 0.3 })).trim()
+    r.notes = (await chat(notesMessages(r), { json: false, temperature: 0.3, area: 'forge.history' })).trim()
     await j.pages.get(r.id).update({ [`flags.${MODULE_ID}.notes`]: r.notes, [`flags.${MODULE_ID}.notesFor`]: fingerprint(r.text) })
   }
   const groups = stretches(recaps)
@@ -153,11 +153,11 @@ export async function writeDigest ({ onStep } = {}) {
   const parts = []
   for (const [i, g] of groups.entries()) {
     onStep?.(`Writing ${g.label} (${i + 1} of ${groups.length})…`)
-    parts.push({ label: g.label, text: (await chat(stretchMessages(g, words, parts.at(-1)?.text ?? ''), { json: false, temperature: 0.4 })).trim() })
+    parts.push({ label: g.label, text: (await chat(stretchMessages(g, words, parts.at(-1)?.text ?? ''), { json: false, temperature: 0.4, area: 'forge.history' })).trim() })
   }
   onStep?.('Writing "Where things stand now"…')
   const latest = recaps.slice(-3).map(r => `${r.title}\n${r.notes}`).join('\n\n')
-  const stand = (await chat(standMessages(parts.map(p => `${p.label}: ${p.text}`), latest), { json: false, temperature: 0.3 })).trim()
+  const stand = (await chat(standMessages(parts.map(p => `${p.label}: ${p.text}`), latest), { json: false, temperature: 0.3, area: 'forge.history' })).trim()
   const digest = assembleDigest(stand, parts)
   await setDigest(digest)
   return digest

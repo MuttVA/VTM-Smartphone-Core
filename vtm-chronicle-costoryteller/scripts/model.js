@@ -8,7 +8,7 @@
  * ToolsRefused error so the caller can switch to the JSON protocol.
  */
 
-import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID, activePreset, applyPreset, presetSampling, presetReasoning, presetIsEmpty } from './forge-bridge.js'
+import { getConnection, readUsage, usageLog, wantsCacheMarks, withCacheMarks, FORGE_ID, activePreset, rememberSent, applyPreset, presetSampling, presetReasoning, presetIsEmpty, areaLabel } from './forge-bridge.js'
 import { foldToolDeltas, finishToolCalls, refusedTools } from './protocol.js'
 
 export class ToolsRefused extends Error {}
@@ -78,17 +78,19 @@ async function readStream (res, { onText, touch }) {
  * One request. `tools`: OpenAI function definitions (none for the JSON protocol). `toolChoice`: 'auto' | 'none'.
  * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
  */
-export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal } = {}) {
+export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat' } = {}) {
   const conn = getConnection()
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
   // 0.7.0: the Forge's instruction preset in use wraps these requests too (it used to skip them),
   // with its sampling and thinking settings, the same way the Forge's own chat() applies it
-  const preset = activePreset()
+  // 0.9.0: the preset the Storyteller picked for this area (the chat, Prep, or a background job)
+  const preset = activePreset(area)
   const pr = presetReasoning(preset)
   const reasoningEffort = pr.effort ?? conn.reasoningEffort
   const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
+  rememberSent?.(area, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature
   delete sampling.temperature
@@ -164,6 +166,7 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
     const { content, calls, finish, usage } = await readStream(res, { onText, touch })
     const u = readUsage(usage, model)
     if (u && preset && !presetIsEmpty(preset)) u.preset = preset.name
+    if (u && area) u.area = areaLabel(area)
     usageLog.push(u ?? { none: true, model, at: Date.now() })
     if (usageLog.length > 50) usageLog.splice(0, usageLog.length - 50)
     Hooks.callAll(`${FORGE_ID}.usage`, u)

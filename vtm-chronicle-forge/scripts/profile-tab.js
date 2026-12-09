@@ -37,7 +37,7 @@ import { mergeLocked, lockConflicts, sheetIsComplete, SHEET_SCHEMA } from './blu
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
 import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction } from './style.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
-const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
+const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -190,7 +190,7 @@ function preview (ps) {
   const vocab = ps.vocab
   const busy = ps.busy ? 'disabled' : ''
   const done = key => ps.results.some(r => r.key === key)
-  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : []), ...profileMotifHits(profile, getMotifs()).map(h => `${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)]
+  const warnings = [...sheet.warnings, ...checkSheet(sheet, { existingNames: existingNames() }), ...(profile ? checkProfile(profile, sheet, ps.detail) : []), ...profileMotifHits(profile, getMotifs('forge.profile.prose')).map(h => `${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)]
 
   let book = ''
   if (profile) {
@@ -251,7 +251,7 @@ export function drawProfile (app) {
         ${where.length ? `<label class="vtm-forge-inline">Where <select name="coterieId" ${disabled}>${options(where.map(c => [c.id, c.name]), ps.coterieId, 'Anywhere')}</select></label>` : ''}
       </div>
       ${briefPanel(ps.brief, ps.charType, { busy: !!ps.busy })}
-      ${motifsPanel({ busy: !!ps.busy })}
+      ${motifsPanel({ area: 'forge.profile.prose', busy: !!ps.busy })}
       ${ps.editActorId ? '' : nightfeedPanel(ps.nightfeed ??= newNightfeed(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       ${ps.prepared ? '' : portraitPanel(ps, { busy: !!ps.busy, compact: true })}
@@ -307,7 +307,7 @@ const PROFILE_TIMEOUT = 300000
  * A streamed reply, with a live character count in the status line, and one
  * automatic retry if the connection drops (long replies are the ones a router may cut).
  */
-async function ask (app, ps, messages, timeout) {
+async function ask (app, ps, messages, timeout, area) {
   const base = ps.busy
   const progress = text => {
     const n = text.length
@@ -316,7 +316,7 @@ async function ask (app, ps, messages, timeout) {
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      return await chat(messages, { stream: true, timeout, onProgress: progress })
+      return await chat(messages, { stream: true, timeout, onProgress: progress, area })
     } catch (err) {
       if (attempt > 0 || !/Couldn't reach|dropped partway/.test(err.message)) throw err
       ps.busy = `${base} The connection dropped, so trying once more…`
@@ -331,7 +331,7 @@ async function ask (app, ps, messages, timeout) {
  * Returns { sheet, changed, fields }.
  */
 async function fetchSheet (app, ps, messages, { patch = false } = {}) {
-  const reply = await ask(app, ps, messages, patch ? 120000 : 180000)
+  const reply = await ask(app, ps, messages, patch ? 120000 : 180000, 'forge.profile.sheet')
   const obj = extractJson(reply)
   const changed = !patch || !patchIsEmpty(obj)
   ps.sheetRaw = lockSheetRaw(ps, patch ? mergePatch(ps.sheetRaw, obj) : obj)
@@ -341,7 +341,7 @@ async function fetchSheet (app, ps, messages, { patch = false } = {}) {
 
 /** Step 2: ask for the prose against the locked sheet (or, with `patch`, only the changed fields). Returns { profile, changed, fields }. */
 async function fetchProfile (app, ps, messages, { patch = false } = {}) {
-  const reply = await ask(app, ps, messages, PROFILE_TIMEOUT)
+  const reply = await ask(app, ps, messages, PROFILE_TIMEOUT, 'forge.profile.prose')
   const obj = extractJson(reply)
   const changed = !patch || !patchIsEmpty(obj)
   ps.profileRaw = patch ? mergePatch(ps.profileRaw, obj) : obj
@@ -352,7 +352,7 @@ async function fetchProfile (app, ps, messages, { patch = false } = {}) {
 // 0.48.0: the portrait goes first, and "mien" is written from it
 const freshProfileMessages = async (ps, sheet, context) => {
   const sent = await aiAttachments(ps)
-  const text = buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs() })
+  const text = buildProfileRequest({ request: fullRequest(ps), detail: ps.detail, sheetJson: sheetForProse(sheet, ps.vocab), context, realNames: ps.realNamesCast ?? '', focus: ps.focus, motifs: getMotifs('forge.profile.prose') })
   return [
     { role: 'system', content: profileSystemPrompt(ps.detail) },
     { role: 'user', content: withAttachments(sent.portrait ? `${text}\n\n${portraitLine('"mien" (and the physical side of "presentation")')}` : text, sent.attachments) }
@@ -378,7 +378,7 @@ async function autoTighten (app, ps) {
  * after that shows as a warning in the preview.
  */
 async function rewriteMotifs (app, ps) {
-  const motifs = getMotifs()
+  const motifs = getMotifs('forge.profile.prose')
   const hits = profileMotifHits(ps.prepared?.profile, motifs)
   if (!hits.length) return
   ps.busy = `Rewriting ${hits.length} passage${hits.length === 1 ? '' : 's'} that use${hits.length === 1 ? 's' : ''} a banned motif…`

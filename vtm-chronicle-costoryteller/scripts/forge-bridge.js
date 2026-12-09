@@ -9,7 +9,7 @@
  * this is the only file to change.
  */
 
-export { MODULE_ID as FORGE_ID, REASONING_EFFORTS, activePreset, getConnection, isConfigured, extractJson, readUsage, usageLog, lastUsage, usageLine, wantsCacheMarks, withCacheMarks } from '../../vtm-chronicle-forge/scripts/ai.js'
+export { MODULE_ID as FORGE_ID, REASONING_EFFORTS, activePreset, rememberSent, getConnection, isConfigured, extractJson, readUsage, usageLog, lastUsage, usageLine, wantsCacheMarks, withCacheMarks } from '../../vtm-chronicle-forge/scripts/ai.js'
 export { getContext, getSections, addSection, updateSection, getSettings, coteriesList, coterieBlock, pageText } from '../../vtm-chronicle-forge/scripts/memory.js'
 export { requestContext, followUpContext } from '../../vtm-chronicle-forge/scripts/context.js'
 export { castOfWorld, presentNames } from '../../vtm-chronicle-forge/scripts/cast-world.js'
@@ -26,6 +26,8 @@ export { tableText, tableChanges, TABLE_DEFAULTS } from '../../vtm-chronicle-for
 export { chronicleCity } from '../../vtm-chronicle-forge/scripts/chronicle.js'
 // 0.7.0: the Forge's instruction preset wraps the Co-Storyteller's requests too
 export { applyPreset, presetSampling, presetReasoning, presetIsEmpty } from '../../vtm-chronicle-forge/scripts/presets.js'
+// 0.9.0: each request names its area, so the preset the Storyteller picked for it is used
+export { areaLabel } from '../../vtm-chronicle-forge/scripts/preset-areas.js'
 export { MEMORY_PRECEDENCE } from '../../vtm-chronicle-forge/scripts/prompts.js'
 
 /** The Forge's public API (quickSpc, ask, …), or null when the Forge isn't running. */

@@ -34,7 +34,7 @@ import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
 import { DEFAULT_FOCUS, motifHits, motifRewriteInstruction } from './style.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
-const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000 }) // 0.38.1: the AI picks the Real Names pages that match the character
+const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -77,6 +77,9 @@ export async function startEditSpc (cs, actor, vocab) {
     editActorId: actor.id
   })
 }
+
+/** 0.50.0: the preset area of a request from this tab. */
+const areaOf = cs => (cs.mode === 'spc' ? 'forge.spc' : 'forge.item')
 
 /** The kind forced by the mode itself (power / Unique Power have no other kind to pick), or the GM's own kind choice. */
 const forcedKind = cs => (cs.mode === 'power' || cs.mode === 'uniquePower' ? cs.mode : cs.kind)
@@ -343,7 +346,7 @@ export function bindCreate (app, root, on, val) {
       cs.portraitChanged = false
       let reply = ''
       try {
-        reply = await chat(messages)
+        reply = await chat(messages, { area: areaOf(cs) })
       } finally {
         if (names.pool.length) await settleRealNames(names.pool, reply, '')
       }
@@ -379,7 +382,7 @@ export function bindCreate (app, root, on, val) {
       cs.busy = 'Rewriting passages that use a banned motif…'
       await app.draw()
       try {
-        const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }])
+        const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }], { area: 'forge.spc' })
         const { merged } = applyPatch(base, extractJson(reply))
         await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
         cs.history = compactHistory(cs.history, merged)
@@ -403,13 +406,13 @@ export function bindCreate (app, root, on, val) {
       const base = cs.mode === 'spc' ? lastJson(cs.history, extractJson) : null
       if (!base) {
         const messages = [...cs.history, { role: 'user', content: buildRevision(instruction, cs.mode === 'spc' ? 'the SPC above' : 'the item(s) above') }]
-        const reply = await chat(messages)
+        const reply = await chat(messages, { area: areaOf(cs) })
         await accept(cs, reply, cs.vocab ?? liveVocab())
         cs.history = [...messages, { role: 'assistant', content: reply }]
         cs.note = ''
         return
       }
-      const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(instruction, 'the SPC above') }])
+      const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(instruction, 'the SPC above') }], { area: 'forge.spc' })
       const { merged, fields } = applyPatch(base, extractJson(reply))
       await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
       cs.history = compactHistory(cs.history, merged)
@@ -428,11 +431,11 @@ export function bindCreate (app, root, on, val) {
       const base = lastJson(cs.history, extractJson)
       if (!base) {
         const messages = [...cs.history, { role: 'user', content: withAttachments(buildRevision(instruction, 'the SPC above'), [p]) }]
-        const reply = await chat(messages)
+        const reply = await chat(messages, { area: 'forge.spc' })
         await accept(cs, reply, cs.vocab ?? liveVocab())
         cs.history = [...messages, { role: 'assistant', content: reply }]
       } else {
-        const reply = await chat([...cs.history, { role: 'user', content: withAttachments(buildPatchRevision(instruction, 'the SPC above'), [p]) }])
+        const reply = await chat([...cs.history, { role: 'user', content: withAttachments(buildPatchRevision(instruction, 'the SPC above'), [p]) }], { area: 'forge.spc' })
         const { merged } = applyPatch(base, extractJson(reply))
         await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
         cs.history = compactHistory(cs.history, merged)

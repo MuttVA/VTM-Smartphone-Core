@@ -154,7 +154,8 @@ async function draftNpcText (myActorId, otherActorId) {
     json: true,
     temperature: 0.9,
     withMemory: true,
-    timeout: 60000
+    timeout: 60000,
+    area: 'messages'
   })
   return String(reply?.text ?? '').trim()
 }

@@ -210,7 +210,7 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       st.testOk = true
       await this.draw()
       try {
-        const reply = await chat([{ role: 'user', content: 'Reply with the single word: ready' }], { json: false, temperature: 0, timeout: 60000 })
+        const reply = await chat([{ role: 'user', content: 'Reply with the single word: ready' }], { json: false, temperature: 0, timeout: 60000, area: 'background.test' })
         st.testResult = `Connected. The model said: ${reply.trim().slice(0, 60)}`
         st.testOk = true
       } catch (err) {

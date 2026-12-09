@@ -36,7 +36,7 @@ ${notes.map((n, i) => `PART ${i + 1}\n${n}`).join('\n\n')}`
 async function rememberText (name, text, { onStep, signal } = {}) {
   const city = chronicleCity()
   const ask = async content => {
-    const r = await callModel([{ role: 'system', content: REMEMBER_SYSTEM(city) }, { role: 'user', content }], { json: true, temperature: 0.3, signal })
+    const r = await callModel([{ role: 'system', content: REMEMBER_SYSTEM(city) }, { role: 'user', content }], { json: true, temperature: 0.3, signal, area: 'background.library' })
     const o = extractJson(r.content)
     return { digest: String(o.digest ?? '').trim(), keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(String).slice(0, 20) }
   }
@@ -64,7 +64,7 @@ async function describeImage (name, dataUrl, { signal } = {}) {
     { type: 'text', text: `This image ("${name}") is reference material for a Vampire: The Masquerade chronicle set in ${chronicleCity()}: a map, a handout, a portrait, a location photo or a note. Describe what it shows that a Storyteller would use: every readable word, the layout of a map with its labels, a person's look and the mood, the details a player would notice. Then give keywords.\n\nReply as: {"digest": "the description, 80 to 300 words", "keywords": ["up to 12"]}` },
     { type: 'image_url', image_url: { url: dataUrl } }
   ]
-  const r = await callModel([{ role: 'system', content: REMEMBER_SYSTEM(chronicleCity()) }, { role: 'user', content }], { json: true, temperature: 0.3, signal })
+  const r = await callModel([{ role: 'system', content: REMEMBER_SYSTEM(chronicleCity()) }, { role: 'user', content }], { json: true, temperature: 0.3, signal, area: 'background.library' })
   const o = extractJson(r.content)
   return { digest: String(o.digest ?? '').trim(), keywords: (Array.isArray(o.keywords) ? o.keywords : []).map(String).slice(0, 12) }
 }

@@ -124,7 +124,7 @@ async function smarterQueries (scenario, city) {
   const reply = await forge.api.ask(
     `Scenario for a Vampire: the Masquerade scene backdrop in ${city}: "${scenario}".\n` +
     'Give 3 short photo-search queries (3 to 6 words each) that would find real wide photographs of this exact place at night on Wikimedia Commons or Flickr. Use real landmark names. Reply as JSON: {"queries":["...","...","..."]}',
-    { json: true, withMemory: false, temperature: 0.3, timeout: 45000 })
+    { json: true, withMemory: false, temperature: 0.3, timeout: 45000, area: 'background.search' })
   const qs = Array.isArray(reply?.queries) ? reply.queries.map(String).filter(Boolean).slice(0, 3) : []
   return qs.length ? qs : null
 }
@@ -1045,7 +1045,7 @@ class SceneScout extends ApplicationV2 {
         'One paragraph, 80 to 150 words. Describe only what a camera would see: the specific real kind of place, the architecture and materials, what is in the room or street, wear and grime, the light sources and where they fall, the time of night and weather, and the camera position. Ground it in the real city. No people. No story, no feelings, no mention of vampires.' +
         (avoidList(this.opts.avoid).length ? ` Leave out entirely: ${avoidList(this.opts.avoid).join(', ')}.` : '') +
         ' Reply with the paragraph only.',
-        { withMemory: true, temperature: 0.7, timeout: 60000 })
+        { withMemory: true, temperature: 0.7, timeout: 60000, area: 'scout.scene' })
       this.state.genText = String(text || '').trim()
     } catch (err) { toast(err.message, 'danger') }
     this.state.busy = ''

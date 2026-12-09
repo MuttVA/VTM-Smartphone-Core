@@ -166,7 +166,7 @@ export function bindCoGm (app, root, on, val) {
         const line = app.root?.querySelector('.vtm-forge-status')
         if (line) line.lastChild.textContent = ` Thinking it through… (${text.length.toLocaleString()} characters so far)`
       }
-      const reply = await chat(messages, { json: false, stream: true, timeout: 120000, onProgress: progress })
+      const reply = await chat(messages, { json: false, stream: true, timeout: 120000, onProgress: progress, area: 'forge.cogm' })
       cs.history.push({ role: 'assistant', content: reply, saved: false })
     })
   }

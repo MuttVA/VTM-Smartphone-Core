@@ -65,3 +65,7 @@ keep a readable width. Upright is unchanged.
 `addProfile(profile, secret)`, `feed(actor, id, {slake, drained})`, `decide(actor, id, yes)`, `reply(actor, id, text)`.
 
 Tests: `node tests/dating-test.mjs`. Untested in a real Foundry so far (checked in a mocked harness).
+
+## Presets per area (0.3.1, 2026-12-09)
+
+With Forge 0.50.0, Bleedr's AI requests name their area (Bleedr: profiles, chat replies), so the preset picked for Bleedr on the Forge's Connection tab writes them. Not yet tried in Foundry.
