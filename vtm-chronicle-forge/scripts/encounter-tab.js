@@ -101,7 +101,7 @@ export function bindEncounter (app, root, on, val) {
       const messages = es.history.length
         ? [...es.history, { role: 'user', content: buildMoreEncountersRequest() }]
         : [{ role: 'system', content: encounterSystemPrompt() }, { role: 'user', content: buildEncounterRequest({ request: es.request, context: (await requestContext({ about: es.request, place: coterieBlock(es.coterieId) })).text }) }]
-      const reply = await chat(messages)
+      const reply = await chat(messages, { area: 'forge.encounter' })
       const batch = normalizeEncounterBatch(extractJson(reply))
       const fresh = batch.items.map(it => ({ ...it, uid: foundry.utils.randomID(), saved: false }))
       es.items = [...es.items, ...fresh].slice(-MAX_SHOWN)

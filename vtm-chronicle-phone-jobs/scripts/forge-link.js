@@ -59,7 +59,7 @@ Return {
  "steps": 2-5 short objectives,
  "secret": one or two sentences only the Storyteller sees: what is really going on or what will go wrong
 }`
-  const reply = await api.ask(prompt, { system, json: true, temperature: 0.95, withMemory: true, timeout: 90000 })
+  const reply = await api.ask(prompt, { system, json: true, temperature: 0.95, withMemory: true, timeout: 90000, area: 'deaddrop.jobs' })
   const out = {}
   if (reply?.title) out.title = String(reply.title).slice(0, 80)
   if (reply?.pitch) out.pitch = String(reply.pitch).slice(0, 600)
@@ -89,7 +89,7 @@ Storyteller characters who could give work (use these names exactly when they fi
 Player characters: ${players.join(', ') || 'unknown'}.
 Kinds: ${kinds}.
 Return { "jobs": [ { "giver": name, "type": kind, "title": 2-5 words, "pitch": the text, 1-3 sentences, careful on a phone, "place": a real ${city()} spot, "cash": dollars, "boon": "" | "Trivial" | "Minor", "brief": what the crew learns once in, "secret": what is really going on, "why": one line on which event it grows from } ] }`
-  const reply = await api.ask(prompt, { system, json: true, temperature: 0.9, withMemory: true, timeout: 90000 })
+  const reply = await api.ask(prompt, { system, json: true, temperature: 0.9, withMemory: true, timeout: 90000, area: 'deaddrop.suggest' })
   const list = Array.isArray(reply?.jobs) ? reply.jobs : Array.isArray(reply) ? reply : []
   return list.slice(0, count)
 }

@@ -550,3 +550,16 @@
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* 0.50.0: Instruction presets, "Where each preset is used" */
+.vtm-forge-presets h4 { margin: 14px 0 4px; }
+.vtm-forge-areas { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; }
+.vtm-forge-area-group { margin: 10px 0 2px; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; }
+.vtm-forge-area-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; gap: 8px; align-items: center; }
+.vtm-forge-area-row select { width: 100%; }
+.vtm-forge-area-row > button { width: auto; padding: 2px 8px; }
+.vtm-forge-area-sub { padding-left: 22px; font-size: 0.95em; }
+.vtm-forge-area-name { min-width: 0; }
+.vtm-forge-area-uses { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtm-forge-area-fold { width: auto; padding: 0 4px; margin-right: 4px; background: none; border: none; }
+.vtm-forge-area-peek { margin: 2px 0 8px 22px; }

@@ -60,7 +60,7 @@ Return {"profiles":[{
  "difficulty": 2-5 how hard they are to get alone,
  "secret": one sentence only the Storyteller sees: a complication (a jealous ex, a hunter's cousin, on parole, already being fed on, a cop, nothing at all)
 }]}`
-  const reply = await api.ask(prompt, { system: system(), json: true, temperature: 1, withMemory: false, timeout: 90000 })
+  const reply = await api.ask(prompt, { system: system(), json: true, temperature: 1, withMemory: false, timeout: 90000, area: 'bleedr.profiles' })
   const list = Array.isArray(reply?.profiles) ? reply.profiles : []
   return list.slice(0, 8).map(p => ({
     profile: normalizeProfile({ ...p, id: '' }),
@@ -87,7 +87,7 @@ ${chat}
 
 Write ${prof.name}'s next message: one or two short texts' worth, casual, lower case is fine, emoji sparingly.
 Return {"text": "..."}`
-  const reply = await api.ask(prompt, { system: system(), json: true, temperature: 0.95, withMemory: false, timeout: 45000 })
+  const reply = await api.ask(prompt, { system: system(), json: true, temperature: 0.95, withMemory: false, timeout: 45000, area: 'bleedr.chat' })
   return String(reply?.text ?? '').trim().slice(0, 600)
 }
 

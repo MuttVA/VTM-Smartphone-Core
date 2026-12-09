@@ -130,3 +130,7 @@ controls moved to where you'd look for them.
   entrance motion that switches off with Reduce motion, and friendlier empty
   states.
 - **Not checked:** in Foundry (mocked browser harness only).
+
+## 0.6.3 (2026-12-09): presets per area
+
+With Forge 0.50.0, the Dawn recap names the **Night Desk Dawn recap** preset area, so the preset picked for it on the Forge's Connection tab writes it. Not yet tried in Foundry.

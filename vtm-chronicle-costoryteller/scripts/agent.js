@@ -127,7 +127,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
       const last = round === d.rounds
       onEvent({ type: 'status', text: round ? `Looking deeper (step ${round + 1})…` : 'Thinking it through…' })
       onEvent({ type: 'text', text: '' })
-      const r = await callModel(work, { tools: ALL_TOOLS, toolChoice: last ? 'none' : 'auto', temperature: d.temperature, signal, onText: t => onEvent({ type: 'text', text: t }) })
+      const r = await callModel(work, { tools: ALL_TOOLS, toolChoice: last ? 'none' : 'auto', temperature: d.temperature, signal, area: 'costoryteller.chat', onText: t => onEvent({ type: 'text', text: t }) })
       // A model that writes its tool calls as text instead of making them is better off on the JSON protocol
       if (!r.toolCalls.length && /^\s*(<tool_call>|\{\s*"(name|tool)"\s*:\s*"(search_|read_|list_|propose_|table_now))/.test(r.content)) throw new ToolsRefused('it wrote its tool calls as text')
       if (!r.toolCalls.length || last) return r.content
@@ -146,7 +146,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
     for (let round = 0; round <= d.rounds; round++) {
       const last = round === d.rounds
       onEvent({ type: 'status', text: round ? `Looking deeper (step ${round + 1})…` : 'Thinking it through…' })
-      const r = await callModel(work, { json: true, temperature: d.temperature, signal, onText: t => onEvent({ type: 'status', text: `Writing… (${t.length.toLocaleString()} characters)` }) })
+      const r = await callModel(work, { json: true, temperature: d.temperature, signal, area: 'costoryteller.chat', onText: t => onEvent({ type: 'status', text: `Writing… (${t.length.toLocaleString()} characters)` }) })
       const t = parseJsonTurn(r.content, extractJson)
       if (t.lookups.length && !t.reply && !last) {
         work.push({ role: 'assistant', content: r.content })

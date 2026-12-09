@@ -200,3 +200,7 @@ a fight breaking out, and anyone going down. For macros: `game.modules.get('vtm-
 - Requires Core 0.4.0 and Forge 0.37.0. It reads the Forge's files by relative path (`scripts/forge-bridge.js` is the only file that does), so both modules must sit side by side in `Data/modules`.
 - Costs: every lookup round is one more request. Quick is the cheapest. With a Claude model the Forge's cache marks are used, so a long conversation reuses its beginning.
 - 0.5.0's Overview was also checked by drawing it against a mocked Foundry in Node. Untested in Foundry at release: checked with `node --check`, import/export cross-checks and Node tests of the pure parts (`tests/costoryteller-test.mjs`), and a browser run against mocked Foundry and a scripted model.
+
+## Presets per area (0.9.0, 2026-12-09)
+
+With Forge 0.50.0, each Co-Storyteller request names its area: the chat is **Co-Storyteller chat**, the Prep tab's run sheet is **Prep run sheets**, and reading the reference library is a background job (no preset unless chosen). The Forge's Connection tab picks a preset for each. Not yet tried in Foundry.

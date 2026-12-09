@@ -913,6 +913,34 @@ The Profile tab and the Create tab's SPC mode have a **Character brief** fold-ou
 
 The brief is added to the request as one block, so the sheet, the profile, revisions, the Chronicle Memory lookup and the prompt saved on the actor all carry it. The Real Names lookup reads the brief without its notes and ties (so a bartender "named Tony" in the notes is not taken for the character's name); a Must name is used as given. A new character (from the Register, a cast member, or editing an actor) starts with an empty brief; "Make another" on the Create tab keeps it.
 
+## 0.50.0 (2026-12-09): a preset for each part of the chronicle
+
+The Instruction presets card on the Connection tab now has four parts:
+
+- **Presets**: the library. Pick one to edit; New, Import, Export, Duplicate, Delete, Show what is sent.
+  **Add the Vegas starter set** adds eight presets in the chronicle's voice (immersive, gritty, dark,
+  sexy, adult, Las Vegas, modern crime-saga): a house voice, a sourcebook voice, Twitter, Bleedr,
+  Airbnb, Dead Drop and Messages. It never replaces your default or an area you already chose.
+- **Default preset**: what every area set to Default uses (the old "Use" choice; it carries over).
+- **House rules for everything**: rules and banned phrases added on top of whatever preset an area
+  uses, so shared rules live in one place.
+- **Where each preset is used**: a row for every part of the suite (Forge tabs, Co-Storyteller,
+  Twitter, Bleedr, Airbnb, Dead Drop, Messages, Night Desk Dawn, Scout scenes, background jobs). Rows
+  with parts (Profiles: sheet and prose; Twitter: DMs, replies...; Dead Drop; Bleedr; background jobs)
+  fold open so a part can have its own preset. **None** sends no preset and no house rules. The eye
+  shows the last real request from that part this session, exactly as sent.
+- **Background jobs** (connection test, brief sorting, Real Names, library reading, the Twitter memory
+  digest, reading a screenshot, Scout search terms) use no preset unless you choose one.
+- **Export all / Import all** move the whole setup to another browser or GM (it is saved per browser).
+- The usage line reads, for example, `· Twitter · DMs · preset "Twitter: Vegas after dark + house rules"`.
+- The banned phrases checked by Create and Profile are those of the SPC and profile-prose areas.
+
+Under the hood: every AI call names its area (`chat(messages, { area })`, `api.ask(prompt, { area })`;
+the list is `scripts/preset-areas.js`). A request with no area (a module not yet updated) uses the
+default preset. `tests/forge-preset-areas-test.mjs` reads every AI call in the suite and fails if one
+has no area or names one that doesn't exist; `tests/browser/forge-presets-card-smoke.mjs` drives the
+card. Not yet tried in Foundry.
+
 ## 0.49.0 (2026-12-08): Instruction presets you can feel
 
 Poorly filled in a preset and the writing didn't change. Three reasons, all fixed:

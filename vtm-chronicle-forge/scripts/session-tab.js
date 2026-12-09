@@ -391,7 +391,7 @@ async function ask (app, ss, busyKey, messages, timeout, onText) {
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      return await chat(messages, { stream: true, timeout, onProgress: progress })
+      return await chat(messages, { stream: true, timeout, onProgress: progress, area: 'forge.session' })
     } catch (err) {
       if (attempt > 0 || !/Couldn't reach|dropped partway/.test(err.message)) throw err
       ss[busyKey] = `${base} The connection dropped, so trying once more…`

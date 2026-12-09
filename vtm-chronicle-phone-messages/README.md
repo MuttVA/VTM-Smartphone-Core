@@ -151,3 +151,7 @@ to upload and to load for whoever opens the thread.
   plays at Foundry's own Interface Volume setting.
 - A group's icon/background need an uploaded image, same as a wallpaper —
   no emoji-only shortcut.
+
+## Presets per area (0.14.3, 2026-12-09)
+
+With Forge 0.50.0, the NPC text drafts name the **Messages** preset area, so the preset picked for Messages on the Forge's Connection tab writes them. Not yet tried in Foundry.

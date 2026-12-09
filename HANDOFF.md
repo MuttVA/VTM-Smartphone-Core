@@ -33,27 +33,27 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.8.0 |
+| vtm-chronicle-costoryteller | 0.9.0 |
 | vtm-chronicle-coteries | 0.4.6 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.49.0 |
+| vtm-chronicle-forge | 0.50.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
-| vtm-chronicle-nightdesk | 0.6.2 |
+| vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
 | vtm-chronicle-phone-bank | 0.4.2 |
 | vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Bleedr) | 0.4.0 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.16.3 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.2 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.1 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.3 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.2 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.5.1 |
-| vtm-chronicle-phone-messages | 0.14.2 |
+| vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.4 |
+| vtm-chronicle-scout (Scene Scout) | 0.15.5 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -111,6 +111,15 @@ handouts into Phone cards and news into Nightfeed cards (when = the beat's
 scene). Tonight: the beat's texts/news with Send now (the click is the
 approval), Find a picture. Also fixed the missing `Card.job` label. Tests: 199
 pass. Not tried in Foundry.
+
+## What changed recently (2026-12-09): presets per area
+
+Forge 0.50.0 + small bumps in Co-ST 0.9.0, Nightfeed 0.17.0, Bleedr 0.3.1, Holdings 0.4.3, Dead Drop
+0.2.2, Messages 0.14.3, Scout 0.15.5, Night Desk 0.6.3. Every AI call passes `area` (ids in
+`vtm-chronicle-forge/scripts/preset-areas.js`); `ai.js activePreset(area)` resolves sub-area -> area ->
+default (background jobs: none) and adds the house rules. Client settings: `presets`, `activePreset`
+(= default), `presetAreas`, `houseRules`. Vegas starter set in `preset-starters.js`. A NEW AI CALL MUST
+PASS AN AREA: `tests/forge-preset-areas-test.mjs` fails otherwise (add a new area to preset-areas.js).
 
 ## What changed recently (2026-12-08): Instruction presets that change the writing
 

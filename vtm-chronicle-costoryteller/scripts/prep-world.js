@@ -114,7 +114,7 @@ function system (draft) {
 
 /** One JSON call; returns { content, finish }. */
 async function ask (messages, { signal, onStatus }) {
-  const r = await callModel(messages, { json: true, temperature: 0.85, timeout: 300000, signal, onText: t => onStatus?.(`Writing the run sheet… (${t.length.toLocaleString()} characters)`) })
+  const r = await callModel(messages, { json: true, temperature: 0.85, timeout: 300000, signal, area: 'costoryteller.prep', onText: t => onStatus?.(`Writing the run sheet… (${t.length.toLocaleString()} characters)`) })
   return r
 }
 

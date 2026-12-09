@@ -652,7 +652,7 @@ Use only the facts given and the chronicle's own context; do not invent new even
 
 FACTS
 ${facts}`
-  return String(await f.ask(prompt, { json: false, temperature: 0.5, withMemory: true, timeout: 120000 }) ?? '').trim()
+  return String(await f.ask(prompt, { json: false, temperature: 0.5, withMemory: true, timeout: 120000, area: 'nightdesk.dawn' }) ?? '').trim()
 }
 
 const RECAP_MARKER = 'isRecapJournal'

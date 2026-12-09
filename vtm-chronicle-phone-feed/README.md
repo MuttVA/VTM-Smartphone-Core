@@ -634,3 +634,7 @@ suite's buttons. Without Core it looks as before. Not checked in Foundry.
 Copy this `vtm-chronicle-phone-feed` folder into Foundry's
 `Data\modules\` (or run `sync-to-foundry.bat`), restart Foundry, and enable
 it under **Game Settings → Manage Modules**.
+
+## Presets per area (0.17.0, 2026-12-09)
+
+With Forge 0.50.0, every Twitter request names its part (`FEED_AREAS` in `scripts/forge-link.js`): city posts and the city feed, replies and fans, SPC posts and post history, live posts, DMs, deals, exposure and hunter posts, reactions, rewrite a tweet, accounts from pictures. The memory digest and reading a screenshot are background jobs. The Forge's Connection tab picks a preset for Twitter as a whole, or for any of those parts. Not yet tried in Foundry.

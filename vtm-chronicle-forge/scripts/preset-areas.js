@@ -1,0 +1,199 @@
+/**
+ * VtM Chronicle Suite — Forge: which instruction preset writes for which part of the chronicle (0.50.0)
+ *
+ * Pure logic, no Foundry calls, so it is checked in Node.
+ *
+ * Every AI request in the suite names its AREA (a short id such as
+ * 'twitter.dm' or 'forge.profile.prose'). The Storyteller's area table maps
+ * an area, or one of its sub-areas, to a preset; anything left alone uses the
+ * default preset. Background jobs (reading a screenshot, sorting a brief,
+ * search terms...) need exact plain answers, so they use no preset unless the
+ * Storyteller picks one. The house rules (shared After-text and banned
+ * phrases) go on top of whatever preset an area uses, except background jobs
+ * and areas set to None.
+ *
+ * tests/forge-preset-areas-test.mjs also reads every AI call in the suite and
+ * fails if one has no area, or names an area that isn't listed here.
+ */
+
+import { normalizePreset, parseBanned, presetIsEmpty } from './presets.js'
+
+/**
+ * The areas, in the order the card lists them. `group` heads a block of rows; `subs` are the
+ * optional fold-out sub-areas (id -> label). `background: true` = no preset unless chosen.
+ */
+export const AREA_GROUPS = [
+  {
+    group: 'Forge',
+    areas: [
+      { id: 'forge.spc', label: 'SPCs', hint: 'Create tab SPCs and revisions, Quick SPC, the banned-phrase rewrite' },
+      { id: 'forge.item', label: 'Powers, merits and items', hint: 'Create tab, item modes' },
+      { id: 'forge.profile', label: 'Profiles (sourcebook entries)', hint: 'Profile tab', subs: { 'forge.profile.sheet': 'Sheet (the mechanics step)', 'forge.profile.prose': 'Prose (the written entry)' } },
+      { id: 'forge.lore', label: 'Lore', hint: 'Lore tab' },
+      { id: 'forge.register', label: 'Organizations', hint: 'Register tab' },
+      { id: 'forge.encounter', label: 'Hooks and encounters', hint: 'Hooks tab' },
+      { id: 'forge.charsum', label: 'Character summaries', hint: 'Summarize tab' },
+      { id: 'forge.session', label: 'Sessions', hint: 'Session tab: outlines, the live log, recaps' },
+      { id: 'forge.cogm', label: 'Co-GM chat', hint: 'the old Forge chat, used when the Co-Storyteller is off' },
+      { id: 'forge.history', label: 'Chronicle History', hint: 'condensing recaps into the History' }
+    ]
+  },
+  {
+    group: 'Co-Storyteller',
+    areas: [
+      { id: 'costoryteller.chat', label: 'Co-Storyteller chat', hint: 'the conversation, its lookups and its cards' },
+      { id: 'costoryteller.prep', label: 'Prep run sheets', hint: 'Prep tab' }
+    ]
+  },
+  {
+    group: 'Phone',
+    areas: [
+      {
+        id: 'twitter',
+        label: 'Twitter',
+        hint: 'Nightfeed',
+        subs: {
+          'twitter.city': 'City posts and the city feed',
+          'twitter.replies': 'Replies and fans (the crowd)',
+          'twitter.spc': 'SPC posts and post history',
+          'twitter.live': 'Live posts',
+          'twitter.dm': 'DMs',
+          'twitter.deal': 'Deals',
+          'twitter.exposure': 'Exposure and hunter posts',
+          'twitter.react': 'Reactions',
+          'twitter.rewrite': 'Rewrite a tweet',
+          'twitter.accounts': 'Accounts from pictures'
+        }
+      },
+      { id: 'bleedr', label: 'Bleedr', hint: 'dating profiles and chat replies', subs: { 'bleedr.profiles': 'Profiles', 'bleedr.chat': 'Chat replies' } },
+      { id: 'airbnb', label: 'Airbnb', hint: 'property listings' },
+      { id: 'deaddrop', label: 'Dead Drop', hint: 'jobs and job suggestions', subs: { 'deaddrop.jobs': 'Jobs', 'deaddrop.suggest': 'Job suggestions' } },
+      { id: 'messages', label: 'Messages', hint: 'NPC text drafts' }
+    ]
+  },
+  {
+    group: 'Night Desk and Scout',
+    areas: [
+      { id: 'nightdesk.dawn', label: 'Night Desk Dawn recap', hint: 'the recap at the end of a night' },
+      { id: 'scout.scene', label: 'Scout scene descriptions', hint: 'the paragraph sent to the image generator' }
+    ]
+  },
+  {
+    group: 'Background jobs',
+    areas: [
+      {
+        id: 'background',
+        label: 'Background jobs',
+        hint: 'exact, plain answers: no preset unless you choose one',
+        background: true,
+        subs: {
+          'background.test': 'Connection test',
+          'background.brief': 'Character brief sorting',
+          'background.names': 'Real Names page picking',
+          'background.library': 'Co-Storyteller library reading',
+          'background.digest': 'Twitter memory digest',
+          'background.screenshot': 'Reading a tweet screenshot',
+          'background.search': 'Scout photo search terms'
+        }
+      }
+    ]
+  }
+]
+
+/** Flat list: every area and sub-area id -> { id, label, parent, background }. */
+export const AREAS = (() => {
+  const out = {}
+  for (const g of AREA_GROUPS) {
+    for (const a of g.areas) {
+      out[a.id] = { id: a.id, label: a.label, group: g.group, parent: '', background: !!a.background }
+      for (const [sid, label] of Object.entries(a.subs ?? {})) out[sid] = { id: sid, label, group: g.group, parent: a.id, background: !!a.background }
+    }
+  }
+  return out
+})()
+
+export const isArea = id => Object.hasOwn(AREAS, String(id ?? ''))
+
+/** "Twitter · DMs" for the usage line ('' for no area). */
+export function areaLabel (id) {
+  const a = AREAS[id]
+  if (!a) return ''
+  return a.parent ? `${AREAS[a.parent].label} · ${a.label}` : a.label
+}
+
+/**
+ * A choice in the area table: '' = follow (a sub-area follows its area; an area follows the
+ * default preset, or none for background jobs), 'default' = the default preset, 'none' = no preset
+ * and no house rules, anything else = a preset id.
+ */
+export function readAreaMap (json) {
+  try {
+    const m = typeof json === 'string' ? JSON.parse(json || '{}') : json
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return {}
+    const out = {}
+    for (const [k, v] of Object.entries(m)) if (isArea(k) && typeof v === 'string' && v) out[k] = v.slice(0, 40)
+    return out
+  } catch { return {} }
+}
+
+/** The house rules (shared After-text and banned phrases), cleaned. */
+export function normalizeHouse (h = {}) {
+  return { after: String(h?.after ?? '').replace(/\r\n?/g, '\n').slice(0, 20000), banned: parseBanned(h?.banned) }
+}
+export function readHouse (json) {
+  try { return normalizeHouse(typeof json === 'string' ? JSON.parse(json || '{}') : json) } catch { return normalizeHouse() }
+}
+export const houseIsEmpty = h => !h || (!String(h.after ?? '').trim() && !(h.banned ?? []).length)
+
+/**
+ * Which choice applies to an area, and where it came from:
+ * { choice: 'none' | presetId, from: 'sub' | 'area' | 'default' | 'background' | 'unknown', off }.
+ * `off` = the Storyteller set this area to None (no preset AND no house rules). An unknown or
+ * missing area (a module that hasn't been updated) follows the default preset.
+ */
+export function areaChoice (area, map, defaultId) {
+  const a = AREAS[area]
+  const pick = (v, from) => ({ choice: v === 'default' ? (defaultId || 'none') : v, from, off: v === 'none' })
+  if (!a) return { choice: defaultId || 'none', from: 'unknown', off: false }
+  if (a.parent && map[area]) return pick(map[area], 'sub')
+  const top = a.parent || area
+  if (map[top]) return pick(map[top], 'area')
+  if (a.background) return { choice: 'none', from: 'background', off: true }
+  return { choice: defaultId || 'none', from: 'default', off: false }
+}
+
+/**
+ * The preset that wraps a request for this area: the chosen preset with the house rules added
+ * (their After-text after the preset's, their banned phrases joined to its list), or null for none.
+ * `name` says what was used, for the usage line.
+ */
+export function resolvePreset (area, { list = [], map = {}, defaultId = '', house = null } = {}) {
+  const { choice, off } = areaChoice(area, map, defaultId)
+  if (off) return null
+  const chosen = choice === 'none' ? null : list.find(p => p.id === choice) ?? null
+  const withHouse = !houseIsEmpty(house) && !AREAS[area]?.background
+  if (!chosen && !withHouse) return null
+  const base = chosen ? normalizePreset(chosen) : normalizePreset({ id: 'house', name: 'House rules' })
+  if (withHouse) {
+    base.after = [base.after.trim(), house.after.trim()].filter(Boolean).join('\n\n')
+    base.banned = parseBanned([...base.banned, ...house.banned])
+  }
+  if (presetIsEmpty(base)) return null
+  base.name = chosen ? (withHouse ? `${chosen.name} + house rules` : chosen.name) : 'House rules'
+  return base
+}
+
+/** Everything as one file (presets, default, area table, house rules), for another browser or another GM. */
+export const BUNDLE_FORMAT = 'vtm-forge-preset-bundle'
+export function exportBundle ({ list, defaultId, map, house }) {
+  return { format: BUNDLE_FORMAT, version: 1, presets: list.map(normalizePreset), defaultId: defaultId || '', areas: readAreaMap(map), house: normalizeHouse(house) }
+}
+/** Read a bundle: { list, defaultId, map, house }. Throws with a plain message when it isn't one. */
+export function importBundle (json) {
+  if (!json || json.format !== BUNDLE_FORMAT || !Array.isArray(json.presets)) throw new Error('That file is not a Forge preset bundle (use Import on the Presets row for a single preset).')
+  const list = json.presets.filter(p => p && typeof p === 'object').map(normalizePreset)
+  const ids = new Set(list.map(p => p.id))
+  const map = readAreaMap(json.areas)
+  for (const [k, v] of Object.entries(map)) if (!['default', 'none'].includes(v) && !ids.has(v)) delete map[k]
+  return { list, defaultId: ids.has(json.defaultId) ? json.defaultId : '', map, house: normalizeHouse(json.house) }
+}

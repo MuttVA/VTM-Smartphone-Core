@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-scout",
   "title": "VtM Chronicle Suite — Scene Scout",
   "description": "GM tool: describe a place and time (\"Fremont Street at 3 AM\"), and Scene Scout searches online photo sources for wide night shots, scores how well each fits a Vampire: the Masquerade night, crops the pick to 16:9, upscales it to 4K and makes it a Foundry scene. Higgsfield can restyle a daytime photo into night or generate a place no photo covers. Needs the small Scene Scout helper running on the GM's PC (helper/Start Scene Scout.bat).",
-  "version": "0.15.4",
+  "version": "0.15.5",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

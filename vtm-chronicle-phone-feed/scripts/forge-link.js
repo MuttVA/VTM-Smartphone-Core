@@ -81,7 +81,7 @@ export async function writeCityReaction (event, { count = 4, accounts = [], heat
     accounts: accounts.length ? accounts.map(a => `- ${a.name} (@${a.handle})`).join('\n') : '(none yet; invent fitting ones)',
     heat: heat ? `How much the city is already talking about the supernatural (0 silent to 5 out of control): ${heat.level} (${heat.tier})${heat.note ? `, "${heat.note}"` : ''}. Match the tone to that.` : ''
   })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('city') })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('city'), area: 'twitter.city' })
   const posts = Array.isArray(reply?.posts) ? reply.posts : []
   return posts
     .map(p => ({
@@ -113,7 +113,7 @@ export async function writeFanComments (post, count) {
     commenters: (post.commenters ?? []).length ? post.commenters.map((c, i) => `${i + 1}. ${c}`).join('\n') : '(strangers from around the city)'
   })
   // Fan chatter doesn't need the whole chronicle; it keeps these requests small and cheap.
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), timeout: 45000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('fans'), area: 'twitter.replies', timeout: 45000 })
   return (Array.isArray(reply?.comments) ? reply.comments : [])
     .map(c => String(c ?? '').trim().slice(0, 140))
     .filter(Boolean)
@@ -130,7 +130,7 @@ export async function syncMemory (digest, { useAi = true } = {}) {
   if (!api?.upsertSection) throw new Error('This needs a newer Forge (with the upsertSection API).')
   let text = digest
   if (useAi && forgeReady()) {
-    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: mem('memory') })
+    text = await api.ask(build('memory', { digest }), { json: false, temperature: 0.4, withMemory: mem('memory'), area: 'background.digest' })
     text = String(text ?? '').trim() || digest
   }
   await api.upsertSection(MEMORY_TITLE, text)
@@ -166,7 +166,7 @@ export async function writeNpcSocial (npc, setup = null) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
   const prompt = withSetup('npc', { character: characterLines(npc) }, setup)
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('npc') })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('npc'), area: 'twitter.spc' })
   return {
     hasAccount: setup?.mode === 'yes' ? true : reply?.hasAccount !== false,
     handle: String(reply?.handle ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20),
@@ -196,7 +196,7 @@ export async function writeHistory (account, count, setup = null) {
     character: characterLines(account.character ?? {}),
     count
   }, setup)
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('history'), timeout: 120000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('history'), area: 'twitter.spc', timeout: 120000 })
   return Array.isArray(reply?.posts) ? reply.posts.slice(0, count) : []
 }
 
@@ -208,7 +208,7 @@ export async function writeHistory (account, count, setup = null) {
 export async function writeLiveChat (live, count = 8) {
   const api = forgeApi()
   if (!api || count < 1) return []
-  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: mem('live'), timeout: 45000 })
+  const reply = await api.ask(build('live', { ...live, count }), { system: sys(), json: true, temperature: 1, withMemory: mem('live'), area: 'twitter.live', timeout: 45000 })
   return (Array.isArray(reply?.comments) ? reply.comments : [])
     .map(c => String(c ?? '').trim().slice(0, 140))
     .filter(Boolean)
@@ -223,7 +223,7 @@ export async function writeLiveChat (live, count = 8) {
 export async function writeDmReplies (chat) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
-  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, withMemory: mem('dm'), timeout: 60000 })
+  const reply = await api.ask(build('dm', chat), { system: sys(), json: true, temperature: 0.95, withMemory: mem('dm'), area: 'twitter.dm', timeout: 60000 })
   return (Array.isArray(reply?.replies) ? reply.replies : [])
     .map(r => String(r ?? '').trim().slice(0, 1000))
     .filter(Boolean)
@@ -237,7 +237,7 @@ export async function writeDmReplies (chat) {
 export async function writeDeal (account) {
   const api = forgeApi()
   if (!api) return null
-  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: mem('deal'), timeout: 60000 })
+  const reply = await api.ask(build('deal', account), { system: sys(), json: true, temperature: 1, withMemory: mem('deal'), area: 'twitter.deal', timeout: 60000 })
   const brand = String(reply?.brand ?? '').trim().slice(0, 40)
   const pitch = String(reply?.pitch ?? '').trim().slice(0, 500)
   if (!brand || !pitch) return null
@@ -256,7 +256,7 @@ export async function writeDeal (account) {
 export async function writeExposure (details) {
   const api = forgeApi()
   if (!api) return null
-  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, withMemory: mem('exposure'), timeout: 60000 })
+  const reply = await api.ask(build('exposure', details), { system: sys(), json: true, temperature: 1, withMemory: mem('exposure'), area: 'twitter.exposure', timeout: 60000 })
   const text = String(reply?.text ?? '').trim().slice(0, 500)
   if (!text) return null
   const name = String(reply?.name ?? '').trim().slice(0, 40) || 'someone'
@@ -275,7 +275,7 @@ export async function writeExposure (details) {
 export async function writeReaction (details) {
   const api = forgeApi()
   if (!api) return ''
-  const reply = await api.ask(build('react', { ...details, character: characterLines(details.character ?? {}), thread: details.thread || '(none yet)' }), { system: sys(), json: true, temperature: 0.95, withMemory: mem('react'), timeout: 45000 })
+  const reply = await api.ask(build('react', { ...details, character: characterLines(details.character ?? {}), thread: details.thread || '(none yet)' }), { system: sys(), json: true, temperature: 0.95, withMemory: mem('react'), area: 'twitter.react', timeout: 45000 })
   return String(reply?.text ?? '').trim().slice(0, 300)
 }
 
@@ -287,9 +287,12 @@ export async function writeReaction (details) {
 export async function writeHunterPost (details) {
   const api = forgeApi()
   if (!api) return ''
-  const reply = await api.ask(build('hunter', details), { system: sys(), json: true, temperature: 1, withMemory: mem('hunter'), timeout: 60000 })
+  const reply = await api.ask(build('hunter', details), { system: sys(), json: true, temperature: 1, withMemory: mem('hunter'), area: 'twitter.exposure', timeout: 60000 })
   return String(reply?.text ?? '').trim().slice(0, 400)
 }
+
+/** 0.17.0: which instruction-preset area each prompt writes for (Forge 0.50.0, preset-areas.js). */
+export const FEED_AREAS = { city: 'twitter.city', fans: 'twitter.replies', memory: 'background.digest', npc: 'twitter.spc', history: 'twitter.spc', live: 'twitter.live', dm: 'twitter.dm', deal: 'twitter.deal', exposure: 'twitter.exposure', react: 'twitter.react', hunter: 'twitter.exposure', cityfeed: 'twitter.city', castimage: 'twitter.accounts', xrewrite: 'twitter.rewrite', xshot: 'background.screenshot', voice: 'twitter' }
 
 /** For the prompt editor's "Try it": sends one job's prompt as written right now. */
 export async function tryPrompt (id, text, vars, voiceText, withMemory = false) {
@@ -300,7 +303,7 @@ export async function tryPrompt (id, text, vars, voiceText, withMemory = false) 
   const prompt = id === 'voice'
     ? 'Write one short post a local nightlife account might make tonight.'
     : buildPrompt(id, { city: chronicleCity(), ...vars }, overrides)
-  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides, { city: chronicleCity() }) }), json, temperature: 1, withMemory, timeout: 60000 })
+  const reply = await api.ask(prompt, { ...(id === 'memory' ? {} : { system: systemPrompt(overrides, { city: chronicleCity() }) }), json, temperature: 1, withMemory, timeout: 60000, area: FEED_AREAS[id] ?? 'twitter' })
   return typeof reply === 'string' ? reply : JSON.stringify(reply, null, 2)
 }
 
@@ -325,7 +328,7 @@ export async function writeCityFeed ({ count = 10, accounts = [], heat = null, t
     theme: String(theme ?? '').trim() ? `Note from the Storyteller for this batch: ${String(theme).trim()}` : '',
     when
   })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('cityfeed'), timeout: 150000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('cityfeed'), area: 'twitter.city', timeout: 150000 })
   const known = new Set(accounts.map(a => a.handle))
   return (Array.isArray(reply?.posts) ? reply.posts : [])
     .map(p => ({
@@ -351,7 +354,7 @@ export async function writeAccountFromImage (imageUrl, { notes = '', voices = []
     voices: voices.map(v => `- ${v.id}: ${v.label}`).join('\n'),
     count: Math.max(0, Math.min(6, Math.round(count)))
   })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.95, withMemory: mem('castimage'), timeout: 150000, images: [imageUrl] })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.95, withMemory: mem('castimage'), area: 'twitter.accounts', timeout: 150000, images: [imageUrl] })
   if (!reply || typeof reply !== 'object') throw new Error('The AI sent back nothing usable.')
   return {
     name: String(reply.name ?? '').trim(),
@@ -380,7 +383,7 @@ export async function writeXRewrite ({ original = '', accounts = [], note = '' }
     accounts: accounts.map(a => `- ${a.name} @${a.handle} (${a.voiceLabel || a.voice})${a.bio ? ` — ${a.bio}` : ''}${a.personality ? ` — How they post: ${a.personality}` : ''}`).join('\n'),
     note: String(note ?? '').trim() ? `Note from the Storyteller: ${String(note).trim()}` : ''
   })
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('xrewrite'), timeout: 120000 })
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 0.9, withMemory: mem('xrewrite'), area: 'twitter.rewrite', timeout: 120000 })
   const text = String(reply?.text ?? '').trim().slice(0, 500)
   if (!text) throw new Error('The AI sent back nothing usable.')
   return {
@@ -397,7 +400,7 @@ export async function writeXRewrite ({ original = '', accounts = [], note = '' }
 export async function readPostScreenshot (imageUrl) {
   const api = forgeApi()
   if (!api) throw new Error('Forge is not active.')
-  const reply = await api.ask(build('xshot', {}), { system: 'You read screenshots exactly and reply with JSON only.', json: true, temperature: 0.1, withMemory: false, timeout: 120000, images: [imageUrl] })
+  const reply = await api.ask(build('xshot', {}), { system: 'You read screenshots exactly and reply with JSON only.', json: true, temperature: 0.1, withMemory: false, timeout: 120000, images: [imageUrl], area: 'background.screenshot' })
   if (!reply || typeof reply !== 'object') throw new Error('The AI sent back nothing usable.')
   const likes = Number(reply.likes)
   return {

@@ -100,6 +100,7 @@ without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 ## Changelog
 
+- 0.2.2 (2026-12-09): with Forge 0.50.0, AI jobs and job suggestions name the **Dead Drop** preset area (parts: Jobs, Job suggestions), so the preset picked for Dead Drop on the Forge's Connection tab writes them. Not yet tried in Foundry.
 - 0.2.1 (2026-12-08): sideways phone (Phone 0.32 wide mode). The tab bar becomes a rail on the left,
   job cards sit side by side, and an open job shows the pitch and facts on the left and the crew,
   steps and buttons on the right (player and Storyteller). Upright is unchanged. Test:
