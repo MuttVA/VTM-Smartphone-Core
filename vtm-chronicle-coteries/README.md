@@ -94,6 +94,11 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   agree. Whatever the coterie had written before moves over the first time
   (GM, once). Without Holdings it works as before (0.4.6, not yet tried in
   Foundry).
+- **Tidy group folders.** In the Actors sidebar every coterie,
+  organization, cell and pack header looks like an ordinary folder: full
+  width, left-aligned, the same height and colour whatever the group type
+  or open/closed state, with nested groups indented under a guide line
+  (0.4.7).
 
 ## Scope notes
 
