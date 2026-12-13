@@ -225,7 +225,7 @@ export function mergeLine (text, line) {
 
 /** The interview the Co-Storyteller runs for one area. */
 export function interviewPrompt (area, city) {
-  return `Interview me to build ${areaName(area).toLowerCase()} for ${city}. First read the city board (read_city_board) and what the chronicle already has on it, so you don't ask what we already know. Then ask me at most three sharp questions at a time, and for each gap pitch two concrete options of your own (names, places, wants, the cost to the coterie). Push back when an answer contradicts canon or makes the city less dangerous. As soon as something is settled, put it on the board with propose_board (status "agreed"); ideas I like but haven't settled go on as "idea".`
+  return `Help me build ${areaName(area).toLowerCase()} for ${city}. First read the city board (read_city_board) and the sheets of everyone already in it (read_characters), so you never ask what we already know. Then write it up the way you would run it: everything established, and every gap filled with your own concrete choices built from what exists (names, places, wants, what it costs the coterie), with your new choices marked as yours. Push back where something contradicts the sheets or makes the city less dangerous. Put what is established on the board with propose_board as "agreed" and your new choices as "idea". End with at most one question, only if the answer would change everything.`
 }
 
 export function pitchPrompt (area, city) {

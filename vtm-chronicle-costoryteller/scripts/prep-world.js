@@ -127,7 +127,7 @@ export async function buildRunSheet (draft, { signal, onStatus = () => {} } = {}
   if (draft.depth !== 'quick') {
     onStatus('Looking things up…')
     const convo = newConversation({ depth: draft.depth, coterieId: draft.coterieId })
-    const turn = await runTurn(convo, { message: researchPrompt(draft), depth: draft.depth, signal, onEvent: ev => { if (ev.type === 'status') onStatus(ev.text) } })
+    const turn = await runTurn(convo, { table: true, message: researchPrompt(draft), depth: draft.depth, signal, onEvent: ev => { if (ev.type === 'status') onStatus(ev.text) } })
     notes = turn.content
   }
   onStatus('Gathering the chronicle…')

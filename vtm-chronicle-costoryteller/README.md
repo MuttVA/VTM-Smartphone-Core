@@ -149,6 +149,28 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## Simpler and sharper (0.11.0)
+
+Reworked after reading real conversations, where it quizzed the Storyteller, trusted old Memory over
+the sheets, answered with A/B menus and lost what was settled.
+
+- **Three places**: **Talk**, **Prep** and **Tonight**. The Chronicle loop, City board, Library and
+  Settings sit behind the gear. Talk opens with one status line: the four stages as dots, the next
+  step and a **Go** button.
+- **Depth is automatic** (quick, normal or deep by what you ask). Lookup rounds are 3, 7 and 12.
+- **It reads first**: any character named in your message gets their sheet sent along, once per
+  conversation, and the sheet wins over the Memory (it proposes a Memory fix when they disagree).
+  New tool `read_characters` reads up to 12 sheets at once for bulk jobs.
+- **It makes the call**: no option menus, at most one question, replies under about 300 words.
+- **Settled facts are saved**: corrections land in the Memory section "Settled with the Storyteller".
+- **The table only when it matters**: the live snapshot goes along only from Tonight, from Prep, or
+  when you talk about tonight or the table.
+- **Text is kept beside cards**: what it writes next to its tool calls is no longer dropped.
+- **Fewer cards**: Memory, character notes, threads and city board cards apply at once, marked with a
+  bolt and an **Undo** button. An agreed city board entry also writes its Memory and character
+  notes into the Forge straight away, so the board is no longer a second copy to keep in sync.
+- Settings: the default depth is gone; tool mode and the table option are under **Advanced**.
+
 ## Start fresh (0.10.0)
 
 A soft reset, at the bottom of the **Persona** tab. Tick what to clear: conversations, the city

@@ -331,5 +331,22 @@ ok(ripeB.some(r => r.id === 'city:e3') && !ripeB.some(r => r.id === 'city:e4'), 
   ok(!/data-prepscout/.test(Pr.runSheetHtml(rs2, { live: true })), 'no buttons without Scout and Maps')
 }
 
+// --- 0.11.0: sheets of the characters named, the read_characters tool, the working rules
+{
+  const saved = globalThis.game
+  globalThis.game = { actors: { contents: ['Vincent Morello', 'Pretty Ricky', 'Quinn Wycliffe', 'Ambrose Wycliffe', 'Lamar "Blud" Kingston', 'Lamar Kingston'].map((name, i) => ({ id: 'a' + i, name })) } }
+  ok(T.namedActors('his casino is the Bellagio, check Vincent').map(a => a.name).join() === 'Vincent Morello', 'a unique first name finds the sheet')
+  ok(T.namedActors('Pretty Ricky has a club').length === 1, 'a full name finds the sheet')
+  ok(!T.namedActors('what about Wycliffe or Kingston?').length, 'a shared surname finds nobody')
+  globalThis.game = saved
+  ok(T.ALL_TOOLS.some(f => f.function.name === 'read_characters'), 'read_characters is offered')
+  const rules = P.operatingRules({})
+  ok(/Look before you ask/.test(rules) && /sheet wins|go with the sheet/.test(rules) && /Settled with the Storyteller/.test(rules) && /Option A/.test(rules), 'the working rules')
+}
+
+// --- 0.11.0: automatic depth
+ok(P.autoDepth('who is the sheriff?') === 'quick' && P.autoDepth('Let\'s do the cards for all of the existing SPCs') === 'deep' && P.autoDepth('Help me build the court') === 'deep' && P.autoDepth('Write the Booty Ho as Ricky watches from the booth, moody and loud, two paragraphs') === 'normal', 'autoDepth')
+ok(P.STARTERS[0][1] === 'Build the city with me', 'Build the city is a starter in Talk')
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

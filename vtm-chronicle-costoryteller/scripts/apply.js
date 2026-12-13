@@ -8,10 +8,10 @@
  * Returns a short line saying what was done.
  */
 
-import { getSections, addSection, updateSection, getThreads, saveThreads, normalizeThread, getOrgs, saveOrg, normalizeOrg, claims, getBoons, saveBoons, personNoteHtml, forgeApi, normalizeLore, condenseLore, loreToHtml, loreGmHtml, createLoreJournal } from './forge-bridge.js'
-import { putEntry, markPorted } from './board-world.js'
-import { lineKey, mergeLine } from './board.js'
-import { cardProblem } from './cards.js'
+import { getSections, addSection, updateSection, removeSection, getThreads, saveThreads, normalizeThread, getOrgs, saveOrg, normalizeOrg, claims, getBoons, saveBoons, personNoteHtml, forgeApi, normalizeLore, condenseLore, loreToHtml, loreGmHtml, createLoreJournal } from './forge-bridge.js'
+import { putEntry, markPorted, getBoard, saveBoard } from './board-world.js'
+import { lineKey, mergeLine, portPlan, normalizeEntry } from './board.js'
+import { cardProblem, normalizeData } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
@@ -193,4 +193,85 @@ export async function applyCard (card) {
   if (card.link?.boardId) await markPorted(card.link.boardId, { kind: card.type, ref: '', result })
   try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('costoryteller.applied', { type: card.type, result }) } catch { /* the wire is optional */ }
   return result
+}
+
+// ------------------------------------------------------------------ 0.11: applied at once, with Undo
+
+/**
+ * The cards that only touch the Storyteller's own notes are applied the moment they arrive, each with an Undo:
+ * Memory, GM notes on a character, threads and the city board. Anything the players see, and anything that makes a
+ * new document (an SPC sheet, a journal, a Lore place, a Register entry, a boon, a job), still waits for Apply.
+ */
+export const AUTO_TYPES = ['memory', 'person', 'thread', 'board']
+
+/** What Undo needs to put back, taken just before the card is applied. */
+export function snapshotFor (card) {
+  const d = card.data ?? {}
+  switch (card.type) {
+    case 'memory': {
+      const s = getSections().find(x => lc(x.title) === lc(d.title))
+      return s && d.mode !== 'new' ? { kind: 'section', id: s.id, text: s.text } : { kind: 'newSection', ids: getSections().map(x => x.id) }
+    }
+    case 'person': {
+      const a = findActor(d.name)
+      return a ? { kind: 'actor', id: a.id, notes: a.system?.privatenotes ?? '' } : null
+    }
+    case 'thread': return { kind: 'threads', list: foundry.utils.deepClone(getThreads()) }
+    case 'board': return { kind: 'board', list: foundry.utils.deepClone(getBoard()), memory: getSections().map(x => ({ id: x.id, text: x.text })) }
+    default: return null
+  }
+}
+
+/** Put back what a card changed. */
+export async function undoCard (card) {
+  const u = card.undo
+  if (!u) throw new Error('Nothing to undo for this card.')
+  if (u.kind === 'section') await updateSection(u.id, { text: u.text })
+  if (u.kind === 'newSection') for (const s of getSections()) if (!u.ids.includes(s.id)) await removeSection(s.id)
+  if (u.kind === 'actor') await game.actors.get(u.id)?.update({ 'system.privatenotes': u.notes })
+  if (u.kind === 'threads') await saveThreads(u.list)
+  if (u.kind === 'board') {
+    await saveBoard(u.list.map(normalizeEntry))
+    // a board card also wrote its Memory lines and notes: put the sections back as they were, drop new ones
+    const before = new Map((u.memory ?? []).map(x => [x.id, x.text]))
+    for (const s of getSections()) {
+      if (!before.has(s.id)) await removeSection(s.id)
+      else if (before.get(s.id) !== s.text) await updateSection(s.id, { text: before.get(s.id) })
+    }
+    for (const n of u.notes ?? []) await game.actors.get(n.id)?.update({ 'system.privatenotes': n.notes })
+  }
+  try { game.modules.get('vtm-chronicle-core')?.api?.wire?.emit?.('costoryteller.undone', { type: card.type }) } catch { /* optional */ }
+  return 'undone'
+}
+
+/**
+ * Apply a card now, keeping its Undo. For an agreed city board entry the safe parts of "port to the Forge" are done
+ * at once (its Memory lines, and a GM note when the character's sheet exists), so the Forge holds the same truth;
+ * the parts that make new documents come back as cards (returned in `more`).
+ */
+export async function applyNow (card, { has = { actor: n => (game.actors?.contents ?? []).some(a => lc(a.name) === lc(n)) }, city = 'the city' } = {}) {
+  const undo = snapshotFor(card)
+  if (undo?.kind === 'board') undo.notes = []
+  const result = await applyCard(card)
+  const more = []
+  const done = [result]
+  if (card.type === 'board' && card.data.status === 'agreed') {
+    const e = getBoard().find(x => lc(x.name) === lc(card.data.name) && x.area === card.data.area)
+    if (e) {
+      let all = true
+      for (const [type, data] of portPlan(e, { has, city })) {
+        if (type === 'memory') { done.push(await applyCard({ type, data: normalizeData(type, data) })); continue }
+        if (type === 'person') {
+          const a = findActor(data.name)
+          if (a) undo.notes.push({ id: a.id, notes: a.system?.privatenotes ?? '' })
+          done.push(await applyCard({ type, data: normalizeData(type, data) }))
+          continue
+        }
+        all = false
+        more.push([type, data, e.name])
+      }
+      if (all) await markPorted(e.id, { kind: 'auto', ref: '', result: done.join('; ') })
+    }
+  }
+  return { result: done.join('; '), undo, more }
 }

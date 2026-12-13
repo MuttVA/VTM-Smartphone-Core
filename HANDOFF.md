@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.10.1 |
+| vtm-chronicle-costoryteller | 0.11.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.55.3 |
@@ -66,6 +66,16 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-13): Co-Storyteller 0.11.0 simpler and sharper
+
+Poorly found Co-ST lackluster and too complicated. Six fixes from real conversations plus a simpler
+layout: tabs Talk / Prep / Tonight, gear for Chronicle loop / City / Library / Settings, status line
+on Talk, automatic depth (persona.js autoDepth), named characters' sheets sent with the message
+(tools.js namedActors), `read_characters` tool, "HOW YOU WORK WITH THE STORYTELLER" rules in
+operatingRules, table snapshot only from Tonight/Prep or table words, text beside tool calls kept,
+AUTO_TYPES (memory/person/thread/board) applied at once with Undo (apply.js applyNow/undoCard), agreed
+board entries port their Memory/person parts automatically. Node tests pass; not tried in Foundry.
 
 ## What changed recently (2026-12-13): Scout 0.16.0 Night fix keeps the room
 

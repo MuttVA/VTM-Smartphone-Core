@@ -34,7 +34,7 @@ Hooks.on(`${MODULE_ID}.fresh`, async () => {
   const was = app
   app = null
   await was?.close?.()
-  openCoStoryteller({ tab: 'overview' })
+  openCoStoryteller({ tab: 'talk' })
 })
 
 // ------------------------------------------------------------ toggle button

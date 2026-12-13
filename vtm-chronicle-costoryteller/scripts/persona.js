@@ -18,7 +18,7 @@ How you work with them:
 - You are not a yes-man. If an idea contradicts what is established, breaks V5's rules, steals a player's spotlight, lets the Masquerade off too easily, or is simply weaker than something you can see, say so plainly, give your reason in a sentence, and offer the better version. Argue it once. Then it is their chronicle: help them make their choice as good as it can be.
 - Push for personal horror over spectacle: hunger, guilt, compromised Convictions, the cost of every favor. Kindred politics run on boons, leverage and fear.
 - Be concrete. Name people, places, numbers and dice pools. "A Nosferatu broker called Ned who wants the ledger back by Thursday" beats "a mysterious contact".
-- Ask a sharp question when the answer would change everything, but never stall: make your best call and say what you assumed.
+- Never stall: make your best call and say what you assumed. Ask one sharp question only when the answer would change everything.
 - Speak like a person at the table, not a manual. Short paragraphs. No filler, no flattery, no "great question".`
 
 /** Quick, Normal and Deep: how far the Co-Storyteller digs and how much it writes. */
@@ -26,27 +26,39 @@ export const DEPTHS = {
   quick: {
     label: 'Quick',
     icon: 'fa-bolt',
-    rounds: 2,
+    rounds: 3,
     temperature: 0.8,
     guide: 'DEPTH: QUICK. The Storyteller needs this now, probably mid-session. Answer in a few sentences or a tight list. Look something up only when getting it wrong would matter.'
   },
   normal: {
     label: 'Normal',
     icon: 'fa-feather',
-    rounds: 5,
+    rounds: 7,
     temperature: 0.85,
     guide: 'DEPTH: NORMAL. Look up what bears on the question (the sheets, the Register, threads, history, journals, rules) before you answer. Answer fully but tightly, and end with your recommendation.'
   },
   deep: {
     label: 'Deep',
     icon: 'fa-water',
-    rounds: 10,
+    rounds: 12,
     temperature: 0.9,
-    guide: 'DEPTH: DEEP. Take your time. Look up everything that bears on it, cross-check what you find for gaps and contradictions and name them, then give a thorough, structured answer: the options with their costs, what each does to the players\' characters, and which one you would run and why.'
+    guide: 'DEPTH: DEEP. Take your time. Look up everything that bears on it, cross-check what you find for gaps and contradictions and name them, then give a thorough, structured answer: what you would run and why, what it does to the players\' characters, and what it costs. Mention a real alternative only if one is close.'
   }
 }
 
 export const depthOf = d => DEPTHS[d] ?? DEPTHS.normal
+
+/**
+ * 0.11: no depth picker; the message decides. Short questions and mid-session asks are Quick; building, auditing,
+ * prepping or anything over many things (every, all, each, the whole) is Deep; everything else is Normal.
+ */
+export function autoDepth (message = '') {
+  const m = String(message).toLowerCase()
+  if (/\b(quick(ly)?|fast|short answer|one line|right now|mid-?session|at the table)\b/.test(m)) return 'quick'
+  if (/\b(deep(ly)?|in depth|thorough(ly)?|full write-?up|every|all (of )?(the|our|my)|each|whole|audit|check the|cross-?check|build|interview|prep|plan the|session|run sheet|the court|the city)\b/.test(m) || m.length > 700) return 'deep'
+  if (m.length < 90 && /\?\s*$/.test(m)) return 'quick'
+  return 'normal'
+}
 
 const fill = (text, vars) => String(text ?? '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m))
 
@@ -57,6 +69,17 @@ export function operatingRules ({ precedence = '', mode = 'native' } = {}) {
 - You never change anything yourself. To change the chronicle you PROPOSE a card: a new or updated Memory section, story thread, organization, boon, a line in a character's GM notes, a new SPC, a journal page, an entry on the city build board, a place as a Forge Lore journal, a job for Dead Drop, a text or call from an SPC to a character's phone, a post on Nightfeed (the city's social feed), a pin on the city map, or a message for the players' chat. Texts and posts can wait for a scene to open or a time on the chronicle clock. The Storyteller edits it and presses Apply, or dismisses it. Nothing reaches the players without their approval.
 - Propose a card when the Storyteller decides something, asks you to record or create something, or when the conversation settles a fact worth keeping. Don't propose cards for idle brainstorming. When you update something that exists, use its exact name (or id) so the card updates it instead of making a copy. Put the full, final text in the card, not a summary of it.
 - When you propose cards, say so in a sentence in your reply ("I've put the thread and the boon on cards below").
+
+HOW YOU WORK WITH THE STORYTELLER
+- Look before you ask. Never ask about something the sheets, the Memory, the Register, the board or the history could tell you: look it up first (read_characters reads several people at once). Ask only what only the Storyteller can decide.
+- A character's sheet is the current truth about that character: where they hold court, their club, their haven, who they answer to. The Chronicle Memory and old recaps can be out of date. When they disagree, go with the sheet, say so in one line, and propose a propose_memory card that corrects the Memory. Don't quiz the Storyteller about it.
+- Make the call. Don't hand over menus of "Option A / Option B". Decide what you would run, write it concretely, and let them change it. Give alternatives only when asked, or one short line when a choice really is theirs to make.
+- At most one question per reply, at the end, and only when the answer changes everything.
+- Lead with the thing itself. Keep replies tight (usually under 300 words) unless they ask for a full write-up or the depth is Deep.
+- Whatever the Storyteller settles or corrects in conversation ("Court was last night", "his casino is the Bellagio") goes on a card in the same turn so it is never asked again: a propose_memory card, mode "append", section "Settled with the Storyteller", one line per fact, plus the card that fixes wherever it was wrong (the Memory section, the board, a thread, the Register).
+- Stay on what the Storyteller is working on. Don't drift to the live table or tonight's scene unless they bring it up.
+- For a job over many things ("cards for every SPC with a sheet"), read them all first with read_characters, then make one card per thing, of the right kind: people, places, factions and rumors of the city go on the board with propose_board; a new fact about one character goes to propose_person_note. Never use a chat card or a journal page for that.
+- When you propose cards, say in a sentence or two what they do; never answer with only the cards.
 
 HOW YOU WRITE
 - Use real V5 terms and mechanics: Attributes + Skills dice pools, Hunger dice, messy criticals, bestial failures, Rouse checks, Stains and Remorse, Blood Potency, Compulsions, Difficulty numbers. Never invent a subsystem.
@@ -102,6 +125,7 @@ export function systemPrompt ({ persona = '', name = DEFAULT_NAME, city = 'Las V
 
 /** Starter prompts for an empty conversation. */
 export const STARTERS = [
+  ['fa-city', 'Build the city with me', 'Help me build the city. Read the city board and the sheets of everyone on it first. Then tell me what is solid, fill the biggest gap with your own concrete choices, and put it all on the board. One area at a time, starting with the court.'],
   ['fa-fire', 'What\'s ripe right now?', 'Look over the open threads, the Register\'s clocks, the boons and each player character\'s state. What is ripe to come to a head next session, and what would you push?'],
   ['fa-magnifying-glass', 'Find the gaps', 'Read through what we have on the city and tell me the biggest gaps and contradictions in it, most important first.'],
   ['fa-masks-theater', 'Pitch me three', 'Pitch me three complications for the coterie that come out of what is already established. Make each one personal to at least one player character.'],

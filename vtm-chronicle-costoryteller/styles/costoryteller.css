@@ -429,3 +429,16 @@ body:not(.vtmc-ui) #vtm-cost-toggle { border: 1px solid #c0384c; background: rad
 /* 0.10: Start fresh */
 .vtm-cost-fresh { display: grid; gap: 6px; }
 .vtm-cost-fresh h3 { margin: 0; }
+
+/* 0.11: three tabs, the gear, the status line over Talk */
+.vtm-cost-tabs { flex-wrap: wrap; }
+.vtm-cost-more { display: inline-flex; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 1px solid var(--cost-line); }
+.vtm-cost-tab.is-small { font-size: 0.85em; opacity: 0.85; }
+.vtm-cost-statusline { display: flex; align-items: center; gap: 6px; padding: 4px 10px; margin: 0 0 4px; border-bottom: 1px solid var(--cost-line); font-size: var(--vtmc-text-sm, 12px); }
+.vtm-cost-statusline b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vtm-cost-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); flex: none; }
+.vtm-cost-dot.is-done { background: var(--vtmc-success, #46a758); }
+.vtm-cost-dot.is-now { background: var(--cost-accent); }
+.vtm-cost-dot.is-todo { background: var(--vtmc-gold, #d4a64a); }
+.vtm-cost-autodepth { font-size: 0.85em; }
+.vtm-cost-advanced summary { cursor: pointer; margin: 4px 0; }

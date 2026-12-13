@@ -28,6 +28,7 @@ export const LOOKUP_TOOLS = [
   fn('search_memory', 'Search the Chronicle Memory (the Storyteller\'s own notes on the chronicle) for passages about something, or read one section whole by its title.', { query: S('what to look for'), section: S('a section title to read whole (optional)') }),
   fn('search_cast', 'List the people of the chronicle (SPCs and the players\' characters) who match a name, clan, place or group, with one line each. Leave query empty for everyone.', { query: S('a name, clan, role, place or group (optional)') }),
   fn('read_character', 'Read one character in full: who they are, their story and secrets, and their sheet (clan, Hunger, Humanity and Stains, Health and Willpower, Convictions and Touchstones, ambition and desire, Attributes, Skills, Disciplines and powers, merits and flaws, and the GM notes).', { name: S('the character\'s name') }, ['name']),
+  fn('read_characters', 'Read several characters in full at once (up to 12): use it instead of read_character when a question or job touches many people, such as the court, a clan or every SPC.', { names: { type: 'array', items: { type: 'string' }, description: 'the characters\' names' } }, ['names']),
   fn('list_register', 'List every organization in the Register (sects, courts, coteries, cults, hunters, mortal powers) with its standing with the coterie and its next move.', {}),
   fn('read_org', 'Read one organization\'s full record from the Register: what they want, the face they show, their secret, their clock, ties, people, holdings and boons.', { name: S('the organization\'s name') }, ['name']),
   fn('list_boons', 'List the boons ledger: who owes whom, at what weight, and whether it was called in or paid. Give a name to see only the boons that involve it.', { name: S('a person or organization (optional)'), all: { type: 'boolean', description: 'include paid and broken boons' } }),
@@ -64,6 +65,7 @@ const LABELS = {
   search_memory: a => `Memory${a.section ? ` › ${a.section}` : a.query ? `: ${a.query}` : ''}`,
   search_cast: a => `Cast${a.query ? `: ${a.query}` : ''}`,
   read_character: a => `Sheet › ${a.name}`,
+  read_characters: a => `Sheets › ${(a.names ?? []).slice(0, 4).join(', ')}${(a.names ?? []).length > 4 ? ` +${a.names.length - 4}` : ''}`,
   list_register: () => 'Register',
   read_org: a => `Register › ${a.name}`,
   list_boons: a => `Boons${a.name ? ` › ${a.name}` : ''}`,
@@ -160,6 +162,30 @@ function readCharacter ({ name }) {
   return [sheetText(a), entry?.bio && `STORY\n${cut(entry.bio, 4000)}`].filter(Boolean).join('\n\n')
 }
 
+/**
+ * 0.11: the characters a message names, so their sheets go with it (the model used to ask about things a sheet said).
+ * Matches a full name, or a first or last name of 4+ letters that only one character has. At most `max`.
+ */
+export function namedActors (text, max = 6) {
+  const t = ` ${lc(text).replace(/[^a-z0-9' ]+/g, ' ')} `
+  if (t.trim().length < 3) return []
+  const all = (game.actors?.contents ?? []).filter(a => a.name)
+  const parts = new Map()
+  for (const a of all) {
+    for (const w of lc(a.name).replace(/["“”(][^"“”)]*["“”)]/g, ' ').split(/[^a-z0-9']+/).filter(x => x.length >= 4)) parts.set(w, parts.has(w) ? null : a)
+  }
+  const hit = new Map()
+  for (const a of all) {
+    const full = lc(a.name).replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    if (full.length >= 3 && t.includes(` ${full} `)) hit.set(a.id, a)
+  }
+  for (const [w, a] of parts) if (a && t.includes(` ${w} `)) hit.set(a.id, a)
+  return [...hit.values()].slice(0, max)
+}
+
+/** Their sheets, for the message. */
+export const namedSheets = (text, max = 6) => namedActors(text, max).map(a => readCharacter({ name: a.name })).join('\n\n=====\n\n')
+
 function listRegister () {
   const orgs = getOrgs()
   if (!orgs.length) return 'The Register is empty.'
@@ -236,6 +262,7 @@ export async function runTool (name, args = {}) {
       case 'search_memory': text = searchMemory(a); break
       case 'search_cast': text = searchCast(a); break
       case 'read_character': text = readCharacter(a); break
+      case 'read_characters': text = (Array.isArray(a.names) ? a.names : String(a.names ?? '').split(',')).map(x => String(x).trim()).filter(Boolean).slice(0, 12).map(name => readCharacter({ name })).join('\n\n=====\n\n') || 'Name the characters.'; break
       case 'list_register': text = listRegister(); break
       case 'read_org': text = readOrg(a); break
       case 'list_boons': text = listBoons(a); break

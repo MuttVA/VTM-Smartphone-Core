@@ -180,7 +180,7 @@ async function ask (app, prompt, { label, kind = 'help', depth = 'quick', speake
   }
   const before = convo.messages.length
   try {
-    const out = await runTurn(convo, {
+    const out = await runTurn(convo, { table: true,
       message: prompt,
       depth,
       signal: ls.abort.signal,

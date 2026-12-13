@@ -14,7 +14,9 @@
 import { PARTS, DEFAULT_PARTS, whatIsThere, startFresh, lastArchive, restoreLast } from './reset.js'
 import { chronicleCity, isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAttachment, forgeApi } from './forge-bridge.js'
 import { runTurn, toolMode } from './agent.js'
-import { applyCard } from './apply.js'
+import { applyCard, undoCard } from './apply.js'
+import { chronicleLoop } from './loop.js'
+import { loopSnapshot } from './loop-world.js'
 import { CARD_TYPES, cardFromForm, blankCard } from './cards.js'
 import { DEFAULT_PERSONA, DEPTHS, STARTERS } from './persona.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
@@ -38,7 +40,9 @@ const when = t => {
 
 const SAVE_DECIDED = 'Look back over this whole conversation. Propose a card for every decision we made and every fact we settled that is not already in the chronicle: city board entries (marked agreed), Memory sections, threads, Register entries, boons, GM notes on characters, new SPCs, Forge Lore places and journal pages. Update what exists instead of duplicating it (look it up first). Then list in a few lines what you put on cards and anything we left undecided.'
 
-const TABS = [['overview', 'fa-compass'], ['talk', 'fa-comments'], ['city', 'fa-city'], ['prep', 'fa-clapperboard'], ['live', 'fa-moon'], ['library', 'fa-book-bookmark'], ['persona', 'fa-masks-theater']]
+// 0.11: three places up front; the rest under the gear
+const TABS = [['talk', 'fa-comments'], ['prep', 'fa-clapperboard'], ['live', 'fa-moon']]
+const MORE = [['overview', 'fa-compass'], ['city', 'fa-city'], ['library', 'fa-book-bookmark'], ['persona', 'fa-sliders']]
 
 export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -51,7 +55,8 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static PARTS = { body: { template: `modules/${MODULE_ID}/templates/app.hbs` } }
 
-  tab = 'overview'
+  tab = 'talk'
+  moreOpen = false
   loopSteps = []
   loopBusy = false
   loopError = ''
@@ -141,7 +146,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         ? `<input type="text" class="vtm-cost-input vtm-cost-title-input" name="title" value="${esc(this.convo?.title ?? '')}" autofocus>`
         : `<h2 class="vtm-cost-title" ${this.convo?.id ? `data-act="rename" title="${L('Rename')}"` : ''}>${esc(title)}</h2>`
     return `<header class="vtm-cost-top">
-      <nav class="vtm-cost-tabs">${TABS.map(([id, icon]) => `<button type="button" class="vtm-cost-tab ${this.tab === id ? 'is-active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${L(`Tab.${id}`)}</button>`).join('')}</nav>
+      <nav class="vtm-cost-tabs">${TABS.map(([id, icon]) => `<button type="button" class="vtm-cost-tab ${this.tab === id ? 'is-active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${L(`Tab.${id}`)}</button>`).join('')}<button type="button" class="vtm-cost-tab vtm-cost-gear ${MORE.some(([id]) => id === this.tab) || this.moreOpen ? 'is-active' : ''}" data-act="more" title="${L('More')}"><i class="fa-solid fa-gear"></i></button>${this.moreOpen || MORE.some(([id]) => id === this.tab) ? `<span class="vtm-cost-more">${MORE.map(([id, icon]) => `<button type="button" class="vtm-cost-tab is-small ${this.tab === id ? 'is-active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${L(`Tab.${id}`)}</button>`).join('')}</span>` : ''}</nav>
       ${head}
       ${this.tab === 'talk' && where.length ? `<select class="vtm-cost-input vtm-cost-where" name="coterieId" ${this.convo?.messages.length ? `disabled title="${L('WhereLocked')}"` : ''}><option value="">${L('Anywhere')}</option>${where.map(c => `<option value="${esc(c.id)}" ${this.convo?.coterieId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
     </header>`
@@ -167,12 +172,13 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       : ''
     const chips = this.attachments.map((a, i) => `<li class="vtm-cost-chip ${a.error ? 'is-bad' : ''}" title="${esc(a.error || '')}"><i class="fa-solid ${a.kind === 'image' ? 'fa-image' : a.kind === 'pdf' ? 'fa-file-pdf' : 'fa-file-lines'}"></i> ${esc(a.name)}<button type="button" data-keep="${i}" title="${L('KeepInLibrary')}"><i class="fa-solid fa-book-bookmark"></i></button><button type="button" data-detach="${i}"><i class="fa-solid fa-xmark"></i></button></li>`).join('')
     return `${configured ? '' : `<p class="vtm-cost-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${L('NotConfigured')} <button type="button" class="vtm-cost-btn" data-act="open-forge">${L('OpenForge')}</button></p>`}
+      ${this.statusLine()}
       <div class="vtm-cost-thread">${empty}${bubbles}${live}</div>
       <div class="vtm-cost-composer">
         ${chips ? `<ul class="vtm-cost-chips">${chips}</ul>` : ''}
         <textarea class="vtm-cost-input" name="draft" rows="3" placeholder="${L('Placeholder')}" ${this.busy ? 'disabled' : ''}>${esc(this.draft)}</textarea>
         <div class="vtm-cost-row">
-          <div class="vtm-cost-depth" role="radiogroup" title="${L('DepthHint')}">${Object.entries(DEPTHS).map(([id, d]) => `<button type="button" class="${this.depth === id ? 'is-active' : ''}" data-depth="${id}"><i class="fa-solid ${d.icon}"></i> ${L(`Depth.${id}`)}</button>`).join('')}</div>
+          <span class="vtm-cost-quiet vtm-cost-autodepth" title="${L('AutoDepthHint')}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${L('AutoDepth')}</span>
           <label class="vtm-cost-btn vtm-cost-ghost vtm-cost-filepick ${this.busy ? 'is-disabled' : ''}" title="${L('AttachHint')}"><i class="fa-solid fa-paperclip"></i><input type="file" name="attach" multiple accept=".pdf,.txt,.md,.markdown,.json,image/*" ${this.busy ? 'disabled' : ''}></label>
           <span class="vtm-cost-grow"></span>
           ${msgs.length ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="decided" ${this.busy || !configured ? 'disabled' : ''} title="${L('SaveDecidedHint')}"><i class="fa-solid fa-box-archive"></i> ${L('SaveDecided')}</button>` : ''}
@@ -181,6 +187,21 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         ${this.busy ? `<p class="vtm-cost-status"><i class="fa-solid fa-spinner fa-spin"></i> <span>${esc(this.busy)}</span></p>` : ''}
         ${this.error ? `<p class="vtm-cost-error">${esc(this.error)}</p>` : ''}
       </div>`
+  }
+
+  // 0.11: the Overview's next step, as one line over Talk
+  statusLine () {
+    if (this.busy && this._status) return this._status
+    this._status = this.statusLineNow()
+    return this._status
+  }
+
+  statusLineNow () {
+    let loop
+    try { loop = chronicleLoop(loopSnapshot()) } catch { return '' }
+    this.loopSteps = [loop.next, ...loop.also]
+    const stages = loop.stages.map(st => `<span class="vtm-cost-dot is-${st.state}" title="${esc(L(`Loop.Stage.${st.id}`))}: ${esc(st.line ?? st.state)}"></span>`).join('')
+    return `<div class="vtm-cost-statusline">${stages}<span class="vtm-cost-quiet">${L('Loop.Next')}</span> <b>${esc(loop.next.label)}</b><span class="vtm-cost-grow"></span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-loop="0" ${this.loopBusy ? 'disabled' : ''}><i class="fa-solid fa-arrow-right"></i> ${L('Loop.Go')}</button>${loop.also.length ? `<button type="button" class="vtm-cost-link" data-tab="overview">${L('Loop.MoreWaiting', { n: loop.also.length })}</button>` : ''}</div>`
   }
 
   userBubble (m) {
@@ -213,7 +234,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!t) return ''
     const head = `<header><i class="fa-solid ${t.icon}"></i> <span class="vtm-cost-card-kind">${L(`Card.${c.type}`)}</span> <strong>${esc(t.title(c.data))}</strong><span class="vtm-cost-card-state is-${c.status}">${L(`State.${c.status}`)}</span></header>`
     if (c.status !== 'pending' && !c.open) {
-      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${esc(c.result)}</p>` : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button></div>`
+      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${c.auto ? `<i class="fa-solid fa-bolt" title="${esc(L('AutoApplied'))}"></i> ` : ''}${esc(c.result)}</p>` : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button>${c.auto && c.undo && c.status === 'applied' ? ` <button type="button" class="vtm-cost-link" data-undo="${mi}:${c.id}"><i class="fa-solid fa-rotate-left"></i> ${L('Undo')}</button>` : ''}</div>`
     }
     const field = ([key, label, kind, options]) => {
       const v = Array.isArray(c.data[key]) ? c.data[key].join(', ') : c.data[key] ?? ''
@@ -273,10 +294,11 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       <p class="vtm-cost-hint">${L('PersonaHint')}</p>
       <div class="vtm-cost-row"><button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="save-persona"><i class="fa-solid fa-check"></i> ${L('Save')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="fill-persona">${L('StartFromDefault')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="clear-persona">${L('UseDefault')}</button></div>
       <hr>
-      <label class="vtm-cost-field"><span>${L('DefaultDepth')}</span><select class="vtm-cost-input" name="defaultDepth">${Object.keys(DEPTHS).map(id => `<option value="${id}" ${setting('depth', 'normal') === id ? 'selected' : ''}>${L(`Depth.${id}`)}</option>`).join('')}</select></label>
+      <details class="vtm-cost-advanced"><summary>${L('Advanced')}</summary>
       <label class="vtm-cost-field"><span>${L('ToolModeLabel')}</span><select class="vtm-cost-input" name="toolMode">${['auto', 'native', 'json'].map(m => `<option value="${m}" ${mode === m ? 'selected' : ''}>${L(`ToolMode.${m}`)}</option>`).join('')}</select></label>
       <p class="vtm-cost-hint">${L('ToolModeHint')}${learned.length ? ` ${L('Learned', { models: esc(learned.join(', ')) })} <button type="button" class="vtm-cost-link" data-act="forget-learned">${L('Forget')}</button>` : ''}</p>
       <label class="vtm-cost-switch"><input type="checkbox" name="includeTable" ${setting('includeTable', true) ? 'checked' : ''}> ${L('IncludeTable')}</label>
+      </details>
       <hr>
       <p class="vtm-cost-hint">${L('ConnectionHint', { model: esc(getConnection().model || L('NoModel')) })} <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="open-forge">${L('OpenForge')}</button></p>
       ${this.freshPanel()}
@@ -328,7 +350,8 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     on('[name="coterieId"]', (e, n) => { if (this.convo) this.convo.coterieId = n.value }, 'change')
     on('[data-act="open-forge"]', () => forgeApi()?.open?.())
 
-    if (this.tab === 'overview') bindOverview(this, on)
+    if (this.tab === 'overview' || this.tab === 'talk') bindOverview(this, on)
+    on('[data-act="more"]', () => { this.moreOpen = !this.moreOpen; if (!this.moreOpen && MORE.some(([id]) => id === this.tab)) this.tab = 'talk'; this.draw() })
     if (this.tab === 'talk') this.bindTalk(on, val, keepDraft)
     if (this.tab === 'city') bindCity(this, on)
     if (this.tab === 'prep') bindPrep(this, on)
@@ -414,6 +437,18 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       c.status = 'dismissed'
       c.open = false
       await this.save()
+      this.draw()
+    })
+    on('[data-undo]', async (e, n) => {
+      const { c } = find(n.dataset.undo)
+      if (!c) return
+      try {
+        await undoCard(c)
+        c.status = 'dismissed'
+        c.result = L('Undone')
+        delete c.undo
+        await this.save()
+      } catch (err) { ui.notifications.error(err.message) }
       this.draw()
     })
     on('[data-cardopen]', (e, n) => { const { c } = find(n.dataset.cardopen); if (c) { c.open = !c.open; this.draw() } })
@@ -563,7 +598,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       await runTurn(convo, {
         message,
         attachments,
-        depth: this.depth,
+        depth: 'auto',
         signal: this.abort.signal,
         onEvent: ev => {
           if (!this.live) return

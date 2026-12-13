@@ -13,10 +13,11 @@
 
 import { requestContext, followUpContext, presentNames, coterieBlock, tableSnapshot, tableText, tableChanges, TABLE_DEFAULTS, withAttachments, extractJson, chronicleCity, getConnection, MEMORY_PRECEDENCE } from './forge-bridge.js'
 import { callModel, ToolsRefused } from './model.js'
-import { ALL_TOOLS, runTool } from './tools.js'
-import { systemPrompt, depthOf } from './persona.js'
+import { ALL_TOOLS, runTool, namedActors, namedSheets } from './tools.js'
+import { systemPrompt, depthOf, autoDepth } from './persona.js'
+import { AUTO_TYPES, applyNow } from './apply.js'
 import { toolsAsText, parseJsonTurn, resultText } from './protocol.js'
-import { cardOutcomes } from './cards.js'
+import { cardOutcomes, cardProblem, blankCard } from './cards.js'
 import { libraryIndex } from './library.js'
 import { getBoard } from './board-world.js'
 import { boardIndex } from './board.js'
@@ -64,7 +65,9 @@ function tableNow (coterieId) {
 }
 
 /** The user message: the context, what happened to earlier cards, the files, then the Storyteller's words. */
-async function userContent (convo, message, attachments) {
+const TABLE_WORDS = /\b(the table|tonight|right now|this scene|the scene|at the table|in play|hunger|frenz\w*|the players? (are|is)|mid-?session)\b/i
+
+async function userContent (convo, message, attachments, withTable = false) {
   const isFirst = !convo.messages.length
   const skip = new Set(convo.sentKeys ?? [])
   const present = presentNames()
@@ -72,8 +75,13 @@ async function userContent (convo, message, attachments) {
     ? await requestContext({ about: message, place: coterieBlock(convo.coterieId), present, pressures: true })
     : await followUpContext({ about: [message, ...convo.messages.filter(m => m.role === 'user').slice(-2).map(m => m.display)].join('\n'), skip, present, pressures: true })
   convo.sentKeys = [...new Set([...skip, ...got.keys])]
+  // 0.11: the sheets of everyone the Storyteller names go with the message (once per conversation each)
+  const named = namedActors(message).filter(a => !convo.sentKeys.includes(`sheet:${a.id}`))
+  const sheets = named.length ? namedSheets(named.map(a => a.name).join(', ')) : ''
+  convo.sentKeys.push(...named.map(a => `sheet:${a.id}`))
+  // 0.11: the live table only when the talk is about the table (it used to pull city building toward tonight's scene)
   let table = ''
-  if (setting('includeTable', true)) {
+  if (setting('includeTable', true) && (withTable || TABLE_WORDS.test(message))) {
     const now = tableNow(convo.coterieId)
     table = isFirst ? now : tableChanges(convo.lastTable ?? '', now)
     convo.lastTable = now
@@ -84,6 +92,7 @@ async function userContent (convo, message, attachments) {
   const parts = []
   if (got.text) parts.push(isFirst ? got.text : `WHAT BEARS ON THIS (adds to the context you already have)\n${got.text}`)
   // tableText and tableChanges carry their own headings
+  if (sheets) parts.push(`SHEETS OF THE CHARACTERS NAMED (their current truth: where the Memory disagrees, the sheet wins)\n${sheets}`)
   if (table) parts.push(table)
   if (outcomes) parts.push(outcomes)
   parts.push(`THE STORYTELLER\n${message.trim()}`)
@@ -95,10 +104,11 @@ async function userContent (convo, message, attachments) {
  * Run one turn. `onEvent({ type: 'status' | 'text' | 'trace' | 'card', … })` drives the window. Pushes the user message
  * and the reply onto convo.messages and returns the reply message.
  */
-export async function runTurn (convo, { message, attachments = [], depth = 'normal', signal, onEvent = () => {} } = {}) {
+export async function runTurn (convo, { message, attachments = [], depth = 'auto', table = false, autoApply = true, signal, onEvent = () => {} } = {}) {
+  if (!depth || depth === 'auto') depth = autoDepth(message)
   const d = depthOf(depth)
   onEvent({ type: 'status', text: 'Gathering the chronicle…' })
-  const { text, send } = await userContent(convo, message, attachments)
+  const { text, send } = await userContent(convo, message, attachments, table)
   const history = historyMessages(convo.messages)
   convo.messages.push({ role: 'user', content: text, display: message, files: attachments.map(a => a.name), at: Date.now() })
 
@@ -121,6 +131,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
     board: boardIndex(getBoard())
   }
 
+  const said = []
   const native = async () => {
     const work = [{ role: 'system', content: systemPrompt({ ...base, mode: 'native' }) }, ...history, { role: 'user', content: send }]
     for (let round = 0; round <= d.rounds; round++) {
@@ -130,7 +141,9 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
       const r = await callModel(work, { tools: ALL_TOOLS, toolChoice: last ? 'none' : 'auto', temperature: d.temperature, signal, area: 'costoryteller.chat', onText: t => onEvent({ type: 'text', text: t }) })
       // A model that writes its tool calls as text instead of making them is better off on the JSON protocol
       if (!r.toolCalls.length && /^\s*(<tool_call>|\{\s*"(name|tool)"\s*:\s*"(search_|read_|list_|propose_|table_now))/.test(r.content)) throw new ToolsRefused('it wrote its tool calls as text')
-      if (!r.toolCalls.length || last) return r.content
+      if (!r.toolCalls.length || last) return [...said, r.content].filter(x => String(x ?? '').trim()).join('\n\n')
+      // 0.11: words written beside tool calls (often the answer itself, next to its cards) are kept
+      if (String(r.content ?? '').trim()) said.push(r.content.trim())
       work.push({ role: 'assistant', content: r.content || null, tool_calls: r.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.raw || JSON.stringify(c.args) } })) })
       for (const c of r.toolCalls) {
         onEvent({ type: 'status', text: `Looking up ${c.name.replace(/_/g, ' ')}…` })
@@ -160,7 +173,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
         continue
       }
       for (const c of t.cards) await take(c.name, c.args)
-      if (t.reply) return t.reply
+      if (t.reply) return [...said, t.reply].join('\n\n')
       if (t.plain) return r.content
       return t.lookups.length ? '(It kept looking things up without answering. Ask again, or try Deep.)' : ''
     }
@@ -176,8 +189,23 @@ export async function runTurn (convo, { message, attachments = [], depth = 'norm
     await learnJson(err.message)
     trace.length = 0
     cards.length = 0
+    said.length = 0
     onEvent({ type: 'reset' })
     reply = await json()
+  }
+  // 0.11: notes-only cards are applied at once (each keeps an Undo); the rest wait for Apply
+  if (autoApply && game.user?.isGM) {
+    for (const c of [...cards]) {
+      if (!AUTO_TYPES.includes(c.type) || cardProblem(c.type, c.data)) continue
+      try {
+        const { result, undo, more } = await applyNow(c, { city: chronicleCity() })
+        Object.assign(c, { status: 'applied', result, undo, auto: true })
+        for (const [type, data, label] of more) { const nc = blankCard(type, data, { why: `To put "${label}" into the Forge.` }); if (nc) cards.push(nc) }
+      } catch (err) {
+        console.warn(`${MODULE_ID} | auto-apply`, err)
+        c.error = err.message
+      }
+    }
   }
   if (!String(reply).trim()) reply = cards.length ? `I've put ${cards.length === 1 ? 'a card' : `${cards.length} cards`} below.` : '(No answer came back. Try again.)'
   const out = { role: 'assistant', content: String(reply).trim(), cards, trace, depth, mode: toolMode(), at: Date.now() }

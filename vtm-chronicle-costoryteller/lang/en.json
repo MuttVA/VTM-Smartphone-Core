@@ -9,13 +9,13 @@
     "CoreMissing": "The Co-Storyteller needs VtM Chronicle Suite Core (vtm-chronicle-core).",
     "LearnedJson": "{model} handles tool calls badly, so the Co-Storyteller switched it to plain JSON. Change this in the Persona tab.",
     "Tab": {
-      "overview": "Overview",
+      "overview": "Chronicle loop",
       "talk": "Talk",
       "city": "City",
       "prep": "Prep",
       "live": "Tonight",
       "library": "Library",
-      "persona": "Persona"
+      "persona": "Settings"
     },
     "Depth": {
       "quick": "Quick",
@@ -122,7 +122,7 @@
     "UseDefault": "Use the default",
     "PersonaSaved": "Persona saved.",
     "DefaultDepth": "Default depth",
-    "IncludeTable": "Send what's happening at the table (scene, Hunger, chat, rolls) with each message",
+    "IncludeTable": "Let it read the table (scene, Hunger, chat, rolls) when you talk about tonight or the scene, and always on the Tonight tab",
     "ConnectionHint": "It uses the Forge's AI connection (model: {model}). Change the service, model or reply length there.",
     "ModeNative": "tool calls",
     "ModeJson": "plain JSON",
@@ -352,7 +352,8 @@
       "PrepFromSeeds": "Prep from these seeds",
       "SwitchTitle": "Another night is running",
       "SwitchConfirm": "{title} is still running. Stop it and start this one? Its record stays on its journal, and you can carry it on later.",
-      "DraftGone": "That prep draft is gone."
+      "DraftGone": "That prep draft is gone.",
+      "MoreWaiting": "{n} more waiting"
     },
     "Fresh": {
       "Title": "Start fresh",
@@ -374,6 +375,13 @@
       "RestoreConfirm": "Put back what \"{name}\" archived? Anything you have started since (a new conversation journal, board or drafts) stays, and that part of the archive stays archived.",
       "Restored": "Restored: {back}.",
       "Skipped": "Left archived because a new one was started or it was deleted: {skipped}."
-    }
+    },
+    "More": "More: the chronicle loop, City, Library, Settings",
+    "AutoDepth": "Depth: automatic",
+    "AutoDepthHint": "It digs as deep as the question needs: quick for a short question, deep for building, prepping or anything over many things. Say \"quick\" or \"in depth\" to steer it.",
+    "AutoApplied": "Applied at once (notes only). Undo puts it back.",
+    "Undo": "Undo",
+    "Undone": "Undone",
+    "Advanced": "Advanced"
   }
 }
