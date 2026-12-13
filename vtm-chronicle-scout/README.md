@@ -1,4 +1,4 @@
-# VtM Chronicle Suite — Scene Scout (0.15.5)
+# VtM Chronicle Suite — Scene Scout (0.16.0)
 
 Type a place and a time ("Fremont Street at 3 AM"). Scene Scout searches photo
 sources for **wide** shots, scores each for a VtM night, lets you nudge the
@@ -252,3 +252,14 @@ Restart the helper. A source with a key is on automatically; untick it under Opt
 ## Presets per area (0.15.5, 2026-12-09)
 
 With Forge 0.50.0, the scene description for the image generator names the **Scout scene descriptions** preset area; the photo search terms are a background job (no preset unless chosen). Not yet tried in Foundry.
+
+## Night fix keeps the room (0.16.0, 2026-12-13)
+
+Night fix is now a relight, not a redraw. Its prompt used to list outdoor night
+lights (street lights, neon, headlights, dark sky) and hand over the whole
+Always include style as instructions, so on an indoor picture the model opened
+up windows and doors to show a lit city. It now tells the model to keep every
+wall, window, door, blind and object as it is, light a room with its own lamps
+and screens (dark glass outside), use the house style and "match this look"
+pictures for colour and mood only, and add nothing in any area it extends to
+make 16:9. Edits no longer turn on the image-search lookup. Restart the helper.

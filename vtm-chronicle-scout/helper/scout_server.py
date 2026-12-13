@@ -1428,14 +1428,22 @@ def wider_note(w, h):
 
 
 def fixup_prompt(w, h, style, match=''):
-    """0.12.0 "Fix up": the same place, made a 16:9 night backdrop at high quality."""
-    return (f'Edit the first image into a backdrop for a night scene. It must stay the same real place: keep its architecture, '
-            f'layout, signage, landmarks and camera angle. {wider_note(w, h)} '
-            'Make it deep night, around 3 AM: dark sky, and the place lit only by what would really be lit there at that hour '
-            '(street lights, signs, windows, neon, headlights), with believable light falling on wet or dry surfaces. '
+    """0.12.0 "Fix up": the same place, made a 16:9 night backdrop at high quality.
+    0.16.0: a relight, not a redraw. The old prompt listed outdoor night lights (street lights, neon, headlights, dark sky)
+    and appended the whole house style as instructions, so for a room the model opened up windows and doors to show a lit city."""
+    keep = ('Keep every wall, window, door, curtain and blind exactly where it is and exactly the size it is, open or shut as it is now: '
+            'do not add, widen, open or uncover any window, door or opening, and do not add a view, sky or skyline that is not already visible. '
+            'Keep every piece of furniture, object, sign and landmark where it is, and the same camera position, lens and framing.')
+    return (f'Relight the first image as the same place at night. This is a lighting change only, not a new picture. {keep} '
+            f'{wider_note(w, h)} In any area you extend, only continue what is already there; never add new windows, doors or openings. '
+            'Make it deep night, around 3 AM. Light it only with sources that are already in the picture or would really be on there at that hour: '
+            'indoors, its own lamps, screens and ceiling lights, and whatever weak light comes through the windows it already has '
+            '(dark glass, at most faint far-off lights beyond); outdoors, its own street lights, signs, lit windows and headlights under a dark sky. '
             'If it is already night, keep it night and only improve it. '
             'Render it as a sharp, detailed, high-resolution photograph: remove blur, noise, compression blocks, watermarks, captions '
-            f'and text overlays, and take out people in the foreground.{match} {style}').strip()
+            'and text overlays, and take out people in the foreground.'
+            f'{match} Use the following house style only for colour grade, grain, exposure and mood, never as a reason to add or move anything: {style} '
+            f'Again: same room or street, same windows and doors, nothing opened up or added; only the light and time of day change.').strip()
 
 
 GEMINI_RATIOS = ('1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9')
@@ -1481,11 +1489,11 @@ def do_generate(body):
     model = body.get('model') or 'nano_banana_2_1'
     via_or = model.startswith('or:')
     extra = {} if via_or else dict(MODEL_EXTRA.get(model, {'aspect_ratio': '16:9'}))
-    if model == 'nano_banana_2_1' and body.get('lookup', True):
+    if model == 'nano_banana_2_1' and body.get('lookup', True) and mode == 'new':
         extra['enable_image_search'] = 'true'      # look up real photos of the place first
     refs = ref_files(body.get('refs'), 'gen') if (via_or or model in TAKES_IMAGES) else []
     match = (' Match the lighting, color grade and photographic style of the reference image'
-             + ('s' if len(refs) > 1 else '') + ' that follow the first.') if refs else ''
+             + ('s' if len(refs) > 1 else '') + ' that follow the first, but take nothing else from them: no rooms, windows, views or objects.') if refs else ''
     key = or_key(body) if via_or else ''
     base = or_base(body) if via_or else ''
 
@@ -2719,7 +2727,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.15.4'
+VERSION = '0.16.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 

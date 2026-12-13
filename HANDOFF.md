@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.15.5 |
+| vtm-chronicle-scout (Scene Scout) | 0.16.0 |
 | vtm-chronicle-soundboard | 0.1.0 |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
@@ -66,6 +66,15 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-13): Scout 0.16.0 Night fix keeps the room
+
+Poorly: Night fix always opened up doors/windows. Cause: `fixup_prompt` listed
+outdoor lights (street lights, neon, headlights, dark sky) and appended the whole
+house style as instructions. Now a strict relight: keep walls/windows/doors/
+objects, indoor = own lamps + dark glass, style and refs for colour/mood only,
+nothing new in outfill, no image-search lookup on edits. Helper VERSION 0.16.0
+(restart). Not tested against a real model call.
 
 ## What changed recently (2026-12-09): Forge 0.51.0 Revise + sheet-filling fixes
 
