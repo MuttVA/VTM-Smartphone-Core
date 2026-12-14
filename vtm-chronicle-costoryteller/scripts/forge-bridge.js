@@ -39,3 +39,5 @@ export { createSessionJournal } from '../../vtm-chronicle-forge/scripts/build-se
 export { SESSION_SCHEMA, TONE_NOTE } from '../../vtm-chronicle-forge/scripts/prompts-session.js'
 export { appendLiveEntry } from '../../vtm-chronicle-forge/scripts/build-session.js'
 export { addRecap } from '../../vtm-chronicle-forge/scripts/history.js'
+// 0.12.0: new people the Co-Storyteller invents take their names from the Forge's Real Names stock (the Name Bridge)
+export { takeRealNames, settleRealNames, realNamesOn } from '../../vtm-chronicle-forge/scripts/names.js'

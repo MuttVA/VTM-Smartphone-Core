@@ -149,6 +149,14 @@ The four stages are one cycle: build the city, prep the session, run it tonight,
 - **End the night** goes back to the Overview, which then shows what is left: the recap, the Dawn cards, the next prep.
 - **City → Prep**: What is ripe now also lists threats settled on the city board (higher when they touch a player character) and true or half-true rumors about a player character.
 
+## Names from your generator (0.12.0)
+
+When you talk about new people (improvise an SPC, staff a club, build the court, "who runs…"), the
+Co-Storyteller takes up to 8 unused names from the Forge's **Real Names** stock (the Name Bridge) and
+must name newcomers from that list. Names it used are marked taken, the rest go back. A **New SPC**
+card for someone it named says "named …", so the Forge keeps the name. With Real Names off or the
+bridge closed, it names people itself as before.
+
 ## Simpler and sharper (0.11.0)
 
 Reworked after reading real conversations, where it quizzed the Storyteller, trusted old Memory over

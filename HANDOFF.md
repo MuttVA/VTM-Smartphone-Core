@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.11.0 |
+| vtm-chronicle-costoryteller | 0.12.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.55.3 |
@@ -66,6 +66,13 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-14): Co-Storyteller 0.12.0 generator names
+
+agent.js: when the message matches NEW_PEOPLE_WORDS and Forge Real Names is on, takeRealNames (fallback
+mix, cast 8) and a "NAMES FOR NEW PEOPLE" block go with the message; settleRealNames after the turn
+(reply + card data), ref "Co-Storyteller". Imported via forge-bridge.js from Forge names.js. Not tried
+with the real Name Bridge.
 
 ## What changed recently (2026-12-13): Co-Storyteller 0.11.0 simpler and sharper
 

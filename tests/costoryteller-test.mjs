@@ -348,5 +348,15 @@ ok(ripeB.some(r => r.id === 'city:e3') && !ripeB.some(r => r.id === 'city:e4'), 
 ok(P.autoDepth('who is the sheriff?') === 'quick' && P.autoDepth('Let\'s do the cards for all of the existing SPCs') === 'deep' && P.autoDepth('Help me build the court') === 'deep' && P.autoDepth('Write the Booty Ho as Ricky watches from the booth, moody and loud, two paragraphs') === 'normal', 'autoDepth')
 ok(P.STARTERS[0][1] === 'Build the city with me', 'Build the city is a starter in Talk')
 
+// --- 0.12.0: names for new people come from the Forge's generator
+{
+  const A = await import('../vtm-chronicle-costoryteller/scripts/agent.js')
+  ok(A.NEW_PEOPLE_WORDS.test('Improvise an SPC I need right now') && A.NEW_PEOPLE_WORDS.test('who runs the pawn shop on Fremont?') && A.NEW_PEOPLE_WORDS.test('Help me build the court'), 'talk about new people asks for names')
+  ok(!A.NEW_PEOPLE_WORDS.test('what does Vincent think of the Bellagio?'), 'other talk does not')
+  const b = A.namesForNewPeople([{ name: 'Marisol Vega', role: 'main' }, { name: 'Dale Hutch', role: 'cast' }])
+  ok(/Marisol Vega; Dale Hutch/.test(b) && /named <their name>/.test(b) && /Never rename/.test(b), 'the names block')
+  ok(A.namesForNewPeople([]) === '', 'no names, no block')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

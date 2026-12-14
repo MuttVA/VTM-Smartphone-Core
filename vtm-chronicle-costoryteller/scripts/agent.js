@@ -11,7 +11,7 @@
  * the first time a service refuses the tools.
  */
 
-import { requestContext, followUpContext, presentNames, coterieBlock, tableSnapshot, tableText, tableChanges, TABLE_DEFAULTS, withAttachments, extractJson, chronicleCity, getConnection, MEMORY_PRECEDENCE } from './forge-bridge.js'
+import { requestContext, followUpContext, presentNames, coterieBlock, tableSnapshot, tableText, tableChanges, TABLE_DEFAULTS, withAttachments, extractJson, chronicleCity, getConnection, MEMORY_PRECEDENCE, takeRealNames, settleRealNames, realNamesOn } from './forge-bridge.js'
 import { callModel, ToolsRefused } from './model.js'
 import { ALL_TOOLS, runTool, namedActors, namedSheets } from './tools.js'
 import { systemPrompt, depthOf, autoDepth } from './persona.js'
@@ -67,7 +67,26 @@ function tableNow (coterieId) {
 /** The user message: the context, what happened to earlier cards, the files, then the Storyteller's words. */
 const TABLE_WORDS = /\b(the table|tonight|right now|this scene|the scene|at the table|in play|hunger|frenz\w*|the players? (are|is)|mid-?session)\b/i
 
-async function userContent (convo, message, attachments, withTable = false) {
+/** 0.12.0: talk that may bring in new people gets names from the Forge's Real Names stock (unused ones go back after the turn). */
+export const NEW_PEOPLE_WORDS = /\b(improvi\w*|invent\w*|creat\w*|make up|come up with|populat\w*|flesh\w* out|build\w*|new (spc|npc|character|person|people|face|ghoul|kindred|vampire|mortal|contact|retainer|rival|enemy|ally)s?|cast|someone|somebody|anyone|who (runs|owns|is|works|would)|names?|spcs?|npcs?|staff|crew|gang|members?|retainers?|ghouls?|contacts?)\b/i
+
+export function namesForNewPeople (pool) {
+  const names = (pool ?? []).map(p => p.name).filter(Boolean)
+  if (!names.length) return ''
+  return `NAMES FOR NEW PEOPLE (from the Storyteller's name generator)\nWhen you bring in a new person who is not already in the chronicle (an improvised SPC, staff, a contact, a rival, anyone you name for the first time), take their name from this list, exactly as written, the best fit for each: ${names.join('; ')}. Never rename someone who already exists. Only if the list runs out, or no name fits their heritage, invent a plain, realistic one. When you propose_npc for someone you named, write "named <their name>" in the request so the Forge keeps it.`
+}
+
+async function newPeopleNames (message) {
+  if (!realNamesOn() || !NEW_PEOPLE_WORDS.test(message)) return { pool: [], note: '' }
+  try {
+    return await takeRealNames({ request: message, cast: 8, city: chronicleCity() })
+  } catch (err) {
+    console.warn(`${MODULE_ID} | real names`, err)
+    return { pool: [], note: '' }
+  }
+}
+
+async function userContent (convo, message, attachments, withTable = false, names = []) {
   const isFirst = !convo.messages.length
   const skip = new Set(convo.sentKeys ?? [])
   const present = presentNames()
@@ -95,6 +114,8 @@ async function userContent (convo, message, attachments, withTable = false) {
   if (sheets) parts.push(`SHEETS OF THE CHARACTERS NAMED (their current truth: where the Memory disagrees, the sheet wins)\n${sheets}`)
   if (table) parts.push(table)
   if (outcomes) parts.push(outcomes)
+  const namesText = namesForNewPeople(names)
+  if (namesText) parts.push(namesText)
   parts.push(`THE STORYTELLER\n${message.trim()}`)
   const text = parts.join('\n\n')
   return { text, send: withAttachments(text, attachments) }
@@ -108,7 +129,8 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
   if (!depth || depth === 'auto') depth = autoDepth(message)
   const d = depthOf(depth)
   onEvent({ type: 'status', text: 'Gathering the chronicle…' })
-  const { text, send } = await userContent(convo, message, attachments, table)
+  const names = await newPeopleNames(message)
+  const { text, send } = await userContent(convo, message, attachments, table, names.pool)
   const history = historyMessages(convo.messages)
   convo.messages.push({ role: 'user', content: text, display: message, files: attachments.map(a => a.name), at: Date.now() })
 
@@ -183,15 +205,27 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
   let reply
   const mode = toolMode()
   try {
-    reply = mode === 'json' ? await json() : await native()
-  } catch (err) {
-    if (!(err instanceof ToolsRefused) || setting('toolMode', 'auto') !== 'auto') throw err
-    await learnJson(err.message)
-    trace.length = 0
-    cards.length = 0
-    said.length = 0
-    onEvent({ type: 'reset' })
-    reply = await json()
+    try {
+      reply = mode === 'json' ? await json() : await native()
+    } catch (err) {
+      if (!(err instanceof ToolsRefused) || setting('toolMode', 'auto') !== 'auto') throw err
+      await learnJson(err.message)
+      trace.length = 0
+      cards.length = 0
+      said.length = 0
+      onEvent({ type: 'reset' })
+      reply = await json()
+    }
+  } finally {
+    // 0.12.0: the names it used are marked taken in the Forge's stock; the rest go back
+    if (names.pool?.length) {
+      try {
+        const used = await settleRealNames(names.pool, [reply ?? '', ...cards.map(c => JSON.stringify(c.data ?? {}))].join('\n'), 'Co-Storyteller')
+        if (used.length) trace.push(`Names from your generator: ${used.map(u => u.name).join(', ')}`)
+      } catch (err) {
+        console.warn(`${MODULE_ID} | settle names`, err)
+      }
+    }
   }
   // 0.11: notes-only cards are applied at once (each keeps an Undo); the rest wait for Apply
   if (autoApply && game.user?.isGM) {
