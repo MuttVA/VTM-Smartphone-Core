@@ -21,7 +21,8 @@ import { SPC_TYPES, normalizeSpc } from './spec-spc.js'
 import { DETAIL, profileTier, normalizeProfile } from './spec-profile.js'
 import { mergePatch, patchIsEmpty } from './patch.js'
 import { getMotifs } from './style-ui.js'
-import { DEFAULT_FOCUS } from './style.js'
+import { DEFAULT_FOCUS, spcMotifHits, changedProfileMotifHits, styleCheck, motifRewriteInstruction } from './style.js'
+import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
 import {
   SHEET_SECTIONS, SPC_SECTIONS, PROFILE_SECTIONS, diffSections, enforceLocks, enforceProfileLocks, combine, combineProfile,
   lockedSectionsText, keepLinesText, parseKeepLines, missingKeepLines, legality, xpCost, sheetChangeLines,
@@ -137,6 +138,7 @@ class ReviseApp extends ApplicationV2 {
     const head = `<section class="vtm-forge-card vtm-forge-revise-head">
       <img src="${esc(a.img)}" alt="">
       <div><h3>${esc(a.name)}</h3><div class="vtm-forge-row">${badges}</div>
+      ${a.getFlag(MODULE_ID, 'rulesUsed')?.line ? `<p class="vtm-forge-quiet" title="Which instruction presets wrote this character last (Forge 0.56.0 and later)"><i class="fa-solid fa-scroll"></i> Last written with: ${esc(a.getFlag(MODULE_ID, 'rulesUsed').line)}</p>` : ''}
       ${info.kind === 'spc' && !a.getFlag(MODULE_ID, 'convertedTo') ? '<p class="vtm-forge-hint"><button type="button" data-act="convert"><i class="fa-solid fa-arrow-up-right-dots"></i> Make a full profile instead</button> A complete sheet and book profile on the Profile tab; the new actor takes over every link this SPC has.</p>' : ''}
       ${info.isPlayer ? '<p class="vtm-forge-warn">This is a player\'s sheet. Nothing is saved until you press Save and confirm, Health and Willpower damage, Hunger and XP are left as they are, and the old version is kept so you can undo it.</p>' : ''}</div>
     </section>`
@@ -194,6 +196,7 @@ class ReviseApp extends ApplicationV2 {
     </div>`
     const warn = this.reviewWarnings(info)
     return `<section class="vtm-forge-card">
+      ${r.rules ? rulesUsedHtml(r.rules) : ''}
       <h3>${changed.length} part${changed.length === 1 ? '' : 's'} changed</h3>
       <p class="vtm-forge-hint">Ticked parts are saved; unticked ones stay as they are now. ${r.mode === 'concept' ? 'New concept' : 'Fine-tune'}: <em>${esc(r.note)}</em></p>
       <div class="vtm-forge-row"><button type="button" data-act="all" ${busy}>Tick all</button><button type="button" data-act="none" ${busy}>Untick all</button></div>
@@ -328,6 +331,8 @@ class ReviseApp extends ApplicationV2 {
       this._vocabSync = vocab
       const info = this._info = readCharacter(this.actor, vocab)
       const locks = [...st.locks]
+      // 0.56.0: everything sent from here on is this revision's, for the Rules used readout
+      const since = Date.now()
       const locked = lockedSectionsText(info.kind, info.before, info.profile, locks)
       const base = (await requestContext({ about: [this.actor.name, st.note].join('\n') })).text
       // 0.51.1: the people this character (and the note) touch, with what their own sheets and journals say
@@ -337,10 +342,11 @@ class ReviseApp extends ApplicationV2 {
       const warnings = []
 
       if (info.kind === 'spc') {
-        const after = await this.reviseSpc(info, vocab, ctx, locked, others)
+        const revised = await this.reviseSpc(info, vocab, ctx, locked, others)
+        const { spc: after, check } = await this.cleanSpc(revised, info.before, vocab)
         const fixed = enforceLocks('spc', info.before, after, locks)
         const rows = diffSections('spc', info.before, fixed)
-        st.result = { mode: st.mode, note: st.note.trim(), after: fixed, profile: null, rows, warnings: fixed.warnings ?? [], keepLines: [] }
+        st.result = { mode: st.mode, note: st.note.trim(), after: fixed, profile: null, rows, warnings: fixed.warnings ?? [], keepLines: [], rules: rulesSummary({ since, check }) }
         st.take = new Set(rows.filter(r => r.changed).map(r => r.id))
         return
       }
@@ -420,9 +426,11 @@ class ReviseApp extends ApplicationV2 {
           warnings.push('Could not check what the profile says about other characters; read those parts yourself.')
         }
       }
-      profile = enforceProfileLocks(info.profile, profile, locks)
+      const cleaned = await this.cleanProfile(profile, st.mode === 'fine' ? info.profile : null, after, tier, vocab)
+      for (const h of cleaned.left) warnings.push(`${h.label} still uses a banned word or phrase (${h.hits.join(', ')}).`)
+      profile = enforceProfileLocks(info.profile, cleaned.profile, locks)
       const rows = diffSections('sheet', info.before, after, { beforeProfile: info.profile, afterProfile: profile })
-      st.result = { mode: st.mode, note: st.note.trim(), after, profile, rows, warnings, keepLines, tier }
+      st.result = { mode: st.mode, note: st.note.trim(), after, profile, rows, warnings, keepLines, tier, rules: rulesSummary({ since, check: cleaned.check }) }
       st.take = new Set(rows.filter(r => r.changed).map(r => r.id))
     })
   }
@@ -445,6 +453,55 @@ class ReviseApp extends ApplicationV2 {
     ]
     const patch = extractJson(await this.ask(messages, { area: 'forge.spc', timeout: 150000 }))
     return patchIsEmpty(patch) ? info.before : this.checkSpc(normalizeSpc(mergePatch(info.before, patch), vocab, { spcType: info.before.spcType }), vocab)
+  }
+
+  /**
+   * 0.56.0: banned words and phrases (Keep out of the writing + the preset's and house rules' banned
+   * list) in what this revision wrote are rewritten once; a fine-tune's untouched text is left alone.
+   */
+  async cleanSpc (spc, before, vocab) {
+    const motifs = getMotifs('forge.spc')
+    const except = this.st.mode === 'fine' ? before : null
+    const hits = spcMotifHits(spc, motifs, { except })
+    if (!hits.length) return { spc, check: styleCheck() }
+    this.st.busy = 'Rewriting passages that use a banned word or phrase…'
+    await this.render()
+    let out = spc
+    try {
+      const json = JSON.stringify(spc)
+      const patch = extractJson(await this.ask([
+        { role: 'system', content: spcSystemPrompt(vocab) },
+        { role: 'user', content: `Here is the SPC:\n${json}\n\nFirst, return it exactly as it is.` },
+        { role: 'assistant', content: json },
+        { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }
+      ], { area: 'forge.spc', timeout: 150000 }))
+      if (!patchIsEmpty(patch)) out = normalizeSpc(mergePatch(spc, patch), vocab, { spcType: spc.spcType })
+    } catch (err) { console.error(`${MODULE_ID} |`, err) }
+    const left = spcMotifHits(out, motifs, { except })
+    if (left.length) out.warnings = [...(out.warnings ?? []), ...left.map(h => `${h.label} still uses a banned word or phrase (${h.hits.join(', ')}).`)]
+    return { spc: out, check: styleCheck(hits, left) }
+  }
+
+  /** 0.56.0: the same for a profile (only the fields this revision changed, on a fine-tune). */
+  async cleanProfile (profile, before, sheet, tier, vocab) {
+    const motifs = getMotifs('forge.profile.prose')
+    const hits = changedProfileMotifHits(profile, before, motifs)
+    if (!hits.length) return { profile, check: styleCheck(), left: [] }
+    this.st.busy = 'Rewriting passages that use a banned word or phrase…'
+    await this.render()
+    let out = profile
+    try {
+      const pj = JSON.stringify(profile)
+      const patch = extractJson(await this.ask([
+        { role: 'system', content: profileSystemPrompt(tier) },
+        { role: 'user', content: `Here is the locked character sheet and the profile:\n${sheetForProse(sheet, vocab)}\n\nProfile:\n${pj}\n\nFirst, return the profile exactly as it is.` },
+        { role: 'assistant', content: pj },
+        { role: 'user', content: buildProfilePatch(motifRewriteInstruction(hits, motifs)) }
+      ], { area: 'forge.profile.prose', timeout: 240000 }))
+      if (!patchIsEmpty(patch)) out = normalizeProfile(mergePatch(profile, patch))
+    } catch (err) { console.error(`${MODULE_ID} |`, err) }
+    const left = changedProfileMotifHits(out, before, motifs)
+    return { profile: out, check: styleCheck(hits, left), left }
   }
 
   /** 0.52.0: what a revised SPC says about people and places already in the chronicle is checked against them. */
@@ -493,6 +550,7 @@ class ReviseApp extends ApplicationV2 {
         info.tier = r.tier || info.tier
       }
       const out = await saveRevision(this.actor, info, opts)
+      if (r.rules) await keepRules(this.actor, r.rules)
       st.saved = { parts: take.size, journal: out.journal ?? null, snapshot: out.snapshot }
       st.result = null
       st.note = ''

@@ -57,10 +57,14 @@ export function motifRule (motifs) {
 /** Does any message already carry a KEEP OUT rule? Pure. */
 export const hasMotifRule = messages => messages.some(m => String(typeof m.content === 'string' ? m.content : (m.content ?? []).map(p => p?.text ?? '').join(' ')).includes('KEEP OUT OF THE WRITING'))
 
-/** "audits, ledgers; paperwork" -> ['audits', 'ledgers', 'paperwork'] (trimmed, lower case, unique). */
+/**
+ * "audits, ledgers; paperwork" -> ['audits', 'ledgers', 'paperwork'] (trimmed, lower case, unique).
+ * 0.56.0: up to 200 (it was 40, which silently dropped the end of the house banned phrases once they
+ * were joined to the world list, so those were never checked).
+ */
 export function parseMotifs (text) {
   const list = Array.isArray(text) ? text : String(text ?? '').split(/[,;\n]/)
-  return [...new Set(list.map(x => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 40)
+  return [...new Set(list.map(x => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 200)
 }
 
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -125,4 +129,38 @@ export function profileMotifHits (profile, motifs) {
 export function motifRewriteInstruction (hits, motifs) {
   if (!hits.length) return ''
   return `Some passages still lean on motifs the Storyteller has banned (${parseMotifs(motifs).join(', ')}). Rewrite ONLY these fields so none of them uses those words or the imagery behind them; keep every fact, name, rating and roughly the same length, and change the idea, not just the word (no swapping "ledger" for "record" or "tally"). Fields:\n${hits.map(h => `- ${h.label}: uses ${h.hits.join(', ')}`).join('\n')}\nFor a list field, give the complete new list as usual.`
+}
+
+/**
+ * 0.56.0: which SPC fields still use a banned word or phrase: [{ label, hits }]. Shared by the Create
+ * tab, Quick SPC (Night Desk, Co-Storyteller) and Revise, so every SPC path is checked the same way.
+ */
+export function spcMotifHits (spec, motifs, { except = null } = {}) {
+  if (!spec) return []
+  // 0.56.0 `except`: the version before a fine-tune; a field it already had word for word is not this edit's
+  const old = except ? new Map(spcFields(except)) : null
+  return spcFields(spec).filter(([label, text]) => !old || old.get(label) !== text).map(([label, text]) => ({ label, hits: motifHits(text, motifs) })).filter(h => h.hits.length)
+}
+
+function spcFields (spec) {
+  const fields = [
+    ['title', spec.title],
+    ['summary', spec.summary],
+    ...Object.entries(spec.bio ?? {}).map(([k, v]) => [`bio.${k}`, Array.isArray(v) ? v.join(' ') : v]),
+    ...(spec.traits ?? []).map((t, i) => [`traits[${i}] ("${t.name}")`, `${t.name} ${t.text ?? ''}`])
+  ]
+  return fields.map(([label, text]) => [label, typeof text === 'string' ? text : ''])
+}
+
+/** 0.56.0: profileMotifHits, leaving out fields that are word for word what `before` had (a fine-tune's untouched text). */
+export function changedProfileMotifHits (profile, before, motifs) {
+  const hits = profileMotifHits(profile, motifs)
+  if (!before) return hits
+  return hits.filter(h => JSON.stringify(profile[h.field] ?? null) !== JSON.stringify(before[h.field] ?? null))
+}
+
+/** 0.56.0: the check result for the "Rules used" readout: what was found at first, and what is still there. */
+export function styleCheck (before = [], after = []) {
+  const words = list => [...new Set(list.flatMap(h => h.hits))]
+  return { ran: true, found: words(before), left: words(after) }
 }

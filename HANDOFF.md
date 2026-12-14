@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 0.12.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.55.3 |
+| vtm-chronicle-forge | 0.56.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -92,6 +92,22 @@ house style as instructions. Now a strict relight: keep walls/windows/doors/
 objects, indoor = own lamps + dark glass, style and refs for colour/mood only,
 nothing new in outfill, no image-search lookup on edits. Helper VERSION 0.16.0
 (restart). Not tested against a real model call.
+
+## What changed recently (2026-12-14): Forge 0.56.0 "Rules used" + layered presets
+
+Poorly couldn't tell whether the Forge follows their Instruction Presets (the 44-preset bundle) for
+SPCs. Trace: every SPC path already sends area `forge.spc` (Create tab + its fix-up passes, Quick SPC,
+Revise) and profiles `forge.profile.sheet`/`.prose`, so presets did reach them. Gaps fixed:
+`style.js parseMotifs` capped the joined Keep out + banned list at 40 (the house list's last phrases were
+never checked; now 200); Quick SPC (Night Desk, Co-ST cards) and Revise had no after-write banned-phrase
+check (now `spcMotifHits`/`changedProfileMotifHits` + one rewrite; fine-tunes only check changed fields);
+`resolvePreset` sent only the most specific preset, so the bundle's default House Voice and parent
+presets (Profiles, Twitter, Tinder, Dead Drop) never went anywhere: new client setting `presetLayer`
+(default on) stacks default -> area -> sub-area (`mergeLayers`, `reminderMain`). New `rules-ui.js`:
+`ai.js sentLog` (last 40 requests with layers/parts), `rulesSummary`/`rulesUsedHtml` fold-out under
+Create SPC, Profile and Revise results, actor flag `rulesUsed` (Revise head "Last written with"),
+`api.quickSpc` returns `rules`. STYLE_PRECEDENCE now also outranks older style notes in the Chronicle
+Memory. Tests: tests/forge-rules-used-test.mjs. Not tried in Foundry with a real model.
 
 ## What changed recently (2026-12-09): Forge 0.51.0 Revise + sheet-filling fixes
 

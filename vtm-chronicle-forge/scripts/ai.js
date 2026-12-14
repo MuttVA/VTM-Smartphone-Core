@@ -21,7 +21,9 @@ export const MODULE_ID = 'vtm-chronicle-forge'
 export function activePreset (area = '') {
   try {
     const get = k => game.settings.get(MODULE_ID, k)
-    return resolvePreset(area, { list: readPresetList(get('presets')), map: readAreaMap(get('presetAreas')), defaultId: get('activePreset'), house: readHouse(get('houseRules')) })
+    let layer = true
+    try { layer = get('presetLayer') !== false } catch { /* older setup */ }
+    return resolvePreset(area, { list: readPresetList(get('presets')), map: readAreaMap(get('presetAreas')), defaultId: get('activePreset'), house: readHouse(get('houseRules')), layer })
   } catch { return null }
 }
 
@@ -30,6 +32,29 @@ export const lastSent = {}
 export function rememberSent (area, messages) {
   const cut = c => (typeof c === 'string' ? c.slice(0, 60000) : Array.isArray(c) ? c.map(p => (p?.type === 'text' ? { ...p, text: String(p.text).slice(0, 60000) } : { type: p?.type ?? 'part' })) : c)
   lastSent[area || ''] = { at: Date.now(), messages: messages.map(m => ({ role: m.role, content: cut(m.content) })) }
+}
+
+/**
+ * 0.56.0: every request this session (newest last, at most 40), with which rules wrapped it, for the
+ * "Rules used" readout under a finished SPC, profile or revision (rules-ui.js).
+ */
+export const sentLog = []
+function logSent (area, preset, messages) {
+  const cut = c => (typeof c === 'string' ? c.slice(0, 60000) : Array.isArray(c) ? c.map(p => (p?.type === 'text' ? { ...p, text: String(p.text).slice(0, 60000) } : { type: p?.type ?? 'part' })) : c)
+  const has = k => !!String(preset?.[k] ?? '').trim()
+  let motifs = 0
+  try { motifs = parseMotifs(game.settings.get(MODULE_ID, 'avoidMotifs')).length } catch { motifs = DEFAULT_MOTIFS.length }
+  sentLog.push({
+    at: Date.now(),
+    area: area || '',
+    areaLabel: areaLabel(area) || 'Other',
+    preset: preset && !presetIsEmpty(preset) ? preset.name : '',
+    layers: preset?.layers ?? (preset ? [preset.name] : []),
+    parts: { main: has('main'), thinking: has('thinking'), after: has('after'), post: has('postHistory'), banned: (preset?.banned ?? []).length },
+    motifs,
+    messages: messages.map(m => ({ role: m.role, content: cut(m.content) }))
+  })
+  if (sentLog.length > 40) sentLog.splice(0, sentLog.length - 40)
 }
 
 export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -208,6 +233,7 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   // 0.55.0: the "Keep out of the writing" list reaches every request, not only SPCs and profiles
   messages = withMotifRule(messages)
   rememberSent(area, messages)
+  logSent(area, preset, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature
   delete sampling.temperature

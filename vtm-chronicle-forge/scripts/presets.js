@@ -104,7 +104,7 @@ function appendTo (content, extra) {
 export const REPEAT_MAIN_MAX = 1500
 
 /** 0.49.0: the precedence note under the house style (it used to read as "style matters less than format"). */
-export const STYLE_PRECEDENCE = 'This is the Storyteller\'s own standing direction. It OUTRANKS every note on voice, tone, style, word choice or prose quality in the task instructions that follow: where they differ, write it this way. Apply it to every piece of prose you write, including the text inside JSON fields, posts, messages, listings and descriptions; keep each piece in its own medium (a post still reads like a post). Only two things outrank it: the exact reply format the task asks for, and the chronicle\'s established facts.'
+export const STYLE_PRECEDENCE = 'This is the Storyteller\'s own standing direction. It OUTRANKS every note on voice, tone, style, word choice or prose quality in the task instructions that follow, and any older note on voice or style in the Chronicle Memory: where they differ, write it this way. Apply it to every piece of prose you write, including the text inside JSON fields, posts, messages, listings and descriptions; keep each piece in its own medium (a post still reads like a post). Only two things outrank it: the exact reply format the task asks for, and the chronicle\'s established facts.'
 
 /**
  * The messages with the preset applied. The system message becomes: the house style (main prompt,
@@ -156,7 +156,9 @@ export function closingReminder (preset) {
   const lines = []
   if (rules) {
     lines.push('Write this in the Storyteller\'s house style and keep their house rules (both in the system message): they outrank the default voice of the task instructions; only the reply format and the chronicle\'s facts outrank them.')
-    if (main && main.length <= REPEAT_MAIN_MAX) lines.push(`House style, again:\n${main}`)
+    // 0.56.0: a layered preset repeats its most specific main prompt when the whole stack is too long
+    const again = main.length <= REPEAT_MAIN_MAX ? main : String(preset.reminderMain ?? '').trim()
+    if (again && again.length <= REPEAT_MAIN_MAX) lines.push(`House style, again:\n${again}`)
     if ((preset.banned ?? []).length) lines.push(`Never use: ${preset.banned.map(x => `"${x}"`).join(', ')}.`)
   }
   if (post) lines.push(post)

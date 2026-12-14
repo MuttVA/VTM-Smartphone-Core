@@ -166,21 +166,58 @@ export function areaChoice (area, map, defaultId) {
  * The preset that wraps a request for this area: the chosen preset with the house rules added
  * (their After-text after the preset's, their banned phrases joined to its list), or null for none.
  * `name` says what was used, for the usage line.
+ *
+ * 0.56.0 `layer`: the default preset goes underneath every writing area's own preset, and an area's
+ * preset underneath a sub-area's that has its own (House Voice -> Profiles -> Profile Prose), so a
+ * general voice set once reaches everything. Background jobs and areas set to None are never layered.
+ * `layers` lists the names, most general first; `reminderMain` is the most specific main prompt
+ * (the one repeated in the closing reminder when the whole stack is long).
  */
-export function resolvePreset (area, { list = [], map = {}, defaultId = '', house = null } = {}) {
-  const { choice, off } = areaChoice(area, map, defaultId)
+export function resolvePreset (area, { list = [], map = {}, defaultId = '', house = null, layer = false } = {}) {
+  const { choice, off, from } = areaChoice(area, map, defaultId)
   if (off) return null
-  const chosen = choice === 'none' ? null : list.find(p => p.id === choice) ?? null
-  const withHouse = !houseIsEmpty(house) && !AREAS[area]?.background
-  if (!chosen && !withHouse) return null
-  const base = chosen ? normalizePreset(chosen) : normalizePreset({ id: 'house', name: 'House rules' })
+  const find = id => (id && id !== 'none' ? list.find(p => p.id === id) ?? null : null)
+  const chosen = find(choice)
+  const a = AREAS[area]
+  const stack = []
+  if (layer && !a?.background) {
+    const under = find(defaultId)
+    if (under) stack.push(under)
+    if (from === 'sub' && map[a.parent] && !['none', 'default'].includes(map[a.parent])) {
+      const mid = find(map[a.parent])
+      if (mid) stack.push(mid)
+    }
+  }
+  if (chosen) stack.push(chosen)
+  const layers = stack.filter((p, i) => stack.findIndex(q => q.id === p.id) === i)
+  const withHouse = !houseIsEmpty(house) && !a?.background
+  if (!layers.length && !withHouse) return null
+  const base = layers.length ? mergeLayers(layers) : normalizePreset({ id: 'house', name: 'House rules' })
   if (withHouse) {
     base.after = [base.after.trim(), house.after.trim()].filter(Boolean).join('\n\n')
     base.banned = parseBanned([...base.banned, ...house.banned])
   }
   if (presetIsEmpty(base)) return null
-  base.name = chosen ? (withHouse ? `${chosen.name} + house rules` : chosen.name) : 'House rules'
+  const named = layers.map(p => p.name).join(' + ')
+  base.name = named ? (withHouse ? `${named} + house rules` : named) : 'House rules'
+  base.layers = [...layers.map(p => p.name), ...(withHouse ? ['house rules'] : [])]
   return base
+}
+
+/** Several presets as one: texts joined most general first; thinking and sampling settings from the most specific that sets them. */
+export function mergeLayers (layers) {
+  const ps = layers.map(normalizePreset)
+  if (ps.length === 1) return ps[0]
+  const join = k => ps.map(p => p[k].trim()).filter(Boolean).join('\n\n')
+  const last = ps.at(-1)
+  const out = normalizePreset({ id: last.id, name: last.name, main: join('main'), thinking: join('thinking'), after: join('after'), postHistory: join('postHistory'), banned: ps.flatMap(p => p.banned) })
+  for (const p of ps) {
+    Object.assign(out.sampling, p.sampling)
+    if (p.reasoningEffort) out.reasoningEffort = p.reasoningEffort
+    if (p.thinkingBudget) out.thinkingBudget = p.thinkingBudget
+  }
+  out.reminderMain = [...ps].reverse().find(p => p.main.trim())?.main.trim() ?? ''
+  return out
 }
 
 /** Everything as one file (presets, default, area table, house rules), for another browser or another GM. */

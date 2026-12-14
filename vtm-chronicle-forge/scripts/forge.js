@@ -17,11 +17,15 @@ import { liveVocab } from './vocab.js'
 import { prepareSpc, prepareItems, commitSpc, commitItems } from './pipeline.js'
 import { registerGrantHook } from './grants.js'
 import { registerNameSettings } from './names.js'
-import { registerStyleSettings } from './style-ui.js'
+import { registerStyleSettings, getMotifs } from './style-ui.js'
+import { spcMotifHits, styleCheck, motifRewriteInstruction } from './style.js'
+import { buildPatchRevision } from './polish.js'
+import { mergePatch, patchIsEmpty } from './patch.js'
+import { rulesSummary, rulesLine, keepRules } from './rules-ui.js'
 import { registerPresetSettings } from './presets-ui.js'
 import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from './cast-world.js'
 import { STANCES } from './world-cast.js'
-import { SPC_TYPES, TIER_GUIDE } from './spec-spc.js'
+import { SPC_TYPES, TIER_GUIDE, normalizeSpc } from './spec-spc.js'
 import { feedFlags, newNightfeed } from './nightfeed-ui.js'
 import { openRevise, addReviseButton } from './revise-app.js'
 import { startConversion } from './profile-tab.js'
@@ -271,11 +275,24 @@ Hooks.once(`${CORE_ID}.ready`, () => {
       const lvl = TIER_GUIDE[tier] ? tier : ''
       const vocab = liveVocab()
       const { text: context } = await requestContext({ about: [request, type, lvl].filter(Boolean).join('\n'), place, notes: getConnection().notes })
-      const reply = await chat([
+      const since = Date.now()
+      // 0.56.0: the same Keep out / banned-phrase rule and after-write check as the Create tab
+      const motifs = getMotifs('forge.spc')
+      const messages = [
         { role: 'system', content: spcSystemPrompt(vocab) },
-        { role: 'user', content: buildSpcRequest({ request: String(request), spcType: type, tier: lvl, depth, context }) }
-      ], { area: 'forge.spc' })
-      const prepared = await prepareSpc(extractJson(reply), vocab, { spcType: type })
+        { role: 'user', content: buildSpcRequest({ request: String(request), spcType: type, tier: lvl, depth, context, motifs }) }
+      ]
+      let raw = extractJson(await chat(messages, { area: 'forge.spc' }))
+      const firstHits = spcMotifHits(normalizeSpc(raw, vocab, { spcType: type }), motifs)
+      if (firstHits.length) {
+        try {
+          const json = JSON.stringify(raw)
+          const patch = extractJson(await chat([...messages, { role: 'assistant', content: json }, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(firstHits, motifs), 'the SPC above') }], { area: 'forge.spc' }))
+          if (!patchIsEmpty(patch)) raw = mergePatch(raw, patch)
+        } catch (err) { console.error(`${MODULE_ID} | quick SPC rewrite`, err) }
+      }
+      const prepared = await prepareSpc(raw, vocab, { spcType: type })
+      const rules = rulesSummary({ since, check: styleCheck(firstHits, spcMotifHits(prepared.spec, motifs)) })
       const n = Math.max(1, Math.min(10, Number(qty) || 1))
       const flags = nightfeed ? feedFlags({ ...newNightfeed(), ...nightfeed }) : null
       const { actor, group } = await commitSpc(prepared, { vocab, prompt: String(request), model: getConnection().model ?? '', place, qty: n, flags })
@@ -287,7 +304,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
           await a.update({ 'prototypeToken.disposition': disposition })
         }
       }
-      return { actor, copies }
+      await keepRules([actor, ...copies], rules)
+      // 0.56.0: rules = which presets wrote it and what the banned-phrase check found (one line)
+      return { actor, copies, rules: rulesLine(rules) }
     },
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without

@@ -9,7 +9,7 @@
 
 import { MODULE_ID, activePreset, lastSent } from './ai.js'
 import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty, applyPreset } from './presets.js'
-import { AREA_GROUPS, AREAS, areaChoice, readAreaMap, readHouse, normalizeHouse, houseIsEmpty, exportBundle, importBundle, BUNDLE_FORMAT } from './preset-areas.js'
+import { AREA_GROUPS, AREAS, resolvePreset, readAreaMap, readHouse, normalizeHouse, exportBundle, importBundle, BUNDLE_FORMAT } from './preset-areas.js'
 import { addStarters, STARTERS } from './preset-starters.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -21,6 +21,8 @@ export function registerPresetSettings () {
   // 0.50.0: area id -> '' | 'default' | 'none' | preset id (preset-areas.js), and the house rules
   game.settings.register(MODULE_ID, 'presetAreas', { scope: 'client', config: false, type: String, default: '{}' })
   game.settings.register(MODULE_ID, 'houseRules', { scope: 'client', config: false, type: String, default: '{}' })
+  // 0.56.0: the default preset under every writing area's own (and an area's under its sub-area's)
+  game.settings.register(MODULE_ID, 'presetLayer', { scope: 'client', config: false, type: Boolean, default: true })
 }
 
 const get = (k, fb) => { try { return game.settings.get(MODULE_ID, k) } catch { return fb } }
@@ -32,6 +34,7 @@ const getMap = () => readAreaMap(get('presetAreas', '{}'))
 const saveMap = m => game.settings.set(MODULE_ID, 'presetAreas', JSON.stringify(readAreaMap(m)))
 const getHouse = () => readHouse(get('houseRules', '{}'))
 const saveHouse = h => game.settings.set(MODULE_ID, 'houseRules', JSON.stringify(normalizeHouse(h)))
+const getLayer = () => get('presetLayer', true) !== false
 
 /** The preset open in the editor: the one picked to edit, else the default, else the first. */
 function editingId (st, list) {
@@ -98,13 +101,10 @@ function areaSelect (id, map, list, defaultId) {
   return `<select data-area="${esc(id)}" title="${esc(a.label)}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
 }
 
-/** What an area actually gets, in a few words, for the row. */
+/** What an area actually gets, in a few words, for the row (0.56.0: with the layers). */
 function areaUses (id, map, list, defaultId, house) {
-  const { choice, off } = areaChoice(id, map, defaultId)
-  const name = off || choice === 'none' ? '' : list.find(p => p.id === choice)?.name ?? ''
-  const plusHouse = !off && !AREAS[id].background && !houseIsEmpty(house)
-  if (!name) return plusHouse ? 'house rules only' : 'nothing'
-  return plusHouse ? `${name} + house rules` : name
+  const p = resolvePreset(id, { list, map, defaultId, house, layer: getLayer() })
+  return p ? (p.layers ?? [p.name]).join(' + ') : 'nothing'
 }
 
 function areasHtml (st, list, map, defaultId, house) {
@@ -150,6 +150,7 @@ export function presetsCard (st) {
 
     <h4>Default preset</h4>
     <div class="vtm-forge-row"><label class="vtm-forge-inline">Used by every area set to Default <select name="presetDefault"><option value="">None</option>${list.map(x => `<option value="${esc(x.id)}" ${x.id === defaultId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+    <label class="vtm-forge-inline" title="On: an area with its own preset gets the default preset underneath it (and a part with its own gets its area's preset in between), most general first. Off: only the most specific preset is sent."><input type="checkbox" name="presetLayer" ${getLayer() ? 'checked' : ''}> Layer the default under every area's own preset <span class="vtm-forge-quiet">(House Voice → Profiles → Profile Prose). Background jobs never get it.</span></label>
 
     <h4>House rules for everything</h4>
     <p class="vtm-forge-hint">Added on top of whichever preset an area uses (and on their own where an area has none), so shared rules live in one place. Background jobs and areas set to None skip them.</p>
@@ -198,6 +199,11 @@ export function bindPresets (app, { on, val, saveConnection }) {
     await keepAll()
     await setDefault(n.value)
     done(n.value ? `"${getPresets().find(p => p.id === n.value)?.name}" is the default preset now.` : 'No default preset: areas set to Default send only their task\'s instructions (plus the house rules).')
+  }, 'change')
+  on('[name="presetLayer"]', async (e, n) => {
+    await keepAll()
+    await game.settings.set(MODULE_ID, 'presetLayer', !!n.checked)
+    done(n.checked ? 'The default preset now goes under every area\'s own preset.' : 'Each request now gets only its most specific preset.')
   }, 'change')
   on('[data-area]', async (e, n) => {
     await keepAll()

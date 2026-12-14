@@ -38,7 +38,8 @@ import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachm
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, sheetIsComplete, sheetGaps, SHEET_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
-import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction } from './style.js'
+import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction, styleCheck } from './style.js'
+import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
@@ -65,6 +66,8 @@ const reset = ps => {
   ps.error = ''
   ps.note = ''
   ps.statEdit = ''
+  ps.rulesSince = 0
+  ps.rulesCheck = null
 }
 
 /** A draft can be set aside (to build someone it mentions) and resumed later, so following the chain never loses work. */
@@ -275,6 +278,7 @@ export function drawProfile (app) {
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
       ${ps.note ? `<p class="vtm-forge-note"><i class="fa-solid fa-circle-info"></i> ${esc(ps.note)}</p>` : ''}
+      ${ps.prepared?.profile && ps.rulesSince && !ps.busy ? rulesUsedHtml(rulesSummary({ since: ps.rulesSince, check: ps.rulesCheck })) : ''}
     </section>
     ${importCard(app, 'profile', ps)}
     ${ps.parked.length ? `<section class="vtm-forge-card"><h4><i class="fa-solid fa-layer-group"></i> Set-aside drafts</h4><ul class="vtm-forge-items">${ps.parked.map((p, i) => `<li>${esc(p.prepared.sheet.name)} <button type="button" data-act="resume" data-i="${i}" ${disabled}><i class="fa-solid fa-rotate-left"></i> Resume</button> <button type="button" data-act="drop-parked" data-i="${i}" ${disabled} title="Throw this draft away"><i class="fa-solid fa-xmark"></i></button></li>`).join('')}</ul></section>` : ''}
@@ -419,6 +423,14 @@ async function checkPeople (app, ps) {
  */
 async function rewriteMotifs (app, ps) {
   const motifs = getMotifs('forge.profile.prose')
+  // 0.56.0: what the check found first and what is left, for the Rules used readout
+  const first = profileMotifHits(ps.prepared?.profile, motifs)
+  try { await rewriteMotifRounds(app, ps, motifs) } finally {
+    ps.rulesCheck = styleCheck(first, profileMotifHits(ps.prepared?.profile, motifs))
+  }
+}
+
+async function rewriteMotifRounds (app, ps, motifs) {
   // 0.55.2: a few fields at a time, and a second round for what is left, so it actually finishes
   for (let round = 0; round < 2; round++) {
     const hits = profileMotifHits(ps.prepared?.profile, motifs)
@@ -505,6 +517,9 @@ export function bindProfile (app, root, on, val) {
     }
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
+      // 0.56.0: everything sent from here on is this draft's, for the Rules used readout
+      ps.rulesSince = Date.now()
+      ps.rulesCheck = null
       ps.portraitChanged = false
       ps.vocab = await withLibrary(liveVocab())
       const ctx = await context()
@@ -680,6 +695,7 @@ export function bindProfile (app, root, on, val) {
         if (!actor) throw new Error('That actor no longer exists.')
         await updateProfileActor(actor, sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved })
         await stampActor(actor, ps)
+        if (ps.rulesSince) await keepRules(actor, rulesSummary({ since: ps.rulesSince, check: ps.rulesCheck }))
         ps.results.push({ key: 'actor', text: `Saved changes to ${actor.name}, updated in place. The full profile, secrets included, is in their GM-only private notes.`, action: 'open-actor', id: actor.id })
         ps.editActorId = ''
       } else {
@@ -687,6 +703,7 @@ export function bindProfile (app, root, on, val) {
         if (old && ps.convertName && sheet.name !== ps.convertName) sheet.name = ps.convertName
         const actor = await createProfileActor(sheet, profile, { ...meta(), img: await resolvePortrait(ps), resolved, flags: old ? null : feedFlags(ps.nightfeed) })
         await stampActor(actor, ps)
+        if (ps.rulesSince) await keepRules(actor, rulesSummary({ since: ps.rulesSince, check: ps.rulesCheck }))
         if (old) {
           // 0.53.0: the new actor takes over everything the suite tied to the Quick SPC
           if (old.folder && old.folder.id !== actor.folder?.id) await actor.update({ folder: old.folder.id })

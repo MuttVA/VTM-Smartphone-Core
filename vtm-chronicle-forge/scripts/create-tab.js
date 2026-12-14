@@ -33,7 +33,8 @@ import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachm
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
-import { DEFAULT_FOCUS, motifHits, motifRewriteInstruction } from './style.js'
+import { DEFAULT_FOCUS, motifRewriteInstruction, spcMotifHits, styleCheck } from './style.js'
+import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
@@ -51,6 +52,8 @@ export function newCreateState () {
 /** Fill in the SPC form (e.g. from a profile's cast) and generate as soon as the tab is shown. */
 export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
+  cs.rulesSince = 0
+  cs.rulesCheck = null
   Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
 }
 
@@ -64,6 +67,8 @@ export async function startEditSpc (cs, actor, vocab) {
   const spec = actor.getFlag(MODULE_ID, 'spec')
   if (!spec) throw new Error(`${actor.name} has no Forge data to edit — it predates this feature, or wasn't made by the Forge.`)
   resetResults(cs)
+  cs.rulesSince = 0
+  cs.rulesCheck = null
   const specJson = JSON.stringify(spec)
   Object.assign(cs, {
     mode: 'spc', vocab, request: actor.getFlag(MODULE_ID, 'prompt') || `Editing ${actor.name}.`,
@@ -187,6 +192,7 @@ export function drawCreate (app, info) {
       ${cs.mode === 'spc' && !cs.prepared ? portraitPanel(cs, { busy: !!cs.busy, compact: true }) : ''}
       <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
       ${cs.note && !cs.busy ? `<p class="vtm-forge-hint">${esc(cs.note)}</p>` : ''}
+      ${cs.mode === 'spc' && cs.prepared && cs.rulesSince && !cs.busy ? rulesUsedHtml(rulesSummary({ since: cs.rulesSince, check: cs.rulesCheck })) : ''}
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
       ${cs.error ? `<p class="vtm-forge-error">${esc(cs.error)}</p>` : ''}
     </section>
@@ -326,6 +332,9 @@ export function bindCreate (app, root, on, val) {
       }
     }
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
+      // 0.56.0: everything sent from here on is this draft's, for the Rules used readout
+      cs.rulesSince = Date.now()
+      cs.rulesCheck = null
       const vocab = await withLibrary(liveVocab())
       const c = getConnection()
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
@@ -400,21 +409,24 @@ export function bindCreate (app, root, on, val) {
   async function rewriteSpcMotifs () {
     if (cs.mode !== 'spc' || !cs.prepared?.spec) return
     const motifs = getMotifs()
-    const find = spec => [['title', spec.title], ['summary', spec.summary], ...Object.entries(spec.bio ?? {}).map(([k, v]) => [`bio.${k}`, Array.isArray(v) ? v.join(' ') : v]), ...(spec.traits ?? []).map((t, i) => [`traits[${i}] ("${t.name}")`, `${t.name} ${t.text}`])].map(([label, text]) => ({ label, hits: motifHits(text, motifs) })).filter(h => h.hits.length)
-    const hits = find(cs.prepared.spec)
-    if (!hits.length) return
-    const base = lastJson(cs.history, extractJson)
-    if (base) {
-      cs.busy = 'Rewriting passages that use a banned motif…'
-      await app.draw()
-      try {
-        const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }], { area: 'forge.spc' })
-        const { merged } = applyPatch(base, extractJson(reply))
-        await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
-        cs.history = compactHistory(cs.history, merged)
-      } catch (err) { console.error(`${MODULE_ID} |`, err) }
+    const hits = spcMotifHits(cs.prepared.spec, motifs)
+    if (hits.length) {
+      const base = lastJson(cs.history, extractJson)
+      if (base) {
+        cs.busy = 'Rewriting passages that use a banned word or phrase…'
+        await app.draw()
+        try {
+          const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(motifRewriteInstruction(hits, motifs), 'the SPC above') }], { area: 'forge.spc' })
+          const { merged } = applyPatch(base, extractJson(reply))
+          await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
+          cs.history = compactHistory(cs.history, merged)
+        } catch (err) { console.error(`${MODULE_ID} |`, err) }
+      }
     }
-    for (const h of find(cs.prepared.spec)) cs.prepared.spec.warnings.push(`${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)
+    const left = spcMotifHits(cs.prepared.spec, motifs)
+    // 0.56.0: what the check found, for the Rules used readout
+    cs.rulesCheck = styleCheck(hits, left)
+    for (const h of left) cs.prepared.spec.warnings.push(`${h.label} still uses a banned motif (${h.hits.join(', ')}); Revise it, or edit the list under Keep out of the writing.`)
   }
 
   on('[data-act="generate"]', generate)
@@ -438,11 +450,14 @@ export function bindCreate (app, root, on, val) {
         cs.note = ''
         return
       }
+      cs.rulesCheck = null
       const reply = await chat([...cs.history, { role: 'user', content: buildPatchRevision(instruction, 'the SPC above') }], { area: 'forge.spc' })
       const { merged, fields } = applyPatch(base, extractJson(reply))
       await accept(cs, JSON.stringify(merged), cs.vocab ?? liveVocab())
       cs.history = compactHistory(cs.history, merged)
       await checkSpcWorld()
+      // 0.56.0: a revision is checked for banned words and phrases too
+      await rewriteSpcMotifs()
       cs.note = changedLine(fields)
     })
   })
@@ -489,6 +504,7 @@ export function bindCreate (app, root, on, val) {
           if (!actor) throw new Error('That actor no longer exists.')
           await updateSpcActor(actor, cs.prepared.spec, meta)
           await stampActor(actor, cs)
+          if (cs.rulesSince) await keepRules(actor, rulesSummary({ since: cs.rulesSince, check: cs.rulesCheck }))
           cs.created = { kind: 'spc', actor, group: [], edited: true }
           cs.editActorId = ''
         } else {
@@ -496,6 +512,7 @@ export function bindCreate (app, root, on, val) {
           const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty, flags: feedFlags(cs.nightfeed) })
           cs.created = { kind: 'spc', actor, group }
           for (const a of [actor, ...group]) await stampActor(a, cs)
+          if (cs.rulesSince) await keepRules([actor, ...group], rulesSummary({ since: cs.rulesSince, check: cs.rulesCheck }))
           // 0.40.0: a new member made from the Register joins its organization, with their rank
           if (cs.joinOrg) {
             const j = cs.joinOrg
