@@ -80,6 +80,11 @@ Profile Prose, Items + 4 house banned phrases): /mnt/project-files/build/forge-p
 Downloads\LVbN_ALL_AREAS_PLAIN_VOICE.json; Poorly imports it in Opera (Import all replaces the list).
 Old profiles keep their purple text until revised. Tests: tests/forge-plain-voice-test.mjs; prompt
 snapshots updated. Not tried in Foundry with a real model.
+One-off pass for the 12 Session 03 SPC profiles: tools/chronicle-updates/plain-voice-pass.js (live at
+modules/vtm-chronicle-forge/updates/; run(), run({ dryRun: true }), run({ names: 'all' }), restore();
+backup journal "Plain voice backup"; rewrites only flagged profile fields, never the sheet or items).
+Tests: tests/forge-plain-voice-pass-test.mjs (fake Foundry). Victor Bengazi and Ambrose have no Forge
+profile (hand-written notes only), so the pass skips them.
 
 ## What changed recently (2026-12-15): chronicle data brought up to Session 03
 
