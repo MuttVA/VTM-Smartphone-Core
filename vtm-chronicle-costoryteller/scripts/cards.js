@@ -111,8 +111,24 @@ export const CARD_TYPES = {
     label: 'Dead Drop job',
     icon: 'fa-envelope',
     tool: 'propose_job',
-    fields: [['giver', 'From (the SPC who offers it)', 'text'], ['type', 'Kind of job', 'select', JOB_KINDS], ['title', 'Job name', 'text'], ['pitch', 'The text they send', 'area'], ['place', 'Where', 'text'], ['cash', 'Pay in dollars', 'number'], ['boon', 'Plus a boon', 'select', JOB_BOONS], ['offerTo', 'Offer to (comma separated; blank = the open board)', 'list'], ['brief', 'What the crew learns once in', 'area'], ['steps', 'Steps (one per line or comma separated)', 'list'], ['risk', 'Risk 1-5 (0 = the job kind\'s own)', 'number'], ['deadline', 'Deadline (e.g. before 3 AM)', 'text'], ['crewMax', 'Crew size (0 = 1)', 'number'], ['secret', 'What is really going on (GM only)', 'area'], ['send', 'Offer it to the players now', 'select', ['no', 'yes']]],
-    title: d => `${d.giver ? `${d.giver}: ` : ''}${d.title || 'a job'}`
+    fields: [['giver', 'From (the SPC who offers it)', 'text'], ['type', 'Kind of job', 'select', JOB_KINDS], ['title', 'Job name', 'text'], ['pitch', 'The text they send', 'area'], ['place', 'Where', 'text'], ['cash', 'Pay in dollars', 'number'], ['boon', 'Plus a boon', 'select', JOB_BOONS], ['offerTo', 'Offer to (comma separated; blank = the open board)', 'list'], ['brief', 'What the crew learns once in', 'area'], ['steps', 'Steps (one per line or comma separated)', 'list'], ['risk', 'Risk 1-5 (0 = the job kind\'s own)', 'number'], ['deadline', 'Deadline (e.g. before 3 AM)', 'text'], ['crewMax', 'Crew size (0 = 1)', 'number'], ['secret', 'What is really going on (GM only)', 'area'], ['send', 'Offer it to the players now', 'select', ['no', 'yes']], ['id', 'Or: an existing draft\'s id, to send that one', 'text']],
+    title: d => (d.id && !d.title ? `Send job ${d.id}` : `${d.giver ? `${d.giver}: ` : ''}${d.title || 'a job'}`)
+  },
+  settle: {
+    label: 'Settle a Dead Drop job',
+    icon: 'fa-flag-checkered',
+    tool: 'propose_job_result',
+    outward: true,
+    fields: [['job', 'Job (its id or exact name)', 'text'], ['outcome', 'Outcome', 'select', ['done', 'failed', 'cancelled']], ['grade', 'How it went (done only: clean pays in full, messy half, bonus 1.5x)', 'select', ['clean', 'messy', 'bonus']], ['note', 'What happened (the giver\'s last word)', 'area']],
+    title: d => `${d.job || 'A job'}: ${d.outcome}`
+  },
+  heat: {
+    label: 'Heat',
+    icon: 'fa-fire',
+    tool: 'propose_heat',
+    outward: true,
+    fields: [['level', 'Heat 0-5', 'number'], ['note', 'Why (shown on the Heat strip)', 'text']],
+    title: d => `Heat ${d.level}`
   },
   sheet: {
     label: 'Sheet edit',
@@ -125,7 +141,7 @@ export const CARD_TYPES = {
     label: 'Tinder profile',
     icon: 'fa-fire-flame-curved',
     tool: 'propose_tinder_profile',
-    fields: [['name', 'First name', 'text'], ['age', 'Age', 'number'], ['job', 'Job', 'text'], ['area', 'Area of the city', 'text'], ['bio', 'Bio', 'area'], ['prompts', 'Prompts (Question? Answer | Question? Answer)', 'text'], ['opener', 'Their opening line', 'text'], ['intent', 'Looking for', 'text'], ['resonance', 'Resonance', 'select', RESONANCES], ['intensity', 'Intensity', 'select', INTENSITIES], ['forActors', 'Only shown to (comma separated; blank = everyone)', 'list'], ['interest', 'How interested in the player, 0-100 (GM only; 0 = 60)', 'number'], ['replyMode', 'Their replies (auto = written for you, gm = you answer)', 'select', ['auto', 'gm']], ['secret', 'Their secret (GM only)', 'area'], ['live', 'Live in the app now', 'select', ['no', 'yes']]],
+    fields: [['name', 'First name', 'text'], ['age', 'Age', 'number'], ['job', 'Job', 'text'], ['area', 'Area of the city', 'text'], ['bio', 'Bio', 'area'], ['prompts', 'Prompts (Question? Answer | Question? Answer)', 'text'], ['opener', 'Their opening line', 'text'], ['intent', 'Looking for', 'text'], ['resonance', 'Resonance', 'select', RESONANCES], ['intensity', 'Intensity', 'select', INTENSITIES], ['forActors', 'Only shown to (comma separated; blank = everyone)', 'list'], ['interest', 'How interested in the player, 0-100 (GM only; 0 = 60)', 'number'], ['replyMode', 'Their replies (auto = written for you, gm = you answer)', 'select', ['auto', 'gm']], ['secret', 'Their secret (GM only)', 'area'], ['live', 'Live in the app (— = new ones hidden, existing ones as they are)', 'select', ['', 'no', 'yes']]],
     title: d => `${d.name || 'Someone'}${d.age ? `, ${d.age}` : ''}`
   },
   account: {
@@ -140,7 +156,7 @@ export const CARD_TYPES = {
     label: 'Airbnb listing',
     icon: 'fa-house-chimney',
     tool: 'propose_listing',
-    fields: [['name', 'Name', 'text'], ['type', 'Kind', 'select', LISTING_TYPES], ['area', 'Area', 'text'], ['address', 'Address', 'text'], ['blurb', 'The listing text', 'area'], ['price', 'Buy price ($, 0 = not for sale)', 'number'], ['rent', 'Rent ($, 0 = not for rent)', 'number'], ['rentEvery', 'Rent every', 'select', ['month', 'week']], ['haven', 'Haven dots', 'number'], ['herd', 'Herd dots', 'number'], ['host', 'Host (an SPC, optional)', 'text'], ['hidden', 'Hidden from players for now', 'select', ['yes', 'no']]],
+    fields: [['name', 'Name', 'text'], ['type', 'Kind', 'select', LISTING_TYPES], ['area', 'Area', 'text'], ['address', 'Address', 'text'], ['blurb', 'The listing text', 'area'], ['price', 'Buy price ($, 0 = not for sale)', 'number'], ['rent', 'Rent ($, 0 = not for rent)', 'number'], ['rentEvery', 'Rent every', 'select', ['month', 'week']], ['haven', 'Haven dots', 'number'], ['herd', 'Herd dots', 'number'], ['host', 'Host (an SPC, optional)', 'text'], ['hidden', 'Hidden from players (— = new ones hidden, existing ones as they are)', 'select', ['', 'yes', 'no']]],
     title: d => d.name || 'Listing'
   },
   contact: {
@@ -164,7 +180,7 @@ export const CARD_TYPES = {
     icon: 'fa-hashtag',
     tool: 'propose_post',
     outward: true,
-    fields: [['by', 'Posted by (a character, or an account name such as a news outlet)', 'text'], ['text', 'The post', 'area'], ['news', 'Breaking news (accounts only)', 'select', ['no', 'yes']], ['location', 'Location tag', 'text'], ['image', 'Picture (a file path or URL, optional; sent now only)', 'text'], ...WHEN_FIELDS],
+    fields: [['by', 'Posted by (a character, a city account by name or @handle, or any other name)', 'text'], ['text', 'The post', 'area'], ['news', 'Breaking news (accounts only)', 'select', ['no', 'yes']], ['location', 'Location tag', 'text'], ['image', 'Picture (a file path or URL, optional; sent now only)', 'text'], ...WHEN_FIELDS],
     title: d => `${d.by || 'Someone'} posts`
   },
   pin: {
@@ -204,11 +220,13 @@ export function normalizeData (type, raw = {}) {
     case 'journal': return { journal: str(r.journal, 160), page: str(r.page, 160), mode: oneOf(r.mode, ['replace', 'append'], 'replace'), text: str(r.text) }
     case 'board': return { id: str(r.id, 40), area: oneOf(r.area, AREA_IDS, 'spcs'), name: str(r.name, 160), status: oneOf(r.status, ['idea', 'agreed'], 'idea'), office: OFFICES.find(o => o.toLowerCase() === str(r.office, 40).toLowerCase()) ?? '', when: str(r.when, 80), truth: oneOf(r.truth, TRUTHS, ''), summary: str(r.summary, 600), detail: str(r.detail, 6000), ties: list(r.ties).slice(0, 16) }
     case 'place': return { name: str(r.name, 120), subtype: oneOf(r.subtype ?? r.kind, PLACE_KINDS, 'other'), memory: oneOf(r.memory, ['yes', 'no'], 'yes'), summary: str(r.summary, 600), description: str(r.description, 4000), atmosphere: str(r.atmosphere, 2000), holder: str(r.holder, 400), feeding: str(r.feeding, 2000), secrets: str(r.secrets, 3000) }
-    case 'job': return { giver: str(r.giver ?? r.from, 120), type: oneOf(r.type ?? r.kind, JOB_KINDS, 'custom'), title: str(r.title, 80), pitch: str(r.pitch ?? r.text, 600), place: str(r.place ?? r.where, 160), cash: Math.max(0, Math.round(Number(String(r.cash ?? r.pay ?? 0).replace(/[$,]/g, '')) || 0)), boon: JOB_BOONS.find(b => b.toLowerCase() === str(r.boon, 20).toLowerCase()) ?? '', offerTo: list(r.offerTo ?? r.offer_to ?? r.to).slice(0, 8), brief: str(r.brief, 1200), steps: list(r.steps).slice(0, 8), risk: clampN(r.risk, 0, 5), deadline: str(r.deadline, 60), crewMax: clampN(r.crewMax ?? r.crew, 0, 6), secret: str(r.secret, 1200), send: yesNo(r.send ?? r.offer, 'no') }
+    case 'job': return { giver: str(r.giver ?? r.from, 120), type: oneOf(r.type ?? r.kind, JOB_KINDS, 'custom'), title: str(r.title, 80), pitch: str(r.pitch ?? r.text, 600), place: str(r.place ?? r.where, 160), cash: Math.max(0, Math.round(Number(String(r.cash ?? r.pay ?? 0).replace(/[$,]/g, '')) || 0)), boon: JOB_BOONS.find(b => b.toLowerCase() === str(r.boon, 20).toLowerCase()) ?? '', offerTo: list(r.offerTo ?? r.offer_to ?? r.to).slice(0, 8), brief: str(r.brief, 1200), steps: list(r.steps).slice(0, 8), risk: clampN(r.risk, 0, 5), deadline: str(r.deadline, 60), crewMax: clampN(r.crewMax ?? r.crew, 0, 6), secret: str(r.secret, 1200), send: yesNo(r.send ?? r.offer, 'no'), id: str(r.id ?? r.jobId, 40) }
+    case 'settle': return { job: str(r.job ?? r.id ?? r.title, 120), outcome: oneOf(r.outcome, ['done', 'failed', 'cancelled'], 'done'), grade: oneOf(r.grade, ['clean', 'messy', 'bonus'], 'clean'), note: str(r.note, 600) }
+    case 'heat': return { level: clampN(r.level ?? r.heat, 0, 5), note: str(r.note ?? r.why, 200) }
     case 'sheet': return { name: str(r.name ?? r.character, 120), changes: str(Array.isArray(r.changes) ? r.changes.join('\n') : r.changes, 3000), revise: yesNo(r.revise, 'no'), reviseNote: str(r.reviseNote ?? r.revise_note, 1500) }
-    case 'profile': return { name: str(r.name, 40), age: Number(r.age) ? clampN(r.age, 18, 99) : 25, job: str(r.job, 60), area: str(r.area, 50), bio: str(r.bio, 400), prompts: promptsText(r.prompts), opener: str(r.opener, 200), intent: str(r.intent, 40), resonance: oneOf(r.resonance, RESONANCES, 'none'), intensity: oneOf(r.intensity, INTENSITIES, 'none'), forActors: list(r.forActors ?? r.for ?? r.shownTo).slice(0, 12), interest: clampN(r.interest, 0, 100), replyMode: oneOf(r.replyMode ?? r.reply_mode, ['auto', 'gm'], 'auto'), secret: str(r.secret, 800), live: yesNo(r.live ?? r.active, 'no') }
+    case 'profile': return { name: str(r.name, 40), age: Number(r.age) ? clampN(r.age, 18, 99) : 25, job: str(r.job, 60), area: str(r.area, 50), bio: str(r.bio, 400), prompts: promptsText(r.prompts), opener: str(r.opener, 200), intent: str(r.intent, 40), resonance: oneOf(r.resonance, RESONANCES, 'none'), intensity: oneOf(r.intensity, INTENSITIES, 'none'), forActors: list(r.forActors ?? r.for ?? r.shownTo).slice(0, 12), interest: clampN(r.interest, 0, 100), replyMode: oneOf(r.replyMode ?? r.reply_mode, ['auto', 'gm'], 'auto'), secret: str(r.secret, 800), live: r.live == null && r.active == null ? '' : yesNo(r.live ?? r.active, '') }
     case 'account': return { name: str(r.name ?? r.character, 120), notes: str(r.notes ?? r.look, 1500), history: oneOf(r.history, HISTORY, 'some') }
-    case 'listing': return { name: str(r.name, 80), type: oneOf(r.type ?? r.kind, LISTING_TYPES, 'haven'), area: str(r.area, 60), address: str(r.address, 160), blurb: str(r.blurb ?? r.text, 500), price: clampN(String(r.price ?? 0).replace(/[$,]/g, ''), 0, 1e9), rent: clampN(String(r.rent ?? 0).replace(/[$,]/g, ''), 0, 1e8), rentEvery: oneOf(r.rentEvery, ['month', 'week'], 'month'), haven: clampN(r.haven, 0, 5), herd: clampN(r.herd, 0, 5), host: str(r.host, 120), hidden: yesNo(r.hidden, 'yes') }
+    case 'listing': return { name: str(r.name, 80), type: oneOf(r.type ?? r.kind, LISTING_TYPES, 'haven'), area: str(r.area, 60), address: str(r.address, 160), blurb: str(r.blurb ?? r.text, 500), price: clampN(String(r.price ?? 0).replace(/[$,]/g, ''), 0, 1e9), rent: clampN(String(r.rent ?? 0).replace(/[$,]/g, ''), 0, 1e8), rentEvery: oneOf(r.rentEvery, ['month', 'week'], 'month'), haven: clampN(r.haven, 0, 5), herd: clampN(r.herd, 0, 5), host: str(r.host, 120), hidden: r.hidden == null ? '' : yesNo(r.hidden, '') }
     case 'contact': return { owner: str(r.owner ?? r.phone ?? r.pc, 120), name: str(r.name ?? r.contact, 120), shownAs: str(r.shownAs ?? r.shown_as, 60), notes: str(r.notes ?? r.note, 600) }
     case 'chat': return { text: str(r.text, 6000), speaker: str(r.speaker, 120), to: oneOf(r.to, ['everyone', 'gm', 'player'], 'everyone'), player: str(r.player, 120) }
     default: return {}
@@ -227,7 +245,9 @@ export function cardProblem (type, d) {
     case 'journal': return !d.journal ? 'Name the journal.' : !d.text ? 'Write the text.' : ''
     case 'board': return d.name ? '' : 'Name it.'
     case 'place': return d.name ? '' : 'Name the place.'
-    case 'job': return !d.giver ? 'Say which SPC offers it.' : !d.title && !d.pitch ? 'Write the job.' : ''
+    case 'job': return d.id ? (d.send === 'yes' ? '' : 'Set send to yes to send that draft.') : !d.giver ? 'Say which SPC offers it.' : !d.title && !d.pitch ? 'Write the job.' : ''
+    case 'settle': return d.job ? '' : 'Name the job.'
+    case 'heat': return ''
     case 'phone': return !d.from || !d.to ? 'Say who it is from and to.' : !d.text && d.how === 'text' ? 'Write the message.' : whenProblem(d)
     case 'post': return !d.text && !d.image ? 'Write the post.' : whenProblem(d)
     case 'pin': return !d.where ? 'Say where it is.' : ''

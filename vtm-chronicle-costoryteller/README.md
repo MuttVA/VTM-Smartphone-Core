@@ -294,3 +294,12 @@ The old window had too much in it. 1.0.0 keeps the two things that matter at the
 - **She makes and changes things.** New cards: **Sheet edit** (Hunger, Humanity, Stains, Blood Potency, Health and Willpower damage, any Attribute, Skill or Discipline, SPC dice pools, Concept/Ambition/Desire/Sire, one per line like `Potence +1`; can open the Forge's Revise for powers and merits), **Tinder profile**, **Twitter account**, **Airbnb listing**, **Phone contact**. Dead Drop jobs are whole missions now (steps, risk, deadline, crew size) and can be offered straight away.
 - **Behind the scenes applies at once, with Undo:** Memory, GM notes, threads, the board, the Register, boons, Lore places, GM-only journals, new SPCs (no portrait window and no public account when made this way), SPC sheet edits, Dead Drop drafts, hidden Tinder profiles and hidden Airbnb listings. **Anything players would see waits for your click:** a player character's sheet, a job offered, a live profile or listed place, a Twitter account, a contact, texts, calls, posts, pins and chat. A waiting card says why.
 - Needs Dead Drop 0.2.5, Tinder 0.6.1 and Holdings 0.4.6 for the new parts; without them those cards say the app isn't there. Not yet tried in Foundry.
+
+## 1.2.1 (2026-12-15): gaps closed
+
+- **Tweets as the city's own accounts:** name a city account (or its @handle) on a Post card and it posts from that account, with its picture (needs Twitter/Nightfeed 0.17.1). The result line says which account.
+- **Same name updates:** a Tinder profile or Airbnb listing card with a name that already exists changes that one instead of making a twin, keeping what the card leaves blank. Editing one players can already see waits for your click; Undo puts the old one back.
+- **Send a draft:** a job card with an existing draft's id (read_app deaddrop shows ids) sends that draft instead of writing a new job.
+- **Settle a job** (new card): done (clean, messy, bonus), failed or cancelled. Dead Drop pays the crew and the giver texts them. Waits for your click.
+- **Heat** (new card): sets the city's Heat 0-5 with a reason. Waits for your click.
+- Not yet tried in Foundry.

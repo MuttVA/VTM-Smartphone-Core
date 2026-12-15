@@ -234,6 +234,16 @@ try {
   ok(Object.keys((await flags()).posts).length === n0 + 1, 'Post one posts one')
   if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/city-phone-panel.png` })
 
+  // 0.17.1: a persona named like a city account posts as that account (by @handle and by name)
+  const acc = await page.evaluate(`${api}.getCityAccounts()[0]`)
+  for (const by of [`@${acc.handle}`, acc.name.toUpperCase()]) {
+    const id = await page.evaluate(([by]) => game.modules.get('vtm-chronicle-phone-feed').api.post({ text: `as ${by}`, persona: { name: by } }), [by])
+    const p = (await flags()).posts[id]
+    ok(p?.persona?.handle === acc.handle && p.persona.name === acc.name, `"${by}" posts as the city account`)
+  }
+  const other = await page.evaluate(() => game.modules.get('vtm-chronicle-phone-feed').api.post({ text: 'hi', persona: { name: 'Random Tourist' } }))
+  ok((await flags()).posts[other]?.persona?.handle === 'randomtourist', 'any other name stays a one-off persona')
+
   const real = errors.filter(e => !/AbortError/.test(e))
   assert.deepEqual(real, [], 'no page errors')
   passed++

@@ -15,7 +15,7 @@ import { cardProblem, normalizeData } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
-import { applySheet, applyProfile, applyAccount, applyListing, applyContact, undoMade, autoFacts } from './reach-world.js'
+import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, undoMade, autoFacts } from './reach-world.js'
 import { autoOK } from './reach.js'
 
 const lc = s => String(s ?? '').toLowerCase().trim()
@@ -183,6 +183,14 @@ async function applyPlace (d) {
 async function applyJob (d, card) {
   const jobs = game.modules.get('vtm-chronicle-phone-jobs')
   if (!jobs?.active || typeof jobs.api?.suggest !== 'function') throw new Error('Dead Drop (the jobs app, 0.2 or later) is not active.')
+  // 1.2.1: send a draft that already exists
+  if (d.id) {
+    const was = (jobs.api.jobs?.() ?? []).find(j => j.id === d.id)
+    if (!was) throw new Error(`No Dead Drop job with id ${d.id}.`)
+    const res = await jobs.api.offer(d.id)
+    if (res?.status !== 'ok') throw new Error(`"${was.title}" could not be sent (it is ${was.status}${res?.reason === 'noone' ? ', and offered to no one' : ''}).`)
+    return `sent "${was.title}" in Dead Drop`
+  }
   const job = await jobs.api.suggest({ ...d, why: card?.why ?? '' })
   if (!job) throw new Error('Dead Drop could not save the job.')
   if (card) card.made = { kind: 'job', id: job.id }
@@ -195,7 +203,7 @@ async function applyJob (d, card) {
   return `saved "${job.title}" in Dead Drop as a draft${job.offeredTo?.length ? '' : ' for the open board'}; send it from Dispatch`
 }
 
-const APPLY = { sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+const APPLY = { settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {

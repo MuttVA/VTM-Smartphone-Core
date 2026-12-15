@@ -96,9 +96,10 @@ export async function sendPost (d) {
   if (typeof feed?.post !== 'function') throw new Error('Nightfeed is not active.')
   const actor = findActor(d.by)
   if (d.when !== 'now') return queueDrop({ kind: 'post', from: actor?.id ?? '', persona: actor ? '' : d.by || 'Anonymous', text: d.text }, d)
+  const city = actor ? null : feed.cityAccount?.(d.by)
   const id = await feed.post({ text: d.text, image: d.image || null, actorId: actor?.id ?? null, persona: actor ? null : { name: d.by || 'Anonymous' }, breaking: d.news === 'yes' && !actor, location: d.location })
   if (!id) throw new Error('Nightfeed did not take the post.')
-  return `posted on Nightfeed as ${actor?.name ?? d.by ?? 'Anonymous'}`
+  return `posted on Twitter as ${actor?.name ?? (city ? `${city.name} (@${city.handle})` : d.by || 'Anonymous')}`
 }
 
 // The Las Vegas valley, for the address search: west, south, east, north

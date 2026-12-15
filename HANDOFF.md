@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 1.2.0 |
+| vtm-chronicle-costoryteller | 1.2.1 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.57.1 |
@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.17.1 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.5 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
@@ -75,6 +75,7 @@ Poorly asked for Vesper to reach EVERYTHING (Memory, actors, creating actors, De
 - apply.js: `appliesAtOnce(card)` replaces the fixed list; appliers record `card.made` and snapshots cover org/boon/place/journal, so Undo works for all of them. Auto-made SPCs skip the portrait window and get no Twitter account.
 - Module APIs added: Dead Drop 0.2.5 `offer`, `remove`, richer `suggest`; Tinder 0.6.1 `removeProfile`, `setActive`, `secret`; Holdings 0.4.6 `saveListing`, `deleteListing`.
 - Tests: costoryteller-test (267), new costoryteller-reach-test (fake world: sheet edit + Undo, profile, listing, job draft/send, contact, readers). Untested in real Foundry.
+- 1.2.1 (Poorly: tweets as other accounts + find usability gaps): Nightfeed 0.17.1 `cityAccountFor` in apiPost (persona name/@handle of a city account posts as it; api.cityAccount); Co-ST same-name upsert for Tinder profiles/Airbnb listings (`profileEdit`/`listingEdit` undo, editing a visible one waits via autoFacts.shown), job card `id` sends an existing draft, new cards settle (propose_job_result -> jobs api.resolve) and heat (propose_heat -> feed setHeat). Tests: reach-test + city-feed-smoke (34; needs HANDLEBARS + NODE_PATH with playwright).
 - Note: `node --check` missed an unescaped apostrophe in tools.js; parse with acorn (sourceType module) or import the file to be sure.
 
 ## What changed recently (2026-12-15): Forge 0.57.0 plain voice + purple check

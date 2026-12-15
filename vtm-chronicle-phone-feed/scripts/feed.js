@@ -4970,6 +4970,15 @@ async function addToHighlight (key, story) {
  *     breaking: true
  *   })
  */
+/** 0.17.1: the city account a name points at ("The Late Desk LV", "@latedesklv", "latedesklv"), or null. */
+function cityAccountFor (raw) {
+  const n = String(raw ?? '').trim().toLowerCase().replace(/^@/, '')
+  if (!n) return null
+  const flat = n.replace(/[^a-z0-9]+/g, '')
+  const all = getRoster()
+  return all.find(a => a.name.toLowerCase() === n) ?? all.find(a => a.handle === flat) ?? all.find(a => a.name.toLowerCase().replace(/[^a-z0-9]+/g, '') === flat) ?? null
+}
+
 async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false, photos = null, spicy = false } = {}) {
   images = (images ?? (image ? [image] : [])).filter(Boolean).slice(0, MAX_IMAGES)
   image = images[0] ?? null
@@ -4980,10 +4989,12 @@ async function apiPost ({ text = '', image = null, images = null, persona = null
   if (!text && !image && !photos.length) return null
   const actor = actorId ? game.actors.get(actorId) : null
   if (actorId && !actor) throw new Error(`${MODULE_ID} | No Actor with id ${actorId}`)
-  const name = persona?.name?.trim() || 'Anonymous'
+  // 0.17.1: a persona named like one of the city accounts (its name, or @handle) posts AS that account
+  const city = actor || persona?.handle ? null : cityAccountFor(persona?.name)
+  const name = city?.name || persona?.name?.trim() || 'Anonymous'
   const post = {
     ...newPostRecord({ actorId: actor?.id ?? null }),
-    persona: actor ? null : { name, handle: slugHandle(persona?.handle || name), avatar: persona?.avatar ?? '' },
+    persona: actor ? null : city ? { name: city.name, handle: city.handle, avatar: city.avatar || persona?.avatar || '' } : { name, handle: slugHandle(persona?.handle || name), avatar: persona?.avatar ?? '' },
     text,
     image,
     images,
@@ -5386,6 +5397,8 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     /** 0.13, GM: the City accounts window (tab: 'accounts' or 'schedule'), and the city feed itself. */
     openCity: (tab = 'accounts') => openCityManager(tab),
     getCityAccounts: () => getRoster(),
+    /** 0.17.1: the city account a name or @handle points at, or null. */
+    cityAccount: name => cityAccountFor(name),
     fillFeed: (opts = {}) => fillFeed(opts),
     scheduleFeed: (opts = {}) => scheduleFeed(opts),
     getStories: () => getAllStories().filter(s => storyLive(s)),

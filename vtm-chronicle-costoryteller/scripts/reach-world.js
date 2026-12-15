@@ -137,8 +137,14 @@ export function autoFacts (card) {
     const shared = !!j && ((j.ownership?.default ?? 0) > 0 || Object.entries(j.ownership ?? {}).some(([k, v]) => k !== 'default' && v > 0 && !game.users?.get(k)?.isGM))
     return { journalShared: shared }
   }
+  if (card.type === 'profile') return { shown: !!sameProfile(d.name)?.active }
+  if (card.type === 'listing') return { shown: sameListing(d.name) ? !sameListing(d.name).hidden : false }
   return {}
 }
+
+/** The Tinder profile / Airbnb listing a card's name already points at (cards update it instead of making a twin). */
+const sameProfile = name => (mod('vtm-chronicle-phone-dating')?.api?.roster?.() ?? []).find(p => !p.gone && lc(p.name) === lc(name)) ?? null
+const sameListing = name => (mod('vtm-chronicle-phone-holdings')?.api?.state?.()?.listings ?? []).find(l => l && lc(l.name) === lc(name)) ?? null
 
 // ------------------------------------------------------------------ applying
 
@@ -177,12 +183,22 @@ export async function applyProfile (d, card) {
   const m = mod('vtm-chronicle-phone-dating')
   if (!m?.api?.addProfile) throw new Error(off('Tinder'))
   const forActors = d.forActors.map(n => findPc(n)?.id).filter(Boolean)
-  const id = await m.api.addProfile({
-    name: d.name, age: d.age, job: d.job, area: d.area, bio: d.bio, prompts: promptsOf(d.prompts), opener: d.opener, intent: d.intent,
-    resonance: d.resonance, intensity: d.intensity, forActors, active: d.live === 'yes'
-  }, { interest: d.interest || 60, replyMode: d.replyMode, secret: d.secret })
-  if (card) card.made = { kind: 'profile', id }
-  return d.live === 'yes' ? `${d.name} is live on Tinder${forActors.length ? ' for the characters named' : ''}` : `${d.name}'s Tinder profile saved, hidden (turn it on in the Roster)`
+  // 1.2.1: a profile with this name is updated, keeping what the card leaves blank
+  const old = sameProfile(d.name)
+  const oldSecret = old ? (m.api.secret?.(old.id) ?? null) : null
+  const keep = (v, k) => (v === '' || v == null || (Array.isArray(v) && !v.length) ? old?.[k] : v)
+  const active = d.live === 'yes' ? true : d.live === 'no' ? false : (old ? old.active : false)
+  const prompts = promptsOf(d.prompts)
+  const profile = {
+    ...(old ?? {}), name: d.name, age: d.age, job: keep(d.job, 'job'), area: keep(d.area, 'area'), bio: keep(d.bio, 'bio'), prompts: prompts.length ? prompts : old?.prompts ?? [],
+    opener: keep(d.opener, 'opener'), intent: keep(d.intent, 'intent'), resonance: old && d.resonance === 'none' ? old.resonance : d.resonance,
+    intensity: old && d.intensity === 'none' ? old.intensity : d.intensity, forActors: forActors.length ? forActors : old?.forActors ?? [], active
+  }
+  const secret = { ...(oldSecret ?? {}), ...(d.interest ? { interest: d.interest } : old ? {} : { interest: 60 }), replyMode: d.replyMode, ...(d.secret ? { secret: d.secret } : {}) }
+  const id = await m.api.addProfile(profile, secret)
+  if (card) card.made = old ? { kind: 'profileEdit', profile: old, secret: oldSecret } : { kind: 'profile', id }
+  const state = active ? `live on Tinder${profile.forActors.length ? ' for the characters named' : ''}` : 'hidden (turn it on in the Roster)'
+  return old ? `updated ${d.name}'s Tinder profile, ${state}` : `${d.name}'s Tinder profile saved, ${state}`
 }
 
 /** A Twitter account and post history for a character (it goes public). */
@@ -200,13 +216,17 @@ export async function applyListing (d, card) {
   const m = mod('vtm-chronicle-phone-holdings')
   if (!m?.api?.saveListing) throw new Error('This needs Holdings 0.4.6 or later (its saveListing).')
   const host = d.host ? findActor(d.host) : null
+  // 1.2.1: a listing with this name is updated, keeping what the card leaves blank
+  const old = sameListing(d.name)
+  const keep = (v, k) => (v === '' || v == null || v === 0 ? old?.[k] : v)
+  const hidden = d.hidden === 'yes' ? true : d.hidden === 'no' ? false : (old ? !!old.hidden : true)
   const res = await m.api.saveListing({
-    name: d.name, type: d.type, area: d.area, address: d.address, blurb: d.blurb, price: d.price, rent: d.rent, rentEvery: d.rentEvery,
-    haven: d.haven, herd: d.herd, hidden: d.hidden !== 'no', host: d.host ? { name: host?.name ?? d.host, actorId: host?.id ?? null } : null
+    ...(old ?? {}), name: d.name, type: d.type, area: keep(d.area, 'area'), address: keep(d.address, 'address'), blurb: keep(d.blurb, 'blurb'), price: keep(d.price, 'price') ?? 0, rent: keep(d.rent, 'rent') ?? 0, rentEvery: d.rentEvery,
+    haven: keep(d.haven, 'haven') ?? 0, herd: keep(d.herd, 'herd') ?? 0, hidden, host: d.host ? { name: host?.name ?? d.host, actorId: host?.id ?? null } : old?.host ?? null
   })
   if (res?.status !== 'ok') throw new Error('Airbnb could not save the listing.')
-  if (card) card.made = { kind: 'listing', id: res.id }
-  return `${d.name} saved in Airbnb${d.hidden !== 'no' ? ', hidden from players' : ', listed'}`
+  if (card) card.made = old ? { kind: 'listingEdit', listing: old } : { kind: 'listing', id: res.id }
+  return `${d.name} ${old ? 'updated' : 'saved'} in Airbnb${hidden ? ', hidden from players' : ', listed'}`
 }
 
 /** A contact in a player character's phone. */
@@ -229,6 +249,28 @@ export async function applyContact (d) {
   return i >= 0 ? `updated ${who.name} in ${pc.name}'s contacts` : `${who.name} saved in ${pc.name}'s contacts`
 }
 
+/** 1.2.1: settle a Dead Drop job (pays the crew and texts them through Dead Drop). */
+export async function applySettle (d) {
+  const m = mod('vtm-chronicle-phone-jobs')
+  if (!m?.api?.resolve) throw new Error(off('Dead Drop'))
+  const jobs = m.api.jobs() ?? []
+  const live = j => ['offered', 'active', 'draft', 'waiting'].includes(j.status)
+  const job = jobs.find(j => j.id === d.job) ?? jobs.filter(live).find(j => lc(j.title) === lc(d.job)) ?? jobs.filter(live).find(j => lc(j.title).includes(lc(d.job)))
+  if (!job) throw new Error(`No open Dead Drop job called "${d.job}".`)
+  const res = await m.api.resolve(job.id, d.outcome, d.note, { grade: d.grade })
+  if (res?.status !== 'ok') throw new Error(`Dead Drop could not settle "${job.title}" (it is ${job.status}).`)
+  return `"${job.title}" ${d.outcome === 'done' ? `done (${d.grade})` : d.outcome}`
+}
+
+/** 1.2.1: the city's Heat. */
+export async function applyHeat (d) {
+  const m = mod('vtm-chronicle-phone-feed')
+  if (!m?.api?.setHeat) throw new Error(off('Twitter'))
+  const was = m.api.getHeat?.()?.level
+  await m.api.setHeat({ level: d.level, ...(d.note ? { note: d.note } : {}) })
+  return `Heat ${was ?? '?'} → ${d.level}`
+}
+
 /** Take back what a card made (card.made). */
 export async function undoMade (made) {
   switch (made?.kind) {
@@ -247,6 +289,8 @@ export async function undoMade (made) {
     }
     case 'profile': await mod('vtm-chronicle-phone-dating')?.api?.removeProfile?.(made.id); return
     case 'listing': await mod('vtm-chronicle-phone-holdings')?.api?.deleteListing?.(made.id); return
+    case 'profileEdit': await mod('vtm-chronicle-phone-dating')?.api?.addProfile?.(made.profile, made.secret); return
+    case 'listingEdit': await mod('vtm-chronicle-phone-holdings')?.api?.saveListing?.(made.listing); return
     default: throw new Error('Nothing to undo for this card.')
   }
 }

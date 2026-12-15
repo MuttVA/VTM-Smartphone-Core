@@ -9,8 +9,8 @@ const actors = [mkActor('a1', 'Travis Cole', true, { hunger: { value: 2 }, human
 const user = { id: 'u1', isGM: false, name: 'Pat', character: actors[0], getFlag: (m, k) => flags[`${m}.${k}`], async setFlag (m, k, v) { flags[`${m}.${k}`] = v } }
 const roster = []; const listings = []; const jobs = []
 const mods = {
-  'vtm-chronicle-phone-dating': { active: true, api: { roster: () => roster, matches: () => [], secret: () => ({}), async addProfile (p, s) { const id = 'p' + roster.length; roster.push({ ...p, id, sec: s }); return id }, async removeProfile (id) { roster.splice(roster.findIndex(p => p.id === id), 1) } } },
-  'vtm-chronicle-phone-holdings': { active: true, api: { state: () => ({ listings, props: [] }), async saveListing (l) { const id = 'l' + listings.length; listings.push({ ...l, id }); return { status: 'ok', id } }, async deleteListing (id) { listings.splice(listings.findIndex(l => l.id === id), 1) } } },
+  'vtm-chronicle-phone-dating': { active: true, api: { roster: () => roster, matches: () => [], secret: () => ({}), async addProfile (p, s) { const i = roster.findIndex(x => x.id === p.id); if (i >= 0) { roster[i] = { ...p, sec: s }; return p.id } const id = 'p' + Math.random().toString(36).slice(2, 6); roster.push({ ...p, id, sec: s }); return id }, async removeProfile (id) { roster.splice(roster.findIndex(p => p.id === id), 1) } } },
+  'vtm-chronicle-phone-holdings': { active: true, api: { state: () => ({ listings, props: [] }), async saveListing (l) { const i = listings.findIndex(x => x.id === l.id); if (i >= 0) { listings[i] = { ...l }; return { status: 'ok', id: l.id } } const id = 'l' + Math.random().toString(36).slice(2, 6); listings.push({ ...l, id }); return { status: 'ok', id } }, async deleteListing (id) { listings.splice(listings.findIndex(l => l.id === id), 1) } } },
   'vtm-chronicle-phone-jobs': { active: true, api: { jobs: () => jobs, async suggest (d) { const j = { id: 'j' + jobs.length, title: d.title, status: 'draft', offeredTo: [], pay: { cash: d.cash }, giverName: d.giver, type: d.type, risk: d.risk || 2, steps: d.steps.map(t => ({ text: t })) }; jobs.push(j); return j }, async remove (id) { jobs.splice(jobs.findIndex(j => j.id === id), 1); return true }, async offer (id) { jobs.find(j => j.id === id).status = 'offered'; return { status: 'ok' } } } }
 }
 globalThis.game = { user: { isGM: true }, actors: { contents: actors, get: id => actors.find(a => a.id === id) }, users: Object.assign([user], { get: id => (id === 'u1' ? user : null) }), modules: { get: id => mods[id] ?? null }, journal: Object.assign([], { contents: [] }), settings: { get: () => ({}) }, i18n: { localize: s => s } }
@@ -50,5 +50,20 @@ ok(flags['vtm-chronicle-phone-contacts.contacts']?.[0]?.actorId === 'a2', 'conta
 // readers
 ok(/Sweep/.test(await RW.readApp({ app: 'deaddrop' })), 'read_app deaddrop')
 ok(/Rosa Vance \(fixer\)/.test(await RW.readApp({ app: 'contacts' })), 'read_app contacts')
+
+// 1.2.1: same name updates; settle; heat; send a draft by id
+c = C.cardFromTool('propose_tinder_profile', { name: 'Mara', bio: 'first', live: 'yes' }); await A.applyCard(c)
+c = C.cardFromTool('propose_tinder_profile', { name: 'Mara', bio: 'second' }); ok(!A.appliesAtOnce(c), 'editing a live profile waits')
+await A.applyCard(c); ok(roster.length === 1 && roster[0].bio === 'second' && roster[0].active === true, 'same-name profile updated, still live')
+c.undo = { kind: 'made' }; await A.undoCard(c); ok(roster[0].bio === 'first', 'profile edit undone')
+c = C.cardFromTool('propose_listing', { name: 'Neon Loft', type: 'haven', blurb: 'a', hidden: 'no' }); await A.applyCard(c)
+c = C.cardFromTool('propose_listing', { name: 'Neon Loft', type: 'haven', blurb: 'b' }); ok(!A.appliesAtOnce(c), 'editing a listed place waits')
+await A.applyCard(c); ok(listings.length === 1 && listings[0].blurb === 'b' && listings[0].hidden === false, 'same-name listing updated, still listed')
+jobs.push({ id: 'jx', title: 'Old Draft', status: 'draft', offeredTo: [], pay: {}, giverName: 'Rosa', type: 'custom', risk: 1, steps: [] })
+c = C.cardFromTool('propose_job', { id: 'jx', title: 'Old Draft', send: 'yes' }); await A.applyCard(c); ok(jobs.find(j => j.id === 'jx').status === 'offered' && jobs.length === 2, 'existing draft sent by id, no twin')
+mods['vtm-chronicle-phone-jobs'].api.resolve = async (id, outcome, note, o) => { const j = jobs.find(x => x.id === id); j.status = outcome; j.grade = o.grade; return { status: 'ok' } }
+c = C.cardFromTool('propose_job_result', { job: 'Old Draft', outcome: 'done', grade: 'bonus' }); await A.applyCard(c); ok(jobs.find(j => j.id === 'jx').grade === 'bonus', 'job settled by name')
+let heat = { level: 1, note: '' }; mods['vtm-chronicle-phone-feed'] = { active: true, api: { getHeat: () => heat, async setHeat (p) { heat = { ...heat, ...p } } } }
+c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((await A.applyCard(c)) === 'Heat 1 → 3' && heat.note === 'Fremont shooting', 'heat set')
 console.log(fail ? `${fail} failed` : 'costoryteller-reach-test: all passed')
 if (fail) process.exit(1)

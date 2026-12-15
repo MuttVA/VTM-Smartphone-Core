@@ -102,8 +102,8 @@ export function autoOK (type, d = {}, facts = {}) {
     case 'npc': return !d.social || d.social === 'none'
     case 'job': return d.send !== 'yes'
     case 'sheet': return !facts.pcSheet
-    case 'profile': return d.live !== 'yes'
-    case 'listing': return d.hidden !== 'no'
+    case 'profile': return d.live !== 'yes' && !facts.shown
+    case 'listing': return d.hidden !== 'no' && !facts.shown
     default: return false // account, contact, phone, post, pin, chat
   }
 }
@@ -114,8 +114,10 @@ export function waitReason (type, d = {}, facts = {}) {
   switch (type) {
     case 'sheet': return 'A player\'s character: their sheet changes only when you apply it.'
     case 'job': return 'Saved and offered to the players when you apply it.'
-    case 'profile': return 'Goes live in Tinder when you apply it.'
-    case 'listing': return 'Shows in Airbnb when you apply it.'
+    case 'profile': return facts.shown ? 'Players can see this profile: it changes when you apply it.' : 'Goes live in Tinder when you apply it.'
+    case 'listing': return facts.shown ? 'Players can see this listing: it changes when you apply it.' : 'Shows in Airbnb when you apply it.'
+    case 'settle': return 'Pays the crew and texts them when you apply it.'
+    case 'heat': return 'Players see the Heat strip change when you apply it.'
     case 'account': return 'The account and its posts go public on Twitter when you apply it.'
     case 'contact': return 'Appears in the player\'s phone when you apply it.'
     case 'npc': return 'Makes the SPC and a public Twitter account when you apply it.'

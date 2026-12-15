@@ -638,3 +638,7 @@ it under **Game Settings → Manage Modules**.
 ## Presets per area (0.17.0, 2026-12-09)
 
 With Forge 0.50.0, every Twitter request names its part (`FEED_AREAS` in `scripts/forge-link.js`): city posts and the city feed, replies and fans, SPC posts and post history, live posts, DMs, deals, exposure and hunter posts, reactions, rewrite a tweet, accounts from pictures. The memory digest and reading a screenshot are background jobs. The Forge's Connection tab picks a preset for Twitter as a whole, or for any of those parts. Not yet tried in Foundry.
+
+## Posting as a city account (0.17.1, 2026-12-15)
+
+`api.post({ persona: { name } })` with the name or @handle of one of the city accounts now posts as that account (its handle and picture), so the Co-Storyteller, Night Desk timed posts and macros land on the real account instead of a look-alike. Any other name is still a one-off account. New `api.cityAccount(name)`. Not yet tried in Foundry.
