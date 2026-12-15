@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.2.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.56.1 |
+| vtm-chronicle-forge | 0.57.1 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -76,6 +76,40 @@ Poorly asked for Vesper to reach EVERYTHING (Memory, actors, creating actors, De
 - Module APIs added: Dead Drop 0.2.5 `offer`, `remove`, richer `suggest`; Tinder 0.6.1 `removeProfile`, `setActive`, `secret`; Holdings 0.4.6 `saveListing`, `deleteListing`.
 - Tests: costoryteller-test (267), new costoryteller-reach-test (fake world: sheet edit + Undo, profile, listing, job draft/send, contact, readers). Untested in real Foundry.
 - Note: `node --check` missed an unescaped apostrophe in tools.js; parse with acorn (sourceType module) or import the file to be sure.
+
+## What changed recently (2026-12-15): Forge 0.57.0 plain voice + purple check
+
+Poorly found SPC writing (Sebastian St. Clair) "flowery, poetic, purple". 0.57.1: the rule says GTA-style (mission brief x Vegas tabloid, spirit of GTA only) instead of "crime reporter". Cause: Sebastian's Mortal Days
+dates from 2026-12-02 (before the Sin City presets and layering), written only with the built-in profile
+prompt, which asked for "publishable" prose, "evocative" subtitles and section briefs in critic language;
+the presets also described style with adjectives (textured, evocative, vivid). Fix: style.js PLAIN_VOICE
+(in spcSystemPrompt, sheetSystemPrompt, profileSystemPrompt), purpleMatches/purpleHits (2+ tics per prose
+field) merged into profileMotifHits/spcMotifHits so every after-write check rewrites them; world setting
+`plainCheck` (tick box in Keep out of the writing). Re-tuned preset bundle (House Voice, SPCs, Profiles,
+Profile Prose, Items + 4 house banned phrases): /mnt/project-files/build/forge-presets-plain-voice/ and
+Downloads\LVbN_ALL_AREAS_PLAIN_VOICE.json; Poorly imports it in Opera (Import all replaces the list).
+Old profiles keep their purple text until revised. Tests: tests/forge-plain-voice-test.mjs; prompt
+snapshots updated. Not tried in Foundry with a real model.
+One-off pass for the 12 Session 03 SPC profiles: tools/chronicle-updates/plain-voice-pass.js (live at
+modules/vtm-chronicle-forge/updates/; run(), run({ dryRun: true }), run({ names: 'all' }), restore();
+backup journal "Plain voice backup"; rewrites only flagged profile fields, never the sheet or items).
+Tests: tests/forge-plain-voice-pass-test.mjs (fake Foundry). Victor Bengazi and Ambrose have no Forge
+profile (hand-written notes only), so the pass skips them.
+
+## What changed recently (2026-12-15): chronicle data brought up to Session 03
+
+Not a module release. `tools/chronicle-updates/session3-update.js` (+ `.json`) is a one-off
+GM script that brings the live world's Forge data up to the Session 3 recap: a "Session 03"
+History page, "The story so far", the Memory pages WHERE THINGS STAND NOW / PLAYER COTERIE /
+Buy-In conclusion / Bellagio salon / Buy-In authorization, and targeted fixes to 13 Forge
+profiles (Sebastian, Vincent, Quinn, Miriam, Ricky, Gideon, Mia, Sienna, Evelyn, Travis,
+Billie, Blud) plus SPC hooks for Vic and Ambrose. Canon rulings by Poorly: keep Lucky Seven /
+Martin Bell (Session 3's "Lucky Star"/"Marcus" were a table slip); Sienna's sire is now
+Evelyn Rockefeller (Dante is her handler); Mia's sire Dr. Hannah = the profile's Hanne Stäbler.
+Copied to the live install at `modules/vtm-chronicle-forge/updates/`. Run as GM:
+`import('/modules/vtm-chronicle-forge/updates/session3-update.js').then(m => m.run())`;
+it backs everything up into the journal "Chronicle update backup (Session 03)" first, and
+`m.restore()` undoes it. The `.py` files rebuild the JSON from the world DB snapshot.
 
 ## What changed recently (2026-12-15, evening): Co-Storyteller 1.1.0, Runner QOL
 

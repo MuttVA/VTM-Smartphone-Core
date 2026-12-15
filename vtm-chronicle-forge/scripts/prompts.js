@@ -11,7 +11,7 @@
 import { TIER_GUIDE } from './spec-spc.js'
 import { ITEM_KINDS } from './spec-item.js'
 import { depthLine } from './polish.js'
-import { SCENARIO_RULE, focusLine, motifLine } from './style.js'
+import { SCENARIO_RULE, PLAIN_VOICE, focusLine, motifLine } from './style.js'
 
 const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}-${hi}`)
 
@@ -77,7 +77,8 @@ Rules:
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
 - Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Tie the character to the people already in the chronicle where it fits (a sire, a debt, a rival), and never make a near-copy of one of them. Secrets and hooks must tie into that chronicle's people and places.
 - ${SCENARIO_RULE}
-- Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. The stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy or paperwork. Keep rules text short and precise; keep flavour vivid.`
+- Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. The stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy or paperwork. Keep rules text short and precise; keep flavour concrete.
+- ${PLAIN_VOICE}`
 }
 
 export function buildSpcRequest ({ request, spcType, tier, depth = '', context, realNames = '', focus = 'life', motifs = [] }) {
