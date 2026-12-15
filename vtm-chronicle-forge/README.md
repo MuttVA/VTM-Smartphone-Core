@@ -1212,3 +1212,11 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 ## 0.56.1 (2026-12-15)
 
 - New preset area **Session Runner** (`costoryteller.runner`) under Co-Storyteller, for Co-Storyteller 0.13.0's Session Runner.
+
+## 0.57.0 (2026-12-15)
+
+SPC and profile writing read flowery and literary ("purple"). The built-in prompts asked for "publishable" sourcebook prose with "evocative" subtitles, and the model answered with literary fiction.
+
+- **Plain voice.** The SPC, profile sheet and profile prose prompts now carry a PLAIN VOICE rule: write like a crime reporter briefing a Storyteller, every sentence a fact, no "not X, just Y" reversals, feeling-similes, strings of abstract words or wise closing lines. Profile subtitles are blunt (a nickname, a job, a crime), and the Mortal Days brief is in plain words. Background, Merit and Flaw descriptions are one or two plain sentences. Your Instruction Presets still outrank this on style.
+- **Purple check.** The after-write check (Create SPC, Quick SPC, Profile, Revise) now also flags biography and profile passages with two or more purple tics and has the AI rewrite them plainly, the same way it rewrites a banned word. It shows in Rules used as `purple: "..."`. Untick "Also catch purple writing" under Keep out of the writing to turn it off.
+- The built-in Vegas by Night sourcebook starter asks for plain, hard words instead of "published prose".

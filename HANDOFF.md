@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.1.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.56.1 |
+| vtm-chronicle-forge | 0.57.0 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -66,6 +66,20 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-15): Forge 0.57.0 plain voice + purple check
+
+Poorly found SPC writing (Sebastian St. Clair) "flowery, poetic, purple". Cause: Sebastian's Mortal Days
+dates from 2026-12-02 (before the Sin City presets and layering), written only with the built-in profile
+prompt, which asked for "publishable" prose, "evocative" subtitles and section briefs in critic language;
+the presets also described style with adjectives (textured, evocative, vivid). Fix: style.js PLAIN_VOICE
+(in spcSystemPrompt, sheetSystemPrompt, profileSystemPrompt), purpleMatches/purpleHits (2+ tics per prose
+field) merged into profileMotifHits/spcMotifHits so every after-write check rewrites them; world setting
+`plainCheck` (tick box in Keep out of the writing). Re-tuned preset bundle (House Voice, SPCs, Profiles,
+Profile Prose, Items + 4 house banned phrases): /mnt/project-files/build/forge-presets-plain-voice/ and
+Downloads\LVbN_ALL_AREAS_PLAIN_VOICE.json; Poorly imports it in Opera (Import all replaces the list).
+Old profiles keep their purple text until revised. Tests: tests/forge-plain-voice-test.mjs; prompt
+snapshots updated. Not tried in Foundry with a real model.
 
 ## What changed recently (2026-12-15): chronicle data brought up to Session 03
 

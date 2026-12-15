@@ -37,6 +37,57 @@ export const focusLine = focus => FOCUS_LINES[FOCUS[focus] ? focus : DEFAULT_FOC
 
 export const SCENARIO_RULE = 'Never invent facts about events, operations, trials or plots that the chronicle memory or the request already names: who planned, ran, staffed, funded or guarded them, where they happen, how the character came to be in them, or who reports to whom. Use only what you are given about them. Where the entry needs more, keep it vague, or propose it plainly in newLore. Established characters do only what the memory says they do; never hand them new actions, subordinates or schemes to make a plot work.'
 
+/**
+ * 0.57.0 PLAIN VOICE: the built-in prompts asked for "publishable" sourcebook prose with "evocative"
+ * subtitles, and Claude-class models answer that with literary fiction (Poorly, 2026-12-15: "flowery,
+ * poetic, purple"). This rule goes into the SPC, profile sheet and profile prose system prompts, and
+ * purpleHits() below catches the tics that still get through, so the after-write check rewrites them.
+ */
+export const PLAIN_VOICE = 'PLAIN VOICE (a house rule for every line of prose you write): write like a crime reporter briefing a Storyteller, not like a novelist. Every sentence carries a fact: who, what, where, when, how much, what they did, took, paid or said. Plain, concrete words; short and medium sentences. Dark, crude, sexy and funny wherever the character is, never pretty. Do NOT write: "not X, just Y" or "not X but Y" reversals; similes about feelings or "the way other people..." comparisons; strings of abstract words ("unremarked, essential, shaping everything that followed"); "an almost unnatural quality of...", "something like grief"; a wise-sounding last line to round off a paragraph; an abstract noun where an action belongs (say what they did). Slang, profanity, prices, street names and brand-like detail are welcome where they fit the person.'
+
+/** The tics PLAIN_VOICE bans, as patterns; each match counts once. Labels show in the Rules used readout. */
+const AUX = '(?<!\\b(?:did|does|do|was|were|is|are|am|had|has|have|could|would|will|can|should|must|might|may)\\s)'
+const PURPLE = [
+  ['"not X, just Y"', new RegExp(`${AUX}\\bnot (?:for |to |about |because |out of |with |in |as )?[^.;:!?\\n—–]{1,40}?[,;—–]\\s*(?:just|but|only|simply)\\b`, 'gi')],
+  ['"the way others..." simile', /\b(?:in )?the way (?:that )?(?:other|most|some|people|children|men|women|someone|anyone|only)\b/gi],
+  ['"in a way that"', /\bin (?:the|a) way (?:that|which)\b/gi],
+  ['"almost unnatural..."', /\b(?:almost|nearly) (?:unnatural|unbearable|religious|holy|sacred|reverent|tender|devotional|mystical|inhuman)\b/gi],
+  ['"a quality of"', /\b(?:a|an|the) (?:[a-z]+ ){0,2}quality of\b/gi],
+  ['"something like grief"', /\bsomething (?:like|akin to|close to|approaching) (?:grief|love|reverence|devotion|tenderness|awe|worship|longing|faith|peace|joy|mercy|hunger)\b/gi],
+  ['abstract triad', /[:—–]\s*[a-z]+,\s+[a-z]+,\s+(?:and\s+)?[a-z]+ing\b/g],
+  ['"everything that followed"', /\beverything (?:that )?(?:followed|came after)\b/gi],
+  ['"something he could not name"', /\b(?:something|a feeling|a thing) (?:he|she|they|no one) (?:could|can)(?:not|n't) (?:name|explain)\b/gi],
+  ['purple word', /\b(?:luminous|ineffabl[ey]|liminal|ethereal|gossamer|achingly|exquisite(?:ly)?|transcendent|reverent(?:ly)?|incandescent|ephemeral|languid(?:ly)?|sublime|numinous|elegiac|wistful(?:ly)?|resplendent)\b/gi]
+]
+
+/** Is the purple check on? A world setting (style-ui.js); pure code defaults to on. */
+let plainCheck = true
+export const setPlainCheck = on => { plainCheck = on !== false }
+export const plainCheckOn = () => plainCheck
+
+/**
+ * 0.57.0: the purple tics in a piece of text, as [{ label, text }] (every match). Pure.
+ */
+export function purpleMatches (text) {
+  if (!text) return []
+  const out = []
+  for (const [label, re] of PURPLE) for (const m of String(text).matchAll(re)) out.push({ label, text: m[0].trim() })
+  return out
+}
+
+/**
+ * The hits a field reports for the rewrite: '' list unless it has at least `min` tics (one stray
+ * reversal in a long biography is fine; two or more is a voice). Each hit reads 'purple: "..."'.
+ */
+export function purpleHits (text, min = 2) {
+  if (!plainCheck) return []
+  const m = purpleMatches(text)
+  if (m.length < min) return []
+  return [...new Set(m.map(x => `purple: "${x.text.length > 50 ? `${x.text.slice(0, 47)}...` : x.text}"`))]
+}
+
+const isPurple = h => h.startsWith('purple: ')
+
 // 0.55.2: only the words that turn into "the Ledger" / "the Compact" naming; plain nouns (records, files,
 // archive...) are fine in a sentence and an information broker can hardly avoid them
 export const DEFAULT_MOTIFS = ['audit', 'ledger', 'paperwork', 'dossier', 'spreadsheet', 'accounting', 'bookkeeping', 'invoice', 'clipboard', 'compact', 'accord', 'concord', 'charter', 'tally']
@@ -111,12 +162,14 @@ export function motifLine (motifs) {
 export function profileMotifHits (profile, motifs) {
   if (!profile) return []
   const out = []
-  const check = (field, label, text) => {
-    const hits = motifHits(text, motifs)
+  // 0.57.0: prose fields are also checked for purple writing (titles, quotes and sample lines are not)
+  const check = (field, label, text, prose = true) => {
+    const hits = [...motifHits(text, motifs), ...(prose ? purpleHits(text) : [])]
     if (hits.length) out.push({ field, label, hits })
   }
-  for (const k of ['epitaph', 'quote', 'mortalTitle', 'mortalDays', 'nightsTitle', 'nights', 'mask', 'mien', 'presentation', 'firstAppearance', 'escalation', 'portrayal', 'breakingPoint']) check(k, k, profile[k])
-  ;(profile.sampleLines ?? []).forEach((l, i) => check('sampleLines', `sampleLines[${i}]`, l))
+  for (const k of ['epitaph', 'quote', 'mortalTitle', 'nightsTitle']) check(k, k, profile[k], false)
+  for (const k of ['mortalDays', 'nights', 'mask', 'mien', 'presentation', 'firstAppearance', 'escalation', 'portrayal', 'breakingPoint']) check(k, k, profile[k])
+  ;(profile.sampleLines ?? []).forEach((l, i) => check('sampleLines', `sampleLines[${i}]`, l, false))
   ;(profile.schemes ?? []).forEach((s, i) => check('schemes', `schemes[${i}] ("${s.title}")`, `${s.title} ${s.text}`))
   ;(profile.domain ?? []).forEach((d, i) => check('domain', `domain[${i}] ("${d.name}")`, `${d.name} ${d.text}`))
   ;(profile.tools ?? []).forEach((t, i) => check('tools', `tools[${i}] ("${t.name}")`, `${t.name} ${t.text}`))
@@ -128,7 +181,14 @@ export function profileMotifHits (profile, motifs) {
 /** The revision instruction that rewrites only the fields still using a banned motif ('' when none do). */
 export function motifRewriteInstruction (hits, motifs) {
   if (!hits.length) return ''
-  return `Some passages still lean on motifs the Storyteller has banned (${parseMotifs(motifs).join(', ')}). Rewrite ONLY these fields so none of them uses those words or the imagery behind them; keep every fact, name, rating and roughly the same length, and change the idea, not just the word (no swapping "ledger" for "record" or "tally"). Fields:\n${hits.map(h => `- ${h.label}: uses ${h.hits.join(', ')}`).join('\n')}\nFor a list field, give the complete new list as usual.`
+  const banned = hits.some(h => h.hits.some(x => !isPurple(x)))
+  const purple = hits.some(h => h.hits.some(isPurple))
+  const why = [
+    banned ? `Some passages still lean on motifs the Storyteller has banned (${parseMotifs(motifs).join(', ')}): change the idea, not just the word (no swapping "ledger" for "record" or "tally").` : '',
+    // 0.57.0: the purple-writing check
+    purple ? `Some passages read purple: literary-fiction cadence instead of the house's plain voice. Say each thing plainly, as a fact about what the person did, took, paid, wanted or said; drop the reversals ("not X, just Y"), the feeling-similes, the strings of abstract words and the wise-sounding closing lines. ${PLAIN_VOICE}` : ''
+  ].filter(Boolean).join(' ')
+  return `${why}\nRewrite ONLY these fields; keep every fact, name, rating and roughly the same length. Fields:\n${hits.map(h => `- ${h.label}: uses ${h.hits.join(', ')}`).join('\n')}\nFor a list field, give the complete new list as usual.`
 }
 
 /**
@@ -139,7 +199,8 @@ export function spcMotifHits (spec, motifs, { except = null } = {}) {
   if (!spec) return []
   // 0.56.0 `except`: the version before a fine-tune; a field it already had word for word is not this edit's
   const old = except ? new Map(spcFields(except)) : null
-  return spcFields(spec).filter(([label, text]) => !old || old.get(label) !== text).map(([label, text]) => ({ label, hits: motifHits(text, motifs) })).filter(h => h.hits.length)
+  // 0.57.0: the written parts (summary, bio) are also checked for purple writing
+  return spcFields(spec).filter(([label, text]) => !old || old.get(label) !== text).map(([label, text]) => ({ label, hits: [...motifHits(text, motifs), ...(label === 'summary' || label.startsWith('bio.') ? purpleHits(text) : [])] })).filter(h => h.hits.length)
 }
 
 function spcFields (spec) {

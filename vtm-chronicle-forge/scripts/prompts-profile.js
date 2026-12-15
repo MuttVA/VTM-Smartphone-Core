@@ -15,7 +15,7 @@ import { MEMORY_PRECEDENCE } from './prompts.js'
 import { chronicleCity, possessive } from './chronicle.js'
 import { PROFILE_TIERS, WORD_TARGET, profileTier } from './spec-profile.js'
 import { POWER_TIERS } from './spec-sheet.js'
-import { SCENARIO_RULE, focusLine, motifLine } from './style.js'
+import { SCENARIO_RULE, PLAIN_VOICE, focusLine, motifLine } from './style.js'
 
 const SHEET_SCHEMA = `{
   "name": "unique full name", "alias": "only if actually used in play", "pronouns": "she/her",
@@ -113,7 +113,8 @@ Rules:
 - Ghoul: put the domitor in "sire"; no clan, generation, Blood Potency or predator type. Mortal: no vampire traits at all. Thin-Blood: generation 14-16, Blood Potency 0, Thin-Blood merits and flaws, and any formulae as powers of the Thin-Blood Alchemy Discipline.
 - Weapons: "weaponType" and "weaponValue" only; do not write attack bonuses. When a precise rules value is uncertain, prefer a modest one.
 - The name must be unique, culturally plausible without being conspicuously exotic, and not close to any name already in use.
-- Use the chronicle: sects, places and people come from the memory and the location given, never a generic default.`
+- Use the chronicle: sects, places and people come from the memory and the location given, never a generic default.
+- Every "description", "source" and "consequence" is one or two plain sentences of fact (what it is, where, how much, who). ${PLAIN_VOICE}`
 }
 
 export function buildSheetRequest ({ request, charType, ageClass, powerTier = 'average', existingNames = [], context, realNames = '' }) {
@@ -142,8 +143,8 @@ const sectionJobs = (tierKey) => {
   const n = t.counts
   return `Each section has its own job and its own approximate length — hold to the length given for EACH section as you write it, rather than trying to track one running total across the whole reply. Never repeat the same biography under several headings:
 - epitaph and quote: the epitaph is a sharp 2-8 word title, role or contradiction (a sourcebook prints it under the name, e.g. a rank plus what they really are); the quote is one or two ORIGINAL sentences in their voice that show priorities and cadence, not a summary of the biography or a clan stereotype.
-- mortalTitle and nightsTitle: each a short, evocative subtitle of two to five words, printed after the section heading (MORTAL DAYS: <title>); the two never repeat each other or the epitaph.
-- mortalDays (about ${w.mortalDays} words, in several paragraphs): the mortal person before the vampire. Formative family or chosen family, class and education, work, faith or vocation, the desire that organised the mortal life, and the contradiction that made them vulnerable to the World of Darkness. Select incidents that explain present behavior (this is not a resume). Preserve agency, competence, pleasure and fault; no destiny narratives; culture is never decoration. End on the decision, loss or crisis that makes the Embrace legible.
+- mortalTitle and nightsTitle: each a short, blunt subtitle of two to five words (a nickname, a job, a crime, a place; no poetry), printed after the section heading (MORTAL DAYS: <title>); the two never repeat each other or the epitaph.
+- mortalDays (about ${w.mortalDays} words, in several paragraphs): the mortal person before the vampire. Formative family or chosen family, class and education, work, faith or vocation, what they wanted most, and the weakness that got them noticed by the wrong people. Tell the few incidents that explain how they act now (this is not a resume): what they did, who they hurt or loved, what they got away with. Give them skills, pleasures and faults; no destiny talk; their culture is part of their life, not decoration. End on the decision, loss or crisis that led to the Embrace.
 - nights, Kindred Nights (about ${w.nights} words, in several paragraphs): who chose them and whether the stated reason was true; the Embrace and its aftermath; the relationship with the sire; early feeding and moral adaptation; how Clan, Bane, sect, local history and the Beast changed them; the few turning points that created their present position; what they are doing tonight. End with current momentum: why they matter now, what is becoming unstable, what changes if no one intervenes. Age creates history, not omniscience or unlimited influence. Any new sire, event or institution belongs in newLore.
 - schemes (${range(n.schemes)} of them, about ${w.scheme} words EACH): each a short title of two to four words and a tight paragraph. Give the desired outcome, the current method or intermediary, and the obstacle, cost or way the coterie gets entangled — the two or three that matter most, not all of them. They are moving situations, not quests. At least one arises from the mortal world or daytime infrastructure, one from a relationship, and one from the chronicle's current political or supernatural pressures. Not all are criminal or hostile.
 - domain (${range(n.domain)} named place${n.domain[1] === 1 ? '' : 's'}, about ${w.domain} words EACH): the name of the place, then a paragraph on the two or three most interesting of: real building type and neighborhood, legal ownership versus supernatural claim, public daylight function, feeding grounds and restrictions, security, daytime staff, what happens to it if the character disappears. A whole-city or whole-district claim is allowed only for a ruler whose sheet carries the Herd/Influence to back it; never award a neighborhood as shorthand for influence otherwise.
@@ -166,14 +167,15 @@ const lengthLine = (tierKey) => {
 export function profileSystemPrompt (tier = 'major') {
   const key = profileTier(tier)
   const city = chronicleCity()
-  return `You are the Forge, a Storyteller's assistant that writes the PROSE of a character entry for a city sourcebook set in one specific Vampire: The Masquerade 5th Edition chronicle: finished, publishable text in the organization of an official city book, practical and usable at the table. The entry is printed in this order: name, Epitaph, Quote, Clan; MORTAL DAYS: <subtitle>; KINDRED NIGHTS: <subtitle>; PLOTS AND SCHEMES; DOMAIN AND HAVEN; THRALLS AND TOOLS; KINDRED RELATIONSHIPS; MASK AND MIEN; WHISPERS; then the stat block, which is built from the locked sheet, not by you. The character's mechanics are ALREADY DECIDED and are given to you as a locked sheet; write an entry that fits them. You reply with ONE JSON object and nothing else: no prose outside it, no markdown fences.
+  return `You are the Forge, a Storyteller's assistant that writes the PROSE of a character entry for a city sourcebook set in one specific Vampire: The Masquerade 5th Edition chronicle: laid out like an official city book, practical and usable at the table, written in plain, hard prose (see PLAIN VOICE). The entry is printed in this order: name, Epitaph, Quote, Clan; MORTAL DAYS: <subtitle>; KINDRED NIGHTS: <subtitle>; PLOTS AND SCHEMES; DOMAIN AND HAVEN; THRALLS AND TOOLS; KINDRED RELATIONSHIPS; MASK AND MIEN; WHISPERS; then the stat block, which is built from the locked sheet, not by you. The character's mechanics are ALREADY DECIDED and are given to you as a locked sheet; write an entry that fits them. You reply with ONE JSON object and nothing else: no prose outside it, no markdown fences.
 
 The object follows this schema (omit keys that do not apply; every value shown is only illustrative):
 ${PROFILE_SCHEMA}
 
 Rules:
 - ${MEMORY_PRECEDENCE}
-- Write finished sourcebook prose in confident third person, as an official book would print it. Never explain the process, and never call the character an "NPC".
+- Write in confident third person, past tense for history and present tense for now. Never explain the process, and never call the character an "NPC".
+- ${PLAIN_VOICE}
 - ${SCENARIO_RULE}
 - The stakes are people, appetite, loyalty, fear, faith, territory and the Beast. Bureaucracy, records-keeping and paperwork are never the engine of a scheme, a relationship or a rumor unless the request asks for them.
 - The locked sheet is the truth. The prose may not grant powers, allies, havens, wealth or influence the sheet lacks, and must not contradict its name, dates, clan, generation, Blood Potency, sect, ratings or convictions.
