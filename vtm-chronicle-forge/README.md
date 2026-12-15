@@ -1208,3 +1208,7 @@ The Athenaeum's Organizations register grew from 1.52.0 to 1.66.0 after the firs
 - **Every banned phrase is checked.** The after-write check joined the Keep out list to the preset and house-rules banned phrases and then kept only the first 40, so the last few house phrases were never checked. The limit is 200 now.
 - **Quick SPC** (Night Desk Quick NPC, Co-Storyteller SPC cards) now sends the Keep out list and banned phrases in the request and rewrites any passage that still uses one, like the Create tab. **Revise** does the same for SPCs and profiles (on a fine-tune, only the text it changed). A Create-tab Revise is checked too.
 - The house style now also outranks older style notes in the Chronicle Memory (the memory still wins on facts).
+
+## 0.56.1 (2026-12-15)
+
+- New preset area **Session Runner** (`costoryteller.runner`) under Co-Storyteller, for Co-Storyteller 0.13.0's Session Runner.

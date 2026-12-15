@@ -25,6 +25,7 @@ import { newCityState, drawCity, bindCity } from './city-tab.js'
 import { newPrepState, drawPrep, bindPrep } from './prep-tab.js'
 import { newLiveState, drawLive, bindLive } from './live-tab.js'
 import { drawOverview, bindOverview } from './overview-tab.js'
+import { openRunner } from './runner-app.js'
 import { MODULE_ID, newConversation, listConversations, loadConversation, saveConversation, renameConversation, pinConversation, deleteConversation, listLibrary, updateLibraryItem, deleteLibraryItem } from './store.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
@@ -41,7 +42,7 @@ const when = t => {
 const SAVE_DECIDED = 'Look back over this whole conversation. Propose a card for every decision we made and every fact we settled that is not already in the chronicle: city board entries (marked agreed), Memory sections, threads, Register entries, boons, GM notes on characters, new SPCs, Forge Lore places and journal pages. Update what exists instead of duplicating it (look it up first). Then list in a few lines what you put on cards and anything we left undecided.'
 
 // 0.11: three places up front; the rest under the gear
-const TABS = [['talk', 'fa-comments'], ['prep', 'fa-clapperboard'], ['live', 'fa-moon']]
+const TABS = [['run', 'fa-book-skull'], ['talk', 'fa-comments'], ['prep', 'fa-clapperboard'], ['live', 'fa-moon']]
 const MORE = [['overview', 'fa-compass'], ['city', 'fa-city'], ['library', 'fa-book-bookmark'], ['persona', 'fa-sliders']]
 
 export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -326,7 +327,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const val = name => root.querySelector(`[name="${name}"]`)?.value
     const keepDraft = () => { const v = val('draft'); if (v !== undefined) this.draft = v }
 
-    on('[data-tab]', (e, n) => { keepDraft(); this.tab = n.dataset.tab; this.draw({ toBottom: true }) })
+    on('[data-tab]', (e, n) => { keepDraft(); if (n.dataset.tab === 'run') { openRunner(); return } this.tab = n.dataset.tab; this.draw({ toBottom: true }) })
     on('[data-act="new"]', () => { keepDraft(); this.openConversation('') })
     on('[data-open]', (e, n) => { if (e.target.closest('button')) return; keepDraft(); this.tab = 'talk'; this.openConversation(n.dataset.open) })
     on('[data-pin]', async (e, n) => { await pinConversation(n.dataset.pin, n.dataset.pinned !== 'true'); this.draw() })

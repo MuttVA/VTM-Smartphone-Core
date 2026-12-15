@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-09**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-15**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -33,10 +33,10 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.12.0 |
+| vtm-chronicle-costoryteller | 0.13.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.56.0 |
+| vtm-chronicle-forge | 0.56.1 |
 | vtm-chronicle-heat (Heat) | 0.1.1 |
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
@@ -66,6 +66,24 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-15): Co-Storyteller 0.13.0 Session Runner
+
+Poorly: too much automation; wants one smooth "start sesh" flow with an intro, place descriptions as they
+come up, branching SPC dialogue, random encounters, missions, events, reading PC and SPC Hunger/Health, and
+no automatic texts unless asked. New window `runner-app.js` (pure logic `runner.js`, Foundry side
+`runner-world.js`, `styles/runner.css`): Start session -> outline (intro, scenes, places, SPCs, missions,
+events, d10 encounters); table strip of PCs + SPCs met (Hunger pips with +/-, Health/Willpower boxes,
+Humanity/Stains, live via updateActor); quick bar (They go to / They meet / Encounter / Event / Mission /
+Ask / note); feed newest-first with Post-to-chat; dialogue branches + "Answer" continues from what a player
+says; Recap -> Forge addRecap; End -> GM journal "Session: <title>". Runs stored on GM journal flag
+`isRunner`/`runs` (8 kept), active id in world setting `runner`. Mask button opens the Runner (right-click
+Co-ST; client setting `buttonOpens`), Co-ST "Run session" tab, Alt+Shift+R, api.runner/api.quiet.
+Quiet table (world `quietTable`, default on, applied once by `quietFirstDone`, old values in `quietSaved`):
+Dead Drop textOffers/crewChat, Twitter cityPulse/fanComments/aiFans/brandDeals/autoExposure/npcReactions/
+npcReplies/hunters off, Tinder aiReplies auto->draft. Forge 0.56.1 adds preset area `costoryteller.runner`.
+Tests: tests/costoryteller-runner-test.mjs, tests/browser/runner-smoke.mjs (fake Foundry + scripted AI).
+Not tried in real Foundry with a real model.
 
 ## What changed recently (2026-12-14): Co-Storyteller 0.12.0 generator names
 

@@ -1,0 +1,595 @@
+/**
+ * VtM Chronicle Suite — Co-Storyteller: the Session Runner (pure logic, 0.13.0)
+ *
+ * One focused screen for running a session live. Start the session and it
+ * writes the night's outline from the chronicle and the table as it stands:
+ * an intro to read aloud, the scenes, the places likely to come up, the SPCs
+ * likely to be met, missions, triggered events and a d10 random encounter
+ * table. Then, as play goes, one click writes what the Storyteller needs
+ * this minute: a place described as the players walk in, branching dialogue
+ * for an SPC they meet (and the next branch from what a player actually
+ * says), a random encounter, an event, a new mission, or an answer.
+ *
+ * Every request carries the live table: each player character's Hunger,
+ * Health, Willpower, Humanity and Stains (and the same for SPCs met
+ * tonight), where they are, the chronicle time and weather, Heat, and what
+ * has happened so far tonight. Nothing here sends texts, posts or messages
+ * to players: the Storyteller posts read-alouds to chat by hand.
+ *
+ * No Foundry calls, so it is checked in Node.
+ */
+
+const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : typeof v === 'number' ? String(v) : '')
+const arr = (v, max = 20) => (Array.isArray(v) ? v.slice(0, max) : [])
+const strs = (v, max = 12, len = 400) => arr(v, max).map(x => str(typeof x === 'string' ? x : x?.text ?? x?.name ?? '', len)).filter(Boolean)
+const slug = (s, i) => (str(s, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x') + (i != null ? `-${i}` : '')
+export const uid = () => Math.random().toString(36).slice(2, 10)
+
+export const KINDS = ['intro', 'place', 'dialogue', 'encounter', 'event', 'mission', 'ask', 'note', 'roll']
+export const LOG_MAX = 200
+export const KEEP_RUNS = 8
+
+// ------------------------------------------------------------------ the table
+
+/** A damage track as the model and the chips read it: { max, sup, agg, left, impaired, text }. */
+export function trackOf (t = {}) {
+  const max = Math.max(0, Number(t?.max) || 0)
+  const sup = Math.max(0, Number(t?.superficial) || 0)
+  const agg = Math.max(0, Number(t?.aggravated) || 0)
+  const left = Math.max(0, max - sup - agg)
+  const impaired = max > 0 && left === 0
+  const text = max ? `${left}/${max}${sup || agg ? ` (${[sup && `${sup} superficial`, agg && `${agg} aggravated`].filter(Boolean).join(', ')})` : ''}${impaired ? ', IMPAIRED' : ''}` : ''
+  return { max, sup, agg, left, impaired, text }
+}
+
+/** One character's live state as the Runner keeps it. */
+export function normalizeState (raw = {}) {
+  return {
+    id: str(raw.id, 40),
+    name: str(raw.name, 120),
+    pc: !!raw.pc,
+    player: str(raw.player, 80),
+    clan: str(raw.clan, 80),
+    kind: str(raw.kind, 80),
+    hunger: Math.max(0, Math.min(5, Number(raw.hunger) || 0)),
+    humanity: Math.max(0, Math.min(10, Number(raw.humanity ?? 7) || 0)),
+    stains: Math.max(0, Number(raw.stains) || 0),
+    potency: Math.max(0, Number(raw.potency) || 0),
+    health: raw.health && typeof raw.health === 'object' && 'left' in raw.health ? raw.health : trackOf(raw.health),
+    willpower: raw.willpower && typeof raw.willpower === 'object' && 'left' in raw.willpower ? raw.willpower : trackOf(raw.willpower),
+    ambition: str(raw.ambition, 300),
+    desire: str(raw.desire, 300),
+    predator: str(raw.predator, 80),
+    img: str(raw.img, 400),
+    vampire: raw.vampire !== false
+  }
+}
+
+/** A plain-English read of one character's state, for the model. */
+export function stateLine (s) {
+  const bits = []
+  if (s.vampire) bits.push(`Hunger ${s.hunger}${s.hunger >= 5 ? ' (STARVING: frenzy risk on any Rouse, every drop of blood calls)' : s.hunger >= 4 ? ' (very hungry: the Beast pushes hard, they smell every pulse)' : s.hunger >= 3 ? ' (hungry)' : s.hunger <= 1 ? ' (sated)' : ''}`)
+  if (s.health.text) bits.push(`Health ${s.health.text}${s.health.agg ? ' — visibly hurt' : ''}`)
+  if (s.willpower.text) bits.push(`Willpower ${s.willpower.text}${s.willpower.impaired ? ' — no Willpower left to spend' : ''}`)
+  if (s.vampire && s.pc) bits.push(`Humanity ${s.humanity}${s.stains ? ` with ${s.stains} Stain${s.stains === 1 ? '' : 's'}${s.stains + s.humanity > 10 ? ' (degeneration looming)' : ''}` : ''}`)
+  if (s.potency) bits.push(`Blood Potency ${s.potency}`)
+  const who = [s.clan, s.kind, s.predator && `${s.predator} predator`].filter(Boolean).join(', ')
+  const want = [s.ambition && `Ambition: ${s.ambition}`, s.desire && `Desire: ${s.desire}`].filter(Boolean).join('; ')
+  return `- ${s.name}${s.player ? ` (played by ${s.player})` : ''}${who ? `, ${who}` : ''}: ${bits.join('; ')}${want ? `. ${want}` : ''}`
+}
+
+/** Which way the table leans, so the writing can lean with it. */
+export function pressureNotes (states = []) {
+  const pcs = states.filter(s => s.pc)
+  const notes = []
+  const starving = pcs.filter(s => s.vampire && s.hunger >= 4)
+  if (starving.length) notes.push(`${starving.map(s => s.name).join(' and ')} ${starving.length === 1 ? 'is' : 'are'} at Hunger 4+: put blood, temptation and feeding chances in front of them; describe heartbeats, sweat, the smell of a cut.`)
+  const hurt = pcs.filter(s => s.health.agg > 0 || s.health.impaired)
+  if (hurt.length) notes.push(`${hurt.map(s => s.name).join(' and ')} ${hurt.length === 1 ? 'is' : 'are'} badly hurt: mortals notice, mending costs Rouse checks, enemies smell weakness.`)
+  const spent = pcs.filter(s => s.willpower.impaired || (s.willpower.max && s.willpower.left <= 1))
+  if (spent.length) notes.push(`${spent.map(s => s.name).join(' and ')} ${spent.length === 1 ? 'has' : 'have'} almost no Willpower: social pressure and temptation land harder.`)
+  const stained = pcs.filter(s => s.stains > 0)
+  if (stained.length) notes.push(`${stained.map(s => s.name).join(' and ')} carr${stained.length === 1 ? 'ies' : 'y'} Stains tonight: give chances to make amends or to sink further.`)
+  if (pcs.length && pcs.every(s => !s.vampire || s.hunger <= 1)) notes.push('The coterie is well fed: threats come from people and politics, not the Beast.')
+  return notes
+}
+
+/** The live table block that goes with every request. */
+export function tableBlock ({ states = [], where = '', time = '', weather = '', heat = null, scene = '', focus = '' } = {}) {
+  const pcs = states.filter(s => s.pc)
+  const spcs = states.filter(s => !s.pc)
+  const lines = ['THE TABLE RIGHT NOW (from the sheets; this is the truth, where anything else disagrees the sheet wins)']
+  if (time) lines.push(`Chronicle time: ${time}`)
+  if (weather) lines.push(`Weather: ${weather}`)
+  if (heat != null && heat !== '') lines.push(`Masquerade Heat: ${heat}`)
+  if (where) lines.push(`Where the coterie is: ${where}`)
+  if (scene) lines.push(`Current scene: ${scene}`)
+  if (focus) lines.push(`The Storyteller's focus for tonight: ${focus}`)
+  lines.push(pcs.length ? `Player characters present:\n${pcs.map(stateLine).join('\n')}` : 'Player characters present: (none picked)')
+  if (spcs.length) lines.push(`SPCs met tonight:\n${spcs.map(stateLine).join('\n')}`)
+  const p = pressureNotes(states)
+  if (p.length) lines.push(`What that means for the writing:\n${p.map(x => `- ${x}`).join('\n')}`)
+  return lines.join('\n')
+}
+
+/** What has happened tonight, newest last, for the model. */
+export function storySoFar (log = [], max = 18) {
+  const lines = log.filter(e => e.kind !== 'ask').slice(-max).map(e => `- [${e.kind}] ${e.title}${e.gist ? `: ${e.gist}` : ''}`)
+  return lines.length ? `WHAT HAS HAPPENED TONIGHT (oldest first)\n${lines.join('\n')}` : 'WHAT HAS HAPPENED TONIGHT\n- The session has just started.'
+}
+
+// ------------------------------------------------------------------ prompts
+
+export function runnerSystem ({ city = 'Las Vegas', year = '', tone = '', precedence = '', name = 'Co-Storyteller' } = {}) {
+  return `You are ${name}, running a live Vampire: The Masquerade 5th Edition session beside the Storyteller. The chronicle is set in ${city}${year ? `, ${year}` : ''}. The players are at the table right now, so everything you write must be usable this minute, with no preamble.
+
+How you write:
+- Read-aloud text is prose the Storyteller can speak as written: second person plural or present tense, concrete and sensory (light, sound, smell, temperature, the feel of the crowd), specific to this place in this city tonight. Never generic. Name real-feeling details: a brand of cigarette, a song bleeding through a wall, the exact colour of a neon sign.
+- GM notes are short, scannable and practical: who wants what, what is hidden, what happens if the players push.
+- Mechanics are V5 as written: dice pools as Attribute + Skill (or a Discipline) with a Difficulty, Rouse checks, Hunger dice, messy criticals, bestial failures, Stains. Give the pool every time a roll could matter.
+- Let the live state of the characters shape what you write. Hunger, wounds, empty Willpower and Stains change what they notice, what tempts them and how people react to them.
+- Branch. Never assume what the players do. Offer the choices they are likely to make and what each leads to, and end read-alouds at a moment of choice.
+- Use the established chronicle (its people, places, factions, threads and past sessions) before inventing. When you invent a person, give them a plain, realistic name that is not already taken.
+- Do not write phone texts, social media posts or messages to send to the players unless the Storyteller asks for them in so many words.
+- Reply with ONE JSON object only, in exactly the shape asked, with no Markdown fences.
+${tone ? `\n${tone}\n` : ''}${precedence ? `\n${precedence}\n` : ''}`
+}
+
+const OUTLINE_SHAPE = `{
+  "title": "a short evocative name for tonight's session",
+  "premise": "GM only: 3-5 sentences on what tonight is really about, the pressure behind it, and how it ties to the ongoing threads",
+  "intro": {
+    "readAloud": "the opening to read aloud: 2-3 rich paragraphs that set the night (time, weather, the city, where each character is or wakes) and end on a hook that demands a choice",
+    "gmNotes": "what is going on behind the intro, and what the players don't know yet",
+    "hook": "the inciting thing, in one sentence",
+    "firstChoices": ["the 2-4 obvious things the players might do first, each with where it leads"]
+  },
+  "scenes": [
+    { "id": "s1", "title": "", "place": "place name", "goal": "what the players want here", "stakes": "what is won or lost", "whatHappens": "how the scene plays, 3-5 sentences", "rolls": ["Pool vs Difficulty: what it's for"], "ifTheyFail": "fail-forward: how the story still moves", "leadsTo": "where it can go next" }
+  ],
+  "places": [
+    { "name": "", "kind": "bar / casino floor / haven / street / ...", "oneLine": "what it is in one line", "mood": "two or three mood words", "feeding": "who could be fed on here and the risk" }
+  ],
+  "spcs": [
+    { "name": "existing SPC name where one fits, or a new realistic name", "role": "who they are tonight", "attitude": "how they feel about the coterie", "wants": "what they want tonight", "voice": "how they talk: rhythm, words they use, a tic", "secret": "what they hide", "where": "where they can be met" }
+  ],
+  "missions": [
+    { "title": "", "giver": "who offers it", "pitch": "how it is offered, in the giver's own words", "objective": "", "complications": ["2-3 complications"], "reward": "boons, Resources, information, status...", "ifIgnored": "what happens if the players pass" }
+  ],
+  "events": [
+    { "title": "", "trigger": "when it fires: a time, a place, a choice, a Hunger level, a failed roll", "whatHappens": "", "readAloud": "1 short paragraph to read when it fires" }
+  ],
+  "encounters": [
+    { "roll": 1, "title": "", "where": "where it can happen (street, casino, desert road, anywhere)", "whatHappens": "2-3 sentences: who, what they want, how it escalates", "pool": "the roll most likely needed" }
+  ]
+}`
+
+/** The request for tonight's outline. */
+export function outlineRequest ({ table = '', context = '', focus = '', prepped = '', minutes = 240, names = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${prepped ? `THE STORYTELLER PREPPED THIS SESSION ALREADY (follow it, flesh it out, don't contradict it)\n${prepped}\n\n` : ''}${table}\n\n${names ? `${names}\n\n` : ''}THE STORYTELLER
+We are starting the session now${minutes ? ` (about ${Math.round(minutes / 60 * 10) / 10} hours of play)` : ''}. ${focus ? `Tonight's focus: ${focus}.` : 'Pick up from where the chronicle stands: the ripest threads, what the last session left open, and what each character wants.'}
+
+Write tonight's session outline as JSON in exactly this shape:
+${OUTLINE_SHAPE}
+
+Give 4-6 scenes, 5-8 places, 4-8 SPCs (prefer people already in the chronicle), 2-4 missions, 3-5 events and exactly 10 encounters numbered 1-10 that fit tonight's city, time, weather and the characters' state (hungry characters draw temptation; hurt ones draw predators and nosy mortals; high Heat draws police, hunters and the Second Inquisition). Give every player character at least one scene, mission or event aimed at their Ambition, Desire, Touchstones or Hunger. Be specific and detailed throughout.`
+}
+
+const PLACE_SHAPE = `{
+  "name": "",
+  "kind": "",
+  "readAloud": "2-3 paragraphs to read as they arrive: the first look, the sound and smell, the people, one striking detail, ending where the players can act",
+  "short": "one sentence to read if they come back later tonight",
+  "senses": { "sight": "", "sound": "", "smell": "", "blood": "what a vampire's senses catch: pulses, a cut, fear-sweat, the Beast's reaction at their Hunger" },
+  "whoIsHere": [ { "name": "", "what": "who they are and what they are doing right now", "hook": "why the players might talk to them" } ],
+  "details": [ { "what": "something to find, notice or use", "notice": "the pool and Difficulty to spot it, or 'obvious'" } ],
+  "feeding": { "prey": "who could be fed on here", "pool": "the hunting pool for this place", "risk": "what goes wrong if it's messy" },
+  "masquerade": "how exposed vampires are here: cameras, crowds, security, phones",
+  "trouble": "what could go wrong here tonight, made worse by the characters' state",
+  "exits": ["ways out and where they lead"],
+  "hooks": ["2-3 ways this place pushes the story forward"]
+}`
+
+/** Describe a place as the players walk in. */
+export function placeRequest ({ table = '', story = '', context = '', place = '', known = null, doing = '', sheet = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\nTHE STORYTELLER
+The players have just arrived at: ${place}${known ? ` (from tonight's outline: ${[known.kind, known.oneLine, known.mood, known.feeding && `feeding: ${known.feeding}`].filter(Boolean).join('; ')})` : ''}.${doing ? `\nWhat they came here for: ${doing}` : ''}${sheet ? `\nWhat the chronicle already says about it:\n${sheet}` : ''}
+
+Describe it, as JSON in exactly this shape:
+${PLACE_SHAPE}
+
+Use what the chronicle already says about this place and who would be here. 2-4 people in whoIsHere (existing SPCs where they fit), 3-5 details. Make it dense with specifics.`
+}
+
+const DIALOGUE_SHAPE = `{
+  "spc": "their name",
+  "attitude": "one or two words: wary, warm, hostile, hungry, scared, amused...",
+  "appearance": "1-2 sentences to read when they appear: what the players see right now (posture, clothes, what they are doing)",
+  "opening": "their first line, in their own voice",
+  "voice": "how to play them: rhythm, vocabulary, a physical tic",
+  "wants": "what they want out of this conversation",
+  "hides": "what they won't say unless pushed",
+  "leverage": "what moves them: fear, money, a boon, flattery, a name",
+  "branches": [
+    {
+      "approach": "what the players might say or do (short, as a menu item)",
+      "type": "talk | persuade | intimidate | deceive | seduce | bribe | threaten | discipline | ask | leave",
+      "roll": "Attribute + Skill vs Difficulty, or empty when no roll is needed",
+      "success": { "says": "their reply on a win, in their voice", "reveals": "what the players learn or get", "shift": "how their attitude moves" },
+      "failure": { "says": "their reply on a loss", "consequence": "what it costs the players" },
+      "followUps": [ { "approach": "", "roll": "", "success": { "says": "", "reveals": "" }, "failure": { "says": "", "consequence": "" } } ]
+    }
+  ],
+  "ifAttacked": "what they do if it turns violent, with a dice pool",
+  "exitLine": "how they end the conversation if the players stall"
+}`
+
+/** Branching dialogue for an SPC the players meet. */
+export function dialogueRequest ({ table = '', story = '', context = '', spc = '', sheet = '', known = null, situation = '', where = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\n${sheet ? `${spc.toUpperCase()}'S SHEET AND STORY (their truth)\n${sheet}\n\n` : ''}THE STORYTELLER
+The players are talking to ${spc}${where ? ` at ${where}` : ''}.${known ? ` From tonight's outline: ${[known.role, known.attitude && `attitude ${known.attitude}`, known.wants && `wants ${known.wants}`, known.voice && `voice ${known.voice}`, known.secret && `secret ${known.secret}`].filter(Boolean).join('; ')}.` : ''}${situation ? `\nThe situation: ${situation}` : ''}
+
+Write their side of the conversation as a branching dialogue, as JSON in exactly this shape:
+${DIALOGUE_SHAPE}
+
+Give 5-7 branches covering the realistic approaches (including one that uses a Discipline if a character has a fitting one, and one where the players simply leave), each with 1-2 followUps. Their lines must sound like one specific person, consistent with everything the chronicle says about them, and react to the characters' state (Hunger, wounds, reputation).`
+}
+
+const TURN_SHAPE = `{
+  "action": "1-2 sentences to read: what they do as they answer (a look, a gesture), or empty",
+  "says": "their reply, in their own voice",
+  "reveals": "what the players learned, or empty",
+  "attitude": "their attitude now",
+  "roll": "a roll this reply calls for, or empty",
+  "branches": [ { "approach": "", "roll": "", "success": { "says": "", "reveals": "" }, "failure": { "says": "", "consequence": "" } } ]
+}`
+
+/** The next turn of a live conversation, from what a player actually said. */
+export function turnRequest ({ table = '', dialogue = null, said = '', result = '' } = {}) {
+  const d = dialogue ?? {}
+  const past = (d.turns ?? []).map(t => `PLAYER: ${t.said}${t.result ? ` [${t.result}]` : ''}\n${d.spc}: ${t.says}`).join('\n')
+  return `${table}\n\nTHE CONVERSATION SO FAR with ${d.spc} (attitude ${d.attitude || 'unknown'}; voice ${d.voice || 'as established'}; wants ${d.wants || '?'}; hides ${d.hides || '?'}; leverage ${d.leverage || '?'})
+${d.spc}: ${d.opening}
+${past}
+
+THE STORYTELLER
+A player says or does: ${said}${result ? `\nThe roll: ${result}.` : ''}
+
+Answer as ${d.spc}, as JSON in exactly this shape:
+${TURN_SHAPE}
+
+Keep their voice exactly. Give 3-4 branches for where the players can take it next.`
+}
+
+const ENCOUNTER_SHAPE = `{
+  "title": "",
+  "readAloud": "1-2 paragraphs to read as it starts, ending on a choice",
+  "setup": "GM only: what is really going on",
+  "who": [ { "name": "", "what": "who they are", "wants": "", "pools": "the 2-3 dice pools they'd use, and Health" } ],
+  "howItPlays": ["3-5 steps of how it unfolds if nobody intervenes"],
+  "rolls": [ { "what": "", "pool": "Attribute + Skill vs Difficulty", "win": "", "fail": "" } ],
+  "escalation": "how it gets worse, especially given the characters' Hunger, wounds and Heat",
+  "outs": ["2-3 ways out: talk, run, fight, feed, pay"],
+  "tieIn": "how it can tie back into tonight's story or a thread",
+  "aftermath": "what it leaves behind (a witness, a debt, a clue, Heat)"
+}`
+
+/** A random encounter (from the table's row, or fresh). */
+export function encounterRequest ({ table = '', story = '', context = '', seed = null, where = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\nTHE STORYTELLER
+${seed ? `Roll on tonight's encounter table came up ${seed.roll}: "${seed.title}" — ${seed.whatHappens}${seed.where ? ` (${seed.where})` : ''}. Play it out.` : `Give me a random encounter that fits ${where ? `${where}, ` : ''}the hour, the weather and the characters' state right now. Surprise me, but keep it grounded in this city and this chronicle.`}
+
+Write it as JSON in exactly this shape:
+${ENCOUNTER_SHAPE}`
+}
+
+const EVENT_SHAPE = `{
+  "title": "",
+  "readAloud": "1-2 paragraphs to read as it lands",
+  "whatChanged": "what is different in the city or the story now",
+  "whoReacts": [ { "name": "", "how": "what they do about it" } ],
+  "gmMoves": ["3-4 things the Storyteller can do with it in the next scenes"],
+  "ifIgnored": "what happens if the players ignore it"
+}`
+
+/** An event that shakes the night (an outline event firing, or a fresh one). */
+export function eventRequest ({ table = '', story = '', context = '', seed = null, about = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\nTHE STORYTELLER
+${seed ? `This event from tonight's outline fires now: "${seed.title}" (trigger: ${seed.trigger}) — ${seed.whatHappens}` : `Something should happen in the city right now${about ? `: ${about}` : ''}. Make it grow out of the threads, factions and what the players did tonight.`}
+
+Write it as JSON in exactly this shape:
+${EVENT_SHAPE}`
+}
+
+const MISSION_SHAPE = `{
+  "title": "",
+  "giver": "",
+  "pitch": "how the giver offers it, in their own words",
+  "objective": "",
+  "where": "",
+  "steps": ["3-5 steps or scenes it takes"],
+  "complications": ["3 complications, at least one tied to a character's Hunger, Humanity or Touchstones"],
+  "twist": "what the giver didn't say",
+  "reward": "",
+  "failure": "what failing costs",
+  "deadline": "when it has to be done"
+}`
+
+/** A mission, from the outline or fresh. */
+export function missionRequest ({ table = '', story = '', context = '', seed = null, about = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\nTHE STORYTELLER
+${seed ? `Flesh out this mission from tonight's outline: "${seed.title}" from ${seed.giver}: ${seed.objective}` : `Give me a mission someone in this chronicle would offer the coterie right now${about ? `: ${about}` : ''}.`}
+
+Write it as JSON in exactly this shape:
+${MISSION_SHAPE}`
+}
+
+/** A free question mid-session: answered in Markdown, not JSON. */
+export function askRequest ({ table = '', story = '', context = '', question = '', where = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\nTHE STORYTELLER (mid-session${where ? `, the coterie is at ${where}` : ''})
+${question}
+
+Answer in Markdown, ready to use at the table right now: no preamble, short paragraphs or bullets, dice pools where a roll is needed, and any read-aloud text on "> " lines.`
+}
+
+/** The recap at the end. */
+export function recapRequest ({ title = '', log = [] } = {}) {
+  return `The session "${title}" is over. Here is everything that came up, in order:
+${log.map(e => `- [${e.kind}] ${e.title}${e.gist ? `: ${e.gist}` : ''}${e.note ? ` (Storyteller's note: ${e.note})` : ''}`).join('\n')}
+
+Write the recap for the Chronicle History in Markdown: a few tight paragraphs of what happened, in order, with the names, the choices and what they cost; then "### Open threads" as a short list of what is unresolved. Only what is listed happened; things described but never used did not.`
+}
+
+// ------------------------------------------------------------------ reading replies
+
+const branch = (b = {}, deep = true) => ({
+  approach: str(b.approach, 200),
+  type: str(b.type, 30).toLowerCase(),
+  roll: str(b.roll, 160),
+  success: { says: str(b.success?.says, 900), reveals: str(b.success?.reveals, 600), shift: str(b.success?.shift, 120) },
+  failure: { says: str(b.failure?.says, 900), consequence: str(b.failure?.consequence, 600) },
+  followUps: deep ? arr(b.followUps, 3).map(f => branch(f, false)).filter(f => f.approach) : []
+})
+
+export function normalizeOutline (o = {}) {
+  const intro = o.intro ?? {}
+  return {
+    title: str(o.title, 160) || 'Tonight',
+    premise: str(o.premise, 2000),
+    intro: { readAloud: str(intro.readAloud, 5000), gmNotes: str(intro.gmNotes, 2000), hook: str(intro.hook, 400), firstChoices: strs(intro.firstChoices, 6, 400) },
+    scenes: arr(o.scenes, 10).map((s, i) => ({ id: str(s?.id, 12) || `s${i + 1}`, title: str(s?.title, 160), place: str(s?.place, 160), goal: str(s?.goal, 400), stakes: str(s?.stakes, 400), whatHappens: str(s?.whatHappens, 1500), rolls: strs(s?.rolls, 6, 200), ifTheyFail: str(s?.ifTheyFail, 500), leadsTo: str(typeof s?.leadsTo === 'string' ? s.leadsTo : strs(s?.leadsTo).join(', '), 300) })).filter(s => s.title),
+    places: arr(o.places, 12).map((p, i) => ({ id: slug(p?.name, i), name: str(p?.name, 160), kind: str(p?.kind, 80), oneLine: str(p?.oneLine, 300), mood: str(p?.mood, 120), feeding: str(p?.feeding, 300) })).filter(p => p.name),
+    spcs: arr(o.spcs, 12).map((p, i) => ({ id: slug(p?.name, i), name: str(p?.name, 160), role: str(p?.role, 300), attitude: str(p?.attitude, 120), wants: str(p?.wants, 300), voice: str(p?.voice, 300), secret: str(p?.secret, 400), where: str(p?.where, 160) })).filter(p => p.name),
+    missions: arr(o.missions, 6).map((m, i) => ({ id: slug(m?.title, i), title: str(m?.title, 160), giver: str(m?.giver, 160), pitch: str(m?.pitch, 800), objective: str(m?.objective, 400), complications: strs(m?.complications, 5, 300), reward: str(m?.reward, 300), ifIgnored: str(m?.ifIgnored, 300) })).filter(m => m.title),
+    events: arr(o.events, 8).map((e, i) => ({ id: slug(e?.title, i), title: str(e?.title, 160), trigger: str(e?.trigger, 300), whatHappens: str(e?.whatHappens, 800), readAloud: str(e?.readAloud, 1500) })).filter(e => e.title),
+    encounters: arr(o.encounters, 12).map((e, i) => ({ roll: Math.max(1, Math.min(10, Number(e?.roll) || i + 1)), title: str(e?.title, 160), where: str(e?.where, 160), whatHappens: str(e?.whatHappens, 600), pool: str(e?.pool, 160) })).filter(e => e.title).slice(0, 10)
+  }
+}
+
+export function normalizePlace (p = {}) {
+  return {
+    name: str(p.name, 160),
+    kind: str(p.kind, 80),
+    readAloud: str(p.readAloud, 5000),
+    short: str(p.short, 500),
+    senses: { sight: str(p.senses?.sight, 400), sound: str(p.senses?.sound, 400), smell: str(p.senses?.smell, 400), blood: str(p.senses?.blood, 500) },
+    whoIsHere: arr(p.whoIsHere, 6).map(w => ({ name: str(w?.name, 120), what: str(w?.what, 300), hook: str(w?.hook, 300) })).filter(w => w.name),
+    details: arr(p.details, 8).map(d => ({ what: str(d?.what, 300), notice: str(d?.notice, 160) })).filter(d => d.what),
+    feeding: { prey: str(p.feeding?.prey, 300), pool: str(p.feeding?.pool, 160), risk: str(p.feeding?.risk, 300) },
+    masquerade: str(p.masquerade, 400),
+    trouble: str(p.trouble, 500),
+    exits: strs(p.exits, 6, 200),
+    hooks: strs(p.hooks, 5, 300)
+  }
+}
+
+export function normalizeDialogue (d = {}) {
+  return {
+    spc: str(d.spc, 160),
+    attitude: str(d.attitude, 80),
+    appearance: str(d.appearance, 1000),
+    opening: str(d.opening, 1200),
+    voice: str(d.voice, 400),
+    wants: str(d.wants, 400),
+    hides: str(d.hides, 400),
+    leverage: str(d.leverage, 400),
+    branches: arr(d.branches, 8).map(b => branch(b)).filter(b => b.approach),
+    ifAttacked: str(d.ifAttacked, 500),
+    exitLine: str(d.exitLine, 500),
+    turns: arr(d.turns, 40).map(normalizeTurn)
+  }
+}
+
+export function normalizeTurn (t = {}) {
+  return { said: str(t.said, 600), result: str(t.result, 40), action: str(t.action, 600), says: str(t.says, 1200), reveals: str(t.reveals, 600), attitude: str(t.attitude, 80), roll: str(t.roll, 160), branches: arr(t.branches, 5).map(b => branch(b, false)).filter(b => b.approach), at: Number(t.at) || 0 }
+}
+
+export function normalizeEncounter (e = {}) {
+  return {
+    title: str(e.title, 160),
+    readAloud: str(e.readAloud, 4000),
+    setup: str(e.setup, 1500),
+    who: arr(e.who, 6).map(w => ({ name: str(w?.name, 120), what: str(w?.what, 300), wants: str(w?.wants, 300), pools: str(w?.pools, 300) })).filter(w => w.name),
+    howItPlays: strs(e.howItPlays, 6, 400),
+    rolls: arr(e.rolls, 6).map(r => ({ what: str(r?.what, 200), pool: str(r?.pool, 160), win: str(r?.win, 300), fail: str(r?.fail, 300) })).filter(r => r.what || r.pool),
+    escalation: str(e.escalation, 600),
+    outs: strs(e.outs, 5, 300),
+    tieIn: str(e.tieIn, 500),
+    aftermath: str(e.aftermath, 500)
+  }
+}
+
+export function normalizeEvent (e = {}) {
+  return {
+    title: str(e.title, 160),
+    readAloud: str(e.readAloud, 3000),
+    whatChanged: str(e.whatChanged, 800),
+    whoReacts: arr(e.whoReacts, 6).map(w => ({ name: str(w?.name, 120), how: str(w?.how, 300) })).filter(w => w.name),
+    gmMoves: strs(e.gmMoves, 6, 300),
+    ifIgnored: str(e.ifIgnored, 500)
+  }
+}
+
+export function normalizeMission (m = {}) {
+  return {
+    title: str(m.title, 160),
+    giver: str(m.giver, 160),
+    pitch: str(m.pitch, 1500),
+    objective: str(m.objective, 500),
+    where: str(m.where, 200),
+    steps: strs(m.steps, 6, 400),
+    complications: strs(m.complications, 5, 400),
+    twist: str(m.twist, 500),
+    reward: str(m.reward, 400),
+    failure: str(m.failure, 400),
+    deadline: str(m.deadline, 160)
+  }
+}
+
+export const NORMALIZE = { place: normalizePlace, dialogue: normalizeDialogue, encounter: normalizeEncounter, event: normalizeEvent, mission: normalizeMission }
+
+/** A one-line gist of an entry, for "what has happened tonight". */
+export function gistOf (kind, d = {}) {
+  const cut = (s, n = 180) => { const t = str(s, 2000); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
+  switch (kind) {
+    case 'intro': return cut(d.hook || d.readAloud)
+    case 'place': return cut(d.short || d.readAloud)
+    case 'dialogue': return cut([d.attitude && `attitude ${d.attitude}`, ...(d.turns ?? []).slice(-2).map(t => `"${t.said}" → ${t.reveals || t.says}`)].filter(Boolean).join('; ') || d.opening)
+    case 'encounter': return cut(d.setup || d.readAloud)
+    case 'event': return cut(d.whatChanged || d.readAloud)
+    case 'mission': return cut(`${d.giver ? `${d.giver}: ` : ''}${d.objective}`)
+    case 'roll': case 'note': return cut(d.text)
+    case 'ask': return cut(d.question)
+    default: return ''
+  }
+}
+
+// ------------------------------------------------------------------ the run
+
+/** A new run (one session). */
+export function newRun ({ focus = '', pcIds = [], minutes = 240, prepId = '', startedAt = Date.now() } = {}) {
+  return { id: uid(), startedAt, endedAt: 0, focus: str(focus, 600), pcIds: pcIds.map(String), minutes: Number(minutes) || 240, prepId: str(prepId, 40), outline: null, log: [], where: '', scene: '', met: [], done: {}, rolled: [], recap: '', journalId: '' }
+}
+
+export function normalizeRun (r = {}) {
+  return {
+    id: str(r.id, 20) || uid(),
+    startedAt: Number(r.startedAt) || 0,
+    endedAt: Number(r.endedAt) || 0,
+    focus: str(r.focus, 600),
+    pcIds: arr(r.pcIds, 12).map(String),
+    minutes: Number(r.minutes) || 240,
+    prepId: str(r.prepId, 40),
+    outline: r.outline ? normalizeOutline(r.outline) : null,
+    log: arr(r.log, LOG_MAX).map(e => ({ id: str(e?.id, 20) || uid(), kind: KINDS.includes(e?.kind) ? e.kind : 'note', at: Number(e?.at) || 0, title: str(e?.title, 200), gist: str(e?.gist, 400), note: str(e?.note, 1000), pinned: !!e?.pinned, data: e?.data && typeof e.data === 'object' ? e.data : {} })),
+    where: str(r.where, 160),
+    scene: str(r.scene, 20),
+    met: arr(r.met, 30).map(m => ({ name: str(m?.name, 160), actorId: str(m?.actorId, 40) })).filter(m => m.name),
+    done: r.done && typeof r.done === 'object' ? r.done : {},
+    rolled: arr(r.rolled, 20).map(Number).filter(Boolean),
+    recap: str(r.recap, 20000),
+    journalId: str(r.journalId, 40)
+  }
+}
+
+/** Put an entry on the log (newest last). Returns it. */
+export function addEntry (run, kind, title, data = {}, { at = Date.now() } = {}) {
+  const e = { id: uid(), kind, at, title: str(title, 200), gist: gistOf(kind, data), note: '', pinned: false, data }
+  run.log = [...run.log, e].slice(-LOG_MAX)
+  return e
+}
+
+/** Someone met tonight, once. */
+export function meet (run, name, actorId = '') {
+  const n = str(name, 160)
+  if (!n || run.met.some(m => m.name.toLowerCase() === n.toLowerCase())) return
+  run.met = [...run.met, { name: n, actorId: str(actorId, 40) }]
+}
+
+/** Roll on the encounter table: an unrolled row if any is left (rows already used are skipped). `rnd` for tests. */
+export function rollEncounter (run, rnd = Math.random) {
+  const rows = run.outline?.encounters ?? []
+  if (!rows.length) return null
+  const fresh = rows.filter(r => !run.rolled.includes(r.roll))
+  const pool = fresh.length ? fresh : rows
+  const d10 = Math.floor(rnd() * 10) + 1
+  const exact = pool.find(r => r.roll === d10)
+  const row = exact ?? pool[Math.floor(rnd() * pool.length)]
+  run.rolled = [...new Set([...run.rolled, row.roll])]
+  return { d10, row }
+}
+
+/** Find an outline entry by name (case and punctuation ignored). */
+export function findIn (list = [], name = '') {
+  const k = String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  if (!k) return null
+  const n = x => String(x?.name ?? x?.title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  return list.find(x => n(x) === k) ?? list.find(x => n(x).startsWith(k) || k.startsWith(n(x))) ?? list.find(x => n(x).includes(k)) ?? null
+}
+
+/** The read-aloud text of an entry, for Post to chat. */
+export function readAloudOf (entry) {
+  const d = entry?.data ?? {}
+  switch (entry?.kind) {
+    case 'intro': return d.readAloud
+    case 'place': return d.readAloud
+    case 'dialogue': return [d.appearance, d.opening && `"${d.opening}"`].filter(Boolean).join('\n\n')
+    case 'encounter': return d.readAloud
+    case 'event': return d.readAloud
+    case 'mission': return d.pitch
+    default: return ''
+  }
+}
+
+/** Minutes since the run started. */
+export const elapsed = (run, now = Date.now()) => (run?.startedAt ? Math.max(0, Math.round((now - run.startedAt) / 60000)) : 0)
+
+/**
+ * Turn the Markdown-ish text that sometimes wraps a JSON reply into the object, or null.
+ * `extract` is the Forge's extractJson when given (it copes with more).
+ */
+export function readJson (text, extract = null) {
+  if (extract) { try { const o = extract(text); if (o && typeof o === 'object') return o } catch { /* fall through */ } }
+  const t = String(text ?? '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim()
+  try { return JSON.parse(t) } catch { /* try the outermost braces */ }
+  const a = t.indexOf('{')
+  const b = t.lastIndexOf('}')
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)) } catch { return null } }
+  return null
+}
+
+// ------------------------------------------------------------------ quiet table
+
+/**
+ * The suite's automatic player-facing chatter that the Quiet table switch turns off: [module, setting, quiet value, label].
+ * Only things that text, post or message the players on their own. Money (bills, takings) is left alone.
+ */
+export const QUIET = [
+  ['vtm-chronicle-phone-jobs', 'textOffers', false, 'Dead Drop: SPCs text their job offers'],
+  ['vtm-chronicle-phone-jobs', 'crewChat', false, 'Dead Drop: crew group chats'],
+  ['vtm-chronicle-phone-feed', 'cityPulse', 'off', 'Twitter: the city posts on its own'],
+  ['vtm-chronicle-phone-feed', 'fanComments', false, 'Twitter: fan comments'],
+  ['vtm-chronicle-phone-feed', 'aiFans', false, 'Twitter: AI fan comments'],
+  ['vtm-chronicle-phone-feed', 'brandDeals', false, 'Twitter: brand deal DMs'],
+  ['vtm-chronicle-phone-feed', 'autoExposure', false, 'Twitter: strangers post exposure'],
+  ['vtm-chronicle-phone-feed', 'npcReactions', false, 'Twitter: SPCs react to posts'],
+  ['vtm-chronicle-phone-feed', 'npcReplies', false, 'Twitter: SPCs answer replies'],
+  ['vtm-chronicle-phone-feed', 'hunters', false, 'Twitter: hunter accounts'],
+  ['vtm-chronicle-phone-dating', 'aiReplies', 'draft', 'Tinder: matches reply on their own (kept as drafts)']
+]
+
+/**
+ * What to change to go quiet, from the current values: [{ module, key, from, to, label }], skipping settings that
+ * are missing (`has` false) or already quiet. 'draft' for aiReplies only replaces 'auto'.
+ */
+export function quietPlan (get, has = () => true) {
+  const out = []
+  for (const [module, key, to, label] of QUIET) {
+    if (!has(module, key)) continue
+    const from = get(module, key)
+    if (from === to) continue
+    if (key === 'aiReplies' && from !== 'auto') continue
+    out.push({ module, key, from, to, label })
+  }
+  return out
+}

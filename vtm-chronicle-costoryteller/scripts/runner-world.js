@@ -1,0 +1,521 @@
+/**
+ * VtM Chronicle Suite — Co-Storyteller: the Session Runner in Foundry (0.13.0)
+ *
+ * Reads the table off the sheets (the player characters present and every
+ * SPC met tonight: Hunger, Health, Willpower, Humanity, Stains), the
+ * chronicle clock, the weather and Heat; asks the model for the outline and
+ * for each piece written during play; keeps the runs in one GM-only
+ * journal; and turns the suite's automatic texts and posts off while the
+ * Quiet table switch is on. Nothing here messages the players: the only
+ * thing that reaches them is a read-aloud the Storyteller posts to chat.
+ */
+
+import { chronicleCity, requestContext, presentNames, extractJson, MEMORY_PRECEDENCE, TONE_NOTE, castOfWorld, takeRealNames, settleRealNames, realNamesOn, addRecap, FORGE_ID, normalizeSession } from './forge-bridge.js'
+import { callModel } from './model.js'
+import { findActor, sheetText } from './tools.js'
+import { MODULE_ID } from './store.js'
+import { normalizeSheet, runSheetSummary } from './prep.js'
+import { namesForNewPeople } from './agent.js'
+import {
+  normalizeState, tableBlock, storySoFar, runnerSystem, outlineRequest, placeRequest, dialogueRequest, turnRequest, encounterRequest, eventRequest,
+  missionRequest, askRequest, recapRequest, normalizeOutline, normalizeTurn, NORMALIZE, newRun, normalizeRun, addEntry, meet, readJson, findIn,
+  gistOf, quietPlan, KEEP_RUNS
+} from './runner.js'
+
+const NAME = 'VtM Session Runner (GM only)'
+const AREA = 'costoryteller.runner'
+const CALENDAR_ID = 'vtm-chronicle-phone-calendar'
+const WEATHER_ID = 'vtm-chronicle-phone-weather'
+const FEED_ID = 'vtm-chronicle-phone-feed'
+const HEAT_ID = 'vtm-chronicle-heat'
+const listeners = new Set()
+let saveTimer = null
+let current = null
+
+const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
+const findStore = () => game.journal?.find(j => j.getFlag(MODULE_ID, 'isRunner'))
+const isLeadGM = () => { const lead = game.users?.activeGM; return lead ? lead.id === game.user.id : !!game.user?.isGM }
+
+export const onRunner = fn => { listeners.add(fn); return () => listeners.delete(fn) }
+const changed = () => { for (const fn of listeners) { try { fn() } catch (err) { console.error(`${MODULE_ID} |`, err) } } }
+
+// ------------------------------------------------------------------ the table
+
+const isVampire = a => a.type === 'vampire' || String(a.system?.spcType ?? '').toLowerCase() === 'vampire'
+const strip = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** One actor's live state. */
+export function actorState (a, pc = false) {
+  const s = a.system ?? {}
+  const h = s.headers ?? {}
+  return normalizeState({
+    id: a.id,
+    name: a.name,
+    pc,
+    player: pc ? game.users?.find(u => !u.isGM && u.character?.id === a.id)?.name ?? '' : '',
+    clan: a.items?.find(i => i.type === 'clan')?.name ?? '',
+    kind: a.type === 'spc' ? String(s.spcType ?? '') : a.type,
+    predator: pc ? a.items?.find(i => /predator/i.test(i.type))?.name ?? '' : '',
+    hunger: Number(s.hunger?.value) || 0,
+    humanity: s.humanity ? Number(s.humanity.value) || 0 : 7,
+    stains: Number(s.humanity?.stains) || 0,
+    potency: Number(s.blood?.potency) || 0,
+    health: s.health,
+    willpower: s.willpower,
+    ambition: pc ? strip(h.ambition) : '',
+    desire: pc ? strip(h.desire) : '',
+    img: a.img,
+    vampire: isVampire(a) || (a.type === 'spc' && s.hunger?.value != null && !s.spcType)
+  })
+}
+
+/** Every player character in the world (picked or not). */
+export const allPcs = () => (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)).map(a => actorState(a, true))
+
+/** The table for a run: the PCs present and the SPCs met. */
+export function statesFor (run) {
+  const pcs = (run?.pcIds?.length ? run.pcIds.map(id => game.actors?.get(id)).filter(Boolean) : (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)))
+  const met = (run?.met ?? []).map(m => (m.actorId && game.actors?.get(m.actorId)) || findActor(m.name)).filter(a => a && !a.hasPlayerOwner)
+  const seen = new Set()
+  return [...pcs.map(a => actorState(a, true)), ...met.map(a => actorState(a, false))].filter(s => (seen.has(s.id) ? false : seen.add(s.id)))
+}
+
+function clock () {
+  try {
+    const api = game.modules.get(CALENDAR_ID)?.active ? game.modules.get(CALENDAR_ID).api : null
+    const d = api?.getCurrentDate?.()
+    if (!d) return { text: '', year: '' }
+    return { text: `${api.formatDateFull?.(d) ?? d.toDateString()}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, year: String(d.getFullYear()) }
+  } catch { return { text: '', year: '' } }
+}
+
+function weather () {
+  try {
+    const w = game.modules.get(WEATHER_ID)?.active ? game.modules.get(WEATHER_ID).api?.getWeatherDisplay?.() : null
+    if (!w) return ''
+    return [w.condition, w.temp != null && `${w.temp}°`, w.moon && `${w.moon} moon`, w.untilDawn && `${w.untilDawn} until dawn`, w.advisory].filter(Boolean).join(', ')
+  } catch { return '' }
+}
+
+function heat () {
+  try {
+    const feed = game.modules.get(FEED_ID)?.active ? game.settings.get(FEED_ID, 'heat') : null
+    const parts = []
+    if (feed) parts.push(`${Number(feed.level) || 0} of 5${feed.note ? ` ("${feed.note}")` : ''}`)
+    if (game.modules.get(HEAT_ID)?.active) {
+      const api = game.modules.get(HEAT_ID).api
+      const rows = (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && a.type !== 'group').map(a => { try { const n = Number(api?.get?.(a.id)?.level) || 0; return n ? `${a.name} wanted ${n}/5` : '' } catch { return '' } }).filter(Boolean)
+      if (rows.length) parts.push(rows.join(', '))
+    }
+    return parts.join('; ')
+  } catch { return '' }
+}
+
+/** The facts that go with every request. */
+export function tableNow (run) {
+  const c = clock()
+  const scene = run?.outline?.scenes?.find(s => s.id === run.scene)
+  return { states: statesFor(run), time: c.text, year: c.year, weather: weather(), heat: heat(), where: run?.where ?? '', scene: scene ? `${scene.title}${scene.place ? ` at ${scene.place}` : ''}: ${scene.goal}` : '', focus: run?.focus ?? '' }
+}
+
+/** Places the Storyteller might type: the outline's, then the Forge's Lore places and the scenes. */
+export function placeChoices (run) {
+  const out = [...(run?.outline?.places ?? []).map(p => p.name)]
+  for (const j of game.journal?.contents ?? []) if (j.getFlag(FORGE_ID, 'kind') === 'lore') out.push(j.name)
+  for (const s of game.scenes?.contents ?? []) out.push(s.name)
+  return [...new Set(out.filter(Boolean))].slice(0, 200)
+}
+
+/** People the Storyteller might type: the outline's SPCs, then the cast. */
+export function peopleChoices (run) {
+  let cast = []
+  try { cast = castOfWorld().map(c => c.name) } catch { cast = (game.actors?.contents ?? []).filter(a => !a.hasPlayerOwner).map(a => a.name) }
+  return [...new Set([...(run?.outline?.spcs ?? []).map(p => p.name), ...cast].filter(Boolean))].slice(0, 300)
+}
+
+/** Prepped sessions (Prep's run sheets sent to the Forge), newest first. */
+export function preppedSessions () {
+  return (game.journal?.contents ?? [])
+    .filter(j => j.getFlag(FORGE_ID, 'kind') === 'session' && j.getFlag(MODULE_ID, 'runSheet'))
+    .map(j => ({ id: j.id, name: j.name, at: j.getFlag(FORGE_ID, 'at') ?? 0 }))
+    .sort((a, b) => b.at - a.at)
+}
+
+function preppedText (id) {
+  const j = id ? game.journal?.get(id) : null
+  if (!j) return ''
+  try {
+    const session = normalizeSession(j.getFlag(FORGE_ID, 'session') ?? {})
+    const sheet = normalizeSheet(j.getFlag(MODULE_ID, 'runSheet') ?? {})
+    return runSheetSummary({ session, sheet })
+  } catch (err) {
+    console.warn(`${MODULE_ID} | prepped session`, err)
+    return ''
+  }
+}
+
+// ------------------------------------------------------------------ storing runs
+
+export const listRuns = () => (findStore()?.getFlag(MODULE_ID, 'runs') ?? []).map(normalizeRun).sort((a, b) => b.startedAt - a.startedAt)
+
+/** The run going now, or null. */
+export function getRun () {
+  const id = setting('runner', {})?.id
+  if (!id) { current = null; return null }
+  if (!current || current.id !== id) current = listRuns().find(r => r.id === id) ?? null
+  return current
+}
+
+async function writeRuns (runs) {
+  let j = findStore()
+  if (!j) j = await JournalEntry.create({ name: NAME, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { [MODULE_ID]: { isRunner: true, runs: [] } } })
+  await j.unsetFlag(MODULE_ID, 'runs')
+  await j.setFlag(MODULE_ID, 'runs', runs)
+}
+
+/** Save the run (soon, so a burst of clicks is one write). */
+export function saveRun ({ now = false } = {}) {
+  clearTimeout(saveTimer)
+  const write = async () => {
+    if (!current) return
+    const others = listRuns().filter(r => r.id !== current.id)
+    await writeRuns([current, ...others].sort((a, b) => b.startedAt - a.startedAt).slice(0, KEEP_RUNS))
+  }
+  if (now) return write()
+  saveTimer = setTimeout(() => write().catch(err => console.error(`${MODULE_ID} |`, err)), 800)
+}
+
+export function touchRun () { saveRun(); changed() }
+
+/** Pick up an earlier run again. */
+export async function resumeRun (id) {
+  const r = listRuns().find(x => x.id === id)
+  if (!r) return null
+  r.endedAt = 0
+  current = r
+  await game.settings.set(MODULE_ID, 'runner', { id: r.id })
+  await saveRun({ now: true })
+  changed()
+  return r
+}
+
+export async function deleteRun (id) {
+  await writeRuns(listRuns().filter(r => r.id !== id))
+  if (current?.id === id) { current = null; await game.settings.set(MODULE_ID, 'runner', {}) }
+  changed()
+}
+
+// ------------------------------------------------------------------ the model
+
+const system = year => runnerSystem({ city: chronicleCity(), year, tone: TONE_NOTE, precedence: MEMORY_PRECEDENCE, name: setting('personaName', '') || 'Co-Storyteller' })
+
+async function context (about, present) {
+  try {
+    const got = await requestContext({ about, present: present ?? presentNames?.() ?? [], pressures: true })
+    return got.text
+  } catch (err) {
+    console.warn(`${MODULE_ID} | runner context`, err)
+    return ''
+  }
+}
+
+async function names (about, cast = 6) {
+  if (!realNamesOn?.()) return { pool: [], text: '' }
+  try {
+    const got = await takeRealNames({ request: about, cast, city: chronicleCity() })
+    return { pool: got.pool ?? [], text: namesForNewPeople(got.pool) }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | real names`, err)
+    return { pool: [], text: '' }
+  }
+}
+
+async function settle (pool, obj) {
+  if (!pool?.length) return
+  try { await settleRealNames(pool, JSON.stringify(obj ?? {}), 'Session Runner') } catch (err) { console.warn(`${MODULE_ID} | real names`, err) }
+}
+
+/** One JSON request. Retries once without JSON mode if the reply can't be read. */
+async function askJson (year, user, { signal, onStatus, label = 'Writing' } = {}) {
+  const messages = [{ role: 'system', content: system(year) }, { role: 'user', content: user }]
+  const go = json => callModel(messages, { json, temperature: 0.9, timeout: 300000, signal, area: AREA, onText: t => onStatus?.(`${label}… (${t.length.toLocaleString()} characters)`) })
+  let r = await go(true)
+  let obj = readJson(r.content, extractJson)
+  if (!obj) {
+    onStatus?.(`${label} again (the reply could not be read)…`)
+    r = await go(false)
+    obj = readJson(r.content, extractJson)
+  }
+  if (!obj) throw new Error(r.finish === 'length' ? 'The reply was cut off. Raise "Longest reply" in the Forge\'s Connection tab, then try again.' : 'The reply did not come back in a shape the Runner can read. Try again.')
+  return obj
+}
+
+/** Start a session: a new run, then its outline. */
+export async function startRun ({ focus = '', pcIds = [], minutes = 240, prepId = '' } = {}, { signal, onStatus = () => {} } = {}) {
+  const run = newRun({ focus, pcIds, minutes, prepId })
+  current = run
+  await game.settings.set(MODULE_ID, 'runner', { id: run.id })
+  await saveRun({ now: true })
+  changed()
+  await writeOutline(run, { signal, onStatus })
+  return run
+}
+
+/** (Re)write the outline of a run. */
+export async function writeOutline (run, { signal, onStatus = () => {} } = {}) {
+  onStatus('Reading the chronicle and the sheets…')
+  const t = tableNow(run)
+  const pcNames = t.states.filter(s => s.pc).map(s => s.name)
+  const ctx = await context([run.focus, ...pcNames, 'tonight session threads'].join('\n'))
+  const n = await names(`tonight's session in ${chronicleCity()}: new SPCs, encounters`, 10)
+  const user = outlineRequest({ table: tableBlock(t), context: ctx, focus: run.focus, prepped: preppedText(run.prepId), minutes: run.minutes, names: n.text })
+  onStatus('Writing tonight\'s outline…')
+  const obj = await askJson(t.year, user, { signal, onStatus, label: 'Writing tonight\'s outline' })
+  await settle(n.pool, obj)
+  run.outline = normalizeOutline(obj)
+  if (!run.log.some(e => e.kind === 'intro')) addEntry(run, 'intro', `Intro: ${run.outline.title}`, run.outline.intro)
+  else { const e = run.log.find(x => x.kind === 'intro'); e.data = run.outline.intro; e.title = `Intro: ${run.outline.title}`; e.gist = gistOf('intro', e.data) }
+  run.scene = run.outline.scenes[0]?.id ?? ''
+  await saveRun({ now: true })
+  changed()
+  return run
+}
+
+/** Describe a place the players arrive at. Sets where they are. */
+export async function describePlace (run, place, { doing = '', signal, onStatus = () => {} } = {}) {
+  const known = findIn(run.outline?.places, place)
+  run.where = known?.name ?? place
+  const t = tableNow(run)
+  const lore = (game.journal?.contents ?? []).find(j => j.getFlag(FORGE_ID, 'kind') === 'lore' && j.name.toLowerCase() === String(place).toLowerCase())
+  const loreText = lore ? lore.pages.contents.map(p => strip(p.text?.content)).join('\n').slice(0, 4000) : ''
+  const ctx = await context(`${place}\n${doing}`)
+  const n = await names(`people at ${place}`, 4)
+  const user = placeRequest({ table: tableBlock(t), story: storySoFar(run.log), context: [ctx, n.text].filter(Boolean).join('\n\n'), place, known, doing, sheet: loreText })
+  const obj = await askJson(t.year, user, { signal, onStatus, label: `Describing ${place}` })
+  await settle(n.pool, obj)
+  const d = NORMALIZE.place(obj)
+  d.name ||= place
+  const e = addEntry(run, 'place', d.name, d)
+  touchRun()
+  return e
+}
+
+/** Branching dialogue for an SPC. Adds them to who was met tonight. */
+export async function writeDialogue (run, spc, { situation = '', signal, onStatus = () => {} } = {}) {
+  const known = findIn(run.outline?.spcs, spc)
+  const a = findActor(known?.name ?? spc)
+  const name = a && !a.hasPlayerOwner ? a.name : (known?.name ?? spc)
+  meet(run, name, a && !a.hasPlayerOwner ? a.id : '')
+  const t = tableNow(run)
+  let sheet = ''
+  if (a && !a.hasPlayerOwner) {
+    try {
+      const entry = castOfWorld({ all: true }).find(e => e.id === a.id)
+      sheet = [sheetText(a), entry?.bio && `STORY\n${String(entry.bio).slice(0, 4000)}`].filter(Boolean).join('\n\n')
+    } catch { sheet = sheetText(a) }
+  }
+  const ctx = await context(`${name}\n${situation}`)
+  const user = dialogueRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, spc: name, sheet, known, situation, where: run.where })
+  const obj = await askJson(t.year, user, { signal, onStatus, label: `Writing ${name}'s dialogue` })
+  const d = NORMALIZE.dialogue(obj)
+  d.spc ||= name
+  d.actorId = a && !a.hasPlayerOwner ? a.id : ''
+  const e = addEntry(run, 'dialogue', `Talking to ${d.spc}`, d)
+  touchRun()
+  return e
+}
+
+/** The next turn of a live conversation. */
+export async function continueDialogue (run, entryId, said, { result = '', signal, onStatus = () => {} } = {}) {
+  const e = run.log.find(x => x.id === entryId)
+  if (!e) return null
+  const t = tableNow(run)
+  const obj = await askJson(t.year, turnRequest({ table: tableBlock(t), dialogue: e.data, said, result }), { signal, onStatus, label: `${e.data.spc} answers` })
+  const turn = normalizeTurn({ ...obj, said, result, at: Date.now() })
+  e.data.turns = [...(e.data.turns ?? []), turn]
+  if (turn.attitude) e.data.attitude = turn.attitude
+  e.gist = gistOf('dialogue', e.data)
+  touchRun()
+  return turn
+}
+
+/** A random encounter: from a table row, or fresh. */
+export async function writeEncounter (run, seed = null, { signal, onStatus = () => {} } = {}) {
+  const t = tableNow(run)
+  const ctx = await context(`${seed?.title ?? 'random encounter'}\n${run.where}`)
+  const n = await names(`a random encounter in ${chronicleCity()}`, 4)
+  const obj = await askJson(t.year, encounterRequest({ table: tableBlock(t), story: storySoFar(run.log), context: [ctx, n.text].filter(Boolean).join('\n\n'), seed, where: run.where }), { signal, onStatus, label: 'Writing the encounter' })
+  await settle(n.pool, obj)
+  const d = NORMALIZE.encounter(obj)
+  if (seed) d.roll = seed.roll
+  const e = addEntry(run, 'encounter', d.title || seed?.title || 'Encounter', d)
+  touchRun()
+  return e
+}
+
+export async function writeEvent (run, seed = null, { about = '', signal, onStatus = () => {} } = {}) {
+  const t = tableNow(run)
+  const ctx = await context(`${seed?.title ?? about ?? ''}\nthreads factions city`)
+  const n = await names(`an event in ${chronicleCity()}`, 3)
+  const obj = await askJson(t.year, eventRequest({ table: tableBlock(t), story: storySoFar(run.log), context: [ctx, n.text].filter(Boolean).join('\n\n'), seed, about }), { signal, onStatus, label: 'Writing the event' })
+  await settle(n.pool, obj)
+  const d = NORMALIZE.event(obj)
+  if (seed) run.done[`event:${seed.id}`] = true
+  const e = addEntry(run, 'event', d.title || seed?.title || 'Event', d)
+  touchRun()
+  return e
+}
+
+export async function writeMission (run, seed = null, { about = '', signal, onStatus = () => {} } = {}) {
+  const t = tableNow(run)
+  const ctx = await context(`${seed ? `${seed.title} ${seed.giver}` : about}\nmission job favor`)
+  const n = await names('a mission giver and the people in it', 4)
+  const obj = await askJson(t.year, missionRequest({ table: tableBlock(t), story: storySoFar(run.log), context: [ctx, n.text].filter(Boolean).join('\n\n'), seed, about }), { signal, onStatus, label: 'Writing the mission' })
+  await settle(n.pool, obj)
+  const d = NORMALIZE.mission(obj)
+  if (seed) d.outlineId = seed.id
+  const e = addEntry(run, 'mission', d.title || seed?.title || 'Mission', d)
+  touchRun()
+  return e
+}
+
+/** A free question, streamed as Markdown. */
+export async function askRunner (run, question, { signal, onText = () => {} } = {}) {
+  const t = tableNow(run)
+  const ctx = await context(question)
+  const messages = [{ role: 'system', content: system(t.year).replace(/- Reply with ONE JSON object only[^\n]*\n/, '- Reply in Markdown.\n') }, { role: 'user', content: askRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, question, where: run.where }) }]
+  const r = await callModel(messages, { temperature: 0.85, timeout: 240000, signal, area: AREA, onText })
+  const e = addEntry(run, 'ask', question.slice(0, 120), { question, answer: r.content })
+  touchRun()
+  return e
+}
+
+/** Write the recap and put it in the Chronicle History. */
+export async function writeRecap (run, { signal, onStatus = () => {} } = {}) {
+  onStatus('Writing the recap…')
+  const messages = [{ role: 'system', content: system(tableNow(run).year).replace(/- Reply with ONE JSON object only[^\n]*\n/, '- Reply in Markdown.\n') }, { role: 'user', content: recapRequest({ title: run.outline?.title ?? 'Tonight', log: run.log.filter(e => e.kind !== 'ask') }) }]
+  const r = await callModel(messages, { temperature: 0.6, timeout: 240000, signal, area: AREA, onText: t => onStatus(`Writing the recap… (${t.length.toLocaleString()} characters)`) })
+  run.recap = r.content.trim()
+  await addRecap({ title: run.outline?.title ?? 'Session', text: run.recap, source: 'session' })
+  touchRun()
+  return run.recap
+}
+
+// ------------------------------------------------------------------ at the table
+
+/** Post read-aloud text to chat (the Storyteller's own click). */
+export async function postToChat (text, { speaker = '' } = {}) {
+  const body = String(text ?? '').split(/\n\s*\n/).map(p => `<p>${foundry.utils.escapeHTML(p.replace(/^\s*>\s?/gm, '').trim()).replace(/\n/g, '<br>')}</p>`).join('')
+  if (!body) return
+  await ChatMessage.create({ content: `<div class="vtm-cost-chat ${speaker ? 'is-spc' : 'is-narration'}">${body}</div>`, speaker: { alias: speaker || game.i18n.localize(`${MODULE_ID}.Live.Narrator`) } })
+}
+
+/** Hunger up or down on a sheet. */
+export async function bumpHunger (actorId, by) {
+  const a = game.actors?.get(actorId)
+  if (!a) return
+  await a.update({ 'system.hunger.value': Math.max(0, Math.min(5, (Number(a.system?.hunger?.value) || 0) + by)) })
+}
+
+/** A roll or a note on the log, by hand. */
+export function logNote (run, text, kind = 'note') {
+  const t = String(text ?? '').trim()
+  if (!t) return
+  addEntry(run, kind, t.slice(0, 120), { text: t })
+  touchRun()
+}
+
+/** End the session: everything goes into a journal (outline, log, recap). */
+export async function endRun (run) {
+  run.endedAt = Date.now()
+  const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+  const p = t => String(t ?? '').split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('')
+  const o = run.outline
+  const outlineHtml = o ? [
+    `<h2>${esc(o.title)}</h2>${p(o.premise)}`,
+    `<h3>Intro</h3><blockquote>${p(o.intro.readAloud)}</blockquote>${p(o.intro.gmNotes)}`,
+    o.scenes.length ? `<h3>Scenes</h3>${o.scenes.map(s => `<h4>${esc(s.title)}${s.place ? ` — ${esc(s.place)}` : ''}</h4>${p(s.whatHappens)}<p><b>Stakes:</b> ${esc(s.stakes)}<br><b>If they fail:</b> ${esc(s.ifTheyFail)}</p>`).join('')}` : '',
+    o.spcs.length ? `<h3>SPCs</h3><ul>${o.spcs.map(s => `<li><b>${esc(s.name)}</b>: ${esc(s.role)}. Wants ${esc(s.wants)}. Secret: ${esc(s.secret)}</li>`).join('')}</ul>` : '',
+    o.missions.length ? `<h3>Missions</h3><ul>${o.missions.map(m => `<li><b>${esc(m.title)}</b> (${esc(m.giver)}): ${esc(m.objective)}. Reward: ${esc(m.reward)}</li>`).join('')}</ul>` : '',
+    o.events.length ? `<h3>Events</h3><ul>${o.events.map(e => `<li><b>${esc(e.title)}</b> (${esc(e.trigger)}): ${esc(e.whatHappens)}</li>`).join('')}</ul>` : '',
+    o.encounters.length ? `<h3>Encounters (d10)</h3><ol>${o.encounters.map(e => `<li><b>${esc(e.title)}</b>: ${esc(e.whatHappens)}</li>`).join('')}</ol>` : ''
+  ].join('') : '<p>No outline.</p>'
+  const logHtml = `<ul>${run.log.map(e => `<li><b>${new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ${esc(e.kind)}</b>: ${esc(e.title)}${e.gist ? ` — ${esc(e.gist)}` : ''}${e.note ? ` <i>(${esc(e.note)})</i>` : ''}</li>`).join('')}</ul>`
+  const pages = [
+    { name: 'Outline', type: 'text', sort: 100, text: { format: 1, content: outlineHtml } },
+    { name: 'What happened', type: 'text', sort: 200, text: { format: 1, content: logHtml } },
+    ...(run.recap ? [{ name: 'Recap', type: 'text', sort: 300, text: { format: 1, content: p(run.recap) } }] : [])
+  ]
+  let j = run.journalId ? game.journal?.get(run.journalId) : null
+  if (j) {
+    await j.deleteEmbeddedDocuments('JournalEntryPage', j.pages.contents.map(x => x.id))
+    await j.createEmbeddedDocuments('JournalEntryPage', pages)
+  } else {
+    j = await JournalEntry.create({ name: `Session: ${o?.title ?? new Date(run.startedAt).toLocaleDateString()}`, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, pages, flags: { [MODULE_ID]: { runnerLog: run.id } } })
+    run.journalId = j.id
+  }
+  await saveRun({ now: true })
+  current = null
+  await game.settings.set(MODULE_ID, 'runner', {})
+  changed()
+  return j
+}
+
+// ------------------------------------------------------------------ quiet table
+
+const has = (m, k) => !!game.modules.get(m)?.active && game.settings.settings.has(`${m}.${k}`)
+const read = (m, k) => { try { return game.settings.get(m, k) } catch { return undefined } }
+
+/** Turn the suite's automatic texts and posts off; the old values are kept so the switch can put them back. */
+export async function goQuiet () {
+  const plan = quietPlan(read, has)
+  const saved = { ...(setting('quietSaved', {}) ?? {}) }
+  for (const p of plan) {
+    if (!(`${p.module}.${p.key}` in saved)) saved[`${p.module}.${p.key}`] = p.from
+    await game.settings.set(p.module, p.key, p.to)
+  }
+  await game.settings.set(MODULE_ID, 'quietSaved', saved)
+  await game.settings.set(MODULE_ID, 'quietTable', true)
+  return plan
+}
+
+/** Put back what Quiet table turned off. */
+export async function goLoud () {
+  const saved = setting('quietSaved', {}) ?? {}
+  let n = 0
+  for (const [k, v] of Object.entries(saved)) {
+    const [m, ...rest] = k.split('.')
+    const key = rest.join('.')
+    if (!has(m, key)) continue
+    await game.settings.set(m, key, v)
+    n++
+  }
+  await game.settings.set(MODULE_ID, 'quietSaved', {})
+  await game.settings.set(MODULE_ID, 'quietTable', false)
+  return n
+}
+
+/** On load: the first time this version runs, Quiet table goes on (the Storyteller asked for it). */
+export async function quietOnFirstLoad () {
+  if (!game.user?.isGM || !isLeadGM()) return
+  if (setting('quietFirstDone', false)) return
+  await game.settings.set(MODULE_ID, 'quietFirstDone', true)
+  if (!setting('quietTable', true)) return
+  const plan = await goQuiet()
+  if (plan.length) ui.notifications.info(game.i18n.format(`${MODULE_ID}.Runner.QuietDone`, { n: plan.length }), { permanent: true })
+}
+
+/** While Quiet table is on, put a setting back to quiet if something else turns it on. Not used: the Storyteller can switch any of them on by hand. */
+export const quietRows = () => quietPlan(read, has).length
+
+// ------------------------------------------------------------------ watching
+
+/** Redraw the open Runner when a sheet at the table changes. */
+export function installRunnerWatchers () {
+  Hooks.on('updateActor', a => {
+    const r = getRun()
+    if (!r) return
+    if ((r.pcIds.length ? r.pcIds.includes(a.id) : a.hasPlayerOwner) || r.met.some(m => m.actorId === a.id || m.name === a.name)) changed()
+  })
+  Hooks.on('updateSetting', s => { if (s.key === `${MODULE_ID}.runner`) { if (current && current.id !== setting('runner', {})?.id) current = null; changed() } })
+}

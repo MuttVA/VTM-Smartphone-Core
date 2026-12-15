@@ -42,7 +42,8 @@ export const AREA_GROUPS = [
     group: 'Co-Storyteller',
     areas: [
       { id: 'costoryteller.chat', label: 'Co-Storyteller chat', hint: 'the conversation, its lookups and its cards' },
-      { id: 'costoryteller.prep', label: 'Prep run sheets', hint: 'Prep tab' }
+      { id: 'costoryteller.prep', label: 'Prep run sheets', hint: 'Prep tab' },
+      { id: 'costoryteller.runner', label: 'Session Runner', hint: 'the live outline, place descriptions, SPC dialogue, encounters, events, missions' }
     ]
   },
   {

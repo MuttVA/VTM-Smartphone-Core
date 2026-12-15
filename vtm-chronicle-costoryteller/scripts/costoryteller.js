@@ -12,6 +12,8 @@ import { MODULE_ID } from './store.js'
 import { CoStorytellerApp } from './app.js'
 import { installWatchers } from './live-world.js'
 import { tonightApi } from './desk-link.js'
+import { openRunner } from './runner-app.js'
+import { installRunnerWatchers, quietOnFirstLoad, goQuiet, goLoud } from './runner-world.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const FORGE_ID = 'vtm-chronicle-forge'
@@ -63,11 +65,14 @@ function injectToggle () {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       if (moved) await game.settings.set(MODULE_ID, 'togglePosition', pos)
-      else openCoStoryteller()
+      else if (game.settings.get(MODULE_ID, 'buttonOpens') === 'costoryteller') openCoStoryteller()
+      else openRunner()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   })
+  // 0.13.0: the button opens the Session Runner; right-click opens the Co-Storyteller (or the other way round, by setting)
+  b.addEventListener('contextmenu', e => { e.preventDefault(); if (game.settings.get(MODULE_ID, 'buttonOpens') === 'costoryteller') openRunner(); else openCoStoryteller() })
   window.addEventListener('resize', () => pos && place(b, pos.x, pos.y))
 }
 
@@ -86,12 +91,32 @@ Hooks.once('init', () => {
   world('depth', String, 'normal')
   world('night', Object, {})
   world('seeds', Object, {})
+  // 0.13.0: the Session Runner (the run going now), and Quiet table (the suite's automatic texts and posts off)
+  world('runner', Object, {})
+  world('quietTable', Boolean, true)
+  world('quietSaved', Object, {})
+  world('quietFirstDone', Boolean, false)
+  game.settings.register(MODULE_ID, 'buttonOpens', {
+    name: `${MODULE_ID}.Runner.ButtonOpens`,
+    hint: `${MODULE_ID}.Runner.ButtonOpensHint`,
+    scope: 'client',
+    config: true,
+    type: String,
+    choices: { runner: `${MODULE_ID}.Runner.Title`, costoryteller: `${MODULE_ID}.WindowTitle` },
+    default: 'runner'
+  })
   client('toolMode', String, 'auto')
   client('learnedModes', Object, {})
   client('includeTable', Boolean, true)
   client('lastConversation', String, '')
   client('togglePosition', Object, null)
 
+  game.keybindings?.register?.(MODULE_ID, 'runner', {
+    name: `${MODULE_ID}.Runner.KeyOpen`,
+    editable: [{ key: 'KeyR', modifiers: ['Alt', 'Shift'] }],
+    restricted: true,
+    onDown: () => { openRunner(); return true }
+  })
   game.keybindings?.register?.(MODULE_ID, 'open', {
     name: `${MODULE_ID}.KeyOpen`,
     editable: [{ key: 'KeyK', modifiers: ['Control', 'Shift'] }],
@@ -110,6 +135,8 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   injectToggle()
   applyVisibility()
   installWatchers()
+  installRunnerWatchers()
+  quietOnFirstLoad().catch(err => console.error(`${MODULE_ID} | quiet table`, err))
   const hide = game.modules.get(CORE_ID)?.api?.HIDE_BUTTONS_HOOK
   if (hide) Hooks.on(hide, applyVisibility)
 
@@ -117,7 +144,11 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     /** Open the workspace; `message` pre-fills the box, `tab` is 'overview' | 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
     open: openCoStoryteller,
     /** 0.6: the night as the Night Desk's Tonight tab shows it, and its one-tap help. See desk-link.js. */
-    tonight: tonightApi(openCoStoryteller)
+    tonight: tonightApi(openCoStoryteller),
+    /** 0.13.0: open the Session Runner. */
+    runner: openRunner,
+    /** 0.13.0: Quiet table on (the suite's automatic texts and posts off) or off (put back). */
+    quiet: on => (on === false ? goLoud() : goQuiet())
   }
   game.modules.get(CORE_ID)?.api?.registerModule?.(MODULE_ID, { title: 'Co-Storyteller' })
 })

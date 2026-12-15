@@ -1,0 +1,68 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/__fa/css/all.min.css">
+<link rel="stylesheet" href="/vtm-chronicle-core/styles/chronicle-ui.css">
+<link rel="stylesheet" href="/vtm-chronicle-costoryteller/styles/costoryteller.css">
+<link rel="stylesheet" href="/vtm-chronicle-costoryteller/styles/runner.css">
+<style>body{margin:0;background:#120d10;color:#eee;font-family:sans-serif} #win{width:1240px;height:860px;position:relative} .window-content{height:100%}</style>
+</head><body><div id="win" class="vtmc-window vtm-cost-window vtm-run-window"><div class="window-content"></div></div>
+<script>
+// Foundry stand-ins for the Session Runner smoke test (not Foundry)
+const settings = new Map(Object.entries({
+  'vtm-chronicle-costoryteller.runner': {}, 'vtm-chronicle-costoryteller.quietTable': true, 'vtm-chronicle-costoryteller.quietSaved': {}, 'vtm-chronicle-costoryteller.personaName': '',
+  'vtm-chronicle-phone-jobs.textOffers': true, 'vtm-chronicle-phone-jobs.crewChat': true, 'vtm-chronicle-phone-feed.cityPulse': 'normal', 'vtm-chronicle-phone-feed.fanComments': true,
+  'vtm-chronicle-phone-feed.heat': { level: 2, note: 'cops at the Bellagio' }
+}))
+const flags = {}
+const mkActor = (id, name, type, sys, owner, img) => ({ id, name, type, img, hasPlayerOwner: owner, system: sys, items: { find: f => [{ type: 'clan', name: owner ? 'Toreador' : 'Ventrue' }].find(f), filter: () => [] }, async update (d) { const v = d['system.hunger.value']; if (v != null) this.system.hunger.value = v; window.Hooks.callAll('updateActor', this) }, sheet: { render () {} } })
+const actors = [
+  mkActor('pc1', 'Marco Vale', 'vampire', { hunger: { value: 4 }, humanity: { value: 6, stains: 2 }, health: { max: 7, superficial: 2, aggravated: 1 }, willpower: { max: 5, superficial: 4 }, headers: { ambition: 'Own a casino', desire: 'Get back at Lena' }, blood: { potency: 2 } }, true, ''),
+  mkActor('pc2', 'Dahlia du Pont', 'vampire', { hunger: { value: 1 }, humanity: { value: 7, stains: 0 }, health: { max: 6 }, willpower: { max: 6 }, headers: {}, blood: { potency: 1 } }, true, ''),
+  mkActor('n1', 'Lena Cruz', 'spc', { spcType: 'ghoul', health: { max: 6, superficial: 1 }, willpower: { max: 4 }, headers: {} }, false, '')
+]
+actors.get = id => actors.find(a => a.id === id)
+actors.contents = actors
+const hooks = {}
+window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), once: () => {}, callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) }
+const store = { id: 'j1', name: 'VtM Session Runner (GM only)', f: { 'vtm-chronicle-costoryteller': { isRunner: true, runs: [] } }, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { (this.f[m] ??= {})[k] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, pages: { contents: [] } }
+const journals = []
+window.JournalEntry = { create: async d => { const j = { id: 'jx' + journals.length, name: d.name, pages: { contents: d.pages ?? [] }, getFlag () {}, sheet: { render () {} } }; journals.push(j); return j } }
+window.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0 } }
+window.chat = []
+window.ChatMessage = { create: async m => { window.chat.push(m) } }
+window.ui = { notifications: { info: m => console.log('INFO', m), error: m => console.log('ERR', m), warn: m => console.log('WARN', m) } }
+const i18n = {}
+window.game = {
+  user: { id: 'gm', isGM: true, flags: {} },
+  users: Object.assign([{ id: 'gm', isGM: true }, { id: 'u1', isGM: false, name: 'Travis', character: { id: 'pc1' } }], { activeGM: { id: 'gm' } }),
+  actors,
+  journal: Object.assign([store], { contents: [store], find: f => [store, ...journals].find(f), get: id => [store, ...journals].find(j => j.id === id) }),
+  scenes: { contents: [{ name: 'Fremont Street' }] },
+  modules: { get: id => ({ active: ['vtm-chronicle-phone-jobs', 'vtm-chronicle-phone-feed', 'vtm-chronicle-phone-calendar'].includes(id), api: id === 'vtm-chronicle-phone-calendar' ? { getCurrentDate: () => new Date(2024, 9, 15, 23, 40), formatDateFull: d => d.toDateString() } : null }) },
+  settings: {
+    get: (m, k) => { const key = `${m}.${k}`; if (!settings.has(key)) throw new Error('no setting ' + key); return settings.get(key) },
+    set: async (m, k, v) => { settings.set(`${m}.${k}`, v); window.Hooks.callAll('updateSetting', { key: `${m}.${k}` }) },
+    settings: { has: k => settings.has(k) }
+  },
+  i18n: { localize: k => i18n[k] ?? k, format: (k, d) => (i18n[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => d[x]), has: k => k in i18n }
+}
+window.settings = settings
+window.foundry = {
+  utils: { escapeHTML: s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), randomID: () => Math.random().toString(36).slice(2), deepClone: x => JSON.parse(JSON.stringify(x)) },
+  applications: { api: {
+    HandlebarsApplicationMixin: C => C,
+    DialogV2: { confirm: async () => true },
+    ApplicationV2: class { render () { if (!this.element) { this.element = document.querySelector('#win .window-content'); this.element.innerHTML = '<div class="vtm-cost-root"></div>' } return this._onRender() } async close () {} }
+  } }
+}
+fetch('/vtm-chronicle-costoryteller/lang/en.json').then(r => r.json()).then(async j => {
+  const walk = (o, p) => { for (const [k, v] of Object.entries(o)) typeof v === 'string' ? (i18n[`${p}${k}`] = v) : walk(v, `${p}${k}.`) }
+  walk(j, '')
+  const w = await import('/vtm-chronicle-costoryteller/scripts/runner-world.js')
+  w.installRunnerWatchers()
+  const a = await import('/vtm-chronicle-costoryteller/scripts/runner-app.js')
+  window.runnerWorld = w
+  window.app = a.openRunner()
+  window.READY = true
+})
+</script></body></html>

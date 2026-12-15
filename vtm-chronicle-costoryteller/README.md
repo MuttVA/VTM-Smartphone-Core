@@ -253,3 +253,17 @@ With Forge 0.50.0, each Co-Storyteller request names its area: the chat is **Co-
 ## 0.10.1 (2026-12-09)
 
 - Requests carry the Forge's "Keep out of the writing" list (Forge 0.55.0), so no "the Ledger" or "the Compact" in chat, Prep or background jobs.
+
+## 0.13.0 (2026-12-15): the Session Runner
+
+One focused screen for running the night. The floating mask button opens it (right-click for the Co-Storyteller; swap them in Configure Settings), so does the **Run session** tab and Alt+Shift+R.
+
+- **Start session.** Tick who is playing, add a focus if you want one, optionally follow a session you prepped, and press Start. It reads every sheet, the Chronicle Memory, threads, the cast, past sessions, the chronicle clock, the weather and Heat, and writes tonight's outline: an intro to read aloud with the hook and the likely first moves, 4-6 scenes (goal, stakes, rolls, fail-forward), 5-8 places, 4-8 SPCs (voice, wants, secret), 2-4 missions, 3-5 triggered events and a d10 random encounter table.
+- **The table strip** shows every player character and every SPC met tonight: Hunger drops (with − / + that change the sheet), Health and Willpower boxes (superficial and aggravated), Humanity and Stains. It follows the sheets live, and every request carries that state, so a Hunger 4 vampire smells the cut on a dealer's thumb and a wounded one draws attention.
+- **They go to…** describes a place as they walk in: 2-3 paragraphs to read aloud, sight/sound/smell/what the Blood notices, who is here (click to talk), details with the pool to notice them, feeding with its pool and risk, Masquerade exposure, trouble, exits and hooks. Sets where the coterie is.
+- **They meet…** writes branching dialogue for an SPC (their sheet and story go with it): appearance, first line, how to play them, 5-7 approaches each with the roll, the reply on a win and on a loss, what it reveals or costs, and follow-ups. Type what a player actually says (and the roll result) and **Answer** writes their next reply and new branches, in the same voice.
+- **Encounter / Event / Mission** throw one at the table now, from the outline (roll the d10, or click a row, event or mission) or fresh. **Ask** answers anything mid-session. **Log a note or a roll** keeps what happened.
+- Every read-aloud and SPC line has **Post** (to chat, by your click). Nothing else reaches the players. The Runner never writes texts or posts unless you ask in Ask.
+- **Recap** writes the session into the Chronicle History; **End session** saves the outline, everything written and the recap in a GM-only journal. Earlier sessions can be resumed.
+- **Quiet table** (on by default, switched on once on first load): turns off the suite's automatic texts, posts and DMs (Dead Drop offer texts and crew chats; Twitter city posts, fan comments, AI fans, brand deals, exposure posts, SPC reactions and replies, hunters; Tinder auto-replies become drafts). The old values are kept and come back when you switch it off (bell button in the Runner). Money (bills, takings, payday) is untouched.
+- Its requests use the Forge preset area **Session Runner** (`costoryteller.runner`).
