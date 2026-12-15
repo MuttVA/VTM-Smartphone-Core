@@ -17,7 +17,6 @@ import { liveVocab } from '../scripts/vocab.js'
 import { withLibrary } from '../scripts/library-menu.js'
 
 const F = 'vtm-chronicle-forge'
-const U = 'vtm-chronicle-update'
 const BACKUP_NAME = 'Chronicle update backup (Session 03)'
 const MARKDOWN = globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
 const clone = x => foundry.utils.deepClone(x)
@@ -111,9 +110,16 @@ const pageSnap = p => ({ journal: p.parent.id, id: p.id, name: p.name, text: clo
 // -------------------------------------------------------------------- run
 
 export async function run () {
+  try { return await apply() } catch (err) {
+    console.error('Chronicle update failed', err)
+    ui.notifications.error(`Chronicle update stopped: ${err.message}. Nothing after that point was changed; see the console (F12).`, { permanent: true })
+  }
+}
+
+async function apply () {
   if (!game.user.isGM) return ui.notifications.error('Only the GM can run the chronicle update.')
   const old = game.journal.getName(BACKUP_NAME)
-  if (old && !old.getFlag(U, 'restored')) return ui.notifications.warn(`Already applied. To run it again, restore first (or delete the "${BACKUP_NAME}" journal).`)
+  if (old && old.getFlag(F, 'updateBackup') && !old.getFlag(F, 'updateRestored')) return ui.notifications.warn(`Already applied. To run it again, restore first (or delete the "${BACKUP_NAME}" journal).`)
   const data = await loadData()
   const history = game.journal.get(data.historyJournal) ?? game.journal.find(j => j.getFlag(F, 'isHistory'))
   const mem = game.journal.get(data.memoryJournal) ?? game.journal.find(j => j.getFlag(F, 'isMemory'))
@@ -161,8 +167,8 @@ export async function run () {
   for (const pl of spcPlans) backup.actors.push({ id: pl.actor.id, name: pl.name, privatenotes: pl.actor.system.privatenotes })
   const NONE = CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE
   const bj = old ?? await JournalEntry.create({ name: BACKUP_NAME, ownership: { default: NONE }, pages: [{ name: 'What this is', type: 'text', text: { format: 1, content: '<p>Backup made by the Session 03 chronicle update. To undo the update, run:</p><pre>import(\'/modules/vtm-chronicle-forge/updates/session3-update.js\').then(m =&gt; m.restore())</pre><p>Delete this journal once you are happy with the update.</p>' } }] })
-  await bj.unsetFlag(U, 'backup'); await bj.unsetFlag(U, 'restored')
-  await bj.setFlag(U, 'backup', backup)
+  await bj.unsetFlag(F, 'updateBackup'); await bj.unsetFlag(F, 'updateRestored')
+  await bj.setFlag(F, 'updateBackup', backup)
 
   // ---- Chronicle History: Session 03 page + the story so far
   const existing = history.pages.getName(data.historyPage.name)
@@ -178,7 +184,7 @@ export async function run () {
     await history.setFlag(F, 'digestAt', Date.now())
     done.push('History: updated "The story so far"')
   }
-  await bj.setFlag(U, 'backup', backup)
+  await bj.unsetFlag(F, 'updateBackup'); await bj.setFlag(F, 'updateBackup', backup)
 
   // ---- Chronicle Memory pages
   for (const { m, page } of memUpdates) {
@@ -220,9 +226,9 @@ export async function run () {
 export async function restore () {
   if (!game.user.isGM) return ui.notifications.error('Only the GM can restore.')
   const bj = game.journal.getName(BACKUP_NAME)
-  const backup = bj?.getFlag(U, 'backup')
+  const backup = bj?.getFlag(F, 'updateBackup')
   if (!backup) return ui.notifications.error('No backup found.')
-  if (bj.getFlag(U, 'restored')) return ui.notifications.warn('That backup was already restored.')
+  if (bj.getFlag(F, 'updateRestored')) return ui.notifications.warn('That backup was already restored.')
   let n = 0
   for (const c of backup.created ?? []) { const p = game.journal.get(c.journal)?.pages.get(c.id); if (p) { await p.delete(); n++ } }
   for (const s of backup.pages ?? []) {
@@ -242,7 +248,7 @@ export async function restore () {
   }
   const history = game.journal.find(j => j.getFlag(F, 'isHistory'))
   if (history && backup.digestAt) await history.setFlag(F, 'digestAt', backup.digestAt)
-  await bj.setFlag(U, 'restored', true)
+  await bj.setFlag(F, 'updateRestored', true)
   ui.notifications.info(`Chronicle update undone (${n} documents restored).`)
   return n
 }
