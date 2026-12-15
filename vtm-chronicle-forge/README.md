@@ -1220,3 +1220,7 @@ SPC and profile writing read flowery and literary ("purple"). The built-in promp
 - **Plain voice.** The SPC, profile sheet and profile prose prompts now carry a PLAIN VOICE rule: write like a crime reporter briefing a Storyteller, every sentence a fact, no "not X, just Y" reversals, feeling-similes, strings of abstract words or wise closing lines. Profile subtitles are blunt (a nickname, a job, a crime), and the Mortal Days brief is in plain words. Background, Merit and Flaw descriptions are one or two plain sentences. Your Instruction Presets still outrank this on style.
 - **Purple check.** The after-write check (Create SPC, Quick SPC, Profile, Revise) now also flags biography and profile passages with two or more purple tics and has the AI rewrite them plainly, the same way it rewrites a banned word. It shows in Rules used as `purple: "..."`. Untick "Also catch purple writing" under Keep out of the writing to turn it off.
 - The built-in Vegas by Night sourcebook starter asks for plain, hard words instead of "published prose".
+
+## 0.57.1 (2026-12-15)
+
+- The plain-voice rule now asks for GTA-style writing, a mission brief crossed with a Vegas tabloid (blunt facts, dirty details, mean jokes; the spirit of GTA, never its places, brands or characters), instead of "write like a crime reporter", which could read cold.
