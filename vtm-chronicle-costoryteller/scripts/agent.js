@@ -15,7 +15,7 @@ import { requestContext, followUpContext, presentNames, coterieBlock, tableSnaps
 import { callModel, ToolsRefused } from './model.js'
 import { ALL_TOOLS, runTool, namedActors, namedSheets } from './tools.js'
 import { systemPrompt, depthOf, autoDepth } from './persona.js'
-import { AUTO_TYPES, applyNow } from './apply.js'
+import { appliesAtOnce, applyNow } from './apply.js'
 import { toolsAsText, parseJsonTurn, resultText } from './protocol.js'
 import { cardOutcomes, cardProblem, blankCard } from './cards.js'
 import { libraryIndex } from './library.js'
@@ -230,7 +230,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
   // 0.11: notes-only cards are applied at once (each keeps an Undo); the rest wait for Apply
   if (autoApply && game.user?.isGM) {
     for (const c of [...cards]) {
-      if (!AUTO_TYPES.includes(c.type) || cardProblem(c.type, c.data)) continue
+      if (cardProblem(c.type, c.data) || !appliesAtOnce(c)) continue
       try {
         const { result, undo, more } = await applyNow(c, { city: chronicleCity() })
         Object.assign(c, { status: 'applied', result, undo, auto: true })

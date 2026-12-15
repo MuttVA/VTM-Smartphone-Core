@@ -10,7 +10,8 @@
  */
 
 import {
-  MODULE_ID, appName, answer, ensureNotesJournal, notesJournal, isLeadGM, matchesOf, profileById, roster, saveProfile, feed, decide, reply
+  MODULE_ID, appName, answer, ensureNotesJournal, notesJournal, isLeadGM, matchesOf, profileById, roster, saveProfile, feed, decide, reply,
+  removeProfile, setProfileField, secretOf
 } from './store.js'
 import { renderPlayer, unreadCount } from './player-view.js'
 import { renderStoryteller, inboxItems } from './st-view.js'
@@ -84,6 +85,12 @@ Hooks.once('ready', async () => {
     inbox: inboxItems,
     /** GM: add a profile from another module (Forge, a macro). Returns its id. */
     addProfile: (profile, secret) => saveProfile(profile, secret),
+    /** 0.6.1, GM: delete a profile (and its hidden half). */
+    removeProfile: (id) => removeProfile(id),
+    /** 0.6.1, GM: show a profile in the app (true) or keep it off the deck (false). */
+    setActive: (id, on = true) => setProfileField(id, { active: !!on }),
+    /** 0.6.1, GM: the hidden half of a profile (interest, replyMode, secret, notes). */
+    secret: (id) => (game.user.isGM ? secretOf(id) : null),
     feed,
     decide,
     reply

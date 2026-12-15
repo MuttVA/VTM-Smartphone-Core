@@ -51,6 +51,11 @@ export async function suggestJob (spec = {}) {
     place,
     holding,
     pay: { ...base.pay, cash: cash || base.pay.cash, boon: BOON_LEVELS.includes(spec.boon) ? spec.boon : base.pay.boon },
+    // 0.2.5: a whole mission from the Co-Storyteller: its own steps, risk, deadline and crew size
+    ...(Array.isArray(spec.steps) && spec.steps.filter(Boolean).length ? { steps: spec.steps.filter(Boolean) } : {}),
+    ...(spec.risk ? { risk: spec.risk } : {}),
+    ...(spec.deadline ? { deadline: spec.deadline } : {}),
+    ...(spec.crewMax ? { crewMax: spec.crewMax } : {}),
     offeredTo,
     open: !offeredTo.length,
     suggested: true,

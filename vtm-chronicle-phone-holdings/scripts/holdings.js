@@ -138,7 +138,11 @@ Hooks.once('ready', () => {
     /** GM: bring in the havens already on player sheets. */
     importHavens: () => request('stImport', {}),
     /** GM: run a night by hand. */
-    runNight: () => request('stRunNight', { force: true })
+    runNight: () => request('stRunNight', { force: true }),
+    /** 0.4.6, GM: add or replace a listing ({ name, type: haven|front|club|blood, area, address, blurb, price, rent, rentEvery, haven, herd, host, hidden }). Returns { status, id }. */
+    saveListing: (listing) => request('stSaveListing', { listing }),
+    /** 0.4.6, GM: delete a listing. */
+    deleteListing: (listingId) => request('stDeleteListing', { listingId })
   }
   if (!game.modules.get('vtm-chronicle-phone')?.active) ui.notifications.error('Holdings needs the VtM Chronicle Phone module.')
 })

@@ -99,6 +99,10 @@ bills, and a missed payment ends the plan. Cancel from the profile banner (Manag
 - Anyone can buy a single Boost for $7.99. Anyone who likes one of their "Likes" back matches instantly,
   Gold or not, like the real app.
 
+## API additions (0.6.1, 2026-12-15)
+
+For the Co-Storyteller 1.2.0: `removeProfile(id)`, `setActive(id, on)` and `secret(id)` (the hidden half, GM only). Vesper can now make Tinder profiles, hidden until you put them live, and undo them. Not yet tried in Foundry.
+
 ## API
 
 `game.modules.get('vtm-chronicle-phone-dating').api`: `roster()`, `profile(id)`, `matches(actor)`, `inbox()`,

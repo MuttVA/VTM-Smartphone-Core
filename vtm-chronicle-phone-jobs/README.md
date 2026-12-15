@@ -101,6 +101,7 @@ without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 ## Changelog
 
+- 0.2.5 (2026-12-15): for the Co-Storyteller 1.2.0, a suggested job can carry its own steps, risk, deadline and crew size, and the API gains `offer(jobId)` (send a saved job) and `remove(jobId)` (delete a draft or waiting job, for Undo). Not yet tried in Foundry.
 - 0.2.4 (2026-12-09): the home-screen icon is Poorly's own picture, a plain slate-blue inbox with a down arrow (`icons/dead-drop.png`), in place of the Dropbox stand-in. Its path is absolute so it shows (a relative path inside the phone's icon color resolves against the phone's stylesheet). Tinted/Dark/Clear icon styles show an inbox glyph. Not yet tried in Foundry.
 - 0.2.3 (2026-12-09): the home-screen icon is now the real Dropbox logo (Font Awesome brands) on Dropbox blue, so the app looks like an everyday app, built the same way as the Twitter, Tinder and Airbnb tiles. The old drawn tile came up blank (its picture path broke inside the phone's stylesheet). The fang-seal mark stays inside the app. Not yet tried in Foundry.
 - 0.2.2 (2026-12-09): with Forge 0.50.0, AI jobs and job suggestions name the **Dead Drop** preset area (parts: Jobs, Job suggestions), so the preset picked for Dead Drop on the Forge's Connection tab writes them. Not yet tried in Foundry.

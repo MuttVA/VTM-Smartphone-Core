@@ -14,7 +14,7 @@ export { getContext, getSections, addSection, updateSection, removeSection, getS
 export { requestContext, followUpContext } from '../../vtm-chronicle-forge/scripts/context.js'
 export { castOfWorld, presentNames } from '../../vtm-chronicle-forge/scripts/cast-world.js'
 export { castLine } from '../../vtm-chronicle-forge/scripts/world-cast.js'
-export { getOrgs, getBoons, saveOrg, saveBoons, getThreads, saveThreads, findRegister, peopleOf } from '../../vtm-chronicle-forge/scripts/register-world.js'
+export { getOrgs, getBoons, saveOrg, deleteOrg, saveBoons, getThreads, saveThreads, findRegister, peopleOf } from '../../vtm-chronicle-forge/scripts/register-world.js'
 export { normalizeOrg, standingName, claims, orgKey, recordMarkdown, boonLine, boonsOf, namesOf, liveBoon } from '../../vtm-chronicle-forge/scripts/register.js'
 export { normalizeThread, personNoteHtml } from '../../vtm-chronicle-forge/scripts/threads.js'
 export { getRecaps, getDigest } from '../../vtm-chronicle-forge/scripts/history.js'

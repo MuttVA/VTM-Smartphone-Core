@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 1.1.0 |
+| vtm-chronicle-costoryteller | 1.2.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.56.1 |
@@ -44,10 +44,10 @@ without the earlier conversations.
 | vtm-chronicle-phone-calendar | 0.6.0 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
-| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.0 |
+| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.0 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.5 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.4 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.5 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.6.0 |
 | vtm-chronicle-phone-messages | 0.14.3 |
@@ -66,6 +66,16 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-15, night): Co-Storyteller 1.2.0, Vesper's full reach
+
+Poorly asked for Vesper to reach EVERYTHING (Memory, actors, creating actors, Dead Drop missions, Tinder profiles…) and approved the rule: behind the scenes applies at once with Undo, anything players see waits for a click.
+- Pure: `reach.js` (SHEET_TRAITS + `parseSheetLines`/`changedValue`, `autoOK`/`waitReason`, text formatters for each app and the Runner). World: `reach-world.js` (`readApp` for deaddrop/tinder/twitter/airbnb/bank/map/contacts/clock, `readSession`, `autoFacts`, appliers for sheet/profile/account/listing/contact, `undoMade`).
+- cards.js: new types sheet, profile, account, listing, contact; job gains steps/risk/deadline/crewMax/send. `oneOf` no longer returns "undefined" for a missing value.
+- apply.js: `appliesAtOnce(card)` replaces the fixed list; appliers record `card.made` and snapshots cover org/boon/place/journal, so Undo works for all of them. Auto-made SPCs skip the portrait window and get no Twitter account.
+- Module APIs added: Dead Drop 0.2.5 `offer`, `remove`, richer `suggest`; Tinder 0.6.1 `removeProfile`, `setActive`, `secret`; Holdings 0.4.6 `saveListing`, `deleteListing`.
+- Tests: costoryteller-test (267), new costoryteller-reach-test (fake world: sheet edit + Undo, profile, listing, job draft/send, contact, readers). Untested in real Foundry.
+- Note: `node --check` missed an unescaped apostrophe in tools.js; parse with acorn (sourceType module) or import the file to be sure.
 
 ## What changed recently (2026-12-15, evening): Co-Storyteller 1.1.0, Runner QOL
 

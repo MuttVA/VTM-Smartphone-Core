@@ -630,6 +630,9 @@ async function takeWarm (run, kind, name, onStatus = () => {}) {
 const safeKey = k => k.replace(/[^a-zA-Z0-9]/g, '_')
 const peopleAll = () => findStore()?.getFlag(MODULE_ID, 'people') ?? {}
 
+/** 1.2.0: everyone the Runner remembers, most recent first (for Vesper's read_session). */
+export const listPeople = () => Object.values(peopleAll()).filter(p => p?.name).map(normalizePerson).sort((a, b) => b.at - a.at)
+
 /** What the Runner remembers about someone, or null. */
 export function personOf (name = '', actorId = '') {
   const all = peopleAll()

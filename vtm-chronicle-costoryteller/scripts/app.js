@@ -16,6 +16,8 @@ import { isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAt
 import { runTurn, toolMode } from './agent.js'
 import { applyCard, undoCard } from './apply.js'
 import { CARD_TYPES, cardFromForm, blankCard } from './cards.js'
+import { waitReason } from './reach.js'
+import { autoFacts } from './reach-world.js'
 import { STARTERS, DEFAULT_NAME } from './persona.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
 import { addFile } from './library.js'
@@ -230,7 +232,8 @@ export class CoStorytellerApp extends SessionRunnerApp {
     return `<div class="vtm-cost-card is-${c.status} ${c.type === 'chat' || t.outward ? 'is-outward' : ''}" data-card="${mi}:${c.id}">
       ${head}
       ${c.why ? `<p class="vtm-cost-card-why">${esc(c.why)}</p>` : ''}
-      ${c.type === 'chat' ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-eye"></i> ${L('ChatWarn')}</p>` : t.outward ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-mobile-screen"></i> ${L('PhoneWarn')}</p>` : ''}
+      ${c.type === 'chat' ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-eye"></i> ${L('ChatWarn')}</p>` : ['phone', 'post', 'pin'].includes(c.type) ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-mobile-screen"></i> ${L('PhoneWarn')}</p>` : ''}
+      ${c.status === 'pending' && !['chat', 'phone', 'post', 'pin'].includes(c.type) ? (() => { let w = ''; try { w = waitReason(c.type, c.data, autoFacts(c)) } catch { /* no world */ } return w ? `<p class="vtm-cost-card-warn"><i class="fa-solid fa-hand"></i> ${esc(w)}</p>` : '' })() : ''}
       <div class="vtm-cost-fields">${t.fields.map(field).join('')}</div>
       ${c.error ? `<p class="vtm-cost-error">${esc(c.error)}</p>` : ''}
       ${c.result ? `<p class="vtm-cost-card-result">${esc(c.result)}</p>` : ''}

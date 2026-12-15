@@ -126,6 +126,17 @@ Hooks.once('ready', () => {
      *   { giver, type, title, pitch, place, cash, boon, offerTo: [names], brief, secret, why }
      */
     suggest: (spec) => suggestJob(spec),
+    /** 0.2.5, GM: send a saved job out (the giver texts the pitch). */
+    offer: (jobId) => (game.user.isGM ? request('offer', { jobId }) : Promise.resolve(null)),
+    /** 0.2.5, GM: delete a job that was never sent (a draft or a waiting follow-up). Returns true when removed. */
+    async remove (jobId) {
+      if (!game.user.isGM) return false
+      const all = game.settings.get(MODULE_ID, 'jobs') ?? []
+      const next = all.filter(j => !(j?.id === jobId && ['draft', 'waiting'].includes(j.status ?? 'draft')))
+      if (next.length === all.length) return false
+      await game.settings.set(MODULE_ID, 'jobs', next)
+      return true
+    },
     /** GM: draw the jobs panel into an element (the Night Desk's Tonight tab). */
     mountDesk: (el) => (game.user.isGM ? mountDesk(el, mounts) : null),
     /** Shows the finish card here (for testing the look). */
