@@ -164,3 +164,52 @@
 .vtm-run-act { font-style: italic; color: var(--cost-dim); margin: 2px 0; }
 .vtm-run-reply { display: flex; gap: 6px; margin: 10px 0; }
 .vtm-run-reply input { flex: 1; }
+
+/* ---------------------------------------------------------------- 1.1.0 */
+/* the night clock and warm start */
+.vtm-run-clock { display: inline-flex; align-items: center; gap: 10px; }
+.vtm-run-clock > span { display: inline-flex; align-items: center; gap: 4px; }
+.vtm-run-clock .is-hot { color: var(--run-hot); font-weight: 600; }
+.vtm-run-clock.is-behind { border-color: var(--run-warm); }
+.vtm-run-clock.is-ahead { border-color: var(--run-good); }
+.vtm-run-pacebar { width: 46px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.vtm-run-pacebar i { display: block; height: 100%; background: var(--cost-accent); }
+.vtm-run-clock.is-behind .vtm-run-pacebar i { background: var(--run-warm); }
+.vtm-run-clock.is-ahead .vtm-run-pacebar i { background: var(--run-good); }
+.vtm-run-warm { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.vtm-run-warm.is-ready { color: var(--run-good); border-color: rgba(61, 214, 140, 0.4); }
+
+/* clickable pools and the roll menu */
+button.vtm-run-pool.is-roll { width: auto; border: 1px solid rgba(var(--cost-accent-rgb), 0.45); cursor: pointer; line-height: 1.6; font-family: inherit; }
+button.vtm-run-pool.is-roll:hover { background: rgba(var(--cost-accent-rgb), 0.35); box-shadow: var(--cost-glow); }
+button.vtm-run-pool.is-roll i { font-size: 10px; margin-right: 3px; }
+.vtm-cost-root.vtm-run { position: relative; }
+.vtm-run-pick { position: absolute; z-index: 30; width: 320px; padding: 10px 12px; border-radius: var(--cost-r-m); background: var(--vtmc-ink-2, #1a1216); border: 1px solid rgba(var(--cost-accent-rgb), 0.5); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
+.vtm-run-pick header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.vtm-run-pickrow { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid var(--cost-line); }
+.vtm-run-pickrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtm-run-pickrow .vtm-cost-btn { padding: 3px 8px; font-size: 12px; }
+
+/* Beast watch */
+.vtm-run-entry.is-beast { border-color: rgba(229, 72, 77, 0.55); background: linear-gradient(180deg, rgba(120, 10, 20, 0.22), transparent 70%); }
+.vtm-run-entry.is-beast header > i { color: var(--run-hot); }
+.vtm-run-beast { padding: 4px 16px 6px; }
+.vtm-run-beast p { margin: 6px 0; line-height: 1.5; }
+.vtm-run-gmonly { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cost-faint); }
+
+/* people met and the name pocket */
+.vtm-run-people, .vtm-run-pocket { display: grid; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.vtm-run-person { border: 1px solid var(--cost-line); border-radius: var(--cost-r-m); background: var(--cost-surface); padding: 6px 10px; }
+.vtm-run-person[open] { border-color: rgba(var(--cost-accent-rgb), 0.4); }
+.vtm-run-person summary { cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vtm-run-person p { margin: 5px 0; font-size: 12px; line-height: 1.45; color: var(--cost-dim); }
+.vtm-run-person p b { color: var(--cost-text); }
+.vtm-run-remember { display: grid; gap: 3px; margin: 6px 0; }
+.vtm-run-remember span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cost-faint); }
+.vtm-run .vtm-run-remember textarea { width: 100%; font-size: 12px; resize: vertical; }
+.vtm-run-pocketname { border: 1px solid var(--cost-line); border-radius: var(--cost-r-m); padding: 6px 10px; background: var(--cost-surface); display: grid; gap: 5px; }
+.vtm-run-pocketname > div:first-child { display: flex; align-items: baseline; gap: 6px; }
+.vtm-run .vtm-run-pocketname input { width: 100%; font-size: 12px; padding: 3px 7px; }
+.vtm-run-pocketname .vtm-run-row, .vtm-run-person .vtm-run-row { margin-top: 2px; gap: 6px; }
+.vtm-run-pocketname .vtm-cost-btn, .vtm-run-person .vtm-cost-btn { padding: 2px 8px; font-size: 12px; }
+.vtm-cost-switch.is-wrap { white-space: normal; align-items: flex-start; }

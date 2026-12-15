@@ -25,7 +25,7 @@ const strs = (v, max = 12, len = 400) => arr(v, max).map(x => str(typeof x === '
 const slug = (s, i) => (str(s, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x') + (i != null ? `-${i}` : '')
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
-export const KINDS = ['intro', 'place', 'dialogue', 'encounter', 'event', 'mission', 'ask', 'note', 'roll']
+export const KINDS = ['intro', 'place', 'dialogue', 'encounter', 'event', 'mission', 'ask', 'note', 'roll', 'beast']
 export const LOG_MAX = 200
 export const KEEP_RUNS = 8
 
@@ -225,8 +225,8 @@ const DIALOGUE_SHAPE = `{
 }`
 
 /** Branching dialogue for an SPC the players meet. */
-export function dialogueRequest ({ table = '', story = '', context = '', spc = '', sheet = '', known = null, situation = '', where = '' } = {}) {
-  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\n${sheet ? `${spc.toUpperCase()}'S SHEET AND STORY (their truth)\n${sheet}\n\n` : ''}THE STORYTELLER
+export function dialogueRequest ({ table = '', story = '', context = '', spc = '', sheet = '', known = null, situation = '', where = '', memory = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${table}\n\n${story}\n\n${sheet ? `${spc.toUpperCase()}'S SHEET AND STORY (their truth)\n${sheet}\n\n` : ''}${memory ? `${memory}\n\n` : ''}THE STORYTELLER
 The players are talking to ${spc}${where ? ` at ${where}` : ''}.${known ? ` From tonight's outline: ${[known.role, known.attitude && `attitude ${known.attitude}`, known.wants && `wants ${known.wants}`, known.voice && `voice ${known.voice}`, known.secret && `secret ${known.secret}`].filter(Boolean).join('; ')}.` : ''}${situation ? `\nThe situation: ${situation}` : ''}
 
 Write their side of the conversation as a branching dialogue, as JSON in exactly this shape:
@@ -241,6 +241,7 @@ const TURN_SHAPE = `{
   "reveals": "what the players learned, or empty",
   "attitude": "their attitude now",
   "roll": "a roll this reply calls for, or empty",
+  "remember": "one line on what this exchange leaves them remembering about the characters (a promise, a threat, a debt, a slight, a kindness), with who; empty if nothing sticks",
   "branches": [ { "approach": "", "roll": "", "success": { "says": "", "reveals": "" }, "failure": { "says": "", "consequence": "" } } ]
 }`
 
@@ -401,7 +402,7 @@ export function normalizeDialogue (d = {}) {
 }
 
 export function normalizeTurn (t = {}) {
-  return { said: str(t.said, 600), result: str(t.result, 40), action: str(t.action, 600), says: str(t.says, 1200), reveals: str(t.reveals, 600), attitude: str(t.attitude, 80), roll: str(t.roll, 160), branches: arr(t.branches, 5).map(b => branch(b, false)).filter(b => b.approach), at: Number(t.at) || 0 }
+  return { said: str(t.said, 600), result: str(t.result, 40), action: str(t.action, 600), says: str(t.says, 1200), reveals: str(t.reveals, 600), attitude: str(t.attitude, 80), roll: str(t.roll, 160), remember: str(t.remember, 300), branches: arr(t.branches, 5).map(b => branch(b, false)).filter(b => b.approach), at: Number(t.at) || 0 }
 }
 
 export function normalizeEncounter (e = {}) {
@@ -459,6 +460,7 @@ export function gistOf (kind, d = {}) {
     case 'event': return cut(d.whatChanged || d.readAloud)
     case 'mission': return cut(`${d.giver ? `${d.giver}: ` : ''}${d.objective}`)
     case 'roll': case 'note': return cut(d.text)
+    case 'beast': return cut(`${d.compulsion}: ${d.fit?.temptation || d.temptation}`)
     case 'ask': return cut(d.question)
     default: return ''
   }
@@ -468,7 +470,7 @@ export function gistOf (kind, d = {}) {
 
 /** A new run (one session). */
 export function newRun ({ focus = '', pcIds = [], minutes = 240, prepId = '', startedAt = Date.now() } = {}) {
-  return { id: uid(), startedAt, endedAt: 0, focus: str(focus, 600), pcIds: pcIds.map(String), minutes: Number(minutes) || 240, prepId: str(prepId, 40), outline: null, log: [], where: '', scene: '', met: [], done: {}, rolled: [], recap: '', journalId: '' }
+  return { id: uid(), startedAt, endedAt: 0, focus: str(focus, 600), pcIds: pcIds.map(String), minutes: Number(minutes) || 240, prepId: str(prepId, 40), outline: null, log: [], where: '', scene: '', met: [], done: {}, rolled: [], recap: '', journalId: '', pocket: [] }
 }
 
 export function normalizeRun (r = {}) {
@@ -488,7 +490,8 @@ export function normalizeRun (r = {}) {
     done: r.done && typeof r.done === 'object' ? r.done : {},
     rolled: arr(r.rolled, 20).map(Number).filter(Boolean),
     recap: str(r.recap, 20000),
-    journalId: str(r.journalId, 40)
+    journalId: str(r.journalId, 40),
+    pocket: arr(r.pocket, 8).map(normalizePocketName).filter(n => n.name)
   }
 }
 
@@ -592,4 +595,179 @@ export function quietPlan (get, has = () => true) {
     out.push({ module, key, from, to, label })
   }
   return out
+}
+
+
+// ------------------------------------------------------------------ 1.1.0: rolls, the Beast, the night clock, people, the name pocket
+
+const ATTRIBUTES = { strength: ['str'], dexterity: ['dex'], stamina: ['sta', 'stam'], charisma: ['cha', 'char'], manipulation: ['man', 'manip'], composure: ['com', 'comp'], intelligence: ['int', 'intel'], wits: ['wit', 'wits'], resolve: ['res'] }
+const SKILLS = {
+  athletics: [], brawl: [], craft: ['crafts'], drive: ['driving'], firearms: [], larceny: [], melee: [], stealth: [], survival: [],
+  animalken: ['animal ken'], etiquette: [], insight: [], intimidation: [], leadership: [], performance: [], persuasion: [], streetwise: [], subterfuge: [],
+  academics: [], awareness: [], finance: [], investigation: [], medicine: [], occult: [], politics: [], science: [], technology: ['tech']
+}
+const DISCIPLINES = { animalism: [], auspex: [], celerity: [], dominate: [], fortitude: [], obfuscate: [], potence: [], presence: [], protean: [], 'blood sorcery': ['bloodsorcery', 'sorcery', 'thaumaturgy'], oblivion: [], 'thin-blood alchemy': ['alchemy', 'thinbloodalchemy'] }
+const WORD = {}
+for (const [k, al] of Object.entries(ATTRIBUTES)) for (const w of [k, ...al]) WORD[w] = { path: `attributes.${k}`, label: k[0].toUpperCase() + k.slice(1) }
+for (const [k, al] of Object.entries(SKILLS)) for (const w of [k, ...al]) WORD[w] = { path: `skills.${k}`, label: (al.find(a => a.includes(' ')) ?? k).replace(/\b\w/g, c => c.toUpperCase()) }
+const DISC_KEY = { 'blood sorcery': 'sorcery', 'thin-blood alchemy': 'alchemy' } // wod5e's own keys
+for (const [k, al] of Object.entries(DISCIPLINES)) for (const w of [k, ...al]) WORD[w] = { path: `disciplines.${DISC_KEY[k] ?? k}`, label: k.replace(/\b\w/g, c => c.toUpperCase()) }
+
+/**
+ * Read a dice pool the way the model writes them: "Wits + Awareness 3", "Dex + Firearms vs 4", "Cha + Dominate (Difficulty 2)",
+ * "Resolve + Composure". Returns { label, paths: ['attributes.wits', 'skills.awareness'], difficulty } or null when no trait is known.
+ */
+export function parsePool (text = '') {
+  const t = String(text ?? '').toLowerCase().split(/[:;,(]|\bto\b|\bfor\b/)[0] ?? ''
+  const head = String(text ?? '').toLowerCase()
+  const diff = Number((head.match(/(?:difficulty|diff\.?|dc|vs\.?|versus)\s*(\d{1,2})/) ?? head.match(/\+\s*[a-z][a-z .-]*?\s(\d{1,2})\b/) ?? [])[1]) || 0
+  const parts = t.split('+').map(x => x.replace(/\d+/g, '').replace(/\b(?:difficulty|diff|vs|versus|dc)\b\.?/g, '').trim()).filter(Boolean)
+  if (parts.length < 1 || parts.length > 3) return null
+  const found = []
+  for (const part of parts) {
+    const w = WORD[part] ?? WORD[part.replace(/\s+/g, '')] ?? WORD[part.split(' ')[0]]
+    if (!w) return null
+    found.push(w)
+  }
+  if (!found.length) return null
+  return { label: found.map(f => f.label).join(' + '), paths: found.map(f => f.path), difficulty: Math.min(10, diff) }
+}
+
+/** A read roll as one of the result words the dialogue box uses. */
+export function rollResult (r = {}) {
+  if (r.messy) return 'messy critical'
+  if (r.critical) return 'critical'
+  if (r.bestial) return 'bestial failure'
+  return r.passed ? 'success' : 'failure'
+}
+
+/** Clan compulsions in a few words of our own (V5), and the general ones for the clanless. */
+export const COMPULSIONS = {
+  brujah: ['Rebellion', 'they must push against whoever holds authority in the room, or the next order they are given'],
+  gangrel: ['Feral Impulses', 'speech fails them and the animal takes over: growling, territory, fight-or-flee'],
+  malkavian: ['Delusion', 'a vision or a false certainty bends what they see; they act on it'],
+  nosferatu: ['Cryptophilia', 'they have to have the secret in the room, whatever it costs'],
+  toreador: ['Obsession', 'one beautiful thing (a face, a song, a piece of light) holds them; everything else is a chore'],
+  tremere: ['Perfectionism', 'nothing less than flawless will do; any slip means doing it again'],
+  ventrue: ['Arrogance', 'they must be obeyed; someone in the scene has to bow to them'],
+  'banu haqim': ['Judgment', 'someone here has done wrong and must pay, in blood'],
+  hecata: ['Morbidity', 'death calls: they must find out how something died or is dying'],
+  lasombra: ['Ruthlessness', 'the next failure means they cut someone loose; only winning matters'],
+  ministry: ['Transgression', 'they must tempt someone into breaking their own rule'],
+  ravnos: ['Tempting Fate', 'the riskiest way is the only way; they raise the stakes'],
+  salubri: ['Affective Empathy', 'someone\'s pain becomes theirs; they cannot walk away from it'],
+  tzimisce: ['Covetousness', 'something or someone here must become theirs'],
+  hunger: ['Hunger', 'the Beast wants blood now, and the nearest vessel looks very good'],
+  dominance: ['Dominance', 'they must win this, show who is stronger, here and now'],
+  harm: ['Harm', 'the Beast wants to hurt something, anything, before the scene ends'],
+  paranoia: ['Paranoia', 'everyone is a threat; they trust no one in the scene']
+}
+const clanKey = clan => { const c = String(clan ?? '').toLowerCase(); return Object.keys(COMPULSIONS).find(k => c.includes(k)) ?? (/setite|ministry/.test(c) ? 'ministry' : /assamite/.test(c) ? 'banu haqim' : /giovanni/.test(c) ? 'hecata' : '') }
+
+/**
+ * The GM-only Beast watch line for a player character: trigger is 'hunger' (Hunger reached 4+), 'messy' or 'bestial'.
+ * Returns { name, trigger, compulsion, what, temptation } (no model call).
+ */
+export function beastNote (state = {}, trigger = 'hunger') {
+  const key = trigger === 'hunger' ? 'hunger' : clanKey(state.clan) || (trigger === 'bestial' ? 'harm' : 'dominance')
+  const [compulsion, what] = COMPULSIONS[key]
+  const temptation = trigger === 'hunger'
+    ? `Hunger ${state.hunger}: every heartbeat in the scene is loud. Put a vessel within reach (a cut, a flirt, a drunk alone) and let them choose.`
+    : trigger === 'messy'
+      ? 'They win, but the Beast picks how: the win is louder, bloodier or crueler than they meant, or the Compulsion takes the scene.'
+      : 'They fail, and the Beast takes the wheel: the Compulsion, or the failure lands hard on someone they care about.'
+  return { name: str(state.name, 160), actorId: str(state.id, 40), trigger, compulsion, what, temptation, hunger: Number(state.hunger) || 0 }
+}
+
+const BEAST_SHAPE = `{
+  "howItShows": "1-2 sentences: how the Compulsion shows in this scene, right now, for this character",
+  "temptation": "the specific temptation in front of them here (a person, an object, a line someone says)",
+  "readAloud": "1-2 sentences you can read to that player alone: what their Beast notices",
+  "resist": "what it costs to resist (a Willpower test with its pool, or a Rouse, or a Stain) and what happens if they do",
+  "giveIn": "what happens if they give in, and the fallout for the scene"
+}`
+
+export function beastRequest ({ table = '', story = '', note = {}, where = '' } = {}) {
+  return `${table}\n\n${story}\n\nTHE STORYTELLER\nBeast watch for ${note.name}: ${note.trigger === 'hunger' ? `Hunger just reached ${note.hunger}` : note.trigger === 'messy' ? 'a messy critical' : 'a bestial failure'}${where ? ` at ${where}` : ''}. The Compulsion that fits: ${note.compulsion} (${note.what}).\n\nMake it fit this exact scene, for the Storyteller's eyes, as JSON in exactly this shape:\n${BEAST_SHAPE}\n\nUse the people and things already in the scene. Personal horror, not spectacle.`
+}
+
+export function normalizeBeast (b = {}) {
+  return { howItShows: str(b.howItShows, 600), temptation: str(b.temptation, 500), readAloud: str(b.readAloud, 800), resist: str(b.resist, 500), giveIn: str(b.giveIn, 500) }
+}
+
+/**
+ * The night clock. `now` is the in-game Date (or null when there is no calendar), dawnHour 6 (the chronicle's sun-up).
+ * Returns { toDawn: minutes or null, dawnText, sceneNo, scenes, done, elapsed, minutes, pace: 'behind'|'ahead'|'on', pct }.
+ */
+export function nightClock ({ now = null, elapsedMin = 0, minutes = 240, scenes = [], done = {}, current = '', dawnHour = 6 } = {}) {
+  let toDawn = null
+  if (now instanceof Date && !Number.isNaN(now.getTime())) {
+    const dawn = new Date(now)
+    dawn.setHours(dawnHour, 0, 0, 0)
+    if (dawn <= now) dawn.setDate(dawn.getDate() + 1)
+    toDawn = Math.round((dawn - now) / 60000)
+  }
+  const hm = m => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`)
+  const total = scenes.length
+  const doneN = scenes.filter(s => done[`scene:${s.id}`]).length
+  const idx = scenes.findIndex(s => s.id === current)
+  const sceneNo = idx >= 0 ? idx + 1 : Math.min(total, doneN + 1)
+  const pct = Math.min(1, elapsedMin / (Number(minutes) || 240))
+  const progress = total ? doneN / total : pct
+  const pace = !total || elapsedMin < 20 ? 'on' : pct - progress > 0.2 ? 'behind' : progress - pct > 0.2 ? 'ahead' : 'on'
+  return { toDawn, dawnText: toDawn == null ? '' : hm(toDawn), sceneNo, scenes: total, done: doneN, elapsed: hm(elapsedMin), planned: hm(Number(minutes) || 240), pace, pct }
+}
+
+/** Someone the players have met, as remembered across sessions. */
+export function normalizePerson (p = {}) {
+  return {
+    name: str(p.name, 160),
+    actorId: str(p.actorId, 40),
+    attitude: str(p.attitude, 80),
+    voice: str(p.voice, 400),
+    wants: str(p.wants, 400),
+    hides: str(p.hides, 400),
+    leverage: str(p.leverage, 400),
+    lastSaid: str(p.lastSaid, 600),
+    remembers: str(p.remembers, 2000),
+    sessions: arr(p.sessions, 12).map(x => str(x, 160)).filter(Boolean),
+    at: Number(p.at) || 0
+  }
+}
+export const personKey = (name = '', actorId = '') => (actorId ? `a:${actorId}` : `n:${String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`)
+
+/** Fold a dialogue (and its newest turn) into what a person remembers. */
+export function rememberFrom (person = {}, d = {}, { session = '', turn = null, at = Date.now() } = {}) {
+  const p = normalizePerson({ ...person, name: person.name || d.spc })
+  for (const k of ['voice', 'wants', 'hides', 'leverage', 'attitude']) if (d[k]) p[k] = str(d[k], 400)
+  if (turn?.attitude) p.attitude = str(turn.attitude, 80)
+  p.lastSaid = str(turn?.says || d.opening || p.lastSaid, 600)
+  if (turn?.remember) {
+    const line = `- ${session ? `(${session}) ` : ''}${str(turn.remember, 300)}`
+    if (!p.remembers.includes(str(turn.remember, 300))) p.remembers = [p.remembers, line].filter(Boolean).join('\n').split('\n').slice(-12).join('\n').slice(-2000)
+  }
+  if (session && !p.sessions.includes(session)) p.sessions = [...p.sessions, session].slice(-12)
+  if (d.actorId) p.actorId = str(d.actorId, 40)
+  p.at = at
+  return p
+}
+
+/** What an SPC remembers, for their dialogue request. */
+export function memoryBlock (p = null) {
+  if (!p || !(p.remembers || p.lastSaid || p.sessions?.length)) return ''
+  return `WHAT ${String(p.name).toUpperCase()} REMEMBERS FROM EARLIER (keep it consistent; they bring it up when it matters)\n${[
+    p.sessions?.length && `Met in: ${p.sessions.join(', ')}`,
+    p.attitude && `Last attitude: ${p.attitude}`,
+    p.lastSaid && `The last thing they said: "${p.lastSaid}"`,
+    p.remembers
+  ].filter(Boolean).join('\n')}`
+}
+
+/** A name in the pocket. */
+export function normalizePocketName (n = {}) {
+  return { name: str(n.name, 120), page: str(n.page, 80), button: str(n.button, 20), role: str(n.role, 20), vibe: str(n.vibe, 160), who: str(n.who, 300) }
+}
+
+export function pocketRequest ({ city = 'Las Vegas', count = 5, avoid = [] } = {}) {
+  return `THE STORYTELLER\nGive me ${count} ready names for people the players might meet tonight in ${city} (staff, marks, cops, hustlers, Kindred, ghouls), realistic and mixed in heritage the way the city is. Not any of: ${avoid.join(', ') || 'none'}.\n\nJSON in exactly this shape:\n{ "names": [ { "name": "first and last", "vibe": "a few words: who they could be" } ] }`
 }

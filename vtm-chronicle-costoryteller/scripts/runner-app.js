@@ -15,11 +15,12 @@
 import { isConfigured } from './forge-bridge.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
 import { MODULE_ID } from './store.js'
-import { elapsed, readAloudOf, rollEncounter } from './runner.js'
+import { elapsed, readAloudOf, rollEncounter, parsePool, nightClock } from './runner.js'
 import {
   getRun, listRuns, startRun, writeOutline, describePlace, writeDialogue, continueDialogue, writeEncounter, writeEvent, writeMission, askRunner,
   writeRecap, endRun, resumeRun, deleteRun, postToChat, bumpHunger, logNote, touchRun, tableNow, allPcs, placeChoices, peopleChoices,
-  preppedSessions, onRunner, goQuiet, goLoud
+  preppedSessions, onRunner, goQuiet, goLoud, warmState, requestRoll, onRolled, fitBeast, personOf, setRemembers, makeSheet, fillPocket, usePocket,
+  skipPocket, pocketFilling, gameNow
 } from './runner-world.js'
 import { QUIET } from './runner.js'
 
@@ -29,7 +30,7 @@ const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) 
 const fmt = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const para = s => esc(s).replace(/\n/g, '<br>')
 const RESULTS = ['', 'success', 'failure', 'critical', 'messy critical', 'bestial failure']
-const KIND_ICON = { intro: 'fa-scroll', place: 'fa-location-dot', dialogue: 'fa-comments', encounter: 'fa-dice-d20', event: 'fa-bolt', mission: 'fa-briefcase', ask: 'fa-circle-question', note: 'fa-pen', roll: 'fa-dice' }
+const KIND_ICON = { intro: 'fa-scroll', place: 'fa-location-dot', dialogue: 'fa-comments', encounter: 'fa-dice-d20', event: 'fa-bolt', mission: 'fa-briefcase', ask: 'fa-circle-question', note: 'fa-pen', roll: 'fa-dice', beast: 'fa-skull' }
 
 export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -53,7 +54,10 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   streaming = ''
   lastJournal = ''
   unsub = null
+  unrolled = null
   timer = null
+  pick = null // { pool, from, approach, x, y }: the roll menu
+  pocketWho = {} // pocket name -> who they are
 
   async _prepareContext () { return {} }
 
@@ -61,12 +65,46 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.root = this.element.querySelector('.vtm-cost-root')
     this.root.classList.add('vtm-run')
     if (!this.unsub) this.unsub = onRunner(() => this.draw())
-    if (!this.timer) this.timer = setInterval(() => { const c = this.root?.querySelector('[data-clock]'); const r = getRun(); if (c && r) c.textContent = L('Elapsed', { m: elapsed(r) }) }, 30000)
+    this.listenRolls()
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 30000)
     this.draw()
+  }
+
+  /** 1.1.0: a roll asked for from a dialogue lands in its Answer box. */
+  listenRolls () {
+    if (this.unrolled) return
+    this.unrolled = onRolled(({ from, approach, result, text }) => {
+      ui.notifications.info(text)
+      if (from && getRun()?.log.some(e => e.id === from && e.kind === 'dialogue')) {
+        this.said[from] = { text: this.said[from]?.text || approach, result }
+        this.open.add(from)
+      }
+      if (this.tab === undefined || this.tab === 'run') this.draw()
+    })
+  }
+
+  /** The night clock, every 30 seconds. */
+  tick () {
+    const c = this.root?.querySelector('[data-nightclock]')
+    const r = getRun()
+    if (c && r) { const k = this.clockParts(r); c.className = k.cls; c.title = k.title; c.innerHTML = k.html }
+  }
+
+  clockParts (run) {
+    const k = nightClock({ now: gameNow(), elapsedMin: elapsed(run), minutes: run.minutes, scenes: run.outline?.scenes ?? [], done: run.done, current: run.scene })
+    const dawnHot = k.toDawn != null && k.toDawn <= 60
+    const html = [
+      k.dawnText ? `<span class="${dawnHot ? 'is-hot' : ''}"><i class="fa-solid fa-sun"></i> ${esc(L('ToDawn', { t: k.dawnText }))}</span>` : '',
+      k.scenes ? `<span><i class="fa-solid fa-film"></i> ${esc(L('SceneOf', { n: k.sceneNo, of: k.scenes }))}</span>` : '',
+      `<span><i class="fa-regular fa-hourglass-half"></i> ${esc(L('PlayedOf', { t: k.elapsed, of: k.planned }))}</span>`,
+      `<span class="vtm-run-pacebar"><i style="width:${Math.round(k.pct * 100)}%"></i></span>`
+    ].join('')
+    return { cls: `vtm-run-chip vtm-run-clock is-${k.pace}`, title: L(`Pace.${k.pace}`), html }
   }
 
   async close (options) {
     this.unsub?.(); this.unsub = null
+    this.unrolled?.(); this.unrolled = null
     clearInterval(this.timer); this.timer = null
     return super.close(options)
   }
@@ -80,7 +118,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const side = root.querySelector('.vtm-run-outline')
     const keep = { feed: feed?.scrollTop ?? 0, side: side?.scrollTop ?? 0, start: root.querySelector('.vtm-run-start')?.scrollTop ?? 0 }
     const run = getRun()
-    root.innerHTML = run ? this.running(run) : this.start()
+    root.innerHTML = (run ? this.running(run) : this.start()) + (run && this.pick ? this.pickMenu(run) : '')
     const f = root.querySelector('.vtm-run-feed'); if (f) f.scrollTop = keep.feed
     const s = root.querySelector('.vtm-run-outline'); if (s) s.scrollTop = keep.side
     const st = root.querySelector('.vtm-run-start'); if (st) st.scrollTop = keep.start
@@ -164,8 +202,9 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       <header class="vtm-run-head">
         <i class="fa-solid fa-book-skull"></i>
         <h2>${esc(o?.title ?? L('Title'))}</h2>
-        <span class="vtm-run-chip" data-clock>${L('Elapsed', { m: elapsed(run) })}</span>
-        ${t.time ? `<span class="vtm-run-chip"><i class="fa-regular fa-clock"></i> ${esc(t.time)}</span>` : ''}
+        ${(k => `<span class="${k.cls}" data-nightclock title="${esc(k.title)}">${k.html}</span>`)(this.clockParts(run))}
+        ${t.time ? `<span class="vtm-run-chip" title="${esc(t.time)}"><i class="fa-regular fa-clock"></i> ${esc(t.time.split(', ').pop())}</span>` : ''}
+        ${this.warmChip(run)}
         ${t.weather ? `<span class="vtm-run-chip" title="${esc(t.weather)}"><i class="fa-solid fa-cloud-moon"></i> ${esc(t.weather.split(',')[0])}</span>` : ''}
         ${run.where ? `<span class="vtm-run-chip is-where"><i class="fa-solid fa-location-dot"></i> ${esc(run.where)}</span>` : ''}
         <span class="vtm-cost-grow"></span>
@@ -196,8 +235,10 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const met = new Set(run.met.map(m => m.name.toLowerCase()))
     const visited = new Set(run.log.filter(e => e.kind === 'place').map(e => e.title.toLowerCase()))
     return [
+      this.people(run),
+      this.pocket(run),
       o.premise ? this.section('premise', L('Premise'), 'fa-eye', `<p class="vtm-run-gm">${para(o.premise)}</p>`) : '',
-      this.section('scenes', L('Scenes'), 'fa-film', `<ol class="vtm-run-list">${o.scenes.map(s => `<li class="${run.scene === s.id ? 'is-now' : ''} ${run.done[`scene:${s.id}`] ? 'is-done' : ''}"><button type="button" class="vtm-run-item" data-scene="${esc(s.id)}"><b>${esc(s.title)}</b>${s.place ? `<small>${esc(s.place)}</small>` : ''}</button><button type="button" class="vtm-run-tick" data-scenedone="${esc(s.id)}" title="${L('MarkDone')}"><i class="fa-solid fa-check"></i></button>${run.scene === s.id ? `<div class="vtm-run-scene"><p>${para(s.whatHappens)}</p>${s.goal ? `<p><b>${L('Goal')}</b> ${esc(s.goal)}</p>` : ''}${s.stakes ? `<p><b>${L('Stakes')}</b> ${esc(s.stakes)}</p>` : ''}${s.rolls.length ? `<p><b>${L('Rolls')}</b></p><ul>${s.rolls.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${s.ifTheyFail ? `<p><b>${L('IfFail')}</b> ${esc(s.ifTheyFail)}</p>` : ''}${s.leadsTo ? `<p><b>${L('LeadsTo')}</b> ${esc(s.leadsTo)}</p>` : ''}${s.place ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-goplace="${esc(s.place)}" ${dis}><i class="fa-solid fa-location-dot"></i> ${L('DescribePlace', { place: s.place })}</button>` : ''}</div>` : ''}</li>`).join('')}</ol>`, o.scenes.length),
+      this.section('scenes', L('Scenes'), 'fa-film', `<ol class="vtm-run-list">${o.scenes.map(s => `<li class="${run.scene === s.id ? 'is-now' : ''} ${run.done[`scene:${s.id}`] ? 'is-done' : ''}"><button type="button" class="vtm-run-item" data-scene="${esc(s.id)}"><b>${esc(s.title)}</b>${s.place ? `<small>${esc(s.place)}</small>` : ''}</button><button type="button" class="vtm-run-tick" data-scenedone="${esc(s.id)}" title="${L('MarkDone')}"><i class="fa-solid fa-check"></i></button>${run.scene === s.id ? `<div class="vtm-run-scene"><p>${para(s.whatHappens)}</p>${s.goal ? `<p><b>${L('Goal')}</b> ${esc(s.goal)}</p>` : ''}${s.stakes ? `<p><b>${L('Stakes')}</b> ${esc(s.stakes)}</p>` : ''}${s.rolls.length ? `<p><b>${L('Rolls')}</b></p><ul>${s.rolls.map(r => `<li>${this.pool(r, { approach: s.title, wide: true })}</li>`).join('')}</ul>` : ''}${s.ifTheyFail ? `<p><b>${L('IfFail')}</b> ${esc(s.ifTheyFail)}</p>` : ''}${s.leadsTo ? `<p><b>${L('LeadsTo')}</b> ${esc(s.leadsTo)}</p>` : ''}${s.place ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-goplace="${esc(s.place)}" ${dis}><i class="fa-solid fa-location-dot"></i> ${L('DescribePlace', { place: s.place })}</button>` : ''}</div>` : ''}</li>`).join('')}</ol>`, o.scenes.length),
       this.section('places', L('Places'), 'fa-location-dot', `<ul class="vtm-run-list">${o.places.map(p => `<li class="${visited.has(p.name.toLowerCase()) ? 'is-done' : ''} ${run.where === p.name ? 'is-now' : ''}"><button type="button" class="vtm-run-item" data-goplace="${esc(p.name)}" ${dis} title="${esc([p.oneLine, p.feeding && `Feeding: ${p.feeding}`].filter(Boolean).join('\n'))}"><b>${esc(p.name)}</b><small>${esc(p.oneLine || p.kind)}</small></button></li>`).join('')}</ul>`, o.places.length),
       this.section('spcs', L('Spcs'), 'fa-masks-theater', `<ul class="vtm-run-list">${o.spcs.map(p => `<li class="${met.has(p.name.toLowerCase()) ? 'is-done' : ''}"><button type="button" class="vtm-run-item" data-talk="${esc(p.name)}" ${dis} title="${esc([p.wants && `Wants: ${p.wants}`, p.voice && `Voice: ${p.voice}`, p.secret && `Secret: ${p.secret}`].filter(Boolean).join('\n'))}"><b>${esc(p.name)}</b><small>${esc([p.role, p.where].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul>`, o.spcs.length),
       this.section('missions', L('Missions'), 'fa-briefcase', `<ul class="vtm-run-list">${o.missions.map(m => `<li class="${run.log.some(e => e.kind === 'mission' && e.data?.outlineId === m.id) ? 'is-done' : ''}"><button type="button" class="vtm-run-item" data-mission="${esc(m.id)}" ${dis} title="${esc(m.pitch)}"><b>${esc(m.title)}</b><small>${esc([m.giver, m.objective].filter(Boolean).join(': '))}</small></button></li>`).join('')}</ul>`, o.missions.length),
@@ -269,8 +310,8 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       ${senses.length ? `<div class="vtm-run-senses">${senses.map(([i, t]) => `<span><i class="fa-solid ${i}"></i> ${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="vtm-run-grid">
         ${this.gm(L('WhoIsHere'), this.li(d.whoIsHere, w => `<button type="button" class="vtm-cost-link" data-talk="${esc(w.name)}"><b>${esc(w.name)}</b></button> ${esc(w.what)}${w.hook ? ` <span class="vtm-cost-quiet">${esc(w.hook)}</span>` : ''}`))}
-        ${this.gm(L('Details'), this.li(d.details, x => `${esc(x.what)}${x.notice ? ` <span class="vtm-run-pool">${esc(x.notice)}</span>` : ''}`))}
-        ${d.feeding?.prey ? this.gm(L('Feeding'), `<p>${esc(d.feeding.prey)}${d.feeding.pool ? ` <span class="vtm-run-pool">${esc(d.feeding.pool)}</span>` : ''}</p>${d.feeding.risk ? `<p class="vtm-cost-quiet">${esc(d.feeding.risk)}</p>` : ''}`) : ''}
+        ${this.gm(L('Details'), this.li(d.details, x => `${esc(x.what)}${x.notice ? ` ${this.pool(x.notice, { approach: x.what })}` : ''}`))}
+        ${d.feeding?.prey ? this.gm(L('Feeding'), `<p>${esc(d.feeding.prey)}${d.feeding.pool ? ` ${this.pool(d.feeding.pool, { approach: `Hunt: ${d.feeding.prey}` })}` : ''}</p>${d.feeding.risk ? `<p class="vtm-cost-quiet">${esc(d.feeding.risk)}</p>` : ''}`) : ''}
         ${this.gm(L('Trouble'), [d.trouble && `<p>${esc(d.trouble)}</p>`, d.masquerade && `<p><i class="fa-solid fa-mask"></i> ${esc(d.masquerade)}</p>`].filter(Boolean).join(''))}
         ${this.gm(L('Hooks'), this.li(d.hooks))}
         ${this.gm(L('Exits'), this.li(d.exits))}
@@ -279,7 +320,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   branchHtml (e, b, path) {
-    return `<li class="vtm-run-branch"><details><summary><b>${esc(b.approach)}</b>${b.type ? ` <span class="vtm-run-tag">${esc(b.type)}</span>` : ''}${b.roll ? ` <span class="vtm-run-pool">${esc(b.roll)}</span>` : ''}</summary>
+    return `<li class="vtm-run-branch"><details><summary><b>${esc(b.approach)}</b>${b.type ? ` <span class="vtm-run-tag">${esc(b.type)}</span>` : ''}${b.roll ? ` ${this.pool(b.roll, { from: e.id, approach: b.approach })}` : ''}</summary>
       <div class="vtm-run-outcomes">
         <div class="is-win"><b><i class="fa-solid fa-check"></i> ${L(b.roll ? 'OnWin' : 'Reply')}</b>${b.success.says ? `<p class="vtm-run-line">“${esc(b.success.says)}” <button type="button" class="vtm-run-post" data-postline="${esc(b.success.says)}" data-speaker="${esc(e.data.spc)}"><i class="fa-solid fa-comment"></i></button></p>` : ''}${b.success.reveals ? `<p class="vtm-run-reveal"><i class="fa-solid fa-key"></i> ${esc(b.success.reveals)}</p>` : ''}${b.success.shift ? `<p class="vtm-cost-quiet">${esc(b.success.shift)}</p>` : ''}<button type="button" class="vtm-cost-link" data-usebranch="${e.id}" data-approach="${esc(b.approach)}" data-result="${b.roll ? 'success' : ''}">${L('GoOnFromHere')}</button></div>
         ${b.roll || b.failure.says ? `<div class="is-loss"><b><i class="fa-solid fa-xmark"></i> ${L('OnLoss')}</b>${b.failure.says ? `<p class="vtm-run-line">“${esc(b.failure.says)}” <button type="button" class="vtm-run-post" data-postline="${esc(b.failure.says)}" data-speaker="${esc(e.data.spc)}"><i class="fa-solid fa-comment"></i></button></p>` : ''}${b.failure.consequence ? `<p class="vtm-run-reveal"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(b.failure.consequence)}</p>` : ''}<button type="button" class="vtm-cost-link" data-usebranch="${e.id}" data-approach="${esc(b.approach)}" data-result="failure">${L('GoOnFromHere')}</button></div>` : ''}
@@ -299,7 +340,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       </div></details>
       <ul class="vtm-run-branches">${d.branches.map((b, i) => this.branchHtml(e, b, `${i}`)).join('')}</ul>
       ${d.ifAttacked || d.exitLine ? `<p class="vtm-cost-quiet">${d.ifAttacked ? `<b>${L('IfAttacked')}</b> ${esc(d.ifAttacked)} ` : ''}${d.exitLine ? `<b>${L('ExitLine')}</b> “${esc(d.exitLine)}”` : ''}</p>` : ''}
-      ${(d.turns ?? []).map(t => `<div class="vtm-run-turn"><p class="vtm-run-said"><i class="fa-solid fa-user"></i> ${esc(t.said)}${t.result ? ` <span class="vtm-run-tag">${esc(t.result)}</span>` : ''}</p>${t.action ? `<p class="vtm-run-act">${esc(t.action)}</p>` : ''}<p class="vtm-run-line">“${esc(t.says)}” <button type="button" class="vtm-run-post" data-postline="${esc(t.says)}" data-speaker="${esc(d.spc)}"><i class="fa-solid fa-comment"></i></button></p>${t.reveals ? `<p class="vtm-run-reveal"><i class="fa-solid fa-key"></i> ${esc(t.reveals)}</p>` : ''}${t.roll ? `<p><span class="vtm-run-pool">${esc(t.roll)}</span></p>` : ''}${t.branches.length ? `<ul class="vtm-run-branches is-sub">${t.branches.map((b, i) => this.branchHtml(e, b, `t${i}`)).join('')}</ul>` : ''}</div>`).join('')}
+      ${(d.turns ?? []).map(t => `<div class="vtm-run-turn"><p class="vtm-run-said"><i class="fa-solid fa-user"></i> ${esc(t.said)}${t.result ? ` <span class="vtm-run-tag">${esc(t.result)}</span>` : ''}</p>${t.action ? `<p class="vtm-run-act">${esc(t.action)}</p>` : ''}<p class="vtm-run-line">“${esc(t.says)}” <button type="button" class="vtm-run-post" data-postline="${esc(t.says)}" data-speaker="${esc(d.spc)}"><i class="fa-solid fa-comment"></i></button></p>${t.reveals ? `<p class="vtm-run-reveal"><i class="fa-solid fa-key"></i> ${esc(t.reveals)}</p>` : ''}${t.roll ? `<p>${this.pool(t.roll, { from: e.id, approach: t.said })}</p>` : ''}${t.branches.length ? `<ul class="vtm-run-branches is-sub">${t.branches.map((b, i) => this.branchHtml(e, b, `t${i}`)).join('')}</ul>` : ''}</div>`).join('')}
       <div class="vtm-run-reply">
         <input type="text" class="vtm-cost-input" data-said="${e.id}" value="${esc(said.text)}" placeholder="${esc(L('SaidPlaceholder', { name: d.spc }))}">
         <select class="vtm-cost-input" data-saidresult="${e.id}">${RESULTS.map(r => `<option value="${r}" ${said.result === r ? 'selected' : ''}>${r ? esc(r) : L('NoRoll')}</option>`).join('')}</select>
@@ -314,7 +355,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       <div class="vtm-run-grid">
         ${this.gm(L('Who'), this.li(d.who, w => `<button type="button" class="vtm-cost-link" data-talk="${esc(w.name)}"><b>${esc(w.name)}</b></button> ${esc(w.what)}${w.wants ? `. ${L('WantsShort')} ${esc(w.wants)}` : ''}${w.pools ? ` <span class="vtm-run-pool">${esc(w.pools)}</span>` : ''}`))}
         ${this.gm(L('HowItPlays'), d.howItPlays?.length ? `<ol>${d.howItPlays.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}
-        ${this.gm(L('Rolls'), this.li(d.rolls, r => `${esc(r.what)} <span class="vtm-run-pool">${esc(r.pool)}</span>${r.win ? `<br><small>✓ ${esc(r.win)}</small>` : ''}${r.fail ? `<br><small>✗ ${esc(r.fail)}</small>` : ''}`))}
+        ${this.gm(L('Rolls'), this.li(d.rolls, r => `${esc(r.what)} ${this.pool(r.pool, { approach: r.what })}${r.win ? `<br><small>✓ ${esc(r.win)}</small>` : ''}${r.fail ? `<br><small>✗ ${esc(r.fail)}</small>` : ''}`))}
         ${this.gm(L('Escalation'), d.escalation ? `<p>${esc(d.escalation)}</p>` : '')}
         ${this.gm(L('Outs'), this.li(d.outs))}
         ${this.gm(L('TieIn'), [d.tieIn && `<p>${esc(d.tieIn)}</p>`, d.aftermath && `<p class="vtm-cost-quiet">${L('Aftermath')} ${esc(d.aftermath)}</p>`].filter(Boolean).join(''))}
@@ -342,8 +383,76 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     return `<div class="vtm-cost-prose">${renderMarkdown(e.data.answer ?? '', { readAloudButton: '' }).html}</div>`
   }
 
+  body_beast (e) {
+    const d = e.data
+    const f = d.fit
+    return `<div class="vtm-run-beast">
+      <p class="vtm-run-gmonly"><i class="fa-solid fa-eye-slash"></i> ${L('GmOnly')}</p>
+      <p><b>${esc(d.compulsion)}</b>: ${esc(d.what)}</p>
+      <p class="vtm-run-hook"><i class="fa-solid fa-droplet"></i> ${esc(d.temptation)}</p>
+      ${f ? `${f.readAloud ? `<blockquote class="vtm-run-ra">${para(f.readAloud)}</blockquote>` : ''}<div class="vtm-run-grid">${this.gm(L('HowItShows'), f.howItShows ? `<p>${esc(f.howItShows)}</p>` : '')}${this.gm(L('Temptation'), f.temptation ? `<p>${esc(f.temptation)}</p>` : '')}${this.gm(L('Resist'), f.resist ? `<p>${esc(f.resist)}</p>` : '')}${this.gm(L('GiveIn'), f.giveIn ? `<p>${esc(f.giveIn)}</p>` : '')}</div>`
+        : `<button type="button" class="vtm-cost-btn" data-fitbeast="${e.id}" ${this.busy ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${L('FitBeast')}</button>`}
+    </div>`
+  }
+
   body_note (e) { return `<p>${para(e.data.text)}</p>` }
   body_roll (e) { return `<p>${para(e.data.text)}</p>` }
+
+  // -------------------------------------------------------------- 1.1.0: rolls, people, names, warm start
+
+  /** A dice pool: a button that asks for the roll when the Runner can read it. */
+  pool (text, { from = '', approach = '', wide = false } = {}) {
+    if (!text) return ''
+    if (!parsePool(text)) return wide ? esc(text) : `<span class="vtm-run-pool">${esc(text)}</span>`
+    return `<button type="button" class="vtm-run-pool is-roll" data-pool="${esc(text)}" data-from="${esc(from)}" data-approach="${esc(approach)}" title="${esc(L('AskRoll'))}"><i class="fa-solid fa-dice-d10"></i> ${esc(text)}</button>`
+  }
+
+  pickMenu (run) {
+    const pcs = tableNow(run).states.filter(s => s.pc)
+    const p = this.pick
+    return `<div class="vtm-run-pick" style="left:${Math.round(p.x)}px;top:${Math.round(p.y)}px">
+      <header><b>${esc(parsePool(p.pool)?.label ?? p.pool)}</b><button type="button" class="vtm-cost-link" data-pickclose><i class="fa-solid fa-xmark"></i></button></header>
+      ${pcs.map(s => `<div class="vtm-run-pickrow"><span>${esc(s.name)}</span><button type="button" class="vtm-cost-btn vtm-cost-primary" data-rollask="${s.id}" title="${esc(L('AskRollHint'))}"><i class="fa-solid fa-paper-plane"></i> ${esc(s.player ? L('AskPlayer', { name: s.player }) : L('AskIt'))}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-rollhere="${s.id}" title="${esc(L('RollHereHint'))}"><i class="fa-solid fa-dice-d10"></i> ${L('RollHere')}</button></div>`).join('') || `<p class="vtm-cost-quiet">${L('NoPcs')}</p>`}
+    </div>`
+  }
+
+  warmChip (run) {
+    const w = warmState(run)
+    if (!w.length) return ''
+    const ready = w.filter(x => x.ready).map(x => x.label)
+    const all = w.map(x => x.label).join(', ')
+    return `<span class="vtm-run-chip vtm-run-warm ${ready.length === w.length ? 'is-ready' : ''}" title="${esc(L('WarmHint', { names: all }))}"><i class="fa-solid ${ready.length === w.length ? 'fa-fire-flame-curved' : 'fa-spinner fa-spin'}"></i> ${esc(ready.length === w.length ? L('WarmReady', { names: all }) : L('Warming', { names: all }))}</span>`
+  }
+
+  /** Pocket cards for everyone met tonight: voice, wants, secret, last line, and what they remember. */
+  people (run) {
+    if (!run.met.length) return ''
+    const card = m => {
+      const p = personOf(m.name, m.actorId) ?? { name: m.name }
+      return `<details class="vtm-run-person" ${this.openPeople?.has(m.name) ? 'open' : ''} data-person="${esc(m.name)}">
+        <summary><b>${esc(m.name)}</b>${p.attitude ? ` <span class="vtm-run-tag is-mood">${esc(p.attitude)}</span>` : ''}${p.sessions?.length > 1 ? ` <span class="vtm-cost-quiet" title="${esc(p.sessions.join(', '))}">${L('Sessions', { n: p.sessions.length })}</span>` : ''}</summary>
+        ${p.voice ? `<p><b>${L('Voice')}</b> ${esc(p.voice)}</p>` : ''}${p.wants ? `<p><b>${L('Wants')}</b> ${esc(p.wants)}</p>` : ''}${p.hides ? `<p><b>${L('Hides')}</b> ${esc(p.hides)}</p>` : ''}
+        ${p.lastSaid ? `<p class="vtm-run-line">“${esc(p.lastSaid)}”</p>` : ''}
+        <label class="vtm-run-remember"><span>${L('Remembers')}</span><textarea class="vtm-cost-input" rows="3" data-remembers="${esc(m.name)}" data-actor="${esc(m.actorId)}" placeholder="${esc(L('RemembersHint'))}">${esc(p.remembers ?? '')}</textarea></label>
+        <div class="vtm-run-row"><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-talk="${esc(m.name)}" ${this.busy ? 'disabled' : ''}><i class="fa-solid fa-comments"></i> ${L('Talk')}</button>${m.actorId ? `<button type="button" class="vtm-cost-link" data-sheet="${m.actorId}"><i class="fa-solid fa-id-card"></i> ${L('Sheet')}</button>` : `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-makesheet="${esc(m.name)}" ${this.busy ? 'disabled' : ''} title="${esc(L('MakeSheetHint'))}"><i class="fa-solid fa-user-plus"></i> ${L('MakeSheet')}</button>`}</div>
+      </details>`
+    }
+    return this.section('people', L('PeopleMet'), 'fa-address-card', `<div class="vtm-run-people">${run.met.slice().reverse().map(card).join('')}</div>`, run.met.length)
+  }
+
+  /** Five names ready for whoever the players meet next. */
+  pocket (run) {
+    const names = run.pocket ?? []
+    const filling = pocketFilling()
+    const dis = this.busy ? 'disabled' : ''
+    const rows = names.map(n => `<li class="vtm-run-pocketname">
+      <div><b>${esc(n.name)}</b>${n.vibe ? ` <span class="vtm-cost-quiet">${esc(n.vibe)}</span>` : ''}<span class="vtm-cost-grow"></span><button type="button" class="vtm-cost-link" data-pocketskip="${esc(n.name)}" title="${L('SkipName')}"><i class="fa-solid fa-rotate"></i></button></div>
+      <input type="text" class="vtm-cost-input" data-pocketwho="${esc(n.name)}" value="${esc(this.pocketWho[n.name] ?? '')}" placeholder="${esc(L('PocketWho'))}">
+      <div class="vtm-run-row"><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-pockettalk="${esc(n.name)}" ${dis}><i class="fa-solid fa-comments"></i> ${L('Talk')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-pocketsheet="${esc(n.name)}" ${dis} title="${esc(L('MakeSheetHint'))}"><i class="fa-solid fa-user-plus"></i> ${L('MakeSheet')}</button></div>
+    </li>`).join('')
+    const body = `<ul class="vtm-run-pocket">${rows}</ul>${filling ? `<p class="vtm-cost-quiet"><i class="fa-solid fa-spinner fa-spin"></i> ${L('PocketFilling')}</p>` : names.length < 5 ? `<button type="button" class="vtm-cost-link" data-act="pocket-fill"><i class="fa-solid fa-plus"></i> ${L('PocketFill')}</button>` : ''}`
+    return this.section('pocket', L('NamePocket'), 'fa-id-badge', body, names.length)
+  }
 
   // -------------------------------------------------------------- doing
 
@@ -461,6 +570,50 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       if (!t) return
       logNote(run, t, /\b(roll|rolled|successes?|messy|bestial|crit)/i.test(t) ? 'roll' : 'note')
     }, 'keydown')
+
+    // 1.1.0: rolls
+    on('[data-pool]', (e, n) => {
+      e.preventDefault(); e.stopPropagation()
+      const box = root.getBoundingClientRect()
+      const b = n.getBoundingClientRect()
+      this.pick = { pool: n.dataset.pool, from: n.dataset.from ?? '', approach: n.dataset.approach ?? '', x: Math.min(b.left - box.left, box.width - 330), y: b.bottom - box.top + 4 }
+      this.draw()
+    })
+    on('[data-pickclose]', () => { this.pick = null; this.draw() })
+    const ask = how => async (e, n) => {
+      const p = this.pick
+      this.pick = null
+      await requestRoll(run, { actorId: n.dataset.rollask ?? n.dataset.rollhere, pool: p.pool, from: p.from, approach: p.approach, how })
+      if (how === 'ask') ui.notifications.info(L('RollAsked'))
+      this.draw()
+    }
+    on('[data-rollask]', ask('ask'))
+    on('[data-rollhere]', ask('here'))
+    if (this.away) { this.away.el.removeEventListener('mousedown', this.away.fn); this.away = null }
+    if (this.pick) {
+      const fn = ev => { if (!ev.target.closest?.('.vtm-run-pick') && !ev.target.closest?.('[data-pool]')) { this.pick = null; this.draw() } }
+      root.addEventListener('mousedown', fn)
+      this.away = { el: root, fn }
+    }
+
+    // 1.1.0: Beast watch, people, the name pocket
+    on('[data-fitbeast]', (e, n) => this.work(L('FittingBeast'), (signal, onStatus) => fitBeast(run, n.dataset.fitbeast, { signal, onStatus })))
+    this.openPeople ??= new Set()
+    on('[data-person]', (e, n) => { n.open ? this.openPeople.add(n.dataset.person) : this.openPeople.delete(n.dataset.person) }, 'toggle')
+    on('[data-remembers]', (e, n) => setRemembers(n.dataset.remembers, n.dataset.actor, n.value), 'change')
+    on('[data-makesheet]', (e, n) => this.work(L('MakingSheet', { name: n.dataset.makesheet }), () => makeSheet(run, n.dataset.makesheet).then(a => { ui.notifications.info(L('SheetMade', { name: a.name })); a.sheet?.render(true) })))
+    on('[data-pocketwho]', (e, n) => { this.pocketWho[n.dataset.pocketwho] = n.value }, 'input')
+    on('[data-pockettalk]', (e, n) => {
+      const name = n.dataset.pockettalk
+      const who = this.pocketWho[name] ?? ''
+      this.work(L('Talking', { name }), (signal, onStatus) => writeDialogue(run, name, { situation: [who && `${name} is ${who}`, run.where && `at ${run.where}`].filter(Boolean).join(', '), signal, onStatus }).then(async r => { await usePocket(run, name); return r }))
+    })
+    on('[data-pocketsheet]', (e, n) => {
+      const name = n.dataset.pocketsheet
+      this.work(L('MakingSheet', { name }), () => makeSheet(run, name, { who: this.pocketWho[name] ?? '' }).then(async a => { await usePocket(run, name); ui.notifications.info(L('SheetMade', { name: a.name })); a.sheet?.render(true) }))
+    })
+    on('[data-pocketskip]', (e, n) => skipPocket(run, n.dataset.pocketskip))
+    on('[data-act="pocket-fill"]', () => fillPocket(run).catch(err => { this.error = err.message; this.draw() }))
 
     // feed
     on('[data-toggle]', (e, n) => { if (e.target.closest('button')) return; const id = n.dataset.toggle; this.open.has(id) ? this.open.delete(id) : this.open.add(id); this.draw() })

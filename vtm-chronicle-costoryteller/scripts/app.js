@@ -21,8 +21,7 @@ import { renderMarkdown, escapeHtml as esc } from './markdown.js'
 import { addFile } from './library.js'
 import { MODULE_ID, newConversation, listConversations, loadConversation, saveConversation, deleteConversation } from './store.js'
 import { SessionRunnerApp } from './runner-app.js'
-import { onRunner, getRun } from './runner-world.js'
-import { elapsed } from './runner.js'
+import { onRunner } from './runner-world.js'
 import { openPersonaSettings } from './persona-settings.js'
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
@@ -64,7 +63,8 @@ export class CoStorytellerApp extends SessionRunnerApp {
     this.nav = shell.querySelector('.vtm-co-nav')
     this.root = part
     if (!this.unsub) this.unsub = onRunner(() => { if (this.tab === 'run') this.draw() })
-    if (!this.timer) this.timer = setInterval(() => { const c = this.root?.querySelector('[data-clock]'); const r = getRun(); if (c && r) c.textContent = game.i18n.format(`${MODULE_ID}.Runner.Elapsed`, { m: elapsed(r) }) }, 30000)
+    this.listenRolls()
+    if (!this.timer) this.timer = setInterval(() => { if (this.tab === 'run') this.tick() }, 30000)
     if (!this.convo) this.openConversation(setting('lastConversation', ''), { draw: false })
     this.draw()
   }

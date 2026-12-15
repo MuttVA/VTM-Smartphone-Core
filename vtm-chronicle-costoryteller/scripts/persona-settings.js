@@ -52,6 +52,8 @@ export class PersonaSettingsApp extends HandlebarsApplicationMixin(ApplicationV2
       <hr>
       <label class="vtm-cost-switch"><input type="checkbox" name="quiet" ${setting('quietTable', true) ? 'checked' : ''}> <b>${L('Runner.Quiet')}</b></label>
       <p class="vtm-cost-hint">${L('Runner.QuietHint')}</p>
+      <label class="vtm-cost-switch is-wrap"><input type="checkbox" name="warmStart" ${setting('warmStart', true) ? 'checked' : ''}> ${L('Runner.WarmStart')}</label>
+      <label class="vtm-cost-switch is-wrap"><input type="checkbox" name="beastWatch" ${setting('beastWatch', true) ? 'checked' : ''}> ${L('Runner.BeastWatch')}</label>
       <hr>
       <details class="vtm-cost-advanced"><summary>${L('Advanced')}</summary>
         <label class="vtm-cost-field"><span>${L('ToolModeLabel')}</span><select class="vtm-cost-input" name="toolMode">${['auto', 'native', 'json'].map(m => `<option value="${m}" ${mode === m ? 'selected' : ''}>${L(`ToolMode.${m}`)}</option>`).join('')}</select></label>
@@ -83,6 +85,8 @@ export class PersonaSettingsApp extends HandlebarsApplicationMixin(ApplicationV2
     on('[name="quiet"]', async (e, n) => { await (n.checked ? goQuiet() : goLoud()); ui.notifications.info(L(n.checked ? 'Runner.QuietOn' : 'Runner.QuietOff')) }, 'change')
     on('[name="toolMode"]', async (e, n) => { await game.settings.set(MODULE_ID, 'toolMode', n.value) }, 'change')
     on('[name="includeTable"]', async (e, n) => { await game.settings.set(MODULE_ID, 'includeTable', n.checked) }, 'change')
+    on('[name="warmStart"]', async (e, n) => { await game.settings.set(MODULE_ID, 'warmStart', n.checked) }, 'change')
+    on('[name="beastWatch"]', async (e, n) => { await game.settings.set(MODULE_ID, 'beastWatch', n.checked) }, 'change')
     on('[data-act="fresh-start"]', async () => {
       const parts = Object.keys(PARTS).filter(id => root.querySelector(`[name="fresh-${id}"]`)?.checked)
       if (!parts.length) return ui.notifications.warn(L('Fresh.NonePicked'))

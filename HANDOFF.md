@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 1.0.0 |
+| vtm-chronicle-costoryteller | 1.1.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.56.1 |
@@ -66,6 +66,17 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-15, evening): Co-Storyteller 1.1.0, Runner QOL
+
+Poorly picked 1, 3, 7, 8, 9 and 10 from a list of ten. Engine in runner-world.js, pure parts in runner.js, UI in runner-app.js:
+- Warm start: `warmUp(run)` after writeOutline pre-writes the first place (`placeData`) and SPC (`dialogueData`) into an in-memory map; `describePlace`/`writeDialogue` use `takeWarm`. World setting `warmStart`.
+- Rolls: `parsePool` maps pool text to wod5e paths (disciplines.sorcery / alchemy). `requestRoll` with how 'ask' whispers a chat card (flag rollAsk; button bound on every client by `installRollCards`, which is called in init) or 'here' calls `WOD5E.api.RollFromDataset` (selectDialog false, valuePaths, selectors, difficulty). The lead GM's createChatMessage watch (`onRollMessage`) matches pending requests, logs a 'roll' entry and calls `onRolled` listeners (the dialogue's Answer box).
+- People: the store journal flag `people.<key>` (normalizePerson); `rememberFrom` after every dialogue/turn (turns now return `remember`); `memoryBlock` goes into dialogueRequest. `makeSheet` uses Forge api.quickSpc.
+- Beast watch: entry kind 'beast' (`beastNote`, COMPULSIONS by clan) on Hunger crossing 4 (`watchHunger`, primed per run) or messy/bestial rolls; `fitBeast` asks the model. World setting `beastWatch`.
+- Night clock: `nightClock` + `gameNow()` (Calendar), dawn 6 AM.
+- Name pocket: `run.pocket` (5), `fillPocket` (Real Names, else `pocketRequest`), `usePocket` settles, `skipPocket`, `returnPocket` on End.
+- Smoke test covers all six (13 AI requests). Untested in real Foundry (wod5e roll dataset `difficulty` and the renderChatMessageHTML button are the parts most likely to need a tweak).
 
 ## What changed recently (2026-12-15, later): Co-Storyteller 1.0.0, rebuilt as Run + Talk
 

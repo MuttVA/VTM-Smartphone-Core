@@ -44,7 +44,7 @@ const special = {
   coteriesList: '() => []',
   addRecap: 'async r => { window.recaps = [...(window.recaps ?? []), r] }'
 }
-const bridge = bridgeNames.map(n => `export const ${n} = ${special[n] ?? '() => undefined'}`).join('\n') + "\nexport const forgeApi = () => null\n"
+const bridge = bridgeNames.map(n => `export const ${n} = ${special[n] ?? '() => undefined'}`).join('\n') + "\nexport const forgeApi = () => ({ quickSpc: async ({ request }) => { window.quick = request; return { actor: window.makeSpc(request) } } })\n"
 
 const OUTLINE = {
   title: 'Blood Money on Fremont',
@@ -61,11 +61,13 @@ const REPLIES = [
   [/session outline as JSON/, OUTLINE],
   [/have just arrived at/, { name: 'Golden Gate', kind: 'casino', readAloud: 'Cigarette smoke hangs under the low ceiling.\n\nA slot machine pays out somewhere.', short: 'The Gate again, smoke and bells.', senses: { sight: 'yellow light', sound: 'slots', smell: 'smoke', blood: 'a cut on a dealer\'s thumb, loud to Marco at Hunger 4' }, whoIsHere: [{ name: 'Lena Cruz', what: 'nursing a drink', hook: 'she called' }], details: [{ what: 'a man watching the door', notice: 'Wits + Awareness 3' }], feeding: { prey: 'drunk tourists', pool: 'Cha + Persuasion 3', risk: 'cameras' }, masquerade: 'cameras everywhere', trouble: 'security', exits: ['Fremont Street'], hooks: ['Lena'] }],
   [/branching dialogue/, { spc: 'Lena Cruz', attitude: 'nervous', appearance: 'Lena sits with her back to the wall.', opening: 'You\'re late, boss.', voice: 'clipped', wants: 'out', hides: 'the sellout', leverage: 'her brother', branches: [{ approach: 'Ask about the money', type: 'ask', roll: '', success: { says: 'It\'s handled.', reveals: 'it isn\'t' }, failure: {}, followUps: [{ approach: 'Push her', roll: 'Manipulation + Intimidation 3', success: { says: 'Okay, okay.', reveals: 'the Prince' }, failure: { says: 'Back off.', consequence: 'she bolts' } }] }, { approach: 'Dominate her', type: 'discipline', roll: 'Cha + Dominate 2', success: { says: 'The Prince has it.', reveals: 'everything' }, failure: { says: 'What are you—', consequence: 'Masquerade risk' } }], ifAttacked: 'she runs, Dex + Athletics 5', exitLine: 'I gotta go.' }],
-  [/A player says or does/, { action: 'She looks at the door.', says: 'Fine. It\'s the Prince\'s money now.', reveals: 'the Prince took it', attitude: 'scared', roll: '', branches: [{ approach: 'Promise protection', roll: 'Cha + Persuasion 3', success: { says: 'You\'d do that?' }, failure: { says: 'Nobody can.' } }] }],
+  [/A player says or does/, { action: 'She looks at the door.', says: 'Fine. It\'s the Prince\'s money now.', reveals: 'the Prince took it', attitude: 'scared', roll: '', remember: 'Marco promised to keep her brother out of it', branches: [{ approach: 'Promise protection', roll: 'Cha + Persuasion 3', success: { says: 'You\'d do that?' }, failure: { says: 'Nobody can.' } }] }],
   [/encounter table came up|random encounter/, { title: 'The tail', readAloud: 'A man in a Raiders cap has been behind you for three blocks.', setup: 'He works for the Prince.', who: [{ name: 'Dwayne Hollis', what: 'ghoul', wants: 'report', pools: 'Dex + Firearms 5, Health 6' }], howItPlays: ['He follows', 'He calls in'], rolls: [{ what: 'shake him', pool: 'Dex + Streetwise 3', win: 'lost', fail: 'he calls' }], escalation: 'two more arrive', outs: ['talk', 'run'], tieIn: 'the Prince', aftermath: 'a witness' }],
   [/Something should happen|fires now/, { title: 'Sirens', readAloud: 'Red and blue wash the street.', whatChanged: 'LVMPD is on Fremont', whoReacts: [{ name: 'Lena Cruz', how: 'panics' }], gmMoves: ['raise Heat'], ifIgnored: 'arrests' }],
   [/Flesh out this mission|Give me a mission/, { title: 'Collect the cut', giver: 'Lena Cruz', pitch: 'Forty grand, boss. Tonight.', objective: 'collect $40k', where: 'Desert road', steps: ['meet', 'count'], complications: ['cops', 'Marco\'s Hunger'], twist: 'it\'s a setup', reward: 'a boon', failure: 'Heat', deadline: 'dawn' }],
   [/Write the recap/, '## Recap\nMarco met Lena at the Golden Gate.\n\n### Open threads\n- The Prince has the money.'],
+  [/ready names for people/, { names: [{ name: 'Rosa Vega', vibe: 'cocktail waitress' }, { name: 'Dwight Ames', vibe: 'pit boss' }, { name: 'Kenji Mori', vibe: 'valet' }, { name: 'Tasha Boone', vibe: 'cop' }, { name: 'Lyle Price', vibe: 'loan shark' }] }],
+  [/Beast watch for/, { howItShows: 'Dahlia cannot look away from the dealer\'s throat.', temptation: 'the dealer\'s cut thumb', readAloud: 'The thumb bleeds a little. Only you can smell it.', resist: 'Composure + Resolve 3', giveIn: 'she feeds in the bathroom' }],
   [/Pitch me a twist for Lena/, { reply: 'Oh, babe. **Lena is pregnant**, and the father is a Ventrue ghoul.', cards: [] }],
   [/mid-session/, 'Call for **Wits + Awareness** at Difficulty 3.\n\n> The dealer\'s eyes flick to the door.']
 ]
@@ -128,6 +130,13 @@ try {
   assert.match(asked[0].user, /Tonight's focus: Lena calls in a favour/)
   assert.match(asked[0].user, /Masquerade Heat: 2 of 5/)
   assert.equal(await p.locator('.vtm-run-d10 li').count(), 10)
+  // 1.1.0: warm start writes the first place and SPC ahead; the night clock; the name pocket
+  await p.waitForSelector('.vtm-run-warm.is-ready', { timeout: 15000 })
+  assert.match(await p.locator('.vtm-run-warm').textContent(), /Golden Gate, Lena Cruz/)
+  assert.match(await p.locator('[data-nightclock]').textContent(), /6h 20m to dawn[\s\S]*Scene 1 of 2/)
+  await p.waitForSelector('.vtm-run-pocketname', { timeout: 15000 })
+  assert.equal(await p.locator('.vtm-run-pocketname').count(), 5, 'five names in the pocket')
+  const before = asked.length
   await shot(p, '2-outline')
 
   // post the intro
@@ -137,15 +146,17 @@ try {
   // a place from the outline
   await p.click('.vtm-run-outline [data-goplace="Golden Gate"]')
   await idle(p)
+  assert.equal(asked.length, before, 'the warm place opens with no new request')
   assert.match(await p.locator('.vtm-run-chip.is-where').textContent(), /Golden Gate/)
   assert.ok(await p.locator('.vtm-run-entry.is-place.is-open .vtm-run-senses').count(), 'senses shown')
-  assert.match(asked.at(-1).user, /from tonight's outline: casino; the oldest casino downtown/)
+  assert.ok(asked.some(a => /from tonight's outline: casino; the oldest casino downtown/.test(a.user)), 'the place request (warm or not) carries the outline')
   await shot(p, '3-place')
 
   // talk to the SPC from the place
   await p.click('.vtm-run-entry.is-place [data-talk="Lena Cruz"]')
   await idle(p)
-  assert.match(asked.at(-1).user, /LENA CRUZ'S SHEET/, 'her sheet goes with the request')
+  assert.equal(asked.length, before, 'the warm SPC opens with no new request')
+  assert.ok(asked.some(a => /LENA CRUZ'S SHEET/.test(a.user)), 'her sheet goes with the request')
   assert.ok(await p.locator('.vtm-run-who.is-spc:has-text("Lena Cruz")').count(), 'Lena joins the table strip')
   assert.equal(await p.locator('.vtm-run-entry.is-dialogue .vtm-run-branches:not(.is-sub) > .vtm-run-branch').count(), 2)
   await p.click('.vtm-run-entry.is-dialogue .vtm-run-branch summary >> text=Ask about the money')
@@ -156,12 +167,48 @@ try {
   await idle(p)
   assert.match(asked.at(-1).user, /A player says or does: Ask about the money\nThe roll: messy critical/)
   assert.ok(await p.locator('.vtm-run-turn:has-text("Prince\'s money")').count(), 'her answer shows')
+  // pocket card: she remembers the promise, across sessions
+  await p.click('.vtm-run-person[data-person="Lena Cruz"] summary')
+  assert.match(await p.inputValue('[data-remembers="Lena Cruz"]'), /promised to keep her brother out of it/)
+  // a clickable pool: roll it here, the critical lands in her Answer box
+  await p.click('.vtm-run-entry.is-dialogue .vtm-run-branch summary >> text=Dominate her')
+  await p.click('.vtm-run-entry.is-dialogue button.vtm-run-pool.is-roll:visible >> nth=0')
+  await p.waitForSelector('.vtm-run-pick [data-rollhere="pc1"]')
+  await p.click('.vtm-run-pick [data-rollhere="pc1"]')
+  await p.waitForFunction(() => window.rolled)
+  assert.equal(await p.evaluate(() => window.rolled.dataset.valuePaths), 'attributes.charisma.value disciplines.dominate.value')
+  assert.equal(await p.evaluate(() => window.rolled.dataset.difficulty), 2)
+  await p.waitForSelector('.vtm-run-entry.is-roll')
+  assert.equal(await p.inputValue('.vtm-run-entry.is-dialogue [data-said]'), 'Dominate her')
+  assert.equal(await p.inputValue('.vtm-run-entry.is-dialogue [data-saidresult]'), 'critical')
+  // ask the player instead: a whispered roll card
+  await p.click('.vtm-run-entry.is-dialogue button.vtm-run-pool.is-roll:visible >> nth=0')
+  await p.click('.vtm-run-pick [data-rollask="pc1"]')
+  const card = await p.evaluate(() => window.chat.at(-1))
+  assert.match(card.content, /Marco Vale<\/b>, roll <b>Charisma \+ Dominate/)
+  assert.deepEqual(card.whisper.sort(), ['gm', 'u1'])
   await shot(p, '4-dialogue')
 
   // hunger click updates the sheet and the strip
   await p.click('.vtm-run-strip [data-hunger="pc1:1"]')
   await p.waitForFunction(() => document.querySelectorAll('.vtm-run-strip .vtm-run-who.is-pc')[0].querySelectorAll('.vtm-run-drop.is-on').length === 5)
   assert.ok(await p.locator('.vtm-run-strip .vtm-run-who:has-text("Marco") .vtm-run-stat.is-hot').count(), 'Hunger 5 shows hot')
+  assert.equal(await p.locator('.vtm-run-entry.is-beast').count(), 0, 'Marco was already at Hunger 4: no new Beast line')
+  // Beast watch: Dahlia climbs to Hunger 4
+  for (let i = 0; i < 3; i++) { await p.click('.vtm-run-strip [data-hunger="pc2:1"]'); await p.waitForTimeout(60) }
+  await p.waitForSelector('.vtm-run-entry.is-beast')
+  assert.match(await p.locator('.vtm-run-entry.is-beast').textContent(), /Hunger[\s\S]*Only you see this/)
+  await p.click('[data-fitbeast]')
+  await idle(p)
+  assert.ok(await p.locator('.vtm-run-entry.is-beast:has-text("dealer")').count(), 'the Beast line fits the scene')
+  await shot(p, '4b-beast')
+  // the name pocket: make a sheet for Rosa Vega
+  await p.fill('[data-pocketwho="Rosa Vega"]', 'cocktail waitress at the Golden Gate')
+  await p.click('[data-pocketsheet="Rosa Vega"]')
+  await idle(p)
+  assert.match(await p.evaluate(() => window.quick), /^named Rosa Vega: cocktail waitress at the Golden Gate/)
+  await p.waitForFunction(() => !document.querySelector('[data-pocketwho="Rosa Vega"]'))
+  assert.equal(await p.locator('.vtm-run-person[data-person="Rosa Vega"] [data-sheet]').count(), 1, 'Rosa is met, with her new sheet')
 
   // encounter roll, event, mission, ask
   await p.click('[data-act="roll-encounter"]')

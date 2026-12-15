@@ -24,14 +24,17 @@ actors.get = id => actors.find(a => a.id === id)
 actors.contents = actors
 const hooks = {}
 window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), once: () => {}, callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) }
-const store = { id: 'j1', name: 'VtM Session Runner (GM only)', f: { 'vtm-chronicle-costoryteller': { isRunner: true, runs: [] } }, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { (this.f[m] ??= {})[k] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, pages: { contents: [] } }
+const store = { id: 'j1', name: 'VtM Session Runner (GM only)', f: { 'vtm-chronicle-costoryteller': { isRunner: true, runs: [] } }, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { let o = (this.f[m] ??= {}); const ks = k.split('.'); for (const x of ks.slice(0, -1)) o = (o[x] ??= {}); o[ks.at(-1)] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, pages: { contents: [] } }
 const journals = []
 const mkDoc = (o) => Object.assign(o, { f: o.f ?? {}, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { (this.f[m] ??= {})[k] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, async update (d) { if (d.name) this.name = d.name; if (d.text) this.text = d.text }, sheet: { render () {} } })
 const mkPages = (list = []) => { const pages = list.map((p, i) => mkDoc({ id: 'p' + i, ...p })); return { contents: pages, get: id => pages.find(p => p.id === id), map: f => pages.map(f), filter: f => pages.filter(f), find: f => pages.find(f), [Symbol.iterator]: () => pages[Symbol.iterator]() } }
 window.JournalEntry = { create: async d => { const j = mkDoc({ id: 'jx' + journals.length, name: d.name, f: JSON.parse(JSON.stringify(d.flags ?? {})), pages: mkPages(d.pages) }); j.createEmbeddedDocuments = async (t, list) => list.map(p => { const pg = mkDoc({ id: 'pg' + Math.random().toString(36).slice(2, 8), ...p }); pg.delete = async () => { j.pages.contents.splice(j.pages.contents.indexOf(pg), 1) }; j.pages.contents.push(pg); return pg }); journals.push(j); return j } }
 window.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0 } }
 window.chat = []
-window.ChatMessage = { create: async m => { window.chat.push(m) } }
+window.ChatMessage = { create: async m => { window.chat.push(m) }, getSpeakerActor: s => actors.get(s?.actor) ?? null }
+window.makeSpc = request => { const name = (request.match(/^named ([^:]+):/) ?? [])[1] ?? 'Someone'; const a = mkActor('q' + actors.length, name, 'spc', { spcType: 'mortal', health: { max: 5 }, willpower: { max: 3 }, headers: {} }, false, ''); actors.push(a); return a }
+// wod5e's roll: records the dataset and posts a roll that comes up 10, 10, 3 (a critical), as the chat hook would see it
+window.WOD5E = { api: { RollFromDataset: async ({ dataset, actor }) => { window.rolled = { dataset, actor: actor.id }; window.Hooks.callAll('createChatMessage', { speaker: { actor: actor.id }, rolls: [{ options: { system: 'vampire', title: dataset.label, difficulty: dataset.difficulty }, terms: [{ results: [{ result: 10 }, { result: 10 }, { result: 3 }] }, {}, { results: [{ result: 5 }] }] }] }) } } }
 window.ui = { notifications: { info: m => console.log('INFO', m), error: m => console.log('ERR', m), warn: m => console.log('WARN', m) } }
 const i18n = {}
 window.game = {

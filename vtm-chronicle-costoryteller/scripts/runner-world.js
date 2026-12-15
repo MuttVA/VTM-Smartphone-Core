@@ -10,7 +10,8 @@
  * thing that reaches them is a read-aloud the Storyteller posts to chat.
  */
 
-import { chronicleCity, requestContext, presentNames, extractJson, MEMORY_PRECEDENCE, TONE_NOTE, castOfWorld, takeRealNames, settleRealNames, realNamesOn, addRecap, FORGE_ID, normalizeSession } from './forge-bridge.js'
+import { chronicleCity, requestContext, presentNames, extractJson, MEMORY_PRECEDENCE, TONE_NOTE, castOfWorld, takeRealNames, settleRealNames, realNamesOn, addRecap, FORGE_ID, normalizeSession, forgeApi } from './forge-bridge.js'
+import { readRoll, faces } from './live.js'
 import { callModel } from './model.js'
 import { findActor, sheetText } from './tools.js'
 import { MODULE_ID } from './store.js'
@@ -20,7 +21,8 @@ import { DEFAULT_NAME, DEFAULT_PERSONA } from './persona.js'
 import {
   normalizeState, tableBlock, storySoFar, runnerSystem, outlineRequest, placeRequest, dialogueRequest, turnRequest, encounterRequest, eventRequest,
   missionRequest, askRequest, recapRequest, normalizeOutline, normalizeTurn, NORMALIZE, newRun, normalizeRun, addEntry, meet, readJson, findIn,
-  gistOf, quietPlan, KEEP_RUNS
+  gistOf, quietPlan, KEEP_RUNS, parsePool, rollResult, beastNote, beastRequest, normalizeBeast, normalizePerson, personKey, rememberFrom, memoryBlock,
+  normalizePocketName, pocketRequest, uid
 } from './runner.js'
 
 const NAME = 'VtM Session Runner (GM only)'
@@ -79,6 +81,15 @@ export function statesFor (run) {
   const met = (run?.met ?? []).map(m => (m.actorId && game.actors?.get(m.actorId)) || findActor(m.name)).filter(a => a && !a.hasPlayerOwner)
   const seen = new Set()
   return [...pcs.map(a => actorState(a, true)), ...met.map(a => actorState(a, false))].filter(s => (seen.has(s.id) ? false : seen.add(s.id)))
+}
+
+/** The in-game date and time from the Calendar, or null. */
+export function gameNow () {
+  try {
+    const api = game.modules.get(CALENDAR_ID)?.active ? game.modules.get(CALENDAR_ID).api : null
+    const d = api?.getCurrentDate?.()
+    return d instanceof Date ? d : d ? new Date(d) : null
+  } catch { return null }
 }
 
 function clock () {
@@ -196,6 +207,7 @@ export async function resumeRun (id) {
   current = r
   await game.settings.set(MODULE_ID, 'runner', { id: r.id })
   await saveRun({ now: true })
+  primeHunger(r)
   changed()
   return r
 }
@@ -260,6 +272,7 @@ async function askJson (year, user, { signal, onStatus, label = 'Writing' } = {}
 export async function startRun ({ focus = '', pcIds = [], minutes = 240, prepId = '' } = {}, { signal, onStatus = () => {} } = {}) {
   const run = newRun({ focus, pcIds, minutes, prepId })
   current = run
+  primeHunger(run)
   await game.settings.set(MODULE_ID, 'runner', { id: run.id })
   await saveRun({ now: true })
   changed()
@@ -284,14 +297,16 @@ export async function writeOutline (run, { signal, onStatus = () => {} } = {}) {
   run.scene = run.outline.scenes[0]?.id ?? ''
   await saveRun({ now: true })
   changed()
+  warmUp(run)
+  if (!run.pocket?.length) fillPocket(run).catch(err => console.warn(`${MODULE_ID} | name pocket`, err))
   return run
 }
 
-/** Describe a place the players arrive at. Sets where they are. */
-export async function describePlace (run, place, { doing = '', signal, onStatus = () => {} } = {}) {
+/** The description of a place (nothing on the log yet). */
+async function placeData (run, place, { doing = '', signal, onStatus = () => {} } = {}) {
   const known = findIn(run.outline?.places, place)
-  run.where = known?.name ?? place
   const t = tableNow(run)
+  t.where = known?.name ?? place
   const lore = (game.journal?.contents ?? []).find(j => j.getFlag(FORGE_ID, 'kind') === 'lore' && j.name.toLowerCase() === String(place).toLowerCase())
   const loreText = lore ? lore.pages.contents.map(p => strip(p.text?.content)).join('\n').slice(0, 4000) : ''
   const ctx = await context(`${place}\n${doing}`)
@@ -300,33 +315,56 @@ export async function describePlace (run, place, { doing = '', signal, onStatus 
   const obj = await askJson(t.year, user, { signal, onStatus, label: `Describing ${place}` })
   await settle(n.pool, obj)
   const d = NORMALIZE.place(obj)
-  d.name ||= place
+  d.name ||= known?.name ?? place
+  return d
+}
+
+/** Describe a place the players arrive at. Sets where they are. Uses the warm copy when there is one. */
+export async function describePlace (run, place, { doing = '', signal, onStatus = () => {} } = {}) {
+  const known = findIn(run.outline?.places, place)
+  run.where = known?.name ?? place
+  const d = (!doing && await takeWarm(run, 'place', known?.name ?? place, onStatus)) || await placeData(run, place, { doing, signal, onStatus })
   const e = addEntry(run, 'place', d.name, d)
   touchRun()
   return e
 }
 
-/** Branching dialogue for an SPC. Adds them to who was met tonight. */
-export async function writeDialogue (run, spc, { situation = '', signal, onStatus = () => {} } = {}) {
+/** Who an SPC name means: the sheet if there is one (not a player character). */
+function spcActor (run, spc) {
   const known = findIn(run.outline?.spcs, spc)
   const a = findActor(known?.name ?? spc)
-  const name = a && !a.hasPlayerOwner ? a.name : (known?.name ?? spc)
-  meet(run, name, a && !a.hasPlayerOwner ? a.id : '')
+  const actor = a && !a.hasPlayerOwner ? a : null
+  return { known, actor, name: actor ? actor.name : (known?.name ?? spc) }
+}
+
+/** Branching dialogue for an SPC (nothing on the log yet). */
+async function dialogueData (run, spc, { situation = '', signal, onStatus = () => {} } = {}) {
+  const { known, actor: a, name } = spcActor(run, spc)
   const t = tableNow(run)
   let sheet = ''
-  if (a && !a.hasPlayerOwner) {
+  if (a) {
     try {
       const entry = castOfWorld({ all: true }).find(e => e.id === a.id)
       sheet = [sheetText(a), entry?.bio && `STORY\n${String(entry.bio).slice(0, 4000)}`].filter(Boolean).join('\n\n')
     } catch { sheet = sheetText(a) }
   }
   const ctx = await context(`${name}\n${situation}`)
-  const user = dialogueRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, spc: name, sheet, known, situation, where: run.where })
+  const memory = memoryBlock(personOf(name, a?.id ?? ''))
+  const user = dialogueRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, spc: name, sheet, known, situation, where: run.where, memory })
   const obj = await askJson(t.year, user, { signal, onStatus, label: `Writing ${name}'s dialogue` })
   const d = NORMALIZE.dialogue(obj)
   d.spc ||= name
-  d.actorId = a && !a.hasPlayerOwner ? a.id : ''
+  d.actorId = a?.id ?? ''
+  return d
+}
+
+/** Branching dialogue for an SPC. Adds them to who was met tonight. Uses the warm copy when there is one. */
+export async function writeDialogue (run, spc, { situation = '', signal, onStatus = () => {} } = {}) {
+  const { name, actor } = spcActor(run, spc)
+  meet(run, name, actor?.id ?? '')
+  const d = (await takeWarm(run, 'spc', name, onStatus)) || await dialogueData(run, spc, { situation, signal, onStatus })
   const e = addEntry(run, 'dialogue', `Talking to ${d.spc}`, d)
+  await rememberPerson(run, d)
   touchRun()
   return e
 }
@@ -341,6 +379,7 @@ export async function continueDialogue (run, entryId, said, { result = '', signa
   e.data.turns = [...(e.data.turns ?? []), turn]
   if (turn.attitude) e.data.attitude = turn.attitude
   e.gist = gistOf('dialogue', e.data)
+  await rememberPerson(run, e.data, turn)
   touchRun()
   return turn
 }
@@ -434,6 +473,8 @@ export function logNote (run, text, kind = 'note') {
 /** End the session: everything goes into a journal (outline, log, recap). */
 export async function endRun (run) {
   run.endedAt = Date.now()
+  coolDown(run)
+  await returnPocket(run)
   const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
   const p = t => String(t ?? '').split(/\n\s*\n/).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('')
   const o = run.outline
@@ -518,10 +559,306 @@ export const quietRows = () => quietPlan(read, has).length
 
 /** Redraw the open Runner when a sheet at the table changes. */
 export function installRunnerWatchers () {
+  const r0 = getRun()
+  if (r0) primeHunger(r0)
   Hooks.on('updateActor', a => {
     const r = getRun()
     if (!r) return
-    if ((r.pcIds.length ? r.pcIds.includes(a.id) : a.hasPlayerOwner) || r.met.some(m => m.actorId === a.id || m.name === a.name)) changed()
+    const atTable = r.pcIds.length ? r.pcIds.includes(a.id) : a.hasPlayerOwner
+    if (atTable) watchHunger(r, a)
+    if (atTable || r.met.some(m => m.actorId === a.id || m.name === a.name)) changed()
   })
+  Hooks.on('createChatMessage', m => { try { onRollMessage(m) } catch (err) { console.error(`${MODULE_ID} |`, err) } })
   Hooks.on('updateSetting', s => { if (s.key === `${MODULE_ID}.runner`) { if (current && current.id !== setting('runner', {})?.id) current = null; changed() } })
+}
+
+
+// ------------------------------------------------------------------ 1.1.0: warm start
+
+const warm = new Map() // `${runId}|${kind}|${name}` -> { promise, data, label }
+let warmAbort = null
+const wkey = (run, kind, name) => `${run.id}|${kind}|${String(name).toLowerCase().trim()}`
+const warmOn = () => setting('warmStart', true) !== false
+
+/** After the outline: quietly pre-write the first place and the first SPC, so the first two clicks come back at once. */
+export function warmUp (run) {
+  coolDown(run)
+  if (!warmOn() || !run?.outline) return
+  const o = run.outline
+  const first = o.scenes[0]
+  const place = findIn(o.places, first?.place ?? '')?.name || first?.place || o.places[0]?.name
+  const spc0 = (place && o.spcs.find(p => p.where && p.where.toLowerCase() === place.toLowerCase())?.name) || o.spcs[0]?.name
+  const spc = spc0 ? spcActor(run, spc0).name : ''
+  warmAbort = new AbortController()
+  const signal = warmAbort.signal
+  const go = (kind, name, fn) => {
+    if (!name) return
+    const k = wkey(run, kind, name)
+    const slot = { label: name, kind, data: null, failed: false }
+    slot.promise = fn().then(d => { slot.data = d; changed(); return d }).catch(err => { slot.failed = true; if (err?.name !== 'AbortError') console.warn(`${MODULE_ID} | warm start`, err); changed(); return null })
+    warm.set(k, slot)
+  }
+  go('place', place, () => placeData(run, place, { signal }))
+  go('spc', spc, () => dialogueData(run, spc, { situation: place ? `at ${place}` : '', signal }))
+  changed()
+}
+
+/** Stop warming and forget what was warmed for this run. */
+export function coolDown (run) {
+  warmAbort?.abort()
+  warmAbort = null
+  for (const k of [...warm.keys()]) if (!run || k.startsWith(`${run.id}|`)) warm.delete(k)
+}
+
+/** What is warm for the header: [{ kind, label, ready }]. */
+export const warmState = run => [...warm.entries()].filter(([k, v]) => run && k.startsWith(`${run.id}|`) && !v.failed).map(([, v]) => ({ kind: v.kind, label: v.label, ready: !!v.data }))
+
+/** Use a warm copy once (waiting for it if it is still being written). */
+async function takeWarm (run, kind, name, onStatus = () => {}) {
+  const k = wkey(run, kind, name)
+  const slot = warm.get(k)
+  if (!slot) return null
+  warm.delete(k)
+  if (!slot.data) onStatus(`Almost ready: ${name}…`)
+  const d = slot.data ?? await slot.promise
+  changed()
+  return d ? foundry.utils.deepClone(d) : null
+}
+
+// ------------------------------------------------------------------ 1.1.0: people remembered across sessions
+
+const safeKey = k => k.replace(/[^a-zA-Z0-9]/g, '_')
+const peopleAll = () => findStore()?.getFlag(MODULE_ID, 'people') ?? {}
+
+/** What the Runner remembers about someone, or null. */
+export function personOf (name = '', actorId = '') {
+  const all = peopleAll()
+  const p = (actorId && all[safeKey(personKey('', actorId))]) || all[safeKey(personKey(name))] || Object.values(all).find(x => x?.name && name && x.name.toLowerCase() === String(name).toLowerCase())
+  return p ? normalizePerson(p) : null
+}
+
+async function savePerson (p) {
+  let j = findStore()
+  if (!j) { await saveRun({ now: true }); j = findStore() }
+  if (!j) return
+  await j.setFlag(MODULE_ID, `people.${safeKey(personKey(p.name, p.actorId))}`, p)
+}
+
+async function rememberPerson (run, d, turn = null) {
+  try {
+    const was = personOf(d.spc, d.actorId) ?? { name: d.spc }
+    await savePerson(rememberFrom(was, d, { session: run.outline?.title ?? '', turn }))
+  } catch (err) { console.warn(`${MODULE_ID} | remember person`, err) }
+}
+
+/** The Storyteller's own edit of what someone remembers. */
+export async function setRemembers (name, actorId, text) {
+  const p = personOf(name, actorId) ?? normalizePerson({ name, actorId })
+  p.remembers = String(text ?? '').slice(0, 2000)
+  await savePerson(p)
+  changed()
+}
+
+/** Make a sheet for someone met tonight who has none (the Forge's Quick SPC, named as they are). */
+export async function makeSheet (run, name, { who = '' } = {}) {
+  const api = forgeApi()
+  if (!api?.quickSpc) throw new Error('The Forge\'s Quick SPC is not available.')
+  const p = personOf(name) ?? {}
+  const request = `named ${name}: ${[who, p.wants && `wants ${p.wants}`, p.voice && `voice: ${p.voice}`, p.hides && `hides ${p.hides}`, run.where && `met at ${run.where}`].filter(Boolean).join('; ') || `someone the coterie met tonight in ${chronicleCity()}`}`
+  const got = await api.quickSpc({ request, place: run.where ?? '' })
+  const actor = got?.actor
+  if (!actor) throw new Error('The Forge did not make the sheet.')
+  const m = run.met.find(x => x.name.toLowerCase() === name.toLowerCase())
+  if (m) m.actorId = actor.id
+  else meet(run, actor.name, actor.id)
+  for (const e of run.log) if (e.kind === 'dialogue' && e.data?.spc?.toLowerCase() === name.toLowerCase()) e.data.actorId = actor.id
+  if (p.name) await savePerson({ ...p, actorId: actor.id })
+  touchRun()
+  return actor
+}
+
+// ------------------------------------------------------------------ 1.1.0: asking for a roll
+
+const pending = new Map() // id -> { actorId, label, paths, difficulty, from, approach, at }
+const rolledFns = new Set()
+export const onRolled = fn => { rolledFns.add(fn); return () => rolledFns.delete(fn) }
+const ownersOf = a => (game.users?.filter?.(u => !u.isGM && (a.testUserPermission?.(u, 'OWNER') || u.character?.id === a.id)) ?? [])
+
+/**
+ * Ask for a roll of a pool the Runner wrote. how 'ask' whispers the player a card with a Roll button; 'here' opens the roll on this screen.
+ * The result comes back on the log, and to the dialogue it came from (onRolled).
+ */
+export async function requestRoll (run, { actorId, pool, from = '', approach = '', how = 'ask' } = {}) {
+  const a = game.actors?.get(actorId)
+  if (!a) return
+  const p = parsePool(pool) ?? { label: String(pool).split(/[:;(]/)[0].trim(), paths: [], difficulty: 0 }
+  const id = uid()
+  pending.set(id, { actorId, label: p.label, paths: p.paths, difficulty: p.difficulty, from, approach, at: Date.now(), runId: run.id })
+  const req = { id, actorId, label: p.label, paths: p.paths, difficulty: p.difficulty }
+  if (how === 'here') return rollFor(a, req)
+  const owners = ownersOf(a)
+  const gms = game.users?.filter?.(u => u.isGM) ?? []
+  const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
+  await ChatMessage.create({
+    content: `<div class="vtm-cost-chat is-rollask"><p><b>${esc(a.name)}</b>, roll <b>${esc(p.label)}</b>${p.difficulty ? ` (Difficulty ${p.difficulty})` : ''}${approach ? `: ${esc(approach)}` : ''}.</p><button type="button" data-cost-roll="${id}"><i class="fa-solid fa-dice-d10"></i> Roll ${esc(p.label)}</button></div>`,
+    whisper: [...new Set([...owners, ...gms].map(u => u.id))],
+    speaker: { alias: game.i18n.localize(`${MODULE_ID}.Live.Narrator`) },
+    flags: { [MODULE_ID]: { rollAsk: req } }
+  })
+  return id
+}
+
+/** wod5e's own roll for these traits (its dialog, so Willpower and modifiers still work). */
+function rollFor (actor, req) {
+  const api = globalThis.WOD5E?.api
+  if (!api?.RollFromDataset) { ui.notifications.warn('wod5e\'s roll API is not available: roll from the sheet.'); return actor.sheet?.render(true) }
+  if (!req.paths?.length) return api.RollFromDataset({ dataset: { selectDialog: true }, actor })
+  const selectors = [...new Set(req.paths.flatMap(p => [p, ...p.split('.')]))]
+  return api.RollFromDataset({ dataset: { selectDialog: false, label: req.label, valuePaths: req.paths.map(p => `${p}.value`).join(' '), selectors: selectors.join(' '), difficulty: req.difficulty || 0 }, actor })
+}
+
+/** Every client: the Roll button on a roll card. */
+export function installRollCards () {
+  const bind = (message, el) => {
+    const req = message?.getFlag?.(MODULE_ID, 'rollAsk') ?? message?.flags?.[MODULE_ID]?.rollAsk
+    if (!req) return
+    const root = el instanceof HTMLElement ? el : el?.[0]
+    root?.querySelectorAll?.('[data-cost-roll]').forEach(b => b.addEventListener('click', ev => {
+      ev.preventDefault()
+      const a = game.actors?.get(req.actorId)
+      if (!a?.isOwner) return ui.notifications.warn(`Only ${a?.name ?? 'that character'}'s player can roll this.`)
+      rollFor(a, req)
+    }))
+  }
+  Hooks.on('renderChatMessageHTML', bind)
+}
+
+function onRollMessage (m) {
+  if (!game.user?.isGM || !isLeadGM()) return
+  const run = getRun()
+  if (!run) return
+  const roll = m.rolls?.[0]
+  if (!roll) return
+  const actor = globalThis.ChatMessage?.getSpeakerActor?.(m.speaker) ?? (m.author ?? m.user)?.character
+  if (!actor) return
+  const atTable = run.pcIds.length ? run.pcIds.includes(actor.id) : actor.hasPlayerOwner
+  if (!atTable) return
+  const title = String(roll.options?.title ?? m.flavor ?? '').trim()
+  if (/rouse|remorse|frenzy/i.test(title)) return
+  const hunger = roll.options?.system === 'vampire' ? faces(roll.terms?.[2]) : []
+  // the open request for this character: the one whose label is in the title, else the oldest from the last 20 minutes
+  const mine = [...pending.entries()].filter(([, p]) => p.actorId === actor.id && Date.now() - p.at < 20 * 60000)
+  const hit = mine.find(([, p]) => title.toLowerCase().includes(p.label.toLowerCase())) ?? mine[0]
+  const difficulty = Number(roll.options?.difficulty) || (hit ? hit[1].difficulty : 0)
+  const r = readRoll({ regular: faces(roll.terms?.[0]), hunger, difficulty })
+  const result = rollResult(r)
+  if (hit) {
+    const [id, p] = hit
+    pending.delete(id)
+    const text = `${actor.name} rolled ${p.label}${difficulty ? ` vs ${difficulty}` : ''}: ${r.successes} success${r.successes === 1 ? '' : 'es'}, ${result}${p.approach ? ` (${p.approach})` : ''}`
+    addEntry(run, 'roll', text.slice(0, 120), { text, actorId: actor.id, result, successes: r.successes, from: p.from })
+    for (const fn of rolledFns) { try { fn({ from: p.from, approach: p.approach, result, text }) } catch (err) { console.error(`${MODULE_ID} |`, err) } }
+    touchRun()
+  }
+  // Beast watch: a messy critical or a bestial failure by anyone at the table
+  if (r.messy || r.bestial) addBeast(run, actor, r.messy ? 'messy' : 'bestial', title)
+}
+
+// ------------------------------------------------------------------ 1.1.0: Beast watch
+
+const lastHunger = new Map()
+
+function watchHunger (run, a) {
+  const now = Number(a.system?.hunger?.value) || 0
+  const was = lastHunger.has(a.id) ? lastHunger.get(a.id) : now
+  lastHunger.set(a.id, now)
+  if (!game.user?.isGM || !isLeadGM()) return
+  if (now >= 4 && was < 4 && actorState(a, true).vampire) addBeast(run, a, 'hunger')
+}
+
+/** Prime Hunger so the first change after load is read against the sheet, not zero. */
+export function primeHunger (run) {
+  for (const s of statesFor(run)) if (s.pc) lastHunger.set(s.id, s.hunger)
+}
+
+function addBeast (run, actor, trigger, title = '') {
+  if (setting('beastWatch', true) === false) return
+  const recent = run.log.slice(-30).find(e => e.kind === 'beast' && e.data?.actorId === actor.id && e.data?.trigger === trigger && Date.now() - e.at < 10 * 60000)
+  if (recent) return
+  const note = beastNote(actorState(actor, true), trigger)
+  if (title) note.on = String(title).slice(0, 120)
+  const label = trigger === 'hunger' ? `Hunger ${note.hunger}` : trigger === 'messy' ? 'messy critical' : 'bestial failure'
+  addEntry(run, 'beast', `Beast watch: ${actor.name}, ${label}`, note)
+  touchRun()
+}
+
+/** Ask the model to fit a Beast watch line to the scene. */
+export async function fitBeast (run, entryId, { signal, onStatus = () => {} } = {}) {
+  const e = run.log.find(x => x.id === entryId)
+  if (!e) return null
+  const t = tableNow(run)
+  const obj = await askJson(t.year, beastRequest({ table: tableBlock(t), story: storySoFar(run.log), note: e.data, where: run.where }), { signal, onStatus, label: `${e.data.name}'s Beast` })
+  e.data.fit = normalizeBeast(obj)
+  touchRun()
+  return e
+}
+
+// ------------------------------------------------------------------ 1.1.0: the name pocket
+
+const POCKET = 5
+let filling = false
+
+/** Keep five names ready: from the Forge's Real Names when it is on, else from the model. */
+export async function fillPocket (run) {
+  if (filling || !run) return
+  const need = POCKET - (run.pocket?.length ?? 0)
+  if (need <= 0) return
+  filling = true
+  changed()
+  try {
+    let got = []
+    if (realNamesOn?.()) {
+      const r = await takeRealNames({ request: `people the coterie might meet tonight in ${chronicleCity()}`, cast: need, city: chronicleCity() })
+      got = (r.pool ?? []).map(p => normalizePocketName(p))
+    }
+    if (!got.length) {
+      const obj = await askJson(tableNow(run).year, pocketRequest({ city: chronicleCity(), count: need, avoid: [...(run.pocket ?? []).map(p => p.name), ...run.met.map(m => m.name)] }), { label: 'Names' })
+      got = (Array.isArray(obj?.names) ? obj.names : []).map(n => normalizePocketName(typeof n === 'string' ? { name: n } : n))
+    }
+    const seen = new Set([...(run.pocket ?? []).map(n => n.name.toLowerCase()), ...run.met.map(m => m.name.toLowerCase())])
+    const fresh = got.filter(n => n.name && !seen.has(n.name.toLowerCase()) && seen.add(n.name.toLowerCase()))
+    if (fresh.length < got.length) { const back = got.filter(n => n.page && !fresh.includes(n)); if (back.length) { try { await settleRealNames(back, '', 'Session Runner') } catch { /* stock only */ } } }
+    run.pocket = [...(run.pocket ?? []), ...fresh].slice(0, POCKET)
+    touchRun()
+  } finally {
+    filling = false
+    changed()
+  }
+}
+export const pocketFilling = () => filling
+
+/** A pocket name is used (talked to or made into a sheet): it is recorded as used and a new one comes in. */
+export async function usePocket (run, name) {
+  const p = (run.pocket ?? []).find(x => x.name === name)
+  if (!p) return
+  run.pocket = run.pocket.filter(x => x !== p)
+  if (p.page) { try { await settleRealNames([p], p.name, 'Session Runner') } catch (err) { console.warn(`${MODULE_ID} | real names`, err) } }
+  touchRun()
+  fillPocket(run).catch(err => console.warn(`${MODULE_ID} | name pocket`, err))
+}
+
+/** Swap a pocket name for a fresh one (it goes back into stock). */
+export async function skipPocket (run, name) {
+  const p = (run.pocket ?? []).find(x => x.name === name)
+  if (!p) return
+  run.pocket = run.pocket.filter(x => x !== p)
+  if (p.page) { try { await settleRealNames([p], '', 'Session Runner') } catch { /* nothing to put back */ } }
+  touchRun()
+  fillPocket(run).catch(err => console.warn(`${MODULE_ID} | name pocket`, err))
+}
+
+async function returnPocket (run) {
+  const back = (run.pocket ?? []).filter(p => p.page)
+  run.pocket = []
+  if (back.length) { try { await settleRealNames(back, '', 'Session Runner') } catch { /* stock only */ } }
 }

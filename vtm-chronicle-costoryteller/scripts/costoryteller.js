@@ -11,7 +11,7 @@ import { MODULE_ID } from './store.js'
 import { openCoStoryteller, resetWindow } from './app.js'
 import { installWatchers } from './live-world.js'
 import { tonightApi } from './desk-link.js'
-import { installRunnerWatchers, quietOnFirstLoad, goQuiet, goLoud } from './runner-world.js'
+import { installRunnerWatchers, installRollCards, quietOnFirstLoad, goQuiet, goLoud } from './runner-world.js'
 import { registerPersonaSettings } from './persona-settings.js'
 
 const CORE_ID = 'vtm-chronicle-core'
@@ -70,6 +70,7 @@ function applyVisibility () {
 // ---------------------------------------------------------------- lifecycle
 
 Hooks.once('init', () => {
+  installRollCards() // 1.1.0: every client binds the Roll button on a roll card
   const world = (key, type, initial) => game.settings.register(MODULE_ID, key, { scope: 'world', config: false, type, default: initial })
   const client = (key, type, initial) => game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type, default: initial })
   world('persona', String, '')
@@ -81,6 +82,8 @@ Hooks.once('init', () => {
   world('runner', Object, {})
   world('quietTable', Boolean, true)
   world('quietSaved', Object, {})
+  world('warmStart', Boolean, true)
+  world('beastWatch', Boolean, true)
   world('quietFirstDone', Boolean, false)
   registerPersonaSettings()
   client('toolMode', String, 'auto')
