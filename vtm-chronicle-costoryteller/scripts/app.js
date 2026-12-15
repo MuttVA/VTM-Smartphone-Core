@@ -1,156 +1,151 @@
 /**
- * VtM Chronicle Suite — Co-Storyteller: the workspace window
+ * VtM Chronicle Suite — Co-Storyteller 1.0: the window
  *
- * One ApplicationV2 window: saved conversations down the side, and seven
- * tabs. Overview is the chronicle loop that ties the others together
- * (overview-tab.js). City is the city build board (city-tab.js), Prep the session prep
- * (prep-tab.js), Tonight the run-the-night view (live-tab.js). Talk is the conversation itself (streamed replies, what it looked up,
- * the cards it proposes, read-aloud passages that can go to chat on a card).
- * Library is the reference material it has read and remembered. Persona is
- * who it is, how deep it digs by default, and how it uses tools. Drawn with
- * template strings and re-bound after each draw, like the Forge.
+ * Rebuilt (2026-12-15) as two things and nothing else:
+ *   Run   the Session Runner (runner-app.js): start the session, get the outline, and call up
+ *         places, SPC dialogue, encounters, events and missions as play goes.
+ *   Talk  one conversation box for between sessions. She reads the sheets, the Memory, the
+ *         threads and the rest of the chronicle; what gets settled is saved straight to the
+ *         Memory, GM notes, threads or the city board (with Undo). Anything that makes a new
+ *         document or reaches the players is a one-click card.
+ * Her persona, name and the Quiet table switch live in Configure Settings (persona-settings.js).
+ * The old Overview, City, Prep, Tonight and Library tabs are gone; their data stays where it was.
  */
 
-import { PARTS, DEFAULT_PARTS, whatIsThere, startFresh, lastArchive, restoreLast } from './reset.js'
-import { chronicleCity, isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAttachment, forgeApi } from './forge-bridge.js'
+import { isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAttachment, forgeApi } from './forge-bridge.js'
 import { runTurn, toolMode } from './agent.js'
 import { applyCard, undoCard } from './apply.js'
-import { chronicleLoop } from './loop.js'
-import { loopSnapshot } from './loop-world.js'
 import { CARD_TYPES, cardFromForm, blankCard } from './cards.js'
-import { DEFAULT_PERSONA, DEPTHS, STARTERS } from './persona.js'
+import { STARTERS, DEFAULT_NAME } from './persona.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
-import { addFile, rememberItem } from './library.js'
-import { newCityState, drawCity, bindCity } from './city-tab.js'
-import { newPrepState, drawPrep, bindPrep } from './prep-tab.js'
-import { newLiveState, drawLive, bindLive } from './live-tab.js'
-import { drawOverview, bindOverview } from './overview-tab.js'
-import { openRunner } from './runner-app.js'
-import { MODULE_ID, newConversation, listConversations, loadConversation, saveConversation, renameConversation, pinConversation, deleteConversation, listLibrary, updateLibraryItem, deleteLibraryItem } from './store.js'
-
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+import { addFile } from './library.js'
+import { MODULE_ID, newConversation, listConversations, loadConversation, saveConversation, deleteConversation } from './store.js'
+import { SessionRunnerApp } from './runner-app.js'
+import { onRunner, getRun } from './runner-world.js'
+import { elapsed } from './runner.js'
+import { openPersonaSettings } from './persona-settings.js'
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
-const when = t => {
-  if (!t) return ''
-  const d = new Date(t)
-  const today = new Date()
-  return d.toDateString() === today.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' })
-}
+const herName = () => setting('personaName', '') || DEFAULT_NAME
 
-const SAVE_DECIDED = 'Look back over this whole conversation. Propose a card for every decision we made and every fact we settled that is not already in the chronicle: city board entries (marked agreed), Memory sections, threads, Register entries, boons, GM notes on characters, new SPCs, Forge Lore places and journal pages. Update what exists instead of duplicating it (look it up first). Then list in a few lines what you put on cards and anything we left undecided.'
+const SAVE_DECIDED = 'Look back over this whole conversation. Save every decision we made and every fact we settled that is not already in the chronicle: Memory sections, threads, GM notes on characters and city board entries (these save at once), and cards for anything that needs a new document (an SPC, a journal page, a Register entry, a boon, a Lore place). Update what exists instead of duplicating it (look it up first). Then list in a few lines what you saved and anything we left undecided.'
 
-// 0.11: three places up front; the rest under the gear
-const TABS = [['run', 'fa-book-skull'], ['talk', 'fa-comments'], ['prep', 'fa-clapperboard'], ['live', 'fa-moon']]
-const MORE = [['overview', 'fa-compass'], ['city', 'fa-city'], ['library', 'fa-book-bookmark'], ['persona', 'fa-sliders']]
-
-export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) {
+export class CoStorytellerApp extends SessionRunnerApp {
   static DEFAULT_OPTIONS = {
     id: 'vtm-costoryteller',
-    classes: ['vtmc-window', 'vtm-cost-window'],
-    tag: 'div',
+    classes: ['vtmc-window', 'vtm-cost-window', 'vtm-run-window', 'vtm-co-window'],
     window: { title: `${MODULE_ID}.WindowTitle`, icon: 'fa-solid fa-masks-theater', resizable: true },
-    position: { width: 1080, height: 780 }
+    position: { width: 1240, height: 860 }
   }
 
-  static PARTS = { body: { template: `modules/${MODULE_ID}/templates/app.hbs` } }
-
-  tab = 'talk'
-  moreOpen = false
-  loopSteps = []
-  loopBusy = false
-  loopError = ''
+  tab = 'run'
   convo = null
   draft = ''
   attachments = []
-  depth = setting('depth', 'normal')
-  busy = ''
-  error = ''
-  live = null // { text, trace: [], cards: [] } while a turn runs
-  filter = ''
-  libBusy = ''
-  libNote = ''
-  rememberOnAdd = true
-  abort = null
-  renaming = false
-  city = newCityState()
-  prep = newPrepState()
-  tonight = newLiveState()
-
-  async _prepareContext () { return {} }
+  tBusy = ''
+  tError = ''
+  tAbort = null
+  live = null
+  fresh = 0
 
   async _onRender () {
-    this.root = this.element.querySelector('.vtm-cost-root')
+    // wrap the rendered part in a shell with the tab bar; the part element itself stays, so a re-render replaces it in place
+    const part = this.element.querySelector('.vtm-cost-root')
+    if (!part) return
+    let shell = part.closest('.vtm-co-shell')
+    if (!shell) {
+      shell = document.createElement('div')
+      shell.className = 'vtm-co-shell'
+      shell.innerHTML = '<nav class="vtm-co-nav"></nav>'
+      part.before(shell)
+      shell.append(part)
+    }
+    this.nav = shell.querySelector('.vtm-co-nav')
+    this.root = part
+    if (!this.unsub) this.unsub = onRunner(() => { if (this.tab === 'run') this.draw() })
+    if (!this.timer) this.timer = setInterval(() => { const c = this.root?.querySelector('[data-clock]'); const r = getRun(); if (c && r) c.textContent = game.i18n.format(`${MODULE_ID}.Runner.Elapsed`, { m: elapsed(r) }) }, 30000)
     if (!this.convo) this.openConversation(setting('lastConversation', ''), { draw: false })
     this.draw()
+  }
+
+  /** Switch tab: 'run' or 'talk'. */
+  show (tab) {
+    this.tab = tab === 'talk' ? 'talk' : 'run'
+    this.draw({ toBottom: true })
+  }
+
+  drawNav () {
+    if (!this.nav) return
+    const convos = listConversations()
+    const coteries = coteriesList() ?? []
+    this.nav.innerHTML = `<div class="vtm-co-tabs">
+        <button type="button" class="vtm-co-tab ${this.tab === 'run' ? 'is-active' : ''}" data-cotab="run"><i class="fa-solid fa-book-skull"></i> ${L('Tab.run')}</button>
+        <button type="button" class="vtm-co-tab ${this.tab === 'talk' ? 'is-active' : ''}" data-cotab="talk"><i class="fa-solid fa-comments"></i> ${L('Tab.talk', { name: esc(herName()) })}</button>
+      </div>
+      ${this.tab === 'talk' ? `<div class="vtm-co-convos">
+        <select class="vtm-cost-input" name="convo" title="${L('Conversations')}"><option value="">${L('NewConversation')}</option>${convos.map(c => `<option value="${esc(c.id)}" ${this.convo?.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
+        <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-co="new" title="${L('NewConversation')}"><i class="fa-solid fa-plus"></i></button>
+        ${this.convo?.id ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-co="delete" title="${L('Delete')}"><i class="fa-solid fa-trash"></i></button>` : ''}
+        ${coteries.length ? `<select class="vtm-cost-input" name="coterieId" ${this.convo?.messages.length ? `disabled title="${L('WhereLocked')}"` : ''}><option value="">${L('Anywhere')}</option>${coteries.map(c => `<option value="${esc(c.id)}" ${this.convo?.coterieId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
+      </div>` : '<span class="vtm-co-grow"></span>'}
+      <button type="button" class="vtm-cost-btn vtm-cost-ghost vtm-co-gear" data-co="settings" title="${L('SettingsTitle', { name: esc(herName()) })}"><i class="fa-solid fa-gear"></i></button>`
+    const on = (sel, fn, ev = 'click') => this.nav.querySelectorAll(sel).forEach(n => n.addEventListener(ev, e => fn(e, n)))
+    on('[data-cotab]', (e, n) => { this.keepDraft(); this.show(n.dataset.cotab) })
+    on('[data-co="new"]', () => { this.keepDraft(); this.openConversation('') })
+    on('[data-co="settings"]', () => openPersonaSettings())
+    on('[name="convo"]', (e, n) => { this.keepDraft(); this.openConversation(n.value) }, 'change')
+    on('[name="coterieId"]', (e, n) => { if (this.convo) this.convo.coterieId = n.value }, 'change')
+    on('[data-co="delete"]', async () => {
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('DeleteTitle') }, content: `<p>${L('DeleteConfirm')}</p>` })
+      if (!ok || !this.convo?.id) return
+      await deleteConversation(this.convo.id)
+      this.openConversation('')
+    })
+  }
+
+  keepDraft () {
+    const v = this.root?.querySelector('[name="draft"]')?.value
+    if (v !== undefined) this.draft = v
+  }
+
+  draw ({ toBottom = false } = {}) {
+    if (!this.root) return
+    this.drawNav()
+    if (this.tab === 'run') {
+      this.root.classList.add('vtm-run')
+      this.root.classList.remove('vtm-co-talk')
+      return super.draw()
+    }
+    this.root.classList.remove('vtm-run')
+    this.root.classList.add('vtm-co-talk')
+    const thread = this.root.querySelector('.vtm-cost-thread')
+    const nearBottom = thread ? thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80 : true
+    this.root.innerHTML = `<main class="vtm-cost-main">${this.talk()}${this.footer()}</main>`
+    const t = this.root.querySelector('.vtm-cost-thread')
+    if (t) t.scrollTop = toBottom || nearBottom ? t.scrollHeight : (thread?.scrollTop ?? 0)
+    const root = this.root
+    const on = (sel, fn, ev = 'click') => root.querySelectorAll(sel).forEach(n => n.addEventListener(ev, e => fn(e, n)))
+    const val = name => root.querySelector(`[name="${name}"]`)?.value
+    on('[data-act="open-forge"]', () => forgeApi()?.open?.())
+    this.bindTalk(on, val, () => this.keepDraft())
   }
 
   // ----------------------------------------------------------- conversations
 
   openConversation (id, { draw = true } = {}) {
-    if (this.busy) return
-    this.convo = (id && loadConversation(id)) || newConversation({ depth: this.depth })
-    this.error = ''
-    this.renaming = false
-    if (this.convo.depth) this.depth = this.convo.depth
+    if (this.tBusy) return
+    this.convo = (id && loadConversation(id)) || newConversation({ depth: 'normal' })
+    this.tError = ''
     if (this.convo.id) game.settings.set(MODULE_ID, 'lastConversation', this.convo.id)
     if (draw) this.draw({ toBottom: true })
   }
 
   async save () {
     if (!this.convo?.messages.length) return
-    this.convo.depth = this.depth
-    this.convo.id = await saveConversation(this.convo, { name: setting('personaName', '') || L('DefaultName') })
+    this.convo.id = await saveConversation(this.convo, { name: herName() })
     if (!this.convo.title) this.convo.title = loadConversation(this.convo.id)?.title ?? ''
     game.settings.set(MODULE_ID, 'lastConversation', this.convo.id)
-  }
-
-  // ------------------------------------------------------------------ draw
-
-  draw ({ toBottom = false } = {}) {
-    const root = this.root
-    if (!root) return
-    const thread = root.querySelector('.vtm-cost-thread')
-    const nearBottom = thread ? thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80 : true
-    const scroll = root.querySelector('.vtm-cost-scroll')?.scrollTop ?? 0
-    root.innerHTML = `${this.sidebar()}<main class="vtm-cost-main">${this.topbar()}<div class="vtm-cost-body">${this.tab === 'overview' ? drawOverview(this) : this.tab === 'talk' ? this.talk() : this.tab === 'city' ? drawCity(this) : this.tab === 'prep' ? drawPrep(this) : this.tab === 'live' ? drawLive(this) : this.tab === 'library' ? this.library() : this.persona()}</div>${this.footer()}</main>`
-    const t = root.querySelector('.vtm-cost-thread')
-    if (t) t.scrollTop = toBottom || nearBottom ? t.scrollHeight : t.scrollTop
-    const s = root.querySelector('.vtm-cost-scroll')
-    if (s) s.scrollTop = scroll
-    this.bind()
-  }
-
-  sidebar () {
-    const q = this.filter.toLowerCase()
-    const items = listConversations().filter(c => !q || c.title.toLowerCase().includes(q))
-    const row = c => `<li class="vtm-cost-convo ${this.convo?.id === c.id ? 'is-active' : ''}" data-open="${c.id}" title="${esc(c.title)}">
-      <span class="vtm-cost-convo-title">${c.pinned ? '<i class="fa-solid fa-thumbtack"></i> ' : ''}${esc(c.title)}</span>
-      <span class="vtm-cost-convo-meta">${when(c.updated)} · ${c.count}</span>
-      <span class="vtm-cost-convo-acts"><button type="button" data-pin="${c.id}" data-pinned="${c.pinned}" title="${L(c.pinned ? 'Unpin' : 'Pin')}"><i class="fa-solid fa-thumbtack"></i></button><button type="button" data-del="${c.id}" title="${L('Delete')}"><i class="fa-solid fa-trash"></i></button></span>
-    </li>`
-    return `<aside class="vtm-cost-side">
-      <button type="button" class="vtm-cost-btn vtm-cost-new" data-act="new" ${this.busy ? 'disabled' : ''}><i class="fa-solid fa-plus"></i> ${L('NewConversation')}</button>
-      <input type="search" class="vtm-cost-input" name="filter" value="${esc(this.filter)}" placeholder="${L('SearchConversations')}">
-      <ul class="vtm-cost-convos">${items.map(row).join('') || `<li class="vtm-cost-quiet">${L('NoConversations')}</li>`}</ul>
-    </aside>`
-  }
-
-  topbar () {
-    const title = this.convo?.title || (this.convo?.messages.length ? '…' : L('NewConversation'))
-    const name = setting('personaName', '') || L('DefaultName')
-    const where = coteriesList()
-    const head = this.tab !== 'talk'
-      ? `<h2 class="vtm-cost-title">${this.tab === 'overview' ? L('Loop.Title') : this.tab === 'library' ? L('LibraryTitle') : this.tab === 'city' ? L('CityTitle', { city: esc(chronicleCity()) }) : this.tab === 'prep' ? L('PrepTitle') : this.tab === 'live' ? L('LiveTitle') : L('PersonaTitle', { name: esc(name) })}</h2>`
-      : this.renaming
-        ? `<input type="text" class="vtm-cost-input vtm-cost-title-input" name="title" value="${esc(this.convo?.title ?? '')}" autofocus>`
-        : `<h2 class="vtm-cost-title" ${this.convo?.id ? `data-act="rename" title="${L('Rename')}"` : ''}>${esc(title)}</h2>`
-    return `<header class="vtm-cost-top">
-      <nav class="vtm-cost-tabs">${TABS.map(([id, icon]) => `<button type="button" class="vtm-cost-tab ${this.tab === id ? 'is-active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${L(`Tab.${id}`)}</button>`).join('')}<button type="button" class="vtm-cost-tab vtm-cost-gear ${MORE.some(([id]) => id === this.tab) || this.moreOpen ? 'is-active' : ''}" data-act="more" title="${L('More')}"><i class="fa-solid fa-gear"></i></button>${this.moreOpen || MORE.some(([id]) => id === this.tab) ? `<span class="vtm-cost-more">${MORE.map(([id, icon]) => `<button type="button" class="vtm-cost-tab is-small ${this.tab === id ? 'is-active' : ''}" data-tab="${id}"><i class="fa-solid ${icon}"></i> ${L(`Tab.${id}`)}</button>`).join('')}</span>` : ''}</nav>
-      ${head}
-      ${this.tab === 'talk' && where.length ? `<select class="vtm-cost-input vtm-cost-where" name="coterieId" ${this.convo?.messages.length ? `disabled title="${L('WhereLocked')}"` : ''}><option value="">${L('Anywhere')}</option>${where.map(c => `<option value="${esc(c.id)}" ${this.convo?.coterieId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}
-    </header>`
   }
 
   footer () {
@@ -165,7 +160,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   talk () {
     const configured = isConfigured()
     const msgs = this.convo?.messages ?? []
-    const name = setting('personaName', '') || L('DefaultName')
+    const name = herName()
     const bubbles = msgs.map((m, i) => (m.role === 'user' ? this.userBubble(m) : this.replyBubble(m, i, name))).join('')
     const live = this.live ? this.liveBubble(name) : ''
     const empty = !msgs.length && !this.live
@@ -173,36 +168,20 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       : ''
     const chips = this.attachments.map((a, i) => `<li class="vtm-cost-chip ${a.error ? 'is-bad' : ''}" title="${esc(a.error || '')}"><i class="fa-solid ${a.kind === 'image' ? 'fa-image' : a.kind === 'pdf' ? 'fa-file-pdf' : 'fa-file-lines'}"></i> ${esc(a.name)}<button type="button" data-keep="${i}" title="${L('KeepInLibrary')}"><i class="fa-solid fa-book-bookmark"></i></button><button type="button" data-detach="${i}"><i class="fa-solid fa-xmark"></i></button></li>`).join('')
     return `${configured ? '' : `<p class="vtm-cost-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${L('NotConfigured')} <button type="button" class="vtm-cost-btn" data-act="open-forge">${L('OpenForge')}</button></p>`}
-      ${this.statusLine()}
-      <div class="vtm-cost-thread">${empty}${bubbles}${live}</div>
+            <div class="vtm-cost-thread">${empty}${bubbles}${live}</div>
       <div class="vtm-cost-composer">
         ${chips ? `<ul class="vtm-cost-chips">${chips}</ul>` : ''}
-        <textarea class="vtm-cost-input" name="draft" rows="3" placeholder="${L('Placeholder')}" ${this.busy ? 'disabled' : ''}>${esc(this.draft)}</textarea>
+        <textarea class="vtm-cost-input" name="draft" rows="3" placeholder="${L('Placeholder')}" ${this.tBusy ? 'disabled' : ''}>${esc(this.draft)}</textarea>
         <div class="vtm-cost-row">
           <span class="vtm-cost-quiet vtm-cost-autodepth" title="${L('AutoDepthHint')}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${L('AutoDepth')}</span>
-          <label class="vtm-cost-btn vtm-cost-ghost vtm-cost-filepick ${this.busy ? 'is-disabled' : ''}" title="${L('AttachHint')}"><i class="fa-solid fa-paperclip"></i><input type="file" name="attach" multiple accept=".pdf,.txt,.md,.markdown,.json,image/*" ${this.busy ? 'disabled' : ''}></label>
+          <label class="vtm-cost-btn vtm-cost-ghost vtm-cost-filepick ${this.tBusy ? 'is-disabled' : ''}" title="${L('AttachHint')}"><i class="fa-solid fa-paperclip"></i><input type="file" name="attach" multiple accept=".pdf,.txt,.md,.markdown,.json,image/*" ${this.tBusy ? 'disabled' : ''}></label>
           <span class="vtm-cost-grow"></span>
-          ${msgs.length ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="decided" ${this.busy || !configured ? 'disabled' : ''} title="${L('SaveDecidedHint')}"><i class="fa-solid fa-box-archive"></i> ${L('SaveDecided')}</button>` : ''}
-          ${this.busy ? `<button type="button" class="vtm-cost-btn vtm-cost-danger" data-act="stop"><i class="fa-solid fa-stop"></i> ${L('Stop')}</button>` : `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="send" ${configured ? '' : 'disabled'}><i class="fa-solid fa-paper-plane"></i> ${L('Send')}</button>`}
+          ${msgs.length ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="decided" ${this.tBusy || !configured ? 'disabled' : ''} title="${L('SaveDecidedHint')}"><i class="fa-solid fa-box-archive"></i> ${L('SaveDecided')}</button>` : ''}
+          ${this.tBusy ? `<button type="button" class="vtm-cost-btn vtm-cost-danger" data-act="stop"><i class="fa-solid fa-stop"></i> ${L('Stop')}</button>` : `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="send" ${configured ? '' : 'disabled'}><i class="fa-solid fa-paper-plane"></i> ${L('Send')}</button>`}
         </div>
-        ${this.busy ? `<p class="vtm-cost-status"><i class="fa-solid fa-spinner fa-spin"></i> <span>${esc(this.busy)}</span></p>` : ''}
-        ${this.error ? `<p class="vtm-cost-error">${esc(this.error)}</p>` : ''}
+        ${this.tBusy ? `<p class="vtm-cost-status"><i class="fa-solid fa-spinner fa-spin"></i> <span>${esc(this.tBusy)}</span></p>` : ''}
+        ${this.tError ? `<p class="vtm-cost-error">${esc(this.tError)}</p>` : ''}
       </div>`
-  }
-
-  // 0.11: the Overview's next step, as one line over Talk
-  statusLine () {
-    if (this.busy && this._status) return this._status
-    this._status = this.statusLineNow()
-    return this._status
-  }
-
-  statusLineNow () {
-    let loop
-    try { loop = chronicleLoop(loopSnapshot()) } catch { return '' }
-    this.loopSteps = [loop.next, ...loop.also]
-    const stages = loop.stages.map(st => `<span class="vtm-cost-dot is-${st.state}" title="${esc(L(`Loop.Stage.${st.id}`))}: ${esc(st.line ?? st.state)}"></span>`).join('')
-    return `<div class="vtm-cost-statusline">${stages}<span class="vtm-cost-quiet">${L('Loop.Next')}</span> <b>${esc(loop.next.label)}</b><span class="vtm-cost-grow"></span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-loop="0" ${this.loopBusy ? 'disabled' : ''}><i class="fa-solid fa-arrow-right"></i> ${L('Loop.Go')}</button>${loop.also.length ? `<button type="button" class="vtm-cost-link" data-tab="overview">${L('Loop.MoreWaiting', { n: loop.also.length })}</button>` : ''}</div>`
   }
 
   userBubble (m) {
@@ -259,116 +238,14 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     </div>`
   }
 
-  // --------------------------------------------------------------- library
-
-  library () {
-    const items = listLibrary()
-    const row = it => `<div class="vtm-cost-ref ${it.on ? '' : 'is-off'}" data-ref="${it.id}">
-      <div class="vtm-cost-ref-head">
-        ${it.kind === 'image' && it.img ? `<img src="${esc(it.img)}" alt="">` : `<i class="fa-solid ${it.kind === 'pdf' ? 'fa-file-pdf' : 'fa-file-lines'}"></i>`}
-        <div><strong>${esc(it.name)}</strong><span class="vtm-cost-quiet">${it.kind === 'image' ? L('Image') : L('Words', { n: Math.round(it.chars / 6).toLocaleString() })} · ${it.remembered ? L('Remembered') : L('NotRemembered')} · ${when(it.at)}</span></div>
-        <span class="vtm-cost-grow"></span>
-        <label class="vtm-cost-switch" title="${L('InUseHint')}"><input type="checkbox" data-refon="${it.id}" ${it.on ? 'checked' : ''}> ${L('InUse')}</label>
-        <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-remember="${it.id}" ${this.libBusy ? 'disabled' : ''} title="${L('RememberHint')}"><i class="fa-solid fa-brain"></i> ${L(it.remembered ? 'RememberAgain' : 'Remember')}</button>
-        <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-refdel="${it.id}" title="${L('Delete')}"><i class="fa-solid fa-trash"></i></button>
-      </div>
-      <label class="vtm-cost-field is-wide"><span>${L('WhatItRemembers')}</span><textarea class="vtm-cost-input" data-refdigest="${it.id}" rows="${it.digest ? 5 : 2}" placeholder="${L('DigestPlaceholder')}">${esc(it.digest)}</textarea></label>
-      ${it.keywords.length ? `<div class="vtm-cost-keys">${it.keywords.map(k => `<span class="vtm-cost-key">${esc(k)}</span>`).join('')}</div>` : ''}
-    </div>`
-    return `<div class="vtm-cost-scroll">
-      <p class="vtm-cost-hint">${L('LibraryHint')}</p>
-      <label class="vtm-cost-drop ${this.libBusy ? 'is-busy' : ''}"><i class="fa-solid ${this.libBusy ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}"></i> <span>${esc(this.libBusy || L('DropHere'))}</span><input type="file" name="libfiles" multiple accept=".pdf,.txt,.md,.markdown,.json,image/*" ${this.libBusy ? 'disabled' : ''}></label>
-      <label class="vtm-cost-switch"><input type="checkbox" name="rememberOnAdd" ${this.rememberOnAdd ? 'checked' : ''}> ${L('RememberOnAdd')}</label>
-      ${this.libNote ? `<p class="vtm-cost-status">${esc(this.libNote)}</p>` : ''}
-      ${items.map(row).join('') || `<p class="vtm-cost-quiet">${L('LibraryEmpty')}</p>`}
-    </div>`
-  }
-
-  // --------------------------------------------------------------- persona
-
-  persona () {
-    const mode = setting('toolMode', 'auto')
-    const learned = Object.entries(setting('learnedModes', {}) ?? {}).filter(([, v]) => v === 'json').map(([m]) => m)
-    return `<div class="vtm-cost-scroll vtm-cost-form">
-      <label class="vtm-cost-field is-wide"><span>${L('PersonaName')}</span><input class="vtm-cost-input" type="text" name="personaName" value="${esc(setting('personaName', ''))}" placeholder="${L('DefaultName')}"></label>
-      <label class="vtm-cost-field is-wide"><span>${L('PersonaText')}</span><textarea class="vtm-cost-input vtm-cost-persona" name="persona" rows="16" placeholder="${esc(DEFAULT_PERSONA)}">${esc(setting('persona', ''))}</textarea></label>
-      <p class="vtm-cost-hint">${L('PersonaHint')}</p>
-      <div class="vtm-cost-row"><button type="button" class="vtm-cost-btn vtm-cost-primary" data-act="save-persona"><i class="fa-solid fa-check"></i> ${L('Save')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="fill-persona">${L('StartFromDefault')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="clear-persona">${L('UseDefault')}</button></div>
-      <hr>
-      <details class="vtm-cost-advanced"><summary>${L('Advanced')}</summary>
-      <label class="vtm-cost-field"><span>${L('ToolModeLabel')}</span><select class="vtm-cost-input" name="toolMode">${['auto', 'native', 'json'].map(m => `<option value="${m}" ${mode === m ? 'selected' : ''}>${L(`ToolMode.${m}`)}</option>`).join('')}</select></label>
-      <p class="vtm-cost-hint">${L('ToolModeHint')}${learned.length ? ` ${L('Learned', { models: esc(learned.join(', ')) })} <button type="button" class="vtm-cost-link" data-act="forget-learned">${L('Forget')}</button>` : ''}</p>
-      <label class="vtm-cost-switch"><input type="checkbox" name="includeTable" ${setting('includeTable', true) ? 'checked' : ''}> ${L('IncludeTable')}</label>
-      </details>
-      <hr>
-      <p class="vtm-cost-hint">${L('ConnectionHint', { model: esc(getConnection().model || L('NoModel')) })} <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="open-forge">${L('OpenForge')}</button></p>
-      ${this.freshPanel()}
-    </div>`
-  }
-
-  // 0.10: Start fresh (a soft reset that archives instead of deleting)
-  freshPanel () {
-    const there = whatIsThere()
-    const last = lastArchive()
-    return `<hr><section class="vtm-cost-fresh">
-      <h3><i class="fa-solid fa-broom"></i> ${L('Fresh.Title')}</h3>
-      <p class="vtm-cost-hint">${L('Fresh.Hint')}</p>
-      ${Object.entries(PARTS).map(([id, [, label]]) => `<label class="vtm-cost-switch"><input type="checkbox" name="fresh-${id}" ${DEFAULT_PARTS.includes(id) ? 'checked' : ''}> ${esc(label)} <span class="vtm-cost-quiet">(${there[id] ? esc(L(`Fresh.Count.${id}`, { n: there[id] })) : L('Fresh.Empty')})</span></label>`).join('')}
-      <p class="vtm-cost-hint">${L('Fresh.Kept')}</p>
-      <div class="vtm-cost-row"><button type="button" class="vtm-cost-btn" data-act="fresh-start"><i class="fa-solid fa-broom"></i> ${L('Fresh.Go')}</button>${last ? `<button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="fresh-restore" title="${esc(last.name)}"><i class="fa-solid fa-clock-rotate-left"></i> ${L('Fresh.Restore')}</button>` : ''}</div>
-    </section>`
-  }
-
-  // ------------------------------------------------------------------ bind
-
-  bind () {
-    const root = this.root
-    const on = (sel, fn, ev = 'click') => root.querySelectorAll(sel).forEach(n => n.addEventListener(ev, e => fn(e, n)))
-    const val = name => root.querySelector(`[name="${name}"]`)?.value
-    const keepDraft = () => { const v = val('draft'); if (v !== undefined) this.draft = v }
-
-    on('[data-tab]', (e, n) => { keepDraft(); if (n.dataset.tab === 'run') { openRunner(); return } this.tab = n.dataset.tab; this.draw({ toBottom: true }) })
-    on('[data-act="new"]', () => { keepDraft(); this.openConversation('') })
-    on('[data-open]', (e, n) => { if (e.target.closest('button')) return; keepDraft(); this.tab = 'talk'; this.openConversation(n.dataset.open) })
-    on('[data-pin]', async (e, n) => { await pinConversation(n.dataset.pin, n.dataset.pinned !== 'true'); this.draw() })
-    on('[data-del]', async (e, n) => {
-      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('DeleteTitle') }, content: `<p>${L('DeleteConfirm')}</p>` })
-      if (!ok) return
-      await deleteConversation(n.dataset.del)
-      if (this.convo?.id === n.dataset.del) this.convo = newConversation({ depth: this.depth })
-      this.draw()
-    })
-    on('[name="filter"]', (e, n) => { this.filter = n.value; const pos = n.selectionStart; this.draw(); const f = this.root.querySelector('[name="filter"]'); f?.focus(); f?.setSelectionRange(pos, pos) }, 'input')
-    on('[data-act="rename"]', () => { this.renaming = true; this.draw() })
-    on('[name="title"]', async (e, n) => {
-      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== 'Escape') return
-      if (!this.renaming) return
-      this.renaming = false
-      if (e.key !== 'Escape' && this.convo?.id && n.value.trim()) { this.convo.title = n.value.trim(); await renameConversation(this.convo.id, this.convo.title) }
-      this.draw()
-    }, 'keydown')
-    root.querySelector('[name="title"]')?.addEventListener('blur', e => e.target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })))
-    on('[name="coterieId"]', (e, n) => { if (this.convo) this.convo.coterieId = n.value }, 'change')
-    on('[data-act="open-forge"]', () => forgeApi()?.open?.())
-
-    if (this.tab === 'overview' || this.tab === 'talk') bindOverview(this, on)
-    on('[data-act="more"]', () => { this.moreOpen = !this.moreOpen; if (!this.moreOpen && MORE.some(([id]) => id === this.tab)) this.tab = 'talk'; this.draw() })
-    if (this.tab === 'talk') this.bindTalk(on, val, keepDraft)
-    if (this.tab === 'city') bindCity(this, on)
-    if (this.tab === 'prep') bindPrep(this, on)
-    if (this.tab === 'live') bindLive(this, on)
-    if (this.tab === 'library') this.bindLibrary(on)
-    if (this.tab === 'persona') this.bindPersona(on, val)
-  }
-
   bindTalk (on, val, keepDraft) {
     const root = this.root
     const box = root.querySelector('[name="draft"]')
     box?.addEventListener('input', () => { this.draft = box.value })
     box?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send() } })
-    if (box && !this.busy) box.focus()
+    if (box && !this.tBusy) box.focus()
     on('[data-act="send"]', () => { keepDraft(); this.send() })
-    on('[data-act="stop"]', () => this.abort?.abort())
+    on('[data-act="stop"]', () => this.tAbort?.abort())
     on('[data-act="decided"]', () => this.send(SAVE_DECIDED))
     on('[data-depth]', (e, n) => { keepDraft(); this.depth = n.dataset.depth; this.draw() })
     on('[data-starter]', (e, n) => {
@@ -482,106 +359,19 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     })
   }
 
-  bindLibrary (on) {
-    const root = this.root
-    const addAll = async files => {
-      if (!files.length || this.libBusy) return
-      const notes = []
-      for (const f of files) {
-        this.libBusy = L('Reading', { name: f.name })
-        this.draw()
-        try {
-          const got = await addFile(f, { remember: this.rememberOnAdd && isConfigured(), onStep: t => { this.libBusy = `${f.name}: ${t}`; const s = this.root?.querySelector('.vtm-cost-drop span'); if (s) s.textContent = this.libBusy } })
-          notes.push(got.error ? `${f.name}: ${got.error}` : `${f.name}: ${L('Added')}${got.note ? ` ${got.note}` : ''}`)
-        } catch (err) {
-          notes.push(`${f.name}: ${err.message}`)
-        }
-      }
-      this.libBusy = ''
-      this.libNote = notes.join(' ')
-      this.draw()
-    }
-    on('[name="libfiles"]', (e, n) => { const files = [...n.files]; n.value = ''; addAll(files) }, 'change')
-    const drop = root.querySelector('.vtm-cost-drop')
-    drop?.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('is-over') })
-    drop?.addEventListener('dragleave', () => drop.classList.remove('is-over'))
-    drop?.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('is-over'); addAll([...(e.dataTransfer?.files ?? [])]) })
-    on('[name="rememberOnAdd"]', (e, n) => { this.rememberOnAdd = n.checked }, 'change')
-    on('[data-refon]', async (e, n) => { await updateLibraryItem(n.dataset.refon, { on: n.checked }); this.draw() }, 'change')
-    on('[data-refdigest]', async (e, n) => { await updateLibraryItem(n.dataset.refdigest, { digest: n.value }) }, 'change')
-    on('[data-refdel]', async (e, n) => {
-      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('DeleteTitle') }, content: `<p>${L('DeleteRefConfirm')}</p>` })
-      if (!ok) return
-      await deleteLibraryItem(n.dataset.refdel)
-      this.draw()
-    })
-    on('[data-remember]', async (e, n) => {
-      if (!isConfigured()) { this.libNote = L('NotConfigured'); return this.draw() }
-      this.libBusy = L('Remembering')
-      this.draw()
-      try {
-        await rememberItem(n.dataset.remember, { onStep: t => { this.libBusy = t; const s = this.root?.querySelector('.vtm-cost-drop span'); if (s) s.textContent = t } })
-        this.libNote = L('RememberedNow')
-      } catch (err) {
-        this.libNote = err.message
-      }
-      this.libBusy = ''
-      this.draw()
-    })
-  }
-
-  bindPersona (on, val) {
-    on('[data-act="save-persona"]', async () => {
-      await game.settings.set(MODULE_ID, 'personaName', String(val('personaName') ?? '').trim())
-      await game.settings.set(MODULE_ID, 'persona', String(val('persona') ?? ''))
-      ui.notifications.info(L('PersonaSaved'))
-      this.draw()
-    })
-    on('[data-act="fill-persona"]', () => { const t = this.root.querySelector('[name="persona"]'); if (t) t.value = DEFAULT_PERSONA })
-    on('[data-act="clear-persona"]', async () => { await game.settings.set(MODULE_ID, 'persona', ''); this.draw() })
-    on('[name="defaultDepth"]', async (e, n) => { await game.settings.set(MODULE_ID, 'depth', n.value); this.depth = n.value }, 'change')
-    on('[name="toolMode"]', async (e, n) => { await game.settings.set(MODULE_ID, 'toolMode', n.value); this.draw() }, 'change')
-    on('[name="includeTable"]', async (e, n) => { await game.settings.set(MODULE_ID, 'includeTable', n.checked) }, 'change')
-    on('[data-act="forget-learned"]', async () => { await game.settings.set(MODULE_ID, 'learnedModes', {}); this.draw() })
-    on('[data-act="fresh-start"]', async () => {
-      if (this.busy) return ui.notifications.warn(L('City.Busy'))
-      const parts = Object.keys(PARTS).filter(id => this.root.querySelector(`[name="fresh-${id}"]`)?.checked)
-      if (!parts.length) return ui.notifications.warn(L('Fresh.NonePicked'))
-      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Fresh.Title') }, content: `<p>${esc(L('Fresh.Confirm', { parts: parts.map(id => PARTS[id][1]).join('; ') }))}</p>` })
-      if (!ok) return
-      try {
-        const a = await startFresh(parts)
-        ui.notifications.info(L('Fresh.Done', { name: a.name }))
-        Hooks.callAll(`${MODULE_ID}.fresh`)
-      } catch (err) { console.error(`${MODULE_ID} |`, err); ui.notifications.error(err.message) }
-    })
-    on('[data-act="fresh-restore"]', async () => {
-      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Fresh.Restore') }, content: `<p>${esc(L('Fresh.RestoreConfirm', { name: lastArchive()?.name ?? '' }))}</p>` })
-      if (!ok) return
-      try {
-        const { back, skipped } = await restoreLast()
-        ui.notifications.info(L('Fresh.Restored', { back: back.join(', ') || '—' }))
-        if (skipped.length) ui.notifications.warn(L('Fresh.Skipped', { skipped: skipped.join(', ') }))
-        Hooks.callAll(`${MODULE_ID}.fresh`)
-      } catch (err) { console.error(`${MODULE_ID} |`, err); ui.notifications.error(err.message) }
-    })
-  }
-
-  // ------------------------------------------------------------------ send
-
   async send (text) {
     const message = String(text ?? this.draft).trim()
-    if (!message || this.busy) return
-    if (!isConfigured()) { this.error = L('NotConfigured'); return this.draw() }
+    if (!message || this.tBusy) return
+    if (!isConfigured()) { this.tError = L('NotConfigured'); return this.draw() }
     const convo = this.convo ?? (this.convo = newConversation({ depth: this.depth }))
     const attachments = this.attachments.filter(a => !a.error)
     const keepDraft = this.draft
     if (text === undefined) this.draft = ''
     this.attachments = []
-    this.error = ''
-    this.busy = L('Gathering')
+    this.tError = ''
+    this.tBusy = L('Gathering')
     this.live = { text: '', trace: [], cards: [] }
-    this.abort = new AbortController()
+    this.tAbort = new AbortController()
     this.draw({ toBottom: true })
     let raf = 0
     const paint = () => {
@@ -589,7 +379,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const el = this.root?.querySelector('.vtm-cost-stream')
       if (el) el.innerHTML = renderMarkdown(this.live.text).html || '<span class="vtm-cost-dots"><i></i><i></i><i></i></span>'
       const st = this.root?.querySelector('.vtm-cost-status span')
-      if (st) st.textContent = this.busy
+      if (st) st.textContent = this.tBusy
       const t = this.root?.querySelector('.vtm-cost-thread')
       if (t && t.scrollHeight - t.scrollTop - t.clientHeight < 160) t.scrollTop = t.scrollHeight
     }
@@ -600,10 +390,10 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         message,
         attachments,
         depth: 'auto',
-        signal: this.abort.signal,
+        signal: this.tAbort.signal,
         onEvent: ev => {
           if (!this.live) return
-          if (ev.type === 'status') this.busy = ev.text
+          if (ev.type === 'status') this.tBusy = ev.text
           if (ev.type === 'text') this.live.text = ev.text
           if (ev.type === 'reset') this.live = { text: '', trace: [], cards: [] }
           if (ev.type === 'trace' || ev.type === 'card') {
@@ -618,7 +408,7 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('message')
     } catch (err) {
       console.error(`${MODULE_ID} |`, err)
-      this.error = err.message
+      this.tError = err.message
       // Take back the unanswered message so the conversation stays in turns
       convo.messages.splice(before)
       convo.sentKeys = snap.sentKeys
@@ -628,11 +418,31 @@ export class CoStorytellerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       this.attachments = attachments
     }
     if (raf) cancelAnimationFrame(raf)
-    this.busy = ''
+    this.tBusy = ''
     this.live = null
-    this.abort = null
+    this.tAbort = null
     this.fresh = convo.messages.at(-1)?.role === 'assistant' ? convo.messages.at(-1).at : 0
     this.draw({ toBottom: true })
     this.fresh = 0
   }
+}
+
+let app = null
+
+/** Open the window; `tab` is 'run' (default) or 'talk' (older names map: talk stays talk, anything else is run). */
+export function openCoStoryteller ({ message = '', tab = '' } = {}) {
+  if (!game.user?.isGM) return
+  if (!app) app = new CoStorytellerApp()
+  if (tab) app.tab = tab === 'talk' ? 'talk' : 'run'
+  if (message) { app.draft = message; app.tab = 'talk' }
+  app.render(true)
+  game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('open')
+  return app
+}
+
+/** Forget the window (after Start fresh). */
+export async function resetWindow () {
+  const was = app
+  app = null
+  await was?.close?.()
 }

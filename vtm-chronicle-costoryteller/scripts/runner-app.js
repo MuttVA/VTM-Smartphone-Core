@@ -494,14 +494,3 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     })
   }
 }
-
-let app = null
-/** Open the Session Runner. */
-export function openRunner () {
-  if (!game.user?.isGM) return
-  if (!app) app = new SessionRunnerApp()
-  app.render(true)
-  game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('open')
-  return app
-}
-

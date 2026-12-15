@@ -3,7 +3,7 @@
 
 .vtm-cost-window .window-content { padding: 0; overflow: hidden; }
 
-.vtm-cost-root {
+.vtm-cost-root, .vtm-co-shell {
   --cost-accent: var(--vtmc-accent, #e0314b);
   --cost-accent-rgb: var(--vtmc-accent-rgb, 224, 49, 75);
   --cost-line: var(--vtmc-line, rgba(255, 255, 255, 0.08));
@@ -442,3 +442,23 @@ body:not(.vtmc-ui) #vtm-cost-toggle { border: 1px solid #c0384c; background: rad
 .vtm-cost-dot.is-todo { background: var(--vtmc-gold, #d4a64a); }
 .vtm-cost-autodepth { font-size: 0.85em; }
 .vtm-cost-advanced summary { cursor: pointer; margin: 4px 0; }
+
+/* ---------- 1.0.0: one window, Run + Talk ---------- */
+
+.vtm-co-shell { display: flex; flex-direction: column; grid-template-columns: none; height: 100%; min-height: 0; }
+.vtm-co-shell > .vtm-cost-root { flex: 1; min-height: 0; height: auto; }
+.vtm-co-nav { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--cost-line); background: rgba(0, 0, 0, 0.18); }
+.vtm-co-tabs { display: flex; gap: 4px; padding: 3px; border-radius: var(--vtmc-radius-pill, 999px); background: var(--cost-surface); border: 1px solid var(--cost-line); }
+.vtm-co-tab { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--cost-dim); padding: 4px 14px; border-radius: var(--vtmc-radius-pill, 999px); line-height: 1.6; white-space: nowrap; width: auto; cursor: pointer; }
+.vtm-co-tab:hover { color: var(--cost-text); }
+.vtm-co-tab.is-active { background: rgba(var(--cost-accent-rgb), 0.2); color: var(--vtmc-text-bright, #fff); box-shadow: inset 0 0 0 1px rgba(var(--cost-accent-rgb), 0.45); }
+.vtm-co-convos { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vtm-co-convos select { width: auto; min-width: 0; max-width: 320px; }
+.vtm-co-grow { flex: 1; }
+.vtm-co-gear { flex: none; }
+.vtm-cost-root.vtm-co-talk { display: flex; flex-direction: column; }
+.vtm-cost-root.vtm-co-talk > .vtm-cost-main { flex: 1; min-height: 0; max-width: 1000px; width: 100%; margin: 0 auto; }
+.vtm-co-settings .vtm-cost-root { display: flex; flex-direction: column; }
+.vtm-co-settingsbody h3 { margin: 4px 0 0; border: none; font-family: var(--vtmc-font-display, 'Cinzel', serif); letter-spacing: 0.05em; }
+.vtm-co-settingsbody .vtm-cost-persona { min-height: 280px; }
+.vtm-run-window .vtm-co-shell > .vtm-cost-root.vtm-run { height: auto; overflow: hidden; }

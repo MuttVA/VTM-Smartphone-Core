@@ -1,41 +1,30 @@
 /**
- * VtM Chronicle Suite — Co-Storyteller
+ * VtM Chronicle Suite — Co-Storyteller 1.0
  *
- * A Storyteller's partner for the chronicle, built on the Forge: its own
- * workspace window with an editable persona, Quick/Normal/Deep depth, saved
- * conversations, a reference library it reads and remembers, and tools to
- * look up everything the Forge keeps. Every change it wants comes as a card
- * the Storyteller edits and applies. GM only. Replaces the Forge's Co-GM tab.
+ * Two things in one window: Run (the Session Runner: start the session, get the outline, then
+ * places, SPC dialogue, encounters, events and missions on demand, all shaped by the sheets) and
+ * Talk (one conversation with her: Vesper by default, a persona set in Configure Settings). Built
+ * on the Forge's AI connection, Memory and records. GM only. Replaces the Forge's Co-GM tab.
  */
 
 import { MODULE_ID } from './store.js'
-import { CoStorytellerApp } from './app.js'
+import { openCoStoryteller, resetWindow } from './app.js'
 import { installWatchers } from './live-world.js'
 import { tonightApi } from './desk-link.js'
-import { openRunner } from './runner-app.js'
 import { installRunnerWatchers, quietOnFirstLoad, goQuiet, goLoud } from './runner-world.js'
+import { registerPersonaSettings } from './persona-settings.js'
 
 const CORE_ID = 'vtm-chronicle-core'
 const FORGE_ID = 'vtm-chronicle-forge'
 const SIZE = 44
-let app = null
 let pos = null
 
-export function openCoStoryteller ({ message = '', tab = '' } = {}) {
-  if (!game.user.isGM) return
-  if (!app) app = new CoStorytellerApp()
-  if (tab) app.tab = tab
-  if (message) app.draft = message
-  app.render(true)
-  game.modules.get(CORE_ID)?.api?.ui?.sound?.('open')
-  return app
-}
+export { openCoStoryteller }
+const openRunner = () => openCoStoryteller({ tab: 'run' })
 
-// 0.10: after Start fresh / Restore, the window starts over (its conversation, city and prep state are in memory)
+// 0.10: after Start fresh / Restore, the window starts over (its conversation is in memory)
 Hooks.on(`${MODULE_ID}.fresh`, async () => {
-  const was = app
-  app = null
-  await was?.close?.()
+  await resetWindow()
   openCoStoryteller({ tab: 'talk' })
 })
 
@@ -65,14 +54,11 @@ function injectToggle () {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       if (moved) await game.settings.set(MODULE_ID, 'togglePosition', pos)
-      else if (game.settings.get(MODULE_ID, 'buttonOpens') === 'costoryteller') openCoStoryteller()
-      else openRunner()
+      else openCoStoryteller()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   })
-  // 0.13.0: the button opens the Session Runner; right-click opens the Co-Storyteller (or the other way round, by setting)
-  b.addEventListener('contextmenu', e => { e.preventDefault(); if (game.settings.get(MODULE_ID, 'buttonOpens') === 'costoryteller') openRunner(); else openCoStoryteller() })
   window.addEventListener('resize', () => pos && place(b, pos.x, pos.y))
 }
 
@@ -96,15 +82,7 @@ Hooks.once('init', () => {
   world('quietTable', Boolean, true)
   world('quietSaved', Object, {})
   world('quietFirstDone', Boolean, false)
-  game.settings.register(MODULE_ID, 'buttonOpens', {
-    name: `${MODULE_ID}.Runner.ButtonOpens`,
-    hint: `${MODULE_ID}.Runner.ButtonOpensHint`,
-    scope: 'client',
-    config: true,
-    type: String,
-    choices: { runner: `${MODULE_ID}.Runner.Title`, costoryteller: `${MODULE_ID}.WindowTitle` },
-    default: 'runner'
-  })
+  registerPersonaSettings()
   client('toolMode', String, 'auto')
   client('learnedModes', Object, {})
   client('includeTable', Boolean, true)
@@ -141,11 +119,11 @@ Hooks.once(`${CORE_ID}.ready`, () => {
   if (hide) Hooks.on(hide, applyVisibility)
 
   game.modules.get(MODULE_ID).api = {
-    /** Open the workspace; `message` pre-fills the box, `tab` is 'overview' | 'talk' | 'city' | 'prep' | 'live' | 'library' | 'persona'. */
+    /** Open the window; `tab` is 'run' or 'talk'; `message` pre-fills Talk. */
     open: openCoStoryteller,
     /** 0.6: the night as the Night Desk's Tonight tab shows it, and its one-tap help. See desk-link.js. */
     tonight: tonightApi(openCoStoryteller),
-    /** 0.13.0: open the Session Runner. */
+    /** Open on the Run tab. */
     runner: openRunner,
     /** 0.13.0: Quiet table on (the suite's automatic texts and posts off) or off (put back). */
     quiet: on => (on === false ? goLoud() : goQuiet())

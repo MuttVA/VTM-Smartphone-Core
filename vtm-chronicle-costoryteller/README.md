@@ -2,7 +2,7 @@
 
 A Storyteller's partner for the chronicle (Las Vegas by Night, or whichever city the Forge's Connection tab names). GM only. Built on the **Forge**: it uses the Forge's AI connection, Chronicle Memory, Cast, Register, threads, Chronicle History, Lore and Rules libraries and attachment reader directly, so nothing is kept twice. It replaces the Forge's old Co-GM tab: with this module on, that tab opens the Co-Storyteller.
 
-It opens on the **Overview**, which ties the other tabs into one loop (see Step 5). Open it with its floating button (the masks, below the Forge's), **Ctrl+Shift+K**, the Forge's Co-Storyteller tab, or `game.modules.get('vtm-chronicle-costoryteller').api.open({ message, tab })`.
+Since 1.0.0 it is one window with two tabs, **Run session** and **Talk**, plus a gear for Settings (see 1.0.0 at the end). Open it with its floating button (the masks), **Ctrl+Shift+K**, **Alt+Shift+R** (straight to Run session) or the Forge's Co-Storyteller tab. The step-by-step history below describes tabs that 1.0.0 removed; their data is still kept.
 
 ## Step 1: the workspace and its hands (0.1.0)
 
@@ -267,3 +267,14 @@ One focused screen for running the night. The floating mask button opens it (rig
 - **Recap** writes the session into the Chronicle History; **End session** saves the outline, everything written and the recap in a GM-only journal. Earlier sessions can be resumed.
 - **Quiet table** (on by default, switched on once on first load): turns off the suite's automatic texts, posts and DMs (Dead Drop offer texts and crew chats; Twitter city posts, fan comments, AI fans, brand deals, exposure posts, SPC reactions and replies, hunters; Tinder auto-replies become drafts). The old values are kept and come back when you switch it off (bell button in the Runner). Money (bills, takings, payday) is untouched.
 - Its requests use the Forge preset area **Session Runner** (`costoryteller.runner`).
+
+
+## 1.0.0 (2026-12-15): rebuilt as Run + Talk
+
+The old window had too much in it. 1.0.0 keeps the two things that matter at the table and drops the rest from view.
+
+- **One window, two tabs.** **Run session** is the Session Runner (0.13.0, unchanged) and opens first. **Talk with Vesper** is the conversation: saved conversations in a drop-down at the top, New, Delete and the coterie picker beside it. The Overview, City, Prep, Tonight and Library tabs are gone. Their journals and settings are untouched, the Night Desk's Tonight board now reads the running session, and a file you drop into Talk can still be kept in the library (the bookmark on its chip).
+- **A baked-in persona.** She is **Vesper**: your wife, a nerdy manic-pixie-dreamer goth who grew up in the chronicle's city (`{city}`, so she moves when the chronicle does), a Storyteller who has run Vampire for years and a bestselling author of dark fiction. She reads the sheets and Memory before she answers, pitches without being asked, writes in full when you want prose, argues once with a better version when canon disagrees, and keeps the affection to a touch so the work stays first. In Run session she shapes the ideas only: read-aloud text and SPC lines stay in the world's own voice.
+- **Settings** (the gear in the window, or Configure Settings → Co-Storyteller → Persona and settings): her name, the persona text (shown in full; **Back to default** restores it, and the built-in one keeps getting updates while you haven't edited it), Quiet table, Advanced (tool mode, reading the table, the AI connection) and Start fresh.
+- **What she settles is saved.** Memory, GM notes, threads and board entries apply the moment she proposes them, with Undo on the card. She never proposes texts, calls, posts, pins or chat messages unless you ask in so many words.
+- The masks button always opens this window now (the right-click swap and the "button opens" setting are gone).

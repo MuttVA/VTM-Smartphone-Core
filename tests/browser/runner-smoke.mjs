@@ -40,6 +40,8 @@ const special = {
   normalizeSession: 'x => x',
   TONE_NOTE: "''",
   MEMORY_PRECEDENCE: "''",
+  withAttachments: 't => t',
+  coteriesList: '() => []',
   addRecap: 'async r => { window.recaps = [...(window.recaps ?? []), r] }'
 }
 const bridge = bridgeNames.map(n => `export const ${n} = ${special[n] ?? '() => undefined'}`).join('\n') + "\nexport const forgeApi = () => null\n"
@@ -64,6 +66,7 @@ const REPLIES = [
   [/Something should happen|fires now/, { title: 'Sirens', readAloud: 'Red and blue wash the street.', whatChanged: 'LVMPD is on Fremont', whoReacts: [{ name: 'Lena Cruz', how: 'panics' }], gmMoves: ['raise Heat'], ifIgnored: 'arrests' }],
   [/Flesh out this mission|Give me a mission/, { title: 'Collect the cut', giver: 'Lena Cruz', pitch: 'Forty grand, boss. Tonight.', objective: 'collect $40k', where: 'Desert road', steps: ['meet', 'count'], complications: ['cops', 'Marco\'s Hunger'], twist: 'it\'s a setup', reward: 'a boon', failure: 'Heat', deadline: 'dawn' }],
   [/Write the recap/, '## Recap\nMarco met Lena at the Golden Gate.\n\n### Open threads\n- The Prince has the money.'],
+  [/Pitch me a twist for Lena/, { reply: 'Oh, babe. **Lena is pregnant**, and the father is a Ventrue ghoul.', cards: [] }],
   [/mid-session/, 'Call for **Wits + Awareness** at Difficulty 3.\n\n> The dealer\'s eyes flick to the door.']
 ]
 const asked = []
@@ -75,7 +78,8 @@ const server = http.createServer((req, res) => {
     req.on('data', c => { body += c })
     req.on('end', () => {
       const j = JSON.parse(body)
-      const user = j.messages.at(-1).content
+      const last = j.messages.at(-1).content
+      const user = typeof last === 'string' ? last : JSON.stringify(last)
       asked.push({ user, system: j.messages[0].content, area: j.json })
       const hit = REPLIES.find(([re]) => re.test(user))
       const text = hit ? (typeof hit[1] === 'string' ? hit[1] : JSON.stringify(hit[1])) : '{}'
@@ -103,7 +107,7 @@ const shot = async (p, name) => { if (SHOTS) await p.locator('#win').screenshot(
 const idle = p => p.waitForFunction(() => !document.querySelector('.vtm-run-status .fa-spinner'), null, { timeout: 15000 })
 try {
   const p = await browser.newPage({ viewport: { width: 1260, height: 880 }, deviceScaleFactor: SHOTS ? 2 : 1 })
-  p.on('pageerror', e => errors.push(e.message))
+  p.on('pageerror', e => errors.push(e.stack || e.message))
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::/.test(m.text())) errors.push(m.text()) })
   await p.goto(`http://127.0.0.1:${PORT}/tests/browser/runner.html`)
   await p.waitForFunction(() => window.READY === true)
@@ -201,6 +205,31 @@ try {
   assert.ok(await p.locator('.vtm-run-saved').count(), 'saved to a journal')
   assert.ok(await p.locator('.vtm-run-runs li').count() === 1, 'listed under earlier sessions')
   await shot(p, '6-ended')
+
+  // 1.0.0: the Talk tab, with her name, and the settings window
+  assert.equal(await p.locator('.vtm-co-tab').count(), 2, 'two tabs only')
+  assert.match(await p.locator('[data-cotab="talk"]').textContent(), /Talk with Vesper/)
+  await p.click('[data-cotab="talk"]')
+  assert.ok(await p.locator('.vtm-cost-root.vtm-co-talk .vtm-cost-starter').count(), 'starters on an empty conversation')
+  await p.fill('[name="draft"]', 'Pitch me a twist for Lena')
+  await p.click('[data-act="send"]')
+  await p.waitForSelector('.vtm-cost-msg.is-reply:has-text("pregnant")', { timeout: 15000 })
+  const talkSys = asked.at(-1).system
+  assert.match(talkSys, /You are Vesper, the Storyteller's wife/, 'the baked-in persona is sent')
+  assert.match(talkSys, /born and raised in Las Vegas/, 'her city is filled in')
+  assert.match(talkSys, /Never propose texts, calls, posts/)
+  await shot(p, '7-talk')
+  await p.click('[data-cotab="run"]')
+  assert.ok(await p.locator('.vtm-cost-root.vtm-run .vtm-run-start').count(), 'back on Run session')
+  await p.click('[data-co="settings"]')
+  await p.waitForSelector('#vtm-costoryteller-persona [name="persona"]')
+  assert.match(await p.inputValue('#vtm-costoryteller-persona [name="persona"]'), /You are \{name\}, the Storyteller's wife/, 'the default persona shows in full')
+  await p.fill('#vtm-costoryteller-persona [name="personaName"]', 'Lilith')
+  await p.click('#vtm-costoryteller-persona [data-act="save"]')
+  await p.waitForTimeout(100)
+  assert.equal(await p.evaluate(() => window.settings.get('vtm-chronicle-costoryteller.persona')), '', 'the unedited default is stored blank')
+  assert.equal(await p.evaluate(() => window.settings.get('vtm-chronicle-costoryteller.personaName')), 'Lilith')
+  await shot(p, '8-settings')
   assert.deepEqual(errors, [])
   console.log(`runner-smoke: passed (${asked.length} AI requests)`)
 } finally {

@@ -1,16 +1,16 @@
 {
   "vtm-chronicle-costoryteller": {
     "WindowTitle": "Co-Storyteller",
-    "ToggleTitle": "Session Runner (right-click: Co-Storyteller; drag to move)",
+    "ToggleTitle": "Co-Storyteller (drag to move)",
     "KeyOpen": "Open the Co-Storyteller",
-    "DefaultName": "Co-Storyteller",
+    "DefaultName": "Vesper",
     "Narrator": "Narrator",
     "NeedsForge": "The Co-Storyteller needs the Forge (vtm-chronicle-forge) turned on: it uses the Forge's AI connection and Chronicle Memory.",
     "CoreMissing": "The Co-Storyteller needs VtM Chronicle Suite Core (vtm-chronicle-core).",
-    "LearnedJson": "{model} handles tool calls badly, so the Co-Storyteller switched it to plain JSON. Change this in the Persona tab.",
+    "LearnedJson": "{model} handles tool calls badly, so the Co-Storyteller switched it to plain JSON. Change this in Settings (the gear), under Advanced.",
     "Tab": {
       "overview": "Chronicle loop",
-      "talk": "Talk",
+      "talk": "Talk with {name}",
       "city": "City",
       "prep": "Prep",
       "live": "Tonight",
@@ -116,7 +116,7 @@
     "LibraryEmpty": "The library is empty.",
     "PersonaTitle": "Who {name} is",
     "PersonaName": "Name",
-    "PersonaText": "Persona (blank uses the default shown)",
+    "PersonaText": "Who she is and how she works with you",
     "PersonaHint": "Write who it is and how it works with you. {name} and {city} are filled in. What it can and can't do (look things up, never change anything without a card) is always added after this, so editing the persona can't switch that off.",
     "Save": "Save",
     "StartFromDefault": "Start from the default",
@@ -526,6 +526,17 @@
       "Health": "Health",
       "Willpower": "Willpower",
       "Humanity": "Humanity (Stains)"
+    },
+    "Conversations": "Conversations",
+    "SettingsTitle": "Settings: {name}",
+    "Settings": {
+      "Title": "Co-Storyteller settings",
+      "Who": "Persona",
+      "PersonaHint": "{name} and {city} are filled in for you, so changing the chronicle's city in the Forge moves her with it. Rewrite any of it: what she can and can't do (look things up first, sheets beat Memory, no texts or posts unless you ask) is always added after it, so editing the persona can't switch that off. Back to default puts the built-in persona back.",
+      "BackToDefault": "Back to default",
+      "MenuName": "Co-Storyteller: persona and settings",
+      "MenuLabel": "Persona and settings",
+      "MenuHint": "Change who the Co-Storyteller is (name, persona), Quiet table, the AI mode, and Start fresh."
     }
   }
 }

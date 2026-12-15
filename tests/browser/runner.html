@@ -4,12 +4,12 @@
 <link rel="stylesheet" href="/vtm-chronicle-core/styles/chronicle-ui.css">
 <link rel="stylesheet" href="/vtm-chronicle-costoryteller/styles/costoryteller.css">
 <link rel="stylesheet" href="/vtm-chronicle-costoryteller/styles/runner.css">
-<style>body{margin:0;background:#120d10;color:#eee;font-family:sans-serif} #win{width:1240px;height:860px;position:relative} .window-content{height:100%}</style>
-</head><body><div id="win" class="vtmc-window vtm-cost-window vtm-run-window"><div class="window-content"></div></div>
+<style>body{margin:0;background:#120d10;color:#eee;font-family:sans-serif} #win{width:1240px;height:860px;position:relative} .fake-win{position:absolute;top:0;left:0;width:720px;height:760px;background:#1a1216;z-index:5} .window-content{height:100%}</style>
+</head><body><div id="win" class="vtmc-window vtm-cost-window vtm-run-window vtm-co-window"><div class="window-content"></div></div>
 <script>
 // Foundry stand-ins for the Session Runner smoke test (not Foundry)
 const settings = new Map(Object.entries({
-  'vtm-chronicle-costoryteller.runner': {}, 'vtm-chronicle-costoryteller.quietTable': true, 'vtm-chronicle-costoryteller.quietSaved': {}, 'vtm-chronicle-costoryteller.personaName': '',
+  'vtm-chronicle-costoryteller.runner': {}, 'vtm-chronicle-costoryteller.quietTable': true, 'vtm-chronicle-costoryteller.quietSaved': {}, 'vtm-chronicle-costoryteller.personaName': '', 'vtm-chronicle-costoryteller.persona': '', 'vtm-chronicle-costoryteller.lastConversation': '', 'vtm-chronicle-costoryteller.toolMode': 'json', 'vtm-chronicle-costoryteller.includeTable': true, 'vtm-chronicle-costoryteller.learnedModes': {},
   'vtm-chronicle-phone-jobs.textOffers': true, 'vtm-chronicle-phone-jobs.crewChat': true, 'vtm-chronicle-phone-feed.cityPulse': 'normal', 'vtm-chronicle-phone-feed.fanComments': true,
   'vtm-chronicle-phone-feed.heat': { level: 2, note: 'cops at the Bellagio' }
 }))
@@ -26,7 +26,9 @@ const hooks = {}
 window.Hooks = { on: (k, f) => (hooks[k] ??= []).push(f), once: () => {}, callAll: (k, ...a) => (hooks[k] ?? []).forEach(f => f(...a)) }
 const store = { id: 'j1', name: 'VtM Session Runner (GM only)', f: { 'vtm-chronicle-costoryteller': { isRunner: true, runs: [] } }, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { (this.f[m] ??= {})[k] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, pages: { contents: [] } }
 const journals = []
-window.JournalEntry = { create: async d => { const j = { id: 'jx' + journals.length, name: d.name, pages: { contents: d.pages ?? [] }, getFlag () {}, sheet: { render () {} } }; journals.push(j); return j } }
+const mkDoc = (o) => Object.assign(o, { f: o.f ?? {}, getFlag (m, k) { return this.f[m]?.[k] }, async setFlag (m, k, v) { (this.f[m] ??= {})[k] = JSON.parse(JSON.stringify(v)) }, async unsetFlag (m, k) { delete this.f[m]?.[k] }, async update (d) { if (d.name) this.name = d.name; if (d.text) this.text = d.text }, sheet: { render () {} } })
+const mkPages = (list = []) => { const pages = list.map((p, i) => mkDoc({ id: 'p' + i, ...p })); return { contents: pages, get: id => pages.find(p => p.id === id), map: f => pages.map(f), filter: f => pages.filter(f), find: f => pages.find(f), [Symbol.iterator]: () => pages[Symbol.iterator]() } }
+window.JournalEntry = { create: async d => { const j = mkDoc({ id: 'jx' + journals.length, name: d.name, f: JSON.parse(JSON.stringify(d.flags ?? {})), pages: mkPages(d.pages) }); j.createEmbeddedDocuments = async (t, list) => list.map(p => { const pg = mkDoc({ id: 'pg' + Math.random().toString(36).slice(2, 8), ...p }); pg.delete = async () => { j.pages.contents.splice(j.pages.contents.indexOf(pg), 1) }; j.pages.contents.push(pg); return pg }); journals.push(j); return j } }
 window.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0 } }
 window.chat = []
 window.ChatMessage = { create: async m => { window.chat.push(m) } }
@@ -52,7 +54,7 @@ window.foundry = {
   applications: { api: {
     HandlebarsApplicationMixin: C => C,
     DialogV2: { confirm: async () => true },
-    ApplicationV2: class { render () { if (!this.element) { this.element = document.querySelector('#win .window-content'); this.element.innerHTML = '<div class="vtm-cost-root"></div>' } return this._onRender() } async close () {} }
+    ApplicationV2: class { render () { if (!this.element) { const id = this.constructor.DEFAULT_OPTIONS?.id; let w = document.querySelector('#win'); if (id !== 'vtm-costoryteller') { w = document.createElement('div'); w.id = id; w.className = (this.constructor.DEFAULT_OPTIONS.classes ?? []).join(' ') + ' fake-win'; w.innerHTML = '<div class="window-content"></div>'; document.body.append(w) } this.element = w.querySelector('.window-content'); this.element.innerHTML = '<div class="vtm-cost-root"></div>' } return this._onRender() } async close () { if (this.element && this.element.closest('.fake-win')) this.element.closest('.fake-win').remove(); this.element = null } }
   } }
 }
 fetch('/vtm-chronicle-costoryteller/lang/en.json').then(r => r.json()).then(async j => {
@@ -60,9 +62,9 @@ fetch('/vtm-chronicle-costoryteller/lang/en.json').then(r => r.json()).then(asyn
   walk(j, '')
   const w = await import('/vtm-chronicle-costoryteller/scripts/runner-world.js')
   w.installRunnerWatchers()
-  const a = await import('/vtm-chronicle-costoryteller/scripts/runner-app.js')
+  const a = await import('/vtm-chronicle-costoryteller/scripts/app.js')
   window.runnerWorld = w
-  window.app = a.openRunner()
+  window.app = a.openCoStoryteller({ tab: 'run' })
   window.READY = true
 })
 </script></body></html>

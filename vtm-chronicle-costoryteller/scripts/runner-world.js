@@ -16,6 +16,7 @@ import { findActor, sheetText } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { normalizeSheet, runSheetSummary } from './prep.js'
 import { namesForNewPeople } from './agent.js'
+import { DEFAULT_NAME, DEFAULT_PERSONA } from './persona.js'
 import {
   normalizeState, tableBlock, storySoFar, runnerSystem, outlineRequest, placeRequest, dialogueRequest, turnRequest, encounterRequest, eventRequest,
   missionRequest, askRequest, recapRequest, normalizeOutline, normalizeTurn, NORMALIZE, newRun, normalizeRun, addEntry, meet, readJson, findIn,
@@ -207,7 +208,12 @@ export async function deleteRun (id) {
 
 // ------------------------------------------------------------------ the model
 
-const system = year => runnerSystem({ city: chronicleCity(), year, tone: TONE_NOTE, precedence: MEMORY_PRECEDENCE, name: setting('personaName', '') || 'Co-Storyteller' })
+function system (year) {
+  const name = setting('personaName', '') || DEFAULT_NAME
+  const city = chronicleCity()
+  const persona = String(setting('persona', '') || DEFAULT_PERSONA).replace(/\{name\}/g, name).replace(/\{city\}/g, city)
+  return runnerSystem({ city, year, tone: TONE_NOTE, precedence: MEMORY_PRECEDENCE, name, persona })
+}
 
 async function context (about, present) {
   try {

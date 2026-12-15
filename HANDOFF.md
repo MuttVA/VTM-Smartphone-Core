@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 0.13.0 |
+| vtm-chronicle-costoryteller | 1.0.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.56.1 |
@@ -66,6 +66,15 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-15, later): Co-Storyteller 1.0.0, rebuilt as Run + Talk
+
+Poorly found the Co-ST window too cumbersome and chose to rebuild it as two tabs only, with a baked-in persona editable in settings.
+- `scripts/app.js` is now `CoStorytellerApp extends SessionRunnerApp`: a nav bar (Run session / Talk with {name}, conversation drop-down, New, Delete, coterie, gear) wraps the template part (`.vtm-co-shell`; the part element is moved, not replaced, so re-renders swap it in place). `openCoStoryteller({ tab, message })`; a message opens Talk. Masks button, Ctrl+Shift+K and the Forge Co-GM tab open it; Alt+Shift+R opens Run.
+- Removed: overview-tab.js, city-tab.js, prep-tab.js, live-tab.js, card-panel.js, the `buttonOpens` setting and right-click swap. Their data modules (loop/prep/board/live-world/reset) stay because agent/tools/Night Desk use them. Night Desk Tonight: `desk-link.js` falls back to the running Session Runner when there is no old-style night; its help buttons ask the Runner.
+- Persona: `persona.js` DEFAULT_NAME "Vesper", DEFAULT_PERSONA = Poorly's wife (nerdy manic-pixie goth, native of `{city}`, veteran VtM ST, bestselling author). The Runner system prompt also carries the persona (ideas only; read-aloud and SPC lines stay in the world's voice). operatingRules: memory/notes/threads/board cards apply at once with Undo; never propose texts, calls, posts, pins or chat unless asked.
+- `scripts/persona-settings.js`: settings window (gear, or Configure Settings menu `personaMenu`): name, persona (default shown in full, stored as '' while unedited), Back to default, Quiet table, Advanced, Start fresh.
+- Tests: costoryteller-test 210/0, runner-test, forge-preset-areas 36/0, browser smoke `tests/browser/runner-smoke.mjs` (now opens via app.js and also checks Talk and Settings). Untested in real Foundry.
 
 ## What changed recently (2026-12-15): Co-Storyteller 0.13.0 Session Runner
 
