@@ -242,3 +242,7 @@ A player who sends an SOS from their phone shows on everyone's map as a
 pulsing red pin at the location the SOS carried, even if they don't share
 their location day to day. It goes away when they cancel it, or after an
 hour. **Not checked:** in Foundry.
+
+## Changelog
+
+- 1.6.1 (2026-12-15): `api.removePin(id)` (GM), so the Co-Storyteller can undo and delete pins. Not yet tried in Foundry.

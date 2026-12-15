@@ -105,6 +105,7 @@ folder's `Data\modules\`, restart Foundry, and enable it under
 
 ## Changelog
 
+- 0.6.1 (2026-12-15): `api.removeEvent(id)`, `api.dateKey(date)` and `api.tonightKey(time)` for the Co-Storyteller's calendar cards and their Undo. Not yet tried in Foundry.
 - **0.6.0** — Night hours (7 PM wake-up, 6 AM dawn, from the Phone's
   settings) replace the Weather app's sun times; dawn warnings on the phone
   (1h, 30m, 10m by default, mute bell on the night bar); "To wake-up" /

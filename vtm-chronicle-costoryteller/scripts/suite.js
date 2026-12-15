@@ -116,7 +116,7 @@ export async function locate (where) {
 }
 
 /** A pin on Nocturne Maps. */
-export async function dropPin (d) {
+export async function dropPin (d, card) {
   const maps = api(MODS.map)
   if (typeof maps?.addPin !== 'function') throw new Error('Nocturne Maps is not active.')
   const p = await locate(d.where)
@@ -124,6 +124,7 @@ export async function dropPin (d) {
   const found = [p.name, p.address].filter(x => typeof x === 'string' && x).join(', ') || d.where
   const pin = await maps.addPin({ label: d.label || d.where, lat: p.lat, lng: p.lng, kind: d.kind, vis: d.vis, description: d.description, address: found })
   if (!pin) throw new Error('The map did not save the pin.')
+  if (card && pin.id) card.made = { kind: 'pin', id: pin.id }
   const who = { gm: 'only you', public: 'everyone', coterie: 'the coterie', private: 'only you' }[d.vis] ?? d.vis
   return `pinned on the map at ${found} (seen by ${who})`
 }

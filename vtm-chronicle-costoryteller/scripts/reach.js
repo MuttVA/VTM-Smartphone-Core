@@ -54,6 +54,9 @@ export function parseSheetLines (text = '') {
   const bad = []
   const lines = String(text ?? '').split(/\n|;/).map(x => x.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean)
   for (const line of lines) {
+    // 1.3.0: "Add: Bond Famulus", "Remove: Prey Exclusion" (powers, merits, flaws, gear)
+    const item = /^(add|give|remove|drop|take away)\s*:?\s+(.+)$/i.exec(line)
+    if (item) { changes.push({ key: 'item', label: item[2].trim(), op: /^(add|give)/i.test(item[1]) ? 'addItem' : 'removeItem', value: item[2].trim().slice(0, 120) }); continue }
     const m = /^(.+?)\s*(?:(=|:|to)\s*(.+)|([+-]\s*\d+))$/i.exec(line)
     if (!m) { bad.push(line); continue }
     const key = lc(m[1]).replace(/^(set|make)\s+/, '').replace(/[^a-z]/g, '')
@@ -104,6 +107,8 @@ export function autoOK (type, d = {}, facts = {}) {
     case 'sheet': return !facts.pcSheet
     case 'profile': return d.live !== 'yes' && !facts.shown
     case 'listing': return d.hidden !== 'no' && !facts.shown
+    case 'pin': return d.vis === 'gm'
+    case 'event': return d.private === 'yes'
     default: return false // account, contact, phone, post, pin, chat
   }
 }
@@ -118,6 +123,9 @@ export function waitReason (type, d = {}, facts = {}) {
     case 'listing': return facts.shown ? 'Players can see this listing: it changes when you apply it.' : 'Shows in Airbnb when you apply it.'
     case 'settle': return 'Pays the crew and texts them when you apply it.'
     case 'heat': return 'Players see the Heat strip change when you apply it.'
+    case 'pin': return 'Players see the pin when you apply it.'
+    case 'event': return 'On the players\' calendar when you apply it.'
+    case 'remove': return 'Deleted when you apply it (Undo brings it back).'
     case 'account': return 'The account and its posts go public on Twitter when you apply it.'
     case 'contact': return 'Appears in the player\'s phone when you apply it.'
     case 'npc': return 'Makes the SPC and a public Twitter account when you apply it.'

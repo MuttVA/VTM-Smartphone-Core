@@ -15,7 +15,7 @@ import { cardProblem, normalizeData } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
-import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, undoMade, autoFacts } from './reach-world.js'
+import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyRemove, undoMade, autoFacts } from './reach-world.js'
 import { autoOK } from './reach.js'
 
 const lc = s => String(s ?? '').toLowerCase().trim()
@@ -203,7 +203,7 @@ async function applyJob (d, card) {
   return `saved "${job.title}" in Dead Drop as a draft${job.offeredTo?.length ? '' : ' for the open board'}; send it from Dispatch`
 }
 
-const APPLY = { settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+const APPLY = { money: applyMoney, event: applyEvent, time: applyTime, weather: applyWeather, grant: applyGrant, bill: applyBill, dm: applyDm, scene: applyScene, remove: applyRemove, settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {
@@ -228,7 +228,7 @@ export async function applyCard (card) {
  * Anything a player could see (texts, posts, chat, pins, a job offered, a live profile or listing, a Twitter account,
  * a contact, a player character's sheet) still waits for the Storyteller's click. reach.js autoOK decides.
  */
-export const AUTO_TYPES = ['memory', 'person', 'thread', 'board', 'org', 'boon', 'place', 'journal', 'npc', 'job', 'sheet', 'profile', 'listing']
+export const AUTO_TYPES = ['memory', 'person', 'thread', 'board', 'org', 'boon', 'place', 'journal', 'npc', 'job', 'sheet', 'profile', 'listing', 'pin', 'event']
 
 /** Does this card apply at once? */
 export function appliesAtOnce (card) {
@@ -263,7 +263,7 @@ export function snapshotFor (card) {
       const same = lore.find(j => lc(j.getFlag('vtm-chronicle-forge', 'spec')?.name ?? j.name) === lc(d.name))
       return { kind: 'place', ids: lore.map(j => j.id), same: same ? { id: same.id, spec: foundry.utils.deepClone(same.getFlag('vtm-chronicle-forge', 'spec') ?? null), pages: same.pages.contents.map(p => ({ id: p.id, content: p.text?.content ?? '' })) } : null, memory: getSections().map(x => ({ id: x.id, text: x.text })) }
     }
-    case 'journal': case 'npc': case 'job': case 'sheet': case 'profile': case 'listing':
+    case 'journal': case 'npc': case 'job': case 'sheet': case 'profile': case 'listing': case 'pin': case 'event': case 'remove':
       return { kind: 'made' }
     default: return null
   }
@@ -279,7 +279,8 @@ export async function undoCard (card) {
     if (m?.kind === 'journal') await game.journal.get(m.id)?.delete()
     else if (m?.kind === 'page') await game.journal.get(m.journalId)?.pages.get(m.pageId)?.delete()
     else if (m?.kind === 'pageText') await game.journal.get(m.journalId)?.pages.get(m.pageId)?.update({ text: m.text })
-    else await undoMade(m)
+    else if (m) await undoMade(m)
+    else throw new Error('Nothing was made, so there is nothing to undo.')
   }
   if (u.kind === 'org') await saveOrg(u.org)
   if (u.kind === 'newOrg') for (const o of getOrgs()) if (!u.ids.includes(o.id)) await deleteOrg(o.id)

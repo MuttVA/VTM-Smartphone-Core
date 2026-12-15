@@ -14,7 +14,8 @@
 
 import { isConfigured, getConnection, lastUsage, usageLine, coteriesList, readAttachment, forgeApi } from './forge-bridge.js'
 import { runTurn, toolMode } from './agent.js'
-import { applyCard, undoCard } from './apply.js'
+import { applyNow, undoCard } from './apply.js'
+import { chronicleCity } from './forge-bridge.js'
 import { CARD_TYPES, cardFromForm, blankCard } from './cards.js'
 import { waitReason } from './reach.js'
 import { autoFacts } from './reach-world.js'
@@ -214,9 +215,9 @@ export class CoStorytellerApp extends SessionRunnerApp {
   card (c, mi) {
     const t = CARD_TYPES[c.type]
     if (!t) return ''
-    const head = `<header><i class="fa-solid ${t.icon}"></i> <span class="vtm-cost-card-kind">${L(`Card.${c.type}`)}</span> <strong>${esc(t.title(c.data))}</strong><span class="vtm-cost-card-state is-${c.status}">${L(`State.${c.status}`)}</span></header>`
+    const head = `<header><i class="fa-solid ${t.icon}"></i> <span class="vtm-cost-card-kind">${game.i18n.has(`${MODULE_ID}.Card.${c.type}`) ? L(`Card.${c.type}`) : esc(t.label)}</span> <strong>${esc(t.title(c.data))}</strong><span class="vtm-cost-card-state is-${c.status}">${L(`State.${c.status}`)}</span></header>`
     if (c.status !== 'pending' && !c.open) {
-      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${c.auto ? `<i class="fa-solid fa-bolt" title="${esc(L('AutoApplied'))}"></i> ` : ''}${esc(c.result)}</p>` : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button>${c.auto && c.undo && c.status === 'applied' ? ` <button type="button" class="vtm-cost-link" data-undo="${mi}:${c.id}"><i class="fa-solid fa-rotate-left"></i> ${L('Undo')}</button>` : ''}</div>`
+      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${c.auto ? `<i class="fa-solid fa-bolt" title="${esc(L('AutoApplied'))}"></i> ` : ''}${esc(c.result)}</p>` : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button>${c.undo && c.status === 'applied' ? ` <button type="button" class="vtm-cost-link" data-undo="${mi}:${c.id}"><i class="fa-solid fa-rotate-left"></i> ${L('Undo')}</button>` : ''}</div>`
     }
     const field = ([key, label, kind, options]) => {
       const v = Array.isArray(c.data[key]) ? c.data[key].join(', ') : c.data[key] ?? ''
@@ -300,7 +301,11 @@ export class CoStorytellerApp extends SessionRunnerApp {
       c.error = ''
       this.draw()
       try {
-        c.result = await applyCard(c)
+        // 1.3.0: a clicked card keeps an Undo too, when what it did can be taken back
+        const { result, undo, more } = await applyNow(c, { city: chronicleCity() })
+        c.result = result
+        if (undo) c.undo = undo
+        for (const [type, data, label] of more ?? []) { const nc = blankCard(type, data, { why: `To put "${label}" into the Forge.` }); if (nc) m.cards.push(nc) }
         c.status = 'applied'
         c.open = false
         game.modules.get('vtm-chronicle-core')?.api?.ui?.sound?.('success')

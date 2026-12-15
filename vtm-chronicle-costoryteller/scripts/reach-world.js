@@ -157,7 +157,25 @@ export async function applySheet (d, card) {
   const rows = []
   const before = {}
   const skipped = []
+  const added = []
+  const removed = []
+  const missing = []
   for (const c of changes) {
+    if (c.op === 'addItem') {
+      const src = await findItem(c.value)
+      if (!src) { missing.push(c.value); continue }
+      const [made] = await a.createEmbeddedDocuments('Item', [src])
+      if (made) { added.push(made.id); rows.push({ label: 'Added', from: '', to: made.name }) }
+      continue
+    }
+    if (c.op === 'removeItem') {
+      const it = a.items.find(i => lc(i.name) === lc(c.value)) ?? a.items.find(i => lc(i.name).includes(lc(c.value)))
+      if (!it) { missing.push(c.value); continue }
+      removed.push(it.toObject())
+      await it.delete()
+      rows.push({ label: 'Removed', from: it.name, to: '—' })
+      continue
+    }
     const cur = getProp(a, c.path)
     if (cur === undefined && !c.text) { skipped.push(c.label); continue }
     const to = changedValue(cur, c)
@@ -167,12 +185,13 @@ export async function applySheet (d, card) {
     rows.push({ label: c.label, from: cur, to })
   }
   if (Object.keys(update).length) await a.update(update)
-  if (card) card.made = { kind: 'sheet', id: a.id, before }
+  if (card) card.made = { kind: 'sheet', id: a.id, before, added, removed }
   if (d.revise === 'yes') {
     try { forgeApi()?.revise?.(a) } catch (err) { console.warn('Co-Storyteller | revise', err) }
   }
   const parts = [rows.length ? `${a.name}: ${changeLine(rows)}` : `${a.name}: nothing changed`]
   if (skipped.length) parts.push(`not on this sheet: ${skipped.join(', ')}`)
+  if (missing.length) parts.push(`not found: ${missing.join(', ')} (open Revise to write it)`)
   if (bad.length) parts.push(`couldn't read: ${bad.join('; ')}`)
   if (d.revise === 'yes') parts.push('opened Revise')
   return parts.join('; ')
@@ -239,6 +258,12 @@ export async function applyContact (d) {
   if (!user) throw new Error(`${pc.name} has no player, so no phone.`)
   const list = foundry.utils.deepClone(user.getFlag('vtm-chronicle-phone-contacts', 'contacts') ?? [])
   const i = list.findIndex(c => c.actorId === who.id)
+  if (d.remove === 'yes') {
+    if (i < 0) return `${who.name} was not in ${pc.name}'s contacts`
+    list.splice(i, 1)
+    await user.setFlag('vtm-chronicle-phone-contacts', 'contacts', list)
+    return `removed ${who.name} from ${pc.name}'s contacts`
+  }
   if (i >= 0) {
     if (d.shownAs) list[i].name = d.shownAs
     if (d.notes) list[i].notes = `${list[i].notes ? `${list[i].notes}\n` : ''}${d.notes}`
@@ -271,12 +296,219 @@ export async function applyHeat (d) {
   return `Heat ${was ?? '?'} → ${d.level}`
 }
 
+// ------------------------------------------------------------------ 1.3.0: everything else
+
+/** An item for a sheet by name: the world's items first, then every Item compendium. Returns plain data or null. */
+export async function findItem (name) {
+  const n = lc(name)
+  const world = (game.items?.contents ?? []).find(i => lc(i.name) === n)
+  if (world) return world.toObject()
+  for (const pack of game.packs?.filter?.(p => p.documentName === 'Item') ?? []) {
+    const index = await pack.getIndex()
+    const hit = index.find(e => lc(e.name) === n)
+    if (hit) return (await pack.getDocument(hit._id))?.toObject() ?? null
+  }
+  return null
+}
+
+/** Money into or out of a character's bank account. */
+export async function applyMoney (d) {
+  const m = mod('vtm-chronicle-phone-bank')
+  if (!m?.api?.deposit) throw new Error(off('The bank'))
+  const a = findActor(d.who)
+  if (!a) throw new Error(`No character called "${d.who}".`)
+  const res = await m.api[d.how]({ actorId: a.id, amount: d.amount, from: d.from || (d.how === 'deposit' ? 'Transfer' : 'Card payment'), meta: d.note, account: d.account })
+  if (res?.status && res.status !== 'ok') throw new Error(`The bank refused it${res.reason ? ` (${res.reason})` : ''}.`)
+  return `${d.how === 'deposit' ? 'paid' : 'charged'} ${a.name} $${d.amount.toLocaleString('en-US')} (${d.account})`
+}
+
+/** The date key for "tonight" / "tomorrow" / "2024-10-31". */
+function eventKey (cal, date, time) {
+  const t = lc(date)
+  if (!t || t === 'tonight' || t === 'today') return cal.tonightKey?.(time) ?? cal.dateKey?.()
+  const now = cal.getCurrentDate?.() ?? new Date()
+  if (t === 'tomorrow') { const n = new Date(now); n.setDate(n.getDate() + 1); return cal.dateKey(n) }
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
+  if (m) return `${Number(m[1])}-${Number(m[2])}-${Number(m[3])}`
+  throw new Error(`Can't read the date "${date}" (use tonight, tomorrow or YYYY-MM-DD).`)
+}
+
+export async function applyEvent (d, card) {
+  const cal = mod('vtm-chronicle-phone-calendar')?.api
+  if (!cal?.addEvent) throw new Error(off('The calendar'))
+  const key = eventKey(cal, d.date, d.time)
+  const ev = await cal.addEvent(key, d.text, { time: d.time || undefined, place: d.place || undefined, private: d.private === 'yes' })
+  if (!ev) throw new Error('The calendar did not save it.')
+  if (card) card.made = { kind: 'event', id: ev.id }
+  return `on the calendar ${key}${d.time ? ` at ${d.time}` : ''}${d.private === 'yes' ? ' (GM only)' : ''}`
+}
+
+/** Move the chronicle clock: "+30m", "+2h", "23:30", "dusk", "dawn". */
+export async function applyTime (d) {
+  const cal = mod('vtm-chronicle-phone-calendar')?.api
+  if (!cal?.advanceSeconds) throw new Error(off('The calendar'))
+  const t = lc(d.to)
+  const rel = /^\+\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?)$/.exec(t)
+  const hm = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(t)
+  if (rel) await cal.advanceSeconds(Math.round(Number(rel[1]) * (rel[2].startsWith('h') ? 3600 : 60)))
+  else if (t === 'dusk' || t === 'dawn') await cal.advanceToSun(t)
+  else if (hm) {
+    let h = Number(hm[1])
+    if (hm[3] === 'pm' && h < 12) h += 12
+    if (hm[3] === 'am' && h === 12) h = 0
+    await cal.advanceToHour(h, Number(hm[2] ?? 0))
+  } else throw new Error(`Can't read "${d.to}" (use +30m, +2h, 23:30, dusk or dawn).`)
+  const now = cal.getCurrentDate?.()
+  return `clock moved to ${now && cal.formatTime ? cal.formatTime(now) : d.to}`
+}
+
+export async function applyWeather (d) {
+  const w = mod('vtm-chronicle-phone-weather')?.api
+  if (!w?.setWeatherState) throw new Error(off('Weather'))
+  if (d.roll === 'yes') { const r = await w.rollWeather(); return `rolled: ${r?.condition ?? '?'}${r?.temp != null ? `, ${r.temp}°F` : ''}` }
+  await w.setWeatherState({ ...(d.condition ? { condition: d.condition } : {}), ...(d.temp !== '' ? { temp: Number(d.temp) } : {}) })
+  return `weather now ${[d.condition, d.temp !== '' && `${d.temp}°F`].filter(Boolean).join(', ')}`
+}
+
+export async function applyGrant (d) {
+  const m = mod('vtm-chronicle-phone-holdings')
+  if (!m?.api?.grant) throw new Error(off('Airbnb (Holdings)'))
+  const l = sameListing(d.listing) ?? (m.api.state()?.listings ?? []).find(x => lc(x.name).includes(lc(d.listing)))
+  if (!l) throw new Error(`No Airbnb listing called "${d.listing}".`)
+  const owner = findActor(d.to)
+  if (!owner) throw new Error(`No character or coterie called "${d.to}".`)
+  const res = await m.api.grant(l.id, owner.id, { tenure: d.tenure, bills: d.bills === 'yes' })
+  if (res?.status && res.status !== 'ok') throw new Error(`Airbnb could not hand it over${res.reason ? ` (${res.reason})` : ''}.`)
+  return `${l.name} now ${d.tenure === 'rent' ? 'rented by' : d.tenure === 'squat' ? 'squatted by' : 'held by'} ${owner.name}`
+}
+
+export async function applyBill (d) {
+  const m = mod('vtm-chronicle-phone-lifestyle')
+  if (!m?.api?.addBill) throw new Error(off('Lifestyle'))
+  const a = findActor(d.who)
+  if (!a) throw new Error(`No character called "${d.who}".`)
+  const bills = m.api.plan(a)?.bills ?? []
+  const same = bills.find(b => lc(b.name) === lc(d.name))
+  if (d.remove === 'yes') {
+    if (!same) throw new Error(`${a.name} has no bill called "${d.name}".`)
+    await m.api.removeBill(a, same.id)
+    return `dropped ${same.name} from ${a.name}'s bills`
+  }
+  await m.api.addBill(a, { ...(same ?? {}), name: d.name, payee: d.payee || same?.payee || '', amount: d.amount, every: d.every })
+  return `${same ? 'changed' : 'added'} ${d.name}: $${d.amount.toLocaleString('en-US')}/${d.every} on ${a.name}'s plan`
+}
+
+/** A Twitter profile key for a name: a character's actor id, or a city account's p_<handle>. */
+function feedKey (feed, name) {
+  const a = findActor(name)
+  if (a) return { key: a.id, label: a.name }
+  const city = feed.cityAccount?.(name)
+  if (city) return { key: `p_${city.handle}`, label: `${city.name} (@${city.handle})` }
+  return null
+}
+
+export async function applyDm (d) {
+  const feed = mod('vtm-chronicle-phone-feed')?.api
+  if (!feed?.sendMessage) throw new Error(off('Twitter'))
+  const from = feedKey(feed, d.from)
+  const to = feedKey(feed, d.to)
+  if (!from) throw new Error(`No character or city account called "${d.from}".`)
+  if (!to) throw new Error(`No character called "${d.to}".`)
+  const ok = await feed.sendMessage(from.key, to.key, d.text)
+  if (!ok) throw new Error('Twitter did not send the DM.')
+  return `DM from ${from.label} to ${to.label}`
+}
+
+export async function applyScene (d) {
+  const all = game.scenes?.contents ?? []
+  const s = all.find(x => lc(x.name) === lc(d.name)) ?? all.find(x => lc(x.name).includes(lc(d.name)))
+  if (!s) throw new Error(`No scene called "${d.name}".`)
+  await s.activate()
+  return `switched everyone to ${s.name}`
+}
+
+/** Delete something, keeping a copy on the card for Undo. */
+export async function applyRemove (d, card) {
+  const n = d.name
+  const keep = (what, backup, extra = {}) => { if (card) card.made = { kind: 'deleted', what, backup, ...extra } }
+  switch (d.kind) {
+    case 'actor': {
+      const a = game.actors.get(n) ?? findActor(n)
+      if (!a) throw new Error(`No character called "${n}".`)
+      if (lc(a.name) !== lc(n) && a.id !== n) throw new Error(`Give the exact name to delete (closest is "${a.name}").`)
+      keep('actor', a.toObject()); await a.delete(); return `deleted ${a.name}`
+    }
+    case 'journal': {
+      const j = game.journal.get(n) ?? game.journal.find(x => lc(x.name) === lc(n))
+      if (!j) throw new Error(`No journal called exactly "${n}".`)
+      keep('journal', j.toObject()); await j.delete(); return `deleted the journal ${j.name}`
+    }
+    case 'job': {
+      const api = mod('vtm-chronicle-phone-jobs')?.api
+      const j = (api?.jobs?.() ?? []).find(x => x.id === n || lc(x.title) === lc(n))
+      if (!j) throw new Error(`No Dead Drop job called "${n}".`)
+      if (!(await api.remove(j.id))) throw new Error(`"${j.title}" was already sent; cancel it with a Settle card instead.`)
+      keep('job', j); return `deleted the draft "${j.title}"`
+    }
+    case 'profile': {
+      const api = mod('vtm-chronicle-phone-dating')?.api
+      const p = (api?.roster?.() ?? []).find(x => x.id === n || lc(x.name) === lc(n))
+      if (!p) throw new Error(`No Tinder profile called "${n}".`)
+      keep('profile', { profile: p, secret: api.secret?.(p.id) ?? null }); await api.removeProfile(p.id); return `deleted ${p.name}'s Tinder profile`
+    }
+    case 'listing': {
+      const api = mod('vtm-chronicle-phone-holdings')?.api
+      const l = (api?.state?.()?.listings ?? []).find(x => x.id === n || lc(x.name) === lc(n))
+      if (!l) throw new Error(`No Airbnb listing called "${n}".`)
+      keep('listing', l); await api.deleteListing(l.id); return `deleted the listing ${l.name}`
+    }
+    case 'pin': {
+      const api = mod('vtm-chronicle-phone-map')?.api
+      const p = (api?.items?.() ?? []).find(x => x.id === n || lc(x.label) === lc(n))
+      if (!p) throw new Error(`No map pin called "${n}".`)
+      keep('pin', p); await api.removePin(p.id); return `removed the pin ${p.label}`
+    }
+    case 'event': {
+      const cal = mod('vtm-chronicle-phone-calendar')?.api
+      const e = (cal?.getEvents?.() ?? []).find(x => x.id === n || lc(x.text) === lc(n))
+      if (!e) throw new Error(`No calendar event called "${n}".`)
+      keep('event', e); await cal.removeEvent(e.id); return `removed "${e.text}" from the calendar`
+    }
+    case 'contact': {
+      const pc = findPc(d.owner)
+      const user = pc ? userOf(pc) : null
+      if (!user) throw new Error('Say whose phone (a player character with a player).')
+      const list = user.getFlag('vtm-chronicle-phone-contacts', 'contacts') ?? []
+      const c = list.find(x => x.id === n || lc(x.name) === lc(n))
+      if (!c) throw new Error(`${pc.name} has no contact called "${n}".`)
+      keep('contact', c, { userId: user.id }); await user.setFlag('vtm-chronicle-phone-contacts', 'contacts', list.filter(x => x !== c)); return `removed ${c.name} from ${pc.name}'s contacts`
+    }
+    default: throw new Error('Pick what kind of thing to delete.')
+  }
+}
+
 /** Take back what a card made (card.made). */
 export async function undoMade (made) {
   switch (made?.kind) {
     case 'sheet': {
       const a = game.actors.get(made.id)
       if (a && Object.keys(made.before ?? {}).length) await a.update(made.before)
+      if (a && made.added?.length) await a.deleteEmbeddedDocuments('Item', made.added.filter(id => a.items.get(id)))
+      if (a && made.removed?.length) await a.createEmbeddedDocuments('Item', made.removed, { keepId: true })
+      return
+    }
+    case 'pin': await mod('vtm-chronicle-phone-map')?.api?.removePin?.(made.id); return
+    case 'event': await mod('vtm-chronicle-phone-calendar')?.api?.removeEvent?.(made.id); return
+    case 'deleted': {
+      const b = made.backup
+      if (made.what === 'actor') await Actor.create(b, { keepId: true })
+      else if (made.what === 'journal') await JournalEntry.create(b, { keepId: true })
+      else if (made.what === 'job') await mod('vtm-chronicle-phone-jobs')?.api?.create?.(b)
+      else if (made.what === 'profile') await mod('vtm-chronicle-phone-dating')?.api?.addProfile?.(b.profile, b.secret)
+      else if (made.what === 'listing') await mod('vtm-chronicle-phone-holdings')?.api?.saveListing?.(b)
+      else if (made.what === 'event') await mod('vtm-chronicle-phone-calendar')?.api?.addEvent?.(b.dateKey, b.text, b)
+      else if (made.what === 'pin') await mod('vtm-chronicle-phone-map')?.api?.addPin?.(b)
+      else if (made.what === 'contact') { const u = game.users.get(made.userId); if (u) await u.setFlag('vtm-chronicle-phone-contacts', 'contacts', [...(u.getFlag('vtm-chronicle-phone-contacts', 'contacts') ?? []), b]) }
       return
     }
     case 'actors':

@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.1 |
 | vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 1.2.1 |
+| vtm-chronicle-costoryteller | 1.3.0 |
 | vtm-chronicle-coteries | 0.4.7 |
 | vtm-chronicle-export | 0.2.0 |
 | vtm-chronicle-forge | 0.57.1 |
@@ -41,7 +41,7 @@ without the earlier conversations.
 | vtm-chronicle-nightdesk | 0.6.3 |
 | vtm-chronicle-phone | 0.36.0 |
 | vtm-chronicle-phone-bank | 0.4.2 |
-| vtm-chronicle-phone-calendar | 0.6.0 |
+| vtm-chronicle-phone-calendar | 0.6.1 |
 | vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.1 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
@@ -49,7 +49,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.5 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
-| vtm-chronicle-phone-map (Nocturne Maps) | 1.6.0 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.6.1 |
 | vtm-chronicle-phone-messages | 0.14.3 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
@@ -76,6 +76,7 @@ Poorly asked for Vesper to reach EVERYTHING (Memory, actors, creating actors, De
 - Module APIs added: Dead Drop 0.2.5 `offer`, `remove`, richer `suggest`; Tinder 0.6.1 `removeProfile`, `setActive`, `secret`; Holdings 0.4.6 `saveListing`, `deleteListing`.
 - Tests: costoryteller-test (267), new costoryteller-reach-test (fake world: sheet edit + Undo, profile, listing, job draft/send, contact, readers). Untested in real Foundry.
 - 1.2.1 (Poorly: tweets as other accounts + find usability gaps): Nightfeed 0.17.1 `cityAccountFor` in apiPost (persona name/@handle of a city account posts as it; api.cityAccount); Co-ST same-name upsert for Tinder profiles/Airbnb listings (`profileEdit`/`listingEdit` undo, editing a visible one waits via autoFacts.shown), job card `id` sends an existing draft, new cards settle (propose_job_result -> jobs api.resolve) and heat (propose_heat -> feed setHeat). Tests: reach-test + city-feed-smoke (34; needs HANDLEBARS + NODE_PATH with playwright).
+- 1.3.0 (Poorly: "She should be able to do EVERYTHING"): cards money/event/time/weather/grant/bill/dm/scene/remove (reach-world appliers), sheet Add:/Remove: items (findItem: world items then Item packs), contact remove, GM pins + private events auto with Undo (Maps 1.6.1 removePin, Calendar 0.6.1 removeEvent/dateKey/tonightKey), manual Apply goes through applyNow so clicked cards keep Undo, card header falls back to the type label. Delete keeps a toObject copy on card.made for Undo.
 - Note: `node --check` missed an unescaped apostrophe in tools.js; parse with acorn (sourceType module) or import the file to be sure.
 
 ## What changed recently (2026-12-15): Forge 0.57.0 plain voice + purple check

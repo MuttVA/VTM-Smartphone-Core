@@ -701,7 +701,13 @@ Hooks.once('init', () => {
       const now = getCurrentDate()
       return tonightAgenda(getEvents(), now, getNight(now))
     },
-    addEvent: (key, text, extra) => addEvent(key, text, extra)
+    addEvent: (key, text, extra) => addEvent(key, text, extra),
+    /** 0.6.1, GM: remove an event by id (the Co-Storyteller's Undo). */
+    removeEvent: (id) => deleteEvent(id),
+    /** 0.6.1: today's date key (Y-M-D) on the chronicle clock, and the key for a Date. */
+    dateKey: (date = getCurrentDate()) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`,
+    /** 0.6.1: the date key a time tonight falls on (after midnight = the next day). */
+    tonightKey: (time = '') => tonightDateKeyFor(time, getNight(getCurrentDate()))
   }
 })
 

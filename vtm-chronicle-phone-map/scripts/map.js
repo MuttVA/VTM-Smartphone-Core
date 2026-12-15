@@ -1578,6 +1578,14 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     KINDS,
     /** Every pin/route/area the current user may see. */
     items: () => Object.values(getAllMapItems()).filter(i => canSee(i, { userId: game.user.id, isGM: game.user.isGM, coterieIds: [] })),
+    /** 1.6.1, GM: remove a pin by id (the Co-Storyteller's Undo). Returns true when it was there. */
+    async removePin (id) {
+      if (!game.user.isGM) return false
+      const item = getAllMapItems()[id]
+      if (!item) return false
+      await deleteMapItemStore(item)
+      return true
+    },
     /** GM: add a pin to the GM store, e.g. from a macro. { label, lat, lng, kind?, vis?, description?, heat?, resonance?, spcName? } */
     async addPin (spec = {}) {
       if (!game.user.isGM) return null

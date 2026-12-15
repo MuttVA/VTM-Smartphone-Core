@@ -65,5 +65,68 @@ mods['vtm-chronicle-phone-jobs'].api.resolve = async (id, outcome, note, o) => {
 c = C.cardFromTool('propose_job_result', { job: 'Old Draft', outcome: 'done', grade: 'bonus' }); await A.applyCard(c); ok(jobs.find(j => j.id === 'jx').grade === 'bonus', 'job settled by name')
 let heat = { level: 1, note: '' }; mods['vtm-chronicle-phone-feed'] = { active: true, api: { getHeat: () => heat, async setHeat (p) { heat = { ...heat, ...p } } } }
 c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((await A.applyCard(c)) === 'Heat 1 → 3' && heat.note === 'Fremont shooting', 'heat set')
+
+// 1.3.0: everything else
+{
+  const calls = []
+  const rec = name => async (...a) => { calls.push([name, ...a]); return { status: 'ok' } }
+  mods['vtm-chronicle-phone-bank'] = { active: true, api: { summary: () => ({}), deposit: rec('deposit'), charge: rec('charge') } }
+  const events = []
+  let clock = new Date(2024, 9, 31, 22, 0)
+  mods['vtm-chronicle-phone-calendar'] = { active: true, api: { getCurrentDate: () => new Date(clock), dateKey: d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, tonightKey: () => '2024-10-31', async addEvent (key, text, x) { const e = { id: 'e' + events.length, dateKey: key, text, ...x }; events.push(e); return e }, async removeEvent (id) { events.splice(events.findIndex(e => e.id === id), 1) }, getEvents: () => events, async advanceSeconds (n) { clock = new Date(clock.getTime() + n * 1000) }, async advanceToHour (h, m) { clock.setHours(h, m) }, async advanceToSun () {}, formatTime: d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` } }
+  let weather = {}
+  mods['vtm-chronicle-phone-weather'] = { active: true, api: { async setWeatherState (p) { weather = { ...weather, ...p } }, async rollWeather () { return { condition: 'rain', temp: 60 } } } }
+  mods['vtm-chronicle-phone-holdings'].api.grant = rec('grant')
+  const bills = []
+  mods['vtm-chronicle-phone-lifestyle'] = { active: true, api: { plan: () => ({ bills }), async addBill (a, b) { const i = bills.findIndex(x => x.name === b.name); if (i >= 0) bills[i] = b; else bills.push({ id: 'b' + bills.length, ...b }) }, async removeBill (a, id) { bills.splice(bills.findIndex(x => x.id === id), 1) } } }
+  mods['vtm-chronicle-phone-feed'].api.sendMessage = async (f, t, x) => { calls.push(['dm', f, t, x]); return 'id1' }
+  mods['vtm-chronicle-phone-feed'].api.cityAccount = n => (/late desk/i.test(n) ? { name: 'The Late Desk LV', handle: 'latedesklv' } : null)
+  const pins = []
+  mods['vtm-chronicle-phone-map'] = { active: true, api: { items: () => pins } }
+  const activated = []
+  game.scenes = { contents: [{ name: 'Fremont Street', activate: async () => activated.push('Fremont Street') }] }
+
+  await A.applyCard(C.cardFromTool('propose_money', { who: 'Travis', how: 'charge', amount: 500, from: 'LVMPD fine' }))
+  ok(calls.some(c => c[0] === 'charge' && c[1].amount === 500 && c[1].actorId === 'a1'), 'money: charge Travis')
+  c = C.cardFromTool('propose_event', { text: 'Elysium', time: '23:00', private: 'yes' }); ok(A.appliesAtOnce(c), 'GM-only event at once')
+  r = await A.applyNow(c); c.undo = r.undo; ok(events[0]?.dateKey === '2024-10-31' && events[0].private, 'event added tonight'); await A.undoCard(c); ok(!events.length, 'event undone')
+  ok(!A.appliesAtOnce(C.cardFromTool('propose_event', { text: 'Party' })), 'public event waits')
+  await A.applyCard(C.cardFromTool('propose_time', { to: '+90m' })); ok(clock.getHours() === 23 && clock.getMinutes() === 30, 'clock +90m')
+  await A.applyCard(C.cardFromTool('propose_time', { to: '2am' })); ok(clock.getHours() === 2, 'clock to 2am')
+  await A.applyCard(C.cardFromTool('propose_weather', { condition: 'dust storm', temp: 98 })); ok(weather.condition === 'dustStorm' && weather.temp === 98, 'weather set')
+  listings.push({ id: 'lz', name: 'Rose Motel', hidden: true })
+  await A.applyCard(C.cardFromTool('propose_grant', { listing: 'Rose Motel', to: 'Travis', tenure: 'rent' })); ok(calls.some(c => c[0] === 'grant' && c[1] === 'lz' && c[2] === 'a1' && c[3].tenure === 'rent'), 'grant listing')
+  await A.applyCard(C.cardFromTool('propose_bill', { who: 'Travis', name: 'Protection', amount: 300, every: 'week' })); ok(bills[0]?.amount === 300 && bills[0].every === 'week', 'bill added')
+  await A.applyCard(C.cardFromTool('propose_bill', { who: 'Travis', name: 'Protection', remove: 'yes' })); ok(!bills.length, 'bill dropped')
+  await A.applyCard(C.cardFromTool('propose_dm', { from: 'The Late Desk', to: 'Travis', text: 'Comment?' })); ok(calls.some(c => c[0] === 'dm' && c[1] === 'p_latedesklv' && c[2] === 'a1'), 'DM from a city account')
+  await A.applyCard(C.cardFromTool('propose_scene', { name: 'fremont' })); ok(activated[0] === 'Fremont Street', 'scene switched')
+  // sheet items
+  const items = []
+  const actor = actors[1]
+  actor.items = Object.assign(items, { get: id => items.find(i => i.id === id) })
+  actor.createEmbeddedDocuments = async (t, list) => list.map(d => { const it = { ...d, id: d._id ?? 'i' + Math.random().toString(36).slice(2, 6), toObject () { return { ...this } }, async delete () { items.splice(items.indexOf(this), 1) } }; items.push(it); return it })
+  actor.deleteEmbeddedDocuments = async (t, ids) => { for (const id of ids) items.splice(items.findIndex(i => i.id === id), 1) }
+  await actor.createEmbeddedDocuments('Item', [{ name: 'Prey Exclusion', type: 'feature' }])
+  game.items = { contents: [{ name: 'Bond Famulus', toObject: () => ({ name: 'Bond Famulus', type: 'power' }) }] }
+  game.packs = []
+  c = C.cardFromTool('propose_sheet_edit', { name: 'Rosa', changes: 'Add: Bond Famulus\nRemove: Prey Exclusion\nAdd: Nonexistent Thing' })
+  r = await A.applyNow(c); c.undo = r.undo
+  ok(items.map(i => i.name).join() === 'Bond Famulus' && /not found: Nonexistent Thing/.test(r.result), 'sheet: items added and removed')
+  await A.undoCard(c); ok(items.map(i => i.name).join() === 'Prey Exclusion', 'sheet items undone')
+  // delete an actor, then Undo
+  const created = []
+  globalThis.Actor = { create: async (d) => { created.push(d); return d } }
+  actors[1].toObject = () => ({ name: 'Rosa Vance', _id: 'a2' })
+  c = C.cardFromTool('propose_remove', { kind: 'actor', name: 'Rosa Vance' }); ok(!A.appliesAtOnce(c), 'delete waits')
+  r = await A.applyNow(c); c.undo = r.undo; ok(!actors.some(a => a.id === 'a2'), 'actor deleted')
+  await A.undoCard(c); ok(created[0]?._id === 'a2', 'delete undone (recreated with its id)')
+  ok(!(await T.runTool('propose_remove', { kind: 'actor', name: 'Travis' })).text.includes('applies on its own'), 'delete tool says it waits')
+  // contact removal
+  await A.applyCard(C.cardFromTool('propose_contact', { owner: 'Travis', name: 'Travis', remove: 'yes' })).catch(() => {})
+  mods['vtm-chronicle-phone-map'].api.addPin = async p => { const x = { ...p, id: 'pin1' }; pins.push(x); return x }
+  mods['vtm-chronicle-phone-map'].api.removePin = async id => { pins.splice(pins.findIndex(p => p.id === id), 1); return true }
+  c = C.cardFromTool('propose_pin', { label: 'Kill site', where: 'x', vis: 'gm' }); ok(A.appliesAtOnce(c), 'GM-only pin at once')
+  ok(!A.appliesAtOnce(C.cardFromTool('propose_pin', { label: 'Club', where: 'x', vis: 'public' })), 'public pin waits')
+}
 console.log(fail ? `${fail} failed` : 'costoryteller-reach-test: all passed')
 if (fail) process.exit(1)

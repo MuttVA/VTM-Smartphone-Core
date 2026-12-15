@@ -37,6 +37,11 @@ export const RESONANCES = ['sanguine', 'choleric', 'melancholic', 'phlegmatic', 
 export const INTENSITIES = ['none', 'fleeting', 'intense', 'acute']
 export const LISTING_TYPES = ['haven', 'front', 'club', 'blood']
 export const HISTORY = ['none', 'few', 'some', 'lots']
+// 1.3.0: everything else the apps can do
+export const WEATHER = ['', 'clear', 'partlyCloudy', 'cloudy', 'windy', 'dustStorm', 'heat', 'thunderstorm', 'rain', 'flashFlood', 'smoke', 'snow']
+export const TENURE = ['own', 'rent', 'mortgage', 'squat']
+export const BILL_EVERY = ['month', 'week', 'year']
+export const REMOVE_KINDS = ['actor', 'journal', 'pin', 'job', 'profile', 'listing', 'event', 'contact']
 const WHEN_FIELDS = [['when', 'When it goes out (now, when a scene opens, at a time)', 'select', WHEN], ['scene', 'Scene it waits for (when "scene")', 'text'], ['at', 'Chronicle time, e.g. 23:30 (when "time")', 'text']]
 
 /**
@@ -130,11 +135,82 @@ export const CARD_TYPES = {
     fields: [['level', 'Heat 0-5', 'number'], ['note', 'Why (shown on the Heat strip)', 'text']],
     title: d => `Heat ${d.level}`
   },
+  money: {
+    label: 'Bank money',
+    icon: 'fa-building-columns',
+    tool: 'propose_money',
+    outward: true,
+    fields: [['who', 'Whose account', 'text'], ['how', 'Money in or out', 'select', ['deposit', 'charge']], ['amount', 'Amount ($)', 'number'], ['from', 'Shown as (payer or merchant)', 'text'], ['note', 'Memo', 'text'], ['account', 'Account', 'select', ['checking', 'savings']]],
+    title: d => `${d.how === 'charge' ? '−' : '+'}$${Number(d.amount || 0).toLocaleString('en-US')} ${d.who || '?'}`
+  },
+  event: {
+    label: 'Calendar event',
+    icon: 'fa-calendar-plus',
+    tool: 'propose_event',
+    fields: [['text', 'What', 'text'], ['date', 'Date (blank = tonight, tomorrow, or YYYY-MM-DD)', 'text'], ['time', 'Time (HH:MM, optional)', 'text'], ['place', 'Where (optional)', 'text'], ['private', 'Only the GM sees it', 'select', ['no', 'yes']]],
+    title: d => d.text || 'Event'
+  },
+  time: {
+    label: 'Chronicle clock',
+    icon: 'fa-clock',
+    tool: 'propose_time',
+    outward: true,
+    fields: [['to', 'Move the clock (+30m, +2h, 23:30, dusk, dawn)', 'text']],
+    title: d => `Clock → ${d.to || '?'}`
+  },
+  weather: {
+    label: 'Weather',
+    icon: 'fa-cloud-bolt',
+    tool: 'propose_weather',
+    outward: true,
+    fields: [['condition', 'Weather (blank = keep)', 'select', WEATHER], ['temp', 'Temperature °F (blank = keep)', 'text'], ['roll', 'Or roll it for the season', 'select', ['no', 'yes']]],
+    title: d => (d.roll === 'yes' ? 'Roll the weather' : `Weather: ${[d.condition, d.temp && `${d.temp}°F`].filter(Boolean).join(', ') || '?'}`)
+  },
+  grant: {
+    label: 'Give a place',
+    icon: 'fa-key',
+    tool: 'propose_grant',
+    outward: true,
+    fields: [['listing', 'Airbnb listing', 'text'], ['to', 'To (a character or coterie)', 'text'], ['tenure', 'How they hold it', 'select', TENURE], ['bills', 'Put its bills on Lifestyle', 'select', ['no', 'yes']]],
+    title: d => `${d.listing || '?'} → ${d.to || '?'}`
+  },
+  bill: {
+    label: 'Lifestyle bill',
+    icon: 'fa-file-invoice-dollar',
+    tool: 'propose_bill',
+    outward: true,
+    fields: [['who', 'Whose plan', 'text'], ['name', 'Bill', 'text'], ['payee', 'Paid to', 'text'], ['amount', 'Amount ($)', 'number'], ['every', 'Every', 'select', BILL_EVERY], ['remove', 'Remove this bill instead', 'select', ['no', 'yes']]],
+    title: d => `${d.remove === 'yes' ? 'Drop ' : ''}${d.name || 'Bill'} (${d.who || '?'})`
+  },
+  dm: {
+    label: 'Twitter DM',
+    icon: 'fa-envelope-open-text',
+    tool: 'propose_dm',
+    outward: true,
+    fields: [['from', 'From (a character or city account)', 'text'], ['to', 'To (a character)', 'text'], ['text', 'The message', 'area']],
+    title: d => `DM ${d.from || '?'} → ${d.to || '?'}`
+  },
+  scene: {
+    label: 'Switch scene',
+    icon: 'fa-map',
+    tool: 'propose_scene',
+    outward: true,
+    fields: [['name', 'Foundry scene', 'text']],
+    title: d => `Scene: ${d.name || '?'}`
+  },
+  remove: {
+    label: 'Delete',
+    icon: 'fa-trash-can',
+    tool: 'propose_remove',
+    outward: true,
+    fields: [['kind', 'What kind', 'select', REMOVE_KINDS], ['name', 'Name (or id)', 'text'], ['owner', 'Whose phone (contacts only)', 'text']],
+    title: d => `Delete ${d.kind}: ${d.name || '?'}`
+  },
   sheet: {
     label: 'Sheet edit',
     icon: 'fa-pen-ruler',
     tool: 'propose_sheet_edit',
-    fields: [['name', 'Character', 'text'], ['changes', 'Changes, one per line (Hunger = 3, Potence +1, Health aggravated = 2, Ambition = …)', 'area'], ['revise', 'Then open the Forge\'s Revise window (for powers, merits, a rewrite)', 'select', ['no', 'yes']], ['reviseNote', 'What Revise should do', 'area']],
+    fields: [['name', 'Character', 'text'], ['changes', 'Changes, one per line (Hunger = 3, Potence +1, Health aggravated = 2, Ambition = …, Add: Bond Famulus, Remove: Prey Exclusion)', 'area'], ['revise', 'Then open the Forge\'s Revise window (for powers, merits, a rewrite)', 'select', ['no', 'yes']], ['reviseNote', 'What Revise should do', 'area']],
     title: d => `${d.name || 'Someone'}'s sheet`
   },
   profile: {
@@ -164,7 +240,7 @@ export const CARD_TYPES = {
     icon: 'fa-address-book',
     tool: 'propose_contact',
     outward: true,
-    fields: [['owner', 'In whose phone (a player character)', 'text'], ['name', 'Contact (an existing character)', 'text'], ['shownAs', 'Saved as (blank = their name)', 'text'], ['notes', 'Note on the contact', 'area']],
+    fields: [['owner', 'In whose phone (a player character)', 'text'], ['name', 'Contact (an existing character)', 'text'], ['shownAs', 'Saved as (blank = their name)', 'text'], ['notes', 'Note on the contact', 'area'], ['remove', 'Remove them from the phone instead', 'select', ['no', 'yes']]],
     title: d => `${d.name || '?'} in ${d.owner || '?'}'s phone`
   },
   phone: {
@@ -223,11 +299,20 @@ export function normalizeData (type, raw = {}) {
     case 'job': return { giver: str(r.giver ?? r.from, 120), type: oneOf(r.type ?? r.kind, JOB_KINDS, 'custom'), title: str(r.title, 80), pitch: str(r.pitch ?? r.text, 600), place: str(r.place ?? r.where, 160), cash: Math.max(0, Math.round(Number(String(r.cash ?? r.pay ?? 0).replace(/[$,]/g, '')) || 0)), boon: JOB_BOONS.find(b => b.toLowerCase() === str(r.boon, 20).toLowerCase()) ?? '', offerTo: list(r.offerTo ?? r.offer_to ?? r.to).slice(0, 8), brief: str(r.brief, 1200), steps: list(r.steps).slice(0, 8), risk: clampN(r.risk, 0, 5), deadline: str(r.deadline, 60), crewMax: clampN(r.crewMax ?? r.crew, 0, 6), secret: str(r.secret, 1200), send: yesNo(r.send ?? r.offer, 'no'), id: str(r.id ?? r.jobId, 40) }
     case 'settle': return { job: str(r.job ?? r.id ?? r.title, 120), outcome: oneOf(r.outcome, ['done', 'failed', 'cancelled'], 'done'), grade: oneOf(r.grade, ['clean', 'messy', 'bonus'], 'clean'), note: str(r.note, 600) }
     case 'heat': return { level: clampN(r.level ?? r.heat, 0, 5), note: str(r.note ?? r.why, 200) }
+    case 'money': return { who: str(r.who ?? r.name ?? r.to, 120), how: oneOf(r.how ?? r.kind, ['deposit', 'charge'], Number(r.amount) < 0 ? 'charge' : 'deposit'), amount: Math.abs(Math.round(Number(String(r.amount ?? 0).replace(/[$,]/g, '')) || 0)), from: str(r.from ?? r.payer ?? r.merchant, 80), note: str(r.note ?? r.memo, 120), account: oneOf(r.account, ['checking', 'savings'], 'checking') }
+    case 'event': return { text: str(r.text ?? r.what ?? r.title, 200), date: str(r.date, 20), time: str(r.time, 10), place: str(r.place ?? r.where, 80), private: yesNo(r.private, 'no') }
+    case 'time': return { to: str(r.to ?? r.time ?? r.advance, 40) }
+    case 'weather': return { condition: (WEATHER.find(w => w.toLowerCase() === str(r.condition ?? r.weather, 30).toLowerCase().replace(/[^a-z]/g, '')) ?? ''), temp: str(r.temp ?? r.temperature, 6).replace(/[^0-9-]/g, ''), roll: yesNo(r.roll, 'no') }
+    case 'grant': return { listing: str(r.listing ?? r.place, 80), to: str(r.to ?? r.owner, 120), tenure: oneOf(r.tenure, TENURE, 'own'), bills: yesNo(r.bills, 'no') }
+    case 'bill': return { who: str(r.who ?? r.name, 120), name: str(r.bill ?? r.title ?? (r.who ? r.name : ''), 60), payee: str(r.payee, 80), amount: Math.max(0, Number(String(r.amount ?? 0).replace(/[$,]/g, '')) || 0), every: oneOf(r.every, BILL_EVERY, 'month'), remove: yesNo(r.remove, 'no') }
+    case 'dm': return { from: str(r.from, 120), to: str(r.to, 120), text: str(r.text ?? r.message, 1000) }
+    case 'scene': return { name: str(r.name ?? r.scene, 160) }
+    case 'remove': return { kind: oneOf(r.kind ?? r.type, REMOVE_KINDS, 'actor'), name: str(r.name ?? r.id, 160), owner: str(r.owner, 120) }
     case 'sheet': return { name: str(r.name ?? r.character, 120), changes: str(Array.isArray(r.changes) ? r.changes.join('\n') : r.changes, 3000), revise: yesNo(r.revise, 'no'), reviseNote: str(r.reviseNote ?? r.revise_note, 1500) }
     case 'profile': return { name: str(r.name, 40), age: Number(r.age) ? clampN(r.age, 18, 99) : 25, job: str(r.job, 60), area: str(r.area, 50), bio: str(r.bio, 400), prompts: promptsText(r.prompts), opener: str(r.opener, 200), intent: str(r.intent, 40), resonance: oneOf(r.resonance, RESONANCES, 'none'), intensity: oneOf(r.intensity, INTENSITIES, 'none'), forActors: list(r.forActors ?? r.for ?? r.shownTo).slice(0, 12), interest: clampN(r.interest, 0, 100), replyMode: oneOf(r.replyMode ?? r.reply_mode, ['auto', 'gm'], 'auto'), secret: str(r.secret, 800), live: r.live == null && r.active == null ? '' : yesNo(r.live ?? r.active, '') }
     case 'account': return { name: str(r.name ?? r.character, 120), notes: str(r.notes ?? r.look, 1500), history: oneOf(r.history, HISTORY, 'some') }
     case 'listing': return { name: str(r.name, 80), type: oneOf(r.type ?? r.kind, LISTING_TYPES, 'haven'), area: str(r.area, 60), address: str(r.address, 160), blurb: str(r.blurb ?? r.text, 500), price: clampN(String(r.price ?? 0).replace(/[$,]/g, ''), 0, 1e9), rent: clampN(String(r.rent ?? 0).replace(/[$,]/g, ''), 0, 1e8), rentEvery: oneOf(r.rentEvery, ['month', 'week'], 'month'), haven: clampN(r.haven, 0, 5), herd: clampN(r.herd, 0, 5), host: str(r.host, 120), hidden: r.hidden == null ? '' : yesNo(r.hidden, '') }
-    case 'contact': return { owner: str(r.owner ?? r.phone ?? r.pc, 120), name: str(r.name ?? r.contact, 120), shownAs: str(r.shownAs ?? r.shown_as, 60), notes: str(r.notes ?? r.note, 600) }
+    case 'contact': return { owner: str(r.owner ?? r.phone ?? r.pc, 120), name: str(r.name ?? r.contact, 120), shownAs: str(r.shownAs ?? r.shown_as, 60), notes: str(r.notes ?? r.note, 600), remove: yesNo(r.remove, 'no') }
     case 'chat': return { text: str(r.text, 6000), speaker: str(r.speaker, 120), to: oneOf(r.to, ['everyone', 'gm', 'player'], 'everyone'), player: str(r.player, 120) }
     default: return {}
   }
@@ -251,6 +336,15 @@ export function cardProblem (type, d) {
     case 'phone': return !d.from || !d.to ? 'Say who it is from and to.' : !d.text && d.how === 'text' ? 'Write the message.' : whenProblem(d)
     case 'post': return !d.text && !d.image ? 'Write the post.' : whenProblem(d)
     case 'pin': return !d.where ? 'Say where it is.' : ''
+    case 'money': return !d.who ? 'Name whose account.' : !d.amount ? 'Give the amount.' : ''
+    case 'event': return d.text ? '' : 'Say what happens.'
+    case 'time': return d.to ? '' : 'Say where the clock goes.'
+    case 'weather': return d.roll === 'yes' || d.condition || d.temp ? '' : 'Pick the weather.'
+    case 'grant': return d.listing && d.to ? '' : 'Name the listing and who gets it.'
+    case 'bill': return !d.who || !d.name ? 'Name whose plan and the bill.' : d.remove !== 'yes' && !d.amount ? 'Give the amount.' : ''
+    case 'dm': return d.from && d.to && d.text ? '' : 'Say from, to and the message.'
+    case 'scene': return d.name ? '' : 'Name the scene.'
+    case 'remove': return d.name ? '' : 'Name what to delete.'
     case 'sheet': return !d.name ? 'Name the character.' : !d.changes && d.revise !== 'yes' ? 'Write the changes.' : ''
     case 'profile': return d.name ? '' : 'Name them.'
     case 'account': return d.name ? '' : 'Name the character.'

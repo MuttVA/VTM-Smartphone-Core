@@ -303,3 +303,22 @@ The old window had too much in it. 1.0.0 keeps the two things that matter at the
 - **Settle a job** (new card): done (clean, messy, bonus), failed or cancelled. Dead Drop pays the crew and the giver texts them. Waits for your click.
 - **Heat** (new card): sets the city's Heat 0-5 with a reason. Waits for your click.
 - Not yet tried in Foundry.
+
+## 1.3.0 (2026-12-15): she can do everything
+
+Poorly: "She should be able to do EVERYTHING." New cards, each through its app's own API:
+- **Bank money:** a deposit or charge on any character's checking or savings.
+- **Calendar event:** tonight, tomorrow or a date, with time and place. GM-only events go on at once with Undo.
+- **Chronicle clock:** +30m, +2h, 23:30, dusk or dawn.
+- **Weather:** set the condition and temperature, or roll it for the season.
+- **Give a place:** hand an Airbnb listing to a character or coterie (own, rent, mortgage, squat), optionally with its bills.
+- **Lifestyle bill:** add, change or drop a recurring bill.
+- **Twitter DM:** from a character or a city account to a character.
+- **Switch scene:** activates a Foundry scene for everyone.
+- **Delete:** an actor, journal, pin, Dead Drop draft, Tinder profile, Airbnb listing, calendar event or contact. It keeps a copy, so Undo brings it back.
+- **Sheets:** `Add: Bond Famulus` / `Remove: Prey Exclusion` lines add or remove powers, merits, flaws and gear, from the world's items or any compendium.
+- **Contacts:** a contact card can also remove someone from a phone.
+- **Map pins** only you see now go on at once with Undo.
+- **Undo on clicked cards too:** anything you apply by hand that can be taken back (a pin, an event, a sheet edit, a delete…) keeps an Undo button.
+- Card headers for the 1.2 cards now show their names (they showed a raw key before).
+- Needs Maps 1.6.1 (removePin) and Calendar 0.6.1 (removeEvent, dateKey, tonightKey). Not yet tried in Foundry.
