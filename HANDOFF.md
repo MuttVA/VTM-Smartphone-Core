@@ -67,6 +67,21 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+## What changed recently (2026-12-15): chronicle data brought up to Session 03
+
+Not a module release. `tools/chronicle-updates/session3-update.js` (+ `.json`) is a one-off
+GM script that brings the live world's Forge data up to the Session 3 recap: a "Session 03"
+History page, "The story so far", the Memory pages WHERE THINGS STAND NOW / PLAYER COTERIE /
+Buy-In conclusion / Bellagio salon / Buy-In authorization, and targeted fixes to 13 Forge
+profiles (Sebastian, Vincent, Quinn, Miriam, Ricky, Gideon, Mia, Sienna, Evelyn, Travis,
+Billie, Blud) plus SPC hooks for Vic and Ambrose. Canon rulings by Poorly: keep Lucky Seven /
+Martin Bell (Session 3's "Lucky Star"/"Marcus" were a table slip); Sienna's sire is now
+Evelyn Rockefeller (Dante is her handler); Mia's sire Dr. Hannah = the profile's Hanne Stäbler.
+Copied to the live install at `modules/vtm-chronicle-forge/updates/`. Run as GM:
+`import('/modules/vtm-chronicle-forge/updates/session3-update.js').then(m => m.run())`;
+it backs everything up into the journal "Chronicle update backup (Session 03)" first, and
+`m.restore()` undoes it. The `.py` files rebuild the JSON from the world DB snapshot.
+
 ## What changed recently (2026-12-15, evening): Co-Storyteller 1.1.0, Runner QOL
 
 Poorly picked 1, 3, 7, 8, 9 and 10 from a list of ten. Engine in runner-world.js, pure parts in runner.js, UI in runner-app.js:
