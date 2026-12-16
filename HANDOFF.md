@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.8.4 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.60.0 |
+| vtm-chronicle-forge | 0.60.1 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |

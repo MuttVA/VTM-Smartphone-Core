@@ -8,7 +8,7 @@
  */
 
 import { applyPlainUpdate, PLAIN_UPDATE_VERSION } from './preset-plain-update.js'
-import { applyHouseVoiceUpdate, HOUSE_VOICE_UPDATE_VERSION } from './house-voice-update.js'
+import { applyHouseVoiceUpdate, applyPresetTweaks, HOUSE_VOICE_UPDATE_VERSION } from './house-voice-update.js'
 import { MODULE_ID, activePreset, lastSent } from './ai.js'
 import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty, applyPreset } from './presets.js'
 import { AREA_GROUPS, AREAS, resolvePreset, readAreaMap, readHouse, normalizeHouse, exportBundle, importBundle, BUNDLE_FORMAT } from './preset-areas.js'
@@ -38,8 +38,14 @@ async function applyHouseVoiceOnce () {
     if (!game.user?.isGM || get('houseVoiceUpdate', 0) >= HOUSE_VOICE_UPDATE_VERSION) return
     const r = applyHouseVoiceUpdate(getPresets())
     if (r.changed === 'missing') return
+    // version 2: the Tinder, Sessions and Dawn tweaks
+    const t = applyPresetTweaks(r.list)
+    if (t.changed.length) {
+      await savePresets(t.list)
+      ui.notifications.info(`Forge: lighter wording in ${t.changed.join(', ')} (jokes only when the person is funny, plain prose).`, { permanent: true })
+    }
     if (r.changed === 'updated') {
-      await savePresets(r.list)
+      await savePresets(t.list)
       ui.notifications.info('Forge: the House Voice has the new wording. Your old version is kept as its own preset ("… (original, kept 2026-12-16)") in Forge → Connection → Instruction presets.', { permanent: true })
     } else if (r.changed === 'edited') {
       ui.notifications.warn('Forge: the House Voice update was skipped because you have edited the House Voice yourself.', { permanent: true })

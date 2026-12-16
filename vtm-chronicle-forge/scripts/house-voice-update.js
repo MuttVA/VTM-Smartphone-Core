@@ -10,7 +10,7 @@
  * the old version is kept as its own preset so the Storyteller can switch back. Pure.
  */
 
-export const HOUSE_VOICE_UPDATE_VERSION = 1
+export const HOUSE_VOICE_UPDATE_VERSION = 2
 export const HOUSE_VOICE_ID = 'lvbn_house_voice'
 export const HOUSE_VOICE_BACKUP_ID = 'lvbn_house_voice_original'
 
@@ -35,4 +35,35 @@ export function applyHouseVoiceUpdate (list = []) {
   const out = list.map(p => (p.id === HOUSE_VOICE_ID ? { ...p, main: NEW_MAIN } : p))
   if (!out.some(p => p.id === HOUSE_VOICE_BACKUP_ID)) out.push({ ...hv, id: HOUSE_VOICE_BACKUP_ID, name: `${hv.name} (original, kept 2026-12-16)` })
   return { list: out, changed: 'updated' }
+}
+
+/**
+ * Version 2 (Poorly: "Might as well"): three smaller presets that asked for jokes or film style everywhere.
+ * Each swap is an exact phrase: it only happens where the preset still holds the bundle's words.
+ */
+export const PRESET_TWEAKS = {
+  lvbn_bleedr: [['postHistory', 'Direct, dirty, funny, adult and complicated.', 'Direct, dirty, adult and complicated; funny only when that person is.']],
+  lvbn_bleedr_profiles: [['postHistory', 'Direct, horny, funny, adult, real.', 'Direct, horny, adult, real; funny when they are.']],
+  lvbn_bleedr_chat: [['postHistory', 'Their next text only: direct, dirty, funny, adult.', 'Their next text only: direct, dirty, adult, in their own voice; funny only when they are.']],
+  lvbn_forge_session: [
+    ['name', 'Sessions — Cinematic, Playable, Unscripted', 'Sessions — Playable, Unscripted'],
+    ['main', 'Read-aloud text is filmic but speakable', 'Read-aloud text is plain and speakable'],
+    ['main', 'Sharp, distinct SPC voices.', 'Distinct SPC voices that sound like real people.'],
+    ['postHistory', 'Visceral, adult, explosive and darkly funny;', 'Visceral, adult and explosive, with dark humor only where the people bring it;']
+  ],
+  lvbn_nightdesk_dawn: [['main', 'Grounded, vivid prose,', 'Grounded, plain prose,']]
+}
+
+/** { list, changed: [preset names] }. */
+export function applyPresetTweaks (list = []) {
+  const changed = []
+  const out = list.map(p => {
+    const swaps = PRESET_TWEAKS[p.id]
+    if (!swaps) return p
+    let q = p
+    for (const [f, from, to] of swaps) if (String(q[f] ?? '').includes(from)) q = { ...q, [f]: String(q[f]).replace(from, to) }
+    if (q !== p) changed.push(q.name)
+    return q
+  })
+  return { list: out, changed }
 }

@@ -1266,3 +1266,5 @@ Poorly asked Claude to fill every model box with its picks. model-picks.js fills
 ## 0.60.0 (2026-12-16)
 
 Poorly asked Claude to rewrite the House Voice ("00 | House Voice — Vegas After Dark", under every area) and approved the new text. The old one's "short declaratives" made fragments, its example details were copied into scenes, and "crude, funny, frightening words" / "Humor is mean" turned SPC dialogue into comebacks. house-voice-update.js swaps the main text once per browser on load (client setting `houseVoiceUpdate`), only if it still holds the original bundle text, and keeps the old version as its own preset "… (original, kept 2026-12-16)". The closing line and everything else in the preset are unchanged.
+
+0.60.1: Poorly OK'd three smaller preset tweaks (house-voice-update.js PRESET_TWEAKS, exact-phrase swaps once per browser): Tinder, Tinder Profiles and Tinder Chat say funny only when the person is; Sessions drops "Cinematic"/"filmic" and asks for SPC voices that sound like real people, dark humor only where the people bring it; Dawn asks for plain prose instead of vivid.
