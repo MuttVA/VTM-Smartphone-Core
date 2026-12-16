@@ -12,6 +12,7 @@
 import { findScene, phoneAvailable, feedAvailable } from './suite.js'
 import { getThreads, getOrgs, getBoons, boonsOf, boonLine, liveBoon, normalizeThread, castOfWorld, stripHtml, getConnection, extractJson, chronicleCity, requestContext, coterieBlock, presentNames, MEMORY_PRECEDENCE, normalizeSession, sessionToHtml, createSessionJournal, SESSION_SCHEMA, TONE_NOTE, forgeApi, FORGE_ID } from './forge-bridge.js'
 import { callModel } from './model.js'
+import { progressLine } from './runner.js'
 import { runTurn } from './agent.js'
 import { newConversation, MODULE_ID } from './store.js'
 import { normalizePc, ripeList, prepSystemPrompt, prepRequest, researchPrompt, revisionRequest, parseReply, normalizeRunSheet, mergeContinuation, sheetJson, runSheetHtml } from './prep.js'
@@ -117,7 +118,7 @@ function system (draft) {
 
 /** One JSON call; returns { content, finish }. */
 async function ask (messages, { signal, onStatus }) {
-  const r = await callModel(messages, { json: true, temperature: 0.85, timeout: 300000, signal, area: 'costoryteller.prep', onText: t => onStatus?.(`Writing the run sheet… (${t.length.toLocaleString()} characters)`) })
+  const r = await callModel(messages, { json: true, temperature: 0.85, timeout: 300000, signal, area: 'costoryteller.prep', beat: true, onText: (t, m) => onStatus?.(progressLine('Writing the run sheet', t, m)) })
   return r
 }
 

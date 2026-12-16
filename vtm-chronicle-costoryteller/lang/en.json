@@ -597,9 +597,9 @@
         "deep": "Deep"
       },
       "DepthTip": {
-        "quick": "Short and fast: one read-aloud paragraph, two of everything, a lighter read of the chronicle.",
-        "normal": "The full write-up.",
-        "deep": "Prep mode: longer, with every list filled and follow-ups under every dialogue branch."
+        "quick": "Short and fast: one read-aloud paragraph, two of everything, a lighter read of the chronicle, and no thinking before it writes.",
+        "normal": "The full write-up, with a little thinking first (low).",
+        "deep": "Prep mode: longer, with every list filled and follow-ups under every dialogue branch, thinking as much as the Forge's Connection tab says."
       }
     },
     "Conversations": "Conversations",

@@ -255,8 +255,22 @@ export function picturePrompt (place = {}, { time = '', weather = '', city = 'La
   return out.length > 1400 ? `${out.slice(0, 1399)}…` : out
 }
 
+/** 1.6.3: how hard the AI thinks before writing, by the Runner's dial: Quick none, Normal low, Deep the Forge's own setting (null). */
+export function thinkingFor (depth) {
+  const d = normalizeDepth(depth)
+  return d === 'quick' ? 'none' : d === 'normal' ? 'low' : null
+}
+
+/** 1.6.2: the status line while the AI works: characters written, or how long it has been thinking. */
+export function progressLine (label, text = '', { thinking = 0, secs = 0 } = {}) {
+  const t = String(text ?? '')
+  const time = secs >= 60 ? `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s` : `${secs}s`
+  if (t.length) return `${label}… (${t.length.toLocaleString()} characters, ${time})`
+  return `${label}… (the AI is thinking before it writes${thinking ? `, ${thinking.toLocaleString()} characters of thought` : ''}, ${time})`
+}
+
 /** Where each character opens the night: the focus wins, otherwise the chronicle's last word on them. */
-export const START_WHERE_LEFT = `WHERE EACH CHARACTER STARTS: Open every player character exactly where the chronicle last left them (see WHERE THINGS STAND NOW, the last session recap and the newest notes), with whoever they left with. Example: if the record says a character left with their sire, the opening finds them with that sire. Only move a character somewhere else if the Storyteller's focus above says so. If the record doesn't say where someone is, open them somewhere plausible and quiet for them and mark it (SUGGESTION) in gmNotes. Don't send anyone to a place, or put an SPC or rival there ahead of them, unless the record or the focus gives a reason.`
+export const START_WHERE_LEFT = `WHERE EACH CHARACTER STARTS: Open every player character exactly where the chronicle last left them (see WHERE THINGS STAND NOW, the last session recap and the newest notes), with whoever they left with. Example: if the record says a character left with their sire, the opening finds them with that sire. Only move a character somewhere else if the Storyteller's focus above says so. If the record doesn't say where someone is, open them somewhere plausible and quiet for them and mark it (SUGGESTION) in gmNotes. Don't send anyone to a place, or put an SPC or rival there ahead of them, unless the record or the focus gives a reason. If the record says play resumes later the same night, it is still that night: the last session happened earlier tonight (never "last night"), the opening picks up soon after it, and the hour can't be earlier than when it ended. If the Calendar's hour is earlier than that, follow the record and flag the clock in gmNotes.`
 
 export function outlineRequest ({ table = '', context = '', focus = '', prepped = '', minutes = 240, names = '' } = {}) {
   return `${context ? `${context}\n\n` : ''}${prepped ? `THE STORYTELLER PREPPED THIS SESSION ALREADY (follow it, flesh it out, don't contradict it)\n${prepped}\n\n` : ''}${table}\n\n${names ? `${names}\n\n` : ''}THE STORYTELLER

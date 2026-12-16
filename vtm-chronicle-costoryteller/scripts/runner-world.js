@@ -23,7 +23,7 @@ import {
   missionRequest, askRequest, recapRequest, normalizeOutline, normalizeTurn, NORMALIZE, newRun, normalizeRun, addEntry, meet, readJson, findIn,
   gistOf, quietPlan, KEEP_RUNS, parsePool, rollResult, beastNote, beastRequest, normalizeBeast, normalizePerson, personKey, rememberFrom, memoryBlock,
   normalizePocketName, pocketRequest, uid,
-  depthNote, normalizeDepth
+  depthNote, normalizeDepth, progressLine, thinkingFor
 } from './runner.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
@@ -276,11 +276,12 @@ async function settle (pool, obj) {
 }
 
 /** One JSON request. Retries once without JSON mode if the reply can't be read. */
-async function askJson (year, user, { signal, onStatus, label = 'Writing', dial = true } = {}) {
+async function askJson (year, user, { signal, onStatus, label = 'Writing', dial = true, thinking: think } = {}) {
   // 1.5.0: the depth dial shapes every request except the outline (always full)
   const note = dial ? depthNote(runnerDepth()) : ''
   const messages = [{ role: 'system', content: system(year) }, { role: 'user', content: note ? `${user}\n\n${note}` : user }]
-  const go = json => callModel(messages, { json, temperature: 0.9, timeout: 300000, signal, area: AREA, onText: t => onStatus?.(`${label}… (${t.length.toLocaleString()} characters)`) })
+  const thinking = think !== undefined ? think : dial ? thinkingFor(runnerDepth()) : null
+  const go = json => callModel(messages, { json, temperature: 0.9, timeout: 300000, signal, area: AREA, thinking, beat: true, onText: (t, m) => onStatus?.(progressLine(label, t, m)) })
   // 1.4.0: an empty answer from the service gets one more try (the dry run's outline came back empty once)
   let r
   try { r = await go(true) } catch (err) {
@@ -459,7 +460,7 @@ export async function askRunner (run, question, { signal, onText = () => {} } = 
   const t = tableNow(run)
   const ctx = await context(question)
   const messages = [{ role: 'system', content: system(t.year).replace(/- Reply with ONE JSON object only[^\n]*\n/, '- Reply in Markdown.\n') }, { role: 'user', content: askRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, question, where: run.where }) }]
-  const r = await callModel(messages, { temperature: 0.85, timeout: 240000, signal, area: AREA, onText })
+  const r = await callModel(messages, { temperature: 0.85, timeout: 240000, signal, area: AREA, thinking: thinkingFor(runnerDepth()), onText })
   const e = addEntry(run, 'ask', question.slice(0, 120), { question, answer: r.content })
   touchRun()
   return e
@@ -469,7 +470,7 @@ export async function askRunner (run, question, { signal, onText = () => {} } = 
 export async function writeRecap (run, { signal, onStatus = () => {} } = {}) {
   onStatus('Writing the recap…')
   const messages = [{ role: 'system', content: system(tableNow(run).year).replace(/- Reply with ONE JSON object only[^\n]*\n/, '- Reply in Markdown.\n') }, { role: 'user', content: recapRequest({ title: run.outline?.title ?? 'Tonight', log: run.log.filter(e => e.kind !== 'ask') }) }]
-  const r = await callModel(messages, { temperature: 0.6, timeout: 240000, signal, area: AREA, onText: t => onStatus(`Writing the recap… (${t.length.toLocaleString()} characters)`) })
+  const r = await callModel(messages, { temperature: 0.6, timeout: 240000, signal, area: AREA, beat: true, onText: (t, m) => onStatus(progressLine('Writing the recap', t, m)) })
   run.recap = r.content.trim()
   await addRecap({ title: run.outline?.title ?? 'Session', text: run.recap, source: 'session' })
   touchRun()
@@ -855,7 +856,7 @@ export async function fillPocket (run) {
       got = (r.pool ?? []).map(p => normalizePocketName(p))
     }
     if (!got.length) {
-      const obj = await askJson(tableNow(run).year, pocketRequest({ city: chronicleCity(), count: need, avoid: [...(run.pocket ?? []).map(p => p.name), ...run.met.map(m => m.name)] }), { label: 'Names', dial: false })
+      const obj = await askJson(tableNow(run).year, pocketRequest({ city: chronicleCity(), count: need, avoid: [...(run.pocket ?? []).map(p => p.name), ...run.met.map(m => m.name)] }), { label: 'Names', dial: false, thinking: 'none' })
       got = (Array.isArray(obj?.names) ? obj.names : []).map(n => normalizePocketName(typeof n === 'string' ? { name: n } : n))
     }
     const seen = new Set([...(run.pocket ?? []).map(n => n.name.toLowerCase()), ...run.met.map(m => m.name.toLowerCase())])

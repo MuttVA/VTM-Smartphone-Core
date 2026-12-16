@@ -26,7 +26,7 @@ function explain (err, base) {
 }
 
 /** Read a streamed reply: { content, toolCalls, finish, usage }. */
-async function readStream (res, { onText, touch }) {
+async function readStream (res, { onText, touch, prog = {} }) {
   if (!res.body?.getReader || /application\/json/i.test(res.headers?.get?.('content-type') ?? '')) {
     const body = await res.json()
     const choice = body?.choices?.[0]
@@ -50,6 +50,10 @@ async function readStream (res, { onText, touch }) {
     const choice = json.choices?.[0]
     const piece = choice?.delta?.content ?? choice?.message?.content ?? ''
     if (piece) content += piece
+    // 1.6.2: the model's thinking, when the service streams it, so the status can show it is alive
+    const d = choice?.delta ?? {}
+    const think = (typeof d.reasoning === 'string' ? d.reasoning : '') || (typeof d.reasoning_content === 'string' ? d.reasoning_content : '') || (Array.isArray(d.reasoning_details) ? d.reasoning_details.map(x => x?.text ?? x?.summary ?? '').join('') : '')
+    if (think) prog.thinking = (prog.thinking ?? 0) + think.length
     foldToolDeltas(calls, choice?.delta?.tool_calls ?? choice?.message?.tool_calls)
     if (choice?.finish_reason) finish = choice.finish_reason
   }
@@ -64,7 +68,8 @@ async function readStream (res, { onText, touch }) {
         take(buffer.slice(0, i).trim())
         buffer = buffer.slice(i + 1)
       }
-      onText?.(content)
+      prog.content = content
+      onText?.(content, { thinking: prog.thinking ?? 0, secs: Math.round((Date.now() - (prog.start ?? Date.now())) / 1000) })
     }
     take(buffer.trim())
   } catch (err) {
@@ -78,7 +83,7 @@ async function readStream (res, { onText, touch }) {
  * One request. `tools`: OpenAI function definitions (none for the JSON protocol). `toolChoice`: 'auto' | 'none'.
  * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
  */
-export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat' } = {}) {
+export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat', beat: wantBeat = false, thinking = null } = {}) {
   const conn = getConnection()
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
@@ -87,8 +92,15 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
   // 0.9.0: the preset the Storyteller picked for this area (the chat, Prep, or a background job)
   const preset = activePreset(area)
   const pr = presetReasoning(preset)
-  const reasoningEffort = pr.effort ?? conn.reasoningEffort
-  const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
+  // 1.6.3: the Runner's dial can ask for less thinking than the Connection tab ('none' | 'low'); null keeps the setting
+  // It only ever lowers: with thinking off in the Forge it stays off.
+  const ORDER = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
+  const setEffort = pr.effort ?? conn.reasoningEffort
+  const setMax = pr.maxTokens ?? conn.reasoningMaxTokens
+  const thinkingOn = ORDER.includes(setEffort) ? setEffort !== 'none' : setMax > 0
+  const lower = thinking && thinkingOn && (!ORDER.includes(setEffort) || ORDER.indexOf(thinking) < ORDER.indexOf(setEffort)) ? thinking : null
+  const reasoningEffort = lower ?? setEffort
+  const reasoningMaxTokens = lower ? 0 : setMax
   if (preset) messages = applyPreset(messages, preset)
   // 0.10.1: the Forge's "Keep out of the writing" list too
   if (withMotifRule) messages = withMotifRule(messages)
@@ -106,6 +118,10 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
   const stop = () => { controller.stopped = true; controller.abort() }
   signal?.addEventListener('abort', stop)
   touch()
+  // 1.6.2: while nothing has been written (the model is thinking, or the service is busy) the status
+  // still ticks once a second with the time waited, so a slow answer doesn't look frozen
+  const prog = { content: '', thinking: 0, start: Date.now() }
+  const beat = onText && wantBeat ? setInterval(() => { try { onText(prog.content, { thinking: prog.thinking, secs: Math.round((Date.now() - prog.start) / 1000) }) } catch { /* the window closed */ } }, 1000) : null
   let tokenKey = 'max_tokens'
   const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
   const reasoning = efforts.includes(reasoningEffort) || reasoningMaxTokens > 0
@@ -165,7 +181,7 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
     }
     if (!res.ok && tools?.length && refusedTools(res.status, errText)) throw new ToolsRefused(`The service refused tool calls: ${errText.slice(0, 200)}`)
     if (!res.ok) throw new Error(`The AI service answered ${res.status}${errText ? `: ${errText}` : ''}`)
-    const { content, calls, finish, usage } = await readStream(res, { onText, touch })
+    const { content, calls, finish, usage } = await readStream(res, { onText, touch, prog })
     const u = readUsage(usage, model)
     if (u && preset && !presetIsEmpty(preset)) u.preset = preset.name
     if (u && area) u.area = areaLabel(area)
@@ -179,6 +195,7 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
     throw explain(err, baseUrl)
   } finally {
     clearTimeout(timer)
+    if (beat) clearInterval(beat)
     signal?.removeEventListener('abort', stop)
   }
 }

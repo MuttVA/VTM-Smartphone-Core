@@ -169,3 +169,12 @@ console.log('costoryteller-runner-test: all passed')
   assert.doesNotMatch(p, /a radio|until dawn/)
   console.log('picturePrompt ok')
 }
+{
+  assert.equal(R.progressLine('Writing X', '', { thinking: 0, secs: 75 }), 'Writing X… (the AI is thinking before it writes, 1m 15s)')
+  assert.match(R.progressLine('Writing X', 'abc', { secs: 9 }), /3 characters, 9s/)
+  console.log('progressLine ok')
+}
+{
+  assert.equal(R.thinkingFor('quick'), 'none'); assert.equal(R.thinkingFor('normal'), 'low'); assert.equal(R.thinkingFor('deep'), null); assert.equal(R.thinkingFor('x'), 'low')
+  console.log('thinkingFor ok')
+}

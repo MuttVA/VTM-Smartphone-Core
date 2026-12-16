@@ -374,3 +374,12 @@ Needs Scene Scout 0.17.0. Every place the Runner describes has a **Picture it** 
 ## Set as scene from this window (1.6.1, 2026-12-16)
 
 Needs Scene Scout 0.17.1. When the picture is done it shows on Vesper's card (and under the Runner's place) with **Set as scene** (Mind's Theater's backdrop when the Theater is on, otherwise a new Foundry scene everyone is moved to) and **Make another**. scripts/pictures.js keeps the pictures for this browser session; Scout keeps its own copy too.
+
+## The status line shows thinking (1.6.2, 2026-12-16)
+
+While the AI thinks before writing (high Thinking in the Forge's Connection tab can take minutes), the Runner's and Prep's status line no longer sits at "0 characters": it says the AI is thinking, counts the thought when the service streams it, and shows a running timer (model.js `beat` option, runner.js `progressLine`).
+
+## Thinking follows the dial (1.6.3, 2026-12-16)
+
+The Runner's Quick/Normal/Deep dial now also sets how long the AI thinks before writing: Quick = none, Normal = low, Deep = the Forge Connection tab's own setting. It only ever lowers it (with thinking off in the Forge it stays off). The opening outline keeps the Connection setting; the name pocket never thinks. The rest of the Forge is untouched.
+Also: the outline treats "play resumes later the same night" as tonight (the last session was earlier tonight, never "last night") and flags a Calendar hour that is earlier than where the last session ended.

@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.6.1 |
+| vtm-chronicle-costoryteller | 1.6.3 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
 | vtm-chronicle-forge | 0.57.4 |
@@ -88,6 +88,10 @@ Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenz
 - Every module: `const chronicleActors = () => ...filter(!keptOut)` replaces `game.actors.contents/filter/find/map` (57 files). Roll/actor hooks skip kept-out speakers (Beast `isKindred`, Battle Mode strikes/feel/auras/chronicle, Combat FX, Co-ST runner/live, Ambiance muffle); Forge Revise and Nightfeed sheet buttons, Theater shelf/menu skip them. `game.actors.get(id)` lookups are left alone (their stored ids were purged).
 - **Rule for new code:** never list `game.actors` directly; use the file's `chronicleActors()` helper, and guard new roll/actor hooks with the keptOut flag.
 - Test: tests/kept-out-test.mjs (13). Untested in real Foundry.
+
+## What changed recently (2026-12-16): Co-Storyteller 1.6.2-1.6.3 thinking
+
+Poorly saw "Writing JaTaveon Shaw's dialogue… (0 characters)" for minutes: high Thinking in the Forge Connection. 1.6.2: model.js `beat` (1 s status tick) + reasoning-delta count, runner.js progressLine. 1.6.3: callModel `thinking` option (only lowers), runner.js thinkingFor (Quick none, Normal low, Deep the Connection's); outline keeps the Connection's, name pocket none. START_WHERE_LEFT also says "resumes the same night" = tonight, never "last night".
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.6.1 + Scout 0.17.1 Set as scene in the Co-ST window
 
