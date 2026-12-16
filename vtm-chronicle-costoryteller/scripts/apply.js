@@ -15,7 +15,7 @@ import { cardProblem, normalizeData } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
-import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyPicture, applySession, applyRemove, undoMade, autoFacts } from './reach-world.js'
+import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyPicture, applySession, applyEdit, applyRemove, undoMade, autoFacts } from './reach-world.js'
 import { autoOK } from './reach.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
@@ -206,7 +206,7 @@ async function applyJob (d, card) {
   return `saved "${job.title}" in Dead Drop as a draft${job.offeredTo?.length ? '' : ' for the open board'}; send it from Dispatch`
 }
 
-const APPLY = { money: applyMoney, event: applyEvent, time: applyTime, weather: applyWeather, grant: applyGrant, bill: applyBill, dm: applyDm, scene: applyScene, picture: applyPicture, session: applySession, remove: applyRemove, settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+const APPLY = { money: applyMoney, event: applyEvent, time: applyTime, weather: applyWeather, grant: applyGrant, bill: applyBill, dm: applyDm, scene: applyScene, picture: applyPicture, session: applySession, edit: (d, card) => applyEdit(d, card, { sections: getSections, update: updateSection }), remove: applyRemove, settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {
@@ -266,6 +266,7 @@ export function snapshotFor (card) {
       const same = lore.find(j => lc(j.getFlag('vtm-chronicle-forge', 'spec')?.name ?? j.name) === lc(d.name))
       return { kind: 'place', ids: lore.map(j => j.id), same: same ? { id: same.id, spec: foundry.utils.deepClone(same.getFlag('vtm-chronicle-forge', 'spec') ?? null), pages: same.pages.contents.map(p => ({ id: p.id, content: p.text?.content ?? '' })) } : null, memory: getSections().map(x => ({ id: x.id, text: x.text })) }
     }
+    case 'edit': return { kind: 'made' }
     case 'journal': case 'npc': case 'job': case 'sheet': case 'profile': case 'listing': case 'pin': case 'event': case 'remove':
       return { kind: 'made' }
     default: return null
@@ -282,6 +283,7 @@ export async function undoCard (card) {
     if (m?.kind === 'journal') await game.journal.get(m.id)?.delete()
     else if (m?.kind === 'page') await game.journal.get(m.journalId)?.pages.get(m.pageId)?.delete()
     else if (m?.kind === 'pageText') await game.journal.get(m.journalId)?.pages.get(m.pageId)?.update({ text: m.text })
+    else if (m?.kind === 'section') await updateSection(m.id, { text: m.text })
     else if (m) await undoMade(m)
     else throw new Error('Nothing was made, so there is nothing to undo.')
   }

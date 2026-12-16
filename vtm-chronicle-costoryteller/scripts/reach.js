@@ -97,8 +97,32 @@ export const changeLine = rows => rows.map(r => `${r.label} ${r.from === '' || r
  * Behind the scenes = at once. Anything a player could see, or that sends something out = waits.
  * facts: { pcSheet: the sheet card names a player's character, journalShared: the journal exists and players can see it }
  */
+/**
+ * 1.8.1: find a passage in a page or Memory text the way it reads (tags, entities, curly quotes and spacing
+ * ignored) and swap it for new words. Returns the new text, or null when the passage isn't there (or is there
+ * more than once). `html`: the text is a page's HTML, so the new words are escaped and the passage may cross tags.
+ */
+const ENT = { '&': '(?:&amp;|&)', '<': '(?:&lt;|<)', '>': '(?:&gt;|>)', '"': '(?:&quot;|"|\u201c|\u201d)', "'": "(?:&#39;|&#x27;|&apos;|'|\u2018|\u2019)" }
+const QUOTES = s => String(s ?? '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-')
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export function editPassage (text, find, replace, { html = false } = {}) {
+  const words = QUOTES(find).trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return null
+  const gap = html ? '(?:\\s|&nbsp;|<[^>]+>)+' : '\\s+'
+  const word = w => [...w].map(ch => ENT[ch] ?? (ch === '-' ? '(?:-|\u2013|\u2014|&ndash;|&mdash;)' : escRe(ch))).join(html ? '(?:<[^>]+>)*' : '')
+  const re = new RegExp(words.map(word).join(gap), 'gi')
+  const hits = [...String(text ?? '').matchAll(re)]
+  if (hits.length !== 1) return null
+  const h = hits[0]
+  const put = html ? String(replace ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n+/g, '<br>') : String(replace ?? '')
+  // tags inside the old words stay (before the new ones), so bold, lists and paragraphs stay balanced
+  const kept = html ? (h[0].match(/<[^>]+>/g) ?? []).join('') : ''
+  return text.slice(0, h.index) + kept + put + text.slice(h.index + h[0].length)
+}
+
 export function autoOK (type, d = {}, facts = {}) {
   switch (type) {
+    case 'edit': return d.where === 'memory' || !facts.journalShared
     case 'memory': case 'person': case 'thread': case 'board': case 'org': case 'boon': case 'place':
       return true
     case 'journal': return !facts.journalShared
@@ -126,6 +150,7 @@ export function waitReason (type, d = {}, facts = {}) {
     case 'pin': return 'Players see the pin when you apply it.'
     case 'event': return 'On the players\' calendar when you apply it.'
     case 'remove': return 'Deleted when you apply it (Undo brings it back).'
+    case 'edit': return 'Players can see this journal: the words change when you apply it.'
     case 'session': return 'Starts the Session Runner when you apply it; the outline takes a few minutes.'
     case 'picture': return 'Generates in Scene Scout when you apply it (a few cents on UnoRouter).'
     case 'account': return 'The account and its posts go public on Twitter when you apply it.'

@@ -101,6 +101,17 @@ c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((
   await A.applyCard(C.cardFromTool('propose_bill', { who: 'Travis', name: 'Protection', remove: 'yes' })); ok(!bills.length, 'bill dropped')
   await A.applyCard(C.cardFromTool('propose_dm', { from: 'The Late Desk', to: 'Travis', text: 'Comment?' })); ok(calls.some(c => c[0] === 'dm' && c[1] === 'p_latedesklv' && c[2] === 'a1'), 'DM from a city account')
   await A.applyCard(C.cardFromTool('propose_scene', { name: 'fremont' })); ok(activated[0] === 'Fremont Street', 'scene switched')
+  // 1.8.1: change words in place
+  {
+    const html = '<p><strong>Wilton Hale:</strong> Quinn&#39;s Whip and Creative Director of Parlor Seven&nbsp;Entertainment; separate SPC</p>'
+    const out = R.editPassage(html, "Wilton Hale: Quinn's Whip and Creative Director of Parlor Seven Entertainment;", 'Wilton Hale: Quinn\u2019s Whip & owner of the Halcyon;', { html: true })
+    ok(out === '<p><strong></strong>Wilton Hale: Quinn\u2019s Whip &amp; owner of the Halcyon; separate SPC</p>', 'edit crosses tags and entities in HTML')
+    ok(R.editPassage('a line\nRetainers 5 here', 'Retainers 5', 'Retainers 3') === 'a line\nRetainers 3 here', 'edit in plain text')
+    ok(R.editPassage('x and x', 'x', 'y') === null && R.editPassage('abc', 'zzz', 'y') === null, 'no edit when missing or twice')
+    ok(R.editPassage('It\u2019s \u201cfine\u201d \u2014 ok', 'It\'s "fine" - ok', 'done') === 'done', 'curly quotes and dashes match straight ones')
+    const ec = C.cardFromTool('propose_edit', { name: 'Quinn Wycliffe', find: 'Retainers 5', replace: 'Retainers 3' })
+    ok(ec.type === 'edit' && ec.data.where === 'journal' && R.autoOK('edit', ec.data, {}) && !R.autoOK('edit', ec.data, { journalShared: true }) && R.autoOK('edit', { where: 'memory' }, { journalShared: true }), 'edit card: GM-only applies at once, shared waits')
+  }
   // 1.8.0: Vesper starts the session from what was planned
   const sc = C.cardFromTool('propose_session', { who: ['Travis'], focus: 'The domain race', plan: 'Open at the Lucky Seven.', hours: 3 })
   ok(sc.type === 'session' && !R.autoOK('session', sc.data) && sc.data.hours === 3 && sc.data.plan.includes('Lucky Seven') && C.cardProblem('session', sc.data) === '', 'a session card waits for the click and keeps the plan')

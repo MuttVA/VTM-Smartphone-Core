@@ -91,6 +91,13 @@ export const CARD_TYPES = {
     fields: [['request', 'Who they are (the Forge builds the sheet from this)', 'area'], ['spcType', 'Type', 'select', SPC_TYPES], ['tier', 'Tier', 'select', TIERS], ['stance', 'Stance to the coterie', 'select', STANCES], ['place', 'Where they are found', 'text'], ['portrait', 'Portrait (pick = choose a face from the portraits drawer)', 'select', PORTRAIT], ['social', 'Nightfeed account (blank = the Forge\'s default)', 'select', FEED_SETUP]],
     title: d => (d.request || 'SPC').split(/[.,:;\n]/)[0].slice(0, 80)
   },
+  edit: {
+    label: 'Edit words',
+    icon: 'fa-pen-to-square',
+    tool: 'propose_edit',
+    fields: [['where', 'Where', 'select', ['journal', 'memory']], ['name', 'Journal name, or Memory section title', 'text'], ['page', 'Page (optional)', 'text'], ['find', 'The words there now (exactly as they read)', 'area'], ['replace', 'The new words', 'area']],
+    title: d => `Edit: ${d.name || '?'}${d.page ? ` › ${d.page}` : ''}`
+  },
   journal: {
     label: 'Journal page',
     icon: 'fa-book',
@@ -323,6 +330,7 @@ export function normalizeData (type, raw = {}) {
     case 'bill': return { who: str(r.who ?? r.name, 120), name: str(r.bill ?? r.title ?? (r.who ? r.name : ''), 60), payee: str(r.payee, 80), amount: Math.max(0, Number(String(r.amount ?? 0).replace(/[$,]/g, '')) || 0), every: oneOf(r.every, BILL_EVERY, 'month'), remove: yesNo(r.remove, 'no') }
     case 'dm': return { from: str(r.from, 120), to: str(r.to, 120), text: str(r.text ?? r.message, 1000) }
     case 'scene': return { name: str(r.name ?? r.scene, 160) }
+    case 'edit': return { where: oneOf(r.where ?? r.kind, ['journal', 'memory'], r.section ? 'memory' : 'journal'), name: str(r.name ?? r.journal ?? r.section ?? r.title, 160), page: str(r.page, 160), find: str(r.find ?? r.old ?? r.from, 4000), replace: str(r.replace ?? r.new ?? r.to ?? r.with, 6000) }
     case 'session': return { who: list(r.who ?? r.players ?? r.pcs).slice(0, 12), focus: str(r.focus, 600), plan: str(r.plan ?? r.brief ?? r.notes, 8000), hours: Number(r.hours) > 0 ? clampN(r.hours, 1, 12) : 4 }
     case 'picture': return { place: str(r.place ?? r.name ?? r.title, 120), description: str(r.description ?? r.prompt ?? r.text, 1500) }
     case 'remove': return { kind: oneOf(r.kind ?? r.type, REMOVE_KINDS, 'actor'), name: str(r.name ?? r.id, 160), owner: str(r.owner, 120) }
@@ -362,6 +370,7 @@ export function cardProblem (type, d) {
     case 'bill': return !d.who || !d.name ? 'Name whose plan and the bill.' : d.remove !== 'yes' && !d.amount ? 'Give the amount.' : ''
     case 'dm': return d.from && d.to && d.text ? '' : 'Say from, to and the message.'
     case 'scene': return d.name ? '' : 'Name the scene.'
+    case 'edit': return !d.name ? 'Name the journal or Memory section.' : !d.find ? 'Quote the words to change.' : ''
     case 'session': return d.focus || d.plan ? '' : 'Say what tonight is about.'
     case 'picture': return d.description || d.place ? '' : 'Describe the place.'
     case 'remove': return d.name ? '' : 'Name what to delete.'

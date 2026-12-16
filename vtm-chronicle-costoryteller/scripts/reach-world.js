@@ -8,7 +8,7 @@
  * What a card made is kept on it (card.made) so Undo can take it back.
  */
 
-import { APPS, parseSheetLines, changedValue, changeLine, jobsText, profilesText, matchesText, postsText, holdingsText, pinsText, sessionText } from './reach.js'
+import { APPS, editPassage, parseSheetLines, changedValue, changeLine, jobsText, profilesText, matchesText, postsText, holdingsText, pinsText, sessionText } from './reach.js'
 import { promptsOf } from './cards.js'
 import { findActor } from './tools.js'
 import { forgeApi, tableSnapshot, tableText, TABLE_DEFAULTS } from './forge-bridge.js'
@@ -138,8 +138,8 @@ export function readSession () {
 export function autoFacts (card) {
   const d = card.data ?? {}
   if (card.type === 'sheet') return { pcSheet: !!findActor(d.name)?.hasPlayerOwner }
-  if (card.type === 'journal') {
-    const j = game.journal?.find(x => lc(x.name) === lc(d.journal))
+  if (card.type === 'journal' || (card.type === 'edit' && d.where !== 'memory')) {
+    const j = game.journal?.find(x => lc(x.name) === lc(card.type === 'edit' ? d.name : d.journal))
     const shared = !!j && ((j.ownership?.default ?? 0) > 0 || Object.entries(j.ownership ?? {}).some(([k, v]) => k !== 'default' && v > 0 && !game.users?.get(k)?.isGM))
     return { journalShared: shared }
   }
@@ -431,6 +431,35 @@ export async function applyScene (d) {
   if (!s) throw new Error(`No scene called "${d.name}".`)
   await s.activate()
   return `switched everyone to ${s.name}`
+}
+
+const MARKDOWN = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
+
+/** 1.8.1: change words in place in a journal page (any format) or a Memory section. Undo puts the old text back. */
+export async function applyEdit (d, card, { sections, update } = {}) {
+  if (d.where === 'memory') {
+    const s = sections().find(x => lc(x.title) === lc(d.name)) ?? sections().find(x => lc(x.title).includes(lc(d.name)))
+    if (!s) throw new Error(`No Memory section called "${d.name}".`)
+    const next = editPassage(s.text, d.find, d.replace)
+    if (next == null) throw new Error(`Couldn't find those exact words (once) in "${s.title}". Open the card and fix the quote.`)
+    if (card) card.made = { kind: 'section', id: s.id, text: s.text }
+    await update(s.id, { text: next })
+    return `changed the words in Memory › ${s.title}`
+  }
+  const all = game.journal?.contents ?? []
+  const j = all.find(x => lc(x.name) === lc(d.name)) ?? all.find(x => lc(x.name).includes(lc(d.name)))
+  if (!j) throw new Error(`No journal called "${d.name}".`)
+  const pages = j.pages.contents.filter(p => p.type === 'text')
+  const named = d.page ? pages.filter(p => lc(p.name) === lc(d.page) || lc(p.name).includes(lc(d.page))) : []
+  for (const p of (named.length ? named : pages)) {
+    const md = p.text?.format === MARKDOWN() || (!p.text?.content && p.text?.markdown)
+    const next = md ? editPassage(String(p.text?.markdown ?? ''), d.find, d.replace) : editPassage(String(p.text?.content ?? ''), d.find, d.replace, { html: true })
+    if (next == null) continue
+    if (card) card.made = { kind: 'pageText', journalId: j.id, pageId: p.id, text: foundry.utils.deepClone(p.text ?? {}) }
+    await p.update(md ? { 'text.markdown': next } : { 'text.content': next })
+    return `changed the words in ${j.name} › ${p.name}`
+  }
+  throw new Error(`Couldn't find those exact words (once) in "${j.name}"${d.page ? ` › ${d.page}` : ''}. Open the card and fix the quote.`)
 }
 
 /**
