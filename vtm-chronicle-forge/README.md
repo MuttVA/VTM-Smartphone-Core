@@ -1245,3 +1245,7 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 
 - The purple check missed the two-sentence reversal "The money is not the obstacle. The crowd is." It catches it now, and the plain-voice rule names it.
 - A short passage (a scheme, a whisper, a relationship, under 150 words) is rewritten on a single tic; before, it needed two, so a one-line punchline in a scheme always got through. Long passages (Mortal Days, Kindred Nights) still need two.
+
+## 0.57.6 (2026-12-16)
+
+- `chat()` takes `usePreset: false` (used only by the voice test, `updates/voice-test.js`, which compares the same profile request with and without the Instruction Presets and the Memory's STYLE page).

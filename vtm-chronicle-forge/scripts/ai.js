@@ -218,13 +218,14 @@ export function withMotifRule (messages) {
   return out
 }
 
-export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '' } = {}) {
+export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '', usePreset = true } = {}) {
   const conn = getConnection()
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   // 0.46.0: the Storyteller's instruction preset wraps every request, and may set the sampling
   // 0.50.0: the preset for this area of the suite (or the default one)
-  const preset = activePreset(area)
+  // 0.57.6 usePreset: false only for the voice test (tools/chronicle-updates/voice-test.js)
+  const preset = usePreset === false ? null : activePreset(area)
   // 0.47.0: and its own thinking settings, over the Connection tab's
   const pr = presetReasoning(preset)
   const reasoningEffort = pr.effort ?? conn.reasoningEffort
