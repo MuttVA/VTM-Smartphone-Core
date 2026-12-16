@@ -17,6 +17,9 @@ import { newConversation, MODULE_ID } from './store.js'
 import { normalizePc, ripeList, prepSystemPrompt, prepRequest, researchPrompt, revisionRequest, parseReply, normalizeRunSheet, mergeContinuation, sheetJson, runSheetHtml } from './prep.js'
 import { boardIndex } from './board.js'
 import { getBoard } from './board-world.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const NAME = 'VtM Co-Storyteller Prep (GM only)'
 const KEEP = 10
@@ -31,7 +34,7 @@ const track = t => (t && Number(t.max) ? `${Math.max(0, Number(t.max) - (Number(
 export function tablePcs () {
   const boons = getBoons()
   const threads = getThreads().map(normalizeThread).filter(t => t.status === 'open')
-  return (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && a.type !== 'group' && a.type !== 'spc').map(a => {
+  return chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group' && a.type !== 'spc').map(a => {
     const s = a.system ?? {}
     const h = s.headers ?? {}
     const { owes, owed } = boonsOf(boons.filter(liveBoon), [a.name])
@@ -63,14 +66,14 @@ export const ripeNow = pcs => ripeList({ threads: getThreads().map(normalizeThre
 /** Whether the chronicle already has a person, place, organization or thread by this name. */
 export function chronicleHas () {
   const lc = s => String(s ?? '').toLowerCase().trim()
-  const actors = new Set((game.actors?.contents ?? []).map(a => lc(a.name)))
+  const actors = new Set(chronicleActors().map(a => lc(a.name)))
   const lore = new Set((game.journal?.contents ?? []).filter(j => j.getFlag(FORGE_ID, 'kind') === 'lore').map(j => lc(j.name)))
   const orgs = getOrgs().flatMap(o => [o.name, ...o.aliases]).map(lc)
   const threads = getThreads().map(t => lc(t.title))
   return { actor: n => actors.has(lc(n)), lore: n => lore.has(lc(n)), org: n => orgs.includes(lc(n)), thread: n => threads.includes(lc(n)), scene: n => findScene(n)?.name ?? '', phone: phoneAvailable, feed: feedAvailable }
 }
 
-export const castNames = () => { try { return castOfWorld().map(c => c.name) } catch { return (game.actors?.contents ?? []).map(a => a.name) } }
+export const castNames = () => { try { return castOfWorld().map(c => c.name) } catch { return chronicleActors().map(a => a.name) } }
 
 // ------------------------------------------------------------------ drafts
 

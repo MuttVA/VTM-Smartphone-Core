@@ -17,6 +17,9 @@ import { money } from './money.js'
 import { words, TIER_NAMES } from './words.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 /** Every place the app is drawn right now, so a change to an account redraws it everywhere. */
 const mounts = new Set()
@@ -128,7 +131,7 @@ Hooks.once('ready', () => {
      * Lifestyle 0.2 calls it on the 1st of each chronicle month with skipPaid.
      */
     payday: ({ actorIds = null, month = null, skipPaid = false, meta = null } = {}) => (game.user.isGM
-      ? request('payday', { actorIds: actorIds ?? game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id), month, skipPaid, meta })
+      ? request('payday', { actorIds: actorIds ?? chronicleActors().filter(x => x.hasPlayerOwner).map(x => x.id), month, skipPaid, meta })
       : Promise.resolve({ status: 'error' })),
     /** 0.4.2: a character's monthly pay (the Storyteller's own amount, else the money table's). */
     payOf: (actor) => (actor ? payOf(actor) : 0),

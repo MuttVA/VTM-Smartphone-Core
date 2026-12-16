@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 /**
  * VtM Chronicle Suite — Coteries: data layer
  *
@@ -90,7 +93,7 @@ export function isCoterieActor (actor) {
 }
 
 export function getAllCoterieActors () {
-  return game.actors.filter(isCoterieActor)
+  return chronicleActors().filter(isCoterieActor)
 }
 
 /** Falls back to "coterie" for anything not in GROUP_TYPES — including groups created before this module tracked a type at all. */

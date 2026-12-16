@@ -13,6 +13,9 @@
  */
 
 import { VOICES, VOICE_IDS } from './city-voices.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const L = (key, data) => data ? game.i18n.format(`${MODULE_ID}.${key}`, data) : game.i18n.localize(`${MODULE_ID}.${key}`)
@@ -745,7 +748,7 @@ export class CityManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.rendered) return
     if (!paths?.length) return this.render()
     const byFace = new Map()
-    for (const a of game.actors ?? []) for (const src of [a.img, a.prototypeToken?.texture?.src]) if (src) byFace.set(pathKey(src), a)
+    for (const a of chronicleActors()) for (const src of [a.img, a.prototypeToken?.texture?.src]) if (src) byFace.set(pathKey(src), a)
     return this._makeFrom(paths.map(path => {
       const actor = byFace.get(pathKey(path))
       return { path, name: actor?.name ?? '', notes: actor ? actorBio(actor) : '' }

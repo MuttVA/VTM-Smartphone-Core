@@ -17,6 +17,9 @@ import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
 import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyRemove, undoMade, autoFacts } from './reach-world.js'
 import { autoOK } from './reach.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const lc = s => String(s ?? '').toLowerCase().trim()
 const MARKDOWN = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -327,7 +330,7 @@ export async function undoCard (card) {
  * at once (its Memory lines, and a GM note when the character's sheet exists), so the Forge holds the same truth;
  * the parts that make new documents come back as cards (returned in `more`).
  */
-export async function applyNow (card, { has = { actor: n => (game.actors?.contents ?? []).some(a => lc(a.name) === lc(n)) }, city = 'the city' } = {}) {
+export async function applyNow (card, { has = { actor: n => chronicleActors().some(a => lc(a.name) === lc(n)) }, city = 'the city' } = {}) {
   const undo = snapshotFor(card)
   if (undo?.kind === 'board') undo.notes = []
   card.autoRun = true

@@ -104,6 +104,7 @@ export function addSheetButton (app, element, onClick) {
   if (!game.user.isGM) return
   const actor = app?.document ?? app?.actor
   if (!actor || actor.documentName !== 'Actor' || actor.type === 'group') return
+  if (actor.flags?.['vtm-chronicle-core']?.keptOut) return // Core 0.9.0: kept out of the Chronicle
   const root = element instanceof HTMLElement ? element : element?.[0]
   const header = app.window?.header ?? root?.querySelector?.('.window-header') ?? root?.closest?.('.application')?.querySelector('.window-header')
   if (!header || header.querySelector('.nf-sheet-btn')) return

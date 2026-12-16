@@ -8,6 +8,9 @@
  */
 
 import { MODULE_ID, exportActors } from './export-data.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
@@ -47,7 +50,7 @@ export class ExportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   checked = new Set()
 
   async _prepareContext () {
-    const actors = game.actors.contents
+    const actors = chronicleActors()
     const byFolder = new Map()
     for (const actor of actors) {
       const name = actor.folder?.name ?? 'No Folder'

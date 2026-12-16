@@ -33,6 +33,9 @@ import { stripHtml, wireStrip } from "./scene-strip.js";
 import { followNow, dateLine, calendarApi, calendarPreset } from "./run-control.js";
 import { twinOfSrc } from "./lib-view.js";
 import { normalizeAccess, CAPABILITIES } from "./player-access.js";
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -886,7 +889,7 @@ export class TheaterPanel extends ApplicationV2 {
   #mountCharacters(slot) {
     const host = (this.mtChars ??= { byFolder: true });
     mountActors(slot, host, {
-      actors: () => game.actors.filter((a) => shelvesItself(a) && a.type !== "group"),
+      actors: () => chronicleActors().filter((a) => shelvesItself(a) && a.type !== "group"),
       primary: { label: "Put on stage" },
       choose: (tile, ev) => this.#chooseActor(tile, ev),
       portraits: (tile) => game.modules.get(MODULE_ID).api?.openSuite?.(tile.uuid),
@@ -895,7 +898,7 @@ export class TheaterPanel extends ApplicationV2 {
       // wod5e groups (the Coteries module's Coteries, Cells, Packs and Organizations), in the Actors sidebar's order
       groups: () => {
         const key = (a) => `${actorFolderKey(a)}#${String(Math.round(Number(a.sort) || 0) + 1e9).padStart(12, "0")}~${String(a.name).toLowerCase()}`;
-        return game.actors.filter((a) => a.type === "group").sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((a) => {
+        return chronicleActors().filter((a) => a.type === "group").sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((a) => {
           const t = a.system?.groupType;
           return { id: a.id, name: a.name, members: a.system?.members ?? [], label: t ? t.charAt(0).toUpperCase() + t.slice(1) : "", color: t === "organization" ? "#8a8a8a" : "#8b1a22" };
         });
@@ -1348,7 +1351,7 @@ export class TheaterPanel extends ApplicationV2 {
     const shelf = () => normalizeShelf(game.settings.get(MODULE_ID, "actorShelf"));
     return {
       actors: () => shelfActors(shelf(), (uuid) => fromUuidSync(uuid)),
-      world: () => game.actors,
+      world: () => chronicleActors(),
       addToShelf: async (uuid) => {
         const r = addToShelf(shelf(), uuid);
         if (r.added) await game.settings.set(MODULE_ID, "actorShelf", r.list);

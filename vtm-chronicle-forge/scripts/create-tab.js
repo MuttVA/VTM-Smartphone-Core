@@ -36,6 +36,9 @@ import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampAc
 import { DEFAULT_FOCUS, motifRewriteInstruction, spcMotifHits, styleCheck } from './style.js'
 import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -159,7 +162,7 @@ export function drawCreate (app, info) {
   const cs = app.st.create
   const configured = isConfigured()
   const vocab = safeVocab(cs)
-  const actors = game.actors.contents.filter(a => a.type !== 'group').map(a => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name))
+  const actors = chronicleActors().filter(a => a.type !== 'group').map(a => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name))
 
   let result = ''
   if (cs.created) result = createdCard(cs)

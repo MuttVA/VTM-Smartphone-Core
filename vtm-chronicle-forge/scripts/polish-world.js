@@ -11,6 +11,9 @@ import { coteriesList } from './memory.js'
 import { loadRules, rulesAvailable } from './libraries.js'
 import { findRegister, ensureRegister, getOrgs } from './register-world.js'
 import { calibrationPicks, calibrationBlock, loreMentions, peopleToCreate, nameKey } from './polish.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const safe = (fn, fallback) => { try { return fn() } catch (err) { console.warn(`${MODULE_ID} | polish`, err); return fallback } }
 const loreJournal = j => j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODULE_ID, 'kind') === 'lore'
@@ -19,7 +22,7 @@ const sessionJournal = j => j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODUL
 /** Every name the world has: [{ name, kind, id }]. */
 export function nameRegistry () {
   return [
-    ...safe(() => game.actors.contents.filter(a => a.type !== 'group').map(a => ({ name: a.name, kind: 'actor', id: a.id })), []),
+    ...safe(() => chronicleActors().filter(a => a.type !== 'group').map(a => ({ name: a.name, kind: 'actor', id: a.id })), []),
     ...safe(() => getOrgs().flatMap(o => [o.name, ...(o.aliases ?? [])].filter(Boolean).map(n => ({ name: n, kind: 'organization', id: o.id }))), []),
     ...safe(() => game.journal.contents.filter(loreJournal).map(j => ({ name: j.name, kind: 'lore', id: j.id })), []),
     ...safe(() => coteriesList().map(c => ({ name: c.name, kind: 'coterie', id: c.id })), [])

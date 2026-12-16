@@ -17,6 +17,9 @@ import {
 } from './coterie-data.js'
 import { CoterieDirectoryApp } from './coterie-app.js'
 import { getDomain, updateDomain } from './domain-data.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -250,7 +253,7 @@ Hooks.on('updateActor', (actor) => {
  * can be dragged between folders like any actor. Feature-detected: if a
  * future wod5e drops `.groups`, none of this runs.
  */
-const rootGroups = () => game.actors.filter(a => a.type === 'group' && !a.folder)
+const rootGroups = () => chronicleActors().filter(a => a.type === 'group' && !a.folder)
 
 function installLiveGroupList () {
   const directory = ui.actors
@@ -311,7 +314,7 @@ Hooks.on('renderActorDirectory', (app, element) => {
   if (!('groups' in app)) return
   const html = element instanceof HTMLElement ? element : element?.[0]
   if (!html) return
-  for (const group of game.actors.filter(a => a.type === 'group' && a.folder)) drawNestedGroup(html, group)
+  for (const group of chronicleActors().filter(a => a.type === 'group' && a.folder)) drawNestedGroup(html, group)
   showLinkedMembers(html)
 })
 
@@ -325,7 +328,7 @@ Hooks.on('renderActorDirectory', (app, element) => {
  * its own click (open the sheet) and drag (same drag data as the actor).
  */
 function showLinkedMembers (html) {
-  for (const group of game.actors.filter(a => a.type === 'group')) {
+  for (const group of chronicleActors().filter(a => a.type === 'group')) {
     const groupElement = html.querySelector(`.group-item[data-entry-id='${group.id}']`)
     const list = groupElement?.querySelector(':scope > .subdirectory')
     if (!list) continue

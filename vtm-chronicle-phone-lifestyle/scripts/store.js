@@ -11,6 +11,9 @@
 import {
   normalizePlan, normalizeBill, duePayments, nextAfter, lateFee, kindOf, cents, keyOf, packageBills, monthlyTotal, paydayDue, nextPaydayDate, ordinal
 } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const MODULE_ID = 'vtm-chronicle-phone-lifestyle'
 const BANK = 'vtm-chronicle-phone-bank'
@@ -301,7 +304,7 @@ export async function runAll ({ force = false } = {}) {
     try { payday = await runPayday(today) } catch (err) { console.error(`${MODULE_ID} | payday failed`, err) }
     if (!force && !autoDraw()) return { paid: 0, missed: 0, today, payday }
     let paid = 0; let missed = 0
-    for (const actor of game.actors.contents ?? []) {
+    for (const actor of chronicleActors()) {
       if (!hasPlan(actor)) continue
       try {
         const r = await runActor(actor, today)

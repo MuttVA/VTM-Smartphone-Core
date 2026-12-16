@@ -14,8 +14,11 @@ import {
 } from './store.js'
 import { esc, photoHtml, LOGO } from './player-view.js'
 import { forgeReady, generateProfiles, draftReply } from './forge-link.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
 
-const characters = () => game.actors.contents.filter(a => a.hasPlayerOwner || a.getFlag?.(MODULE_ID, 'matches'))
+
+const characters = () => chronicleActors().filter(a => a.hasPlayerOwner || a.getFlag?.(MODULE_ID, 'matches'))
 
 /** Everything waiting on the Storyteller, newest first. */
 export function inboxItems () {
@@ -83,7 +86,7 @@ function editHtml (state) {
   const p = state.draft
   const s = state.draftSecret
   const sel = (name, opts, cur, labels = {}) => `<select name="${name}">${opts.map(o => `<option value="${o}"${o === cur ? ' selected' : ''}>${esc(labels[o] ?? o)}</option>`).join('')}</select>`
-  const pcs = game.actors.contents.filter(a => a.hasPlayerOwner)
+  const pcs = chronicleActors().filter(a => a.hasPlayerOwner)
   const R = RESONANCE_INFO[p.resonance] ?? RESONANCE_INFO.none
   return `<form class="nc-st-edit" data-st="editform">
     <button type="button" class="nc-me-photo" data-st="photo">${photoHtml(p, 'nc-avatar-xl')}<span><i class="fa-solid fa-camera"></i></span></button>

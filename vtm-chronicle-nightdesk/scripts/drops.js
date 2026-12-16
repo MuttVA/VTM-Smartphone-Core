@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 // Night Desk 0.6: timed drops. The Storyteller queues something to happen on the players' phones by itself, later:
 //   text     an NPC texts a character (Messages)
 //   call     an NPC rings a character; if nobody answers, the words are left as a voicemail (Calls)
@@ -177,7 +180,7 @@ export async function dropDialog () {
   const { DialogV2 } = foundry.applications.api
   const kinds = Object.entries(KINDS).filter(([k]) => kindAvailable(k))
   if (!kinds.length) { ui.notifications.warn('Timed drops need at least one of the phone apps: Messages, Calls, Nightfeed or Bank.'); return null }
-  const actors = (game.actors?.contents ?? []).filter(a => a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+  const actors = chronicleActors().filter(a => a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
   const pcs = actors.filter(a => a.hasPlayerOwner)
   const npcs = actors.filter(a => !a.hasPlayerOwner)
   const now = chronicleNow()

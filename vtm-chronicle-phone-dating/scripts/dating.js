@@ -17,6 +17,9 @@ import { renderPlayer, unreadCount } from './player-view.js'
 import { renderStoryteller, inboxItems } from './st-view.js'
 import { draftReply, forgeReady } from './forge-link.js'
 import { look } from './tinder-view.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const mounts = new Set()
 
@@ -99,7 +102,7 @@ Hooks.once('ready', async () => {
     if (isLeadGM()) await renameFromNightcap()
     await ensureNotesJournal()
     // Anything that came in while no GM was here.
-    if (isLeadGM()) for (const a of game.actors.contents) if (a.getFlag(MODULE_ID, 'matches')) answer(a, { aiReply })
+    if (isLeadGM()) for (const a of chronicleActors()) if (a.getFlag(MODULE_ID, 'matches')) answer(a, { aiReply })
   }
   if (!game.modules.get('vtm-chronicle-phone')?.active) ui.notifications.error(game.i18n.localize(`${MODULE_ID}.errors.PhoneMissing`))
 })

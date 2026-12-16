@@ -9,6 +9,9 @@ import {
   MODULE_ID, getAccount, hasAccount, resourcesDots, financeDots, request, rollTrigger, table, bankName, styleOf, payOf
 } from './store.js'
 import { esc, header } from './player-view.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 /** 0.4.1: the chronicle month 'YYYY-MM' (the Calendar's date, else the real one); a manual payday marks it paid. */
 function chronicleMonth () {
@@ -22,7 +25,7 @@ const dotsText = (n) => '●'.repeat(n) + '○'.repeat(5 - n)
 
 /** Player characters first, then any NPC that already has an account. */
 function bankActors () {
-  return game.actors.contents
+  return chronicleActors()
     .filter(a => a.hasPlayerOwner || hasAccount(a))
     .sort((x, y) => (Number(y.hasPlayerOwner) - Number(x.hasPlayerOwner)) || x.name.localeCompare(y.name))
 }
@@ -82,7 +85,7 @@ export function renderStoryteller (contentEl, state, ctx) {
           <label><input type="radio" name="dir" value="out" checked> From ${esc(actor.name)}</label>
           <label><input type="radio" name="dir" value="in"> To ${esc(actor.name)}</label>
         </div>
-        <label>Other character<select name="other" required>${game.actors.contents.filter(o => o.id !== actor.id && !o.isBurner).sort((x, y) => (Number(y.hasPlayerOwner) - Number(x.hasPlayerOwner)) || x.name.localeCompare(y.name)).map(o => `<option value="${o.id}">${esc(o.name)}${o.hasPlayerOwner ? '' : ' (SPC)'}</option>`).join('')}</select></label>
+        <label>Other character<select name="other" required>${chronicleActors().filter(o => o.id !== actor.id && !o.isBurner).sort((x, y) => (Number(y.hasPlayerOwner) - Number(x.hasPlayerOwner)) || x.name.localeCompare(y.name)).map(o => `<option value="${o.id}">${esc(o.name)}${o.hasPlayerOwner ? '' : ' (SPC)'}</option>`).join('')}</select></label>
         <label>Amount<input name="amount" required inputmode="decimal" placeholder="$0.00"></label>
         <label>Memo both sides see (optional)<input name="memo" maxlength="60" placeholder="For the job at the Strip"></label>
         <button class="mmb-btn" type="submit">Send transfer</button>
@@ -229,7 +232,7 @@ export function renderStoryteller (contentEl, state, ctx) {
     if (a === 'trigger') { await game.settings.set(MODULE_ID, 'rollTrigger', btn.dataset.val); return ctx.rerender() }
     if (a === 'table-default') { await game.settings.set(MODULE_ID, 'moneyTable', foundry.utils.deepClone(DEFAULT_TABLE)); return ctx.rerender() }
     if (a === 'payday-all') {
-      const ids = game.actors.contents.filter(x => x.hasPlayerOwner).map(x => x.id)
+      const ids = chronicleActors().filter(x => x.hasPlayerOwner).map(x => x.id)
       const r = await act('payday', { actorIds: ids, month: chronicleMonth() })
       if (r?.count != null) ui.notifications.info(`Payday: ${r.count} account${r.count === 1 ? '' : 's'} paid.`)
       return

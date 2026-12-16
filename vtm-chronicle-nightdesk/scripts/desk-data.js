@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 // Night Desk: everything the window shows, gathered from the live world. The desk's own state (night number, notes, clocks, pinned characters) is one world setting, read and
 // written as a whole. Everything else is read live from Actors and the sibling modules' APIs, never copied.
 
@@ -158,7 +161,7 @@ function track (max, superficial, aggravated) {
 function rosterActors () {
   const desk = getDesk()
   const pinned = desk.pinned.map(uuid => fromUuidSync(uuid)).filter(a => a && a.documentName === 'Actor')
-  const players = game.actors.filter(a => a.hasPlayerOwner && ['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf'].includes(a.type))
+  const players = chronicleActors().filter(a => a.hasPlayerOwner && ['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf'].includes(a.type))
   const seen = new Set()
   return [...players, ...pinned].filter(a => !seen.has(a.uuid) && seen.add(a.uuid))
 }

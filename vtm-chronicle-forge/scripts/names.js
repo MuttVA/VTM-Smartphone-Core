@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 /**
  * VtM Chronicle Suite — Forge: real names (0.38.0)
  *
@@ -252,7 +255,7 @@ async function bridge (path, body = null) {
 }
 
 const worldTaken = () => {
-  const names = new Set((game.actors ?? []).map(a => normName(a.name)))
+  const names = new Set(chronicleActors().map(a => normName(a.name)))
   return n => names.has(n)
 }
 

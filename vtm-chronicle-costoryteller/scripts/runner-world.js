@@ -24,6 +24,13 @@ import {
   gistOf, quietPlan, KEEP_RUNS, parsePool, rollResult, beastNote, beastRequest, normalizeBeast, normalizePerson, personKey, rememberFrom, memoryBlock,
   normalizePocketName, pocketRequest, uid
 } from './runner.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 
 const NAME = 'VtM Session Runner (GM only)'
 const AREA = 'costoryteller.runner'
@@ -73,11 +80,11 @@ export function actorState (a, pc = false) {
 }
 
 /** Every player character in the world (picked or not). */
-export const allPcs = () => (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)).map(a => actorState(a, true))
+export const allPcs = () => chronicleActors().filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)).map(a => actorState(a, true))
 
 /** The table for a run: the PCs present and the SPCs met. */
 export function statesFor (run) {
-  const pcs = (run?.pcIds?.length ? run.pcIds.map(id => game.actors?.get(id)).filter(Boolean) : (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)))
+  const pcs = (run?.pcIds?.length ? run.pcIds.map(id => game.actors?.get(id)).filter(Boolean) : chronicleActors().filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type)))
   const met = (run?.met ?? []).map(m => (m.actorId && game.actors?.get(m.actorId)) || findActor(m.name)).filter(a => a && !a.hasPlayerOwner)
   const seen = new Set()
   return [...pcs.map(a => actorState(a, true)), ...met.map(a => actorState(a, false))].filter(s => (seen.has(s.id) ? false : seen.add(s.id)))
@@ -116,7 +123,7 @@ function heat () {
     if (feed) parts.push(`${Number(feed.level) || 0} of 5${feed.note ? ` ("${feed.note}")` : ''}`)
     if (game.modules.get(HEAT_ID)?.active) {
       const api = game.modules.get(HEAT_ID).api
-      const rows = (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && a.type !== 'group').map(a => { try { const n = Number(api?.get?.(a.id)?.level) || 0; return n ? `${a.name} wanted ${n}/5` : '' } catch { return '' } }).filter(Boolean)
+      const rows = chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group').map(a => { try { const n = Number(api?.get?.(a.id)?.level) || 0; return n ? `${a.name} wanted ${n}/5` : '' } catch { return '' } }).filter(Boolean)
       if (rows.length) parts.push(rows.join(', '))
     }
     return parts.join('; ')
@@ -141,7 +148,7 @@ export function placeChoices (run) {
 /** People the Storyteller might type: the outline's SPCs, then the cast. */
 export function peopleChoices (run) {
   let cast = []
-  try { cast = castOfWorld().map(c => c.name) } catch { cast = (game.actors?.contents ?? []).filter(a => !a.hasPlayerOwner).map(a => a.name) }
+  try { cast = castOfWorld().map(c => c.name) } catch { cast = chronicleActors().filter(a => !a.hasPlayerOwner).map(a => a.name) }
   return [...new Set([...(run?.outline?.spcs ?? []).map(p => p.name), ...cast].filter(Boolean))].slice(0, 300)
 }
 
@@ -563,12 +570,12 @@ export function installRunnerWatchers () {
   if (r0) primeHunger(r0)
   Hooks.on('updateActor', a => {
     const r = getRun()
-    if (!r) return
+    if (!r || a?.flags?.['vtm-chronicle-core']?.keptOut) return
     const atTable = r.pcIds.length ? r.pcIds.includes(a.id) : a.hasPlayerOwner
     if (atTable) watchHunger(r, a)
     if (atTable || r.met.some(m => m.actorId === a.id || m.name === a.name)) changed()
   })
-  Hooks.on('createChatMessage', m => { try { onRollMessage(m) } catch (err) { console.error(`${MODULE_ID} |`, err) } })
+  Hooks.on('createChatMessage', m => { if (keptOutMsg(m)) return; try { onRollMessage(m) } catch (err) { console.error(`${MODULE_ID} |`, err) } })
   Hooks.on('updateSetting', s => { if (s.key === `${MODULE_ID}.runner`) { if (current && current.id !== setting('runner', {})?.id) current = null; changed() } })
 }
 

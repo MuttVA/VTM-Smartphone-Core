@@ -34,6 +34,10 @@ export const MOVES = {
 export { strikeForWeapon } from "./weapons.js";
 import { strikeForWeapon } from "./weapons.js";
 
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 const SOUND_DIR = "modules/minds-theater-wod5e/sounds/";
 
 // Real effect clips from the JB2A Patreon library (modules/jb2a_patreon). Each strike picks one variant at random. `at` is where the clip's own hit lands, as a
@@ -593,6 +597,7 @@ function wouldTake(message) {
 export function initStrikes() {
   registerPeek(wouldTake);
   Hooks.on("createChatMessage", (message) => {
+    if (keptOutMsg(message)) return;
     try { handleChatMessage(message); } catch (err) { console.error("Mind's Theater — Battle Mode | strike failed", err); }
   });
   onStrike((payload) => {
@@ -620,6 +625,7 @@ export function initStrikes() {
   });
   // A Willpower reroll edits the attack's chat message in place. While its defense is still open, send the new count to the defender.
   Hooks.on("updateChatMessage", (message) => {
+    if (keptOutMsg(message)) return;
     const roll = message.rolls?.[0];
     if (!roll) return;
     // 0.23.0: this client's own defense roll, rerolled while its standoff is open.

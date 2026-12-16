@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 // Night Desk 0.6: the Storyteller's inbox. Everything in the phone apps that is waiting on the Storyteller, in one list:
 //   Messages   a player character texted an NPC and the NPC hasn't read it yet
 //   Nightfeed  a DM to a persona (an outlet, a brand, a stranger) or an NPC, unread on that side
@@ -137,7 +140,7 @@ export function readInbox () {
     }
   }
   if (active(BANK_ID)) {
-    for (const r of bankWaiting(game.actors?.contents)) rows.push({ ...r, who: game.settings.get(BANK_ID, 'bankName') || 'Bank', img: actorLook(r.pcId).img, from: actorLook(r.pcId).name })
+    for (const r of bankWaiting(chronicleActors())) rows.push({ ...r, who: game.settings.get(BANK_ID, 'bankName') || 'Bank', img: actorLook(r.pcId).img, from: actorLook(r.pcId).name })
   }
   return rows
     .map((r, i) => ({ ...r, key: `${r.source}:${i}`, countLabel: r.count > 1 ? String(r.count) : '', icon: SOURCES[r.source].icon, label: SOURCES[r.source].label, when: r.at ? new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '' }))

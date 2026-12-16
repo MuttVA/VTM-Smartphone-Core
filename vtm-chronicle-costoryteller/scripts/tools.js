@@ -20,6 +20,9 @@ import { autoOK, waitReason } from './reach.js'
 import { AREA_IDS, OFFICES, TRUTHS } from './board.js'
 import { cityText } from './board-world.js'
 import { MODULE_ID } from './store.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } })
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra })
@@ -114,7 +117,7 @@ const val = v => (v && typeof v === 'object' ? Number(v.value) : Number(v)) || 0
 export function findActor (name) {
   const n = lc(name)
   if (!n) return null
-  const all = game.actors?.contents ?? []
+  const all = chronicleActors()
   return all.find(a => lc(a.name) === n) ?? all.find(a => lc(a.name).startsWith(n)) ?? all.find(a => lc(a.name).includes(n)) ?? null
 }
 
@@ -191,7 +194,7 @@ function readCharacter ({ name }) {
 export function namedActors (text, max = 6) {
   const t = ` ${lc(text).replace(/[^a-z0-9' ]+/g, ' ')} `
   if (t.trim().length < 3) return []
-  const all = (game.actors?.contents ?? []).filter(a => a.name)
+  const all = chronicleActors().filter(a => a.name)
   const parts = new Map()
   for (const a of all) {
     for (const w of lc(a.name).replace(/["“”(][^"“”)]*["“”)]/g, ' ').split(/[^a-z0-9']+/).filter(x => x.length >= 4)) parts.set(w, parts.has(w) ? null : a)

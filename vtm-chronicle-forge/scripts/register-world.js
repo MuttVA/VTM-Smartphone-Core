@@ -12,6 +12,9 @@ import { MODULE_ID } from './ai.js'
 import { castOfWorld } from './cast-world.js'
 import { normalizeOrg, normalizeBoon, orgFromLore, membersOf, boonsOf, namesOf, claims, recordMarkdown, ledgerMarkdown, registerFor, orgKey, stepStanding, advanceClock, REGISTER_DEFAULTS } from './register.js'
 import { normalizeThread, threadsFor, pressuresFor, threadsMarkdown, personNoteHtml, THREAD_DEFAULTS } from './threads.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MARKER = 'isRegister'
 const NAME = 'VtM Chronicle Register (GM only)'
@@ -210,7 +213,7 @@ export async function applyProposals (rows, { title = 'Session' } = {}) {
     await saveBoons(list)
   }
   for (const r of rows.filter(r => r.kind === 'person')) {
-    const a = game.actors.find(x => x.name === r.data.name)
+    const a = chronicleActors().find(x => x.name === r.data.name)
     if (!a) { failed.push(r.label); continue }
     await a.update({ 'system.privatenotes': `${a.system?.privatenotes ?? ''}${personNoteHtml(title, r.data.note)}` })
     done.push(r.label)

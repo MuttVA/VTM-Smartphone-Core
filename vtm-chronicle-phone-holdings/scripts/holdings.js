@@ -19,6 +19,9 @@ import { MODULE_ID, listenSocket, request, setPhone, getState, havensOf, havenFo
 import { renderPlayer, readyCount, widgetFacts, sparkline, unreadCount } from './player-view.js'
 import { usd, shortUsd } from './rules.js'
 import { renderStoryteller } from './st-view.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const mounts = new Set()
 
@@ -177,7 +180,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       // A player with no assigned character still gets their only one (like Beast does).
       let actor = storyteller ? null : context.actor
       if (!actor && !storyteller && !context.user?.isGM) {
-        const mine = game.actors.filter(a => a.type !== 'group' && a.testUserPermission?.(context.user, 'OWNER'))
+        const mine = chronicleActors().filter(a => a.type !== 'group' && a.testUserPermission?.(context.user, 'OWNER'))
         if (mine.length === 1) actor = mine[0]
       }
       const token = foundry.utils.randomID()

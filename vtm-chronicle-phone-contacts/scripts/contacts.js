@@ -20,6 +20,9 @@ import {
   buildRecents, byName, callLabel, digitsOf, fold, groupTypeLabel,
   relativeTime, sectionByLetter, visibleGroups, actorIdFromUuid
 } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone-contacts'
 const CALLS_ID = 'vtm-chronicle-phone-calls'
@@ -118,7 +121,7 @@ async function setSelfNickname (actorId, value) {
 }
 
 function getAvailableActors (user) {
-  return (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+  return (phoneRef?.allPhoneActors?.() ?? chronicleActors())
     .filter(actor => actor.type !== 'group' && actor.testUserPermission(user, 'LIMITED'))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -192,7 +195,7 @@ function recentsFor (myActorId) {
 
 /** wod5e group actors (coteries, cells, packs…) this viewer may see, with member actor ids. */
 function groupsFor (context, myActorId) {
-  const raw = game.actors.contents
+  const raw = chronicleActors()
     .filter(a => a.type === 'group')
     .map(g => ({
       id: g.id,

@@ -12,6 +12,9 @@ import { MODULE_ID } from "./adapter.js";
 // single "set this image as the Actor's new default portrait" convenience function; the suite system is three composable primitives (suiteOf/addPortrait to
 // build the new list, saveSuite to persist it, saveDefault to point the default at the new entry) — composed below exactly once, in confirmLink().
 import { suiteOf, addPortrait, saveSuite, saveDefault } from "/modules/minds-theater/scripts/suite.js";
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -131,7 +134,7 @@ function renderLink(figure) {
   let search = "";
   const render = () => {
     const q = search.trim().toLowerCase();
-    const actors = game.actors.contents
+    const actors = chronicleActors()
       .filter((a) => !q || a.name.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 60); // a bound, not a hard cap — search narrows past it

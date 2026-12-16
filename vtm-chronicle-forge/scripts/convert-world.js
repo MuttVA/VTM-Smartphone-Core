@@ -18,6 +18,9 @@
 import { MODULE_ID } from './ai.js'
 import { spcRawFromActor, notesFromActor } from './revise.js'
 import { normalizeSpc } from './spec-spc.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const SUITE = k => k.startsWith('vtm-chronicle-') || k.startsWith('minds-theater')
 // Forge flags that describe the old SPC itself, never carried over
@@ -193,7 +196,7 @@ export async function moveActorLinks (oldActor, newActor) {
   // 5. other actors (coterie member lists, their suite flags) and world items
   await safe('other characters and coteries', async () => {
     let n = 0
-    for (const a of game.actors) {
+    for (const a of chronicleActors()) {
       if (a.id === oldId || a.id === newId) continue
       const data = a.toObject()
       const update = {}

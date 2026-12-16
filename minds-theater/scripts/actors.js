@@ -84,6 +84,7 @@ export function groupByFolder(tiles) {
 export function shelvesItself(actor) {
   if (!actor || actor.pack || actor.parent || actor.isToken) return false;
   if (actor.flags?.["minds-theater"]?.noShelf) return false;
+  if (actor.flags?.["vtm-chronicle-core"]?.keptOut) return false; // VtM Chronicle Core 0.9.0: kept out of the Chronicle
   return /^Actor.[A-Za-z0-9]+$/.test(actor.uuid ?? `Actor.${actor.id}`);
 }
 

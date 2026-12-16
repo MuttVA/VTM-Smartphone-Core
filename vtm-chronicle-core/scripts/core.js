@@ -16,6 +16,7 @@ import { installBridges } from './bridges.js'
 import { SuiteLinks, registerLinkSettings, installLinks } from './links.js'
 import { installScrollKeeper, forget as forgetScroll } from './scroll-keep.js'
 import { Portraits } from './portraits.js'
+import { KeptOut, registerKeptOutSettings, installKeptOut, seedKeptOut } from './kept-out.js'
 
 const SUITE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
@@ -36,6 +37,10 @@ const ChronicleSuite = {
 
   /** 0.7.0: the SPC portraits drawer (tokenizer/npc-images/SPCs), docked to a window: `await portraits.pick({ anchor, title, multi })`. See scripts/portraits.js. */
   portraits: Portraits,
+
+  /** 0.9.0: actors kept out of the Chronicle (another chronicle's characters). keptOut.is(actorOrId), keptOut.set(actor, bool). See scripts/kept-out.js. */
+  keptOut: KeptOut,
+  isKeptOut: KeptOut.is,
 
   /**
    * Sibling suite modules call this during their own `init` so the suite
@@ -125,6 +130,8 @@ Hooks.once('init', () => {
 
   registerUiSettings()
   registerWireSettings()
+  registerKeptOutSettings()
+  installKeptOut()
 
   // 0.4.0: an exposure post or breach about a character raises their coterie's Heat by one
   game.settings.register(SUITE_ID, 'exposureHeat', {
@@ -158,6 +165,7 @@ Hooks.once('ready', () => {
 
   primeWire()
   installBridges()
+  seedKeptOut().catch(err => console.error(`${SUITE_ID} | keep out failed`, err))
   try { installLinks() } catch (err) { console.error(`${SUITE_ID} | the suite links failed to start`, err) }
 
   console.log(`${SUITE_ID} | Ready — API available at game.modules.get('${SUITE_ID}').api`)

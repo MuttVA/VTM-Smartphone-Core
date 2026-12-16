@@ -10,6 +10,10 @@
 
 import { MODULE_ID, roundOf, isKindred } from "./adapter.js";
 
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 const CORE_ID = "vtm-chronicle-core";
 const BEAST_ID = "vtm-chronicle-beast";
 const SOURCE = MODULE_ID;
@@ -171,7 +175,7 @@ export function initChronicle() {
   for (const a of stageActors()) if (healthFull(a)) downNow.add(a.id);
   Hooks.on("updateSetting", onSetting);
   Hooks.on("createSetting", onSetting);
-  Hooks.on("createChatMessage", (m) => { try { onContestCard(m); } catch (err) { console.error("Mind's Theater — Battle Mode | wire post failed", err); } });
-  Hooks.on("updateActor", (a, change) => { try { onActorUpdate(a, change); } catch (err) { console.error("Mind's Theater — Battle Mode | wire post failed", err); } });
+  Hooks.on("createChatMessage", (m) => { if (keptOutMsg(m)) return; try { onContestCard(m); } catch (err) { console.error("Mind's Theater — Battle Mode | wire post failed", err); } });
+  Hooks.on("updateActor", (a, change) => { if (a?.flags?.["vtm-chronicle-core"]?.keptOut) return; try { onActorUpdate(a, change); } catch (err) { console.error("Mind's Theater — Battle Mode | wire post failed", err); } });
   Hooks.on("renderChatMessageHTML", (m, html) => { try { decorateCard(m, html); } catch (err) { console.error("Mind's Theater — Battle Mode | frenzy button failed", err); } });
 }

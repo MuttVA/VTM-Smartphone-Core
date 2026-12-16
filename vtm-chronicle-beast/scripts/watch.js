@@ -6,6 +6,9 @@ import { faces, readVampireRoll, hungerState } from './rules.js'
 import { postCard, appendLog, line } from './cards.js'
 import { rollCompulsion, routePrompt, resolveCompulsion } from './mechanics.js'
 import { hungerSounds } from './sounds.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 /* ---------------- reading rolls (lead GM only) ---------------- */
 
@@ -191,7 +194,7 @@ export function refreshScreen ({ pulse = false } = {}) {
 
 export function startWatching () {
   // Seed the last-known Hunger of every Kindred, so a change made on another client (whose update options never reach here) still has a "from".
-  for (const a of game.actors.filter(isKindred)) { const h = readBeast(a).hunger; lastHunger.set(a.id, { from: h, to: h, at: 0 }) }
+  for (const a of chronicleActors().filter(isKindred)) { const h = readBeast(a).hunger; lastHunger.set(a.id, { from: h, to: h, at: 0 }) }
 
   Hooks.on('createChatMessage', (m) => { checkRoll(m) })
   Hooks.on('updateChatMessage', (m, change) => { if (change.rolls) checkRoll(m) })

@@ -17,6 +17,9 @@ import { FORGE_ID, appendLiveEntry, addRecap } from './forge-bridge.js'
 import { tablePcs } from './prep-world.js'
 import { newNight, normalizeNight, readRoll, faces, rollAlert, wireAlert, sheetAlerts, addAlert, touch } from './live.js'
 import { MODULE_ID } from './store.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const CORE_ID = 'vtm-chronicle-core'
 const BEAST_ID = 'vtm-chronicle-beast'
@@ -30,7 +33,7 @@ let saveTimer = null
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
 const isLeadGM = () => { const lead = game.users?.activeGM; return lead ? lead.id === game.user.id : !!game.user?.isGM }
 const sheetOf = a => ({ hunger: Number(a.system?.hunger?.value) || 0, stains: Number(a.system?.humanity?.stains) || 0, humanity: Number(a.system?.humanity?.value) || 0 })
-const isPc = a => !!a && a.hasPlayerOwner && a.type !== 'spc' && a.type !== 'group'
+const isPc = a => !!a && !a?.flags?.['vtm-chronicle-core']?.keptOut && a.hasPlayerOwner && a.type !== 'spc' && a.type !== 'group'
 
 /** Tell the open window something changed. */
 export const onNight = fn => { listeners.add(fn); return () => listeners.delete(fn) }
@@ -229,7 +232,7 @@ export const openNightDesk = () => game.modules.get(DESK_ID)?.api?.open?.()
 
 function primeSheets () {
   sheets.clear()
-  for (const a of game.actors?.contents ?? []) if (isPc(a)) sheets.set(a.id, sheetOf(a))
+  for (const a of chronicleActors()) if (isPc(a)) sheets.set(a.id, sheetOf(a))
 }
 
 function onChat (m) {

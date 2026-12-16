@@ -30,6 +30,9 @@ import {
 } from './revise.js'
 import { readCharacter, saveRevision, listRevisions, undoRevision } from './revise-world.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const { ApplicationV2 } = foundry.applications.api
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -51,6 +54,7 @@ export function openRevise (actor) {
 export function addReviseButton (app, element) {
   if (!game.user.isGM) return
   const actor = app?.document ?? app?.actor
+  if (actor?.flags?.['vtm-chronicle-core']?.keptOut) return // Core 0.9.0: kept out of the Chronicle
   if (!actor || actor.documentName !== 'Actor' || !['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf', 'spc'].includes(actor.type)) return
   const root = element instanceof HTMLElement ? element : element?.[0]
   const header = app.window?.header ?? root?.querySelector?.('.window-header') ?? root?.closest?.('.application')?.querySelector('.window-header')
@@ -338,7 +342,7 @@ class ReviseApp extends ApplicationV2 {
       // 0.51.1: the people this character (and the note) touch, with what their own sheets and journals say
       const people = worldFactsFor([st.note, JSON.stringify(info.before), info.profile ? JSON.stringify(info.profile) : '', info.notes].join('\n'), { selfName: this.actor.name, selfId: this.actor.id }).text
       const ctx = people ? `${base}\n\n${people}` : base
-      const others = game.actors.filter(a => a.id !== this.actor.id).map(a => a.name)
+      const others = chronicleActors().filter(a => a.id !== this.actor.id).map(a => a.name)
       const warnings = []
 
       if (info.kind === 'spc') {

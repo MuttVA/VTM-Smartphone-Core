@@ -19,6 +19,9 @@ import {
   repairCost, tenureOf, defaultUses, upkeepOf, NO_ROLL_BELOW, fromAi, CITY_BOUNDS, grossPerNight, isHavenPlace,
   normalizeHost, normalizeReviews, photoQuery, photosOf, IMPORT_NOTE
 } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const MODULE_ID = 'vtm-chronicle-phone-holdings'
 export const SOCKET = `module.${MODULE_ID}`
@@ -67,7 +70,7 @@ export function coteriesOf (actor) {
   let groups = []
   try {
     const api = coteriesApi()
-    groups = api?.getActorCoteries ? (api.getActorCoteries(actor) ?? []) : game.actors.filter(a => a.type === 'group' && (a.system?.members ?? []).includes(actor.uuid))
+    groups = api?.getActorCoteries ? (api.getActorCoteries(actor) ?? []) : chronicleActors().filter(a => a.type === 'group' && (a.system?.members ?? []).includes(actor.uuid))
   } catch { groups = [] }
   return groups.filter(g => (g.system?.groupType ?? 'coterie') === 'coterie')
 }
@@ -79,7 +82,7 @@ function ownerFacts (ownerId) {
 }
 
 function meFacts (user, actor) {
-  const mine = game.actors.filter(a => a.testUserPermission?.(user, 'OWNER'))
+  const mine = chronicleActors().filter(a => a.testUserPermission?.(user, 'OWNER'))
   const ids = new Set(mine.map(a => a.id))
   const uuids = new Set(mine.map(a => a.uuid))
   if (actor) { ids.add(actor.id); uuids.add(actor.uuid) }
@@ -1045,7 +1048,7 @@ const OPS = {
     const state = getState()
     const linked = new Set(state.props.map(p => p.sheetLinkId).filter(Boolean))
     const made = []
-    for (const actor of game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group')) {
+    for (const actor of chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group')) {
       for (const item of itemsOf(actor)) {
         if (item.type !== 'feature' || !/^\s*haven/i.test(item.name ?? '') || /no haven/i.test(item.name ?? '')) continue
         const pts = Number(item.system?.points) || 0

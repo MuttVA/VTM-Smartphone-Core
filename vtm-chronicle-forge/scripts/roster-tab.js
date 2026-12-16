@@ -23,6 +23,9 @@ import { openRevise } from './revise-app.js'
 import { LORE_KINDS } from './spec-lore.js'
 import { saveLoreToMemory, markLoreSavedToMemory } from './build-lore.js'
 import { saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 
@@ -55,7 +58,7 @@ const isSessionJournal = j => generated(j) && j.getFlag(MODULE_ID, 'kind') === '
 export function drawRoster (app) {
   const rs = app.st.roster
   const q = rs.filter.trim().toLowerCase()
-  const chars = game.actors.filter(a => (a.type === 'spc' || isProfileActor(a)) && (!q || a.name.toLowerCase().includes(q)))
+  const chars = chronicleActors().filter(a => (a.type === 'spc' || isProfileActor(a)) && (!q || a.name.toLowerCase().includes(q)))
     .sort((a, b) => (generated(b) ? 1 : 0) - (generated(a) ? 1 : 0) || a.name.localeCompare(b.name))
   const items = game.items.filter(i => generated(i) && (!q || i.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name))

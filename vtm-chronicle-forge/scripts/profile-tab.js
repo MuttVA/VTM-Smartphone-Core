@@ -41,6 +41,9 @@ import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampAc
 import { DEFAULT_FOCUS, profileMotifHits, motifRewriteInstruction, styleCheck } from './style.js'
 import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
 import { focusSelect, motifsPanel, bindStyle, getMotifs } from './style-ui.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 const chooseNamePages = messages => chat(messages, { json: true, temperature: 0.4, timeout: 60000, area: 'background.names' }) // 0.38.1: the AI picks the Real Names pages that match the character
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
@@ -76,7 +79,7 @@ const park = ps => {
   if (ps.prepared) ps.parked.push(Object.fromEntries(SNAPSHOT.map(k => [k, ps[k]])))
 }
 
-const existingNames = (ps = {}) => game.actors.filter(a => a.id !== ps.convertFrom).map(a => a.name)
+const existingNames = (ps = {}) => chronicleActors().filter(a => a.id !== ps.convertFrom).map(a => a.name)
 
 /**
  * Fill the Profile tab with a request from elsewhere (the Register's "To create" list), setting

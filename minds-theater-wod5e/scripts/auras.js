@@ -8,6 +8,10 @@ import { activePowersOf } from "./adapter.js";
 import { requestSetActivePowers } from "./relay.js";
 import { claimRoll, registerPeek, isRouseTitle } from "./claims.js";
 
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 /** One color per Discipline (wod5e's own system.discipline keys), with a few Gift/Edge fallbacks. Anything unknown uses the neutral steel-blue. */
 const AURA_COLORS = {
   animalism: "#8a6d3b",
@@ -109,6 +113,7 @@ export function initAuras() {
     return !!actor && !!title && pending.some((p) => p.expiresAt > now && p.actorId === actor.id && matchTitle(p.title, title));
   });
   Hooks.on("createChatMessage", (message) => {
+    if (keptOutMsg(message)) return;
     try { handleChatMessage(message); } catch (err) { console.error("Mind's Theater — Battle Mode | aura check failed", err); }
   });
 }

@@ -8,6 +8,9 @@
 
 import { HAVEN_TRAIT_NAMES, havenSecurity, effectiveHaven, UPGRADES, shortUsd } from './rules.js'
 import { esc, sleeperChoices } from './store.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const dots = (n) => (n ? '●'.repeat(n) : '')
 
@@ -80,7 +83,7 @@ export function traitRow (t = { kind: 'merit', name: '', dots: 1, note: '', id: 
 
 /** The haven fields as a form (owners and the Storyteller use the same one). */
 export function havenEditHtml (p, { gm = false } = {}) {
-  const choices = gm ? game.actors.filter(a => a.type !== 'group' && (a.hasPlayerOwner || p.sleepers.includes(a.id))) : sleeperChoices(p)
+  const choices = gm ? chronicleActors().filter(a => a.type !== 'group' && (a.hasPlayerOwner || p.sleepers.includes(a.id))) : sleeperChoices(p)
   return `<div class="hx-haven-form" data-haven-form>
     <span class="hx-ed-lbl">Who sleeps here</span>
     <div class="hx-sleepers hx-sleepers-pick">${choices.length ? choices.map(a => `<label class="hx-sleeper hx-sleeper-opt${p.sleepers.includes(a.id) ? ' on' : ''}"><input type="checkbox" data-sleeper="${esc(a.id)}" ${p.sleepers.includes(a.id) ? 'checked' : ''}><span class="hx-sleeper-img"${a.img ? ` style="background-image:url('${esc(a.img)}')"` : ''}></span>${esc(a.name)}</label>`).join('') : '<span class="hx-hint">No one to pick.</span>'}</div>

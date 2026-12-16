@@ -18,6 +18,9 @@ import { havenEditHtml, readHavenForm, bindHavenForm } from './haven.js'
 import { heroHtml, LOGO, comesChips, sparkline, mapTagText } from './player-view.js'
 import { cityMapSvg, clickToUnit } from './citymap.js'
 import { realMapHtml, mountRealMaps, findAddress } from './realmap.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const DialogV2 = () => foundry.applications?.api?.DialogV2
 
@@ -37,9 +40,9 @@ const ago = (at) => {
 
 /** Characters and coteries a place can belong to. */
 function owners () {
-  const pcs = game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group')
+  const pcs = chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group')
   // Coteries only: factions and organizations (The Camarilla, Touchstones...) don't hold property here.
-  const groups = game.actors.filter(a => a.type === 'group' && (a.system?.groupType ?? 'coterie') === 'coterie')
+  const groups = chronicleActors().filter(a => a.type === 'group' && (a.system?.groupType ?? 'coterie') === 'coterie')
   return { pcs, groups }
 }
 

@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 /**
  * VtM Chronicle Suite — Core 0.8.0: the SPC portrait picker
  *
@@ -84,7 +87,7 @@ function usedFaces (extra) {
     used.set(k, e)
   }
   try {
-    for (const a of game.actors ?? []) {
+    for (const a of chronicleActors()) {
       note(a.img, a.name, a)
       note(a.prototypeToken?.texture?.src, a.name, a)
       const suite = a.flags?.['minds-theater']?.portraits

@@ -12,6 +12,9 @@
 import { getOrgs, getThreads, castOfWorld, chronicleCity } from './forge-bridge.js'
 import { normalizeEntry, upsertEntry, boardText, officeOf, locationArea, orgArea, norm, AREAS, sortArea } from './board.js'
 import { MODULE_ID } from './store.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const NAME = 'VtM Co-Storyteller City (GM only)'
 const MARKDOWN = () => globalThis.CONST?.JOURNAL_ENTRY_PAGE_FORMATS?.MARKDOWN ?? 2
@@ -64,7 +67,7 @@ export async function markPorted (id, port) {
 }
 
 /** The players' characters' names. */
-export const pcNames = () => (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && a.type !== 'group').map(a => a.name)
+export const pcNames = () => chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group').map(a => a.name)
 
 /** The board as text for the model. */
 export const cityText = (opts = {}) => boardText(getBoard(), opts)

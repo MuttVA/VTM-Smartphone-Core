@@ -9,6 +9,9 @@
 import { MODULE_ID, chat, extractJson, isConfigured } from './ai.js'
 import { BRIEF_GROUPS, BRIEF_FIELDS, BRIEF_LISTS, TONES, TIE_ROLES, NOTES_MAX, fieldApplies, briefCount, makeTie, newBrief, parseBriefPaste, applyBriefPaste, fieldLabel, briefSortMessages, briefFromAi } from './brief.js'
 import { castOfWorld } from './cast-world.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const options = (list, selected) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(selected) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')
@@ -19,7 +22,7 @@ export function people () {
     const cast = castOfWorld({ all: true })
     if (cast.length) return cast.map(e => ({ id: e.id, name: e.name, what: e.what }))
   } catch (err) { console.warn(`${MODULE_ID} | brief: the cast`, err) }
-  return (game.actors?.contents ?? []).filter(a => a.type !== 'group' && a.name).map(a => ({ id: a.id, name: a.name, what: '' })).sort((a, b) => a.name.localeCompare(b.name))
+  return chronicleActors().filter(a => a.type !== 'group' && a.name).map(a => ({ id: a.id, name: a.name, what: '' })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 function summaryLine (c) {

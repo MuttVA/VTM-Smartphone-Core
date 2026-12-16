@@ -37,6 +37,9 @@ import {
 // so they load even before Foundry is restarted after the update.
 import './photos.js'
 import './clock-app.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone'
 
@@ -781,7 +784,7 @@ class PhoneView {
 
       const rosterIds = new Set(this.phone.getNpcRoster())
       const playerActorIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
-      const availableToAdd = game.actors
+      const availableToAdd = chronicleActors()
         .filter(a => !rosterIds.has(a.id) && !playerActorIds.has(a.id))
         .sort((a, b) => a.name.localeCompare(b.name))
         .map(a => ({ id: a.id, name: a.name }))
@@ -797,7 +800,7 @@ class PhoneView {
         const levelOptions = [...new Set([...levels, battery.level])].sort((a, b) => b - a)
           .map(level => ({ value: level, label: `${level}%`, selected: level === battery.level }))
         // Who this player plays: their assigned Character (User Configuration). The GM can set it right here.
-        const ownedPcs = game.actors
+        const ownedPcs = chronicleActors()
           .filter(a => a.testUserPermission?.(u, 'OWNER') && a.type !== 'spc' && a.type !== 'group')
           .sort((a, b) => a.name.localeCompare(b.name))
         const characterOptions = [

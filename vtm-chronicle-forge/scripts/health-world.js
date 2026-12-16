@@ -16,6 +16,9 @@ import { recapProposals } from './threads.js'
 import { getRecaps, getDigest, historySettings } from './history.js'
 import { peopleQueue } from './polish-world.js'
 import { healthReport } from './health.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const safe = (fn, fallback) => { try { return fn() } catch (err) { console.warn(`${MODULE_ID} | health check`, err); return fallback } }
 const isSession = j => j.getFlag(MODULE_ID, 'generated') && j.getFlag(MODULE_ID, 'kind') === 'session'
@@ -35,7 +38,7 @@ export function healthFacts () {
     missingMembers: orgs.map(o => ({ org: o.name, count: o.members.filter(id => !game.actors.get(id)).length })).filter(m => m.count),
     adoptable: safe(() => adoptable().length, 0),
     boons: safe(() => getBoons().map(b => ({ debtor: b.debtor, creditor: b.creditor, live: liveBoon(b) })), []),
-    known: [...safe(() => game.actors.contents.map(a => a.name), []), ...orgs.flatMap(namesOf)],
+    known: [...safe(() => chronicleActors().map(a => a.name), []), ...orgs.flatMap(namesOf)],
     history: safe(() => {
       const hs = historySettings()
       const live = getRecaps().filter(r => r.enabled && r.text.trim())

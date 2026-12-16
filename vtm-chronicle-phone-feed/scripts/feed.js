@@ -44,6 +44,9 @@ import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
 import { registerXQueueSetting, makeXQueue, findHelper as findScoutHelper } from './x-queue.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone-feed'
 const STORE_MARKER = 'isFeedStore'
@@ -1937,7 +1940,7 @@ function cityContext (screen) {
     queued: dripQueue.length,
     // Nightfeed 0.11: After Dark buttons work without the Forge.
     blindHint: c.blindHint ?? '',
-    blindTargets: game.actors.filter(a => a.hasPlayerOwner).map(a => ({ id: a.id, name: a.name, selected: a.id === c.blindTarget }))
+    blindTargets: chronicleActors().filter(a => a.hasPlayerOwner).map(a => ({ id: a.id, name: a.name, selected: a.id === c.blindTarget }))
   }
 }
 
@@ -5346,6 +5349,7 @@ Hooks.on('updateJournalEntry', (journal) => {
 })
 
 Hooks.on('createActor', (actor, options, userId) => {
+  if (actor?.flags?.['vtm-chronicle-core']?.keptOut) return // Core 0.9.0: kept out of the Chronicle
   onActorCreated(actor)
   offerSetup(actor, options, userId)
 })

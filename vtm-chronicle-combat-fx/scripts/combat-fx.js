@@ -23,6 +23,10 @@ import { playRuleEffect } from './play-effect.js'
 import { battleModeHandles } from './battle-mode.js'
 import { RulesConfig } from './rules-config.js'
 
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 const CORE_ID = 'vtm-chronicle-core'
 const REQUIRED_SYSTEM = 'wod5e'
 
@@ -119,6 +123,7 @@ Hooks.once(`${CORE_ID}.ready`, () => {
 
   // Every client listens — see the file header on why this can't be GM-only.
   Hooks.on('createChatMessage', (message) => {
+    if (keptOutMsg(message)) return
     onChatMessage(message).catch(err => console.error(`${MODULE_ID} | Failed to play a combat effect`, err))
   })
 

@@ -11,6 +11,9 @@ import { getSignal } from './device.js'
 import * as media from './media.js'
 import { captureTheater } from './theater.js'
 import { L, LF, PHOTOS_APP_ID, CLOCK_APP_ID, durationLabel } from './widgets.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone'
 export const CAMERA_APP_ID = 'vtm-phone-camera'
@@ -403,7 +406,7 @@ export function installExtras (ChroniclePhone, PhoneView, { uiSound }) {
   }
   P.myHeldPhones = function () {
     return [
-      ...game.actors.filter(a => a.getFlag(MODULE_ID, 'heldBy') === game.user.id),
+      ...chronicleActors().filter(a => a.getFlag(MODULE_ID, 'heldBy') === game.user.id),
       ...(this.burners?.({ includeDead: false }) ?? []).filter(b => b.heldBy === game.user.id)
     ]
   }

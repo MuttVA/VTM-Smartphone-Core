@@ -27,6 +27,9 @@ import { createFolder } from "./library.js";
 import { VEGAS_MASTER } from "./folder-rules.js";
 import { getMaster, allFolderChoices, sceneFolderFor, libFolderFor, ensureMasterFolders, masterFoldersOnce, guessFolder, resolveSaveFolder } from "./folders.js";
 import { moodOf, setMood } from "./moods.js";
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 let PANEL = null;
 
@@ -500,7 +503,7 @@ function wireLockButton(panel, drag) {
 
 /** The characters this player owns (what they can manage). */
 function ownedActors() {
-  const mine = game.actors.filter((a) => a.isOwner);
+  const mine = chronicleActors().filter((a) => a.isOwner);
   const characters = mine.filter((a) => a.type === "character");
   return characters.length ? characters : mine;
 }
@@ -704,13 +707,14 @@ function actorStageOptions(options) {
   const actorOf = (li) => {
     const el = li instanceof HTMLElement ? li : li?.[0];
     const id = el?.dataset?.entryId ?? el?.dataset?.documentId;
-    return id ? game.actors.get(id) : null;
+    const actor = id ? game.actors.get(id) : null;
+    return actor?.flags?.["vtm-chronicle-core"]?.keptOut ? null : actor; // VtM Chronicle Core 0.9.0: kept out of the Chronicle
   };
   options.push(
     {
       name: "Put on stage (Mind's Theater)",
       icon: '<i class="fa-solid fa-masks-theater"></i>',
-      condition: (li) => game.user.isGM || (!!myCaps() && (myCaps().move || myCaps().wear) && !!actorOf(li)?.isOwner),
+      condition: (li) => !!actorOf(li) && (game.user.isGM || (!!myCaps() && (myCaps().move || myCaps().wear) && !!actorOf(li)?.isOwner)),
       callback: (li) => {
         const actor = actorOf(li);
         if (game.user.isGM) {
@@ -725,7 +729,7 @@ function actorStageOptions(options) {
     {
       name: "Portraits… (Mind's Theater)",
       icon: '<i class="fa-solid fa-image-portrait"></i>',
-      condition: (li) => game.user.isGM || (!!myCaps() && !!actorOf(li)?.isOwner),
+      condition: (li) => !!actorOf(li) && (game.user.isGM || (!!myCaps() && !!actorOf(li)?.isOwner)),
       callback: (li) => openSuite(actorOf(li))
     }
   );

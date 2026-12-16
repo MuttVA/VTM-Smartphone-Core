@@ -13,12 +13,15 @@ import { promptsOf } from './cards.js'
 import { findActor } from './tools.js'
 import { forgeApi, tableSnapshot, tableText, TABLE_DEFAULTS } from './forge-bridge.js'
 import { getRun, listPeople } from './runner-world.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const lc = s => String(s ?? '').toLowerCase().trim()
 const mod = id => { const m = game.modules.get(id); return m?.active ? m : null }
 const off = what => `${what} is not active in this world.`
-const pcs = () => (game.actors?.contents ?? []).filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type))
-const nameMap = () => Object.fromEntries((game.actors?.contents ?? []).map(a => [a.id, a.name]))
+const pcs = () => chronicleActors().filter(a => a.hasPlayerOwner && !['group', 'spc'].includes(a.type))
+const nameMap = () => Object.fromEntries(chronicleActors().map(a => [a.id, a.name]))
 const money = n => `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`
 const getProp = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj)
 

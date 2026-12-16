@@ -9,6 +9,9 @@
 import { MODULE_ID } from './ai.js'
 import { presentNames } from './cast-world.js'
 import { damageLine, chatLine, TABLE_DEFAULTS } from './table.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const PC_TYPES = ['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf']
 const mod = id => (game.modules.get(id)?.active ? game.modules.get(id) : null)
@@ -26,7 +29,7 @@ const hourLabel = date => {
 
 /** The players' characters as they stand. */
 export function partyNow () {
-  return game.actors.filter(a => a.hasPlayerOwner && PC_TYPES.includes(a.type)).map(a => {
+  return chronicleActors().filter(a => a.hasPlayerOwner && PC_TYPES.includes(a.type)).map(a => {
     const s = a.system ?? {}
     const owner = game.users.find(u => !u.isGM && a.testUserPermission?.(u, 'OWNER'))?.name ?? ''
     return {

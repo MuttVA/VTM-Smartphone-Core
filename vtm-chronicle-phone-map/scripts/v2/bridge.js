@@ -12,6 +12,9 @@ import { tokenOf, TOKEN_STYLES, COLORS, PIN_GLYPHS, isGlyph, isColor } from './m
 import { COLOR_SLOTS, cleanColors, colorFor } from './photo-rules.js'
 import { startedTrip, arrivedEarly, isOnRoad, positionOn, isDue, minutesAhead, onTheRoad, untilText } from './trip-rules.js'
 import { spcKey, isSpcKey, actorIdOf, spcOf, cleanGroups, groupOf, partyOf, withGroup, withoutGroup, withoutMember, namesText, quickOf, quickMatch } from './people-rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const PHONE_ID = 'vtm-chronicle-phone'
 
@@ -559,7 +562,7 @@ export function makeHost (deps) {
       const D = DialogV2()
       if (!D) return
       const taken = new Set([...game.users.map(u => u.character?.id).filter(Boolean), ...Object.keys(host.spcs())])
-      const actors = game.actors.filter(a => !taken.has(a.id) && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+      const actors = chronicleActors().filter(a => !taken.has(a.id) && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
       if (!actors.length) { ui.notifications.info('Every character is already on the map.'); return }
       const content = `<div class="n2-form"><label>Find <input name="q" type="search" placeholder="Name" autocomplete="off"></label>
         <div class="n2-form-actors">${actors.map((a, i) => `<label class="n2-form-actor" data-name="${esc(a.name.toLowerCase())}"><input type="radio" name="actor" value="${a.id}"${i === 0 ? ' checked' : ''}><img src="${esc(deps.phone()?.portraitOf?.(a) || a.img || '')}" alt=""><span>${esc(a.name)}</span></label>`).join('')}</div></div>`

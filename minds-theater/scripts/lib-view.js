@@ -4,11 +4,14 @@
 
 import { MODULE_ID, getLibrary, saveLibrary, getFolders } from "./state.js";
 import { normPath, pushRecent, withFav, isFav, placeOf, twinOf } from "./lib-rules.js";
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 /** Picture path -> the name of an Actor whose picture it is (its own, its token's, or one in its portrait suite). */
 export function actorNames() {
   const out = new Map();
-  for (const a of game.actors ?? []) {
+  for (const a of chronicleActors()) {
     const add = (src) => { if (src && !out.has(normPath(src))) out.set(normPath(src), a.name); };
     add(a.img);
     add(a.prototypeToken?.texture?.src);

@@ -3,12 +3,15 @@
 // The one thing this module adds to an Actor is its own flag for the active Compulsion.
 
 import { clampHunger } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const MODULE_ID = 'vtm-chronicle-beast'
 
 /** Kindred only: player vampires and vampire SPCs. Ghouls have no Hunger track, so they're left out. */
 export function isKindred (actor) {
-  if (!actor) return false
+  if (!actor || actor.flags?.['vtm-chronicle-core']?.keptOut) return false // Core 0.9.0: kept out of the Chronicle
   if (actor.type === 'vampire') return true
   return actor.type === 'spc' && actor.system?.spcType === 'vampire'
 }
@@ -59,13 +62,13 @@ export function followedActor (user = game.user) {
   const ch = user.character
   if (isKindred(ch)) return ch
   if (user.isGM || ch) return null
-  const owned = game.actors.filter(a => isKindred(a) && a.testUserPermission(user, 'OWNER'))
+  const owned = chronicleActors().filter(a => isKindred(a) && a.testUserPermission(user, 'OWNER'))
   return owned.length === 1 ? owned[0] : null
 }
 
 /** Every player-owned Kindred in the world: the default roster for the GM's pickers. */
 export function playerKindred () {
-  return game.actors.filter(a => isKindred(a) && a.hasPlayerOwner)
+  return chronicleActors().filter(a => isKindred(a) && a.hasPlayerOwner)
 }
 
 export function clanName (actor) {

@@ -16,6 +16,9 @@
 import { MODULE_ID } from './ai.js'
 import { findItem, itemData } from './packs.js'
 import { buildItemData, ensureFolder, fitHitToSpec, zeroDropped } from './build-item.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const paragraphs = text => String(text ?? '').split(/\n\s*\n|\n/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')
@@ -227,7 +230,7 @@ export async function makeCopies (actor, count, { numberFirst = true } = {}) {
   count = Math.max(1, Math.min(50, Math.floor(Number(count) || 1)))
   const base = actor.name.replace(/\s+\d+$/, '')
   const numbered = new RegExp(`^${escapeRegExp(base)} (\\d+)$`)
-  const taken = new Set(game.actors.map(a => numbered.exec(a.name)?.[1]).filter(Boolean).map(Number))
+  const taken = new Set(chronicleActors().map(a => numbered.exec(a.name)?.[1]).filter(Boolean).map(Number))
   const nextFree = () => {
     let n = 1
     while (taken.has(n)) n++

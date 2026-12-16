@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 /**
  * VtM Chronicle Suite — Phone: Messages
  *
@@ -735,7 +738,7 @@ function resolveViewerIdentity (context) {
 }
 
 function buildGmActorOptions (selectedId) {
-  return game.actors.contents
+  return chronicleActors()
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(a => ({ id: a.id, name: a.name, isSelected: a.id === selectedId }))
@@ -1139,7 +1142,7 @@ async function renderList (contentEl, context) {
       .sort((a, b) => b.timestamp - a.timestamp)
   }
 
-  const availableActors = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+  const availableActors = (phoneRef?.allPhoneActors?.() ?? chronicleActors())
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -1936,7 +1939,7 @@ async function renderGroupInfo (contentEl, context, groupId) {
     }
   })
 
-  const availableToAdd = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+  const availableToAdd = (phoneRef?.allPhoneActors?.() ?? chronicleActors())
     .filter(a => a.testUserPermission(context.user, 'LIMITED') && !group.memberActorIds.includes(a.id))
     .sort((a, b) => a.name.localeCompare(b.name))
 

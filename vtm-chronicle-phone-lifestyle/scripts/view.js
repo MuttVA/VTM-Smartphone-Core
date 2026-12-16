@@ -16,6 +16,9 @@ import {
   MODULE_ID, getPlan, todayKey, usingCalendar, upsertBill, removeBill, payNow, applyPackage, forgive,
   runAll, runActor, bankReady, bankSummary, openBank, planFacts, newId, nextPayday, payOf, payIsOwn, setPay, paydayDay, setPaydayDay
 } from './store.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -304,7 +307,7 @@ export function renderPlan (el, actor, state, ctx) {
 
 export function renderList (el, state, ctx) {
   const today = todayKey()
-  const actors = (game.actors.contents ?? []).filter(a => a.hasPlayerOwner || (a.getFlag?.(MODULE_ID, 'plan')?.bills?.length ?? 0) > 0)
+  const actors = chronicleActors().filter(a => a.hasPlayerOwner || (a.getFlag?.(MODULE_ID, 'plan')?.bills?.length ?? 0) > 0)
     .sort((a, b) => (b.hasPlayerOwner - a.hasPlayerOwner) || a.name.localeCompare(b.name))
   const rows = actors.map(a => {
     const f = planFacts(a)

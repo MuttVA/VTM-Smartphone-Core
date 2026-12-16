@@ -7,6 +7,9 @@
  */
 
 import { applyChange, startLayLow, stopLayLow, entryOf, clampHeat, shouldHeatCity, HEAT_MAX } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const MODULE_ID = 'vtm-chronicle-heat'
 const SOCKET = `module.${MODULE_ID}`
@@ -44,14 +47,14 @@ const feedApi = () => {
 const PC_TYPES = ['vampire', 'ghoul', 'mortal', 'hunter', 'werewolf']
 export const isTracked = (actor) => !!actor && actor.hasPlayerOwner && PC_TYPES.includes(actor.type)
 export function trackedActors () {
-  return game.actors?.filter(isTracked) ?? []
+  return chronicleActors().filter(isTracked) ?? []
 }
 
 /** The character this client plays: their assigned character, else the one character they own. */
 export function myActor (user = game.user) {
   if (!user || user.isGM) return null
   if (user.character) return user.character
-  const owned = game.actors?.filter(a => a.type !== 'group' && a.testUserPermission?.(user, 'OWNER')) ?? []
+  const owned = chronicleActors().filter(a => a.type !== 'group' && a.testUserPermission?.(user, 'OWNER')) ?? []
   return owned.find(a => a.type === 'vampire') ?? owned[0] ?? null
 }
 

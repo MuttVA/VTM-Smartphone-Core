@@ -12,6 +12,9 @@ import {
   offerTargets, samePlace, GRADES, settlePay, trustWith, giverKey, normalizeCold, coldEntry, pruneCold, COLD_NIGHTS,
   chainNext, normalizeTemplates, normalizeTemplate
 } from './rules.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const MODULE_ID = 'vtm-chronicle-phone-jobs'
 const SOCKET = `module.${MODULE_ID}`
@@ -94,7 +97,7 @@ export function actorName (actorId) {
 
 /** Player characters a job can be offered to: Actors with a player owner (not coterie/group actors). */
 export function playerCharacters () {
-  return game.actors.filter(a => a.hasPlayerOwner && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+  return chronicleActors().filter(a => a.hasPlayerOwner && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**
@@ -106,7 +109,7 @@ export function charactersOf (user, pinnedActor = null) {
   if (!user || user.isGM) return []
   const out = []
   if (user.character) out.push(user.character)
-  for (const a of game.actors) {
+  for (const a of chronicleActors()) {
     if (a.type === 'group' || out.includes(a)) continue
     if (a.testUserPermission?.(user, 'OWNER')) out.push(a)
   }
@@ -115,7 +118,7 @@ export function charactersOf (user, pinnedActor = null) {
 
 /** Who can hand out a job: any Actor with no player owner (SPCs, burners excluded). */
 export function possibleGivers () {
-  return game.actors.filter(a => !a.hasPlayerOwner && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
+  return chronicleActors().filter(a => !a.hasPlayerOwner && a.type !== 'group').sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function faceOf (actorId, fallback = null) {

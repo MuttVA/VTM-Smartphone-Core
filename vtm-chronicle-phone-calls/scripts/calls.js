@@ -19,6 +19,9 @@
  */
 
 import { formatNumber, normalizeNumber, findByNumber, assignMissing, tappedAmong, shortDuration, digitsOf } from './numbers.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone-calls'
 const STORE_MARKER = 'isCallStore'
@@ -175,7 +178,7 @@ async function ensureNumbers () {
     const numbers = getNumbers()
     const taken = { ...numbers }
     for (const b of phoneRef?.burners?.({ includeDead: true }) ?? []) if (b?.number) taken[b.id] = digitsOf(b.number)
-    const added = assignMissing(taken, game.actors.contents.map(a => a.id))
+    const added = assignMissing(taken, chronicleActors().map(a => a.id))
     if (Object.keys(added).length) await journal.update({ [`flags.${MODULE_ID}.numbers`]: { ...numbers, ...added } })
   })()
   try { await numbering } finally { numbering = null }
@@ -343,7 +346,7 @@ function resolveViewerIdentity (context) {
 }
 
 function buildGmActorOptions (selectedId) {
-  return game.actors.contents
+  return chronicleActors()
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(a => ({ id: a.id, name: a.name, isSelected: a.id === selectedId }))
@@ -1321,7 +1324,7 @@ async function renderPhoneTabs (contentEl, context) {
     const compose = voicemailCompose.get(contentEl)
     if (compose && myActorId) {
       data.vmCompose = {
-        options: (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+        options: (phoneRef?.allPhoneActors?.() ?? chronicleActors())
           .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
           .map(a => ({ id: a.id, name: getContactDisplay(a.id, identity).name, isSelected: a.id === compose.toActorId }))
           .sort((a, b) => a.name.localeCompare(b.name))
@@ -1347,7 +1350,7 @@ async function renderPhoneTabs (contentEl, context) {
     data.selectedActorId = selectedActorId
     data.selectedName = selectedActorId ? getContactDisplay(selectedActorId, identity).name : null
     data.availableActors = myActorId
-      ? (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+      ? (phoneRef?.allPhoneActors?.() ?? chronicleActors())
         .filter(a => a.testUserPermission(context.user, 'LIMITED') && a.id !== myActorId)
         .map(a => ({ ...getContactDisplay(a.id, identity), id: a.id, isFavorite: favoriteIds.has(a.id) }))
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -1373,7 +1376,7 @@ function buildLinesData (contentEl) {
   const roster = new Set(phoneRef?.getNpcRoster?.() ?? [])
   const pcIds = new Set(game.users.filter(u => !u.isGM && u.character).map(u => u.character.id))
   const rank = (id) => pcIds.has(id) ? 0 : roster.has(id) ? 1 : lines[id]?.tapped ? 1 : 2
-  const actors = (phoneRef?.allPhoneActors?.() ?? game.actors.contents)
+  const actors = (phoneRef?.allPhoneActors?.() ?? chronicleActors())
     .filter(a => a && (numbers[a.id] || phoneRef?.isBurner?.(a.id)))
   const rows = actors.map(a => {
     const line = lines[a.id] ?? {}

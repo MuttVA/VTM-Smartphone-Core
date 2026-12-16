@@ -98,6 +98,8 @@ function deliver (event) {
  */
 export function emit (type, data = {}) {
   const event = normalize(type, data)
+  // 0.9.0: nothing about a character kept out of the Chronicle goes on the wire
+  if (event.actorId && game.actors?.get(event.actorId)?.flags?.[SUITE_ID]?.keptOut) return event
   deliver(event)
   if (isLeadGM()) {
     // writes are queued so two events in the same tick never overwrite each other

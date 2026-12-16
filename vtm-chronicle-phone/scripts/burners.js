@@ -1,3 +1,6 @@
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 /**
  * VtM Chronicle Suite — Phone 0.29: burner phones without Actors.
  *
@@ -236,7 +239,7 @@ export function installBurners (ChroniclePhone) {
 
   /** Every phone a picker may offer: real Actors plus working burners. Callers still filter by permission. */
   P.allPhoneActors = function () {
-    return [...game.actors.contents, ...allBurners({ includeDead: false })]
+    return [...chronicleActors(), ...allBurners({ includeDead: false })]
   }
 
   /** GM: a fresh burner. Optionally straight into someone's hand. */

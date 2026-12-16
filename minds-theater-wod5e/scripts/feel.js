@@ -4,6 +4,10 @@
 
 import { MODULE_ID, isKindred } from "./adapter.js";
 
+// Core 0.9.0: rolls by a character kept out of the Chronicle are left alone.
+const keptOutMsg = m => !!globalThis.ChatMessage?.getSpeakerActor?.(m?.speaker)?.flags?.['vtm-chronicle-core']?.keptOut
+
+
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const route = (p) => (foundry.utils?.getRoute ? foundry.utils.getRoute(p) : `/${p}`);
 const reducedMotion = () => document.body.classList.contains("vtmc-reduce-motion") || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -220,6 +224,7 @@ async function applyFromCard(message, button) {
 
 export function initFeel() {
   Hooks.on("createChatMessage", (message) => {
+    if (keptOutMsg(message)) return;
     autoApply(message).catch((err) => console.error("Mind's Theater — Battle Mode | auto damage failed", err));
   });
   Hooks.on("renderChatMessageHTML", (message, html) => {

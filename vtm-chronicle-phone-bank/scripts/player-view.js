@@ -15,6 +15,9 @@ import {
 } from './store.js'
 import { words, TIER_NAMES, RESERVE_LINES, SAVINGS_NAMES } from './words.js'
 import { resourcesRoll } from './roll.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
@@ -51,7 +54,7 @@ function recipients (actor, ctx) {
   const identity = ctx.isNpcPhone ? actor : ctx.user
   const contacts = identity?.getFlag?.('vtm-chronicle-phone-contacts', 'contacts') ?? []
   const byId = new Map()
-  for (const a of game.actors.contents) {
+  for (const a of chronicleActors()) {
     if (a.id !== actor.id && a.hasPlayerOwner) byId.set(a.id, { id: a.id, name: a.name })
   }
   for (const c of contacts) {

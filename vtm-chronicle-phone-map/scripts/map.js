@@ -30,6 +30,9 @@ import * as NM from './nocturne.js'
 import * as V2 from './v2/app.js'
 import * as G2 from './v2/geo2.js'
 import { makeHost, onUserUpdate as v2UserUpdate, startTripClock } from './v2/bridge.js'
+// Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
+const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
+
 
 const MODULE_ID = 'vtm-chronicle-phone-map'
 const MAP_MARKER = 'isMapStore'
@@ -940,7 +943,7 @@ function fillSpcNames (instance, list) {
   list.innerHTML = ''
   const names = new Set()
   const isGM = instance.context.user.isGM
-  for (const actor of game.actors) {
+  for (const actor of chronicleActors()) {
     if (actor.type === 'group' || actor.hasPlayerOwner) continue
     if (!isGM && !actor.testUserPermission?.(game.user, 'LIMITED')) continue
     names.add(actor.name)
@@ -1036,7 +1039,7 @@ function readEditPanel (instance) {
   }
   if (kind === 'seen') {
     const name = panel.querySelector('.vtm-map-edit-spc').value.trim()
-    const actor = name ? game.actors.find(a => a.name === name && a.type !== 'group' && !a.hasPlayerOwner) : null
+    const actor = name ? chronicleActors().find(a => a.name === name && a.type !== 'group' && !a.hasPlayerOwner) : null
     out.spcName = name || null
     out.spcActorId = actor?.id ?? null
     if (!out.label && name) out.label = `${name} seen here`

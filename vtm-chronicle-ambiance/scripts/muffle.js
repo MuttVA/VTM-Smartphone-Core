@@ -76,7 +76,7 @@ function compute () {
   const off = { on: false, reason: '', actorName: '' }
   if (game.user.isGM || !setting('muffleOnHunger', true)) return off
   const actor = followedKindred()
-  if (!actor) return off
+  if (!actor || actor.flags?.['vtm-chronicle-core']?.keptOut) return off // Core 0.9.0: kept out of the Chronicle
   if (actor.system?.frenzyActive) return { on: true, reason: 'frenzy', actorName: actor.name }
   if (Number(actor.system?.hunger?.value ?? 0) >= 5) return { on: true, reason: 'hunger', actorName: actor.name }
   return off
