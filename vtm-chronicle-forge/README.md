@@ -1236,3 +1236,7 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 - **Plain voice** now asks for ordinary sentences of 12 to 25 words joined with and/but/because/so, like a good city sourcebook; the GTA feel is in the content, not in slogan sentences. It bans the clipped tics by name and shows a before/after.
 - **Purple check** also catches colon labels, "until X becomes Y", "...and enjoying it", mirrored epigrams and three or more short sentences in a row.
 - The Schemes and Kindred Nights briefs no longer ask for "method / obstacle" or a closing "momentum" line in a way that invited labels and twists.
+
+## 0.57.4 (2026-12-16)
+
+- **No import needed for the plain-voice presets.** The first time a GM loads the world in a browser, the Forge updates that browser's own "Sin City" SPC, Items, Profiles and Profile Prose presets to the plain-voice text and adds four phrases to the house banned list. It only replaces a preset that still holds the original bundle text or an earlier plain-voice version; a preset you rewrote yourself is left alone, as is House Voice (put back to the original if an earlier plain-voice version had changed it). A notification says what changed. `scripts/preset-plain-update.js`.

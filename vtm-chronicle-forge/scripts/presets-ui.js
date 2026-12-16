@@ -7,6 +7,7 @@
  * are in presets.js; which preset an area gets is in preset-areas.js.
  */
 
+import { applyPlainUpdate, PLAIN_UPDATE_VERSION } from './preset-plain-update.js'
 import { MODULE_ID, activePreset, lastSent } from './ai.js'
 import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty, applyPreset } from './presets.js'
 import { AREA_GROUPS, AREAS, resolvePreset, readAreaMap, readHouse, normalizeHouse, exportBundle, importBundle, BUNDLE_FORMAT } from './preset-areas.js'
@@ -23,6 +24,23 @@ export function registerPresetSettings () {
   game.settings.register(MODULE_ID, 'houseRules', { scope: 'client', config: false, type: String, default: '{}' })
   // 0.56.0: the default preset under every writing area's own (and an area's under its sub-area's)
   game.settings.register(MODULE_ID, 'presetLayer', { scope: 'client', config: false, type: Boolean, default: true })
+  // 0.57.4: the plain-voice preset update, applied once per browser (preset-plain-update.js)
+  game.settings.register(MODULE_ID, 'plainUpdate', { scope: 'client', config: false, type: Number, default: 0 })
+  Hooks.once('ready', () => applyPlainUpdateOnce())
+}
+
+/** 0.57.4: brings the Storyteller's own presets in this browser up to the plain-voice bundle, once. */
+async function applyPlainUpdateOnce () {
+  try {
+    if (!game.user?.isGM || get('plainUpdate', 0) >= PLAIN_UPDATE_VERSION) return
+    const r = applyPlainUpdate({ list: getPresets(), house: getHouse() })
+    if (r.changed.length) {
+      await savePresets(r.list)
+      await saveHouse(r.house)
+      ui.notifications.info(`Forge: plain-voice update applied to your presets (${r.changed.join(', ')}). No import needed.`)
+    }
+    await game.settings.set(MODULE_ID, 'plainUpdate', PLAIN_UPDATE_VERSION)
+  } catch (err) { console.warn(`${MODULE_ID} | plain-voice preset update`, err) }
 }
 
 const get = (k, fb) => { try { return game.settings.get(MODULE_ID, k) } catch { return fb } }
