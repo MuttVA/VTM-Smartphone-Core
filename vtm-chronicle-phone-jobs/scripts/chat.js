@@ -40,7 +40,7 @@ export function chatScreen (job, me, state) {
     return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${esc(l.text).replace(/\n/g, '<br>')}</p><time>${clock(l.at)}</time></div></li>`
   }
   const body = !open
-    ? `<div class="hj-burned"><i class="fa-solid fa-fire"></i><p>This chat deleted itself.</p><p class="hj-muted">When a job ends, its messages go with it.</p></div>`
+    ? `<div class="hj-burned"><i class="fa-solid fa-fire"></i><p>This chat deleted itself.</p></div>`
     : `<div class="hj-e2e"><i class="fa-solid fa-lock"></i> End-to-end encrypted. Deletes itself when the job ends.</div>
       <ul class="hj-msgs">${lines.length ? lines.map(bubble).join('') : '<li class="hj-msg is-sys"><span>No messages yet.</span></li>'}</ul>`
   const who = crew.map(id => actorName(id).split(' ')[0]).join(', ')
