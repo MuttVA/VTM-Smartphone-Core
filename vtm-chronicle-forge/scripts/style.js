@@ -43,7 +43,7 @@ export const SCENARIO_RULE = 'Never invent facts about events, operations, trial
  * poetic, purple"). This rule goes into the SPC, profile sheet and profile prose system prompts, and
  * purpleHits() below catches the tics that still get through, so the after-write check rewrites them.
  */
-export const PLAIN_VOICE = 'PLAIN VOICE (a house rule for every line of prose you write): write like a good city sourcebook by someone who knows the streets: clear, natural sentences of ordinary length (mostly 12 to 25 words), joined with "and", "but", "because" and "so" the way people talk, in paragraphs that simply tell what happened. Every sentence carries a fact: who, what, where, when, how much, what they did, took, paid or said. The GTA feel lives in the content (crime, money, sex, sleaze, violence, dark comedy), never in slogan-style sentences; jokes and attitude belong in what characters say and do. Do NOT write: sentence fragments or strings of short punchy sentences; a one-liner or twist to end a paragraph, scheme or entry ("until warmth becomes pressure", "and she is enjoying it"); mirrored epigrams ("The madness is the clan\'s. The coldness is hers."); colon labels inside prose ("Her method:", "The problem:"); "not X, just Y" reversals; similes about feelings or "the way other people..." comparisons; strings of abstract words; "an almost unnatural quality of...", "something like grief". Not this: "Her father owned pieces of ships. Her uncles owned pieces of her father." This: "Her father owned shares in a few cargo ships, and her uncles held enough of his debt to tell him what to do, so most family dinners turned into fights about freight rates."'
+export const PLAIN_VOICE = 'PLAIN VOICE (a house rule for every line of prose you write): write like a good city sourcebook by someone who knows the streets: clear, natural sentences of ordinary length (mostly 12 to 25 words), joined with "and", "but", "because" and "so" the way people talk, in paragraphs that simply tell what happened. Every sentence carries a fact: who, what, where, when, how much, what they did, took, paid or said. The GTA feel lives in the content (crime, money, sex, sleaze, violence, dark comedy), never in slogan-style sentences; jokes and attitude belong in what characters say and do. Do NOT write: sentence fragments or strings of short punchy sentences; a one-liner or twist to end a paragraph, scheme or entry ("until warmth becomes pressure", "and she is enjoying it"); mirrored epigrams ("The madness is the clan\'s. The coldness is hers."); colon labels inside prose ("Her method:", "The problem:"); "not X, just Y" reversals and their two-sentence form ("The money is not the obstacle. The crowd is."); similes about feelings or "the way other people..." comparisons; strings of abstract words; "an almost unnatural quality of...", "something like grief". Not this: "Her father owned pieces of ships. Her uncles owned pieces of her father." This: "Her father owned shares in a few cargo ships, and her uncles held enough of his debt to tell him what to do, so most family dinners turned into fights about freight rates."'
 
 /** The tics PLAIN_VOICE bans, as patterns; each match counts once. Labels show in the Rules used readout. */
 const AUX = '(?<!\\b(?:did|does|do|was|were|is|are|am|had|has|have|could|would|will|can|should|must|might|may)\\s)'
@@ -62,6 +62,8 @@ const PURPLE = [
   ['"until X becomes Y"', /\buntil (?:the )?[a-z]+ becomes [a-z]+\b/gi],
   ['"...and enjoying it"', /,?\s+and (?:she |he |they )?(?:is |are |was )?(?:enjoying|loving|loves|likes|savoring|savouring) (?:it|every minute(?: of it)?)\./gi],
   ['mirrored epigram', /\b(?:is|was|are) (?:hers|his|theirs|the [a-z]+'s)\./gi],
+  // 0.57.5: "The money is not the obstacle. The crowd is." (Ọdẹwálé, 2026-12-16)
+  ['"not A. B is." reversal', /\b(?:(?:is|was|are|were) not|isn't|wasn't|aren't|weren't) (?:the |a |an |his |her |their |its )?[a-z][\w' -]{0,30}\.\s+(?:The|Her|His|Their|Its|It|That|What)\b[^.!?]{0,40}?\b(?:is|was|are|were)\b/g],
   ['purple word', /\b(?:luminous|ineffabl[ey]|liminal|ethereal|gossamer|achingly|exquisite(?:ly)?|transcendent|reverent(?:ly)?|incandescent|ephemeral|languid(?:ly)?|sublime|numinous|elegiac|wistful(?:ly)?|resplendent)\b/gi]
 ]
 
@@ -96,10 +98,12 @@ export function purpleMatches (text) {
  * The hits a field reports for the rewrite: '' list unless it has at least `min` tics (one stray
  * reversal in a long biography is fine; two or more is a voice). Each hit reads 'purple: "..."'.
  */
-export function purpleHits (text, min = 2) {
+export function purpleHits (text, min = null) {
   if (!plainCheck) return []
   const m = purpleMatches(text)
-  if (m.length < min) return []
+  // 0.57.5: a short passage (a scheme, a whisper, under 150 words) is flagged on one tic; a long one on two
+  const need = min ?? (String(text ?? '').split(/\s+/).filter(Boolean).length < 150 ? 1 : 2)
+  if (m.length < need) return []
   return [...new Set(m.map(x => `purple: "${x.text.length > 50 ? `${x.text.slice(0, 47)}...` : x.text}"`))]
 }
 

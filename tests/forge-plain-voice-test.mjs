@@ -14,7 +14,14 @@ const labels = S.purpleMatches(purple).map(m => m.label)
 for (const l of ['"not X, just Y"', '"the way others..." simile', '"in a way that"', '"almost unnatural..."', '"a quality of"', 'abstract triad', '"everything that followed"']) ok(labels.includes(l), `catches ${l}`)
 ok(S.purpleHits(purple).length >= 5 && S.purpleHits(purple).every(h => h.startsWith('purple: "')), 'purple text reports hits')
 ok(S.purpleMatches(plain).length === 0, `plain text is clean (got ${JSON.stringify(S.purpleMatches(plain))})`)
-ok(S.purpleHits('He wanted not money, but time. Then he left.').length === 0, 'one stray reversal is under the threshold')
+const longText = `${'He ran a pawn shop on Fremont for twenty years and paid the cops on Thursdays. '.repeat(12)}He wanted not money, but time.`
+ok(S.purpleHits(longText).length === 0, 'one stray reversal in a long passage is under the threshold')
+ok(S.purpleHits('He wanted not money, but time. Then he left town with the cash.').length === 1, 'a short passage is flagged on one tic')
+// 0.57.5: Odewale's scheme (2026-12-16)
+const bout = 'Blud Kingston runs the fight circuit, and he wants a bout on the card and a seat ringside. The money is not the obstacle. The crowd is, because the bout he wants ends with a body on the floor.'
+ok(S.purpleMatches(bout).some(m => m.label === '"not A. B is." reversal'), 'catches "The money is not the obstacle. The crowd is."')
+ok(S.purpleMatches('The money isn\'t the problem. The timing is.').length === 1, 'catches the contracted form')
+ok(S.purpleMatches('He is not the owner. He rents the place from a cousin and pays late.').length === 0, 'a plain negative is fine')
 ok(S.purpleMatches('Thin-Blood Alchemy and a luminous smile').length === 1, 'purple words match, Alchemy is not one')
 
 // 0.57.3: the clipped, punchy tics (Evangeline Beaumont, 2026-12-16)
