@@ -925,11 +925,21 @@ export function applyJukeboxVolume (baseOverride) {
   } catch { /* player not ready yet: the next tick tries again */ }
 }
 
-/** vtm-chronicle-soundboard calls this hook with a depth (0.3) while a "duck the music" pad plays, and 1 when it ends. */
-Hooks.on('vtm-chronicle-soundboard.duck', (depth) => {
-  duckScale = Math.max(0, Math.min(1, Number(depth) || 1))
-  applyJukeboxVolume()
-})
+/**
+ * Other modules lower the music with a hook that passes a depth (0.3) while they need it, and 1 when they are done:
+ * vtm-chronicle-soundboard under a loud sting, vtm-chronicle-stage while a performance plays. Each keeps its own depth
+ * and the lowest wins, so a sting ending does not bring the music back up in the middle of a routine.
+ */
+const duckDepths = new Map()
+for (const source of ['vtm-chronicle-soundboard', 'vtm-chronicle-stage']) {
+  Hooks.on(`${source}.duck`, (depth) => {
+    const d = Math.max(0, Math.min(1, Number(depth) || 1))
+    if (d >= 1) duckDepths.delete(source)
+    else duckDepths.set(source, d)
+    duckScale = duckDepths.size ? Math.min(...duckDepths.values()) : 1
+    applyJukeboxVolume()
+  })
+}
 
 export function setJukeboxVolumeScale (scale) {
   volumeScale = Math.max(0, Math.min(1, Number(scale) || 0))

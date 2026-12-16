@@ -1,0 +1,86 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/__fa/css/all.min.css">
+<link rel="stylesheet" href="/vtm-chronicle-core/styles/chronicle-ui.css">
+<link rel="stylesheet" href="/minds-theater/styles/minds-theater.css">
+<link rel="stylesheet" href="/vtm-chronicle-stage/styles/stage.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font-family: system-ui; color: #eee; }
+  #board { position: fixed; inset: 0; z-index: 0; background: repeating-linear-gradient(45deg, #1b2a1b 0 40px, #213321 40px 80px); }
+  #interface { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+  #sidebar { position: absolute; right: 0; top: 0; bottom: 0; width: 280px; background: rgba(20,20,30,.95); pointer-events: auto; }
+  #panel-host { position: fixed; left: 20px; top: 20px; width: 820px; height: 640px; z-index: 100; background: #0c080b; border: 1px solid #333; display: none; overflow: hidden; }
+  #panel-host.open { display: block; }
+  #panel-host .window-content { height: 100%; }
+  button { height: 30px; background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  input, select, textarea { background: #1a1418; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 4px; }
+</style>
+</head><body>
+<canvas id="board"></canvas>
+<div id="minds-theater" class="mt-root">
+  <div class="mt-world"><div class="mt-camera"><div class="mt-cam-drift">
+    <div class="mt-bg"><div class="mt-bg-layer mt-in"><img src="/__fx/backdrop.png"></div></div>
+    <div class="mt-sky"></div>
+    <div class="mt-fg"><div class="mt-actor mt-shown" id="portrait" style="left:50%; top:92%; width:14%; height:62%; pointer-events:auto; animation:none;"><img src="/__fx/portrait.png" style="width:100%;height:100%;object-fit:cover"></div></div>
+  </div></div></div>
+</div>
+<div id="interface"><div id="sidebar"></div></div>
+<div id="panel-host" class="vtmc-window vtm-stage-app"><div class="window-content"></div></div>
+<script>
+  // Foundry stand-ins. World settings live in localStorage so two tabs share them like a real world (storage events = onChange).
+  const params = new URLSearchParams(location.search)
+  const isGM = params.get('gm') === '1'
+  const reg = new Map()
+  const hooks = new Map()
+  window.Hooks = {
+    on (n, fn) { if (!hooks.has(n)) hooks.set(n, []); hooks.get(n).push(fn); return fn },
+    once (n, fn) { const w = (...a) => { Hooks.off(n, w); fn(...a) }; return Hooks.on(n, w) },
+    off (n, fn) { const l = hooks.get(n) ?? []; const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1) },
+    callAll (n, ...a) { for (const fn of [...(hooks.get(n) ?? [])]) fn(...a); return true },
+    call (n, ...a) { for (const fn of [...(hooks.get(n) ?? [])]) if (fn(...a) === false) return false; return true }
+  }
+  window.__duck = []
+  Hooks.on('vtm-chronicle-stage.duck', d => window.__duck.push(d))
+  const key = (m, k) => `setting:${m}.${k}`
+  window.addEventListener('storage', (e) => {
+    for (const [k, r] of reg) if (e.key === key(...k.split('|'))) r.onChange?.(JSON.parse(e.newValue))
+  })
+  const actors = [{ id: 'velvet', name: 'Velvet', img: '/__fx/portrait.png', hasPlayerOwner: true, flags: {} }, { id: 'astraea', name: 'Astraea', img: '/__fx/portrait.png', hasPlayerOwner: true, flags: {} }]
+  actors.get = (id) => actors.find(a => a.id === id)
+  Object.defineProperty(actors, 'contents', { get: () => actors.slice() })
+  window.game = {
+    user: { isGM, id: isGM ? 'gm' : 'player' },
+    time: { get serverTime () { return Date.now() } },
+    actors,
+    modules: new Map([['vtm-chronicle-stage', {}]]),
+    keybindings: { register () {} },
+    settings: {
+      register (m, k, data) { reg.set(`${m}|${k}`, data) },
+      get (m, k) { const r = reg.get(`${m}|${k}`); const raw = localStorage.getItem(key(m, k)); return raw == null ? structuredClone(r?.default) : JSON.parse(raw) },
+      async set (m, k, v) { localStorage.setItem(key(m, k), JSON.stringify(v)); reg.get(`${m}|${k}`)?.onChange?.(v); return v }
+    }
+  }
+  window.ui = { notifications: { warn: (m) => console.warn('WARN', m), info: (m) => console.log('INFO', m) } }
+  class ApplicationV2 {
+    constructor () { this.element = null }
+    async render () {
+      const host = document.getElementById('panel-host'); host.classList.add('open')
+      this.element = host
+      const html = await this._renderHTML(await this._prepareContext())
+      this._replaceHTML(html, host.querySelector('.window-content'))
+      this._onRender?.()
+      return this
+    }
+  }
+  window.foundry = {
+    utils: { deepClone: (x) => structuredClone(x), randomID: () => Math.random().toString(36).slice(2, 12) },
+    applications: { api: { ApplicationV2, DialogV2: { confirm: async () => true } }, apps: {} }
+  }
+</script>
+<script type="module">
+  await import('/vtm-chronicle-stage/scripts/main.js')
+  Hooks.callAll('init')
+  Hooks.callAll('ready')
+  window.__ready = true
+</script>
+</body></html>
