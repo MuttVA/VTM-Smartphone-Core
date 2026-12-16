@@ -13,7 +13,7 @@ import { getLibrary, getFolders } from "./state.js";
 import { removeFromLibrary, renameInLibrary, moveToFolder, uploadFiles, addToLibrary, markBackdrops } from "./library.js";
 import { imageUrlFromDrop, entryFromWebImage } from "./web-drop.js";
 import { treeOf, allFolderChoices, sceneFolderFor, libFolderFor, renamePath, deletePath, countIn, missingMaster, ensureMasterFolders, getMaster } from "./folders.js";
-import { SEP, splitPath, pathKey } from "./folder-rules.js";
+import { SEP, splitPath, pathKey, sortCards, sortOf } from "./folder-rules.js";
 import { getMoods, moodOf, setMood, moodLabel, jukebox, jukeboxPlaylists, normalizeMood } from "./moods.js";
 import { TIME_PRESETS } from "./state.js";
 import { wantThumbs, wantPreviews } from "./thumbs.js";
@@ -29,6 +29,7 @@ export { folderPath, cardOf, filterCards, sectionsOf, deletePrompt };
 const FOLDS_KEY = "minds-theater.sceneFolds";
 const SIZE_KEY = "minds-theater.sceneCard";
 const PEEK_KEY = "minds-theater.scenePeek";
+const SORT_KEY = "minds-theater.sceneSort"; // 0.29.0: { all: "name" | "new", folders: { [fold key]: "name" | "new" } }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) ?? "null") ?? d; } catch { return d; } };
@@ -49,6 +50,12 @@ export function mountSceneBrowser(root, host, api) {
   host.sel ??= new Set();
   host.size ??= Math.min(360, Math.max(140, Number(load(SIZE_KEY, 210)) || 210));
   host.peek ??= load(PEEK_KEY, true) !== false;
+  if (!host.sort) {
+    const s = load(SORT_KEY, {});
+    host.sort = { all: s?.all === "new" ? "new" : "name", folders: s?.folders && typeof s.folders === "object" ? { ...s.folders } : {} };
+  }
+  const keepSort = () => keep(SORT_KEY, host.sort);
+  const sortFor = (foldKey) => sortOf(foldKey, { all: host.sort.all, perFolder: host.sort.folders });
   const scout = game.modules.get(SCOUT_ID);
   const scoutOn = !!scout?.active;
 
@@ -353,6 +360,7 @@ export function mountSceneBrowser(root, host, api) {
       <span class="sv-spacer"></span>
       ${missing.length ? `<button type="button" class="sv-btn" data-restoremaster data-tooltip="${esc(`Make the missing master folders: ${missing.map((m) => m.name).join(", ")}`)}"><i class="fa-solid fa-folder-tree"></i> Restore ${missing.length === 1 ? "a master folder" : `${missing.length} master folders`}</button>` : ""}
       <button type="button" class="sv-btn" data-newfolder data-tooltip="A new top-level folder"><i class="fa-solid fa-folder-plus"></i> New folder</button>
+      <button type="button" class="sv-btn sv-sortall ${host.sort.all === "new" ? "on" : ""}" data-sortall data-tooltip="${host.sort.all === "new" ? "Every folder: newest first (what was generated, saved or dragged in last is on top). Click for A to Z." : "Every folder: A to Z. Click for newest first (what was generated, saved or dragged in last on top)."} Each folder also has its own sort button."><i class="fa-solid ${host.sort.all === "new" ? "fa-clock-rotate-left" : "fa-arrow-down-a-z"}"></i> ${host.sort.all === "new" ? "Newest first" : "A to Z"}</button>
       <span class="sv-folds"><button type="button" class="sv-link" data-folds="open">Open all</button> · <button type="button" class="sv-link" data-folds="shut">Fold all</button></span>
       <button type="button" class="sv-iconbtn ${host.peek ? "on" : ""}" data-peektoggle data-tooltip="${host.peek ? "Hovering a picture shows it large (click to turn off)" : "Show a picture large when you hover it"}" aria-pressed="${host.peek}"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
       <label class="sv-size" data-tooltip="Card size"><i class="fa-solid fa-image"></i><input type="range" data-size min="140" max="360" step="10" value="${host.size}" aria-label="Card size"></label>
@@ -409,14 +417,17 @@ export function mountSceneBrowser(root, host, api) {
         ${isMaster ? "" : `<button type="button" data-ftool="rename" data-path="${esc(sec.path)}" data-tooltip="Rename folder"><i class="fa-solid fa-pen"></i></button>
         <button type="button" data-ftool="delete" data-path="${esc(sec.path)}" data-tooltip="Delete folder (what's in it moves up a level)"><i class="fa-solid fa-trash"></i></button>`}
       </span>` : "";
+    const how = sortFor(foldKey);
+    const own = foldKey in host.sort.folders;
+    const sortBtn = sec.cards.length > 1 ? `<button type="button" class="sv-fsort ${how === "new" ? "on" : ""} ${own ? "own" : ""}" data-fsort="${esc(foldKey)}" data-tooltip="${how === "new" ? "This folder: newest first. Click for A to Z." : "This folder: A to Z. Click for newest first (last generated or dragged in on top)."}" aria-label="Sort this folder"><i class="fa-solid ${how === "new" ? "fa-clock-rotate-left" : "fa-arrow-down-a-z"}"></i>${how === "new" ? "<span>Newest</span>" : ""}</button>` : "";
     const num = isMaster ? `<span class="sv-fnum">${String(sec.master + 1).padStart(2, "0")}</span>` : "";
     const below = sec.total - sec.cards.length;
     return `<section class="sv-folder ${open ? "" : "shut"} ${isMaster ? "sv-master" : ""}" data-folder-path="${esc(sec.path)}" style="--sv-depth:${sec.depth};${sec.color ? `--sv-fcolor:${esc(sec.color)}` : ""}">
       <header class="sv-fhead">
         <button type="button" class="sv-fold" data-fold="${esc(foldKey)}" aria-expanded="${open}"><i class="fa-solid fa-chevron-${open ? "down" : "right"}"></i>${num}<i class="fa-solid fa-folder${open ? "-open" : ""} sv-ficon"></i><span class="sv-fname">${esc(sec.name)}</span><span class="sv-count" title="${below ? `${sec.cards.length} here, ${below} in folders inside` : ""}">${sec.total}</span>${sec.total ? "" : `<span class="sv-muted sv-fempty">empty: drag scenes or backdrops here</span>`}</button>
-        ${tools}
+        ${sortBtn}${tools}
       </header>
-      ${open && sec.cards.length ? `<div class="sv-grid">${sec.cards.map((c) => cardHtml(c, listed)).join("")}</div>` : ""}
+      ${open && sec.cards.length ? `<div class="sv-grid">${sortCards(sec.cards, how).map((c) => cardHtml(c, listed)).join("")}</div>` : ""}
     </section>`;
   };
 
@@ -535,6 +546,11 @@ export function mountSceneBrowser(root, host, api) {
       const n = await ensureMasterFolders();
       api.say(n ? `made ${n} master ${n === 1 ? "folder" : "folders"} again.` : "the master folders are all there.");
     });
+    root.querySelector("[data-sortall]")?.addEventListener("click", () => {
+      host.sort = { all: host.sort.all === "new" ? "name" : "new", folders: {} }; // the tab-wide choice resets each folder's own
+      keepSort();
+      draw();
+    });
     root.querySelectorAll("[data-folds]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.folds === "open") host.closed.clear();
       else {
@@ -615,6 +631,15 @@ export function mountSceneBrowser(root, host, api) {
       const k = b.dataset.fold;
       if (host.closed.has(k)) host.closed.delete(k); else host.closed.add(k);
       keep(FOLDS_KEY, [...host.closed]);
+      drawList();
+    }));
+    list.querySelectorAll("[data-fsort]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const k = b.dataset.fsort;
+      const next = sortFor(k) === "new" ? "name" : "new";
+      if (next === host.sort.all) delete host.sort.folders[k]; // back to what every folder does
+      else host.sort.folders[k] = next;
+      keepSort();
       drawList();
     }));
     list.querySelectorAll("[data-ftool]").forEach((b) => b.addEventListener("click", async (ev) => {

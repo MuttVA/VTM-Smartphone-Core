@@ -1080,6 +1080,12 @@ body.mt-hide-players #players {
 .minds-theater-panel .sv-ftools { display: inline-flex; gap: 2px; opacity: 0; transition: opacity 0.12s; }
 .minds-theater-panel .sv-fhead:hover .sv-ftools, .minds-theater-panel .sv-fhead:focus-within .sv-ftools { opacity: 1; }
 .minds-theater-panel .sv-ftools button, .minds-theater-panel .sv-tools button { width: 26px; height: 26px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 6px; font-size: 11.5px; line-height: 1; }
+/* 0.29.0: sort per folder (A to Z / newest first); shown on hover, always shown while a folder is on newest first */
+.minds-theater-panel .sv-fsort { width: auto; min-height: 0; height: 26px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; font-size: 11px; line-height: 1; color: var(--mt-muted); opacity: 0; transition: opacity 0.12s; }
+.minds-theater-panel .sv-fhead:hover .sv-fsort, .minds-theater-panel .sv-fhead:focus-within .sv-fsort, .minds-theater-panel .sv-fsort.on { opacity: 1; }
+.minds-theater-panel .sv-fsort.on { color: var(--mt-text); border-color: var(--mt-gold); background: color-mix(in srgb, var(--mt-gold) 14%, transparent); }
+.minds-theater-panel .sv-sortall.on { border-color: var(--mt-gold); color: var(--mt-text); }
+@media (hover: none) { .minds-theater-panel .sv-fsort { opacity: 1; } }
 
 .minds-theater-panel .sv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--sv-card), 1fr)); gap: 10px; padding-top: 8px; }
 .minds-theater-panel .sv-card { position: relative; margin: 0; border-radius: var(--mt-r); border: 1px solid var(--mt-line); background: var(--mt-panel); overflow: hidden; cursor: pointer; transition: border-color 0.12s, box-shadow 0.15s, transform 0.12s; }

@@ -233,3 +233,16 @@ export function resolveSaveFolder(choice, { query = "", name = "", master = [] }
   if (choice === "__guess__") return guessFolder(`${query} ${name}`, master);
   return splitPath(choice).join(SEP);
 }
+
+/**
+ * 0.29.0: how one folder's cards are sorted. "name" (the default): scenes then backdrops, each by name. "new": newest first, scenes and backdrops mixed, by `when` (the time the card
+ * was put in that folder: generated, dropped in, saved by Scout or moved there), name breaking ties. Returns a new array.
+ */
+export function sortCards(cards = [], how = "name") {
+  const list = [...cards];
+  if (how === "new") return list.sort((a, b) => (Number(b.when) || 0) - (Number(a.when) || 0) || natural(a.name, b.name));
+  return list.sort((a, b) => (a.kind === b.kind ? natural(a.name, b.name) : a.kind === "scene" ? -1 : 1));
+}
+
+/** Which sort a folder uses: its own choice (`perFolder[key]`), else the tab-wide one. */
+export const sortOf = (key, { all = "name", perFolder = {} } = {}) => (perFolder?.[key] === "new" || perFolder?.[key] === "name" ? perFolder[key] : all === "new" ? "new" : "name");

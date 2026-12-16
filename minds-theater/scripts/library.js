@@ -74,7 +74,8 @@ export async function markBackdrops(srcs, { folder = null } = {}) {
     if (!want.has(e.src)) continue;
     if (e.role !== "bg" || (folder && e.folder !== folder)) {
       e.role = "bg";
-      if (folder) e.folder = folder;
+      if (folder && e.folder !== folder) e.folder = folder;
+      e.filedAt = Date.now();
       n++;
     }
   }
@@ -332,7 +333,11 @@ export async function deleteFolder(id) {
 export async function moveToFolder({ items = [], folders: folderIds = [] }, target = null) {
   if (items.length) {
     const lib = getLibrary();
-    for (const e of lib) if (items.includes(e.id)) e.folder = target;
+    const now = Date.now();
+    for (const e of lib) if (items.includes(e.id)) {
+      if ((e.folder ?? null) !== (target ?? null)) e.filedAt = now; // 0.29.0: "Newest first" in the Scenes tab counts from when it came into this folder
+      e.folder = target;
+    }
     await saveLibrary(lib);
   }
   if (folderIds.length) {

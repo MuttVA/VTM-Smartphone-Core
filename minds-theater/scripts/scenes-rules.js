@@ -48,6 +48,7 @@ export function cardOf(scene, { backdrop = "", previews = {} } = {}) {
     video: isVideo(pic),
     folderId: scene.folder?.id ?? "",
     path: folderPath(scene.folder),
+    when: Number(scene.flags?.["minds-theater"]?.filedAt ?? scene._stats?.createdTime ?? 0) || 0, // 0.29.0: when it was put in its folder (or made), for "Newest first"
     active: !!scene.active,
     viewed: !!scene.isView,
     scout: !!scene.flags?.[SCOUT_ID]?.scouted,
@@ -75,6 +76,7 @@ export function backdropCardOf(entry, { backdrop = "", folders = [] } = {}) {
     video,
     folderId: entry.folder ?? "",
     path: entry.folder ? libFolderPath(entry.folder, folders) : "",
+    when: Number(entry.filedAt ?? entry.added ?? 0) || 0,
     active: false,
     viewed: false,
     scout: hasTag(entry, "scout"),

@@ -795,6 +795,10 @@ const follow = (tab) => () => {
   }, 120);
 };
 for (const h of ["createScene", "updateScene", "deleteScene"]) Hooks.on(h, follow("scenes"));
+// 0.29.0: a scene moved into a folder (from the Scenes tab, the sidebar or Scout) remembers when, so "Newest first" puts what you just dragged in on top
+Hooks.on("preUpdateScene", (scene, changes) => {
+  if (changes && "folder" in changes && (changes.folder ?? null) !== (scene.folder?.id ?? null)) foundry.utils.setProperty(changes, "flags.minds-theater.filedAt", Date.now());
+});
 for (const h of ["createActor", "deleteActor"]) Hooks.on(h, follow("characters"));
 Hooks.on("updateActor", (actor, changes) => {
   if (["name", "img", "folder", "ownership", "sort"].some((k) => k in (changes ?? {})) || (actor.type === "group" && changes?.system)) follow("characters")();

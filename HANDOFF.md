@@ -26,7 +26,7 @@ without the earlier conversations.
 
 | Module | Version |
 |---|---|
-| minds-theater | 0.28.1 |
+| minds-theater | 0.29.0 |
 | minds-theater-wod5e (Battle Mode) | 0.24.1 |
 | vtm-chronicle-ambiance (Jukebox) | 0.13.3 |
 | vtm-chronicle-beast | 0.2.3 |
@@ -106,6 +106,10 @@ Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenz
 - Every module: `const chronicleActors = () => ...filter(!keptOut)` replaces `game.actors.contents/filter/find/map` (57 files). Roll/actor hooks skip kept-out speakers (Beast `isKindred`, Battle Mode strikes/feel/auras/chronicle, Combat FX, Co-ST runner/live, Ambiance muffle); Forge Revise and Nightfeed sheet buttons, Theater shelf/menu skip them. `game.actors.get(id)` lookups are left alone (their stored ids were purged).
 - **Rule for new code:** never list `game.actors` directly; use the file's `chronicleActors()` helper, and guard new roll/actor hooks with the keptOut flag.
 - Test: tests/kept-out-test.mjs (13). Untested in real Foundry.
+
+## What changed recently (2026-12-16): Mind's Theater 0.29.0 Scenes tab sort
+
+Poorly asked for "most recent" sorting per folder. Top bar "A to Z / Newest first" (all folders, resets per-folder picks); each folder header `.sv-fsort` toggles its own (localStorage `minds-theater.sceneSort`). Card `when` = scene `flags.minds-theater.filedAt` (set by a preUpdateScene hook in main.js whenever `folder` changes) else `_stats.createdTime`; backdrop `filedAt` (library.js moveToFolder / markBackdrops) else `added`. Rules `sortCards`/`sortOf` in folder-rules.js; tests/minds-theater-scene-sort-test.mjs + browser smoke. Untested in real Foundry.
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.6.2-1.6.3 thinking
 

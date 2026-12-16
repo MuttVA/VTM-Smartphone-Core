@@ -138,6 +138,21 @@ try {
   await s.waitForFunction(() => (SETTINGS.get("minds-theater.library") ?? []).some((e) => e.src === "minds-theater/back-alley.png" && e.role === "bg"), null, { timeout: 5000 });
   await s.waitForFunction(() => document.querySelectorAll('.sv-folder[data-folder-path="Downtown & Fremont Street / Casinos"] .sv-card').length === 3, null, { timeout: 5000 });
   assert.ok((await log(s)).some((x) => x[0] === "say" && /added 1 backdrop in Casinos/.test(x[1])));
+  // 0.29.0: the folder's sort button puts what came in last on top, and back to A to Z
+  const keysIn = () => casinos.locator(".sv-card").evaluateAll((els) => els.map((e) => e.dataset.key));
+  const azKeys = await keysIn();
+  assert.equal(azKeys[0], "s:S1", "A to Z by default: scenes first");
+  await casinos.locator("[data-fsort]").click();
+  await s.waitForTimeout(150);
+  const newKeys = await keysIn();
+  assert.equal(await s.evaluate((k) => SETTINGS.get("minds-theater.library").find((e) => e.id === k.slice(2))?.src, newKeys[0]), "minds-theater/back-alley.png", "newest first: the picture just dropped in is on top");
+  assert.equal(newKeys[1], "b:E2", "then the backdrop moved in earlier");
+  assert.ok(await casinos.locator(".sv-fsort.on").count(), "the folder shows it is on newest first");
+  assert.equal(await s.evaluate(() => JSON.parse(localStorage.getItem("minds-theater.sceneSort")).folders["p:downtown & fremont street / casinos"]), "new");
+  if (SHOTS) await s.screenshot({ path: `${SHOTS}/scenes-sort-newest.png` });
+  await casinos.locator("[data-fsort]").click();
+  await s.waitForTimeout(150);
+  assert.deepEqual(await keysIn(), azKeys, "and back to A to Z");
   await drop(".sv-search", "web");
   await s.waitForFunction(() => (SETTINGS.get("minds-theater.library") ?? []).some((e) => /street.*\.png$/.test(e.src) && e.role === "bg" && !e.folder), null, { timeout: 5000 });
 
