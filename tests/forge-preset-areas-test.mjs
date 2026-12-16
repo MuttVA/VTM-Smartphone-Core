@@ -161,5 +161,14 @@ ok(!unknown.length, `every named area exists${unknown.length ? `; unknown: ${unk
   ok(A.modelForArea('background.search', r.map) === 'claude-haiku-5-5' && A.modelForArea('twitter.dm', r.map) === 'mine', 'picks resolve per area')
 }
 
+// 0.60.0: the House Voice rewrite
+{
+  const H = await import('../vtm-chronicle-forge/scripts/house-voice-update.js')
+  const old = { id: 'lvbn_house_voice', name: '00 | House Voice', main: H.OLD_MAIN, postHistory: 'Gritty.' }
+  const r = H.applyHouseVoiceUpdate([old, { id: 'x', name: 'x', main: 'm' }])
+  ok(r.changed === 'updated' && r.list[0].main === H.NEW_MAIN && r.list[0].postHistory === 'Gritty.' && r.list.some(p => p.id === H.HOUSE_VOICE_BACKUP_ID && p.main === H.OLD_MAIN), 'House Voice: new wording, old kept as its own preset')
+  ok(H.applyHouseVoiceUpdate(r.list).changed === '' && H.applyHouseVoiceUpdate([{ ...old, main: 'my own' }]).changed === 'edited' && H.applyHouseVoiceUpdate([]).changed === 'missing', 'House Voice: once, never over the Storyteller\'s own text')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
