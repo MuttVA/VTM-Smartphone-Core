@@ -6,7 +6,7 @@
  */
 
 import { jobsFor, statsFor, canAccept, payLine, money, JOB_TYPES, typeOf, payoutFor, boardFor, giverKey, trustWith, trustList, coldEntry, TRUST_TIERS } from './rules.js'
-import { MODULE_ID, getJobs, getJob, getCold, request, appName, faceOf, actorName, nowCtx, chatMembers, chatOpen } from './store.js'
+import { MODULE_ID, getJobs, getJob, getCold, request, appName, faceOf, actorName, nowCtx, chatMembers, chatOpen, chatOf } from './store.js'
 import { chatScreen, bindChat, unreadIn } from './chat.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -197,7 +197,12 @@ function detailScreen (actors, state) {
   // 0.3: the job's own encrypted chat (no more Messages texts). Open while the job runs; gone when it ends.
   const inChat = chatOpen(job) && chatMembers(job).includes(actor.id)
   const unread = inChat ? unreadIn(job.id, actors.map(a => a.id)) : 0
-  const text = inChat ? `<button class="hj-btn is-chat" data-act="chat"><i class="fa-solid fa-lock"></i> Encrypted chat${unread ? `<b class="hj-dot">${unread}</b>` : ''}</button>` : ''
+  // 0.3.2: while the chat is open the pitch lives there, not on this page: a peek at the latest line opens it.
+  const last = inChat ? chatOf(job.id).filter(l => !l.sys).at(-1) : null
+  const peek = inChat
+    ? `<button class="hj-chat-peek" data-act="chat"><span class="hj-chat-peek-head"><i class="fa-solid fa-lock"></i> Encrypted chat${unread ? `<b class="hj-dot">${unread} new</b>` : ''}</span>${last ? `<span class="hj-chat-peek-line"><b>${esc((last.by ? actorName(last.by) : job.giverName).split(' ')[0])}:</b> ${esc(last.text.replace(/\u{1F4CD}\uFE0F?\s*/u, ''))}</span>` : '<span class="hj-chat-peek-line hj-muted">No messages yet.</span>'}</button>`
+    : ''
+  const text = ''
   const steps = inCrew && job.steps.length
     ? `<div class="hj-label">The job <span class="hj-muted">${job.steps.filter(s => s.done).length}/${job.steps.length}</span></div><ul class="hj-steps">${job.steps.map(s => `<li><label class="hj-step${s.done ? ' is-done' : ''}"><input type="checkbox" data-step="${esc(s.id)}"${s.done ? ' checked' : ''}${job.status !== 'active' || state.busy ? ' disabled' : ''}><span>${esc(s.text)}</span></label></li>`).join('')}</ul>`
     : ''
@@ -228,7 +233,7 @@ function detailScreen (actors, state) {
         ${forWho}
         ${stamp}
       </section>
-      ${job.pitch ? `<blockquote class="hj-pitch">${esc(job.pitch).replace(/\n/g, '<br>')}</blockquote>` : ''}
+      ${inChat ? peek : job.pitch ? `<blockquote class="hj-pitch">${esc(job.pitch).replace(/\n/g, '<br>')}</blockquote>` : ''}
       <div class="hj-facts">
         ${placeLine(job)}
         ${job.deadline ? `<div><i class="fa-solid fa-hourglass-half"></i> ${esc(job.deadline)}</div>` : ''}
@@ -280,7 +285,7 @@ export function renderPlayer (el, actors, state, ctx) {
   if (sameScreen) { const b = el.querySelector('.hj-body'); if (b) b.scrollTop = scroll }
   const root = el.firstElementChild
   if (state.screen === 'chat') {
-    bindChat(root, chatJob, chatMe, state, { back: () => { state.screen = 'job'; state.chatDraft = ''; state.chatFocus = false; ctx.rerender() }, rerender: () => ctx.rerender() })
+    bindChat(root, chatJob, chatMe, state, { back: () => { state.screen = 'job'; state.chatDraft = ''; state.chatFocus = false; ctx.rerender() }, rerender: () => ctx.rerender(), openApp: ctx.openApp })
     return
   }
   root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; ctx.rerender() }))

@@ -8,7 +8,7 @@
  */
 
 import {
-  normalizeJobs, normalizeJob, canAccept, pinItem, expiringAtDawn, payLine, money, JOB_TYPES, typeOf,
+  normalizeJobs, normalizeJob, canAccept, pinItem, pinnedAddress, hasSpot, expiringAtDawn, payLine, money, JOB_TYPES, typeOf,
   offerTargets, samePlace, GRADES, settlePay, trustWith, giverKey, normalizeCold, coldEntry, pruneCold, COLD_NIGHTS,
   chainNext, normalizeTemplates, normalizeTemplate
 } from './rules.js'
@@ -228,11 +228,12 @@ export function chatMembers (job) {
 export const chatOpen = (job) => ['offered', 'active'].includes(job?.status)
 
 /** Lead GM: add a line and buzz everyone in the chat but the sender. */
-async function chatSay (job, by, text, { sys = false, buzz = true } = {}) {
+async function chatSay (job, by, text, { sys = false, buzz = true, loc = false } = {}) {
   const t = String(text ?? '').trim().slice(0, 1000)
   if (!t) return null
   const all = getChats()
   const line = { id: foundry.utils.randomID(), by: by ?? null, text: t, at: Date.now(), sys: !!sys }
+  if (loc) line.loc = true
   all[job.id] = [...(Array.isArray(all[job.id]) ? all[job.id] : []), line].slice(-300)
   await game.settings.set(MODULE_ID, 'chats', all)
   if (buzz) {
@@ -245,6 +246,40 @@ async function chatSay (job, by, text, { sys = false, buzz = true } = {}) {
     if (by) await notify(gmUsers(), { icon: 'fa-solid fa-lock', title: `${who} · ${job.title}`, body: t, params: { jobId: job.id, chat: true } })
   }
   return line
+}
+
+// ------------------------------------------------------------- where the job is (0.3.2)
+
+let geoMod = null
+const VEGAS_BOX = [-115.36, 35.98, -114.96, 36.32]
+const VEGAS_MID = { lat: 36.15, lng: -115.16 }
+
+/** Real spots for an address in Las Vegas, through Nocturne Maps' geocoder (Geoapify with a key, else Photon). */
+export async function findAddress (q) {
+  const query = String(q ?? '').trim()
+  if (!query || !game.modules.get(MAP_ID)?.active) return []
+  try {
+    geoMod ??= await import(new URL(`../../${MAP_ID}/scripts/v2/geo2.js`, import.meta.url).href)
+    let out = geoMod.hasKey?.() ? await geoMod.geocode(query, { box: VEGAS_BOX, near: VEGAS_MID, full: true, limit: 3 }) : []
+    if (!out?.length) out = await geoMod.photon(query, { box: VEGAS_BOX, near: VEGAS_MID, limit: 3 })
+    return (out ?? []).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+  } catch (err) {
+    console.warn(`${MODULE_ID} | address lookup failed`, err?.message ?? err)
+    return []
+  }
+}
+
+/**
+ * Lead GM: a job with an address but no spot on the map (a "📍 1001 F Street" pitch, or a place typed
+ * without picking it on the map) gets looked up, so the chat's location opens the map and the crew's pin lands.
+ */
+async function locate (job) {
+  if (hasSpot(job.place)) return job
+  const q = job.place?.label && job.place.label !== 'Somewhere in town' ? job.place.label : pinnedAddress(job.pitch)
+  if (!q) return job
+  const hit = (await findAddress(q))[0]
+  if (!hit) return job
+  return patchJob(job.id, j => ({ ...j, place: { label: j.place?.label && j.place.label !== 'Somewhere in town' ? j.place.label : q, area: j.place?.area || '', lat: hit.lat, lng: hit.lng } }))
 }
 
 /** The mission is over: its chat is gone, for everyone, at once. */
@@ -328,6 +363,7 @@ const OPS = {
       boardTargets = playerCharacters().map(a => a.id).filter(id => !job.sentTo.includes(id) && !targets.includes(id) && !job.crew.includes(id) && !job.declined.includes(id))
         .filter(id => { const s = standing(job, id, jobs, cold); return !s.cold && s.tier.id >= job.minTrust })
     }
+    if (!nudge) await locate(job)
     let next = await patchJob(jobId, j => ({
       ...j,
       status: j.status === 'draft' ? 'offered' : j.status,
@@ -341,7 +377,7 @@ const OPS = {
     // person buzzes once; someone added later sees the pitch again, addressed to them.
     if (targets.length && !nudge && next.pitch) {
       const said = chatOf(jobId).some(l => !l.by && !l.sys)
-      await chatSay(next, null, said ? `${targets.map(firstName).join(', ')}: ${next.pitch}` : next.pitch, { buzz: false })
+      await chatSay(next, null, said ? `${targets.map(firstName).join(', ')}: ${next.pitch}` : next.pitch, { buzz: false, loc: !said })
     }
     for (const actorId of targets) {
       await notify(ownersOf(actorId), {
@@ -551,10 +587,27 @@ const OPS = {
     return line ? { status: 'ok', line } : { status: 'error' }
   },
 
-  /** Lead GM: wipe the chats of jobs that are no longer running (left over from before 0.3). */
+  /**
+   * Lead GM, on start: wipe the chats of jobs that are no longer running, and bring running jobs sent
+   * before 0.3.2 up to date: the pitch goes into the chat (quietly) and an address gets its map spot and pins.
+   */
   async burn () {
-    const open = new Set(getJobs().filter(chatOpen).map(j => j.id))
-    await burnChat(...Object.keys(getChats()).filter(id => !open.has(id)))
+    const open = getJobs().filter(chatOpen)
+    const ids = new Set(open.map(j => j.id))
+    await burnChat(...Object.keys(getChats()).filter(id => !ids.has(id)))
+    for (const old of open) {
+      let job = await locate(old)
+      if (job.pitch && !chatOf(job.id).some(l => !l.by && !l.sys)) {
+        const all = getChats()
+        const line = { id: foundry.utils.randomID(), by: null, text: job.pitch.slice(0, 1000), at: job.offeredAt || Date.now(), sys: false, loc: true }
+        all[job.id] = [line, ...(Array.isArray(all[job.id]) ? all[job.id] : [])]
+        await game.settings.set(MODULE_ID, 'chats', all)
+      }
+      if (job.crew.length && hasSpot(job.place)) {
+        const pins = await placePins(job)
+        if (Object.keys(pins).length !== Object.keys(job.pins ?? {}).length) job = await patchJob(job.id, j => ({ ...j, pins }))
+      }
+    }
     return { status: 'ok' }
   }
 }

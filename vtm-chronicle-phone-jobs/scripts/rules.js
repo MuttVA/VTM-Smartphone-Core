@@ -151,6 +151,19 @@ export function normalizePlace (p) {
   }
 }
 
+/**
+ * 0.3.2: the address in a "📍 1001 F Street. ..." line of a pitch (AI pitches often lead with one).
+ * Returns the address text, or '' when there is none.
+ */
+export function pinnedAddress (text) {
+  const m = String(text ?? '').match(/\u{1F4CD}\uFE0F?\s*([^\n]+?)(?:\.(?=\s|$)|\n|$)/u)
+  const a = m ? m[1].trim().replace(/[,;:\s]+$/, '') : ''
+  return a.length >= 3 && a.length <= 120 ? a : ''
+}
+
+/** Lat/lng known for a job's place? */
+export const hasSpot = (place) => !!place && Number.isFinite(place.lat) && Number.isFinite(place.lng)
+
 export function normalizeSteps (steps) {
   if (!Array.isArray(steps)) return []
   return steps

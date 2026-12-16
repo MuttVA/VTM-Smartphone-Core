@@ -461,3 +461,19 @@ body.vtmc-reduce-motion .hj-finish, body.vtmc-reduce-motion .hj-finish-card, bod
 .hj-burned > i { font-size: 34px; color: var(--hj-blood); margin-bottom: 4px; animation: hj-burn 1.2s ease-out; }
 .hj-burned p:first-of-type { font-weight: 800; font-size: 16px; }
 @keyframes hj-burn { from { transform: scale(1.6); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+
+/* ---- 0.3.2: the chat peek on the job page, and locations in the chat */
+.hj-chat-peek { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px; border-radius: 16px 16px 16px 4px; background: #2a1a22; border: 1px solid rgba(63, 211, 154, 0.35); text-align: left; }
+.hj-chat-peek:hover { border-color: var(--hj-good); }
+.hj-chat-peek-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hj-good); }
+.hj-chat-peek-head .hj-dot { position: static; margin-left: auto; }
+.hj-chat-peek-line { font-size: 13px; color: var(--hj-ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hj-loc-link { display: inline; color: var(--hj-good); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+.hj-msg.is-mine .hj-loc-link { color: #fff; }
+.hj-loc-link i { font-size: 0.85em; }
+.hj-loc-card { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 7px 9px; border-radius: 10px; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(63, 211, 154, 0.35); text-align: left; }
+.hj-loc-card > i:first-child { color: var(--hj-good); font-size: 16px; }
+.hj-loc-card > i:last-child { color: var(--hj-muted); font-size: 11px; }
+.hj-loc-card span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.hj-loc-card b { font-size: 12px; overflow-wrap: anywhere; }
+.hj-loc-card small { font-size: 10px; color: var(--hj-muted); }

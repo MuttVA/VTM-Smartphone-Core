@@ -46,6 +46,9 @@ const pin = R.pinItem(d, { id: 'p', userId: 'u1', now: 1 })
 ok(pin.vis === 'private' && pin.creatorUserId === 'u1' && pin.kind === 'kill' && pin.jobId === 'j1' && pin.lat === R.VEGAS_SPOTS[0].lat, 'pin is private to the player, right kind')
 ok(R.pinItem(R.normalizeJob({ id: 'n' }), { id: 'p', userId: 'u', now: 1 }) === null, 'no place, no pin')
 
+ok(R.pinnedAddress("\u{1F4CD} 1001 F Street. That's Sunday's last known address, baby.") === '1001 F Street', 'pinnedAddress: the address after the pin')
+ok(R.pinnedAddress('\u{1F4CD}\uFE0F 2121 S Las Vegas Blvd\nCome alone.') === '2121 S Las Vegas Blvd' && R.pinnedAddress('No pin here.') === '', 'pinnedAddress: up to the line end; none without a pin')
+
 // --- ops against a mocked Foundry (this client is the lead GM)
 const settings = new Map([['jobs', []], ['textOffers', true], ['appName', 'Hustle']])
 const wire = []
@@ -106,7 +109,7 @@ ok((await S.request('offer', { jobId: 'zz' })).status === 'error', 'offer of a m
 res = await S.request('offer', { jobId: id })
 ok(res.job.status === 'offered' && res.job.offeredAt > 0, 'offer sends it out')
 const chat = () => (settings.get('chats') ?? {})[id] ?? []
-ok(texts.length === 0 && chat().length === 1 && chat()[0].by === null && chat()[0].text === 'Need a favor.', '0.3: the pitch lands in the job\'s encrypted chat in Dead Drop, not in Messages')
+ok(texts.length === 0 && chat().length === 1 && chat()[0].by === null && chat()[0].loc && chat()[0].text === 'Need a favor.', '0.3: the pitch lands in the job\'s encrypted chat in Dead Drop, not in Messages')
 const offerNotes = notes.filter(n => n.user === 'u1' || n.user === 'u2')
 ok(offerNotes.length === 2 && offerNotes.every(n => n.params?.chat === true && n.params.jobId === id && /Encrypted/.test(n.body) && !/favor/.test(n.body)), 'each player gets one buzz that opens the chat, without the text in it')
 ok(S.getJob(id).sentTo.length === 2, 'sentTo records who heard')
@@ -323,6 +326,13 @@ ok(!(settings.get('chats') ?? {})[gj], 'called off: the chat is gone')
 settings.set('chats', { ...(settings.get('chats') ?? {}), ghost: [{ id: 'x', by: null, text: 'old', at: 1 }] })
 await S.request('burn')
 ok(!(settings.get('chats') ?? {}).ghost, 'burn wipes chats of jobs that are not running')
+res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', pitch: 'Sent before 0.3.', offeredTo: ['a1'], place: R.VEGAS_SPOTS[2] } })
+const oj = res.job.id
+await S.request('offer', { jobId: oj })
+const wiped = settings.get('chats'); delete wiped[oj]; settings.set('chats', wiped)
+await S.request('burn')
+ok(((settings.get('chats') ?? {})[oj] ?? [])[0]?.text === 'Sent before 0.3.' && settings.get('chats')[oj][0].loc, 'a running job sent before the chat gets its pitch put in the chat on start')
+await S.request('resolve', { jobId: oj, outcome: 'cancelled' })
 game.user = users[1]
 ok((await S.request('burn')).status !== 'ok', 'a player cannot run burn')
 game.user = users[0]
