@@ -584,6 +584,8 @@
       "BeastWatch": "Beast watch: a GM-only line when a character reaches Hunger 4 or rolls a messy critical or bestial failure",
       "Depth": "Depth",
       "DepthHint": "How much the Runner writes from here on. Quick comes back fastest, for mid-scene answers. The outline at the start is always written in full.",
+      "PictureIt": "Picture it",
+      "PictureHint": "Make a picture of this place in Scene Scout (AI, a few cents on UnoRouter). It lands in Scout for you to pick, save or set as the scene.",
       "DepthName": {
         "quick": "Quick",
         "normal": "Normal",

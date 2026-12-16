@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.5.4 |
+| vtm-chronicle-costoryteller | 1.6.0 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
 | vtm-chronicle-forge | 0.57.4 |
@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.4 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.16.0 |
+| vtm-chronicle-scout (Scene Scout) | 0.17.0 |
 | vtm-chronicle-soundboard | 0.1.0 |
 | vtm-chronicle-stage (Stage) | 0.1.0 (new 2026-12-16) |
 
@@ -88,6 +88,10 @@ Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenz
 - Every module: `const chronicleActors = () => ...filter(!keptOut)` replaces `game.actors.contents/filter/find/map` (57 files). Roll/actor hooks skip kept-out speakers (Beast `isKindred`, Battle Mode strikes/feel/auras/chronicle, Combat FX, Co-ST runner/live, Ambiance muffle); Forge Revise and Nightfeed sheet buttons, Theater shelf/menu skip them. `game.actors.get(id)` lookups are left alone (their stored ids were purged).
 - **Rule for new code:** never list `game.actors` directly; use the file's `chronicleActors()` helper, and guard new roll/actor hooks with the keptOut flag.
 - Test: tests/kept-out-test.mjs (13). Untested in real Foundry.
+
+## What changed recently (2026-12-16): Co-Storyteller 1.6.0 + Scout 0.17.0 pictures of places
+
+Scout api.generate({ prompt, title }) (SceneScout.generateFor fills genText and runs #onGenerate). Co-ST: runner.js picturePrompt (camera-only), "Picture it" on Runner place entries (runner-app.js scoutGen), card type picture / tool propose_picture (waits for the click; applyPicture in reach-world.js fires Scout without awaiting). Poorly asked 2026-12-16. Not yet tried with a real generation.
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.5.2 start where they left off
 

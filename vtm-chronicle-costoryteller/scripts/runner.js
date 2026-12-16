@@ -234,6 +234,27 @@ const OUTLINE_SHAPE = `{
 }`
 
 /** The request for tonight's outline. */
+/**
+ * 1.6.0: a camera-only description of a place for Scene Scout's Generate. place: a Runner place
+ * ({ name, kind, senses: { sight }, readAloud }) or { name, sight }. Only what a camera sees:
+ * no sounds, smells, story or people's names; the hour and weather from the table.
+ */
+export function picturePrompt (place = {}, { time = '', weather = '', city = 'Las Vegas' } = {}) {
+  const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim()
+  const first = clean(String(place.readAloud ?? '').split(/\n\s*\n/)[0])
+  const sight = clean(place.sight ?? place.senses?.sight)
+  const look = [sight, !sight || sight.length < 200 ? first : ''].filter(Boolean).join(' ')
+  const hour = clean(time).replace(/^.*?(\d{1,2}:\d{2}\s*[AP]M).*$/i, '$1')
+  const lines = [
+    `${clean(place.name) || 'A place'}${place.kind ? ` (${clean(place.kind)})` : ''}, ${city}, at night${hour && hour !== clean(time) ? `, ${hour}` : ''}.`,
+    look && `What the camera sees: ${look}`,
+    weather && `Weather: ${clean(weather).split(',').slice(0, 3).join(',').trim()}.`,
+    'A wide, real-looking photograph of the location itself, eye level, no text overlays, no readable brand names, nobody posing for the camera.'
+  ].filter(Boolean)
+  const out = lines.join('\n')
+  return out.length > 1400 ? `${out.slice(0, 1399)}…` : out
+}
+
 /** Where each character opens the night: the focus wins, otherwise the chronicle's last word on them. */
 export const START_WHERE_LEFT = `WHERE EACH CHARACTER STARTS: Open every player character exactly where the chronicle last left them (see WHERE THINGS STAND NOW, the last session recap and the newest notes), with whoever they left with. Example: if the record says a character left with their sire, the opening finds them with that sire. Only move a character somewhere else if the Storyteller's focus above says so. If the record doesn't say where someone is, open them somewhere plausible and quiet for them and mark it (SUGGESTION) in gmNotes. Don't send anyone to a place, or put an SPC or rival there ahead of them, unless the record or the focus gives a reason.`
 

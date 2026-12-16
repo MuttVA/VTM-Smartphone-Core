@@ -162,3 +162,10 @@ assert.equal(R.normalizeDepth('nope'), 'normal')
 assert.match(R.tableBlock({ time: 'Sunday, September 15, 2024, 8:30 PM', hours: 'dawn (sunrise) is at 6:00 AM' }), /from the Calendar[\s\S]*Night hours: dawn \(sunrise\) is at 6:00 AM/)
 
 console.log('costoryteller-runner-test: all passed')
+{
+  const p = R.picturePrompt({ name: 'Gold & Glory Pawn', kind: 'pawn shop', senses: { sight: 'Burglar glass, a garnet rosary behind the counter.', sound: 'a radio' }, readAloud: 'Para one.\n\nPara two.' }, { time: 'Sunday, September 15, 2024, 8:30 PM', weather: 'Clear, 91°, waning moon, 9h until dawn' })
+  assert.match(p, /Gold & Glory Pawn \(pawn shop\), Las Vegas, at night, 8:30 PM\./)
+  assert.match(p, /Burglar glass/)
+  assert.doesNotMatch(p, /a radio|until dawn/)
+  console.log('picturePrompt ok')
+}

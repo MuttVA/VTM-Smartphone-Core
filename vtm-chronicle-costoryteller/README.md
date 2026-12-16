@@ -366,3 +366,7 @@ Long roll and pool chips (place details, feeding, who is here) now wrap inside t
 ## Outline sidebar spacing (1.5.4, 2026-12-16)
 
 The outline sidebar's places, SPCs, missions, events and encounters no longer print their small second line on top of the name: list buttons grow with their text instead of keeping Foundry's fixed button height.
+
+## Pictures of places (1.6.0, 2026-12-16)
+
+Needs Scene Scout 0.17.0. Every place the Runner describes has a **Picture it** button: it builds a camera-only description (the place's sight and first read-aloud paragraph, the hour and the weather) and starts Scene Scout's Generate. In Talk, Vesper can offer a **Picture this place** card (propose_picture); it waits for your click because each picture costs a few cents on UnoRouter. The picture lands in Scout for you to pick, save or set as the scene.

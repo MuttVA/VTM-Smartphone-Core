@@ -20,6 +20,7 @@ const C = await import('../vtm-chronicle-costoryteller/scripts/cards.js')
 const A = await import('../vtm-chronicle-costoryteller/scripts/apply.js')
 const RW = await import('../vtm-chronicle-costoryteller/scripts/reach-world.js')
 const T = await import('../vtm-chronicle-costoryteller/scripts/tools.js')
+const R = await import('../vtm-chronicle-costoryteller/scripts/reach.js')
 let fail = 0
 const ok = (c, w) => { if (!c) { fail++; console.log('FAIL', w) } }
 // sheet on SPC: auto
@@ -100,6 +101,11 @@ c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((
   await A.applyCard(C.cardFromTool('propose_bill', { who: 'Travis', name: 'Protection', remove: 'yes' })); ok(!bills.length, 'bill dropped')
   await A.applyCard(C.cardFromTool('propose_dm', { from: 'The Late Desk', to: 'Travis', text: 'Comment?' })); ok(calls.some(c => c[0] === 'dm' && c[1] === 'p_latedesklv' && c[2] === 'a1'), 'DM from a city account')
   await A.applyCard(C.cardFromTool('propose_scene', { name: 'fremont' })); ok(activated[0] === 'Fremont Street', 'scene switched')
+  const pics = []
+  mods['vtm-chronicle-scout'] = { active: true, api: { generate: a => { pics.push(a); return Promise.resolve() } } }
+  const pc = C.cardFromTool('propose_picture', { place: 'The Lucky Seven', description: 'A dead L on the sign over a cracked lot.' })
+  ok(pc.type === 'picture' && !R.autoOK('picture', pc.data), 'a picture card waits for the click')
+  await A.applyCard(pc); ok(pics[0]?.title === 'The Lucky Seven' && /dead L on the sign/.test(pics[0].prompt) && /at night/.test(pics[0].prompt), 'picture sent to Scene Scout')
   // sheet items
   const items = []
   const actor = actors[1]
