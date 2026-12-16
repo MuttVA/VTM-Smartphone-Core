@@ -383,3 +383,7 @@ While the AI thinks before writing (high Thinking in the Forge's Connection tab 
 
 The Runner's Quick/Normal/Deep dial now also sets how long the AI thinks before writing: Quick = none, Normal = low, Deep = the Forge Connection tab's own setting. It only ever lowers it (with thinking off in the Forge it stays off). The opening outline keeps the Connection setting; the name pocket never thinks. The rest of the Forge is untouched.
 Also: the outline treats "play resumes later the same night" as tonight (the last session was earlier tonight, never "last night") and flags a Calendar hour that is earlier than where the last session ended.
+
+## Read-aloud in plain spoken sentences (1.6.4, 2026-12-16)
+
+Poorly found the intro stilted (fragment lists, "Velvet. Graves." openings, captions). The Runner's own style rule asked for stacked "real-feeling details"; it now asks for ordinary 12-25 word sentences a storyteller would say, with details woven in, and bans fragment strings, name call-outs, noun catalogues and punchline closers. Poorly's Memory page "STYLE, AESTHETIC & VOICE" ("punchy") still goes out with every request; the purple-prose thread is testing that separately.

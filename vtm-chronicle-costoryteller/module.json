@@ -2,7 +2,7 @@
   "id": "vtm-chronicle-costoryteller",
   "title": "VtM Chronicle Suite — Co-Storyteller",
   "description": "Your Storyteller's partner for VtM V5, built on the Forge. One window, two tabs. Run session: press Start and get tonight's outline (an intro to read aloud, scenes, the places and SPCs likely to come up, missions, events and a d10 encounter table) built from the chronicle and every sheet at the table; then one click describes a place as the players walk in, writes branching dialogue for any SPC they meet and answers what a player actually says, or throws an encounter, event or mission at them, all shaped by the live Hunger, Health, Willpower, Humanity and Stains of the player characters and the SPCs met. Talk: a writing partner with a baked-in persona (Vesper, a goth Storyteller and bestselling author who grew up in the chronicle's city; rename or rewrite her in Settings) who reads the sheets and Memory first, pitches, argues when canon disagrees, and saves what you settle at once with Undo. Quiet table keeps the suite's automatic texts and posts off: nothing reaches the players unless you send it. Works with tool-calling models, with a plain-JSON fallback. GM only. Requires the Forge and Core.",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
