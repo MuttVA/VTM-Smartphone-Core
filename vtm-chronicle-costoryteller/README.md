@@ -421,3 +421,11 @@ Poorly opened a new chat with "use your edit cards now". Vesper read the chronic
 Poorly found Vesper's doorstep scene for Sunday Love unreal: every line a polished zinger, lists of three, a punchline rhythm, and Sunday explaining her own feelings. `runner.js SPOKEN_VOICE` (short ordinary lines, questions, repeats, trailing off, deflection instead of explained motives, reacting to who is at the door first, at most one line that sticks, speech matched to the person, a not-this/this example) goes into the Session Runner's system rules and Vesper's HOW YOU WRITE for any SPC lines she voices.
 
 1.8.4: Poorly asked whether the rule covers every kind of SPC. It leaned on hesitant speech, so it now names different registers (Prince, fixer, Brujah enforcer, dealer, cop, old Ventrue, tourist, ghoul), keeps eloquent and charming people eloquent, and limits repeating and trailing off to nervous, tired, drunk or cornered people.
+
+## Plans a GM can read (1.8.5, 2026-12-16)
+
+Poorly could not follow Vesper's plan for Salem's Trials: unexplained names (Vigil, Viktor, Mr. Rerun), writing jargon ("drop the sting", "load-bearing", "the aggravated one") and riddles with no stated answer or pass/fail. HOW YOU WRITE now asks her to say who each person or thing is the first time, drop insider shorthand, and spell out anything the table plays as steps: what they see, what they can do, the roll, success, failure, the fair clue, and what a riddle means.
+
+## Craft playbooks (1.9.0, 2026-12-16)
+
+Poorly asked whether Vesper could be taught how to do session prep, characters and worldbuilding instead of fixing one symptom at a time. `scripts/playbooks.js` holds five playbooks (Session prep, Characters, Worldbuilding, Traps/trials/puzzles, Dialogue). Each says what a Storyteller needs from that kind of work, in what order, with rules and a "check before you answer". `pickPlaybooks` reads the message (and the last two the Storyteller sent, for follow-ups like "redo it") and picks at most two; they go with that message only, under HOW TO DO THIS KIND OF WORK. Quick depth skips them. The window shows a "Playbook: ..." line under the turn.

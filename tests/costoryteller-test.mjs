@@ -423,5 +423,17 @@ ok(P.STARTERS[0][1] === 'Build the city with me', 'Build the city is a starter i
   ok(/BEHIND THE SCENES IS YOURS/.test(P.operatingRules({})) && /WAITS FOR THEIR CLICK/.test(P.operatingRules({})), 'operating rules say what applies at once')
 }
 
+{
+  const PB = await import('../vtm-chronicle-costoryteller/scripts/playbooks.js')
+  const pick = (m, e = []) => PB.pickPlaybooks(m, e).join(',')
+  ok(pick("Plan Salem's Trials: three traps and a riddle") === 'challenge', 'playbook: trials -> challenge')
+  ok(pick('help me prep Session 4') === 'session', 'playbook: session prep')
+  ok(pick('Build out the Halcyon hotel') === 'world', 'playbook: hotel -> world')
+  ok(pick('redo it as steps', ['make the traps harder']) === 'challenge', 'playbook: follow-up uses earlier messages')
+  ok(pick('thanks!') === '', 'playbook: none for small talk')
+  ok(PB.pickPlaybooks('session plot with a trap, a club and a rival').length <= 2, 'playbook: at most two')
+  ok(/PLAYBOOK: SESSION PREP/.test(PB.playbookText(['session'])) && PB.playbookText([]) === '', 'playbook text')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 if (fail) process.exit(1)

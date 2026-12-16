@@ -23,6 +23,7 @@ import { getBoard } from './board-world.js'
 import { boardIndex } from './board.js'
 import { MODULE_ID } from './store.js'
 import { thinkingFor } from './runner.js'
+import { pickPlaybooks, playbookText, PLAYBOOKS } from './playbooks.js'
 
 // 1.7.1 (Poorly: Talk was draining credits): every turn re-sends the history, and every lookup round re-sends
 // it again, so it is kept far shorter. Older turns keep only the Storyteller's words; the context they carried
@@ -98,7 +99,7 @@ async function newPeopleNames (message) {
   }
 }
 
-async function userContent (convo, message, attachments, withTable = false, names = []) {
+async function userContent (convo, message, attachments, withTable = false, names = [], playbooks = '') {
   const isFirst = !convo.messages.length
   // 1.7.1: only what is still in the history counts as sent (older turns are sent as words only)
   const keep = keptTurns(convo.messages)
@@ -131,6 +132,8 @@ async function userContent (convo, message, attachments, withTable = false, name
   if (outcomes) parts.push(outcomes)
   const namesText = namesForNewPeople(names)
   if (namesText) parts.push(namesText)
+  // 1.9.0: how to do this kind of work (playbooks.js), with this message only
+  if (playbooks) parts.push(`HOW TO DO THIS KIND OF WORK (follow it for this answer)\n${playbooks}`)
   parts.push(`THE STORYTELLER'S MESSAGE\n${message.trim()}`)
   const text = parts.join('\n\n')
   return { text, send: withAttachments(text, attachments), keys: [...got.keys, ...named.map(a => `sheet:${a.id}`)] }
@@ -145,12 +148,14 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
   const d = depthOf(depth)
   onEvent({ type: 'status', text: 'Gathering the chronicle…' })
   const names = await newPeopleNames(message)
-  const { text, send, keys } = await userContent(convo, message, attachments, table, names.pool)
+  const books = depth === 'quick' ? [] : pickPlaybooks(message, convo.messages.filter(m => m.role === 'user').slice(-2).map(m => m.display ?? ''))
+  if (books.length) onEvent({ type: 'trace', label: `Playbook: ${books.map(k => PLAYBOOKS[k].label).join(', ')}` })
+  const { text, send, keys } = await userContent(convo, message, attachments, table, names.pool, playbookText(books))
   const history = historyMessages(convo.messages)
   convo.messages.push({ role: 'user', content: text, display: message, keys, files: attachments.map(a => a.name), at: Date.now() })
   const thinking = thinkingFor(depth)
 
-  const trace = []
+  const trace = books.length ? [`Playbook: ${books.map(k => PLAYBOOKS[k].label).join(", ")}`] : []
   const cards = []
   const take = async (name, args) => {
     const res = await runTool(name, args)
