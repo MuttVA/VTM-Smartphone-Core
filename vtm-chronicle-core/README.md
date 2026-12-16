@@ -167,3 +167,7 @@ Checked in a mocked Foundry harness (tests/suite-links-test.mjs) only.
 ## Kept out of the Chronicle (0.9.0, 2026-12-16)
 
 New: **Keep out of the Chronicle.** Right-click a character in the Actors sidebar (GM) and pick *Keep out of the Chronicle* for characters that belong to another chronicle. Every suite module then skips them: no phone, contacts or number, no Beast, Battle Mode, Combat FX or Wire events, no Forge cast or Co-Storyteller roster, no sheet buttons. Their sheets roll like plain WoD5e sheets. Keeping one out also clears what the suite had saved about them (other modules' flags, Wire and Beast log lines, their phone number, Co-Storyteller draft rosters). *Bring back into the Chronicle* undoes the flag. On first load this version keeps out Nicolette, Isabella and Vincenzo. For module authors: `api.isKeptOut(actorOrId)`, `api.keptOut.set(actor, bool)`, or check `actor.flags['vtm-chronicle-core'].keptOut` directly.
+
+## New pictures show up without a reload (0.9.1, 2026-12-16)
+
+Fix: the SPC portraits picker used to read `tokenizer/npc-images/SPCs` once per session, so pictures added to the folder only appeared after the refresh button or a Foundry reload. Now every time the picker opens it shows the last list at once, reads the folder again, and redraws if anything was added, removed or moved. `api.portraits.faces()` re-reads the folder when its list is more than 20 seconds old.

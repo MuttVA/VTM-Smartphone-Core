@@ -32,7 +32,7 @@ without the earlier conversations.
 | vtm-chronicle-beast | 0.2.3 |
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
-| vtm-chronicle-core | 0.9.0 |
+| vtm-chronicle-core | 0.9.1 |
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
@@ -67,6 +67,13 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Core 0.9.1 SPC picker re-reads the folder
+
+Poorly asked why new pictures in the SPC folder needed a Foundry restart. The
+Core portrait picker (used by Forge, Nightfeed, Phone, Theater) cached the
+folder list for the whole session. It now re-reads on every open (old list
+shown first, redrawn if it changed); `faces()` re-reads after 20 s. Live, untested in Foundry.
 
 ## What changed recently (2026-12-16): Co-ST 1.9.0 craft playbooks
 

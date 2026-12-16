@@ -102,16 +102,21 @@ function usedFaces (extra) {
   return used
 }
 
-/* ---------------------------------------------------------------- the folder, read once per session */
+/* ---------------------------------------------------------------- the folder */
+// Core 0.9.1: the list is no longer kept for the whole session. The picker
+// re-reads the folder every time it opens (showing the last list at once),
+// and faces() re-reads when the list is older than FRESH_MS, so pictures
+// dropped into the SPC folder show up without reloading Foundry.
+const FRESH_MS = 20000
 
-let index = null // { files: [{ path, key, folder, name, i }], folders: Map(folder -> count), error }
+let index = null // { files: [{ path, key, folder, name, i }], folders: Map(folder -> count), error, at }
 let indexing = null
 const meta = new Map() // path -> { size, mtime, w, h }
 let probing = null
 
 async function readIndex (force = false) {
   if (index && !force) return index
-  if (indexing && !force) return indexing
+  if (indexing) return indexing
   indexing = (async () => {
     const files = []
     const folders = new Map()
@@ -129,7 +134,7 @@ async function readIndex (force = false) {
       if (depth < 3) for (const d of (res?.dirs ?? []).slice(0, 60)) await walk(d, depth + 1)
     }
     await walk(SPC_DIR, 0)
-    index = { files, folders, error }
+    index = { files, folders, error, at: Date.now() }
     indexing = null
     return index
   })()
@@ -166,7 +171,7 @@ function probeMeta (files, onDone) {
  */
 export async function faces ({ unused = false, used = null } = {}) {
   if (!available()) return []
-  const idx = await readIndex()
+  const idx = await readIndex(!index || Date.now() - index.at > FRESH_MS)
   const taken = unused ? usedFaces(used) : null
   return idx.files.filter(f => !taken || !taken.has(f.key)).map(f => ({ path: f.path, folder: f.folder, name: f.name }))
 }
@@ -460,7 +465,26 @@ export function pick ({ anchor = null, title = 'SPC portraits', multi = false, d
       store.set('fit', v.fit)
     }
 
+    // Opening shows the last list straight away, then reads the folder again
+    // and redraws only if pictures were added, removed or moved.
+    const sameFiles = (a, b) => a.files.length === b.files.length && a.files.every((f, i) => f.path === b.files[i].path)
+    const reread = async () => {
+      const before = index
+      await readIndex(true)
+      if (done || !before || sameFiles(before, index)) return
+      if (v.folder !== '*' && !index.folders.has(v.folder)) v.folder = '*'
+      const top = wrap.scrollTop
+      view(); wrap.scrollTop = top
+      drawPreview(); drawFoot()
+      probeMeta(index.files, () => { if (!done && ['new', 'old', 'big', 'unused'].includes(v.sort)) { const t = wrap.scrollTop; view(); wrap.scrollTop = t } if (!done) drawPreview() })
+    }
     const load = async (force = false) => {
+      if (!force && index && !indexing) {
+        if (v.folder !== '*' && !index.folders.has(v.folder)) v.folder = '*'
+        view(); drawPreview(); drawFoot()
+        probeMeta(index.files, () => { if (!done && ['new', 'old', 'big', 'unused'].includes(v.sort)) { const top = wrap.scrollTop; view(); wrap.scrollTop = top } if (!done) drawPreview() })
+        return reread()
+      }
       $('.vtmc-pk-msg').hidden = false
       $('.vtmc-pk-msg').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Reading the folder…'
       grid.replaceChildren()
