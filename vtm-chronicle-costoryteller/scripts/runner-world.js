@@ -264,7 +264,13 @@ async function settle (pool, obj) {
 async function askJson (year, user, { signal, onStatus, label = 'Writing' } = {}) {
   const messages = [{ role: 'system', content: system(year) }, { role: 'user', content: user }]
   const go = json => callModel(messages, { json, temperature: 0.9, timeout: 300000, signal, area: AREA, onText: t => onStatus?.(`${label}… (${t.length.toLocaleString()} characters)`) })
-  let r = await go(true)
+  // 1.4.0: an empty answer from the service gets one more try (the dry run's outline came back empty once)
+  let r
+  try { r = await go(true) } catch (err) {
+    if (!/empty answer/i.test(err?.message ?? '') || signal?.aborted) throw err
+    onStatus?.(`${label} again (the AI sent back nothing)…`)
+    r = await go(false)
+  }
   let obj = readJson(r.content, extractJson)
   if (!obj) {
     onStatus?.(`${label} again (the reply could not be read)…`)

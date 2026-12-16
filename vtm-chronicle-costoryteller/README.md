@@ -334,3 +334,11 @@ Fixed Co-Storyteller not loading at all (no toggle, window never opened). Since 
 ## Opens again, for real (1.3.3, 2026-12-16)
 
 The window would not open in Foundry 14.360: the Runner kept its start-form state in a field called `form`, which hides ApplicationV2's own `form`, and Foundry now attaches its submit listener to that, so every render failed ("form.addEventListener is not a function"). The field is now `startForm`.
+
+## Dry-run fixes (1.4.0, 2026-12-16)
+
+From a real dry run in the Storyteller's world (updates/dry-run.js):
+- **One cast per night.** Every Runner request now lists the people already in tonight's story (from places, encounters, events, missions and conversations) and is told to reuse them. The dry run had invented three different house moms for the same club.
+- **Facts stay put.** What SPCs told the players in live conversation is passed on as settled facts, and a conversation's next turn sees the answers its prepared branches already gave (Ricky's list of gifts changed between the two).
+- **No cut-off text.** Prose fields get four times the room, and anything still too long ends on a word with an ellipsis instead of mid-word.
+- **Empty replies retry once** (the outline came back empty from the AI service).

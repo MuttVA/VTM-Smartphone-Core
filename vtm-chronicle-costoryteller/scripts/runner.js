@@ -19,7 +19,20 @@
  * No Foundry calls, so it is checked in Node.
  */
 
-const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : typeof v === 'number' ? String(v) : '')
+// 1.4.0: prose fields get four times their nominal room (the dry run showed hooks, rolls and senses cut
+// mid-word), and anything still too long ends at a sentence or word with an ellipsis. Short fields
+// (names, labels, under 150) keep their exact cap.
+const room = max => (max >= 150 ? max * 4 : max)
+const clip = (t, max) => {
+  const n = room(max)
+  if (t.length <= n) return t
+  const cut = t.slice(0, n - 1)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '))
+  if (end > n * 0.6) return cut.slice(0, end + 1)
+  const sp = cut.lastIndexOf(' ')
+  return `${sp > n * 0.6 ? cut.slice(0, sp) : cut}…`
+}
+const str = (v, max = 600) => (typeof v === 'string' ? clip(v.trim(), max) : v == null ? '' : typeof v === 'number' ? String(v) : '')
 const arr = (v, max = 20) => (Array.isArray(v) ? v.slice(0, max) : [])
 const strs = (v, max = 12, len = 400) => arr(v, max).map(x => str(typeof x === 'string' ? x : x?.text ?? x?.name ?? '', len)).filter(Boolean)
 const slug = (s, i) => (str(s, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x') + (i != null ? `-${i}` : '')
@@ -115,7 +128,43 @@ export function tableBlock ({ states = [], where = '', time = '', weather = '', 
 /** What has happened tonight, newest last, for the model. */
 export function storySoFar (log = [], max = 18) {
   const lines = log.filter(e => e.kind !== 'ask').slice(-max).map(e => `- [${e.kind}] ${e.title}${e.gist ? `: ${e.gist}` : ''}`)
-  return lines.length ? `WHAT HAS HAPPENED TONIGHT (oldest first)\n${lines.join('\n')}` : 'WHAT HAS HAPPENED TONIGHT\n- The session has just started.'
+  if (!lines.length) return 'WHAT HAS HAPPENED TONIGHT\n- The session has just started.'
+  const cast = castTonight(log)
+  const facts = factsTonight(log)
+  return [
+    `WHAT HAS HAPPENED TONIGHT (oldest first)\n${lines.join('\n')}`,
+    cast.length ? `PEOPLE ALREADY IN TONIGHT'S STORY (reuse these exact people and names; never rename one or invent a second person for the same job, such as another house mom or bartender at the same place)\n${cast.join('\n')}` : '',
+    facts.length ? `FACTS ALREADY SAID AT THE TABLE (keep every name, number, item and address exactly as given)\n${facts.join('\n')}` : ''
+  ].filter(Boolean).join('\n\n')
+}
+
+/** 1.4.0: everyone a place, encounter, event, mission or conversation tonight has put in the story. Pure. */
+export function castTonight (log = [], max = 30) {
+  const seen = new Map()
+  const add = (name, what, where) => {
+    const n = String(name ?? '').replace(/\s*\((?:new SPC|[^)]*new SPC[^)]*)\)\s*/i, ' ').trim()
+    if (!n || seen.has(n.toLowerCase())) return
+    seen.set(n.toLowerCase(), `- ${n}${what ? `: ${String(what).replace(/\s+/g, ' ').slice(0, 160)}` : ''}${where ? ` (${where})` : ''}`)
+  }
+  for (const e of log) {
+    const d = e?.data ?? {}
+    if (e.kind === 'place') for (const w of d.whoIsHere ?? []) add(w.name, w.what, d.name)
+    if (e.kind === 'encounter') for (const w of d.who ?? []) add(w.name, w.what, d.title)
+    if (e.kind === 'event') for (const w of d.whoReacts ?? []) add(w.name, w.how, d.title)
+    if (e.kind === 'dialogue') add(d.spc, 'spoken to tonight', '')
+    if (e.kind === 'mission' && d.giver) add(String(d.giver).split(/[,.]/)[0], `gave the mission "${d.title}"`, '')
+  }
+  return [...seen.values()].slice(-max)
+}
+
+/** 1.4.0: what SPCs actually told the players tonight (the turns of live conversations). Pure. */
+export function factsTonight (log = [], max = 12) {
+  const out = []
+  for (const e of log) {
+    if (e.kind !== 'dialogue') continue
+    for (const t of e.data?.turns ?? []) if (t.reveals) out.push(`- ${e.data.spc}: ${String(t.reveals).replace(/\s+/g, ' ').slice(0, 400)}`)
+  }
+  return out.slice(-max)
 }
 
 // ------------------------------------------------------------------ prompts
@@ -246,13 +295,19 @@ const TURN_SHAPE = `{
 }`
 
 /** The next turn of a live conversation, from what a player actually said. */
+/** 1.4.0: the answers this SPC's prepared branches already put on the table, so a live turn doesn't contradict them. Pure. */
+function prepared (d) {
+  const lines = (d.branches ?? []).map(b => b?.success?.reveals).filter(Boolean).slice(0, 8).map(r => `- ${String(r).replace(/\s+/g, ' ').slice(0, 300)}`)
+  return lines.length ? `\nWHAT ${String(d.spc).toUpperCase()} HAS ALREADY BEEN WRITTEN TO KNOW AND OFFER (the prepared answers; when this turn touches the same things, use the same amounts, items, names and places)\n${lines.join('\n')}\n` : ''
+}
+
 export function turnRequest ({ table = '', dialogue = null, said = '', result = '' } = {}) {
   const d = dialogue ?? {}
   const past = (d.turns ?? []).map(t => `PLAYER: ${t.said}${t.result ? ` [${t.result}]` : ''}\n${d.spc}: ${t.says}`).join('\n')
   return `${table}\n\nTHE CONVERSATION SO FAR with ${d.spc} (attitude ${d.attitude || 'unknown'}; voice ${d.voice || 'as established'}; wants ${d.wants || '?'}; hides ${d.hides || '?'}; leverage ${d.leverage || '?'})
 ${d.spc}: ${d.opening}
 ${past}
-
+${prepared(d)}
 THE STORYTELLER
 A player says or does: ${said}${result ? `\nThe roll: ${result}.` : ''}
 

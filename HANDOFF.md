@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.3.3 |
+| vtm-chronicle-costoryteller | 1.4.0 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
 | vtm-chronicle-forge | 0.57.4 |
@@ -74,6 +74,10 @@ Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenz
 - Every module: `const chronicleActors = () => ...filter(!keptOut)` replaces `game.actors.contents/filter/find/map` (57 files). Roll/actor hooks skip kept-out speakers (Beast `isKindred`, Battle Mode strikes/feel/auras/chronicle, Combat FX, Co-ST runner/live, Ambiance muffle); Forge Revise and Nightfeed sheet buttons, Theater shelf/menu skip them. `game.actors.get(id)` lookups are left alone (their stored ids were purged).
 - **Rule for new code:** never list `game.actors` directly; use the file's `chronicleActors()` helper, and guard new roll/actor hooks with the keptOut flag.
 - Test: tests/kept-out-test.mjs (13). Untested in real Foundry.
+
+## What changed recently (2026-12-16): Co-Storyteller 1.4.0 dry-run fixes
+
+Ran a real dry run with Poorly's own connection (updates/dry-run.js, pasted in Poorly's console). Writing quality was strong; problems fixed in runner.js / runner-world.js: storySoFar now adds PEOPLE ALREADY IN TONIGHT'S STORY (castTonight) and FACTS ALREADY SAID (factsTonight); turnRequest adds the prepared branches' reveals; str() gives fields >=150 four times the room and cuts on a word; askJson retries once on an empty answer. Still slow: 1 to 3.5 minutes per request on Poorly's model.
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.3.3 window opens again
 

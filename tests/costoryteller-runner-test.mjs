@@ -133,4 +133,22 @@ assert.deepEqual(R.normalizeRun({ pocket: [{ name: 'Rosa Vega', page: 'hispanic-
 assert.deepEqual(R.newRun({}).pocket, [])
 assert.match(R.pocketRequest({ count: 5, avoid: ['Lena Cruz'] }), /5 ready names[\s\S]*Lena Cruz/)
 
+// 1.4.0 dry-run fixes: one cast per night, settled facts, no mid-word cuts
+const night = [
+  { kind: 'place', title: 'Honey Dip', data: { name: 'Honey Dip Cabaret', whoIsHere: [{ name: 'Saniyah Simpson', what: 'House mom' }] } },
+  { kind: 'dialogue', title: 'Talking to Pretty Ricky', data: { spc: 'Pretty Ricky', turns: [{ reveals: '$11,400 in a Nike shoebox' }] } },
+  { kind: 'event', title: 'Lights out', data: { title: 'Lights out', whoReacts: [{ name: 'Jay Miller (Honey Dip bouncer, new SPC)', how: 'swings first' }, { name: 'saniyah simpson', how: 'dupe' }] } }
+]
+const story = R.storySoFar(night)
+assert.match(story, /PEOPLE ALREADY IN TONIGHT'S STORY[\s\S]*Saniyah Simpson: House mom \(Honey Dip Cabaret\)/)
+assert.match(story, /- Jay Miller: swings first/)
+assert.equal(R.castTonight(night).filter(l => /saniyah/i.test(l)).length, 1, 'a name is listed once')
+assert.match(story, /FACTS ALREADY SAID[\s\S]*Pretty Ricky: \$11,400/)
+assert.match(R.storySoFar([]), /just started/)
+const longHook = 'word '.repeat(400)
+const placed = R.normalizePlace({ name: 'X', whoIsHere: [{ name: 'A', hook: longHook }] })
+assert.ok(placed.whoIsHere[0].hook.length > 300 && placed.whoIsHere[0].hook.length <= 1200, 'prose fields get more room')
+assert.ok(/word…$/.test(placed.whoIsHere[0].hook), 'a cut ends on a word with an ellipsis')
+assert.match(R.turnRequest({ dialogue: { spc: 'Ricky', branches: [{ success: { reveals: '$41,000 in pink straps' } }] }, said: 'hi' }), /ALREADY BEEN WRITTEN[\s\S]*\$41,000/)
+
 console.log('costoryteller-runner-test: all passed')
