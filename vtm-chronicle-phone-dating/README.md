@@ -113,3 +113,7 @@ Tests: `node tests/dating-test.mjs`. Untested in a real Foundry so far (checked 
 ## Presets per area (0.3.1, 2026-12-09)
 
 With Forge 0.50.0, Bleedr's AI requests name their area (Bleedr: profiles, chat replies), so the preset picked for Bleedr on the Forge's Connection tab writes them. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.6.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

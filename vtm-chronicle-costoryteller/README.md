@@ -322,3 +322,7 @@ Poorly: "She should be able to do EVERYTHING." New cards, each through its app's
 - **Undo on clicked cards too:** anything you apply by hand that can be taken back (a pin, an event, a sheet edit, a delete…) keeps an Undo button.
 - Card headers for the 1.2 cards now show their names (they showed a raw key before).
 - Needs Maps 1.6.1 (removePin) and Calendar 0.6.1 (removeEvent, dateKey, tonightKey). Not yet tried in Foundry.
+
+## Kept out of the Chronicle (1.3.1, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

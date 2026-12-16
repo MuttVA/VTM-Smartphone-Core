@@ -183,3 +183,7 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 - 0.1.2 (2026-12-07): the app opens on My places (first tab), For sale second. Not yet tried in Foundry.
 - 0.1.1 (2026-12-01): review pass against the real world data. Only coterie-type groups can own places (not The Camarilla, Touchstones or other organizations); the Storyteller's inbox shows the buyer's balance and Resources and warns when the charge would put them in the red or when Haven/Herd is already on the sheet (then the sheet box starts unticked); Give has its own sheet tick box (off by default); the owner list shows player characters and coteries only; offers show the player's balance; ghouls can't Feed; a player with no assigned character gets their only one; Run night asks before paying a second night; a hit on a haven no longer talks about a safe; one GM alert instead of two; app badge counts only takings waiting. Not yet tried in Foundry.
 - 0.1.0 (2026-12-01): first version. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.4.7, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

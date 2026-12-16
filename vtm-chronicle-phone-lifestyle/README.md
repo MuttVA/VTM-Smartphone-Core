@@ -110,3 +110,7 @@ on a Holdings rent or mortgage bill end in eviction or foreclosure there.
   costs; `api.addBill`, `api.removeBill`, `api.removeBySource` for Holdings 0.2. Not yet tried in
   Foundry.
 - 0.1.0 (2026-12-07): first version.
+
+## Kept out of the Chronicle (0.2.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

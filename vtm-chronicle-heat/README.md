@@ -79,3 +79,7 @@ Only the lead GM writes; calls from a player's client are relayed and checked. W
   the phone's island. Lay-low countdown in the app ticks. Not yet tried in Foundry.
 - **0.1.0** (2026-12-01): first version. Fangs HUD, phone app, Storyteller board, laying low, dawn
   cooling, wire sources, City link. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.1.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

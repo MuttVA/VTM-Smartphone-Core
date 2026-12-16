@@ -289,3 +289,7 @@ api.silence()                 // fades everything out
 api.getVenues()               // [{ id, name, icon, color, playlistId, start, moodId, bedLevel, skin }, ...]
 api.triggerVenue(venueId)     // look + playlist + ambient bed in one go
 ```
+
+## Kept out of the Chronicle (0.13.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

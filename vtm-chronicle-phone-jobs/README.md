@@ -131,3 +131,7 @@ without Maps, Bank, Messages or Contacts; each one only adds its part.
 
 - 0.1.0 (2026-12-01): first version. Offers, crews, shared steps, private map pins, bank + boon payout,
   Heat on a blown job via the wire, rep, Forge writing, dawn expiry. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.3.3, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

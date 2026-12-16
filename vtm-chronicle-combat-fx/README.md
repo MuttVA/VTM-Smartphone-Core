@@ -124,3 +124,7 @@ anything that shows red for something you find in the Database Viewer.
   keystroke validation (it validates on blur, not every keypress),
   per-player enable/disable, and anything about initiative/turn order —
   this only reacts to the roll itself.
+
+## Kept out of the Chronicle (0.3.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

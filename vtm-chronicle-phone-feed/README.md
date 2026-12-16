@@ -642,3 +642,7 @@ With Forge 0.50.0, every Twitter request names its part (`FEED_AREAS` in `script
 ## Posting as a city account (0.17.1, 2026-12-15)
 
 `api.post({ persona: { name } })` with the name or @handle of one of the city accounts now posts as that account (its handle and picture), so the Co-Storyteller, Night Desk timed posts and macros land on the real account instead of a look-alike. Any other name is still a one-off account. New `api.cityAccount(name)`. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.17.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

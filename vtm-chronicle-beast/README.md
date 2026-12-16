@@ -48,3 +48,7 @@ beast.rouse(actor); beast.slake(actor, 2)
 - All the words on the cards are this suite's own. The rules followed are the VtM 5e core mechanics (Frenzy pool, Remorse pool, the Compulsion table's ranges).
 - Dice are read from wod5e's stored roll (regular dice in `terms[0]`, Hunger dice in `terms[2]`), the same layout Battle Mode's reroll already relies on. If a wod5e update changes that, the roll watcher simply stops posting cards; nothing breaks.
 - Untested in a live Foundry world so far.
+
+## Kept out of the Chronicle (0.2.3, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

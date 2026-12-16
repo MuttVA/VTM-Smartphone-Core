@@ -125,3 +125,7 @@ column. Upright is unchanged.
 ## Not in this version
 
 Cards and cash, ATM trails, Payday at Dawn through Night Desk, Nightfeed sponsorship deposits, casino markers, a Debts view with boons, a coterie account, and the spending trail on Maps. See the design doc for the plan.
+
+## Kept out of the Chronicle (0.4.3, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

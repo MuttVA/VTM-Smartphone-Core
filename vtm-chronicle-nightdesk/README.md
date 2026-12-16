@@ -134,3 +134,7 @@ controls moved to where you'd look for them.
 ## 0.6.3 (2026-12-09): presets per area
 
 With Forge 0.50.0, the Dawn recap names the **Night Desk Dawn recap** preset area, so the preset picked for it on the Forge's Connection tab writes it. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.6.4, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

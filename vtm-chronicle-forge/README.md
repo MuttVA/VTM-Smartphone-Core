@@ -1224,3 +1224,7 @@ SPC and profile writing read flowery and literary ("purple"). The built-in promp
 ## 0.57.1 (2026-12-15)
 
 - The plain-voice rule now asks for GTA-style writing, a mission brief crossed with a Vegas tabloid (blunt facts, dirty details, mean jokes; the spirit of GTA, never its places, brands or characters), instead of "write like a crime reporter", which could read cold.
+
+## Kept out of the Chronicle (0.57.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

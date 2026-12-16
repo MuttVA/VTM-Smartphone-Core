@@ -73,3 +73,7 @@ With **The Beast** active, a contest card that hurts a Kindred gets a GM-only **
 ## Requirements
 
 - Mind's Theater (this world's installed version or newer) and the `wod5e` system, both already active — Battle Mode stays dormant otherwise and says so in the console.
+
+## Kept out of the Chronicle (0.24.1, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

@@ -128,3 +128,7 @@ game.coteries.setVisibility(coterieId, userId, 'hidden' | 'known' | 'member')
 `createCoterie(name)` — is unaffected.
 
 Hooks: `vtm-chronicle-coteries.memberAdded`, `.memberRemoved`, `.deleted`.
+
+## Kept out of the Chronicle (0.4.8, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

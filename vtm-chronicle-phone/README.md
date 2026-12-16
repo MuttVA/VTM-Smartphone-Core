@@ -654,3 +654,7 @@ example.
 A shared Map (Google Maps embed — needs your own Google Cloud API key) and
 Relationships are planned as separate modules on top of this shell.
 Messages, Contacts, Weather, and Calendar already ship.
+
+## Kept out of the Chronicle (0.36.1, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

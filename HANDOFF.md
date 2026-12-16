@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-15**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-16**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -26,31 +26,31 @@ without the earlier conversations.
 
 | Module | Version |
 |---|---|
-| minds-theater | 0.28.0 |
-| minds-theater-wod5e (Battle Mode) | 0.24.0 |
-| vtm-chronicle-ambiance (Jukebox) | 0.13.1 |
-| vtm-chronicle-beast | 0.2.2 |
+| minds-theater | 0.28.1 |
+| minds-theater-wod5e (Battle Mode) | 0.24.1 |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.2 |
+| vtm-chronicle-beast | 0.2.3 |
 | vtm-chronicle-clock | 0.2.3 |
-| vtm-chronicle-combat-fx | 0.3.1 |
-| vtm-chronicle-core | 0.8.1 |
-| vtm-chronicle-costoryteller | 1.3.0 |
-| vtm-chronicle-coteries | 0.4.7 |
-| vtm-chronicle-export | 0.2.0 |
-| vtm-chronicle-forge | 0.57.1 |
-| vtm-chronicle-heat (Heat) | 0.1.1 |
-| vtm-chronicle-nightdesk | 0.6.3 |
-| vtm-chronicle-phone | 0.36.0 |
-| vtm-chronicle-phone-bank | 0.4.2 |
+| vtm-chronicle-combat-fx | 0.3.2 |
+| vtm-chronicle-core | 0.9.0 |
+| vtm-chronicle-costoryteller | 1.3.1 |
+| vtm-chronicle-coteries | 0.4.8 |
+| vtm-chronicle-export | 0.2.1 |
+| vtm-chronicle-forge | 0.57.2 |
+| vtm-chronicle-heat (Heat) | 0.1.2 |
+| vtm-chronicle-nightdesk | 0.6.4 |
+| vtm-chronicle-phone | 0.36.1 |
+| vtm-chronicle-phone-bank | 0.4.3 |
 | vtm-chronicle-phone-calendar | 0.6.1 |
-| vtm-chronicle-phone-calls | 0.9.0 (branch claude/project-thread-xyebl9) |
-| vtm-chronicle-phone-contacts | 0.15.1 |
-| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.17.1 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.3.2 |
-| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
-| vtm-chronicle-phone-map (Nocturne Maps) | 1.6.1 |
-| vtm-chronicle-phone-messages | 0.14.3 |
+| vtm-chronicle-phone-calls | 0.9.1 (branch claude/project-thread-xyebl9) |
+| vtm-chronicle-phone-contacts | 0.15.2 |
+| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.2 |
+| vtm-chronicle-phone-feed (Nightfeed) | 0.17.2 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.7 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.3.3 |
+| vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
+| vtm-chronicle-phone-map (Nocturne Maps) | 1.6.2 |
+| vtm-chronicle-phone-messages | 0.14.4 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
 | vtm-chronicle-scout (Scene Scout) | 0.16.0 |
@@ -66,6 +66,14 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Keep out of the Chronicle (Core 0.9.0)
+
+Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenzo Armani to be taken out of the Chronicle in every way: they belong to another chronicle that uses none of the suite, and only need their sheets to roll.
+- Core 0.9.0 `scripts/kept-out.js`: actor flag `flags.vtm-chronicle-core.keptOut`; Actors right-click *Keep out of the Chronicle* / *Bring back into the Chronicle* (GM); keeping out purges suite data (other suite flags on the actor, Wire + Beast nightLog entries, Theater actorShelf, Calls numbers, Co-ST prep draft rosters). The Wire drops any event about a kept-out actor. A one-time seed (`keptOutSeeded` world setting) flags the three on the first GM load.
+- Every module: `const chronicleActors = () => ...filter(!keptOut)` replaces `game.actors.contents/filter/find/map` (57 files). Roll/actor hooks skip kept-out speakers (Beast `isKindred`, Battle Mode strikes/feel/auras/chronicle, Combat FX, Co-ST runner/live, Ambiance muffle); Forge Revise and Nightfeed sheet buttons, Theater shelf/menu skip them. `game.actors.get(id)` lookups are left alone (their stored ids were purged).
+- **Rule for new code:** never list `game.actors` directly; use the file's `chronicleActors()` helper, and guard new roll/actor hooks with the keptOut flag.
+- Test: tests/kept-out-test.mjs (13). Untested in real Foundry.
 
 ## What changed recently (2026-12-15, night): Co-Storyteller 1.2.0, Vesper's full reach
 

@@ -107,3 +107,7 @@ version won't show correctly — just delete and re-add them.
   Chronicle UI look; live refresh when calls, texts or groups change. Not yet
   tried in Foundry (checked with `tests/contacts-test.mjs` and the browser
   stand-in `tests/browser/contacts-smoke.mjs`).
+
+## Kept out of the Chronicle (0.15.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

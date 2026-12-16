@@ -246,3 +246,7 @@ hour. **Not checked:** in Foundry.
 ## Changelog
 
 - 1.6.1 (2026-12-15): `api.removePin(id)` (GM), so the Co-Storyteller can undo and delete pins. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (1.6.2, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

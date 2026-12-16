@@ -49,3 +49,7 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   own declared Actor type labels (`CONFIG.Actor.typeLabels`), so it reads
   correctly for whatever actor types wod5e (or any other system) defines —
   nothing here is hardcoded to vampire/ghoul/mortal/hunter/werewolf/spc.
+
+## Kept out of the Chronicle (0.2.1, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

@@ -163,3 +163,7 @@ Chronicle Wire as `call.tapped`.
 - Call history isn't pruned, so the shared store grows slowly over a long
   campaign. Not a problem at any realistic table's call volume, just worth
   knowing it's there.
+
+## Kept out of the Chronicle (0.9.1, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.

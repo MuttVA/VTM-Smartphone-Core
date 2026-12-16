@@ -155,3 +155,7 @@ to upload and to load for whoever opens the thread.
 ## Presets per area (0.14.3, 2026-12-09)
 
 With Forge 0.50.0, the NPC text drafts name the **Messages** preset area, so the preset picked for Messages on the Forge's Connection tab writes them. Not yet tried in Foundry.
+
+## Kept out of the Chronicle (0.14.4, 2026-12-16)
+
+Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.
