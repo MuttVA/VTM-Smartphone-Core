@@ -206,49 +206,50 @@ async function payCash (job, actorId, amount) {
   return res?.status === 'ok'
 }
 
-// ------------------------------------------------------------- crew chat (Messages 0.14.2+)
+// ------------------------------------------------------------- the encrypted chat (0.3)
 
-const MSG_ID = 'vtm-chronicle-phone-messages'
 const firstName = (actorId) => actorName(actorId).split(' ')[0]
 
-/** Taking a job puts the crew (and the SPC, when it's an Actor) into one Messages group. Returns the group id. */
-async function crewChat (job, actorId) {
-  if (!setting('crewChat', true)) return job.groupId
-  const msg = api(MSG_ID)
-  if (!msg?.createGroup) return job.groupId
-  const giver = job.giverActorId && game.actors.get(job.giverActorId) ? job.giverActorId : null
-  try {
-    if (job.groupId && msg.getGroup?.(job.groupId)) {
-      await msg.addToGroup(job.groupId, giver ?? job.crew[0], actorId)
-      if (giver) {
-        // 0.2.6: the group may be the one the offer went out in, which people who haven't taken it can read:
-        // the first taker hears the details one to one, the group only hears who's in.
-        const first = job.crew.length <= 1
-        await msg.sendGroup(job.groupId, giver, first ? `${firstName(actorId)}'s in.` : `${firstName(actorId)} is in too. Play nice.`)
-        const brief = String(job.brief || '').split(/(?<=[.!?])\s+/)[0]
-        if (first && job.offerGroup && brief && msg.send) await msg.send(giver, actorId, `You're in. ${brief}`)
-      }
-      return job.groupId
+/** Every job's chat: world setting `chats` { jobId: [{ id, by (actorId, or null for the giver), text, at, sys }] }. */
+export function getChats () {
+  try { return game.settings.get(MODULE_ID, 'chats') ?? {} } catch { return {} }
+}
+export function chatOf (jobId) {
+  const list = getChats()[jobId]
+  return Array.isArray(list) ? list : []
+}
+/** Who is in a job's chat: everyone it was offered to or who took it, less who passed. */
+export function chatMembers (job) {
+  return [...new Set([...job.offeredTo, ...job.crew])].filter(id => job.crew.includes(id) || !job.declined.includes(id))
+}
+export const chatOpen = (job) => ['offered', 'active'].includes(job?.status)
+
+/** Lead GM: add a line and buzz everyone in the chat but the sender. */
+async function chatSay (job, by, text, { sys = false, buzz = true } = {}) {
+  const t = String(text ?? '').trim().slice(0, 1000)
+  if (!t) return null
+  const all = getChats()
+  const line = { id: foundry.utils.randomID(), by: by ?? null, text: t, at: Date.now(), sys: !!sys }
+  all[job.id] = [...(Array.isArray(all[job.id]) ? all[job.id] : []), line].slice(-300)
+  await game.settings.set(MODULE_ID, 'chats', all)
+  if (buzz) {
+    const who = by ? firstName(by) : job.giverName
+    const ownerOf = new Set(by ? ownersOf(by).map(u => u.id) : [])
+    for (const id of chatMembers(job).filter(x => x !== by)) {
+      const users = ownersOf(id).filter(u => !ownerOf.has(u.id))
+      if (users.length) await notify(users, { icon: 'fa-solid fa-lock', title: `${who} · ${job.title}`, body: sys ? t : 'Encrypted message', params: { jobId: job.id, actorId: id, chat: true } })
     }
-    // A crew chat needs someone to talk to: the SPC, or a second crew member.
-    if (!giver && job.crew.length < 2) return null
-    const group = await msg.createGroup(giver ?? job.crew[0], `Job: ${job.title}`.slice(0, 60), job.crew)
-    if (!group?.id) return null
-    if (giver) {
-      const brief = String(job.brief || '').split(/(?<=[.!?])\s+/)[0]
-      await msg.sendGroup(group.id, giver, brief ? `You're in. ${brief}` : 'You\'re in. Talk here, not on the street.')
-    }
-    return group.id
-  } catch (err) {
-    console.warn(`${MODULE_ID} | crew chat failed`, err)
-    return job.groupId
+    if (by) await notify(gmUsers(), { icon: 'fa-solid fa-lock', title: `${who} · ${job.title}`, body: t, params: { jobId: job.id, chat: true } })
   }
+  return line
 }
 
-async function crewChatSay (job, text) {
-  const msg = api(MSG_ID)
-  if (!job.groupId || !msg?.sendGroup || !job.giverActorId || !text) return
-  try { await msg.sendGroup(job.groupId, job.giverActorId, text) } catch { /* the group may be gone */ }
+/** The mission is over: its chat is gone, for everyone, at once. */
+async function burnChat (...jobIds) {
+  const all = getChats()
+  let changed = false
+  for (const id of jobIds) if (id in all) { delete all[id]; changed = true }
+  if (changed) await game.settings.set(MODULE_ID, 'chats', all)
 }
 
 // ------------------------------------------------------------- the finish card + sting
@@ -273,7 +274,7 @@ function finishFor (job, kind, lines) {
 
 // ------------------------------------------------------------- ops
 
-const GM_ONLY = new Set(['save', 'offer', 'resolve', 'remove', 'expireDawn', 'saveTemplate', 'removeTemplate', 'warm'])
+const GM_ONLY = new Set(['burn', 'save', 'offer', 'resolve', 'remove', 'expireDawn', 'saveTemplate', 'removeTemplate', 'warm'])
 
 const OPS = {
   /** GM: create or edit a job. Only drafts and offers can be edited freely. */
@@ -305,9 +306,9 @@ const OPS = {
   },
 
   /**
-   * GM: send the job out. The SPC texts the pitch to each character it's offered to (one buzz:
-   * the text); with no text possible, the phone gets a Hustle notification instead. Each character
-   * hears about a job once; nudge: true reminds everyone who hasn't answered.
+   * GM: send the job out. 0.3: the SPC's pitch goes into the job's encrypted chat in Dead Drop and
+   * each character it's offered to gets one buzz that opens it. Each character hears about a job
+   * once; nudge: true reminds everyone who hasn't answered.
    */
   async offer ({ jobId, nudge = false }) {
     const job = getJob(jobId)
@@ -333,40 +334,19 @@ const OPS = {
     for (const actorId of boardTargets) {
       await notify(ownersOf(actorId), { title: `${next.giverName} posted a job`, body: `${next.title} · ${payLine(next)}`, params: { jobId, actorId } })
     }
-    const textOffers = game.settings.get(MODULE_ID, 'textOffers')
-    const messages = api('vtm-chronicle-phone-messages')
-    // 0.2.6: offered to more than one character, the SPC texts them all in one group chat (it becomes the
-    // job's chat); someone added later joins that group. One character gets a one-to-one text.
-    const groupable = textOffers && !nudge && next.giverActorId && game.actors.get(next.giverActorId) && next.pitch && messages?.createGroup && messages?.sendGroup
-    const grouped = new Set()
-    if (groupable && targets.length) {
-      try {
-        const existing = next.offerGroup && next.groupId && messages.getGroup?.(next.groupId) ? next.groupId : null
-        if (existing) {
-          for (const id of targets) await messages.addToGroup(existing, next.giverActorId, id)
-          if (await messages.sendGroup(existing, next.giverActorId, `${targets.map(firstName).join(', ')}: ${next.pitch}`)) targets.forEach(id => grouped.add(id))
-        } else if (targets.length > 1) {
-          const group = await messages.createGroup(next.giverActorId, `Job: ${next.title}`.slice(0, 60), targets)
-          if (group?.id && await messages.sendGroup(group.id, next.giverActorId, next.pitch)) {
-            targets.forEach(id => grouped.add(id))
-            next = await patchJob(jobId, j => ({ ...j, groupId: group.id, offerGroup: true }))
-          }
-        }
-      } catch (err) { console.warn(`${MODULE_ID} | group text failed`, err) }
+    // 0.3: the pitch arrives in the job's encrypted chat in Dead Drop (not in Messages). Each new
+    // person buzzes once; someone added later sees the pitch again, addressed to them.
+    if (targets.length && !nudge && next.pitch) {
+      const said = chatOf(jobId).some(l => !l.by && !l.sys)
+      await chatSay(next, null, said ? `${targets.map(firstName).join(', ')}: ${next.pitch}` : next.pitch, { buzz: false })
     }
     for (const actorId of targets) {
-      if (grouped.has(actorId)) continue
-      let texted = false
-      if (textOffers && next.giverActorId && messages?.send && next.pitch && !nudge) {
-        try { texted = !!(await messages.send(next.giverActorId, actorId, next.pitch)) } catch (err) { console.warn(`${MODULE_ID} | text failed`, err) }
-      }
-      if (!texted) {
-        await notify(ownersOf(actorId), {
-          title: nudge ? `${next.giverName} is waiting` : `${next.giverName} has work`,
-          body: `${next.title} · ${payLine(next)}`,
-          params: { jobId, actorId }
-        })
-      }
+      await notify(ownersOf(actorId), {
+        icon: 'fa-solid fa-lock',
+        title: nudge ? `${next.giverName} is waiting` : `${next.giverName} has work`,
+        body: nudge ? next.title : 'Encrypted message. Open Dead Drop.',
+        params: { jobId, actorId, chat: !nudge && !!next.pitch }
+      })
     }
     if (fresh) {
       wire('job.offered', {
@@ -393,8 +373,7 @@ const OPS = {
     }))
     const pins = await placePins(next)
     next = await patchJob(jobId, j => ({ ...j, pins }))
-    const groupId = await crewChat(next, actorId)
-    if (groupId !== next.groupId) next = await patchJob(jobId, j => ({ ...j, groupId }))
+    await chatSay(next, null, next.crew.length > 1 ? `${firstName(actorId)} is in too.` : `${firstName(actorId)}'s in.`, { sys: true })
     const who = actorName(actorId)
     wire('job.accepted', {
       title: `${who} ${verdict === 'join' ? 'joins' : 'takes'} ${next.giverName}'s job: ${next.title}`,
@@ -501,8 +480,8 @@ const OPS = {
         await notify(ownersOf(actorId), { title: `${next.giverName}`, body: note || 'Forget the job. It\'s off.', params: { jobId } })
       }
     }
-    // The SPC's last word lands in the crew chat too.
-    await crewChatSay(next, note || (outcome === 'done' ? GRADES[g].line : outcome === 'failed' ? 'You blew it. Lose this number for a while.' : 'It\'s off. Forget you heard about it.'))
+    // The mission is over: its chat deletes itself.
+    await burnChat(jobId)
     // Follow-ups: unlock the ones this outcome opens, drop the rest.
     const { unlock, drop } = chainNext(getJobs(), jobId, outcome)
     for (const id of drop) await patchJob(id, j => ({ ...j, status: 'cancelled', outcome: 'Never happened.', resolvedAt: Date.now() }))
@@ -545,6 +524,7 @@ const OPS = {
     if (!job) return { status: 'error' }
     if (job.status === 'active') return { status: 'error', reason: 'active' }
     await clearPins(job)
+    await burnChat(jobId)
     // Follow-ups waiting on it become plain drafts.
     await saveJobs(getJobs().filter(j => j.id !== jobId).map(j => (j.chainFrom === jobId ? { ...j, chainFrom: null, status: j.status === 'waiting' ? 'draft' : j.status } : j)))
     return { status: 'ok' }
@@ -555,7 +535,24 @@ const OPS = {
     const ids = expiringAtDawn(getJobs())
     if (!ids.length) return { status: 'ok', expired: [] }
     await saveJobs(getJobs().map(j => (ids.includes(j.id) ? { ...j, status: 'expired', resolvedAt: Date.now() } : j)))
+    await burnChat(...ids)
     return { status: 'ok', expired: ids }
+  },
+
+  /** Someone in the chat says something. actorId: the character speaking (a GM leaves it out to speak as the giver). */
+  async say ({ jobId, actorId = null, text = '' }) {
+    const job = getJob(jobId)
+    if (!job || !chatOpen(job)) return { status: 'error', reason: 'closed' }
+    if (actorId && !chatMembers(job).includes(actorId)) return { status: 'error' }
+    const line = await chatSay(job, actorId, text)
+    return line ? { status: 'ok', line } : { status: 'error' }
+  },
+
+  /** Lead GM: wipe the chats of jobs that are no longer running (left over from before 0.3). */
+  async burn () {
+    const open = new Set(getJobs().filter(chatOpen).map(j => j.id))
+    await burnChat(...Object.keys(getChats()).filter(id => !open.has(id)))
+    return { status: 'ok' }
   }
 }
 

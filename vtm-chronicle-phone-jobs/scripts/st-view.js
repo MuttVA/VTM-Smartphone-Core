@@ -4,7 +4,8 @@
  */
 
 import { JOB_TYPES, VEGAS_SPOTS, BOON_LEVELS, TRUST_TIERS, HOLDING_KINDS, CHAIN_WHEN, GRADES, typeOf, payLine, draftFromType, fillPlace, normalizeJob, parseCash, money, defaultHeat, OPEN, CLOSED, giverKey, trustWith, templateFromJob } from './rules.js'
-import { getJobs, getJob, request, appName, actorName, playerCharacters, faceOf, possibleGivers } from './store.js'
+import { getJobs, getJob, request, appName, actorName, playerCharacters, faceOf, possibleGivers, chatOpen, chatOf } from './store.js'
+import { chatScreen, bindChat, unreadIn } from './chat.js'
 import { esc, riskFangs, mugshot, logo } from './player-view.js'
 import { forgeReady, draftJob, suggestJobs } from './forge-link.js'
 import { quickState, quickScreen, bindQuick } from './quick.js'
@@ -21,7 +22,8 @@ export function marks (job) {
     job.suggested ? '<i class="fa-solid fa-wand-magic-sparkles" title="Suggested"></i>' : '',
     job.open ? `<i class="fa-solid fa-thumbtack" title="On the open board${job.minTrust ? ` (${TRUST_TIERS[job.minTrust].label}+)` : ''}"></i>` : '',
     job.chainFrom ? '<i class="fa-solid fa-link" title="A follow-up"></i>' : '',
-    job.holding ? '<i class="fa-solid fa-house-chimney" title="At a place a player holds"></i>' : ''
+    job.holding ? '<i class="fa-solid fa-house-chimney" title="At a place a player holds"></i>' : '',
+    chatOpen(job) && unreadIn(job.id, null) ? `<i class="fa-solid fa-lock is-unread" title="${unreadIn(job.id, null)} new in the chat"></i>` : ''
   ].join('')
 }
 
@@ -187,6 +189,7 @@ function detailScreen (state) {
             ${job.status === 'draft' && job.suggested ? `<button class="hj-btn is-go" data-act="approve"><i class="fa-solid fa-check"></i> Approve and send</button>` : ''}
             ${job.status === 'draft' && !job.suggested ? `<button class="hj-btn is-go" data-act="offer"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-paper-plane"></i> Send the offer</button>` : ''}
             ${job.status === 'active' ? `<button class="hj-btn is-go" data-act="settle"><i class="fa-solid fa-gavel"></i> Settle it</button>` : ''}
+            ${chatOpen(job) ? `<button class="hj-btn is-chat" data-act="chat"><i class="fa-solid fa-lock"></i> Chat as ${esc(job.giverName.split(' ')[0])}${unreadIn(job.id, null) ? `<b class="hj-dot">${unreadIn(job.id, null)}</b>` : chatOf(job.id).length ? ` <small>(${chatOf(job.id).length})</small>` : ''}</button>` : ''}
             ${job.status === 'offered' && waiting.length ? `<button class="hj-btn is-ghost" data-act="nudge"${state.busy ? ' disabled' : ''}><i class="fa-solid fa-bell"></i> Nudge ${waiting.length === 1 ? esc(actorName(waiting[0]).split(' ')[0]) : `the ${waiting.length} who haven't answered`}</button>` : ''}
             <div class="hj-actions is-row">
               <button class="hj-btn is-ghost" data-act="edit"><i class="fa-solid fa-pen"></i> Edit</button>
@@ -270,7 +273,10 @@ export function renderStoryteller (el, state, ctx) {
   if (state.screen === 'quick' && !state.q) state.screen = 'list'
   const screen = state.screen === 'quick' ? quickScreen(state)
     : state.screen === 'settle' ? settleScreen(state)
-      : state.screen === 'edit' && state.draft ? editScreen(state) : state.screen === 'job' ? detailScreen(state) : listScreen(state)
+      : state.screen === 'edit' && state.draft ? editScreen(state)
+        : state.screen === 'chat' && getJob(state.jobId) ? chatScreen(getJob(state.jobId), null, state)
+          : state.screen === 'job' ? detailScreen(state) : listScreen(state)
+  if (state.screen === 'chat' && !getJob(state.jobId)) state.screen = 'list'
   el.innerHTML = `<div class="hj is-st hj-screen-${state.screen}">${screen}</div>`
   const root = el.firstElementChild
   const act = (name, fn) => root.querySelectorAll(`[data-act="${name}"]`).forEach(b => b.addEventListener('click', fn))
@@ -285,6 +291,11 @@ export function renderStoryteller (el, state, ctx) {
   act('suggest', () => suggestTonight(state, ctx))
 
   if (state.screen === 'quick') return bindQuick(root, state, ctx, go)
+  if (state.screen === 'chat') {
+    const job = getJob(state.jobId)
+    if (job) bindChat(root, job, null, state, { back: () => go({ screen: 'job', chatDraft: '', chatFocus: false }), rerender: () => ctx.rerender() })
+    return
+  }
   if (state.screen === 'settle') {
     const job = getJob(state.jobId)
     if (job) bindSettle(root, job, state.settle, { redraw: () => ctx.rerender(), done: () => go({ screen: 'job', settle: null }) })
@@ -312,6 +323,7 @@ export function renderStoryteller (el, state, ctx) {
       ctx.rerender()
     })
     act('settle', () => go({ screen: 'settle', settle: null }))
+    act('chat', () => go({ screen: 'chat' }))
     act('approve', () => { const j = getJob(state.jobId); if (j) go({ screen: 'quick', q: quickState({ draft: structuredClone(j), step: 3 }) }) })
     act('follow', () => go({ screen: 'quick', q: quickState({ chainFrom: state.jobId }) }))
     act('usual', async () => {
@@ -329,7 +341,7 @@ export function renderStoryteller (el, state, ctx) {
     })
     act('remove', async () => {
       const DialogV2 = foundry.applications?.api?.DialogV2
-      const ok = DialogV2 ? await DialogV2.confirm({ window: { title: 'Delete job' }, content: '<p>Delete this job for good? It disappears from everyone\'s Hustle history too.</p>' }).catch(() => false) : true
+      const ok = DialogV2 ? await DialogV2.confirm({ window: { title: 'Delete job' }, content: '<p>Delete this job for good? It disappears from everyone\'s Dead Drop history too.</p>' }).catch(() => false) : true
       if (!ok) return
       const res = await run('remove', { jobId: state.jobId })
       if (res?.status === 'ok') go({ screen: 'list' })

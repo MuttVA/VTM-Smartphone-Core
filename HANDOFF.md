@@ -47,7 +47,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.1 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.6 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.3.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.6.1 |
 | vtm-chronicle-phone-messages | 0.14.3 |
@@ -299,6 +299,15 @@ handouts into Phone cards and news into Nightfeed cards (when = the beat's
 scene). Tonight: the beat's texts/news with Send now (the click is the
 approval), Find a picture. Also fixed the missing `Card.job` label. Tests: 199
 pass. Not tried in Foundry.
+
+## What changed recently (2026-12-16): Dead Drop encrypted chat
+
+Dead Drop 0.3.0 (Poorly's ask): job talk moved out of Messages into each job's own encrypted chat
+(`scripts/chat.js`, world setting `chats` {jobId: [{id, by, text, at, sys}]}, ops `say` and GM-only
+`burn`). Members = offeredTo + crew less who passed; the GM speaks as the giver (actorId null). The chat
+is deleted in `resolve`, `remove`, `expireDawn`, and swept by `burn` on the lead GM's ready. Read marks
+are per user in localStorage. 0.2.6's Messages group offers and `groupId`/`offerGroup` are no longer used
+(fields kept in normalizeJob for old data). Tests: 118 pass. Not tried in Foundry.
 
 ## What changed recently (2026-12-09): Dead Drop icon
 

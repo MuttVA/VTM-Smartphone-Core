@@ -1,4 +1,4 @@
-/* VtM Chronicle Suite — Phone: Hustle.
+/* VtM Chronicle Suite — Phone: Dead Drop (was Hustle).
    After-hours crime app: near-black, a hot neon pink, blood red for danger, gold for money.
    Every rule is scoped under .hj (phone CSS is global). */
 
@@ -426,3 +426,38 @@ body.vtmc-reduce-motion .hj-finish, body.vtmc-reduce-motion .hj-finish-card, bod
 #vtm-phone-frame[data-orient="wide"] .hj-body.hj-form { padding-inline: max(14px, calc((100% - 640px) / 2)); }
 .hj-col-a, .hj-col-b { display: contents; }
 .hj-col-a > *, .hj-col-b > * { flex-shrink: 0; }
+
+/* ---- 0.3: the encrypted chat (one per job, deletes itself when the job ends) */
+.hj-btn.is-chat { position: relative; background: rgba(63, 211, 154, 0.12); color: var(--hj-good); border: 1px solid rgba(63, 211, 154, 0.4); font-weight: 700; font-size: 13px; }
+.hj-btn.is-chat .hj-dot { position: static; margin-left: 4px; }
+.hj-btn.is-chat small { color: var(--hj-muted); font-weight: 500; }
+.hj-chip.is-msg { color: var(--hj-good) !important; background: rgba(63, 211, 154, 0.14) !important; }
+.hj-marks .is-unread { color: var(--hj-good); }
+.hj-head.is-chat { gap: 8px; padding: 10px 10px 8px; border-bottom: 1px solid var(--hj-line); background: rgba(8, 4, 6, 0.7); }
+.hj-chat-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.hj-chat-title b { font-size: 15px; overflow-wrap: anywhere; }
+.hj-chat-title small { font-size: 11px; color: var(--hj-muted); overflow-wrap: anywhere; }
+.hj-chat-title small i { color: var(--hj-good); font-size: 9px; }
+.hj-chat-body { padding: 8px 10px 10px; gap: 8px; }
+.hj-e2e { align-self: center; max-width: 92%; text-align: center; font-size: 11px; color: var(--hj-muted); background: rgba(63, 211, 154, 0.08); border: 1px solid rgba(63, 211, 154, 0.25); border-radius: 10px; padding: 6px 10px; }
+.hj-e2e i { color: var(--hj-good); }
+.hj-msgs { display: flex; flex-direction: column; gap: 8px; }
+.hj-msg { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
+.hj-msg .hj-mug.is-s { width: 24px; height: 24px; font-size: 10px; }
+.hj-msg-body { min-width: 0; max-width: 78%; background: var(--hj-card-2); border: 1px solid var(--hj-line); border-radius: 14px 14px 14px 4px; padding: 6px 10px 4px; }
+.hj-msg-body b { display: block; font-size: 11px; color: var(--hj-neon); overflow-wrap: anywhere; }
+.hj-msg-body p { overflow-wrap: anywhere; white-space: normal; }
+.hj-msg-body time { display: block; text-align: right; font-size: 9px; color: var(--hj-muted); margin-top: 2px; }
+.hj-msg.is-mine { justify-content: flex-end; }
+.hj-msg.is-mine .hj-msg-body { background: linear-gradient(135deg, rgba(var(--hj-neon-rgb), 0.85), #9d0f2c); border-color: transparent; border-radius: 14px 14px 4px 14px; color: #fff; }
+.hj-msg.is-mine .hj-msg-body time { color: rgba(255, 255, 255, 0.7); }
+.hj-msg.is-sys { justify-content: center; }
+.hj-msg.is-sys span { font-size: 11px; color: var(--hj-muted); background: rgba(255, 255, 255, 0.05); border-radius: 999px; padding: 3px 10px; text-align: center; }
+.hj-chat-bar { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--hj-line); background: rgba(8, 4, 6, 0.85); }
+.hj .hj-chat-in { flex: 1; min-width: 0; resize: none; border-radius: 18px; padding: 8px 12px; max-height: 96px; line-height: 1.3; }
+.hj-chat-send { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; text-align: center; background: var(--hj-neon); color: #fff; box-shadow: 0 0 12px rgba(var(--hj-neon-rgb), 0.5); }
+.hj-chat-send:disabled { opacity: 0.5; }
+.hj-burned { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 48px 18px; }
+.hj-burned > i { font-size: 34px; color: var(--hj-blood); margin-bottom: 4px; animation: hj-burn 1.2s ease-out; }
+.hj-burned p:first-of-type { font-weight: 800; font-size: 16px; }
+@keyframes hj-burn { from { transform: scale(1.6); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }

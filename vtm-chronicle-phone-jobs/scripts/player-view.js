@@ -6,7 +6,8 @@
  */
 
 import { jobsFor, statsFor, canAccept, payLine, money, JOB_TYPES, typeOf, payoutFor, boardFor, giverKey, trustWith, trustList, coldEntry, TRUST_TIERS } from './rules.js'
-import { MODULE_ID, getJobs, getJob, getCold, request, appName, faceOf, actorName, nowCtx } from './store.js'
+import { MODULE_ID, getJobs, getJob, getCold, request, appName, faceOf, actorName, nowCtx, chatMembers, chatOpen } from './store.js'
+import { chatScreen, bindChat, unreadIn } from './chat.js'
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
@@ -68,10 +69,12 @@ function jobCard (job, actor, kind, many, { locked = false } = {}) {
     : ''
   const whose = many ? `<span class="hj-chip">${esc(actor.name.split(' ')[0])}</span>` : ''
   const when = kind === 'offer' || kind === 'board' ? `<span class="hj-when">${ago(job.offeredAt)}</span>` : ''
+  const unread = (kind === 'offer' || kind === 'active') && chatOpen(job) && chatMembers(job).includes(actor.id) ? unreadIn(job.id, [actor.id]) : 0
+  const lock = unread ? `<span class="hj-chip is-msg"><i class="fa-solid fa-lock"></i> ${unread}</span>` : ''
   return `<button class="hj-card is-${kind}${locked ? ' is-locked' : ''}" data-open="${esc(job.id)}" data-as="${esc(actor.id)}">
     ${mugshot(job)}
     <span class="hj-card-main">
-      <span class="hj-card-from">${esc(job.giverName)}${when}${verdict === 'join' ? ' <span class="hj-chip is-hot">Crew wanted</span>' : ''}${locked ? ` <span class="hj-chip is-lock"><i class="fa-solid fa-lock"></i> ${esc(TRUST_TIERS[job.minTrust].label)}</span>` : ''}${whose}</span>
+      <span class="hj-card-from">${esc(job.giverName)}${when}${verdict === 'join' ? ' <span class="hj-chip is-hot">Crew wanted</span>' : ''}${lock}${locked ? ` <span class="hj-chip is-lock"><i class="fa-solid fa-lock"></i> ${esc(TRUST_TIERS[job.minTrust].label)}</span>` : ''}${whose}</span>
       <span class="hj-card-title">${esc(job.title)}</span>
       <span class="hj-card-meta"><i class="${t.icon}"></i> ${esc(t.label)} · <b class="hj-gold">${esc(payLine(job))}</b></span>
       ${progress}
@@ -191,10 +194,10 @@ function detailScreen (actors, state) {
   const each = payoutFor({ ...job, crew: inCrew ? job.crew : [...job.crew, actor.id] })
   const crew = job.crew.map(id => `<span class="hj-crew-face">${mugshot({ giverName: actorName(id), giverActorId: id }, 'is-s')}<span>${esc(actorName(id))}</span></span>`).join('')
   const map = job.place && Number.isFinite(job.place.lat) && game.modules.get('vtm-chronicle-phone-map')?.active ? `<button class="hj-btn is-ghost" data-act="map"><i class="fa-solid fa-map-location-dot"></i> Show on map</button>` : ''
-  const msgs = game.modules.get('vtm-chronicle-phone-messages')?.active
-  const text = inCrew && job.groupId && msgs
-    ? '<button class="hj-btn is-ghost" data-act="crew"><i class="fa-solid fa-comments"></i> Crew chat</button>'
-    : job.giverActorId && msgs ? `<button class="hj-btn is-ghost" data-act="text"><i class="fa-solid fa-comment"></i> Text ${esc(job.giverName.split(' ')[0])}</button>` : ''
+  // 0.3: the job's own encrypted chat (no more Messages texts). Open while the job runs; gone when it ends.
+  const inChat = chatOpen(job) && chatMembers(job).includes(actor.id)
+  const unread = inChat ? unreadIn(job.id, actors.map(a => a.id)) : 0
+  const text = inChat ? `<button class="hj-btn is-chat" data-act="chat"><i class="fa-solid fa-lock"></i> Encrypted chat${unread ? `<b class="hj-dot">${unread}</b>` : ''}</button>` : ''
   const steps = inCrew && job.steps.length
     ? `<div class="hj-label">The job <span class="hj-muted">${job.steps.filter(s => s.done).length}/${job.steps.length}</span></div><ul class="hj-steps">${job.steps.map(s => `<li><label class="hj-step${s.done ? ' is-done' : ''}"><input type="checkbox" data-step="${esc(s.id)}"${s.done ? ' checked' : ''}${job.status !== 'active' || state.busy ? ' disabled' : ''}><span>${esc(s.text)}</span></label></li>`).join('')}</ul>`
     : ''
@@ -261,10 +264,25 @@ export function renderPlayer (el, actors, state, ctx) {
   }
   const scroll = el.querySelector('.hj-body')?.scrollTop ?? 0
   const sameScreen = el.dataset.hjScreen === `${state.screen}:${state.jobId ?? ''}:${state.tab ?? ''}`
-  el.innerHTML = `<div class="hj hj-screen-${state.screen}">${state.screen === 'job' ? detailScreen(actors, state) : homeScreen(actors, state)}</div>`
+  let chatJob = null
+  let chatMe = null
+  if (state.screen === 'chat') {
+    chatJob = getJob(state.jobId)
+    const ids = chatJob ? chatMembers(chatJob) : []
+    chatMe = actors.find(a => a.id === state.asActor && ids.includes(a.id))?.id ?? actors.find(a => ids.includes(a.id))?.id ?? null
+    // Not (or no longer) in this chat: show the job page. A closed chat still shows "deleted itself" to whoever was in it.
+    if (!chatJob || (!chatMe && chatOpen(chatJob))) state.screen = 'job'
+    else if (!chatMe) chatMe = actors.find(a => chatJob.crew.includes(a.id) || chatJob.offeredTo.includes(a.id))?.id ?? actors[0].id
+    if (chatMe) state.asActor = chatMe
+  }
+  el.innerHTML = `<div class="hj hj-screen-${state.screen}">${state.screen === 'chat' ? chatScreen(chatJob, chatMe, state) : state.screen === 'job' ? detailScreen(actors, state) : homeScreen(actors, state)}</div>`
   el.dataset.hjScreen = `${state.screen}:${state.jobId ?? ''}:${state.tab ?? ''}`
   if (sameScreen) { const b = el.querySelector('.hj-body'); if (b) b.scrollTop = scroll }
   const root = el.firstElementChild
+  if (state.screen === 'chat') {
+    bindChat(root, chatJob, chatMe, state, { back: () => { state.screen = 'job'; state.chatDraft = ''; state.chatFocus = false; ctx.rerender() }, rerender: () => ctx.rerender() })
+    return
+  }
   root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; ctx.rerender() }))
   root.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('click', () => { state.repActor = b.dataset.rep; ctx.rerender() }))
   root.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { state.screen = 'job'; state.jobId = b.dataset.open; state.asActor = b.dataset.as; ctx.rerender() }))
@@ -287,14 +305,7 @@ export function renderPlayer (el, actors, state, ctx) {
     const job = getJob(state.jobId)
     if (job?.place) ctx.openApp?.('vtm-chronicle-phone-map', { focus: { lat: job.place.lat, lng: job.place.lng, label: `Job: ${job.title}` } })
   })
-  act('crew', () => {
-    const job = getJob(state.jobId)
-    if (job?.groupId) ctx.openApp?.('vtm-chronicle-phone-messages', { groupId: job.groupId })
-  })
-  act('text', () => {
-    const job = getJob(state.jobId)
-    if (job?.giverActorId) ctx.openApp?.('vtm-chronicle-phone-messages', { actorId: job.giverActorId })
-  })
+  act('chat', () => { state.screen = 'chat'; ctx.rerender() })
   root.querySelectorAll('[data-step]').forEach(box => box.addEventListener('change', () => {
     run('step', { jobId: state.jobId, stepId: box.dataset.step, done: box.checked, actorId: as() })
   }))

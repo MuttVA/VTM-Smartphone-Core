@@ -1,0 +1,82 @@
+/**
+ * Dead Drop 0.3: the encrypted chat. Each mission has one chat inside Dead Drop (not in Messages):
+ * the SPC's pitch, everyone it went to, and the crew once they're in. When the mission ends (paid,
+ * blown, called off or gone cold) the chat deletes itself, for everyone, at once.
+ */
+
+import { MODULE_ID, chatOf, chatMembers, chatOpen, request, appName, actorName, faceOf } from './store.js'
+import { esc, mugshot } from './player-view.js'
+
+// ---- read marks (per user, this browser)
+const READ_KEY = () => `${MODULE_ID}.read.${game.user?.id ?? 'x'}`
+function readMarks () { try { return JSON.parse(localStorage.getItem(READ_KEY()) ?? '{}') ?? {} } catch { return {} } }
+export function markRead (jobId) {
+  const lines = chatOf(jobId)
+  const marks = readMarks()
+  marks[jobId] = lines.at(-1)?.at ?? Date.now()
+  try { localStorage.setItem(READ_KEY(), JSON.stringify(marks)) } catch { /* private mode */ }
+}
+/** Lines in a job's chat after this user last looked, not said by `mine` (their characters, or null for the GM). */
+export function unreadIn (jobId, mine = []) {
+  const since = Number(readMarks()[jobId]) || 0
+  return chatOf(jobId).filter(l => l.at > since && !(l.by ? mine.includes(l.by) : mine === null)).length
+}
+
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
+/**
+ * The chat screen. me: the character speaking (a player), or null for the Storyteller speaking as the giver.
+ */
+export function chatScreen (job, me, state) {
+  const lines = chatOf(job.id)
+  const open = chatOpen(job)
+  const member = me === null || chatMembers(job).includes(me)
+  const crew = chatMembers(job)
+  const bubble = (l) => {
+    if (l.sys) return `<li class="hj-msg is-sys"><span>${esc(l.text)}</span></li>`
+    const mine = me === null ? !l.by : l.by === me
+    const name = l.by ? actorName(l.by) : job.giverName
+    const face = l.by ? mugshot({ giverName: name, giverActorId: l.by, giverImg: faceOf(l.by) }, 'is-s') : mugshot(job, 'is-s')
+    return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${esc(l.text).replace(/\n/g, '<br>')}</p><time>${clock(l.at)}</time></div></li>`
+  }
+  const body = !open
+    ? `<div class="hj-burned"><i class="fa-solid fa-fire"></i><p>This chat deleted itself.</p><p class="hj-muted">When a job ends, its messages go with it.</p></div>`
+    : `<div class="hj-e2e"><i class="fa-solid fa-lock"></i> End-to-end encrypted. Deletes itself when the job ends.</div>
+      <ul class="hj-msgs">${lines.length ? lines.map(bubble).join('') : '<li class="hj-msg is-sys"><span>No messages yet.</span></li>'}</ul>`
+  const who = crew.map(id => actorName(id).split(' ')[0]).join(', ')
+  return `<header class="hj-head is-chat"><button class="hj-icon-btn" data-chat="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
+      ${mugshot(job, 'is-s')}<span class="hj-chat-title"><b>${esc(job.giverName)}</b><small><i class="fa-solid fa-lock"></i> ${esc(job.title)}${who ? ` · ${esc(who)}` : ''}</small></span></header>
+    <div class="hj-body hj-chat-body">${body}</div>
+    ${open && member ? `<form class="hj-chat-bar" autocomplete="off"><textarea class="hj-chat-in" rows="1" placeholder="${me === null ? `As ${esc(job.giverName.split(' ')[0])}…` : 'Message'}" maxlength="1000">${esc(state.chatDraft ?? '')}</textarea><button type="submit" class="hj-chat-send" aria-label="Send"${state.chatBusy ? ' disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button></form>` : ''}`
+}
+
+/** Wires the chat. back() leaves it. */
+export function bindChat (root, job, me, state, { back, rerender }) {
+  root.querySelector('[data-chat="back"]')?.addEventListener('click', back)
+  const list = root.querySelector('.hj-chat-body')
+  if (list) list.scrollTop = list.scrollHeight
+  markRead(job.id)
+  const input = root.querySelector('.hj-chat-in')
+  const form = root.querySelector('.hj-chat-bar')
+  if (input) {
+    const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(96, input.scrollHeight)}px` }
+    grow()
+    if (state.chatFocus) { input.focus(); input.setSelectionRange(input.value.length, input.value.length) }
+    input.addEventListener('input', () => { state.chatDraft = input.value; grow() })
+    input.addEventListener('focus', () => { state.chatFocus = true })
+    input.addEventListener('blur', () => { state.chatFocus = false })
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form?.requestSubmit() } })
+  }
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const text = String(input?.value ?? '').trim()
+    if (!text || state.chatBusy) return
+    state.chatBusy = true
+    const res = await request('say', { jobId: job.id, actorId: me, text })
+    state.chatBusy = false
+    if (res?.status === 'ok') { state.chatDraft = ''; state.chatFocus = true } else if (res?.status === 'offline') ui.notifications.warn(`${appName()}: no Storyteller is online to pass that on.`)
+    else ui.notifications.warn(`${appName()}: that didn't send${res?.reason === 'closed' ? ' (the job is over)' : ''}.`)
+    rerender()
+  })
+}
+

@@ -1,7 +1,7 @@
 /**
  * VtM Chronicle Suite — Phone: Dead Drop (mission jobs; called Hustle before 0.2)
  *
- * Storyteller characters text players with jobs: a pickup at Fremont, a debt to collect, a honey trap,
+ * Storyteller characters send players jobs in an encrypted chat: a pickup at Fremont, a debt to collect, a honey trap,
  * wet work. Players take or pass on the phone; the spot drops on their map; the Storyteller settles
  * it and the money lands in their bank and the boon in their Contacts. A blown job can bring Heat.
  *
@@ -13,9 +13,11 @@
  *   quick.js        0.2: the three-step quick job; picker.js the short From list; places.js map and places
  *   settle.js       0.2: Clean / Messy / Bonus / Blown and who showed up; desk.js the Night Desk panel
  *   finish.js       0.2: the full-screen finish card; suggest.js suggested jobs (Co-Storyteller, Forge)
+ *   chat.js         0.3: each job's encrypted chat, which deletes itself when the job ends
  */
 
-import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn, charactersOf, APP_GLYPH, DEFAULT_NAME } from './store.js'
+import { MODULE_ID, listenSocket, setPhone, getJobs, request, appName, watchDawn, charactersOf, APP_GLYPH, DEFAULT_NAME, isLeadGM, chatMembers, chatOpen } from './store.js'
+import { unreadIn } from './chat.js'
 import { jobsFor } from './rules.js'
 import { renderPlayer } from './player-view.js'
 import { renderStoryteller } from './st-view.js'
@@ -67,16 +69,10 @@ Hooks.once('init', () => {
     scope: 'world', config: true, type: String, default: DEFAULT_NAME,
     onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() }
   })
-  game.settings.register(MODULE_ID, 'textOffers', {
-    name: `${MODULE_ID}.settings.textOffers.name`,
-    hint: `${MODULE_ID}.settings.textOffers.hint`,
-    scope: 'world', config: true, type: Boolean, default: true
-  })
-  game.settings.register(MODULE_ID, 'crewChat', {
-    name: `${MODULE_ID}.settings.crewChat.name`,
-    hint: `${MODULE_ID}.settings.crewChat.hint`,
-    scope: 'world', config: true, type: Boolean, default: true
-  })
+  // 0.3: offers and crew talk live in Dead Drop's own encrypted chat; these two are kept only so old worlds load.
+  game.settings.register(MODULE_ID, 'textOffers', { scope: 'world', config: false, type: Boolean, default: false })
+  game.settings.register(MODULE_ID, 'crewChat', { scope: 'world', config: false, type: Boolean, default: false })
+  game.settings.register(MODULE_ID, 'chats', { scope: 'world', config: false, type: Object, default: {}, onChange: () => { redrawAll(); game.modules.get('vtm-chronicle-phone')?.api?.refreshHomeScreens?.() } })
   game.settings.register(MODULE_ID, 'finishCard', {
     name: `${MODULE_ID}.settings.finishCard.name`,
     hint: `${MODULE_ID}.settings.finishCard.hint`,
@@ -99,6 +95,8 @@ Hooks.once('ready', () => {
   injectStylesheet()
   listenSocket()
   watchDawn()
+  // 0.3: chats of jobs that already ended (or from before this version) are wiped on start.
+  if (isLeadGM()) request('burn').catch(() => {})
   Hooks.on(`${MODULE_ID}.finish`, (card) => { try { showFinish(card) } catch (err) { console.warn(`${MODULE_ID} | finish card failed`, err) } })
   game.modules.get(MODULE_ID).api = {
     /** Every job, normalized. */
@@ -126,7 +124,7 @@ Hooks.once('ready', () => {
      *   { giver, type, title, pitch, place, cash, boon, offerTo: [names], brief, secret, why }
      */
     suggest: (spec) => suggestJob(spec),
-    /** 0.2.5, GM: send a saved job out (the giver texts the pitch). */
+    /** 0.2.5, GM: send a saved job out (the giver's pitch lands in the job's encrypted chat). */
     offer: (jobId) => (game.user.isGM ? request('offer', { jobId }) : Promise.resolve(null)),
     /** 0.2.5, GM: delete a job that was never sent (a draft or a waiting follow-up). Returns true when removed. */
     async remove (jobId) {
@@ -168,7 +166,10 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     badge: (user, pinnedActor) => {
       const jobs = getJobs()
       const ids = new Set()
-      for (const a of charactersOf(user, pinnedActor)) for (const j of jobsFor(jobs, a.id).offers) ids.add(j.id)
+      const mine = charactersOf(user, pinnedActor).map(a => a.id)
+      for (const id of mine) for (const j of jobsFor(jobs, id).offers) ids.add(j.id)
+      // 0.3: plus any running job with new lines in its encrypted chat.
+      for (const j of jobs) if (chatOpen(j) && chatMembers(j).some(id => mine.includes(id)) && unreadIn(j.id, mine)) ids.add(j.id)
       return ids.size
     },
     render: (contentEl, context) => {
@@ -180,7 +181,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
       const token = foundry.utils.randomID()
       contentEl.dataset.hjMount = token
       const params = context.params ?? {}
-      const state = params.jobId ? { screen: 'job', jobId: params.jobId, asActor: params.actorId ?? null }
+      const state = params.jobId ? { screen: params.chat ? 'chat' : 'job', jobId: params.jobId, asActor: params.actorId ?? null }
         : params.quick && storyteller ? { screen: 'quick', q: quickState() }
           : { screen: storyteller ? 'list' : 'home' }
       const mount = { el: contentEl, token, state, draw: null }
