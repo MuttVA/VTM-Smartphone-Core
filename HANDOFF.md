@@ -47,7 +47,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.1 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.1 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.6 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.5 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.2.6 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.1 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.6.1 |
 | vtm-chronicle-phone-messages | 0.14.3 |

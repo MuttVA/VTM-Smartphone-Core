@@ -220,7 +220,14 @@ async function crewChat (job, actorId) {
   try {
     if (job.groupId && msg.getGroup?.(job.groupId)) {
       await msg.addToGroup(job.groupId, giver ?? job.crew[0], actorId)
-      if (giver) await msg.sendGroup(job.groupId, giver, `${firstName(actorId)} is in too. Play nice.`)
+      if (giver) {
+        // 0.2.6: the group may be the one the offer went out in, which people who haven't taken it can read:
+        // the first taker hears the details one to one, the group only hears who's in.
+        const first = job.crew.length <= 1
+        await msg.sendGroup(job.groupId, giver, first ? `${firstName(actorId)}'s in.` : `${firstName(actorId)} is in too. Play nice.`)
+        const brief = String(job.brief || '').split(/(?<=[.!?])\s+/)[0]
+        if (first && job.offerGroup && brief && msg.send) await msg.send(giver, actorId, `You're in. ${brief}`)
+      }
       return job.groupId
     }
     // A crew chat needs someone to talk to: the SPC, or a second crew member.
@@ -278,7 +285,7 @@ const OPS = {
     if (i >= 0) {
       const keep = jobs[i]
       // Who is on it and what has happened is not the form's business.
-      Object.assign(next, { status: keep.status, crew: keep.crew, declined: keep.declined, sentTo: keep.sentTo, pins: keep.pins, paid: keep.paid, offeredAt: keep.offeredAt, acceptedAt: keep.acceptedAt, resolvedAt: keep.resolvedAt })
+      Object.assign(next, { status: keep.status, crew: keep.crew, declined: keep.declined, sentTo: keep.sentTo, pins: keep.pins, paid: keep.paid, groupId: keep.groupId, offerGroup: keep.offerGroup, offeredAt: keep.offeredAt, acceptedAt: keep.acceptedAt, resolvedAt: keep.resolvedAt })
       moved = keep.status === 'active' && !samePlace(keep.place, next.place)
       jobs[i] = next
     } else {
@@ -317,7 +324,7 @@ const OPS = {
       boardTargets = playerCharacters().map(a => a.id).filter(id => !job.sentTo.includes(id) && !targets.includes(id) && !job.crew.includes(id) && !job.declined.includes(id))
         .filter(id => { const s = standing(job, id, jobs, cold); return !s.cold && s.tier.id >= job.minTrust })
     }
-    const next = await patchJob(jobId, j => ({
+    let next = await patchJob(jobId, j => ({
       ...j,
       status: j.status === 'draft' ? 'offered' : j.status,
       offeredAt: j.offeredAt || Date.now(),
@@ -328,7 +335,27 @@ const OPS = {
     }
     const textOffers = game.settings.get(MODULE_ID, 'textOffers')
     const messages = api('vtm-chronicle-phone-messages')
+    // 0.2.6: offered to more than one character, the SPC texts them all in one group chat (it becomes the
+    // job's chat); someone added later joins that group. One character gets a one-to-one text.
+    const groupable = textOffers && !nudge && next.giverActorId && game.actors.get(next.giverActorId) && next.pitch && messages?.createGroup && messages?.sendGroup
+    const grouped = new Set()
+    if (groupable && targets.length) {
+      try {
+        const existing = next.offerGroup && next.groupId && messages.getGroup?.(next.groupId) ? next.groupId : null
+        if (existing) {
+          for (const id of targets) await messages.addToGroup(existing, next.giverActorId, id)
+          if (await messages.sendGroup(existing, next.giverActorId, `${targets.map(firstName).join(', ')}: ${next.pitch}`)) targets.forEach(id => grouped.add(id))
+        } else if (targets.length > 1) {
+          const group = await messages.createGroup(next.giverActorId, `Job: ${next.title}`.slice(0, 60), targets)
+          if (group?.id && await messages.sendGroup(group.id, next.giverActorId, next.pitch)) {
+            targets.forEach(id => grouped.add(id))
+            next = await patchJob(jobId, j => ({ ...j, groupId: group.id, offerGroup: true }))
+          }
+        }
+      } catch (err) { console.warn(`${MODULE_ID} | group text failed`, err) }
+    }
     for (const actorId of targets) {
+      if (grouped.has(actorId)) continue
       let texted = false
       if (textOffers && next.giverActorId && messages?.send && next.pitch && !nudge) {
         try { texted = !!(await messages.send(next.giverActorId, actorId, next.pitch)) } catch (err) { console.warn(`${MODULE_ID} | text failed`, err) }

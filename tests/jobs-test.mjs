@@ -240,7 +240,7 @@ const finishes = []
 modules['vtm-chronicle-phone-messages'].api.createGroup = async (by, name, members) => { const g = { id: `grp${groups.length}`, by, name, members: [...members], msgs: [] }; groups.push(g); return g }
 modules['vtm-chronicle-phone-messages'].api.getGroup = (id) => groups.find(g => g.id === id) ?? null
 modules['vtm-chronicle-phone-messages'].api.addToGroup = async (id, by, who) => { groups.find(g => g.id === id).members.push(who) }
-modules['vtm-chronicle-phone-messages'].api.sendGroup = async (id, from, text) => { groups.find(g => g.id === id)?.msgs.push({ from, text }) }
+modules['vtm-chronicle-phone-messages'].api.sendGroup = async (id, from, text) => { const m = { from, text }; groups.find(g => g.id === id)?.msgs.push(m); return m }
 modules['vtm-chronicle-heat'] = { active: true, api: { raise: async (id, n, why) => heatRaised.push({ id, n, why }) } }
 modules['vtm-chronicle-phone-holdings'] = { active: true, api: { hit: async (spec) => hits.push(spec), state: () => ({ props: [] }) } }
 modules['vtm-chronicle-soundboard'] = { active: true, api: { play: (id, o) => plays.push({ id, ...o }), pads: () => [{ id: 'st-jackpot' }, { id: 'st-sirens' }, { id: 'st-riser' }] } }
@@ -292,6 +292,24 @@ ok((await S.request('accept', { jobId: bid, actorId: 'a2' })).status === 'ok', '
 res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', open: true, minTrust: 3 } })
 await S.request('offer', { jobId: res.job.id })
 ok((await S.request('accept', { jobId: res.job.id, actorId: 'a2' })).reason === 'locked', 'inner-circle board jobs are locked to strangers')
+
+// 0.2.6: an offer to several characters goes out as one group text
+const textsBefore = texts.length
+const gBefore = groups.length
+res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', pitch: 'Two of you. Tonight.', brief: 'The package is hot. Do not open it.', offeredTo: ['a1', 'a2'], crewMax: 2 } })
+const gj = res.job.id
+await S.request('offer', { jobId: gj })
+const og = groups[gBefore]
+ok(groups.length === gBefore + 1 && og.by === 'spc' && og.members.join() === 'a1,a2' && og.msgs[0].text === 'Two of you. Tonight.', 'offer to two: one group chat from the SPC with the pitch')
+ok(texts.length === textsBefore && S.getJob(gj).groupId === og.id && S.getJob(gj).offerGroup, 'no separate one-to-one texts; the group is the job\'s chat')
+await S.request('accept', { jobId: gj, actorId: 'a1' })
+ok(groups.length === gBefore + 1 && og.msgs.at(-1).text === "Mara's in." && texts.at(-1)?.t === 'a1' && /package is hot/.test(texts.at(-1).text), 'first taker: the group hears who is in, the details go one to one')
+await S.request('accept', { jobId: gj, actorId: 'a2' })
+ok(/Dex is in too/.test(og.msgs.at(-1).text), 'second taker announced in the same chat')
+res = await S.request('save', { job: { type: 'pickup', giverActorId: 'spc', giverName: 'Vex', pitch: 'Just you.', offeredTo: ['a2'] } })
+const tb = texts.length
+await S.request('offer', { jobId: res.job.id })
+ok(texts.length === tb + 1 && texts.at(-1).t === 'a2' && texts.at(-1).text === 'Just you.', 'one character still gets a one-to-one text')
 
 // templates
 res = await S.request('saveTemplate', { template: R.templateFromJob(S.getJob(bid), { id: '' }) })

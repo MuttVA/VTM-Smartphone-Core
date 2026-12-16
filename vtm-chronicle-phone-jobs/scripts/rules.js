@@ -199,6 +199,7 @@ export function normalizeJob (raw = {}) {
     open: !!raw.open,
     minTrust: num(raw.minTrust, 0, TRUST_TIERS.length - 1, 0),
     groupId: str(raw.groupId, 40) || null,
+    offerGroup: !!raw.offerGroup,
     chainFrom: str(raw.chainFrom, 40) || null,
     chainWhen: CHAIN_WHEN.includes(raw.chainWhen) ? raw.chainWhen : 'done',
     holding: normalizeHolding(raw.holding),
