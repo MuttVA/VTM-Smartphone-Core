@@ -57,6 +57,7 @@ Check before you answer: is there something here the players can act on tonight?
     words: /\b(?:trap|trial|test|puzzle|riddle|escape|ordeal|obstacle|challenge|heist|chase|investigation|mystery|clue|combat|fight|ambush|initiation)(?:e?s)?\b/i,
     text: `PLAYBOOK: TRAPS, TRIALS AND PUZZLES (things the table plays through)
 Write each one as steps the Storyteller can read straight off the page:
+- What it tests: one plain line on what this trial is really asking of this character, and why the one running it cares.
 - Setup: what the character sees, hears and feels, in plain sentences.
 - The problem: what is at stake and how much time there is, said so the player understands the danger.
 - What they can do: the obvious options, including the wrong-but-tempting one.
@@ -64,8 +65,8 @@ Write each one as steps the Storyteller can read straight off the page:
 - Success: exactly what happens.
 - Failure: exactly what it costs (damage type and amount, time, a clue lost, a new danger), and how play continues.
 - The fair clue: what tells a sharp player the right answer, and where it is.
-- The answer: if there is a riddle or a "right" choice, state it in one plain sentence.
-Rules: one problem at a time. Failure moves things forward instead of ending the game, unless death is the stated stake. Never write the player's choice for them. Explain every name, power and object the first time.
+- The answer: if there is a riddle or a "right" choice, give an example of what a player could actually say or do that counts (in their words, not a summary like "a true answer about their habit"), and one plain sentence on why it is right for this character.
+Rules: one problem at a time. Failure moves things forward instead of ending the game, unless death is the stated stake. Never write the player's choice for them. Explain every name, power and object the first time, including people the Storyteller knows but who play an unusual role here (say what that role is).
 Check before you answer: could the Storyteller run this without asking you a single question?`
   },
   dialogue: {

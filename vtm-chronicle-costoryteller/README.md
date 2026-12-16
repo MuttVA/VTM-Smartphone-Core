@@ -429,3 +429,5 @@ Poorly could not follow Vesper's plan for Salem's Trials: unexplained names (Vig
 ## Craft playbooks (1.9.0, 2026-12-16)
 
 Poorly asked whether Vesper could be taught how to do session prep, characters and worldbuilding instead of fixing one symptom at a time. `scripts/playbooks.js` holds five playbooks (Session prep, Characters, Worldbuilding, Traps/trials/puzzles, Dialogue). Each says what a Storyteller needs from that kind of work, in what order, with rules and a "check before you answer". `pickPlaybooks` reads the message (and the last two the Storyteller sent, for follow-ups like "redo it") and picks at most two; they go with that message only, under HOW TO DO THIS KIND OF WORK. Quick depth skips them. The window shows a "Playbook: ..." line under the turn.
+
+1.9.1: Poorly checked the redone Salem's Trials. The layout worked, but "the answer" was still a summary ("a true answer about Salem's habit of checking what a kindness will cost"). The challenge playbook now asks for an example of what a player could actually say, why it's right for this character, a "what it tests" line first, and an explanation of any known person playing an unusual role (Vigil).
