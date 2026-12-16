@@ -419,3 +419,5 @@ Poorly opened a new chat with "use your edit cards now". Vesper read the chronic
 ## SPCs talk like real people (1.8.3, 2026-12-16)
 
 Poorly found Vesper's doorstep scene for Sunday Love unreal: every line a polished zinger, lists of three, a punchline rhythm, and Sunday explaining her own feelings. `runner.js SPOKEN_VOICE` (short ordinary lines, questions, repeats, trailing off, deflection instead of explained motives, reacting to who is at the door first, at most one line that sticks, speech matched to the person, a not-this/this example) goes into the Session Runner's system rules and Vesper's HOW YOU WRITE for any SPC lines she voices.
+
+1.8.4: Poorly asked whether the rule covers every kind of SPC. It leaned on hesitant speech, so it now names different registers (Prince, fixer, Brujah enforcer, dealer, cop, old Ventrue, tourist, ghoul), keeps eloquent and charming people eloquent, and limits repeating and trailing off to nervous, tired, drunk or cornered people.
