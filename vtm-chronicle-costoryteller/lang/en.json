@@ -581,7 +581,19 @@
       "PocketFill": "Get names",
       "SkipName": "Swap for another name",
       "WarmStart": "Warm start: after the outline, write the first place and the first SPC ahead so they open at once",
-      "BeastWatch": "Beast watch: a GM-only line when a character reaches Hunger 4 or rolls a messy critical or bestial failure"
+      "BeastWatch": "Beast watch: a GM-only line when a character reaches Hunger 4 or rolls a messy critical or bestial failure",
+      "Depth": "Depth",
+      "DepthHint": "How much the Runner writes from here on. Quick comes back fastest, for mid-scene answers. The outline at the start is always written in full.",
+      "DepthName": {
+        "quick": "Quick",
+        "normal": "Normal",
+        "deep": "Deep"
+      },
+      "DepthTip": {
+        "quick": "Short and fast: one read-aloud paragraph, two of everything, a lighter read of the chronicle.",
+        "normal": "The full write-up.",
+        "deep": "Prep mode: longer, with every list filled and follow-ups under every dialogue branch."
+      }
     },
     "Conversations": "Conversations",
     "SettingsTitle": "Settings: {name}",

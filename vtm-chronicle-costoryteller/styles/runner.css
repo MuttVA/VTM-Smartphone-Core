@@ -213,3 +213,10 @@ button.vtm-run-pool.is-roll i { font-size: 10px; margin-right: 3px; }
 .vtm-run-pocketname .vtm-run-row, .vtm-run-person .vtm-run-row { margin-top: 2px; gap: 6px; }
 .vtm-run-pocketname .vtm-cost-btn, .vtm-run-person .vtm-cost-btn { padding: 2px 8px; font-size: 12px; }
 .vtm-cost-switch.is-wrap { white-space: normal; align-items: flex-start; }
+
+/* 1.5.0: the depth dial */
+.vtm-run-depth { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; }
+.vtm-run-depth > span { opacity: .75; margin-right: 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.vtm-run-depthbtn { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--cost-line); background: transparent; color: inherit; cursor: pointer; font-size: 12px; line-height: 20px; width: auto; }
+.vtm-run-depthbtn.is-on { background: var(--cost-accent, #b3122e); border-color: transparent; color: #fff; }
+.vtm-run-depth > small { opacity: .65; margin-left: 6px; }

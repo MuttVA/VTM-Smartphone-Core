@@ -15,12 +15,12 @@
 import { isConfigured } from './forge-bridge.js'
 import { renderMarkdown, escapeHtml as esc } from './markdown.js'
 import { MODULE_ID } from './store.js'
-import { elapsed, readAloudOf, rollEncounter, parsePool, nightClock } from './runner.js'
+import { elapsed, readAloudOf, rollEncounter, parsePool, nightClock, DEPTHS } from './runner.js'
 import {
   getRun, listRuns, startRun, writeOutline, describePlace, writeDialogue, continueDialogue, writeEncounter, writeEvent, writeMission, askRunner,
   writeRecap, endRun, resumeRun, deleteRun, postToChat, bumpHunger, logNote, touchRun, tableNow, allPcs, placeChoices, peopleChoices,
   preppedSessions, onRunner, goQuiet, goLoud, warmState, requestRoll, onRolled, fitBeast, personOf, setRemembers, makeSheet, fillPocket, usePocket,
-  skipPocket, pocketFilling, gameNow
+  skipPocket, pocketFilling, gameNow, runnerDepth, setRunnerDepth
 } from './runner-world.js'
 import { QUIET } from './runner.js'
 
@@ -251,7 +251,9 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   quickbar (run) {
     const dis = this.busy ? 'disabled' : ''
+    const depth = runnerDepth()
     return `<div class="vtm-run-quick">
+      <div class="vtm-run-depth" title="${esc(L('DepthHint'))}"><span>${L('Depth')}</span>${DEPTHS.map(d => `<button type="button" class="vtm-run-depthbtn ${d === depth ? 'is-on' : ''}" data-depth="${d}" ${dis} title="${esc(L(`DepthTip.${d}`))}">${L(`DepthName.${d}`)}</button>`).join('')}<small>${esc(L(`DepthTip.${depth}`))}</small></div>
       <datalist id="vtm-run-places">${placeChoices(run).map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
       <datalist id="vtm-run-people">${peopleChoices(run).map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>
       <div class="vtm-run-qrow">
@@ -547,6 +549,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     })
 
     // quick bar
+    on('[data-depth]', (e, n) => { setRunnerDepth(n.dataset.depth).then(() => this.draw()) })
     on('[data-act="go"]', () => { const p = val('place'); if (p) this.work(L('Describing', { place: p }), (signal, onStatus) => describePlace(run, p, { signal, onStatus })) })
     on('[data-act="meet"]', () => { const p = val('spc'); if (p) this.work(L('Talking', { name: p }), (signal, onStatus) => writeDialogue(run, p, { situation: run.where ? `at ${run.where}` : '', signal, onStatus })) })
     enter('place', 'go')

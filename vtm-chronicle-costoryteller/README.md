@@ -342,3 +342,11 @@ From a real dry run in the Storyteller's world (updates/dry-run.js):
 - **Facts stay put.** What SPCs told the players in live conversation is passed on as settled facts, and a conversation's next turn sees the answers its prepared branches already gave (Ricky's list of gifts changed between the two).
 - **No cut-off text.** Prose fields get four times the room, and anything still too long ends on a word with an ellipsis instead of mid-word.
 - **Empty replies retry once** (the outline came back empty from the AI service).
+
+## Depth dial (1.5.0, 2026-12-16)
+
+A Quick / Normal / Deep dial at the top of the Runner's quick bar (client setting `runnerDepth`). It shapes every place, dialogue, reply, encounter, event, mission and Beast note from then on:
+- **Quick**: one read-aloud paragraph (90 words at most), one or two sentences per field, two of everything, three dialogue branches without follow-ups, and a lighter read of the chronicle (the first 24,000 characters of context, which hold the Always pages). For mid-scene answers.
+- **Normal**: as before.
+- **Deep**: prep mode, longer, with every list filled and follow-ups under every branch.
+The opening outline and the name pocket ignore the dial.

@@ -91,6 +91,7 @@ Hooks.once('init', () => {
   client('includeTable', Boolean, true)
   client('lastConversation', String, '')
   client('togglePosition', Object, null)
+  client('runnerDepth', String, 'normal') // 1.5.0: the Runner's Quick / Normal / Deep dial
 
   game.keybindings?.register?.(MODULE_ID, 'runner', {
     name: `${MODULE_ID}.Runner.KeyOpen`,

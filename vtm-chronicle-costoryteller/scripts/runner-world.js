@@ -22,7 +22,8 @@ import {
   normalizeState, tableBlock, storySoFar, runnerSystem, outlineRequest, placeRequest, dialogueRequest, turnRequest, encounterRequest, eventRequest,
   missionRequest, askRequest, recapRequest, normalizeOutline, normalizeTurn, NORMALIZE, newRun, normalizeRun, addEntry, meet, readJson, findIn,
   gistOf, quietPlan, KEEP_RUNS, parsePool, rollResult, beastNote, beastRequest, normalizeBeast, normalizePerson, personKey, rememberFrom, memoryBlock,
-  normalizePocketName, pocketRequest, uid
+  normalizePocketName, pocketRequest, uid,
+  depthNote, normalizeDepth
 } from './runner.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
@@ -234,9 +235,16 @@ function system (year) {
   return runnerSystem({ city, year, tone: TONE_NOTE, precedence: MEMORY_PRECEDENCE, name, persona })
 }
 
-async function context (about, present) {
+/** 1.5.0: the depth dial (client setting runnerDepth). */
+export const runnerDepth = () => normalizeDepth(setting('runnerDepth', 'normal'))
+export async function setRunnerDepth (d) { await game.settings.set(MODULE_ID, 'runnerDepth', normalizeDepth(d)); changed() }
+// Quick reads a lighter slice of the chronicle: the Always pages come first in the context, so the cut keeps them
+const QUICK_CONTEXT = 24000
+
+async function context (about, present, { full = false } = {}) {
   try {
     const got = await requestContext({ about, present: present ?? presentNames?.() ?? [], pressures: true })
+    if (!full && runnerDepth() === 'quick' && got.text.length > QUICK_CONTEXT) return `${got.text.slice(0, QUICK_CONTEXT)}\n[…the rest of the chronicle left out for a quick answer]`
     return got.text
   } catch (err) {
     console.warn(`${MODULE_ID} | runner context`, err)
@@ -261,8 +269,10 @@ async function settle (pool, obj) {
 }
 
 /** One JSON request. Retries once without JSON mode if the reply can't be read. */
-async function askJson (year, user, { signal, onStatus, label = 'Writing' } = {}) {
-  const messages = [{ role: 'system', content: system(year) }, { role: 'user', content: user }]
+async function askJson (year, user, { signal, onStatus, label = 'Writing', dial = true } = {}) {
+  // 1.5.0: the depth dial shapes every request except the outline (always full)
+  const note = dial ? depthNote(runnerDepth()) : ''
+  const messages = [{ role: 'system', content: system(year) }, { role: 'user', content: note ? `${user}\n\n${note}` : user }]
   const go = json => callModel(messages, { json, temperature: 0.9, timeout: 300000, signal, area: AREA, onText: t => onStatus?.(`${label}… (${t.length.toLocaleString()} characters)`) })
   // 1.4.0: an empty answer from the service gets one more try (the dry run's outline came back empty once)
   let r
@@ -298,11 +308,11 @@ export async function writeOutline (run, { signal, onStatus = () => {} } = {}) {
   onStatus('Reading the chronicle and the sheets…')
   const t = tableNow(run)
   const pcNames = t.states.filter(s => s.pc).map(s => s.name)
-  const ctx = await context([run.focus, ...pcNames, 'tonight session threads'].join('\n'))
+  const ctx = await context([run.focus, ...pcNames, 'tonight session threads'].join('\n'), undefined, { full: true })
   const n = await names(`tonight's session in ${chronicleCity()}: new SPCs, encounters`, 10)
   const user = outlineRequest({ table: tableBlock(t), context: ctx, focus: run.focus, prepped: preppedText(run.prepId), minutes: run.minutes, names: n.text })
   onStatus('Writing tonight\'s outline…')
-  const obj = await askJson(t.year, user, { signal, onStatus, label: 'Writing tonight\'s outline' })
+  const obj = await askJson(t.year, user, { signal, onStatus, label: 'Writing tonight\'s outline', dial: false })
   await settle(n.pool, obj)
   run.outline = normalizeOutline(obj)
   if (!run.log.some(e => e.kind === 'intro')) addEntry(run, 'intro', `Intro: ${run.outline.title}`, run.outline.intro)
@@ -838,7 +848,7 @@ export async function fillPocket (run) {
       got = (r.pool ?? []).map(p => normalizePocketName(p))
     }
     if (!got.length) {
-      const obj = await askJson(tableNow(run).year, pocketRequest({ city: chronicleCity(), count: need, avoid: [...(run.pocket ?? []).map(p => p.name), ...run.met.map(m => m.name)] }), { label: 'Names' })
+      const obj = await askJson(tableNow(run).year, pocketRequest({ city: chronicleCity(), count: need, avoid: [...(run.pocket ?? []).map(p => p.name), ...run.met.map(m => m.name)] }), { label: 'Names', dial: false })
       got = (Array.isArray(obj?.names) ? obj.names : []).map(n => normalizePocketName(typeof n === 'string' ? { name: n } : n))
     }
     const seen = new Set([...(run.pocket ?? []).map(n => n.name.toLowerCase()), ...run.met.map(m => m.name.toLowerCase())])

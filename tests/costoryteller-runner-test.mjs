@@ -151,4 +151,10 @@ assert.ok(placed.whoIsHere[0].hook.length > 300 && placed.whoIsHere[0].hook.leng
 assert.ok(/word…$/.test(placed.whoIsHere[0].hook), 'a cut ends on a word with an ellipsis')
 assert.match(R.turnRequest({ dialogue: { spc: 'Ricky', branches: [{ success: { reveals: '$41,000 in pink straps' } }] }, said: 'hi' }), /ALREADY BEEN WRITTEN[\s\S]*\$41,000/)
 
+// 1.5.0 depth dial
+assert.equal(R.depthNote('normal'), '')
+assert.match(R.depthNote('quick'), /QUICK[\s\S]*at most 90 words[\s\S]*"followUps": \[\]/)
+assert.match(R.depthNote('deep'), /DEEP/)
+assert.equal(R.normalizeDepth('nope'), 'normal')
+
 console.log('costoryteller-runner-test: all passed')

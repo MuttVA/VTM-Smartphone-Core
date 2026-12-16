@@ -167,6 +167,25 @@ export function factsTonight (log = [], max = 12) {
   return out.slice(-max)
 }
 
+// ------------------------------------------------------------------ depth (1.5.0)
+
+/** The Runner's depth dial: Quick for mid-scene answers in seconds, Normal as written, Deep for prep. */
+export const DEPTHS = ['quick', 'normal', 'deep']
+export const normalizeDepth = d => (DEPTHS.includes(d) ? d : 'normal')
+
+/** The line added to a request for this depth ('' for Normal). Pure. */
+export function depthNote (depth = 'normal') {
+  const d = normalizeDepth(depth)
+  if (d === 'quick') return `DEPTH: QUICK. The players are waiting at the table right now, so answer fast and short, still in the same JSON shape:
+- Read-aloud text: one paragraph, at most 90 words, still concrete and specific to this place and tonight.
+- Every other text field: one or two sentences.
+- Lists: at most 2 entries (people, details, rolls, steps, outs, hooks), and leave the rest empty.
+- Dialogue: 3 branches at most, each with "followUps": [] (no follow-ups).
+- Keep the dice pools. Leave out anything the Storyteller won't need in the next five minutes.`
+  if (d === 'deep') return `DEPTH: DEEP. This is prep, not a waiting table: take the room. Fuller read-aloud, every list filled, follow-ups under every dialogue branch, and more hidden layers, secrets and consequences for the Storyteller.`
+  return ''
+}
+
 // ------------------------------------------------------------------ prompts
 
 export function runnerSystem ({ city = 'Las Vegas', year = '', tone = '', precedence = '', name = 'Co-Storyteller', persona = '' } = {}) {
