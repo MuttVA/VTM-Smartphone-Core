@@ -1228,3 +1228,11 @@ SPC and profile writing read flowery and literary ("purple"). The built-in promp
 ## Kept out of the Chronicle (0.57.2, 2026-12-16)
 
 Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.
+
+## 0.57.3 (2026-12-16)
+
+0.57.0-0.57.1 traded flowery for clipped: strings of short punchy sentences, mirrored epigrams ("The madness is the clan's. The coldness is hers."), "Her method: / The problem:" labels and twist endings ("until warmth becomes pressure"). The "mission brief" wording and a clipped example in the rule taught it.
+
+- **Plain voice** now asks for ordinary sentences of 12 to 25 words joined with and/but/because/so, like a good city sourcebook; the GTA feel is in the content, not in slogan sentences. It bans the clipped tics by name and shows a before/after.
+- **Purple check** also catches colon labels, "until X becomes Y", "...and enjoying it", mirrored epigrams and three or more short sentences in a row.
+- The Schemes and Kindred Nights briefs no longer ask for "method / obstacle" or a closing "momentum" line in a way that invited labels and twists.

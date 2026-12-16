@@ -17,6 +17,19 @@ ok(S.purpleMatches(plain).length === 0, `plain text is clean (got ${JSON.stringi
 ok(S.purpleHits('He wanted not money, but time. Then he left.').length === 0, 'one stray reversal is under the threshold')
 ok(S.purpleMatches('Thin-Blood Alchemy and a luminous smile').length === 1, 'purple words match, Alchemy is not one')
 
+// 0.57.3: the clipped, punchy tics (Evangeline Beaumont, 2026-12-16)
+const clipped = 'The madness is the clan\'s. The coldness is hers. She had it at twenty-three.'
+const scheme = 'She wants Salem to tell her the whole initiation. Her method: tea at her residence and questions rehearsed for a week. The problem: she wants the truth while hiding her own. Ignored, she asks more warmly each time, until warmth becomes pressure.'
+const cl = S.purpleMatches(clipped).map(m => m.label)
+ok(cl.includes('string of short sentences') && cl.includes('mirrored epigram'), 'catches clipped epigrams')
+const sl = S.purpleMatches(scheme).map(m => m.label)
+ok(sl.filter(l => l === 'colon label').length === 2 && sl.includes('"until X becomes Y"'), 'catches colon labels and the twist ending')
+ok(S.purpleMatches(scheme).find(m => m.label === 'colon label').text === 'Her method:', 'label text is clean')
+ok(S.purpleMatches('She lost the house, and she is enjoying it.').length === 1, 'catches "and she is enjoying it"')
+const flowing = 'Her father owned shares in a few cargo ships, and her uncles held enough of his debt to tell him what to do, so most family dinners turned into fights about freight rates. She married a financier at twenty-three and buried him four years later. The money went into hotels.'
+ok(S.purpleMatches(flowing).length === 0, 'flowing plain prose is clean')
+ok(S.PLAIN_VOICE.includes('12 to 25 words') && !S.PLAIN_VOICE.includes('mission brief'), 'the rule asks for ordinary sentences, not mission-brief slogans')
+
 // wired into the profile and SPC checks
 const profile = { epitaph: 'Not a saint, just a buyer', mortalDays: purple, nights: plain, schemes: [{ title: 'Studio', text: plain }] }
 const hits = S.profileMotifHits(profile, ['ledger'])

@@ -43,7 +43,7 @@ export const SCENARIO_RULE = 'Never invent facts about events, operations, trial
  * poetic, purple"). This rule goes into the SPC, profile sheet and profile prose system prompts, and
  * purpleHits() below catches the tics that still get through, so the after-write check rewrites them.
  */
-export const PLAIN_VOICE = 'PLAIN VOICE (a house rule for every line of prose you write): write it GTA-style, like a mission brief crossed with a Vegas tabloid (blunt facts, dirty details, mean jokes; the spirit of GTA, never its places, brands or characters), not like a novelist. Every sentence carries a fact: who, what, where, when, how much, what they did, took, paid or said. Plain, concrete words; short and medium sentences. Dark, crude, sexy and funny wherever the character is, never pretty. Do NOT write: "not X, just Y" or "not X but Y" reversals; similes about feelings or "the way other people..." comparisons; strings of abstract words ("unremarked, essential, shaping everything that followed"); "an almost unnatural quality of...", "something like grief"; a wise-sounding last line to round off a paragraph; an abstract noun where an action belongs (say what they did). Slang, profanity, prices, street names and brand-like detail are welcome where they fit the person.'
+export const PLAIN_VOICE = 'PLAIN VOICE (a house rule for every line of prose you write): write like a good city sourcebook by someone who knows the streets: clear, natural sentences of ordinary length (mostly 12 to 25 words), joined with "and", "but", "because" and "so" the way people talk, in paragraphs that simply tell what happened. Every sentence carries a fact: who, what, where, when, how much, what they did, took, paid or said. The GTA feel lives in the content (crime, money, sex, sleaze, violence, dark comedy), never in slogan-style sentences; jokes and attitude belong in what characters say and do. Do NOT write: sentence fragments or strings of short punchy sentences; a one-liner or twist to end a paragraph, scheme or entry ("until warmth becomes pressure", "and she is enjoying it"); mirrored epigrams ("The madness is the clan\'s. The coldness is hers."); colon labels inside prose ("Her method:", "The problem:"); "not X, just Y" reversals; similes about feelings or "the way other people..." comparisons; strings of abstract words; "an almost unnatural quality of...", "something like grief". Not this: "Her father owned pieces of ships. Her uncles owned pieces of her father." This: "Her father owned shares in a few cargo ships, and her uncles held enough of his debt to tell him what to do, so most family dinners turned into fights about freight rates."'
 
 /** The tics PLAIN_VOICE bans, as patterns; each match counts once. Labels show in the Rules used readout. */
 const AUX = '(?<!\\b(?:did|does|do|was|were|is|are|am|had|has|have|could|would|will|can|should|must|might|may)\\s)'
@@ -57,6 +57,11 @@ const PURPLE = [
   ['abstract triad', /[:—–]\s*[a-z]+,\s+[a-z]+,\s+(?:and\s+)?[a-z]+ing\b/g],
   ['"everything that followed"', /\beverything (?:that )?(?:followed|came after)\b/gi],
   ['"something he could not name"', /\b(?:something|a feeling|a thing) (?:he|she|they|no one) (?:could|can)(?:not|n't) (?:name|explain)\b/gi],
+  // 0.57.3: the punchy, clipped tics an over-corrected "plain" prompt produces
+  ['colon label', /(?:^|[.!?]\s+)(?:Her|His|Their|The) (?:method|problem|catch|play|plan|price|rule|tell|trick|move|angle|hook|twist|risk|cost|bet|move)(?: is| was)?:/g],
+  ['"until X becomes Y"', /\buntil (?:the )?[a-z]+ becomes [a-z]+\b/gi],
+  ['"...and enjoying it"', /,?\s+and (?:she |he |they )?(?:is |are |was )?(?:enjoying|loving|loves|likes|savoring|savouring) (?:it|every minute(?: of it)?)\./gi],
+  ['mirrored epigram', /\b(?:is|was|are) (?:hers|his|theirs|the [a-z]+'s)\./gi],
   ['purple word', /\b(?:luminous|ineffabl[ey]|liminal|ethereal|gossamer|achingly|exquisite(?:ly)?|transcendent|reverent(?:ly)?|incandescent|ephemeral|languid(?:ly)?|sublime|numinous|elegiac|wistful(?:ly)?|resplendent)\b/gi]
 ]
 
@@ -71,7 +76,19 @@ export const plainCheckOn = () => plainCheck
 export function purpleMatches (text) {
   if (!text) return []
   const out = []
-  for (const [label, re] of PURPLE) for (const m of String(text).matchAll(re)) out.push({ label, text: m[0].trim() })
+  for (const [label, re] of PURPLE) for (const m of String(text).matchAll(re)) out.push({ label, text: m[0].replace(/^[.!?]\s*/, '').trim() })
+  // 0.57.3: three or more short sentences (6 words or fewer) in a row read clipped
+  for (const para of String(text).split(/\n+/)) {
+    const sentences = para.match(/[^.!?]+[.!?]+["”’)]*/g) ?? []
+    let run = []
+    const flush = () => { if (run.length >= 3) out.push({ label: 'string of short sentences', text: run.join(' ') }); run = [] }
+    for (const raw of sentences) {
+      const t = raw.trim()
+      if (t.split(/\s+/).filter(Boolean).length <= 6) run.push(t)
+      else flush()
+    }
+    flush()
+  }
   return out
 }
 

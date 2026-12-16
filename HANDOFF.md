@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.3.2 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.57.2 |
+| vtm-chronicle-forge | 0.57.3 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -93,7 +93,7 @@ Poorly asked for Vesper to reach EVERYTHING (Memory, actors, creating actors, De
 
 ## What changed recently (2026-12-15): Forge 0.57.0 plain voice + purple check
 
-Poorly found SPC writing (Sebastian St. Clair) "flowery, poetic, purple". 0.57.1: the rule says GTA-style (mission brief x Vegas tabloid, spirit of GTA only) instead of "crime reporter". Cause: Sebastian's Mortal Days
+Poorly found SPC writing (Sebastian St. Clair) "flowery, poetic, purple". 0.57.1: the rule says GTA-style (mission brief x Vegas tabloid, spirit of GTA only) instead of "crime reporter". 0.57.3 (2026-12-16): that overcorrected into clipped epigrams/labels/twist endings (Evangeline Beaumont); the rule now asks for ordinary 12-25-word sentences and purpleMatches also flags colon labels, "until X becomes Y", "and enjoying it", mirrored epigrams, 3+ short sentences in a row. Cause: Sebastian's Mortal Days
 dates from 2026-12-02 (before the Sin City presets and layering), written only with the built-in profile
 prompt, which asked for "publishable" prose, "evocative" subtitles and section briefs in critic language;
 the presets also described style with adjectives (textured, evocative, vivid). Fix: style.js PLAIN_VOICE
