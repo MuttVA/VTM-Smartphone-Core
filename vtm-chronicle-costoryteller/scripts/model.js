@@ -83,7 +83,7 @@ async function readStream (res, { onText, touch, prog = {} }) {
  * One request. `tools`: OpenAI function definitions (none for the JSON protocol). `toolChoice`: 'auto' | 'none'.
  * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
  */
-export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat', beat: wantBeat = false, thinking = null } = {}) {
+export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat', beat: wantBeat = false, thinking = null, closing = '' } = {}) {
   const conn = getConnection(area)
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
@@ -104,6 +104,16 @@ export async function callModel (messages, { tools = null, toolChoice = 'auto', 
   if (preset) messages = applyPreset(messages, preset)
   // 0.10.1: the Forge's "Keep out of the writing" list too
   if (withMotifRule) messages = withMotifRule(messages)
+  // 1.8.2: the last words of the newest user message (after the preset's reminder): what to answer
+  if (closing) {
+    let j = -1
+    for (let k = messages.length - 1; k >= 0; k--) if (messages[k].role === 'user') { j = k; break }
+    if (j >= 0) {
+      messages = messages.slice()
+      const c = messages[j].content
+      messages[j] = { ...messages[j], content: Array.isArray(c) ? [...c, { type: 'text', text: closing }] : `${c ?? ''}\n\n${closing}` }
+    }
+  }
   rememberSent?.(area, messages)
   const sampling = presetSampling(preset)
   if (sampling.temperature != null) temperature = sampling.temperature
