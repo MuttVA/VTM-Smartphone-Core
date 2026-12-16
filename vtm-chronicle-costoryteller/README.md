@@ -330,3 +330,7 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 ## Opens again (1.3.2, 2026-12-16)
 
 Fixed Co-Storyteller not loading at all (no toggle, window never opened). Since 1.2.0 the tool list read the app names from reach-world.js while reach-world.js was still loading (the two files import each other), which threw "Cannot access 'APPS' before initialization" in some load orders. The app list now lives in the pure reach.js.
+
+## Opens again, for real (1.3.3, 2026-12-16)
+
+The window would not open in Foundry 14.360: the Runner kept its start-form state in a field called `form`, which hides ApplicationV2's own `form`, and Foundry now attaches its submit listener to that, so every render failed ("form.addEventListener is not a function"). The field is now `startForm`.

@@ -48,7 +48,8 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
   abort = null
   open = new Set() // entries shown in full (the newest is always open)
   folded = new Set() // outline sections folded
-  form = { focus: '', minutes: 240, prepId: '', pcIds: null }
+  // 1.3.3: not named `form`: ApplicationV2 has its own `form` (Foundry 14.360 binds listeners to it, and a plain object there stopped the window opening)
+  startForm = { focus: '', minutes: 240, prepId: '', pcIds: null }
   said = {} // entryId -> { text, result }
   askText = ''
   streaming = ''
@@ -134,7 +135,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
   start () {
     const pcs = allPcs()
-    if (!this.form.pcIds) this.form.pcIds = pcs.map(p => p.id)
+    if (!this.startForm.pcIds) this.startForm.pcIds = pcs.map(p => p.id)
     const preps = preppedSessions()
     const runs = listRuns()
     const quiet = setting('quietTable', true)
@@ -147,21 +148,21 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       ${isConfigured() ? '' : `<p class="vtm-run-warn"><i class="fa-solid fa-plug-circle-xmark"></i> ${L('NoAi')}</p>`}
       <section class="vtm-run-block">
         <h3>${L('WhoPlays')}</h3>
-        <div class="vtm-run-pcpick">${pcs.map(p => `<label class="vtm-run-pc ${this.form.pcIds.includes(p.id) ? 'is-on' : ''}"><input type="checkbox" data-pc="${p.id}" ${this.form.pcIds.includes(p.id) ? 'checked' : ''}>${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}<span><b>${esc(p.name)}</b><small>${esc([p.clan, p.player].filter(Boolean).join(' · '))}</small></span>${this.chips(p)}</label>`).join('') || `<p class="vtm-cost-quiet">${L('NoPcs')}</p>`}</div>
+        <div class="vtm-run-pcpick">${pcs.map(p => `<label class="vtm-run-pc ${this.startForm.pcIds.includes(p.id) ? 'is-on' : ''}"><input type="checkbox" data-pc="${p.id}" ${this.startForm.pcIds.includes(p.id) ? 'checked' : ''}>${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}<span><b>${esc(p.name)}</b><small>${esc([p.clan, p.player].filter(Boolean).join(' · '))}</small></span>${this.chips(p)}</label>`).join('') || `<p class="vtm-cost-quiet">${L('NoPcs')}</p>`}</div>
       </section>
       <section class="vtm-run-block">
         <h3>${L('Focus')}</h3>
-        <textarea class="vtm-cost-input" name="focus" rows="3" placeholder="${esc(L('FocusPlaceholder'))}">${esc(this.form.focus)}</textarea>
+        <textarea class="vtm-cost-input" name="focus" rows="3" placeholder="${esc(L('FocusPlaceholder'))}">${esc(this.startForm.focus)}</textarea>
         <div class="vtm-run-row">
-          <label>${L('Length')} <select class="vtm-cost-input" name="minutes">${[120, 180, 240, 300].map(m => `<option value="${m}" ${Number(this.form.minutes) === m ? 'selected' : ''}>${L('Hours', { h: m / 60 })}</option>`).join('')}</select></label>
-          ${preps.length ? `<label>${L('FollowPrep')} <select class="vtm-cost-input" name="prepId"><option value="">${L('NoPrep')}</option>${preps.map(p => `<option value="${p.id}" ${this.form.prepId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+          <label>${L('Length')} <select class="vtm-cost-input" name="minutes">${[120, 180, 240, 300].map(m => `<option value="${m}" ${Number(this.startForm.minutes) === m ? 'selected' : ''}>${L('Hours', { h: m / 60 })}</option>`).join('')}</select></label>
+          ${preps.length ? `<label>${L('FollowPrep')} <select class="vtm-cost-input" name="prepId"><option value="">${L('NoPrep')}</option>${preps.map(p => `<option value="${p.id}" ${this.startForm.prepId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : ''}
         </div>
       </section>
       <section class="vtm-run-block">
         <label class="vtm-run-quiet"><input type="checkbox" data-act="quiet" ${quiet ? 'checked' : ''}><span><b>${L('Quiet')}</b><small>${L('QuietHint')}</small></span></label>
         <details class="vtm-run-quietlist"><summary>${L('QuietWhat')}</summary><ul>${QUIET.map(q => `<li>${esc(q[3])}</li>`).join('')}</ul><p class="vtm-cost-quiet">${L('QuietMoney')}</p></details>
       </section>
-      <div class="vtm-run-go"><button type="button" class="vtm-cost-btn vtm-cost-primary vtm-run-big" data-act="start" ${this.busy || !isConfigured() || !this.form.pcIds.length ? 'disabled' : ''}><i class="fa-solid fa-moon"></i> ${L('Start')}</button></div>
+      <div class="vtm-run-go"><button type="button" class="vtm-cost-btn vtm-cost-primary vtm-run-big" data-act="start" ${this.busy || !isConfigured() || !this.startForm.pcIds.length ? 'disabled' : ''}><i class="fa-solid fa-moon"></i> ${L('Start')}</button></div>
       ${this.lastJournal ? `<p class="vtm-run-saved"><i class="fa-solid fa-book"></i> ${L('Saved')} <button type="button" class="vtm-cost-link" data-openjournal="${this.lastJournal}">${L('OpenJournal')}</button></p>` : ''}
       ${runs.length ? `<section class="vtm-run-block"><h3>${L('Earlier')}</h3><ul class="vtm-run-runs">${runs.map(r => `<li><b>${esc(r.outline?.title ?? L('Untitled'))}</b> <span class="vtm-cost-quiet">${new Date(r.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${L('Entries', { n: r.log.length })}${r.endedAt ? ` · ${L('Ended')}` : ''}</span><span class="vtm-cost-grow"></span><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-resume="${r.id}"><i class="fa-solid fa-play"></i> ${L('Resume')}</button>${r.journalId ? `<button type="button" class="vtm-cost-link" data-openjournal="${r.journalId}">${L('OpenJournal')}</button>` : ''}<button type="button" class="vtm-cost-link" data-delrun="${r.id}" title="${L('Delete')}"><i class="fa-solid fa-trash"></i></button></li>`).join('')}</ul></section>` : ''}
     </div>`
@@ -490,12 +491,12 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     on('[data-sheet]', (e, n) => game.actors?.get(n.dataset.sheet)?.sheet?.render(true))
 
     // start screen
-    on('[data-pc]', (e, n) => { const id = n.dataset.pc; this.form.pcIds = n.checked ? [...new Set([...this.form.pcIds, id])] : this.form.pcIds.filter(x => x !== id); this.draw() }, 'change')
-    on('[name="focus"]', (e, n) => { this.form.focus = n.value }, 'input')
-    on('[name="minutes"]', (e, n) => { this.form.minutes = Number(n.value) || 240 }, 'change')
-    on('[name="prepId"]', (e, n) => { this.form.prepId = n.value }, 'change')
+    on('[data-pc]', (e, n) => { const id = n.dataset.pc; this.startForm.pcIds = n.checked ? [...new Set([...this.startForm.pcIds, id])] : this.startForm.pcIds.filter(x => x !== id); this.draw() }, 'change')
+    on('[name="focus"]', (e, n) => { this.startForm.focus = n.value }, 'input')
+    on('[name="minutes"]', (e, n) => { this.startForm.minutes = Number(n.value) || 240 }, 'change')
+    on('[name="prepId"]', (e, n) => { this.startForm.prepId = n.value }, 'change')
     on('[data-act="quiet"]', async (e, n) => { await (n.checked ? goQuiet() : goLoud()); ui.notifications.info(L(n.checked ? 'QuietOn' : 'QuietOff')); this.draw() }, 'change')
-    on('[data-act="start"]', () => this.work(L('Starting'), (signal, onStatus) => startRun({ focus: this.form.focus, pcIds: this.form.pcIds, minutes: this.form.minutes, prepId: this.form.prepId }, { signal, onStatus })))
+    on('[data-act="start"]', () => this.work(L('Starting'), (signal, onStatus) => startRun({ focus: this.startForm.focus, pcIds: this.startForm.pcIds, minutes: this.startForm.minutes, prepId: this.startForm.prepId }, { signal, onStatus })))
     on('[data-resume]', async (e, n) => { await resumeRun(n.dataset.resume); this.draw() })
     on('[data-delrun]', async (e, n) => {
       const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('Delete') }, content: `<p>${L('DeleteConfirm')}</p>` })
