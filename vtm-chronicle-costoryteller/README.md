@@ -358,3 +358,7 @@ Every Runner request now states the wake time and dawn from the suite's night ho
 ## Start where they left off (1.5.2, 2026-12-16)
 
 The opening outline now starts each player character where the chronicle last left them (WHERE THINGS STAND NOW, the last recap, newest notes), with whoever they left with, unless the Storyteller's focus moves them. Unknown whereabouts are marked (SUGGESTION) in the GM notes, and no rival or SPC is placed ahead of them without a reason.
+
+## Roll buttons wrap (1.5.3, 2026-12-16)
+
+Long roll and pool chips (place details, feeding, who is here) now wrap inside their column instead of running into the next one.
