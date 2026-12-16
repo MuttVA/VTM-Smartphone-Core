@@ -18,7 +18,7 @@ import { MODULE_ID } from './store.js'
 import { elapsed, readAloudOf, rollEncounter, parsePool, nightClock, DEPTHS } from './runner.js'
 import {
   getRun, listRuns, startRun, writeOutline, describePlace, writeDialogue, continueDialogue, writeEncounter, writeEvent, writeMission, askRunner,
-  writeRecap, endRun, resumeRun, deleteRun, postToChat, bumpHunger, logNote, touchRun, tableNow, allPcs, placeChoices, peopleChoices,
+  writeRecap, endRun, resumeRun, closeRun, deleteRun, postToChat, bumpHunger, logNote, touchRun, tableNow, allPcs, placeChoices, peopleChoices,
   preppedSessions, onRunner, goQuiet, goLoud, warmState, requestRoll, onRolled, fitBeast, personOf, setRemembers, makeSheet, fillPocket, usePocket,
   skipPocket, pocketFilling, gameNow, runnerDepth, setRunnerDepth
 } from './runner-world.js'
@@ -216,6 +216,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="quiet-toggle" title="${esc(L(setting('quietTable', true) ? 'QuietOn' : 'QuietOff'))}"><i class="fa-solid ${setting('quietTable', true) ? 'fa-bell-slash' : 'fa-bell'}"></i></button>
         <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="costoryteller" title="${L('OpenCoSt')}"><i class="fa-solid fa-masks-theater"></i></button>
         <button type="button" class="vtm-cost-btn" data-act="recap" ${this.busy ? 'disabled' : ''}><i class="fa-solid fa-feather"></i> ${run.recap ? L('RecapAgain') : L('Recap')}</button>
+        <button type="button" class="vtm-cost-btn vtm-cost-ghost" data-act="close-run" ${this.busy ? 'disabled' : ''} title="${esc(L('CloseRunHint'))}"><i class="fa-solid fa-door-open"></i> ${L('CloseRun')}</button>
         <button type="button" class="vtm-cost-btn" data-act="end" ${this.busy ? 'disabled' : ''}><i class="fa-solid fa-sun"></i> ${L('End')}</button>
       </header>
       ${this.strip(t)}
@@ -522,6 +523,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     on('[data-act="quiet-toggle"]', async () => { const q = setting('quietTable', true); await (q ? goLoud() : goQuiet()); ui.notifications.info(L(q ? 'QuietOff' : 'QuietOn')); this.draw() })
     on('[data-act="costoryteller"]', () => game.modules.get(MODULE_ID)?.api?.open?.())
     on('[data-act="recap"]', () => this.work(L('WritingRecap'), (signal, onStatus) => writeRecap(run, { signal, onStatus }).then(() => { ui.notifications.info(L('RecapSaved')) })))
+    on('[data-act="close-run"]', async () => { await closeRun(); this.open.clear(); this.draw() })
     on('[data-act="end"]', async () => {
       const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: L('End') }, content: `<p>${L('EndConfirm')}</p>${run.recap ? '' : `<p class="vtm-cost-quiet">${L('EndNoRecap')}</p>`}` })
       if (!ok) return

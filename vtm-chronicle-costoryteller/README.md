@@ -399,3 +399,7 @@ Poorly found Talk draining credits. Each turn re-sent up to 240,000 characters o
 ## A model per part (1.7.2, 2026-12-16)
 
 Every Co-Storyteller request (Talk, Prep, the Session Runner, background reads) now uses the model set for its area in Forge 0.59.0's **Models for different things** card, or the main model when that box is empty. `callModel` asks `getConnection(area)`; the footer, the learned tool protocol and Prep drafts name the Talk or Prep model.
+
+## Close a run without ending it (1.7.3, 2026-12-16)
+
+Poorly opened an old run and had no way out except End session. The run's header has a **Close** button: it saves the run and goes back to the start page without writing the journal or a recap. A run that had ended before and was opened with Resume goes back to ended. `runner-world.js closeRun`.

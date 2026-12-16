@@ -439,6 +439,8 @@
       "Recap": "Recap",
       "RecapAgain": "Recap again",
       "End": "End session",
+      "CloseRun": "Close",
+      "CloseRunHint": "Put this run away without ending it. Nothing is written or deleted; it stays under Earlier runs to resume.",
       "EndConfirm": "End the session? The outline, everything written tonight and the recap go into a GM-only journal.",
       "EndNoRecap": "No recap yet: press Recap first if you want one in the Chronicle History.",
       "WritingRecap": "Writing the recap…",

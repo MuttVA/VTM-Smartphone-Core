@@ -214,10 +214,14 @@ export function saveRun ({ now = false } = {}) {
 
 export function touchRun () { saveRun(); changed() }
 
+// 1.7.3: when an ended run is opened again, its end time, so closing it puts the run back as ended
+const reopened = new Map()
+
 /** Pick up an earlier run again. */
 export async function resumeRun (id) {
   const r = listRuns().find(x => x.id === id)
   if (!r) return null
+  if (r.endedAt) reopened.set(r.id, r.endedAt)
   r.endedAt = 0
   current = r
   await game.settings.set(MODULE_ID, 'runner', { id: r.id })
@@ -225,6 +229,19 @@ export async function resumeRun (id) {
   primeHunger(r)
   changed()
   return r
+}
+
+/** 1.7.3: put the run away without ending it (no journal, no recap); it stays in the Earlier list. */
+export async function closeRun () {
+  clearTimeout(saveTimer)
+  if (current) {
+    if (reopened.has(current.id)) current.endedAt = reopened.get(current.id)
+    reopened.delete(current.id)
+    await saveRun({ now: true })
+  }
+  current = null
+  await game.settings.set(MODULE_ID, 'runner', {})
+  changed()
 }
 
 export async function deleteRun (id) {
