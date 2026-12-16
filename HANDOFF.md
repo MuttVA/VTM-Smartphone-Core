@@ -28,7 +28,7 @@ without the earlier conversations.
 |---|---|
 | minds-theater | 0.28.1 |
 | minds-theater-wod5e (Battle Mode) | 0.24.1 |
-| vtm-chronicle-ambiance (Jukebox) | 0.13.2 |
+| vtm-chronicle-ambiance (Jukebox) | 0.13.3 |
 | vtm-chronicle-beast | 0.2.3 |
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
@@ -55,6 +55,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-weather | 0.6.0 |
 | vtm-chronicle-scout (Scene Scout) | 0.17.1 |
 | vtm-chronicle-soundboard | 0.1.0 |
+| vtm-chronicle-stage (Stage) | 0.1.0 (new 2026-12-16) |
 
 `vtm-chronicle-library` is installed but is **not** in this repo on purpose
 (see Conventions). Its **Vampire** content is exported read-only to
@@ -66,6 +67,19 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Stage 0.1.0 (performances in a background window)
+
+Poorly wanted Velvet's (dancer) and Astraea's (singer) performances shown in Foundry: the player's videos, only certain
+timestamps, NOT the focus of the scene: a movable window in front of the scene and behind the portraits, with a way to
+"bloom it up". New module `vtm-chronicle-stage`:
+- Routines (world setting `library`): video (YouTube link or Foundry file) + cuts (`1:12-2:40 label`, one per line), performer, loop, Jukebox dip, volume. Only the cuts play, back to back (`cuts.js` maps "show time" to video time).
+- The show on stage is one world setting `show` (GM writes). Clock `{ playing, at: serverTime, pos }`; every client re-syncs 4x a second (seek if >0.8 s off), so cut jumps land together. 1.5 s lead-in on start.
+- Placement (`view.js`): Mind's Theater active -> inside `.mt-cam-drift` between `.mt-sky` and `.mt-fg` (zooms with the camera, portraits in front); otherwise its own `#vtm-stage-layer` right after the Theater/board, under `#interface`. Moving between them rebuilds the player and re-syncs.
+- Bloom (shared, Alt+B, double-click, `/stage bloom`): centred at 74% width, a huge box-shadow dims what is behind; portraits stay in front. Players can bloom/move/mute/hide their own copy.
+- GM panel (Playlists tab button, Alt+V, `/stage`): routine cards, editor, GM-only preview with scrubber and Mark in / Mark out, now-on-stage controls with clickable cut list.
+- Ambiance 0.13.3: Jukebox dip now keeps one depth per source (Soundboard, Stage), lowest wins. Stage fires `vtm-chronicle-stage.duck`.
+- Tests: tests/stage-cuts-test.mjs (41), tests/browser/stage-smoke.mjs (29, needs ffmpeg; GM + player tabs share settings via localStorage). YouTube playback and the real Theater are untested (no YouTube from the container).
 
 ## What changed recently (2026-12-16): Keep out of the Chronicle (Core 0.9.0)
 

@@ -111,6 +111,14 @@ Requires **VtM Chronicle Suite — Core** and the **wod5e** game system.
   Drag it by its own header, resize it from the corner handle, close it
   with its own ✕ — there's no Foundry title bar anywhere.
 
+## New in 0.13.3
+
+- **Dips under the Stage.** While a performance on the Stage (vtm-chronicle-stage)
+  plays with "Lower the Jukebox" ticked, the music drops on each screen and comes
+  back when it stops. The Soundboard and the Stage each keep their own dip and the
+  lower one wins, so a sting ending mid-routine no longer brings the music back up.
+  Not yet tried in Foundry.
+
 ## New in 0.13.1
 
 - **Ducks under the Soundboard.** While a Soundboard pad marked "Duck the
