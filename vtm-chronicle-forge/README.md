@@ -1240,3 +1240,12 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 ## 0.57.4 (2026-12-16)
 
 - **No import needed for the plain-voice presets.** The first time a GM loads the world in a browser, the Forge updates that browser's own "Sin City" SPC, Items, Profiles and Profile Prose presets to the plain-voice text and adds four phrases to the house banned list. It only replaces a preset that still holds the original bundle text or an earlier plain-voice version; a preset you rewrote yourself is left alone, as is House Voice (put back to the original if an earlier plain-voice version had changed it). A notification says what changed. `scripts/preset-plain-update.js`.
+
+## 0.57.5 (2026-12-16)
+
+- The purple check missed the two-sentence reversal "The money is not the obstacle. The crowd is." It catches it now, and the plain-voice rule names it.
+- A short passage (a scheme, a whisper, a relationship, under 150 words) is rewritten on a single tic; before, it needed two, so a one-line punchline in a scheme always got through. Long passages (Mortal Days, Kindred Nights) still need two.
+
+## 0.57.6 (2026-12-16)
+
+- `chat()` takes `usePreset: false` (used only by the voice test, `updates/voice-test.js`, which compares the same profile request with and without the Instruction Presets and the Memory's STYLE page).
