@@ -350,6 +350,22 @@ async function placeData (run, place, { doing = '', signal, onStatus = () => {} 
   return d
 }
 
+/**
+ * 1.7.0: the voice test (updates/runner-voice-test.js): the same place request as "They go to", built
+ * from a run but written nowhere, with the system text and the preset area swappable. GM only.
+ */
+export async function placeVoiceSample (run, place, { mapSystem = s => s, area = AREA, signal } = {}) {
+  const known = findIn(run.outline?.places, place)
+  const t = tableNow(run)
+  t.where = known?.name ?? place
+  const ctx = await context(place)
+  const user = placeRequest({ table: tableBlock(t), story: storySoFar(run.log), context: ctx, place, known, doing: '', sheet: '' })
+  const note = depthNote(runnerDepth())
+  const messages = [{ role: 'system', content: mapSystem(system(t.year)) }, { role: 'user', content: note ? `${user}\n\n${note}` : user }]
+  const r = await callModel(messages, { json: true, temperature: 0.9, timeout: 300000, signal, area })
+  return { data: NORMALIZE.place(readJson(r.content, extractJson) ?? {}), system: messages[0].content }
+}
+
 /** Describe a place the players arrive at. Sets where they are. Uses the warm copy when there is one. */
 export async function describePlace (run, place, { doing = '', signal, onStatus = () => {} } = {}) {
   const known = findIn(run.outline?.places, place)

@@ -33,11 +33,12 @@ export function registerPresetSettings () {
 async function applyPlainUpdateOnce () {
   try {
     if (!game.user?.isGM || get('plainUpdate', 0) >= PLAIN_UPDATE_VERSION) return
-    const r = applyPlainUpdate({ list: getPresets(), house: getHouse() })
+    const r = applyPlainUpdate({ list: getPresets(), house: getHouse(), map: getMap() })
     if (r.changed.length) {
       await savePresets(r.list)
       await saveHouse(r.house)
-      ui.notifications.info(`Forge: plain-voice update applied to your presets (${r.changed.join(', ')}). No import needed.`)
+      await saveMap(r.map)
+      ui.notifications.info(`Forge: plain-voice update applied to your presets (${r.changed.join(', ')}). No import needed.`, { permanent: true })
     }
     await game.settings.set(MODULE_ID, 'plainUpdate', PLAIN_UPDATE_VERSION)
   } catch (err) { console.warn(`${MODULE_ID} | plain-voice preset update`, err) }

@@ -189,12 +189,23 @@ export function depthNote (depth = 'normal') {
 
 // ------------------------------------------------------------------ prompts
 
+/**
+ * 1.6.4 + 1.7.0: how read-aloud text sounds (one constant, so the voice test can swap it). The 1.6.3 rule asked for "sensory" prose with "a song bleeding through
+ * a wall", and with the persona's novelist line and the Memory STYLE page the dry runs came back as a
+ * novel: things acting like people ("the asphalt hasn't noticed", a sign "thinking about quitting",
+ * carpet shampoo "losing a fight"), a simile per sentence and roll-calls of fragments ("Velvet. Graves.
+ * Van Buren Avenue."). 1.6.4 asked for flowing sentences and no fragments; 1.7.0 adds no personified
+ * things and no novelist similes.
+ */
+export const READ_ALOUD_VOICE = `- Read-aloud text is prose the Storyteller can speak as written, in present tense, the way a good storyteller talks at the table: ordinary, complete sentences of about 12-25 words that flow into each other, specific to this place in this city tonight. A few concrete details (a sound, a smell, the heat, one thing someone is doing) woven into those sentences, not stacked as a list.
+- No stilted tics in read-aloud text or dialogue: no strings of sentence fragments ("Chain-link. Swamp coolers. A dog."), no one- or two-word sentences, no opening by calling out names ("Velvet. Graves."), no catalogues of nouns, no punchline or aphorism to end a paragraph, no "not X, but Y". If a sentence would read as a caption, join it to the one before.
+- Plain, not literary: objects, buildings, weather and the city never act like people (no asphalt that "hasn't noticed", no sign "thinking about quitting", no valley that "hums", no smell "losing a fight"), and no clever similes or metaphors (at most one comparison in a passage, the plain kind a local would say). Specific and real beats pretty: the sign over the door, the brand of beer, what the bouncer is doing.`
+
 export function runnerSystem ({ city = 'Las Vegas', year = '', tone = '', precedence = '', name = 'Co-Storyteller', persona = '' } = {}) {
   return `You are ${name}, running a live Vampire: The Masquerade 5th Edition session beside the Storyteller. The chronicle is set in ${city}${year ? `, ${year}` : ''}. The players are at the table right now, so everything you write must be usable this minute, with no preamble.
 ${persona ? `\nWHO YOU ARE (this shapes your ideas, your pitches and your GM notes; read-aloud text and SPC dialogue stay in the world's own voice, never yours)\n${persona}\n` : ''}
 How you write:
-- Read-aloud text is prose the Storyteller can speak as written, in present tense, the way a good storyteller talks at the table: ordinary, complete sentences of about 12-25 words that flow into each other, specific to this place in this city tonight. A few concrete details (a sound, a smell, the heat, one thing someone is doing) woven into those sentences, not stacked as a list.
-- No stilted tics in read-aloud text or dialogue: no strings of sentence fragments ("Chain-link. Swamp coolers. A dog."), no one- or two-word sentences, no opening by calling out names ("Velvet. Graves."), no catalogues of nouns, no punchline or aphorism to end a paragraph, no "not X, but Y". If a sentence would read as a caption, join it to the one before.
+${READ_ALOUD_VOICE}
 - GM notes are short, scannable and practical: who wants what, what is hidden, what happens if the players push.
 - Mechanics are V5 as written: dice pools as Attribute + Skill (or a Discipline) with a Difficulty, Rouse checks, Hunger dice, messy criticals, bestial failures, Stains. Give the pool every time a roll could matter.
 - Let the live state of the characters shape what you write. Hunger, wounds, empty Willpower and Stains change what they notice, what tempts them and how people react to them.
@@ -206,7 +217,7 @@ ${tone ? `\n${tone}\n` : ''}${precedence ? `\n${precedence}\n` : ''}`
 }
 
 const OUTLINE_SHAPE = `{
-  "title": "a short evocative name for tonight's session",
+  "title": "a short, plain name for tonight's session",
   "premise": "GM only: 3-5 sentences on what tonight is really about, the pressure behind it, and how it ties to the ongoing threads",
   "intro": {
     "readAloud": "the opening to read aloud: 2-3 paragraphs in plain spoken sentences that set the night (the hour, the weather, where each character is right now and who is with them) and end on a hook that demands a choice",
@@ -288,7 +299,7 @@ Give 4-6 scenes, 5-8 places, 4-8 SPCs (prefer people already in the chronicle), 
 const PLACE_SHAPE = `{
   "name": "",
   "kind": "",
-  "readAloud": "2-3 paragraphs to read as they arrive: the first look, the sound and smell, the people, one striking detail, ending where the players can act",
+  "readAloud": "2-3 paragraphs to read as they arrive: the first look, the sound and smell, the people, one detail they will remember, ending where the players can act",
   "short": "one sentence to read if they come back later tonight",
   "senses": { "sight": "", "sound": "", "smell": "", "blood": "what a vampire's senses catch: pulses, a cut, fear-sweat, the Beast's reaction at their Hunger" },
   "whoIsHere": [ { "name": "", "what": "who they are and what they are doing right now", "hook": "why the players might talk to them" } ],

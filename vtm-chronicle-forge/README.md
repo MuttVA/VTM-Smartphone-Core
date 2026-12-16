@@ -1246,6 +1246,11 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 - The purple check missed the two-sentence reversal "The money is not the obstacle. The crowd is." It catches it now, and the plain-voice rule names it.
 - A short passage (a scheme, a whisper, a relationship, under 150 words) is rewritten on a single tic; before, it needed two, so a one-line punchline in a scheme always got through. Long passages (Mortal Days, Kindred Nights) still need two.
 
+## 0.58.0 (2026-12-16)
+
+- The plain-voice preset update (version 4) adds "15 | Session Runner — Table Talk" where the Sin City presets are installed, and gives it to the Session Runner area if nothing is chosen there. Until now the Runner got only the House Voice, whose "short declaratives / sensory first" outranks the Runner's own rules. The House Voice is untouched; the new preset says what those words mean for read-aloud (full spoken sentences, no things acting like people, no clever similes, no fragment roll-calls).
+- The purple check also flags things acting like people ("the asphalt hasn't noticed", a sign "thinking about quitting") and "the way a greedy man eats" similes; PLAIN_VOICE names both.
+
 ## 0.57.6 (2026-12-16)
 
 - `chat()` takes `usePreset: false` (used only by the voice test, `updates/voice-test.js`, which compares the same profile request with and without the Instruction Presets and the Memory's STYLE page).

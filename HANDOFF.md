@@ -33,10 +33,10 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.6.4 |
+| vtm-chronicle-costoryteller | 1.7.0 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.57.5 |
+| vtm-chronicle-forge | 0.58.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -151,6 +151,17 @@ modules/vtm-chronicle-forge/updates/; run(), run({ dryRun: true }), run({ names:
 backup journal "Plain voice backup"; rewrites only flagged profile fields, never the sheet or items).
 Tests: tests/forge-plain-voice-pass-test.mjs (fake Foundry). Victor Bengazi and Ambrose have no Forge
 profile (hand-written notes only), so the pass skips them.
+
+2026-12-16 (Forge 0.58.0 + Co-ST 1.7.0): the voice test (updates/voice-test.js, Poorly ran it) showed
+Forge profile requests now come out plain with or without the presets and the STYLE page, and
+Ọdẹwálé's real profile scored low. The purple that was left is in the Session Runner: it had no
+preset, so it got only the House Voice ("short declaratives ... Sensory first: heat off the asphalt,
+a slot bank humming"), which outranks task rules, plus Vesper's "novelist's instincts ... sensory
+detail" and the old "song bleeding through a wall" rule. The dry runs read like a novel (things acting
+like people, fragment roll-calls). The purple check had missed this kind of thing, which is why earlier
+scores looked clean. Fix: Runner preset "15 | Session Runner — Table Talk" added by the preset update
+(v4, House Voice untouched), READ_ALOUD_VOICE in runner.js (1.6.4 rules + no personified things or
+similes), persona line, and check patterns. A/B test: vtm-chronicle-costoryteller/updates/runner-voice-test.js.
 
 ## What changed recently (2026-12-15): chronicle data brought up to Session 03
 

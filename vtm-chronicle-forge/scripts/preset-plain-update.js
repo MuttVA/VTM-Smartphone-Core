@@ -7,9 +7,16 @@
  * the original bundle text or an earlier plain-voice version (never text the Storyteller rewrote), the
  * House Voice goes back to the original if an earlier version of this update changed it, and four phrases
  * join the house banned list. Pure except applyPlainUpdateOnce.
+ *
+ * 0.58.0 (version 4): the Session Runner had no preset of its own, so its read-aloud got only the House
+ * Voice ("short declaratives ... Sensory first: heat off the asphalt, a slot bank humming"), which
+ * outranks the Runner's own rules, and the dry runs came back as fragment roll-calls and things acting
+ * like people. RUNNER_PRESET is added (only where the Sin City bundle is installed and no preset has
+ * its id) and given to the Session Runner area if that area has nothing chosen. The House Voice is
+ * untouched; the new preset sits on top of it and says what its words mean for read-aloud.
  */
 
-export const PLAIN_UPDATE_VERSION = 3
+export const PLAIN_UPDATE_VERSION = 4
 export const PLAIN_UPDATE = {
  "presets": {
   "lvbn_forge_spc": {
@@ -87,14 +94,29 @@ export const PLAIN_UPDATE = {
 }
 
 // text only an earlier plain-voice version of these presets had
+export const RUNNER_AREA = 'costoryteller.runner'
+export const RUNNER_PRESET = {
+  id: 'lvbn_costoryteller_runner',
+  name: '15 | Session Runner \u2014 Table Talk',
+  main: 'Write what the Storyteller says out loud at a live Las Vegas V5 table, and the GM notes behind it. Keep the House Voice\'s world (heat, money, sex, danger, mean humor) and its hard nouns, but for read-aloud text its "short declaratives" and "sensory first" mean plain spoken sentences about real things, not fragments and not poetry.\n\nVEGAS DIRECTION: real places with people doing things in them: the bouncer on his phone, the dealer pushing chips, the cocktail waitress in orthopedic sneakers, the price on the sign, the song on the jukebox. Specific and real beats pretty.',
+  thinking: '',
+  after: 'READ-ALOUD: full, ordinary sentences in the present tense, spoken to the players the way a good GM talks at the table. Objects, buildings, weather and the city never act like people (no asphalt that "hasn\'t noticed", no sign "thinking about quitting", no valley that "hums", no smell "losing a fight"). At most one comparison in a passage, and only the plain kind a local would say. No roll-calls of fragments ("Velvet. Graves. Van Buren Avenue." or "Dark windows. A FOR RENT sign."): write "Velvet and Graves, you are on Van Buren Avenue. The windows are dark and there is a FOR RENT sign on the fence." No punchline to close a paragraph. SPC DIALOGUE sounds like that person talking (crude, funny, scared, cut off mid-sentence) but never like captions, aphorisms or movie one-liners.',
+  postHistory: 'Read-aloud in plain spoken sentences a GM would say out loud; SPCs in their own crude voices; keep the JSON shape.',
+  banned: [],
+  reasoningEffort: '',
+  thinkingBudget: 0,
+  sampling: {}
+}
+
 const MINE = ['HOW IT SOUNDS.', 'crime reporter', 'mission brief', 'Write plain, adult', 'concrete and mechanically legible', 'Plain, vicious', 'in plain words, like', 'in plain words, GTA-style', 'No literary cadence', 'told in plain facts']
 const FIELDS = ['main', 'thinking', 'after', 'postHistory']
 const same = (p, v) => FIELDS.every(f => String(p?.[f] ?? '').trim() === String(v?.[f] ?? '').trim())
 const mine = p => FIELDS.some(f => MINE.some(m => String(p?.[f] ?? '').includes(m)))
 
 /** The preset list and house rules with the update applied: { list, house, changed: [names] }. Pure. */
-export function applyPlainUpdate ({ list = [], house = { after: '', banned: [] } }) {
+export function applyPlainUpdate ({ list = [], house = { after: '', banned: [] }, map = {} }) {
   const changed = []
+  const areas = { ...map }
   const out = list.map(p => {
     const u = PLAIN_UPDATE.presets[p.id]
     if (u) {
@@ -110,5 +132,9 @@ export function applyPlainUpdate ({ list = [], house = { after: '', banned: [] }
   let addedBanned = 0
   if (hasLvbn) for (const b of PLAIN_UPDATE.bannedAdd) if (!banned.some(x => x.toLowerCase() === b)) { banned.push(b); addedBanned++ }
   if (addedBanned) changed.push('house rules (banned phrases)')
-  return { list: out, house: { ...house, banned }, changed }
+  if (list.some(p => p.id === PLAIN_UPDATE.houseVoice.id)) {
+    if (!out.some(p => p.id === RUNNER_PRESET.id)) { out.push({ ...RUNNER_PRESET }); changed.push(RUNNER_PRESET.name) }
+    if (!areas[RUNNER_AREA]) { areas[RUNNER_AREA] = RUNNER_PRESET.id; changed.push('Session Runner area') }
+  }
+  return { list: out, house: { ...house, banned }, map: areas, changed }
 }
