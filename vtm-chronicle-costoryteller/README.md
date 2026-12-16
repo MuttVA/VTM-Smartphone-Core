@@ -415,3 +415,7 @@ Asked to clean up Quinn's and Evangeline's profiles, Vesper said she couldn't wr
 ## Vesper answers the message, not the context (1.8.2, 2026-12-16)
 
 Poorly opened a new chat with "use your edit cards now". Vesper read the chronicle context and the preset's closing reminder as the request, wrote a page of new Wilton Hale lore, then called the context "Part 1/Part 2". The Storyteller's words now come under THE STORYTELLER'S MESSAGE and are repeated at the very end of the request, after the preset reminder, as ANSWER THIS, with an instruction to ask one short question when the message points at something the conversation doesn't hold (`callModel` option `closing`).
+
+## SPCs talk like real people (1.8.3, 2026-12-16)
+
+Poorly found Vesper's doorstep scene for Sunday Love unreal: every line a polished zinger, lists of three, a punchline rhythm, and Sunday explaining her own feelings. `runner.js SPOKEN_VOICE` (short ordinary lines, questions, repeats, trailing off, deflection instead of explained motives, reacting to who is at the door first, at most one line that sticks, speech matched to the person, a not-this/this example) goes into the Session Runner's system rules and Vesper's HOW YOU WRITE for any SPC lines she voices.

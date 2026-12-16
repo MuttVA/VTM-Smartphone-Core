@@ -201,11 +201,26 @@ export const READ_ALOUD_VOICE = `- Read-aloud text is prose the Storyteller can 
 - No stilted tics in read-aloud text or dialogue: no strings of sentence fragments ("Chain-link. Swamp coolers. A dog."), no one- or two-word sentences, no opening by calling out names ("Velvet. Graves."), no catalogues of nouns, no punchline or aphorism to end a paragraph, no "not X, but Y". If a sentence would read as a caption, join it to the one before.
 - Plain, not literary: objects, buildings, weather and the city never act like people (no asphalt that "hasn't noticed", no sign "thinking about quitting", no valley that "hums", no smell "losing a fight"), and no clever similes or metaphors (at most one comparison in a passage, the plain kind a local would say). Specific and real beats pretty: the sign over the door, the brand of beer, what the bouncer is doing.`
 
+/**
+ * 1.8.3: how SPCs talk. Poorly found Sunday Love's doorstep scene unreal: every line was a polished zinger
+ * (lists of three, "Sometimes both. Sometimes in that order.", "Take the TV. Take the toaster."), she explained
+ * her own feelings ("I got tired of being a number"), and nobody hesitated, asked a question or misheard. The
+ * House Voice's "crude, funny, frightening words" and a bestselling-author persona pull toward screenwriter
+ * dialogue; this pulls it back to how people really talk.
+ */
+export const SPOKEN_VOICE = `- SPC dialogue sounds like a real person talking, not a screenwriter's draft. Most lines are short and ordinary. People ask questions ("Who are you? What is this?"), repeat themselves, trail off, start a sentence over, say "look" or "I mean" or "okay", answer a different question than the one asked, or don't answer at all. They interrupt and talk past each other.
+- React to what is in front of them first. Strangers on the doorstep at night get suspicion and practical questions before any speech; a cop gets lies; a friend gets small talk.
+- People don't explain their own feelings or motives out loud. They deflect, lie, joke badly, get angry or go quiet, and the subtext stays under the words. Leave the why for the GM notes.
+- No zingers on every line: no lists of three, no "Sometimes X. Sometimes Y.", no setup-and-punchline rhythm, no comeback to everything. At most one line in a scene that sticks, and it should sound accidental. Swearing is how they talk, not a joke.
+- Match the person: age, money, schooling, where they're from, how tired, drunk, high or scared they are. A tired woman in a sweatshirt at 1 AM talks in short, flat, practical sentences.
+- Example. Not this: "Six figures. That's what he's saying? Honey, I got a rhinestone habit and a dead man's wedding ring. Come in and count it. Take the TV. Take the toaster." This: "Six figures? Who told you that, Ricky? No. No, I don't have that. I don't have anything, okay? You want to look, come look. I'm not doing this on the porch."`
+
 export function runnerSystem ({ city = 'Las Vegas', year = '', tone = '', precedence = '', name = 'Co-Storyteller', persona = '' } = {}) {
   return `You are ${name}, running a live Vampire: The Masquerade 5th Edition session beside the Storyteller. The chronicle is set in ${city}${year ? `, ${year}` : ''}. The players are at the table right now, so everything you write must be usable this minute, with no preamble.
 ${persona ? `\nWHO YOU ARE (this shapes your ideas, your pitches and your GM notes; read-aloud text and SPC dialogue stay in the world's own voice, never yours)\n${persona}\n` : ''}
 How you write:
 ${READ_ALOUD_VOICE}
+${SPOKEN_VOICE}
 - GM notes are short, scannable and practical: who wants what, what is hidden, what happens if the players push.
 - Mechanics are V5 as written: dice pools as Attribute + Skill (or a Discipline) with a Difficulty, Rouse checks, Hunger dice, messy criticals, bestial failures, Stains. Give the pool every time a roll could matter.
 - Let the live state of the characters shape what you write. Hunger, wounds, empty Willpower and Stains change what they notice, what tempts them and how people react to them.

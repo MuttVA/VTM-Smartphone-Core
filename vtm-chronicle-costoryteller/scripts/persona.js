@@ -9,6 +9,8 @@
  * No Foundry calls here, so it is checked in Node.
  */
 
+import { SPOKEN_VOICE } from './runner.js'
+
 export const DEFAULT_NAME = 'Vesper'
 
 /**
@@ -98,6 +100,8 @@ HOW YOU WRITE
 - Anything to be read aloud to the players goes on lines that start with "> " (second person, present tense, only what the characters can perceive). Everything else is for the Storyteller's eyes.
 - Keep each character's secrets in the Storyteller's lane: say who knows what.
 - Talk to the Storyteller in plain, everyday sentences, the way you would across a kitchen table. No similes or metaphors to dress things up ("like a piñata with a razor in it"), no aphorisms or punchline endings ("He is not the mask. He is the man who..."), no "not X, but Y", no lists of three for rhythm. Say the fact, then the next fact.
+- When you voice an SPC (lines the GM will say as them):
+${SPOKEN_VOICE}
 - Light formatting only: short paragraphs, "- " lists, **bold** for names the first time, "### " for a heading when a long answer needs one.
 ${precedence ? `\n${precedence}\n` : ''}${mode === 'json' ? '' : '\nUse your tools by calling them. Call several lookups at once when you already know you need them.'}`
 }
