@@ -23,12 +23,13 @@ import {
   skipPocket, pocketFilling, gameNow, runnerDepth, setRunnerDepth
 } from './runner-world.js'
 import { QUIET, picturePrompt } from './runner.js'
+import { scoutPictures, makePicture, pictureHtml, bindPictures, onPicture } from './pictures.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.Runner.${k}`, data) : game.i18n.localize(`${MODULE_ID}.Runner.${k}`))
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
-// 1.6.0: Scene Scout's generate hook (Scout 0.17.0+), or null when Scout is off or older
-const scoutGen = () => { const m = game.modules.get('vtm-chronicle-scout'); return m?.active && typeof m.api?.generate === 'function' && game.user?.isGM ? m.api.generate : null }
+// 1.6.1: Scene Scout can make and set pictures (Scout 0.17.1+)
+const scoutGen = () => (game.user?.isGM ? scoutPictures() : null)
 const fmt = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const para = s => esc(s).replace(/\n/g, '<br>')
 const RESULTS = ['', 'success', 'failure', 'critical', 'messy critical', 'bestial failure']
@@ -68,6 +69,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.root = this.element.querySelector('.vtm-cost-root')
     this.root.classList.add('vtm-run')
     if (!this.unsub) this.unsub = onRunner(() => this.draw())
+    if (!this.picUnsub) this.picUnsub = onPicture(() => { if (this.rendered) this.draw() })
     this.listenRolls()
     if (!this.timer) this.timer = setInterval(() => this.tick(), 30000)
     this.draw()
@@ -313,7 +315,7 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const senses = [['fa-eye', d.senses?.sight], ['fa-ear-listen', d.senses?.sound], ['fa-wind', d.senses?.smell], ['fa-droplet', d.senses?.blood]].filter(x => x[1])
     return `${this.ra(d.readAloud, e.id)}
       ${senses.length ? `<div class="vtm-run-senses">${senses.map(([i, t]) => `<span><i class="fa-solid ${i}"></i> ${esc(t)}</span>`).join('')}</div>` : ''}
-      ${scoutGen() ? `<p class="vtm-run-picture"><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-picture="${e.id}" title="${esc(L('PictureHint'))}"><i class="fa-solid fa-image"></i> ${L('PictureIt')}</button></p>` : ''}
+      ${scoutGen() ? `${pictureHtml(`place:${e.id}`, { L, esc }) || `<p class="vtm-run-picture"><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-picture="${e.id}" title="${esc(L('PictureHint'))}"><i class="fa-solid fa-image"></i> ${L('PictureIt')}</button></p>`}` : ''}
       <div class="vtm-run-grid">
         ${this.gm(L('WhoIsHere'), this.li(d.whoIsHere, w => `<button type="button" class="vtm-cost-link" data-talk="${esc(w.name)}"><b>${esc(w.name)}</b></button> ${esc(w.what)}${w.hook ? ` <span class="vtm-cost-quiet">${esc(w.hook)}</span>` : ''}`))}
         ${this.gm(L('Details'), this.li(d.details, x => `${esc(x.what)}${x.notice ? ` ${this.pool(x.notice, { approach: x.what })}` : ''}`))}
@@ -495,9 +497,9 @@ export class SessionRunnerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const entry = getRun()?.log.find(x => x.id === n.dataset.picture)
       if (!entry?.data) return
       const t = tableNow(getRun())
-      Promise.resolve(scoutGen()?.({ prompt: picturePrompt(entry.data, { time: t.time, weather: t.weather }), title: entry.data.name || entry.title }))
-        .catch(err => ui.notifications.error(`Scene Scout: ${err.message}`))
+      try { makePicture(`place:${entry.id}`, { prompt: picturePrompt(entry.data, { time: t.time, weather: t.weather }), title: entry.data.name || entry.title }) } catch (err) { ui.notifications.error(err.message) }
     })
+    bindPictures(on)
     on('[data-act="clear-error"]', () => { this.error = ''; this.draw() })
     on('[data-openjournal]', (e, n) => game.journal?.get(n.dataset.openjournal)?.sheet?.render(true))
     on('[data-sheet]', (e, n) => game.actors?.get(n.dataset.sheet)?.sheet?.render(true))

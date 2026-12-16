@@ -585,6 +585,11 @@
       "Depth": "Depth",
       "DepthHint": "How much the Runner writes from here on. Quick comes back fastest, for mid-scene answers. The outline at the start is always written in full.",
       "PictureIt": "Picture it",
+      "PicMaking": "Scene Scout is making the picture (about a minute)…",
+      "PicAgain": "Make another",
+      "PicSetScene": "Set as scene",
+      "PicSetAgain": "Set as scene again",
+      "PicSet": "It's the scene now.",
       "PictureHint": "Make a picture of this place in Scene Scout (AI, a few cents on UnoRouter). It lands in Scout for you to pick, save or set as the scene.",
       "DepthName": {
         "quick": "Quick",

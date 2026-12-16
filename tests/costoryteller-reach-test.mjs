@@ -102,10 +102,18 @@ c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((
   await A.applyCard(C.cardFromTool('propose_dm', { from: 'The Late Desk', to: 'Travis', text: 'Comment?' })); ok(calls.some(c => c[0] === 'dm' && c[1] === 'p_latedesklv' && c[2] === 'a1'), 'DM from a city account')
   await A.applyCard(C.cardFromTool('propose_scene', { name: 'fremont' })); ok(activated[0] === 'Fremont Street', 'scene switched')
   const pics = []
-  mods['vtm-chronicle-scout'] = { active: true, api: { generate: a => { pics.push(a); return Promise.resolve() } } }
+  const sets = []
+  mods['vtm-chronicle-scout'] = { active: true, api: { generate: a => { pics.push(a); return Promise.resolve({ id: 'g1', thumb: '/cache/g1.jpg' }) }, thumbOf: c => `http://h${c.thumb}`, setScene: async (id, name) => { sets.push([id, name]); return `"${name}" is Mind's Theater's backdrop now` } } }
+  const P = await import('../vtm-chronicle-costoryteller/scripts/pictures.js')
   const pc = C.cardFromTool('propose_picture', { place: 'The Lucky Seven', description: 'A dead L on the sign over a cracked lot.' })
   ok(pc.type === 'picture' && !R.autoOK('picture', pc.data), 'a picture card waits for the click')
   await A.applyCard(pc); ok(pics[0]?.title === 'The Lucky Seven' && /dead L on the sign/.test(pics[0].prompt) && /at night/.test(pics[0].prompt), 'picture sent to Scene Scout')
+  await new Promise(r => setTimeout(r, 0))
+  const st = P.pictureOf(`card:${pc.id}`)
+  ok(st?.status === 'ready' && st.thumb === 'http://h/cache/g1.jpg', 'the finished picture comes back to the card')
+  ok(/data-picset=/.test(P.pictureHtml(`card:${pc.id}`, { L: k => k, esc: x => String(x) })), 'the card shows Set as scene')
+  await P.setPictureAsScene(`card:${pc.id}`)
+  ok(sets[0]?.[0] === 'g1' && sets[0][1] === 'The Lucky Seven' && P.pictureOf(`card:${pc.id}`).status === 'set', 'Set as scene goes through Scout')
   // sheet items
   const items = []
   const actor = actors[1]

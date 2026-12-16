@@ -844,14 +844,17 @@ class SceneScout extends ApplicationV2 {
     if (!text) return toast('Describe the scene first.', 'warn')
     this.state.busy = `${viaOpenRouter(this.opts.genModel2) ? this.#serviceName() : 'Higgsfield'} is making it (about a minute)…`
     this.render()
+    let made = null
     try {
       const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
       this.#made(candidate)
-    } catch (err) { toast(err.message, 'danger') }
+      made = candidate
+    } catch (err) { toast(err.message, 'danger'); this.lastError = err.message }
     this.state.busy = ''
     this.render()
+    return made // 0.17.1: other modules get the picture back
   }
 
   /** 0.17.0: another module (the Co-Storyteller) asks for a picture of a place. Fills the
@@ -864,8 +867,25 @@ class SceneScout extends ApplicationV2 {
     this.state.genText = text
     this.state.openGen = true
     await this.render({ force: true })
-    if (!this.#canGenerate()) return toast('Scout can\'t generate yet: start the Scout helper, or set Generate with in Options.', 'warn')
-    return SceneScout.#onGenerate.call(this)
+    if (!this.#canGenerate()) throw new Error('Scout can\'t generate yet: start the Scout helper, or set Generate with in Options.')
+    this.lastError = ''
+    const made = await SceneScout.#onGenerate.call(this)
+    if (!made) throw new Error(this.lastError || 'Scout made nothing.')
+    return made
+  }
+
+  /** 0.17.1: the picture's thumbnail address, for another module's window. */
+  thumbOf (c) { const t = c?.thumb || c?.full || ''; return t.startsWith('/cache/') ? helperUrl() + t : t }
+
+  /** 0.17.1: save a picture Scout holds (by id) as the scene: Mind's Theater's backdrop when the Theater is on, else a new Foundry scene. Returns the line Scout shows. */
+  async setSceneFor (id, name = '') {
+    const c = this.#find(id)
+    if (!c) throw new Error('Scout no longer has that picture (it forgets them when Foundry reloads). Make another.')
+    if (this.jobs.some(j => j.c.id === c.id)) throw new Error('Scout is already saving that picture.')
+    const res = await this.#saveOne({ c, name: (name || this.state.names[c.id] || c.title || 'Picture').trim(), focus: this.state.focus[c.id] ?? null, batch: false, tonight: false, folder: '', force: 'theater' })
+    this.render()
+    if (!res) throw new Error(this.lastError || 'Scout could not save it.')
+    return res
   }
 
   /** Credits changed: ask the helper again (it keeps the count for a minute otherwise). */
@@ -1302,7 +1322,8 @@ class SceneScout extends ApplicationV2 {
     }
   }
 
-  async #saveOne ({ c: picked, name, focus, batch, tonight, folder = '' }) {
+  async #saveOne ({ c: picked, name, focus, batch, tonight, folder = '', force = '' }) {
+    let said = ''
     const c = await this.#upgraded(picked, { quiet: batch })
     const fixed = c !== picked
     if (fixed) delete this.state.cardBusy[picked.id]
@@ -1317,7 +1338,7 @@ class SceneScout extends ApplicationV2 {
       })
       let msg = `Saved ${res.path} (${res.width}×${res.height})`
       const mt = theaterApi()
-      const to = saveTarget(this.opts.saveTo, { batch: batch || tonight, theater: !!mt })
+      const to = saveTarget(force || this.opts.saveTo, { batch: force ? false : batch || tonight, theater: !!mt })
       let listItem = { kind: 'backdrop', src: res.path, name }
       if (to === 'theater' || to === 'library') {
         await addPicture(mt, { src: res.path, name, tags: libraryTags(this.opts.city) }, folder)
@@ -1331,6 +1352,7 @@ class SceneScout extends ApplicationV2 {
         const scene = await makeScene({ name, path: res.path, folder: sf })
         msg = `Scene "${scene.name}" made from ${res.path.split('/').pop()}${folder ? ` in ${folder}` : ''}`
         listItem = { kind: 'scene', sceneId: scene.id, src: res.path, name: scene.name }
+        if (force) { await scene.activate(); msg += ', and everyone is on it now' }
       }
       if (this.opts.saveFolder === '__new__' && folder) { this.opts.saveFolder = folder; this.newFolderName = ''; game.settings.set(MODULE_ID, 'saveFolder', folder).catch(() => {}) }
       if ((tonight || (batch && this.state.batchTonight)) && mt?.setList) {
@@ -1343,12 +1365,14 @@ class SceneScout extends ApplicationV2 {
         msg += ` (touched up first: ${picked.quality.reasons.join(', ')})`
       }
       if (!batch) toast(msg, 'success')
+      said = msg
       ui16()?.sound?.('success')
       if (this.opts.upscale === 'higgsfield' || this.opts.widen === 'ai') this.#creditsLater()
-    } catch (err) { toast(`${name}: ${err.message}`, 'danger') }
+    } catch (err) { toast(`${name}: ${err.message}`, 'danger'); this.lastError = err.message }
     delete this.state.cardBusy[c.id]
     delete this.state.cardBusy[picked.id]
     delete this.state.ticked[picked.id]
+    return said
   }
 
   static async #onSave (event, target) {
@@ -1531,6 +1555,9 @@ Hooks.once('ready', () => {
     search: (query) => openScout({ query, run: true }),
     /** 0.17.0: open Scout and generate a picture from this description ({ prompt, title }). */
     generate: (args = {}) => { const a = openScout(); return Promise.resolve(a?.generateFor?.(args)) },
+    /** 0.17.1: a picture's thumbnail address, and saving it as the scene (Theater backdrop, else a Foundry scene). */
+    thumbOf: (c) => (app ?? new SceneScout()).thumbOf(c),
+    setScene: (id, name) => { app ??= new SceneScout(); return app.setSceneFor(id, name) },
     app: () => app,
     repairScenes
   }

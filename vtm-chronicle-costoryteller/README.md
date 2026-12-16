@@ -370,3 +370,7 @@ The outline sidebar's places, SPCs, missions, events and encounters no longer pr
 ## Pictures of places (1.6.0, 2026-12-16)
 
 Needs Scene Scout 0.17.0. Every place the Runner describes has a **Picture it** button: it builds a camera-only description (the place's sight and first read-aloud paragraph, the hour and the weather) and starts Scene Scout's Generate. In Talk, Vesper can offer a **Picture this place** card (propose_picture); it waits for your click because each picture costs a few cents on UnoRouter. The picture lands in Scout for you to pick, save or set as the scene.
+
+## Set as scene from this window (1.6.1, 2026-12-16)
+
+Needs Scene Scout 0.17.1. When the picture is done it shows on Vesper's card (and under the Runner's place) with **Set as scene** (Mind's Theater's backdrop when the Theater is on, otherwise a new Foundry scene everyone is moved to) and **Make another**. scripts/pictures.js keeps the pictures for this browser session; Scout keeps its own copy too.

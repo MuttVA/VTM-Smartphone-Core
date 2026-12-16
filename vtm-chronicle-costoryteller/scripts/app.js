@@ -26,6 +26,8 @@ import { MODULE_ID, newConversation, listConversations, loadConversation, saveCo
 import { SessionRunnerApp } from './runner-app.js'
 import { onRunner } from './runner-world.js'
 import { openPersonaSettings } from './persona-settings.js'
+import { pictureHtml, bindPictures, onPicture } from './pictures.js'
+const LR = k => game.i18n.localize(`vtm-chronicle-costoryteller.Runner.${k}`)
 
 const L = (k, data) => (data ? game.i18n.format(`${MODULE_ID}.${k}`, data) : game.i18n.localize(`${MODULE_ID}.${k}`))
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
@@ -66,6 +68,7 @@ export class CoStorytellerApp extends SessionRunnerApp {
     this.nav = shell.querySelector('.vtm-co-nav')
     this.root = part
     if (!this.unsub) this.unsub = onRunner(() => { if (this.tab === 'run') this.draw() })
+    if (!this.picUnsub) this.picUnsub = onPicture(() => { if (this.rendered) this.draw() })
     this.listenRolls()
     if (!this.timer) this.timer = setInterval(() => { if (this.tab === 'run') this.tick() }, 30000)
     if (!this.convo) this.openConversation(setting('lastConversation', ''), { draw: false })
@@ -132,6 +135,7 @@ export class CoStorytellerApp extends SessionRunnerApp {
     const val = name => root.querySelector(`[name="${name}"]`)?.value
     on('[data-act="open-forge"]', () => forgeApi()?.open?.())
     this.bindTalk(on, val, () => this.keepDraft())
+    bindPictures(on)
   }
 
   // ----------------------------------------------------------- conversations
@@ -217,7 +221,7 @@ export class CoStorytellerApp extends SessionRunnerApp {
     if (!t) return ''
     const head = `<header><i class="fa-solid ${t.icon}"></i> <span class="vtm-cost-card-kind">${game.i18n.has(`${MODULE_ID}.Card.${c.type}`) ? L(`Card.${c.type}`) : esc(t.label)}</span> <strong>${esc(t.title(c.data))}</strong><span class="vtm-cost-card-state is-${c.status}">${L(`State.${c.status}`)}</span></header>`
     if (c.status !== 'pending' && !c.open) {
-      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${c.auto ? `<i class="fa-solid fa-bolt" title="${esc(L('AutoApplied'))}"></i> ` : ''}${esc(c.result)}</p>` : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button>${c.undo && c.status === 'applied' ? ` <button type="button" class="vtm-cost-link" data-undo="${mi}:${c.id}"><i class="fa-solid fa-rotate-left"></i> ${L('Undo')}</button>` : ''}</div>`
+      return `<div class="vtm-cost-card is-${c.status}" data-card="${mi}:${c.id}">${head}${c.result ? `<p class="vtm-cost-card-result">${c.auto ? `<i class="fa-solid fa-bolt" title="${esc(L('AutoApplied'))}"></i> ` : ''}${esc(c.result)}</p>` : ''}${c.type === 'picture' ? pictureHtml(`card:${c.id}`, { L: LR, esc }) : ''}<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('ShowCard')}</button>${c.undo && c.status === 'applied' ? ` <button type="button" class="vtm-cost-link" data-undo="${mi}:${c.id}"><i class="fa-solid fa-rotate-left"></i> ${L('Undo')}</button>` : ''}</div>`
     }
     const field = ([key, label, kind, options]) => {
       const v = Array.isArray(c.data[key]) ? c.data[key].join(', ') : c.data[key] ?? ''
@@ -238,6 +242,7 @@ export class CoStorytellerApp extends SessionRunnerApp {
       <div class="vtm-cost-fields">${t.fields.map(field).join('')}</div>
       ${c.error ? `<p class="vtm-cost-error">${esc(c.error)}</p>` : ''}
       ${c.result ? `<p class="vtm-cost-card-result">${esc(c.result)}</p>` : ''}
+      ${c.type === 'picture' ? pictureHtml(`card:${c.id}`, { L: LR, esc }) : ''}
       <footer>${c.status === 'pending' ? `<button type="button" class="vtm-cost-btn vtm-cost-primary" data-apply="${mi}:${c.id}" ${c.applying ? 'disabled' : ''}><i class="fa-solid ${c.applying ? 'fa-spinner fa-spin' : 'fa-check'}"></i> ${L(c.type === 'chat' ? 'ApplyChat' : t.outward ? 'ApplyPhone' : 'Apply')}</button><button type="button" class="vtm-cost-btn vtm-cost-ghost" data-dismiss="${mi}:${c.id}">${L('Dismiss')}</button>` : `<button type="button" class="vtm-cost-link" data-cardopen="${mi}:${c.id}">${L('HideCard')}</button>`}</footer>
     </div>`
   }

@@ -14,6 +14,7 @@ import { findActor } from './tools.js'
 import { forgeApi, tableSnapshot, tableText, TABLE_DEFAULTS } from './forge-bridge.js'
 import { getRun, listPeople, tableNow } from './runner-world.js'
 import { picturePrompt } from './runner.js'
+import { makePicture } from './pictures.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
 
@@ -434,11 +435,9 @@ export async function applyScene (d) {
 const pictureNow = () => { try { const t = tableNow(getRun()); return { time: t.time, weather: t.weather } } catch { return {} } }
 
 /** 1.6.0: a picture of a place, made by Scene Scout's Generate. Doesn't wait for the picture (about a minute). */
-export function applyPicture (d) {
-  const api = game.modules.get('vtm-chronicle-scout')
-  if (!api?.active || typeof api.api?.generate !== 'function') throw new Error('Scene Scout 0.17.0 or later must be on to make pictures.')
+export function applyPicture (d, card) {
   const prompt = picturePrompt({ name: d.place, sight: d.description }, pictureNow())
-  Promise.resolve(api.api.generate({ prompt, title: d.place })).catch(err => ui.notifications?.error(`Scene Scout: ${err.message}`))
+  makePicture(`card:${card?.id || Date.now()}`, { prompt, title: d.place })
   return `Scene Scout is making a picture of ${d.place || 'the place'} (about a minute)`
 }
 

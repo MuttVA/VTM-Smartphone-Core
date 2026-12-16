@@ -223,3 +223,8 @@ button.vtm-run-pool.is-roll i { font-size: 10px; margin-right: 3px; }
 .vtm-run-depth > small { opacity: .65; margin-left: 6px; }
 /* 1.6.0: Picture it (Scene Scout) */
 .vtm-run-picture { margin: 6px 0 2px; }
+/* 1.6.1: the picture Scene Scout made, in this window */
+.vtm-cost-pic { margin: 8px 0 4px; display: flex; flex-direction: column; gap: 6px; }
+.vtm-cost-pic.is-making { flex-direction: row; align-items: center; gap: 8px; color: var(--cost-dim, #bbb); font-size: 12px; }
+.vtm-cost-pic img { width: 100%; max-width: 520px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--cost-r-s, 6px); border: 1px solid var(--cost-line, rgba(255,255,255,0.15)); }
+.vtm-cost-pic-btns { display: flex; gap: 6px; flex-wrap: wrap; }

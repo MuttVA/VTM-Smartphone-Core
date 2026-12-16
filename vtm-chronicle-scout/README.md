@@ -267,3 +267,7 @@ make 16:9. Edits no longer turn on the image-search lookup. Restart the helper.
 ## Generate for other modules (0.17.0, 2026-12-16)
 
 `game.modules.get('vtm-chronicle-scout').api.generate({ prompt, title })` opens Scout, fills "What you want" with the description and runs Generate (GM only, needs the helper and a Generate service). The picture lands in the list like any other, so the GM still picks, saves or sets it as the scene. The Co-Storyteller's Runner ("Picture it") and Vesper's picture card use it.
+
+## Pictures back to other modules (0.17.1, 2026-12-16)
+
+`api.generate` now resolves with the finished picture (or throws Scout's error). `api.thumbOf(picture)` gives its thumbnail address and `api.setScene(id, name)` saves it as the scene: Mind's Theater's backdrop when the Theater is on, otherwise a new Foundry scene that everyone is moved to. The Co-Storyteller uses these to show the picture and a Set as scene button in its own window.
