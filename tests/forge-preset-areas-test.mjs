@@ -161,5 +161,16 @@ ok(!unknown.length, `every named area exists${unknown.length ? `; unknown: ${unk
   ok(A.modelForArea('background.search', r.map) === 'claude-haiku-5-5' && A.modelForArea('twitter.dm', r.map) === 'mine', 'picks resolve per area')
 }
 
+// 0.60.0: the House Voice rewrite
+{
+  const H = await import('../vtm-chronicle-forge/scripts/house-voice-update.js')
+  const old = { id: 'lvbn_house_voice', name: '00 | House Voice', main: H.OLD_MAIN, postHistory: 'Gritty.' }
+  const r = H.applyHouseVoiceUpdate([old, { id: 'x', name: 'x', main: 'm' }])
+  ok(r.changed === 'updated' && r.list[0].main === H.NEW_MAIN && r.list[0].postHistory === 'Gritty.' && r.list.some(p => p.id === H.HOUSE_VOICE_BACKUP_ID && p.main === H.OLD_MAIN), 'House Voice: new wording, old kept as its own preset')
+  ok(H.applyHouseVoiceUpdate(r.list).changed === '' && H.applyHouseVoiceUpdate([{ ...old, main: 'my own' }]).changed === 'edited' && H.applyHouseVoiceUpdate([]).changed === 'missing', 'House Voice: once, never over the Storyteller\'s own text')
+  const t = H.applyPresetTweaks([{ id: 'lvbn_bleedr_chat', name: 'c', postHistory: 'Their next text only: direct, dirty, funny, adult.' }, { id: 'lvbn_forge_session', name: '10 | Sessions — Cinematic, Playable, Unscripted', main: 'Read-aloud text is filmic but speakable: x. Sharp, distinct SPC voices.', postHistory: 'Visceral, adult, explosive and darkly funny; usable' }, { id: 'lvbn_nightdesk_dawn', name: 'd', main: 'mine' }])
+  ok(t.changed.length === 2 && /funny only when they are/.test(t.list[0].postHistory) && t.list[1].name === '10 | Sessions — Playable, Unscripted' && /plain and speakable/.test(t.list[1].main) && /real people/.test(t.list[1].main) && /only where the people/.test(t.list[1].postHistory) && t.list[2].main === 'mine', 'preset tweaks: exact phrases only')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

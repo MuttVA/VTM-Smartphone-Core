@@ -8,6 +8,7 @@
  */
 
 import { applyPlainUpdate, PLAIN_UPDATE_VERSION } from './preset-plain-update.js'
+import { applyHouseVoiceUpdate, applyPresetTweaks, HOUSE_VOICE_UPDATE_VERSION } from './house-voice-update.js'
 import { MODULE_ID, activePreset, lastSent } from './ai.js'
 import { SAMPLING, PRESET_EFFORTS, normalizePreset, newPreset, readPresetList, exportPreset, importPreset, presetIsEmpty, applyPreset } from './presets.js'
 import { AREA_GROUPS, AREAS, resolvePreset, readAreaMap, readHouse, normalizeHouse, exportBundle, importBundle, BUNDLE_FORMAT } from './preset-areas.js'
@@ -26,7 +27,31 @@ export function registerPresetSettings () {
   game.settings.register(MODULE_ID, 'presetLayer', { scope: 'client', config: false, type: Boolean, default: true })
   // 0.57.4: the plain-voice preset update, applied once per browser (preset-plain-update.js)
   game.settings.register(MODULE_ID, 'plainUpdate', { scope: 'client', config: false, type: Number, default: 0 })
-  Hooks.once('ready', () => applyPlainUpdateOnce())
+  Hooks.once('ready', () => applyPlainUpdateOnce().then(() => applyHouseVoiceOnce()))
+  // 0.60.0: the House Voice rewrite Poorly approved (house-voice-update.js), once per browser
+  game.settings.register(MODULE_ID, 'houseVoiceUpdate', { scope: 'client', config: false, type: Number, default: 0 })
+}
+
+/** 0.60.0: the new House Voice, with the old one kept as its own preset. */
+async function applyHouseVoiceOnce () {
+  try {
+    if (!game.user?.isGM || get('houseVoiceUpdate', 0) >= HOUSE_VOICE_UPDATE_VERSION) return
+    const r = applyHouseVoiceUpdate(getPresets())
+    if (r.changed === 'missing') return
+    // version 2: the Tinder, Sessions and Dawn tweaks
+    const t = applyPresetTweaks(r.list)
+    if (t.changed.length) {
+      await savePresets(t.list)
+      ui.notifications.info(`Forge: lighter wording in ${t.changed.join(', ')} (jokes only when the person is funny, plain prose).`, { permanent: true })
+    }
+    if (r.changed === 'updated') {
+      await savePresets(t.list)
+      ui.notifications.info('Forge: the House Voice has the new wording. Your old version is kept as its own preset ("… (original, kept 2026-12-16)") in Forge → Connection → Instruction presets.', { permanent: true })
+    } else if (r.changed === 'edited') {
+      ui.notifications.warn('Forge: the House Voice update was skipped because you have edited the House Voice yourself.', { permanent: true })
+    }
+    await game.settings.set(MODULE_ID, 'houseVoiceUpdate', HOUSE_VOICE_UPDATE_VERSION)
+  } catch (err) { console.warn(`${MODULE_ID} | House Voice update`, err) }
 }
 
 /** 0.57.4: brings the Storyteller's own presets in this browser up to the plain-voice bundle, once. */

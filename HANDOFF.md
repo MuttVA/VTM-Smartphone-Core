@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.8.4 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.59.1 |
+| vtm-chronicle-forge | 0.60.1 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Forge 0.60.0 House Voice rewrite + Co-ST 1.8.2-1.8.4
+
+Forge house-voice-update.js (Poorly approved the new text; old kept as preset lvbn_house_voice_original). Co-ST 1.8.2 ANSWER THIS closing, 1.8.3/1.8.4 SPOKEN_VOICE for SPC dialogue.
 
 ## What changed recently (2026-12-16): Co-ST 1.8.1 propose_edit
 
