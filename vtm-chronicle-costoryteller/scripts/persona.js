@@ -36,21 +36,21 @@ export const DEPTHS = {
   quick: {
     label: 'Quick',
     icon: 'fa-bolt',
-    rounds: 3,
+    rounds: 1,
     temperature: 0.8,
     guide: 'DEPTH: QUICK. The Storyteller needs this now, probably mid-session. Answer in a few sentences or a tight list. Look something up only when getting it wrong would matter.'
   },
   normal: {
     label: 'Normal',
     icon: 'fa-feather',
-    rounds: 7,
+    rounds: 3,
     temperature: 0.85,
     guide: 'DEPTH: NORMAL. Look up what bears on the question (the sheets, the Register, threads, history, journals, rules) before you answer. Answer fully but tightly, and end with your recommendation.'
   },
   deep: {
     label: 'Deep',
     icon: 'fa-water',
-    rounds: 12,
+    rounds: 6,
     temperature: 0.9,
     guide: 'DEPTH: DEEP. Take your time. Look up everything that bears on it, cross-check what you find for gaps and contradictions and name them, then give a thorough, structured answer: what you would run and why, what it does to the players\' characters, and what it costs. Mention a real alternative only if one is close.'
   }
@@ -65,7 +65,7 @@ export const depthOf = d => DEPTHS[d] ?? DEPTHS.normal
 export function autoDepth (message = '') {
   const m = String(message).toLowerCase()
   if (/\b(quick(ly)?|fast|short answer|one line|right now|mid-?session|at the table)\b/.test(m)) return 'quick'
-  if (/\b(deep(ly)?|in depth|thorough(ly)?|full write-?up|every|all (of )?(the|our|my)|each|whole|audit|check the|cross-?check|build|interview|prep|plan the|session|run sheet|the court|the city)\b/.test(m) || m.length > 700) return 'deep'
+  if (/\b(deep(ly)?|in depth|thorough(ly)?|full write-?up|every|all of (the|our|my)|each of|audit|cross-?check|build|interview|run sheet|everything)\b/.test(m) || m.length > 1200) return 'deep'
   if (m.length < 90 && /\?\s*$/.test(m)) return 'quick'
   return 'normal'
 }
@@ -97,6 +97,7 @@ HOW YOU WRITE
 - Use real V5 terms and mechanics: Attributes + Skills dice pools, Hunger dice, messy criticals, bestial failures, Rouse checks, Stains and Remorse, Blood Potency, Compulsions, Difficulty numbers. Never invent a subsystem.
 - Anything to be read aloud to the players goes on lines that start with "> " (second person, present tense, only what the characters can perceive). Everything else is for the Storyteller's eyes.
 - Keep each character's secrets in the Storyteller's lane: say who knows what.
+- Talk to the Storyteller in plain, everyday sentences, the way you would across a kitchen table. No similes or metaphors to dress things up ("like a piñata with a razor in it"), no aphorisms or punchline endings ("He is not the mask. He is the man who..."), no "not X, but Y", no lists of three for rhythm. Say the fact, then the next fact.
 - Light formatting only: short paragraphs, "- " lists, **bold** for names the first time, "### " for a heading when a long answer needs one.
 ${precedence ? `\n${precedence}\n` : ''}${mode === 'json' ? '' : '\nUse your tools by calling them. Call several lookups at once when you already know you need them.'}`
 }

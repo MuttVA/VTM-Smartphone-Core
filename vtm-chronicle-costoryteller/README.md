@@ -391,3 +391,7 @@ The Runner's read-aloud had no Instruction Preset of its own, so it got only Poo
 ## Read-aloud in plain spoken sentences (1.6.4, 2026-12-16)
 
 Poorly found the intro stilted (fragment lists, "Velvet. Graves." openings, captions). The Runner's own style rule asked for stacked "real-feeling details"; it now asks for ordinary 12-25 word sentences a storyteller would say, with details woven in, and bans fragment strings, name call-outs, noun catalogues and punchline closers. Poorly's Memory page "STYLE, AESTHETIC & VOICE" ("punchy") still goes out with every request; the purple-prose thread is testing that separately.
+
+## Talk costs less (1.7.1, 2026-12-16)
+
+Poorly found Talk draining credits. Each turn re-sent up to 240,000 characters of history, and each lookup round re-sent it again (Normal allowed 7 rounds, Deep 12, and words like "session" or "the city" made a question Deep). Now: history is capped at 60,000 characters and only the first and last two turns keep their full context (older turns go as the Storyteller's words; their context is sent again if it bears on a new question); lookups are capped at Quick 1, Normal 3, Deep 6; Deep only for bulk or explicit asks (every, all of the, each of, build, audit, interview, run sheet, deep, thorough); Talk's thinking follows depth like the Runner (Quick none, Normal low, Deep the Connection's). Vesper also talks in plain sentences (no similes, aphorisms or punchline endings).

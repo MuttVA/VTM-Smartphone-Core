@@ -33,7 +33,7 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.7.0 |
+| vtm-chronicle-costoryteller | 1.7.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
 | vtm-chronicle-forge | 0.58.0 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Co-Storyteller 1.7.1 Talk token diet
+
+agent.js HISTORY_CHARS 240k -> 60k; keptTurns (first + last 2 user turns keep context, others send display only; skip keys come from kept turns via message.keys); thinking = runner.js thinkingFor(depth). persona.js rounds Quick 1 / Normal 3 / Deep 6, narrower autoDepth Deep words, plain-talk rule in HOW YOU WRITE.
 
 ## What changed recently (2026-12-16): Stage 0.1.0 (performances in a background window)
 

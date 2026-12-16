@@ -346,6 +346,7 @@ ok(ripeB.some(r => r.id === 'city:e3') && !ripeB.some(r => r.id === 'city:e4'), 
 
 // --- 0.11.0: automatic depth
 ok(P.autoDepth('who is the sheriff?') === 'quick' && P.autoDepth('Let\'s do the cards for all of the existing SPCs') === 'deep' && P.autoDepth('Help me build the court') === 'deep' && P.autoDepth('Write the Booty Ho as Ricky watches from the booth, moody and loud, two paragraphs') === 'normal', 'autoDepth')
+ok(P.autoDepth('Tell me about tonight\'s session at the Bellagio') === 'normal' && P.depthOf('normal').rounds === 3, 'session talk is not Deep, and Normal looks up at most 3 times')
 ok(P.STARTERS[0][1] === 'Build the city with me', 'Build the city is a starter in Talk')
 
 // --- 0.12.0: names for new people come from the Forge's generator

@@ -22,8 +22,13 @@ import { libraryIndex } from './library.js'
 import { getBoard } from './board-world.js'
 import { boardIndex } from './board.js'
 import { MODULE_ID } from './store.js'
+import { thinkingFor } from './runner.js'
 
-const HISTORY_CHARS = 240000
+// 1.7.1 (Poorly: Talk was draining credits): every turn re-sends the history, and every lookup round re-sends
+// it again, so it is kept far shorter. Older turns keep only the Storyteller's words; the context they carried
+// is sent again when it bears on a new question (its keys leave the skip list).
+const HISTORY_CHARS = 60000
+const KEEP_CONTEXT = 2 // the last two turns keep their full context (and the first, which carries the world)
 
 const setting = (k, fallback) => { try { return game.settings.get(MODULE_ID, k) } catch { return fallback } }
 
@@ -44,8 +49,15 @@ async function learnJson (reason) {
 }
 
 /** What the model is sent from earlier turns: user and assistant text only, trimmed from the oldest middle turns. */
+/** Which user turns keep their full context: the first and the last KEEP_CONTEXT. */
+function keptTurns (messages) {
+  const users = messages.map((m, i) => (m.role === 'user' ? i : -1)).filter(i => i >= 0)
+  return new Set([users[0], ...users.slice(-KEEP_CONTEXT)].filter(i => i !== undefined))
+}
+
 function historyMessages (messages) {
-  const shaped = messages.map(m => ({ role: m.role, content: m.content ?? '' }))
+  const keep = keptTurns(messages)
+  const shaped = messages.map((m, i) => ({ role: m.role, content: m.role === 'user' && !keep.has(i) && m.display ? `THE STORYTELLER\n${m.display}` : m.content ?? '' }))
   let total = shaped.reduce((n, m) => n + String(m.content).length, 0)
   // Keep the first exchange (it carries the world) and drop the oldest of the rest while too long
   while (total > HISTORY_CHARS && shaped.length > 4) {
@@ -88,14 +100,17 @@ async function newPeopleNames (message) {
 
 async function userContent (convo, message, attachments, withTable = false, names = []) {
   const isFirst = !convo.messages.length
-  const skip = new Set(convo.sentKeys ?? [])
+  // 1.7.1: only what is still in the history counts as sent (older turns are sent as words only)
+  const keep = keptTurns(convo.messages)
+  const tracked = convo.messages.some(m => m.role === 'user' && Array.isArray(m.keys))
+  const skip = new Set(tracked ? convo.messages.flatMap((m, i) => (m.role === 'user' && keep.has(i) ? m.keys ?? [] : [])) : convo.sentKeys ?? [])
   const present = presentNames()
   const got = isFirst
     ? await requestContext({ about: message, place: coterieBlock(convo.coterieId), present, pressures: true })
     : await followUpContext({ about: [message, ...convo.messages.filter(m => m.role === 'user').slice(-2).map(m => m.display)].join('\n'), skip, present, pressures: true })
   convo.sentKeys = [...new Set([...skip, ...got.keys])]
   // 0.11: the sheets of everyone the Storyteller names go with the message (once per conversation each)
-  const named = namedActors(message).filter(a => !convo.sentKeys.includes(`sheet:${a.id}`))
+  const named = namedActors(message).filter(a => !skip.has(`sheet:${a.id}`))
   const sheets = named.length ? namedSheets(named.map(a => a.name).join(', ')) : ''
   convo.sentKeys.push(...named.map(a => `sheet:${a.id}`))
   // 0.11: the live table only when the talk is about the table (it used to pull city building toward tonight's scene)
@@ -118,7 +133,7 @@ async function userContent (convo, message, attachments, withTable = false, name
   if (namesText) parts.push(namesText)
   parts.push(`THE STORYTELLER\n${message.trim()}`)
   const text = parts.join('\n\n')
-  return { text, send: withAttachments(text, attachments) }
+  return { text, send: withAttachments(text, attachments), keys: [...got.keys, ...named.map(a => `sheet:${a.id}`)] }
 }
 
 /**
@@ -130,9 +145,10 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
   const d = depthOf(depth)
   onEvent({ type: 'status', text: 'Gathering the chronicle…' })
   const names = await newPeopleNames(message)
-  const { text, send } = await userContent(convo, message, attachments, table, names.pool)
+  const { text, send, keys } = await userContent(convo, message, attachments, table, names.pool)
   const history = historyMessages(convo.messages)
-  convo.messages.push({ role: 'user', content: text, display: message, files: attachments.map(a => a.name), at: Date.now() })
+  convo.messages.push({ role: 'user', content: text, display: message, keys, files: attachments.map(a => a.name), at: Date.now() })
+  const thinking = thinkingFor(depth)
 
   const trace = []
   const cards = []
@@ -160,7 +176,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
       const last = round === d.rounds
       onEvent({ type: 'status', text: round ? `Looking deeper (step ${round + 1})…` : 'Thinking it through…' })
       onEvent({ type: 'text', text: '' })
-      const r = await callModel(work, { tools: ALL_TOOLS, toolChoice: last ? 'none' : 'auto', temperature: d.temperature, signal, area: 'costoryteller.chat', onText: t => onEvent({ type: 'text', text: t }) })
+      const r = await callModel(work, { tools: ALL_TOOLS, toolChoice: last ? 'none' : 'auto', temperature: d.temperature, signal, area: 'costoryteller.chat', thinking, onText: t => onEvent({ type: 'text', text: t }) })
       // A model that writes its tool calls as text instead of making them is better off on the JSON protocol
       if (!r.toolCalls.length && /^\s*(<tool_call>|\{\s*"(name|tool)"\s*:\s*"(search_|read_|list_|propose_|table_now))/.test(r.content)) throw new ToolsRefused('it wrote its tool calls as text')
       if (!r.toolCalls.length || last) return [...said, r.content].filter(x => String(x ?? '').trim()).join('\n\n')
@@ -181,7 +197,7 @@ export async function runTurn (convo, { message, attachments = [], depth = 'auto
     for (let round = 0; round <= d.rounds; round++) {
       const last = round === d.rounds
       onEvent({ type: 'status', text: round ? `Looking deeper (step ${round + 1})…` : 'Thinking it through…' })
-      const r = await callModel(work, { json: true, temperature: d.temperature, signal, area: 'costoryteller.chat', onText: t => onEvent({ type: 'status', text: `Writing… (${t.length.toLocaleString()} characters)` }) })
+      const r = await callModel(work, { json: true, temperature: d.temperature, signal, area: 'costoryteller.chat', thinking, onText: t => onEvent({ type: 'status', text: `Writing… (${t.length.toLocaleString()} characters)` }) })
       const t = parseJsonTurn(r.content, extractJson)
       if (t.lookups.length && !t.reply && !last) {
         work.push({ role: 'assistant', content: r.content })
