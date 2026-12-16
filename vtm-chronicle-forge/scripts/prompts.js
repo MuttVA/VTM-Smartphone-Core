@@ -49,7 +49,7 @@ const SPC_SCHEMA = `{
   "traits": [ { "name": "Special ability or trait", "dice": 6, "text": "what it does" } ],
   "features": [ { "kind": "merit | flaw | background", "name": "Contacts", "title": "the specific thing it is, as a short proper title (Contacts: LVMPD Vice; Resources: The Booty Ho' & Entertainment Empire)", "points": 2, "text": "how it shows up", "grants": "RARE, optional: only when this literally hands over a Discipline dot, a specific power, or a Unique Power outright" } ],
   "gear": [ { "kind": "weapon", "name": "Glock 19", "weaponType": "ranged", "weaponValue": 3, "text": "concealable" }, { "kind": "armor", "name": "Kevlar vest", "armorValue": 2 }, { "kind": "gear", "name": "Burner phone" } ],
-  "bio": { "concept": "", "ambition": "", "desire": "", "appearance": "", "personality": "", "history": "", "secrets": "GM-only truths", "hooks": ["adventure hooks tied to the chronicle"] }
+  "bio": { "concept": "", "ambition": "", "desire": "", "appearance": "", "personality": "", "history": "", "secrets": "GM-only facts, stated plainly", "hooks": ["one or two plain sentences each: who wants something from this person or what they can do for or against the coterie, and what happens if nobody acts; facts and names, no metaphors or closing lines"] }
 }`
 
 export function spcSystemPrompt (vocab) {
@@ -77,7 +77,7 @@ Rules:
 - Weapons: give "weaponType" (melee, ranged or supernatural) and "weaponValue" (its damage rating, usually 0-5). Armor: "armorValue". Do NOT write attack bonuses or other math: the sheet derives what it needs.
 - Use the chronicle. Names, sects, grudges, places and history should come from the memory and location given, never a generic default. Tie the character to the people already in the chronicle where it fits (a sire, a debt, a rival), and never make a near-copy of one of them. Secrets and hooks must tie into that chronicle's people and places.
 - ${SCENARIO_RULE}
-- Be specific and memorable: a distinctive voice, a real motive, a flaw that matters at the table. The stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy or paperwork. Keep rules text short and precise; keep flavour concrete.
+- Be specific and usable: a real motive, a flaw that matters at the table, a voice of their own in what they say. The bio fields read like a Storyteller's notes: plain facts, not a story. The stakes are people, appetite, loyalty, fear and the Beast, not bureaucracy or paperwork. Keep rules text short and precise; keep flavour concrete.
 - ${PLAIN_VOICE}`
 }
 

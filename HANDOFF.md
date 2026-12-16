@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.60.1 |
+| vtm-chronicle-forge | 0.61.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -67,6 +67,13 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Forge 0.61.0 dossier voice
+
+Plain voice rewritten as a Storyteller's dossier (facts, no scenes, no closing lines, no metaphors); profile
+briefs and Quick SPC hooks/secrets ask for facts; new check patterns; preset update v5 rewrites the
+SPC/Profile/Profile Prose presets' examples. The Memory page STYLE, AESTHETIC & VOICE ("NARRATIVE VOICE:
+Cinematic, vivid") still goes to every profile request; changing it needs Poorly's yes.
 
 ## What changed recently (2026-12-16): Core 0.9.1 SPC picker re-reads the folder
 

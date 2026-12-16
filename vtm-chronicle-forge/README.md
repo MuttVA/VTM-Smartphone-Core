@@ -1263,6 +1263,13 @@ Poorly asked for a box to put models for different things. The Connection tab ha
 
 Poorly asked Claude to fill every model box with its picks. model-picks.js fills the empty boxes once in the GM's own Foundry app on load (client setting `modelPicks`), using the main model's own spelling: Opus stays on SPCs, profiles, lore and session outlines; Sonnet on Vesper, Prep, the Session Runner, items, organizations, hooks, summaries, Co-GM chat, History, Tinder, Dead Drop, Messages and the Dawn recap; Haiku on Twitter, Airbnb, Scout's picture paragraph and background jobs. Boxes already filled are kept. Nothing is filled if the main model isn't an Opus 5.5 name.
 
+## 0.61.0 (2026-12-16)
+
+- Plain voice is now a Storyteller's dossier, not a novel (Poorly: Odessa Price's profile and a dancer's hooks were still flowery). The old rule fixed tics and sentence length but asked for paragraphs "that tell what happened" with a colourful anecdote as its example, and the profile briefs asked for "incidents" ending "on the crisis", so entries came back as little stories with closing beats. PLAIN_VOICE now asks for facts a Storyteller can use (who, what, when, wants, has, owes, what happens next) and bans scenes or anecdotes told for effect, closing lines, all similes and metaphors, and groups or places acting like people, with dossier examples.
+- Profile briefs (Mortal Days, Kindred Nights, relationships, mien) ask for facts in order with years, not scenes. Quick SPC hooks are "one or two plain sentences: who wants what, what happens if nobody acts"; secrets are plain facts.
+- The check flags groups/places acting like people ("the Camarilla would rather not..."), metaphors for a person ("a liability with a camera and a mouth") and summary closers ("a mark in a city full of them", "worth more than money").
+- Preset update v5: the SPC, Profiles and Profile Prose presets get the dossier wording and examples (only where they still hold the bundle or an earlier plain-voice text; House Voice untouched).
+
 ## 0.60.0 (2026-12-16)
 
 Poorly asked Claude to rewrite the House Voice ("00 | House Voice — Vegas After Dark", under every area) and approved the new text. The old one's "short declaratives" made fragments, its example details were copied into scenes, and "crude, funny, frightening words" / "Humor is mean" turned SPC dialogue into comebacks. house-voice-update.js swaps the main text once per browser on load (client setting `houseVoiceUpdate`), only if it still holds the original bundle text, and keeps the old version as its own preset "… (original, kept 2026-12-16)". The closing line and everything else in the preset are unchanged.

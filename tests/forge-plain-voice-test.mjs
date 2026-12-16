@@ -35,7 +35,7 @@ ok(S.purpleMatches(scheme).find(m => m.label === 'colon label').text === 'Her me
 ok(S.purpleMatches('She lost the house, and she is enjoying it.').length === 1, 'catches "and she is enjoying it"')
 const flowing = 'Her father owned shares in a few cargo ships, and her uncles held enough of his debt to tell him what to do, so most family dinners turned into fights about freight rates. She married a financier at twenty-three and buried him four years later. The money went into hotels.'
 ok(S.purpleMatches(flowing).length === 0, 'flowing plain prose is clean')
-ok(S.PLAIN_VOICE.includes('12 to 25 words') && !S.PLAIN_VOICE.includes('mission brief'), 'the rule asks for ordinary sentences, not mission-brief slogans')
+ok(S.PLAIN_VOICE.includes('dossier') && S.PLAIN_VOICE.includes('ordinary sentences') && !S.PLAIN_VOICE.includes('mission brief'), 'the rule asks for a dossier in ordinary sentences, not mission-brief slogans')
 
 // wired into the profile and SPC checks
 const profile = { epitaph: 'Not a saint, just a buyer', mortalDays: purple, nights: plain, schemes: [{ title: 'Studio', text: plain }] }
@@ -66,5 +66,9 @@ if (!PP.err) {
   ok(PP.sheetSystemPrompt({ promptText: () => '' }).includes('PLAIN VOICE'), 'sheet prompt carries plain voice for descriptions')
 } else console.log('(prompts-profile.js needs Foundry; skipped)', PP.err.message)
 
+// 0.61.0: riddle-style hooks and storybook lines (Poorly, 2026-12-16)
+ok(S.purpleMatches('Her subscription content and the cash she took make her a liability with a camera and a mouth, and the Camarilla would rather not read her name in a story.').length >= 2, 'riddle hook caught')
+ok(S.purpleMatches('The Paloma payout makes her a mark in a city full of them.').length === 1, '"a mark in a city full of them" caught')
+ok(S.purpleMatches('She has explicit videos online and is holding cash that belongs to her old boss. The Sheriff wants it kept quiet.').length === 0, 'the plain version passes')
 console.log(`forge-plain-voice: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
