@@ -425,3 +425,7 @@ Poorly found Vesper's doorstep scene for Sunday Love unreal: every line a polish
 ## Plans a GM can read (1.8.5, 2026-12-16)
 
 Poorly could not follow Vesper's plan for Salem's Trials: unexplained names (Vigil, Viktor, Mr. Rerun), writing jargon ("drop the sting", "load-bearing", "the aggravated one") and riddles with no stated answer or pass/fail. HOW YOU WRITE now asks her to say who each person or thing is the first time, drop insider shorthand, and spell out anything the table plays as steps: what they see, what they can do, the roll, success, failure, the fair clue, and what a riddle means.
+
+## Craft playbooks (1.9.0, 2026-12-16)
+
+Poorly asked whether Vesper could be taught how to do session prep, characters and worldbuilding instead of fixing one symptom at a time. `scripts/playbooks.js` holds five playbooks (Session prep, Characters, Worldbuilding, Traps/trials/puzzles, Dialogue). Each says what a Storyteller needs from that kind of work, in what order, with rules and a "check before you answer". `pickPlaybooks` reads the message (and the last two the Storyteller sent, for follow-ups like "redo it") and picks at most two; they go with that message only, under HOW TO DO THIS KIND OF WORK. Quick depth skips them. The window shows a "Playbook: ..." line under the turn.
