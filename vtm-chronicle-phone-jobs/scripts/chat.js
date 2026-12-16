@@ -4,7 +4,8 @@
  * blown, called off or gone cold) the chat deletes itself, for everyone, at once.
  */
 
-import { MODULE_ID, chatOf, chatMembers, chatOpen, request, appName, actorName, faceOf } from './store.js'
+import { MODULE_ID, chatOf, chatMembers, chatOpen, request, appName, actorName, faceOf, findAddress } from './store.js'
+import { pinnedAddress, hasSpot } from './rules.js'
 import { esc, mugshot } from './player-view.js'
 
 // ---- read marks (per user, this browser)
@@ -22,6 +23,22 @@ export function unreadIn (jobId, mine = []) {
   return chatOf(jobId).filter(l => l.at > since && !(l.by ? mine.includes(l.by) : mine === null)).length
 }
 
+/** A message's text, with a "📍 address" made tappable (opens the map there). */
+function textHtml (text) {
+  const safe = esc(text).replace(/\n/g, '<br>')
+  const addr = pinnedAddress(text)
+  if (!addr) return safe
+  const a = esc(addr)
+  return safe.replace(/\u{1F4CD}\uFE0F?\s*/u, '').replace(a, `<button type="button" class="hj-loc-link" data-loc="${a}"><i class="fa-solid fa-location-dot"></i> ${a}</button>`)
+}
+
+/** The shared-location card under the giver's pitch: where the job is, tap for the map. */
+function locCard (job) {
+  const p = job.place
+  if (!p || (!hasSpot(p) && (!p.label || p.label === 'Somewhere in town'))) return ''
+  return `<button type="button" class="hj-loc-card" data-loc="${esc(p.label)}"><i class="fa-solid fa-location-dot"></i><span><b>${esc(p.label)}</b><small>${p.area ? `${esc(p.area)} · ` : ''}Open in Maps</small></span><i class="fa-solid fa-chevron-right"></i></button>`
+}
+
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /**
@@ -37,7 +54,7 @@ export function chatScreen (job, me, state) {
     const mine = me === null ? !l.by : l.by === me
     const name = l.by ? actorName(l.by) : job.giverName
     const face = l.by ? mugshot({ giverName: name, giverActorId: l.by, giverImg: faceOf(l.by) }, 'is-s') : mugshot(job, 'is-s')
-    return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${esc(l.text).replace(/\n/g, '<br>')}</p><time>${clock(l.at)}</time></div></li>`
+    return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${textHtml(l.text)}</p>${l.loc && !pinnedAddress(l.text) ? locCard(job) : ''}<time>${clock(l.at)}</time></div></li>`
   }
   const body = !open
     ? `<div class="hj-burned"><i class="fa-solid fa-fire"></i><p>This chat deleted itself.</p></div>`
@@ -51,8 +68,22 @@ export function chatScreen (job, me, state) {
 }
 
 /** Wires the chat. back() leaves it. */
-export function bindChat (root, job, me, state, { back, rerender }) {
+export function bindChat (root, job, me, state, { back, rerender, openApp }) {
   root.querySelector('[data-chat="back"]')?.addEventListener('click', back)
+  // 0.3.2: a location in the chat opens Maps on that spot (the job's own spot, else the address looked up).
+  root.querySelectorAll('[data-loc]').forEach(b => b.addEventListener('click', async () => {
+    if (!game.modules.get('vtm-chronicle-phone-map')?.active) return ui.notifications.info(`${appName()}: the Maps app is off.`)
+    const q = b.dataset.loc
+    let spot = hasSpot(job.place) && job.place.label === q ? { lat: job.place.lat, lng: job.place.lng } : null
+    if (!spot) {
+      b.disabled = true
+      const hit = (await findAddress(q))[0]
+      b.disabled = false
+      if (hit) spot = { lat: hit.lat, lng: hit.lng }
+    }
+    if (!spot) return ui.notifications.warn(`${appName()}: couldn't find ${q} on the map.`)
+    openApp?.('vtm-chronicle-phone-map', { focus: { ...spot, label: `Job: ${q}` } })
+  }))
   const list = root.querySelector('.hj-chat-body')
   if (list) list.scrollTop = list.scrollHeight
   markRead(job.id)

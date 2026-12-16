@@ -293,7 +293,7 @@ export function renderStoryteller (el, state, ctx) {
   if (state.screen === 'quick') return bindQuick(root, state, ctx, go)
   if (state.screen === 'chat') {
     const job = getJob(state.jobId)
-    if (job) bindChat(root, job, null, state, { back: () => go({ screen: 'job', chatDraft: '', chatFocus: false }), rerender: () => ctx.rerender() })
+    if (job) bindChat(root, job, null, state, { back: () => go({ screen: 'job', chatDraft: '', chatFocus: false }), rerender: () => ctx.rerender(), openApp: ctx.openApp })
     return
   }
   if (state.screen === 'settle') {
