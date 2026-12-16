@@ -147,5 +147,19 @@ ok(!unknown.length, `every named area exists${unknown.length ? `; unknown: ${unk
   ok(Object.keys(A.readModelMap('garbage')).length === 0, 'bad JSON = no boxes')
 }
 
+// 0.59.1: Claude's model picks
+{
+  const K = await import('../vtm-chronicle-forge/scripts/model-picks.js')
+  const f = K.familyOf('claude-opus-5-5')
+  ok(f && f.S === 'claude-sonnet-5-5' && f.H === 'claude-haiku-5-5', 'picks: plain Anthropic names')
+  const g = K.familyOf('anthropic/claude-opus-5.5')
+  ok(g && g.S === 'anthropic/claude-sonnet-5.5' && g.H === 'anthropic/claude-haiku-5.5', 'picks: router spelling kept')
+  ok(K.familyOf('gpt-5') === null && K.familyOf('') === null, 'picks: not an Opus 5.5 name = nothing')
+  ok(Object.keys(K.PICKS).every(k => Object.keys(A.readModelMap({ [k]: 'x' })).length === 1), 'picks: every key is a real box')
+  const r = K.withPicks({ twitter: 'mine' }, 'claude-opus-5-5')
+  ok(r.map.twitter === 'mine' && r.map['costoryteller.runner'] === 'claude-sonnet-5-5' && r.map.background === 'claude-haiku-5-5' && r.map['forge.profile'] === 'claude-opus-5-5', 'picks: fill empty boxes only')
+  ok(A.modelForArea('background.search', r.map) === 'claude-haiku-5-5' && A.modelForArea('twitter.dm', r.map) === 'mine', 'picks resolve per area')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

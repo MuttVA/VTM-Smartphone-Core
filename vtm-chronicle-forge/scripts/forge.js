@@ -7,6 +7,7 @@
  * modules (Bestiary / Essence / Memory), merged into one module with tabs.
  */
 
+import { applyModelPicksOnce } from './model-picks.js'
 import { MODULE_ID, chat, extractJson, getConnection, isConfigured } from './ai.js'
 import { ForgeApp } from './forge-app.js'
 import { getContext, getSections, addSection, updateSection } from './memory.js'
@@ -164,6 +165,10 @@ Hooks.once('init', () => {
   for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', ''], ['reasoningEffort', ''], ['areaModels', '{}']]) {
     game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
   }
+
+  // 0.59.1: Claude's recommended model per box, filled once in this browser (model-picks.js)
+  game.settings.register(MODULE_ID, 'modelPicks', { scope: 'client', config: false, type: Number, default: 0 })
+  Hooks.once('ready', () => applyModelPicksOnce(MODULE_ID))
 
   // 0.33.0: the chronicle's city, for every prompt that names it (world scope: the same for every GM browser)
   game.settings.register(MODULE_ID, 'city', { scope: 'world', config: false, type: String, default: 'Las Vegas' })

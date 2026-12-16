@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.7.2 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.59.0 |
+| vtm-chronicle-forge | 0.59.1 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -69,6 +69,8 @@ first, then open the Markdown file it names. Refresh with
 does not read it (it reads the installed compendiums in Foundry).
 
 ## What changed recently (2026-12-16): Forge 0.59.0 + Co-ST 1.7.2 models per part
+
+0.59.1: model-picks.js fills empty boxes once on ready with Claude's Opus/Sonnet/Haiku picks (client setting modelPicks).
 
 Connection tab card "Models for different things" (client setting areaModels: {areaId | 'group:<name>': model}). preset-areas.js readModelMap/modelForArea (sub -> area -> group -> ''); ai.js getConnection(area) + modelMap(); Forge chat() and Co-ST callModel pass the area. usageLine names the model. Untested in real Foundry with a real second model.
 
