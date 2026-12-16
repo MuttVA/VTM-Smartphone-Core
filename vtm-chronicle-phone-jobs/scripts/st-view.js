@@ -6,6 +6,7 @@
 import { JOB_TYPES, VEGAS_SPOTS, BOON_LEVELS, TRUST_TIERS, HOLDING_KINDS, CHAIN_WHEN, GRADES, typeOf, payLine, draftFromType, fillPlace, normalizeJob, parseCash, money, defaultHeat, OPEN, CLOSED, giverKey, trustWith, templateFromJob } from './rules.js'
 import { getJobs, getJob, request, appName, actorName, playerCharacters, faceOf, possibleGivers, chatOpen, chatOf } from './store.js'
 import { chatScreen, bindChat, unreadIn } from './chat.js'
+import { mountMiniMaps } from './minimap.js'
 import { esc, riskFangs, mugshot, logo } from './player-view.js'
 import { forgeReady, draftJob, suggestJobs } from './forge-link.js'
 import { quickState, quickScreen, bindQuick } from './quick.js'
@@ -294,6 +295,7 @@ export function renderStoryteller (el, state, ctx) {
   if (state.screen === 'chat') {
     const job = getJob(state.jobId)
     if (job) bindChat(root, job, null, state, { back: () => go({ screen: 'job', chatDraft: '', chatFocus: false }), rerender: () => ctx.rerender(), openApp: ctx.openApp })
+    mountMiniMaps(root)
     return
   }
   if (state.screen === 'settle') {
