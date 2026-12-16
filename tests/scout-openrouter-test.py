@@ -225,6 +225,21 @@ assert 'reasoning' not in SEEN[-1][2], 'Pro thinks by itself: nothing extra sent
 Fake.do_POST = orig2
 print('proxy: ok')
 
+# ---- 0.18.0: a real photo of the place leads a new picture; style refs follow; the card says so; NB3 thinks
+place = S.to_cache(Image.new('RGB', (1600, 900), (90, 80, 70)), 'web')
+look = S.to_cache(Image.new('RGB', (1600, 900), (10, 10, 30)), 'web')
+out = S.do_generate({'mode': 'new', 'prompt': 'The Golden Gate Hotel at 3 AM', 'model': 'or:google/gemini-nano-banana-3', 'orKey': 'sk-or-good',
+                     'placeRef': {'full': f'cache:{place}'}, 'refs': [{'full': f'cache:{look}'}]})
+path, auth, body = SEEN[-1]
+assert len(body['input_references']) == 2, 'the place photo and the style picture both go'
+assert 'The first image is a real photograph of this place' in body['prompt'] and 'image after it set only the colour grade' in body['prompt']
+assert 'only as a style guide' not in body['prompt']
+assert out['candidate']['guide'] is True
+assert S.DEFAULT_STYLE.startswith('A real night photograph') and 'grain' in S.DEFAULT_STYLE
+out = S.do_generate({'mode': 'new', 'prompt': 'x', 'model': 'or:google/gemini-nano-banana-3', 'orKey': 'sk-or-good'})
+assert 'guide' not in out['candidate'] and 'input_references' not in SEEN[-1][2]
+print('place guide: ok')
+
 # ---- Higgsfield models still go to Higgsfield
 called = []
 S.hf_run = lambda model, **k: called.append(model) or {'result_url': 'cache:' + name}

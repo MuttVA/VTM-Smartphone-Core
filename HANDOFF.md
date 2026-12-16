@@ -53,7 +53,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-messages | 0.14.4 |
 | vtm-chronicle-phone-notes | 0.8.0 |
 | vtm-chronicle-phone-weather | 0.6.0 |
-| vtm-chronicle-scout (Scene Scout) | 0.17.1 |
+| vtm-chronicle-scout (Scene Scout) | 0.18.0 |
 | vtm-chronicle-soundboard | 0.1.0 |
 | vtm-chronicle-stage (Stage) | 0.1.0 (new 2026-12-16) |
 
@@ -114,6 +114,10 @@ Poorly asked for Nicolette 'Nitro' De'Luca, Isabella 'Bella' Moretti and Vincenz
 ## What changed recently (2026-12-16): Mind's Theater 0.29.0 Scenes tab sort
 
 Poorly asked for "most recent" sorting per folder. Top bar "A to Z / Newest first" (all folders, resets per-folder picks); each folder header `.sv-fsort` toggles its own (localStorage `minds-theater.sceneSort`). Card `when` = scene `flags.minds-theater.filedAt` (set by a preUpdateScene hook in main.js whenever `folder` changes) else `_stats.createdTime`; backdrop `filedAt` (library.js moveToFolder / markBackdrops) else `added`. Rules `sortCards`/`sortOf` in folder-rules.js; tests/minds-theater-scene-sort-test.mjs + browser smoke. Untested in real Foundry.
+
+## What changed recently (2026-12-16): Scout 0.18.0 real-photo look
+
+Poorly asked how to get life-like generated art; the review found the world's saved vibes (350-590 words, Never list banning grain/noise/soft focus, "clean, sharp" Always) caused the glossy look and prompt words leaking into pictures. 0.18.0: scripts/vibes.js (PROMPT_SET 2, upgradeVibes keeps "Old · <name>"), world setting promptSet, run by upgradePrompts on ready (GM). helper DEFAULT_STYLE matches. Model list adds or:google/gemini-nano-banana-3 (NB3) + GPT Image 2.6 Sunburst/Flare; #bumpModel moves a client to NB3 once (client setting modelBumped; set when the GM picks a model). #placeGuide picks a real photo (named place hit, or AI look fit >= 8 when the text is the search) and sends placeRef; helper guide_note leads with it, candidate guide: true. Cards show the model; saved .json keeps model + prompt. Tests: scout-openrouter (place guide), browser smoke. Untested against real UnoRouter / Nano Banana 3.
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.6.2-1.6.3 thinking
 

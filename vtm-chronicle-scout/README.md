@@ -271,3 +271,9 @@ make 16:9. Edits no longer turn on the image-search lookup. Restart the helper.
 ## Pictures back to other modules (0.17.1, 2026-12-16)
 
 `api.generate` now resolves with the finished picture (or throws Scout's error). `api.thumbOf(picture)` gives its thumbnail address and `api.setScene(id, name)` saves it as the scene: Mind's Theater's backdrop when the Theater is on, otherwise a new Foundry scene that everyone is moved to. The Co-Storyteller uses these to show the picture and a Set as scene button in its own window.
+
+## Real-photo look (0.18.0, 2026-12-16)
+
+- **Camera-first vibes.** Once per world, the short vibes in `scripts/vibes.js` (about 80 to 120 words: lens, ISO, light only from real sources, sensor grain, slight softness, wear, screens off) replace the long ones. Each replaced vibe is kept as "Old · <name>" and the boxes take the new version of the vibe they held. The Never lists are cut to eight items and no longer ban grain, noise or soft focus, which is what made pictures look glossy. The built-in default style (Reset) matches the new Default.
+- **Newer models.** Generate with lists Nano Banana 3 and GPT Image 2.6 Sunburst / Flare. Scout moves to Nano Banana 3 once, when the AI service lists it, unless the GM has picked a model since. Nano Banana 3 thinks before drawing. Each AI card shows the model that made it, and a saved picture's notes keep the model and prompt.
+- **Built from a real photo.** Generate sends the best real photo from the search as the first image: a photo of the named place when the description names it, else the web photo the AI look rated 8 or more when the description is the search itself. The model keeps the real buildings and layout; the words set the time, light and mood. Options → "Guide Generate with a real photo of the place" turns it off. Restart the helper.

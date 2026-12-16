@@ -866,7 +866,7 @@ def or_run(slug, prompt, images=(), size='2K', key='', base=OR_URL, think=None, 
     model = proxy_model(slug, base, key)
     # "Think hard" (what Higgsfield turned on): the flash Nano Bananas plan the picture before drawing it. Pro always thinks.
     if think is None:
-        think = any(w in model.lower() for w in ('nano-banana-2', 'flash-image'))
+        think = any(w in model.lower() for w in ('nano-banana-2', 'nano-banana-3', 'flash-image'))
     hard = {'on': bool(think)}
     head = {'Content-Type': 'application/json', 'HTTP-Referer': 'https://foundryvtt.com', 'X-Title': 'VtM Scene Scout'}
     if key:
@@ -1374,19 +1374,20 @@ def do_prepare(body):
     # Sidecar with where it came from
     meta = dict(source=c.get('source'), title=c.get('title'), page=c.get('page'), license=c.get('license'),
                 credit=c.get('credit'), original=c.get('full') if not str(c.get('full')).startswith('cache:') else None,
-                crop=crop, log=log, score=c.get('score'), saved=time.strftime('%Y-%m-%d %H:%M'))
+                crop=crop, log=log, score=c.get('score'), saved=time.strftime('%Y-%m-%d %H:%M'),
+                model=c.get('model'), prompt=c.get('prompt'))
     path.with_suffix('.json').write_text(json.dumps(meta, indent=2), 'utf-8')
     return dict(path=rel, width=img.width, height=img.height, bytes=path.stat().st_size, log=log)
 
 
 DEFAULT_STYLE = (
-    'Documentary 4K 16:9 location-scout photograph for a grounded Vampire: the Masquerade crime-thriller '
-    'chronicle. Late at night unless the scene says otherwise. Eye-level camera, 32mm full-frame lens, natural '
-    'off-center framing, physically plausible architecture and real-world materials and wear. Very dark and '
-    'low-key but with readable shadow detail; light only from real sources in the scene (street lamps, signage, '
-    'fluorescent tubes, screens, headlights). Realistic sensor grain and slightly imperfect exposure, natural '
-    'colors. No people, no silhouettes, no readable faces, no text overlays or watermarks, no painted or CGI '
-    'look, no fantasy embellishment, no theatrical fog.')
+    # 0.18.0: camera-first, like the panel's Default vibe (scripts/vibes.js). Grain, a little softness and clipped
+    # lights are what make a night photo read as real; "clean, sharp, clear detail" gave the glossy AI look.
+    'A real night photograph, handheld on a full-frame camera, 35mm lens at f/1.8, ISO 3200, eye level, natural '
+    'off-centre framing. Lit only by what is really there; true blacks where nothing is lit, and bright sources may '
+    'clip a little. Fine sensor grain in the shadows, slight softness toward the edges, natural mixed white balance '
+    '(sodium orange, cool LED, warm tungsten). Real materials with wear, dust and scuffs. Screens are off, and signs '
+    'appear only where the place really has them.')
 
 MODEL_EXTRA = {
     'nano_banana_2_1': {'aspect_ratio': '16:9', 'resolution': '4k', 'thinking_level': 'high'},
@@ -1473,6 +1474,15 @@ def revise_prompt(change, w, h, avoid=''):
             f'Keep it a sharp, photographic, high-resolution picture.{avoid}').strip()
 
 
+def guide_note(n_style=0):
+    """0.18.0: what to say when a real photo of the place leads the images."""
+    style = (f' The {"image" if n_style == 1 else f"{n_style} images"} after it set only the colour grade and photographic look.'
+             if n_style else '')
+    return ('The first image is a real photograph of this place. Keep its real buildings, layout, shapes, materials and landmarks, '
+            'and photograph the same place from a similar viewpoint, as described above. Take the time of day, light, weather and mood '
+            f'from the description, not from the photo, and leave out its people, cars and any text on it.{style}')
+
+
 def do_generate(body):
     mode = body.get('mode') or 'new'
     scene = (body.get('prompt') or '').strip()
@@ -1492,6 +1502,8 @@ def do_generate(body):
     if model == 'nano_banana_2_1' and body.get('lookup', True) and mode == 'new':
         extra['enable_image_search'] = 'true'      # look up real photos of the place first
     refs = ref_files(body.get('refs'), 'gen') if (via_or or model in TAKES_IMAGES) else []
+    # 0.18.0: a real photo of the place (from the search) to build a new picture on
+    guide = ref_files([body['placeRef']], 'guide') if (mode == 'new' and body.get('placeRef') and (via_or or model in TAKES_IMAGES)) else []
     match = (' Match the lighting, color grade and photographic style of the reference image'
              + ('s' if len(refs) > 1 else '') + ' that follow the first, but take nothing else from them: no rooms, windows, views or objects.') if refs else ''
     key = or_key(body) if via_or else ''
@@ -1539,9 +1551,14 @@ def do_generate(body):
             title = f'{base_title} (restyled)'
         out, cost = make(full_prompt, [tmp] + ([] if mode in ('revise', 'touchup') else refs))
     else:
-        lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
-        full_prompt = f'{scene}. {style}{match} {lead}'.strip()
-        out, cost = make(full_prompt, refs)
+        if guide:
+            lead = guide_note(len(refs))
+            full_prompt = f'{scene}. {style} {lead}'.strip()
+            out, cost = make(full_prompt, guide + refs)
+        else:
+            lead = 'Use the first reference image only as a style guide, not for its content.' if refs else ''
+            full_prompt = f'{scene}. {style}{match} {lead}'.strip()
+            out, cost = make(full_prompt, refs)
         title = f'{(body.get("title") or body.get("prompt") or "scene")[:60]} (generated)'
     info = {'model': model, 'prompt': full_prompt, 'scene': (body.get('prompt') or '').strip() if mode in ('new', 'restyle') else ''}
     if mode == 'touchup':
@@ -1550,6 +1567,8 @@ def do_generate(body):
         info['from'] = (body.get('candidate') or {}).get('id') or ''
     if cost is not None:
         info['cost'] = cost
+    if mode == 'new' and guide:
+        info['guide'] = True
     if via_or:
         info['service'] = service_name(base)
     return dict(candidate=cache_candidate(out, title, 'openrouter' if via_or else 'higgsfield', info))
@@ -2727,7 +2746,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {'error': str(e) or e.__class__.__name__})
 
 
-VERSION = '0.16.0'
+VERSION = '0.18.0'
 FALLBACK_PORTS = [30787, 30797, 30807]   # tried when Windows won't let us have PORT (the Scout panel looks for these too)
 
 
