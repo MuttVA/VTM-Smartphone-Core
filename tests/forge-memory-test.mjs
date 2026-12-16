@@ -80,7 +80,7 @@ ok(classifyJournal({ 'monks-enhanced-journal': { type: 'person' } }, 3000).defau
 // usage and cache marks
 const u = readUsage({ prompt_tokens: 14200, completion_tokens: 3100, prompt_tokens_details: { cached_tokens: 9800 }, completion_tokens_details: { reasoning_tokens: 1200 }, cost: 0.0123 }, 'anthropic/claude-sonnet')
 ok(u.sent === 14200 && u.cached === 9800 && u.thinking === 1200 && u.cost === 0.0123, 'readUsage reads OpenAI and OpenRouter fields')
-ok(usageLine(u) === 'Sent 14,200 tokens (9,800 from cache), received 3,100 (1,200 of it thinking), $0.0123', 'usageLine wording')
+ok(usageLine(u) === 'Sent 14,200 tokens (9,800 from cache), received 3,100 (1,200 of it thinking), $0.0123 · anthropic/claude-sonnet', 'usageLine wording (names the model, 0.59.0)')
 ok(readUsage(null) === null && readUsage({}) === null, 'no usage reported')
 ok(wantsCacheMarks('anthropic/claude-opus') && !wantsCacheMarks('gpt-4.1'), 'cache marks only for Claude models')
 const big = 'x'.repeat(2000)

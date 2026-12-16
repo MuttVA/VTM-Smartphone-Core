@@ -160,7 +160,8 @@ Hooks.once('init', () => {
   // reasoningEffort is a pass-through for routers (e.g. OpenRouter) that expose a `reasoning`
   // param for thinking-capable models — left blank, nothing is sent, so this is a no-op for
   // any service/model that doesn't use it.
-  for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', ''], ['reasoningEffort', '']]) {
+  // 0.59.0 areaModels: a model per part of the suite (JSON: area or 'group:<name>' -> model name)
+  for (const [key, initial] of [['baseUrl', ''], ['apiKey', ''], ['model', ''], ['notes', ''], ['reasoningEffort', ''], ['areaModels', '{}']]) {
     game.settings.register(MODULE_ID, key, { scope: 'client', config: false, type: String, default: initial })
   }
 

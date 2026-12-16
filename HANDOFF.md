@@ -33,10 +33,10 @@ without the earlier conversations.
 | vtm-chronicle-clock | 0.2.3 |
 | vtm-chronicle-combat-fx | 0.3.2 |
 | vtm-chronicle-core | 0.9.0 |
-| vtm-chronicle-costoryteller | 1.7.1 |
+| vtm-chronicle-costoryteller | 1.7.2 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.58.0 |
+| vtm-chronicle-forge | 0.59.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-16): Forge 0.59.0 + Co-ST 1.7.2 models per part
+
+Connection tab card "Models for different things" (client setting areaModels: {areaId | 'group:<name>': model}). preset-areas.js readModelMap/modelForArea (sub -> area -> group -> ''); ai.js getConnection(area) + modelMap(); Forge chat() and Co-ST callModel pass the area. usageLine names the model. Untested in real Foundry with a real second model.
 
 ## What changed recently (2026-12-16): Co-Storyteller 1.7.1 Talk token diet
 

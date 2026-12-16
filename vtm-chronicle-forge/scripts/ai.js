@@ -8,7 +8,7 @@
  */
 
 import { applyPreset, presetSampling, presetReasoning, readPresetList, presetIsEmpty } from './presets.js'
-import { resolvePreset, readAreaMap, readHouse, areaLabel } from './preset-areas.js'
+import { resolvePreset, readAreaMap, readHouse, areaLabel, readModelMap, modelForArea } from './preset-areas.js'
 import { parseMotifs, motifRule, hasMotifRule, DEFAULT_MOTIFS } from './style.js'
 
 export const MODULE_ID = 'vtm-chronicle-forge'
@@ -59,12 +59,20 @@ function logSent (area, preset, messages) {
 
 export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max']
 
-export function getConnection () {
+/** 0.59.0: the "Models for different things" boxes (area or group -> model name), this browser only. */
+export function modelMap () {
+  try { return readModelMap(game.settings.get(MODULE_ID, 'areaModels')) } catch { return {} }
+}
+
+/** `area`: the request's area, so its own model (if one is set) replaces the main one. */
+export function getConnection (area = '') {
   const s = game.settings
+  const mainModel = (s.get(MODULE_ID, 'model') || '').trim()
   return {
     baseUrl: (s.get(MODULE_ID, 'baseUrl') || '').trim(),
     apiKey: (s.get(MODULE_ID, 'apiKey') || '').trim(),
-    model: (s.get(MODULE_ID, 'model') || '').trim(),
+    model: (area && modelForArea(area, modelMap())) || mainModel,
+    mainModel,
     notes: s.get(MODULE_ID, 'notes') || '',
     maxTokens: Math.max(0, Math.floor(Number(s.get(MODULE_ID, 'maxTokens'))) || 0),
     // Both blank by default = send nothing (safe no-op for any service). Only meaningful for a
@@ -178,7 +186,7 @@ export function readUsage (u, model = '') {
 export function usageLine (u) {
   if (!u || u.none) return ''
   const n = x => Number(x).toLocaleString()
-  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}${u.area ? ` · ${u.area}` : ''}${u.preset ? ` · preset "${u.preset}"` : (u.area ? ' · no preset' : '')}`
+  return `Sent ${n(u.sent)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ''}, received ${n(u.received)}${u.thinking ? ` (${n(u.thinking)} of it thinking)` : ''}${u.cost != null ? `, $${u.cost.toFixed(4)}` : ''}${u.model ? ` · ${u.model}` : ''}${u.area ? ` · ${u.area}` : ''}${u.preset ? ` · preset "${u.preset}"` : (u.area ? ' · no preset' : '')}`
 }
 
 /** Claude models (direct or through a router such as OpenRouter) cache only what is marked. */
@@ -219,7 +227,7 @@ export function withMotifRule (messages) {
 }
 
 export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '', usePreset = true } = {}) {
-  const conn = getConnection()
+  const conn = getConnection(area)
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
   // 0.46.0: the Storyteller's instruction preset wraps every request, and may set the sampling

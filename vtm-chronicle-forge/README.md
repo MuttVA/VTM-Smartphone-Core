@@ -1254,3 +1254,7 @@ Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are s
 ## 0.57.6 (2026-12-16)
 
 - `chat()` takes `usePreset: false` (used only by the voice test, `updates/voice-test.js`, which compares the same profile request with and without the Instruction Presets and the Memory's STYLE page).
+
+## 0.59.0 (2026-12-16)
+
+Poorly asked for a box to put models for different things. The Connection tab has a new card, **Models for different things**: one box per group (Forge, Co-Storyteller, Phone, Night Desk and Scout, Background jobs), and a fold-out under each group with a box per part (for example the Session Runner alone). The most specific box wins: a part's own box, then its area's, then its group's, then the main Model. Empty boxes use the main Model. The boxes are client settings (`areaModels`, JSON) saved with Save, like the rest of the connection. `getConnection(area)` returns the chosen model (and `mainModel`); `chat()` passes its area. The usage line now names the model that answered. Pure logic is `readModelMap` / `modelForArea` in preset-areas.js, tested in tests/forge-preset-areas-test.mjs. Thinking settings still come from the Connection tab or the area's preset.

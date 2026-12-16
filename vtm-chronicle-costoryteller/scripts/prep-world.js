@@ -149,7 +149,7 @@ export async function buildRunSheet (draft, { signal, onStatus = () => {} } = {}
   draft.cutOff = cutOff || r.finish === 'length'
   draft.notes = notes
   draft.messages = [...messages, { role: 'assistant', content: r.content }]
-  draft.model = getConnection().model
+  draft.model = getConnection('costoryteller.prep').model
   return draft
 }
 
@@ -199,7 +199,7 @@ export async function sendToSession (draft) {
     if (script) await script.update({ 'text.content': sessionToHtml(draft.session) })
     if (j.name !== draft.session.title) await j.update({ name: draft.session.title })
   } else {
-    j = await createSessionJournal(draft.session, { prompt: draft.request, model: draft.model ?? getConnection().model, place: '' })
+    j = await createSessionJournal(draft.session, { prompt: draft.request, model: draft.model ?? getConnection('costoryteller.prep').model, place: '' })
   }
   const page = j.pages.find(p => p.name === 'Run Sheet')
   if (page) await page.update({ 'text.content': html })

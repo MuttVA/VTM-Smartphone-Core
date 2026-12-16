@@ -84,7 +84,7 @@ async function readStream (res, { onText, touch, prog = {} }) {
  * `signal`: an AbortSignal from the Stop button. Returns { content, toolCalls: [{ id, name, args }], finish, usage }.
  */
 export async function callModel (messages, { tools = null, toolChoice = 'auto', json = false, temperature = 0.85, timeout = 180000, onText, signal, area = 'costoryteller.chat', beat: wantBeat = false, thinking = null } = {}) {
-  const conn = getConnection()
+  const conn = getConnection(area)
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (Forge → Connection tab).')
   // 0.7.0: the Forge's instruction preset in use wraps these requests too (it used to skip them),

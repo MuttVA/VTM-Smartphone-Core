@@ -395,3 +395,7 @@ Poorly found the intro stilted (fragment lists, "Velvet. Graves." openings, capt
 ## Talk costs less (1.7.1, 2026-12-16)
 
 Poorly found Talk draining credits. Each turn re-sent up to 240,000 characters of history, and each lookup round re-sent it again (Normal allowed 7 rounds, Deep 12, and words like "session" or "the city" made a question Deep). Now: history is capped at 60,000 characters and only the first and last two turns keep their full context (older turns go as the Storyteller's words; their context is sent again if it bears on a new question); lookups are capped at Quick 1, Normal 3, Deep 6; Deep only for bulk or explicit asks (every, all of the, each of, build, audit, interview, run sheet, deep, thorough); Talk's thinking follows depth like the Runner (Quick none, Normal low, Deep the Connection's). Vesper also talks in plain sentences (no similes, aphorisms or punchline endings).
+
+## A model per part (1.7.2, 2026-12-16)
+
+Every Co-Storyteller request (Talk, Prep, the Session Runner, background reads) now uses the model set for its area in Forge 0.59.0's **Models for different things** card, or the main model when that box is empty. `callModel` asks `getConnection(area)`; the footer, the learned tool protocol and Prep drafts name the Talk or Prep model.

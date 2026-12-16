@@ -7,7 +7,8 @@
  * State lives on the app instance so it survives re-renders.
  */
 
-import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels, lastUsage, usageLine } from './ai.js'
+import { MODULE_ID, REASONING_EFFORTS, chat, getConnection, isConfigured, listModels, lastUsage, usageLine, modelMap } from './ai.js'
+import { AREA_GROUPS, groupKey } from './preset-areas.js'
 import { lastContext } from './context.js'
 import { loreJournals } from './libraries.js'
 import { DEFAULT_CITY, chronicleCity } from './chronicle.js'
@@ -163,6 +164,13 @@ export class ForgeApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await s.set(MODULE_ID, 'maxTokens', Math.max(0, Math.floor(Number(val('maxTokens'))) || 0))
       await s.set(MODULE_ID, 'reasoningEffort', val('reasoningEffort') ?? '')
       await s.set(MODULE_ID, 'reasoningMaxTokens', Math.max(0, Math.floor(Number(val('reasoningMaxTokens'))) || 0))
+      // 0.59.0: Models for different things (only when the card is on screen)
+      const boxes = [...root.querySelectorAll('[data-area-model]')]
+      if (boxes.length) {
+        const map = {}
+        for (const b of boxes) { const v = String(b.value ?? '').trim(); if (v) map[b.dataset.areaModel] = v }
+        await s.set(MODULE_ID, 'areaModels', JSON.stringify(map))
+      }
       // 0.38.0: real names (the token and port stay in this browser; the mix and the on switch are the world's)
       if (val('realNamesToken') !== undefined) await s.set(MODULE_ID, 'realNamesToken', String(val('realNamesToken')).trim())
       if (val('realNamesPort') !== undefined) await s.set(MODULE_ID, 'realNamesPort', Math.floor(Number(val('realNamesPort'))) || 30778)
@@ -290,8 +298,34 @@ function connectionTab (st) {
     <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="save-connection"><i class="fa-solid fa-check"></i> Save</button><button type="button" data-act="test"><i class="fa-solid fa-plug-circle-check"></i> Test connection</button></div>
     ${st.testResult ? `<p class="${st.testOk ? 'vtm-forge-status' : 'vtm-forge-error'}">${esc(st.testResult)}</p>` : ''}
   </section>
+  ${modelsCard(st)}
   ${presetsCard(st)}
   ${realNamesCard(st)}`
+}
+
+/**
+ * 0.59.0: a model per part of the suite. A group's box covers every area in it; an area's own box
+ * (in the fold-out) wins over its group's. Empty = the main Model above. Saved with Save.
+ */
+function modelsCard (st) {
+  const map = modelMap()
+  const main = getConnection().mainModel || 'the main model'
+  const box = (key, label, hint, inherit) => `<label class="vtm-forge-label" title="${esc(hint ?? '')}">${esc(label)}</label>
+    <input type="text" data-area-model="${esc(key)}" value="${esc(map[key] ?? '')}" placeholder="${esc(inherit)}" list="vtm-forge-models">`
+  const set = Object.keys(map).length
+  return `<section class="vtm-forge-card">
+    <h3 class="vtm-forge-label"><i class="fa-solid fa-microchip"></i> Models for different things</h3>
+    <p class="vtm-forge-hint">Leave a box empty to use the main Model above (${esc(main)}). A group's box covers everything in it; open a group to give one part its own model. Use the names exactly as your service lists them (<strong>Load models</strong>). Saved in this browser with <strong>Save</strong>.${set ? ` ${set} set now.` : ''}</p>
+    ${AREA_GROUPS.map(g => {
+      const gk = groupKey(g.group)
+      const groupModel = map[gk] || main
+      const own = g.areas.filter(a => map[a.id]).length
+      return `${box(gk, g.group, g.areas.map(a => a.label).join(', '), main)}
+      <details class="vtm-forge-fold"${own ? ' open' : ''}><summary>Parts of ${esc(g.group)}${own ? ` (${own} with their own model)` : ''}</summary>
+        ${g.areas.map(a => box(a.id, a.label, a.hint, groupModel)).join('')}
+      </details>`
+    }).join('')}
+  </section>`
 }
 
 /** 0.38.0: real names from Fantasy Name Generators, through the same Name Bridge the Ashenfell Athenaeum uses. */

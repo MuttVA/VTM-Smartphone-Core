@@ -137,6 +137,38 @@ export function readAreaMap (json) {
   } catch { return {} }
 }
 
+/**
+ * 0.59.0: a model per part of the suite. Keys are area ids (an area or a sub-area) or
+ * 'group:<group name>' (a whole block, e.g. 'group:Co-Storyteller'); values are model names.
+ */
+export const groupKey = name => `group:${name}`
+const GROUP_NAMES = new Set(AREA_GROUPS.map(g => g.group))
+export function readModelMap (json) {
+  try {
+    const m = typeof json === 'string' ? JSON.parse(json || '{}') : json
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return {}
+    const out = {}
+    for (const [k, v] of Object.entries(m)) {
+      const ok = isArea(k) || (k.startsWith('group:') && GROUP_NAMES.has(k.slice(6)))
+      const name = typeof v === 'string' ? v.trim().slice(0, 120) : ''
+      if (ok && name) out[k] = name
+    }
+    return out
+  } catch { return {} }
+}
+
+/**
+ * The model for an area: its own box, else its area's (for a sub-area), else its group's,
+ * else '' (= the Connection tab's main model). An unknown area uses the main model.
+ */
+export function modelForArea (area, map = {}) {
+  const a = AREAS[area]
+  if (!a) return ''
+  if (map[area]) return map[area]
+  if (a.parent && map[a.parent]) return map[a.parent]
+  return map[groupKey(a.group)] || ''
+}
+
 /** The house rules (shared After-text and banned phrases), cleaned. */
 export function normalizeHouse (h = {}) {
   return { after: String(h?.after ?? '').replace(/\r\n?/g, '\n').slice(0, 20000), banned: parseBanned(h?.banned) }

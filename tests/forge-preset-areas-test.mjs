@@ -136,5 +136,16 @@ ok(!unknown.length, `every named area exists${unknown.length ? `; unknown: ${unk
   ok(/areaOf = cs => \(cs\.mode === 'spc' \? 'forge\.spc' : 'forge\.item'\)/.test(create), 'Create tab: SPC or item area')
 }
 
+// 0.59.0: a model per part of the suite
+{
+  const m = A.readModelMap(JSON.stringify({ 'group:Co-Storyteller': ' claude-sonnet-5-5 ', 'group:Background jobs': 'claude-haiku-5-5', 'twitter.dm': 'x-dm', twitter: 'x-tw', 'group:Nope': 'bad', 'not.an.area': 'bad', 'forge.spc': '' }))
+  ok(m['group:Co-Storyteller'] === 'claude-sonnet-5-5' && !('group:Nope' in m) && !('not.an.area' in m) && !('forge.spc' in m), 'readModelMap keeps real areas and groups, trims, drops empties')
+  ok(A.modelForArea('costoryteller.runner', m) === 'claude-sonnet-5-5', 'an area uses its group model')
+  ok(A.modelForArea('background.search', m) === 'claude-haiku-5-5', 'a sub-area uses its group model')
+  ok(A.modelForArea('twitter.dm', m) === 'x-dm' && A.modelForArea('twitter.city', m) === 'x-tw', 'a sub-area box wins, else its area box')
+  ok(A.modelForArea('forge.spc', m) === '' && A.modelForArea('nope', m) === '' && A.modelForArea('', m) === '', 'no box = main model')
+  ok(Object.keys(A.readModelMap('garbage')).length === 0, 'bad JSON = no boxes')
+}
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

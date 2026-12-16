@@ -59,7 +59,7 @@ export class PersonaSettingsApp extends HandlebarsApplicationMixin(ApplicationV2
         <label class="vtm-cost-field"><span>${L('ToolModeLabel')}</span><select class="vtm-cost-input" name="toolMode">${['auto', 'native', 'json'].map(m => `<option value="${m}" ${mode === m ? 'selected' : ''}>${L(`ToolMode.${m}`)}</option>`).join('')}</select></label>
         <p class="vtm-cost-hint">${L('ToolModeHint')}</p>
         <label class="vtm-cost-switch"><input type="checkbox" name="includeTable" ${setting('includeTable', true) ? 'checked' : ''}> ${L('IncludeTable')}</label>
-        <p class="vtm-cost-hint">${L('ConnectionHint', { model: esc(getConnection().model || L('NoModel')) })}</p>
+        <p class="vtm-cost-hint">${L('ConnectionHint', { model: esc(getConnection('costoryteller.chat').model || L('NoModel')) })}</p>
       </details>
       <hr>
       <section class="vtm-cost-fresh">

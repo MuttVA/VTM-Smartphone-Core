@@ -37,11 +37,11 @@ export function toolMode () {
   const chosen = setting('toolMode', 'auto')
   if (chosen === 'native' || chosen === 'json') return chosen
   const learned = setting('learnedModes', {}) ?? {}
-  return learned[getConnection().model] === 'json' ? 'json' : 'native'
+  return learned[getConnection('costoryteller.chat').model] === 'json' ? 'json' : 'native'
 }
 
 async function learnJson (reason) {
-  const model = getConnection().model
+  const model = getConnection('costoryteller.chat').model
   const learned = { ...(setting('learnedModes', {}) ?? {}), [model]: 'json' }
   await game.settings.set(MODULE_ID, 'learnedModes', learned)
   ui.notifications.info(game.i18n.format(`${MODULE_ID}.LearnedJson`, { model }))

@@ -158,7 +158,7 @@ export class CoStorytellerApp extends SessionRunnerApp {
   footer () {
     const u = lastUsage()
     const mode = toolMode() === 'json' ? L('ModeJson') : L('ModeNative')
-    const model = getConnection().model
+    const model = getConnection('costoryteller.chat').model
     return `<footer class="vtm-cost-foot"><span><i class="fa-solid fa-plug"></i> ${model ? esc(model) : L('NoModel')} · ${mode}</span>${u && !u.none ? `<span><i class="fa-solid fa-gauge-simple"></i> ${esc(usageLine(u))}</span>` : ''}</footer>`
   }
 
