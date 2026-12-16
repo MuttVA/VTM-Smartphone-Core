@@ -15,7 +15,7 @@ import { cardProblem, normalizeData } from './cards.js'
 import { findActor } from './tools.js'
 import { MODULE_ID } from './store.js'
 import { sendPhone, sendPost, dropPin, pickPortrait } from './suite.js'
-import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyRemove, undoMade, autoFacts } from './reach-world.js'
+import { applySheet, applyProfile, applyAccount, applyListing, applyContact, applySettle, applyHeat, applyMoney, applyEvent, applyTime, applyWeather, applyGrant, applyBill, applyDm, applyScene, applyPicture, applyRemove, undoMade, autoFacts } from './reach-world.js'
 import { autoOK } from './reach.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
@@ -206,7 +206,7 @@ async function applyJob (d, card) {
   return `saved "${job.title}" in Dead Drop as a draft${job.offeredTo?.length ? '' : ' for the open board'}; send it from Dispatch`
 }
 
-const APPLY = { money: applyMoney, event: applyEvent, time: applyTime, weather: applyWeather, grant: applyGrant, bill: applyBill, dm: applyDm, scene: applyScene, remove: applyRemove, settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
+const APPLY = { money: applyMoney, event: applyEvent, time: applyTime, weather: applyWeather, grant: applyGrant, bill: applyBill, dm: applyDm, scene: applyScene, picture: applyPicture, remove: applyRemove, settle: applySettle, heat: applyHeat, sheet: applySheet, profile: applyProfile, account: applyAccount, listing: applyListing, contact: applyContact, phone: sendPhone, post: sendPost, pin: dropPin, job: applyJob, board: applyBoard, place: applyPlace, memory: applyMemory, thread: applyThread, org: applyOrg, boon: applyBoon, person: applyPerson, npc: applyNpc, journal: applyJournal, chat: applyChat }
 
 /** Apply a card (its data already edited). Returns the result line; throws with a message the GM can act on. */
 export async function applyCard (card) {

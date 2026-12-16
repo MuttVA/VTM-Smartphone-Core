@@ -263,3 +263,7 @@ wall, window, door, blind and object as it is, light a room with its own lamps
 and screens (dark glass outside), use the house style and "match this look"
 pictures for colour and mood only, and add nothing in any area it extends to
 make 16:9. Edits no longer turn on the image-search lookup. Restart the helper.
+
+## Generate for other modules (0.17.0, 2026-12-16)
+
+`game.modules.get('vtm-chronicle-scout').api.generate({ prompt, title })` opens Scout, fills "What you want" with the description and runs Generate (GM only, needs the helper and a Generate service). The picture lands in the list like any other, so the GM still picks, saves or sets it as the scene. The Co-Storyteller's Runner ("Picture it") and Vesper's picture card use it.

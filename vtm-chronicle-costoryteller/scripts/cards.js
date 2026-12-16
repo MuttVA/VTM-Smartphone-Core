@@ -198,6 +198,14 @@ export const CARD_TYPES = {
     fields: [['name', 'Foundry scene', 'text']],
     title: d => `Scene: ${d.name || '?'}`
   },
+  picture: {
+    label: 'Picture this place',
+    icon: 'fa-image',
+    tool: 'propose_picture',
+    outward: true,
+    fields: [['place', 'Place', 'text'], ['description', 'What the camera sees', 'area']],
+    title: d => `Picture: ${d.place || '?'}`
+  },
   remove: {
     label: 'Delete',
     icon: 'fa-trash-can',
@@ -307,6 +315,7 @@ export function normalizeData (type, raw = {}) {
     case 'bill': return { who: str(r.who ?? r.name, 120), name: str(r.bill ?? r.title ?? (r.who ? r.name : ''), 60), payee: str(r.payee, 80), amount: Math.max(0, Number(String(r.amount ?? 0).replace(/[$,]/g, '')) || 0), every: oneOf(r.every, BILL_EVERY, 'month'), remove: yesNo(r.remove, 'no') }
     case 'dm': return { from: str(r.from, 120), to: str(r.to, 120), text: str(r.text ?? r.message, 1000) }
     case 'scene': return { name: str(r.name ?? r.scene, 160) }
+    case 'picture': return { place: str(r.place ?? r.name ?? r.title, 120), description: str(r.description ?? r.prompt ?? r.text, 1500) }
     case 'remove': return { kind: oneOf(r.kind ?? r.type, REMOVE_KINDS, 'actor'), name: str(r.name ?? r.id, 160), owner: str(r.owner, 120) }
     case 'sheet': return { name: str(r.name ?? r.character, 120), changes: str(Array.isArray(r.changes) ? r.changes.join('\n') : r.changes, 3000), revise: yesNo(r.revise, 'no'), reviseNote: str(r.reviseNote ?? r.revise_note, 1500) }
     case 'profile': return { name: str(r.name, 40), age: Number(r.age) ? clampN(r.age, 18, 99) : 25, job: str(r.job, 60), area: str(r.area, 50), bio: str(r.bio, 400), prompts: promptsText(r.prompts), opener: str(r.opener, 200), intent: str(r.intent, 40), resonance: oneOf(r.resonance, RESONANCES, 'none'), intensity: oneOf(r.intensity, INTENSITIES, 'none'), forActors: list(r.forActors ?? r.for ?? r.shownTo).slice(0, 12), interest: clampN(r.interest, 0, 100), replyMode: oneOf(r.replyMode ?? r.reply_mode, ['auto', 'gm'], 'auto'), secret: str(r.secret, 800), live: r.live == null && r.active == null ? '' : yesNo(r.live ?? r.active, '') }
@@ -344,6 +353,7 @@ export function cardProblem (type, d) {
     case 'bill': return !d.who || !d.name ? 'Name whose plan and the bill.' : d.remove !== 'yes' && !d.amount ? 'Give the amount.' : ''
     case 'dm': return d.from && d.to && d.text ? '' : 'Say from, to and the message.'
     case 'scene': return d.name ? '' : 'Name the scene.'
+    case 'picture': return d.description || d.place ? '' : 'Describe the place.'
     case 'remove': return d.name ? '' : 'Name what to delete.'
     case 'sheet': return !d.name ? 'Name the character.' : !d.changes && d.revise !== 'yes' ? 'Write the changes.' : ''
     case 'profile': return d.name ? '' : 'Name them.'

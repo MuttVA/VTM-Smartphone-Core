@@ -854,6 +854,20 @@ class SceneScout extends ApplicationV2 {
     this.render()
   }
 
+  /** 0.17.0: another module (the Co-Storyteller) asks for a picture of a place. Fills the
+   * "What you want" box with the description and runs Generate; the result lands in the
+   * list like any other, so the GM still picks it and saves or sets it as the scene. */
+  async generateFor ({ prompt = '', title = '' } = {}) {
+    const text = String(prompt ?? '').trim()
+    if (!text) return toast('Describe the scene first.', 'warn')
+    if (title) this.state.scenario = String(title)
+    this.state.genText = text
+    this.state.openGen = true
+    await this.render({ force: true })
+    if (!this.#canGenerate()) return toast('Scout can\'t generate yet: start the Scout helper, or set Generate with in Options.', 'warn')
+    return SceneScout.#onGenerate.call(this)
+  }
+
   /** Credits changed: ask the helper again (it keeps the count for a minute otherwise). */
   #creditsLater () {
     helper('/health?fresh=1', undefined, { timeout: 30000 }).then(h => { this.state.health = h; this.render() }).catch(() => {})
@@ -1515,6 +1529,8 @@ Hooks.once('ready', () => {
     open: openScout,
     /** Open Scout and search for these words at once. */
     search: (query) => openScout({ query, run: true }),
+    /** 0.17.0: open Scout and generate a picture from this description ({ prompt, title }). */
+    generate: (args = {}) => { const a = openScout(); return Promise.resolve(a?.generateFor?.(args)) },
     app: () => app,
     repairScenes
   }

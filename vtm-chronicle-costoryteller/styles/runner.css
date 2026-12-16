@@ -221,3 +221,5 @@ button.vtm-run-pool.is-roll i { font-size: 10px; margin-right: 3px; }
 .vtm-run-depthbtn { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--cost-line); background: transparent; color: inherit; cursor: pointer; font-size: 12px; line-height: 20px; width: auto; }
 .vtm-run-depthbtn.is-on { background: var(--cost-accent, #b3122e); border-color: transparent; color: #fff; }
 .vtm-run-depth > small { opacity: .65; margin-left: 6px; }
+/* 1.6.0: Picture it (Scene Scout) */
+.vtm-run-picture { margin: 6px 0 2px; }
