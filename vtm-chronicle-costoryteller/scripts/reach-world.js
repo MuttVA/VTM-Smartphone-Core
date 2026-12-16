@@ -440,8 +440,10 @@ export async function applyScene (d) {
 export function applySession (d) {
   if (getRun()) throw new Error('A session is already running. Close it or end it first, then apply this again.')
   const pcs = allPcs()
-  const want = (d.who ?? []).map(n => String(n).toLowerCase().trim()).filter(Boolean)
-  const picked = want.length ? pcs.filter(p => want.some(w => p.name.toLowerCase().includes(w) || w.includes(p.name.toLowerCase().split(' ')[0]))) : pcs
+  // NFKC: "Dr. Sailor Sinclair / 𝐒𝐚𝐥𝐞𝐦" answers to "Salem"
+  const low = n => String(n ?? '').normalize('NFKC').toLowerCase().trim()
+  const want = (d.who ?? []).map(low).filter(Boolean)
+  const picked = want.length ? pcs.filter(p => want.some(w => low(p.name).includes(w) || w.includes(low(p.name).split(' ')[0]))) : pcs
   if (want.length && !picked.length) throw new Error(`None of these are player characters: ${d.who.join(', ')}.`)
   const args = { focus: d.focus ?? '', plan: d.plan ?? '', pcIds: picked.map(p => p.id), minutes: Math.round((Number(d.hours) || 4) * 60) }
   const app = game.modules.get(MODULE_ID)?.api?.open?.({ tab: 'run' })
