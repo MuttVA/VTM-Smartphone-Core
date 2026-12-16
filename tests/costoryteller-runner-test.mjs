@@ -25,6 +25,8 @@ const sys = R.runnerSystem({ city: 'Las Vegas', year: '2024' })
 assert.match(sys, /Las Vegas, 2024/)
 assert.match(sys, /Do not write phone texts/)
 assert.match(R.outlineRequest({ table, focus: 'x' }), /exactly 10 encounters/)
+assert.match(R.outlineRequest({ table }), /WHERE EACH CHARACTER STARTS/)
+assert.match(R.outlineRequest({ table, focus: 'x' }), /Only move a character somewhere else if the Storyteller's focus/)
 assert.match(R.placeRequest({ table, place: 'Fremont Street' }), /arrived at: Fremont Street/)
 assert.match(R.dialogueRequest({ table, spc: 'Lena Cruz', sheet: 'Lena Cruz: SPC' }), /LENA CRUZ'S SHEET/)
 

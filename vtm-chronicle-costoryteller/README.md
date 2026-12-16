@@ -354,3 +354,7 @@ The opening outline and the name pocket ignore the dial.
 ## Night hours (1.5.1, 2026-12-16)
 
 Every Runner request now states the wake time and dawn from the suite's night hours (Phone settings, house rule 7 PM and 6 AM) and marks the Calendar time as the one to use. The dry run had guessed dawn at 6:30. updates/dry-run.js gains run2() (outline plus one Quick place, timed).
+
+## Start where they left off (1.5.2, 2026-12-16)
+
+The opening outline now starts each player character where the chronicle last left them (WHERE THINGS STAND NOW, the last recap, newest notes), with whoever they left with, unless the Storyteller's focus moves them. Unknown whereabouts are marked (SUGGESTION) in the GM notes, and no rival or SPC is placed ahead of them without a reason.
