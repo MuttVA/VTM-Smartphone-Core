@@ -8,7 +8,7 @@
  * What a card made is kept on it (card.made) so Undo can take it back.
  */
 
-import { parseSheetLines, changedValue, changeLine, jobsText, profilesText, matchesText, postsText, holdingsText, pinsText, sessionText } from './reach.js'
+import { APPS, parseSheetLines, changedValue, changeLine, jobsText, profilesText, matchesText, postsText, holdingsText, pinsText, sessionText } from './reach.js'
 import { promptsOf } from './cards.js'
 import { findActor } from './tools.js'
 import { forgeApi, tableSnapshot, tableText, TABLE_DEFAULTS } from './forge-bridge.js'
@@ -38,7 +38,7 @@ const userOf = actor => game.users?.find(u => !u.isGM && u.character?.id === act
 
 // ------------------------------------------------------------------ reading
 
-export const APPS = ['deaddrop', 'tinder', 'twitter', 'airbnb', 'bank', 'map', 'contacts', 'clock']
+export { APPS }
 
 /** read_app: one app, as text. name narrows to a character (or a search, for twitter and map). */
 export async function readApp ({ app = '', name = '', status = '' } = {}) {

@@ -219,3 +219,7 @@ export function sessionText (run, people = []) {
   if (ppl.length) parts.push(`PEOPLE THE RUNNER REMEMBERS\n${ppl.map(p => `- ${p.name}${p.attitude ? ` (${p.attitude})` : ''}${p.sessions?.length ? `, met in ${p.sessions.join('; ')}` : ''}${p.remembers ? `: ${cut(p.remembers, 300)}` : ''}`).join('\n')}`)
   return parts.join('\n\n')
 }
+
+// The apps read_app can read. Kept here (pure) so tools.js can build its tool list
+// at load time without waiting on reach-world.js (they import each other).
+export const APPS = ['deaddrop', 'tinder', 'twitter', 'airbnb', 'bank', 'map', 'contacts', 'clock']
