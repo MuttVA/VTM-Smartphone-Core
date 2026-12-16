@@ -18,7 +18,7 @@ assert.match(line, /Humanity 6 with 2 Stains/)
 assert.doesNotMatch(R.stateLine(spc), /Hunger/)
 
 const table = R.tableBlock({ states: [pc, spc], where: 'The Golden Gate', time: 'Tuesday, 11:40 PM', weather: 'Clear, 61°', heat: '2 of 5', focus: 'the boon' })
-for (const want of ['THE TABLE RIGHT NOW', 'Chronicle time: Tuesday', 'Where the coterie is: The Golden Gate', 'Player characters present', 'SPCs met tonight', 'Lena Cruz', 'Hunger 4+', 'badly hurt', 'almost no Willpower', 'Stains tonight', 'focus for tonight: the boon']) assert.ok(table.includes(want), want)
+for (const want of ['THE TABLE RIGHT NOW', 'Chronicle time (from the Calendar; use this date, day and hour): Tuesday', 'Where the coterie is: The Golden Gate', 'Player characters present', 'SPCs met tonight', 'Lena Cruz', 'Hunger 4+', 'badly hurt', 'almost no Willpower', 'Stains tonight', 'focus for tonight: the boon']) assert.ok(table.includes(want), want)
 
 // prompts say what they must
 const sys = R.runnerSystem({ city: 'Las Vegas', year: '2024' })
@@ -156,5 +156,7 @@ assert.equal(R.depthNote('normal'), '')
 assert.match(R.depthNote('quick'), /QUICK[\s\S]*at most 90 words[\s\S]*"followUps": \[\]/)
 assert.match(R.depthNote('deep'), /DEEP/)
 assert.equal(R.normalizeDepth('nope'), 'normal')
+
+assert.match(R.tableBlock({ time: 'Sunday, September 15, 2024, 8:30 PM', hours: 'dawn (sunrise) is at 6:00 AM' }), /from the Calendar[\s\S]*Night hours: dawn \(sunrise\) is at 6:00 AM/)
 
 console.log('costoryteller-runner-test: all passed')

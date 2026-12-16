@@ -131,11 +131,18 @@ function heat () {
   } catch { return '' }
 }
 
+/** 1.5.1: the suite's night hours (Phone settings sunsetTime / sunriseTime; house rule 19:00 and 06:00). */
+function nightHours () {
+  const get = (k, d) => { try { return game.settings.get('vtm-chronicle-phone', k) || d } catch { return d } }
+  const fmt = hm => { const [h, m] = String(hm).split(':').map(Number); if (!Number.isFinite(h)) return hm; return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+  return `Kindred wake at ${fmt(get('sunsetTime', '19:00'))}; dawn (sunrise) is at ${fmt(get('sunriseTime', '06:00'))}. Use these times, never a guess.`
+}
+
 /** The facts that go with every request. */
 export function tableNow (run) {
   const c = clock()
   const scene = run?.outline?.scenes?.find(s => s.id === run.scene)
-  return { states: statesFor(run), time: c.text, year: c.year, weather: weather(), heat: heat(), where: run?.where ?? '', scene: scene ? `${scene.title}${scene.place ? ` at ${scene.place}` : ''}: ${scene.goal}` : '', focus: run?.focus ?? '' }
+  return { states: statesFor(run), time: c.text, hours: nightHours(), year: c.year, weather: weather(), heat: heat(), where: run?.where ?? '', scene: scene ? `${scene.title}${scene.place ? ` at ${scene.place}` : ''}: ${scene.goal}` : '', focus: run?.focus ?? '' }
 }
 
 /** Places the Storyteller might type: the outline's, then the Forge's Lore places and the scenes. */

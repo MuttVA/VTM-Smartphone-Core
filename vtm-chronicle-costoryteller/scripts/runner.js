@@ -108,11 +108,12 @@ export function pressureNotes (states = []) {
 }
 
 /** The live table block that goes with every request. */
-export function tableBlock ({ states = [], where = '', time = '', weather = '', heat = null, scene = '', focus = '' } = {}) {
+export function tableBlock ({ states = [], where = '', time = '', hours = '', weather = '', heat = null, scene = '', focus = '' } = {}) {
   const pcs = states.filter(s => s.pc)
   const spcs = states.filter(s => !s.pc)
   const lines = ['THE TABLE RIGHT NOW (from the sheets; this is the truth, where anything else disagrees the sheet wins)']
-  if (time) lines.push(`Chronicle time: ${time}`)
+  if (time) lines.push(`Chronicle time (from the Calendar; use this date, day and hour): ${time}`)
+  if (hours) lines.push(`Night hours: ${hours}`)
   if (weather) lines.push(`Weather: ${weather}`)
   if (heat != null && heat !== '') lines.push(`Masquerade Heat: ${heat}`)
   if (where) lines.push(`Where the coterie is: ${where}`)

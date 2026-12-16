@@ -350,3 +350,7 @@ A Quick / Normal / Deep dial at the top of the Runner's quick bar (client settin
 - **Normal**: as before.
 - **Deep**: prep mode, longer, with every list filled and follow-ups under every branch.
 The opening outline and the name pocket ignore the dial.
+
+## Night hours (1.5.1, 2026-12-16)
+
+Every Runner request now states the wake time and dawn from the suite's night hours (Phone settings, house rule 7 PM and 6 AM) and marks the Calendar time as the one to use. The dry run had guessed dawn at 6:30. updates/dry-run.js gains run2() (outline plus one Quick place, timed).
