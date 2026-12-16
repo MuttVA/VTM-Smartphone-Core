@@ -82,9 +82,10 @@
 .vtm-run-gm { color: var(--cost-dim); font-size: 12px; line-height: 1.5; }
 .vtm-run-list { list-style: none; margin: 4px 0 0; padding: 0; }
 .vtm-run-list li { position: relative; margin: 2px 0; }
-.vtm-run-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; color: var(--cost-text); padding: 5px 30px 5px 8px; border-radius: var(--cost-r-s); line-height: 1.35; }
+.vtm-run-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; color: var(--cost-text); padding: 5px 30px 5px 8px; border-radius: var(--cost-r-s); line-height: 1.35; height: auto; min-height: 0; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; gap: 1px; box-sizing: border-box; }
+.vtm-run-item b { display: block; line-height: 1.3; }
 .vtm-run-item:hover:not(:disabled) { background: var(--cost-hover); border-color: var(--cost-line); }
-.vtm-run-item small { color: var(--cost-faint); font-size: 11px; }
+.vtm-run-item small { color: var(--cost-faint); font-size: 11px; display: block; line-height: 1.3; }
 .vtm-run-list li.is-now > .vtm-run-item { background: rgba(var(--cost-accent-rgb), 0.14); border-color: rgba(var(--cost-accent-rgb), 0.45); }
 .vtm-run-list li.is-done > .vtm-run-item b { color: var(--cost-faint); }
 .vtm-run-list li.is-done > .vtm-run-item b::before { content: '✓ '; color: var(--run-good); }
@@ -92,7 +93,7 @@
 .vtm-run-scene { margin: 4px 0 8px 8px; padding: 8px 10px; border-left: 2px solid var(--cost-accent); font-size: 12px; line-height: 1.5; color: var(--cost-dim); }
 .vtm-run-scene p { margin: 0 0 6px; }
 .vtm-run-scene ul { margin: 0 0 6px; padding-left: 16px; }
-.vtm-run-d10 .vtm-run-item { flex-direction: row; flex-wrap: wrap; gap: 0 8px; padding-left: 4px; }
+.vtm-run-d10 .vtm-run-item { flex-direction: row; flex-wrap: wrap; gap: 0 8px; padding-left: 4px; align-items: center; justify-content: flex-start; }
 .vtm-run-d10 .vtm-run-item small { flex-basis: 100%; padding-left: 30px; }
 .vtm-run-d { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--cost-surface-2); border: 1px solid var(--cost-line-strong); }
 .vtm-run-roll { width: 100%; margin: 6px 0; }

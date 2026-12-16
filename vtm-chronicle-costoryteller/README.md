@@ -362,3 +362,7 @@ The opening outline now starts each player character where the chronicle last le
 ## Roll buttons wrap (1.5.3, 2026-12-16)
 
 Long roll and pool chips (place details, feeding, who is here) now wrap inside their column instead of running into the next one.
+
+## Outline sidebar spacing (1.5.4, 2026-12-16)
+
+The outline sidebar's places, SPCs, missions, events and encounters no longer print their small second line on top of the name: list buttons grow with their text instead of keeping Foundry's fixed button height.
