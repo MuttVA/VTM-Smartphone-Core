@@ -101,6 +101,10 @@ c = C.cardFromTool('propose_heat', { level: 3, note: 'Fremont shooting' }); ok((
   await A.applyCard(C.cardFromTool('propose_bill', { who: 'Travis', name: 'Protection', remove: 'yes' })); ok(!bills.length, 'bill dropped')
   await A.applyCard(C.cardFromTool('propose_dm', { from: 'The Late Desk', to: 'Travis', text: 'Comment?' })); ok(calls.some(c => c[0] === 'dm' && c[1] === 'p_latedesklv' && c[2] === 'a1'), 'DM from a city account')
   await A.applyCard(C.cardFromTool('propose_scene', { name: 'fremont' })); ok(activated[0] === 'Fremont Street', 'scene switched')
+  // 1.8.0: Vesper starts the session from what was planned
+  const sc = C.cardFromTool('propose_session', { who: ['Travis'], focus: 'The domain race', plan: 'Open at the Lucky Seven.', hours: 3 })
+  ok(sc.type === 'session' && !R.autoOK('session', sc.data) && sc.data.hours === 3 && sc.data.plan.includes('Lucky Seven') && C.cardProblem('session', sc.data) === '', 'a session card waits for the click and keeps the plan')
+  ok(C.cardProblem('session', C.cardFromTool('propose_session', {}).data) !== '', 'a session card needs a focus or plan')
   const pics = []
   const sets = []
   mods['vtm-chronicle-scout'] = { active: true, api: { generate: a => { pics.push(a); return Promise.resolve({ id: 'g1', thumb: '/cache/g1.jpg' }) }, thumbOf: c => `http://h${c.thumb}`, setScene: async (id, name) => { sets.push([id, name]); return `"${name}" is Mind's Theater's backdrop now` } } }

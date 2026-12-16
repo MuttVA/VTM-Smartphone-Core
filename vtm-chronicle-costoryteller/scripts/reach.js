@@ -126,6 +126,7 @@ export function waitReason (type, d = {}, facts = {}) {
     case 'pin': return 'Players see the pin when you apply it.'
     case 'event': return 'On the players\' calendar when you apply it.'
     case 'remove': return 'Deleted when you apply it (Undo brings it back).'
+    case 'session': return 'Starts the Session Runner when you apply it; the outline takes a few minutes.'
     case 'picture': return 'Generates in Scene Scout when you apply it (a few cents on UnoRouter).'
     case 'account': return 'The account and its posts go public on Twitter when you apply it.'
     case 'contact': return 'Appears in the player\'s phone when you apply it.'

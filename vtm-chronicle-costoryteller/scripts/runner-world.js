@@ -317,8 +317,8 @@ async function askJson (year, user, { signal, onStatus, label = 'Writing', dial 
 }
 
 /** Start a session: a new run, then its outline. */
-export async function startRun ({ focus = '', pcIds = [], minutes = 240, prepId = '' } = {}, { signal, onStatus = () => {} } = {}) {
-  const run = newRun({ focus, pcIds, minutes, prepId })
+export async function startRun ({ focus = '', plan = '', pcIds = [], minutes = 240, prepId = '' } = {}, { signal, onStatus = () => {} } = {}) {
+  const run = newRun({ focus, plan, pcIds, minutes, prepId })
   current = run
   primeHunger(run)
   await game.settings.set(MODULE_ID, 'runner', { id: run.id })
@@ -333,9 +333,9 @@ export async function writeOutline (run, { signal, onStatus = () => {} } = {}) {
   onStatus('Reading the chronicle and the sheets…')
   const t = tableNow(run)
   const pcNames = t.states.filter(s => s.pc).map(s => s.name)
-  const ctx = await context([run.focus, ...pcNames, 'tonight session threads'].join('\n'), undefined, { full: true })
+  const ctx = await context([run.focus, String(run.plan ?? '').slice(0, 1500), ...pcNames, 'tonight session threads'].filter(Boolean).join('\n'), undefined, { full: true })
   const n = await names(`tonight's session in ${chronicleCity()}: new SPCs, encounters`, 10)
-  const user = outlineRequest({ table: tableBlock(t), context: ctx, focus: run.focus, prepped: preppedText(run.prepId), minutes: run.minutes, names: n.text })
+  const user = outlineRequest({ table: tableBlock(t), context: ctx, focus: run.focus, plan: run.plan, prepped: preppedText(run.prepId), minutes: run.minutes, names: n.text })
   onStatus('Writing tonight\'s outline…')
   const obj = await askJson(t.year, user, { signal, onStatus, label: 'Writing tonight\'s outline', dial: false })
   await settle(n.pool, obj)

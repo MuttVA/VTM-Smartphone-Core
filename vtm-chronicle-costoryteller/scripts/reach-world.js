@@ -12,7 +12,8 @@ import { APPS, parseSheetLines, changedValue, changeLine, jobsText, profilesText
 import { promptsOf } from './cards.js'
 import { findActor } from './tools.js'
 import { forgeApi, tableSnapshot, tableText, TABLE_DEFAULTS } from './forge-bridge.js'
-import { getRun, listPeople, tableNow } from './runner-world.js'
+import { MODULE_ID } from './store.js'
+import { getRun, listPeople, tableNow, allPcs, startRun } from './runner-world.js'
 import { picturePrompt } from './runner.js'
 import { makePicture } from './pictures.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
@@ -430,6 +431,24 @@ export async function applyScene (d) {
   if (!s) throw new Error(`No scene called "${d.name}".`)
   await s.activate()
   return `switched everyone to ${s.name}`
+}
+
+/**
+ * 1.8.0: start tonight's run from a card, with the plan agreed in Talk. Opens the Run tab and starts there
+ * (so the progress and Stop show), without waiting for the outline (a few minutes).
+ */
+export function applySession (d) {
+  if (getRun()) throw new Error('A session is already running. Close it or end it first, then apply this again.')
+  const pcs = allPcs()
+  const want = (d.who ?? []).map(n => String(n).toLowerCase().trim()).filter(Boolean)
+  const picked = want.length ? pcs.filter(p => want.some(w => p.name.toLowerCase().includes(w) || w.includes(p.name.toLowerCase().split(' ')[0]))) : pcs
+  if (want.length && !picked.length) throw new Error(`None of these are player characters: ${d.who.join(', ')}.`)
+  const args = { focus: d.focus ?? '', plan: d.plan ?? '', pcIds: picked.map(p => p.id), minutes: Math.round((Number(d.hours) || 4) * 60) }
+  const app = game.modules.get(MODULE_ID)?.api?.open?.({ tab: 'run' })
+  const go = (signal, onStatus) => startRun(args, { signal, onStatus })
+  if (app?.work) app.work(game.i18n.localize(`${MODULE_ID}.Runner.Starting`), go)
+  else go(undefined, () => {}).catch(err => console.error(`${MODULE_ID} | start session`, err))
+  return `Starting the session with ${picked.map(p => p.name).join(', ') || 'no one'}: the Run tab is writing the outline`
 }
 
 const pictureNow = () => { try { const t = tableNow(getRun()); return { time: t.time, weather: t.weather } } catch { return {} } }

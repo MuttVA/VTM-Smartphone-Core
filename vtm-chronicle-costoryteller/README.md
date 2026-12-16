@@ -403,3 +403,7 @@ Every Co-Storyteller request (Talk, Prep, the Session Runner, background reads) 
 ## Close a run without ending it (1.7.3, 2026-12-16)
 
 Poorly opened an old run and had no way out except End session. The run's header has a **Close** button: it saves the run and goes back to the start page without writing the journal or a recap. A run that had ended before and was opened with Resume goes back to ended. `runner-world.js closeRun`.
+
+## Vesper starts the session (1.8.0, 2026-12-16)
+
+Poorly wanted to plan the next session with Vesper and have her start it with that context. New card `propose_session` (who plays, a one-line focus, the full plan, hours): it waits for the click, then opens the Run tab and starts the run there (progress and Stop show as usual). The plan is saved on the run (`run.plan`) and goes into the outline request as WHAT THE STORYTELLER PLANNED FOR TONIGHT, under the sheets and the record on facts; START_WHERE_LEFT lets the plan move a character. Refuses while a run is going (Close or End it first). Later Runner requests see the plan through the outline it shaped.

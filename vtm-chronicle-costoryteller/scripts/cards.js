@@ -198,6 +198,14 @@ export const CARD_TYPES = {
     fields: [['name', 'Foundry scene', 'text']],
     title: d => `Scene: ${d.name || '?'}`
   },
+  session: {
+    label: 'Start the session',
+    icon: 'fa-book-skull',
+    tool: 'propose_session',
+    outward: true,
+    fields: [['who', 'Who plays (comma separated; blank = every player character)', 'list'], ['focus', 'Tonight\'s focus (one or two lines)', 'text'], ['plan', 'What we planned (the outline is built on it)', 'area'], ['hours', 'Hours of play', 'number']],
+    title: d => `Start the session${d.focus ? `: ${d.focus.slice(0, 60)}` : ''}`
+  },
   picture: {
     label: 'Picture this place',
     icon: 'fa-image',
@@ -315,6 +323,7 @@ export function normalizeData (type, raw = {}) {
     case 'bill': return { who: str(r.who ?? r.name, 120), name: str(r.bill ?? r.title ?? (r.who ? r.name : ''), 60), payee: str(r.payee, 80), amount: Math.max(0, Number(String(r.amount ?? 0).replace(/[$,]/g, '')) || 0), every: oneOf(r.every, BILL_EVERY, 'month'), remove: yesNo(r.remove, 'no') }
     case 'dm': return { from: str(r.from, 120), to: str(r.to, 120), text: str(r.text ?? r.message, 1000) }
     case 'scene': return { name: str(r.name ?? r.scene, 160) }
+    case 'session': return { who: list(r.who ?? r.players ?? r.pcs).slice(0, 12), focus: str(r.focus, 600), plan: str(r.plan ?? r.brief ?? r.notes, 8000), hours: Number(r.hours) > 0 ? clampN(r.hours, 1, 12) : 4 }
     case 'picture': return { place: str(r.place ?? r.name ?? r.title, 120), description: str(r.description ?? r.prompt ?? r.text, 1500) }
     case 'remove': return { kind: oneOf(r.kind ?? r.type, REMOVE_KINDS, 'actor'), name: str(r.name ?? r.id, 160), owner: str(r.owner, 120) }
     case 'sheet': return { name: str(r.name ?? r.character, 120), changes: str(Array.isArray(r.changes) ? r.changes.join('\n') : r.changes, 3000), revise: yesNo(r.revise, 'no'), reviseNote: str(r.reviseNote ?? r.revise_note, 1500) }
@@ -353,6 +362,7 @@ export function cardProblem (type, d) {
     case 'bill': return !d.who || !d.name ? 'Name whose plan and the bill.' : d.remove !== 'yes' && !d.amount ? 'Give the amount.' : ''
     case 'dm': return d.from && d.to && d.text ? '' : 'Say from, to and the message.'
     case 'scene': return d.name ? '' : 'Name the scene.'
+    case 'session': return d.focus || d.plan ? '' : 'Say what tonight is about.'
     case 'picture': return d.description || d.place ? '' : 'Describe the place.'
     case 'remove': return d.name ? '' : 'Name what to delete.'
     case 'sheet': return !d.name ? 'Name the character.' : !d.changes && d.revise !== 'yes' ? 'Write the changes.' : ''

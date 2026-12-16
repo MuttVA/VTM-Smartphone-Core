@@ -282,10 +282,10 @@ export function progressLine (label, text = '', { thinking = 0, secs = 0 } = {})
 }
 
 /** Where each character opens the night: the focus wins, otherwise the chronicle's last word on them. */
-export const START_WHERE_LEFT = `WHERE EACH CHARACTER STARTS: Open every player character exactly where the chronicle last left them (see WHERE THINGS STAND NOW, the last session recap and the newest notes), with whoever they left with. Example: if the record says a character left with their sire, the opening finds them with that sire. Only move a character somewhere else if the Storyteller's focus above says so. If the record doesn't say where someone is, open them somewhere plausible and quiet for them and mark it (SUGGESTION) in gmNotes. Don't send anyone to a place, or put an SPC or rival there ahead of them, unless the record or the focus gives a reason. If the record says play resumes later the same night, it is still that night: the last session happened earlier tonight (never "last night"), the opening picks up soon after it, and the hour can't be earlier than when it ended. If the Calendar's hour is earlier than that, follow the record and flag the clock in gmNotes.`
+export const START_WHERE_LEFT = `WHERE EACH CHARACTER STARTS: Open every player character exactly where the chronicle last left them (see WHERE THINGS STAND NOW, the last session recap and the newest notes), with whoever they left with. Example: if the record says a character left with their sire, the opening finds them with that sire. Only move a character somewhere else if the Storyteller's focus or plan above says so. If the record doesn't say where someone is, open them somewhere plausible and quiet for them and mark it (SUGGESTION) in gmNotes. Don't send anyone to a place, or put an SPC or rival there ahead of them, unless the record, the focus or the plan gives a reason. If the record says play resumes later the same night, it is still that night: the last session happened earlier tonight (never "last night"), the opening picks up soon after it, and the hour can't be earlier than when it ended. If the Calendar's hour is earlier than that, follow the record and flag the clock in gmNotes.`
 
-export function outlineRequest ({ table = '', context = '', focus = '', prepped = '', minutes = 240, names = '' } = {}) {
-  return `${context ? `${context}\n\n` : ''}${prepped ? `THE STORYTELLER PREPPED THIS SESSION ALREADY (follow it, flesh it out, don't contradict it)\n${prepped}\n\n` : ''}${table}\n\n${names ? `${names}\n\n` : ''}THE STORYTELLER
+export function outlineRequest ({ table = '', context = '', focus = '', plan = '', prepped = '', minutes = 240, names = '' } = {}) {
+  return `${context ? `${context}\n\n` : ''}${prepped ? `THE STORYTELLER PREPPED THIS SESSION ALREADY (follow it, flesh it out, don't contradict it)\n${prepped}\n\n` : ''}${plan ? `WHAT THE STORYTELLER PLANNED FOR TONIGHT (1.8.0: agreed in conversation before the session. Build the outline on it: use its scenes, people, reveals and openings, flesh them out, and don't contradict it. The sheets and the chronicle record still win on facts.)\n${plan}\n\n` : ''}${table}\n\n${names ? `${names}\n\n` : ''}THE STORYTELLER
 We are starting the session now${minutes ? ` (about ${Math.round(minutes / 60 * 10) / 10} hours of play)` : ''}. ${focus ? `Tonight's focus: ${focus}.` : 'Pick up from where the chronicle stands: the ripest threads, what the last session left open, and what each character wants.'}
 
 ${START_WHERE_LEFT}
@@ -596,8 +596,8 @@ export function gistOf (kind, d = {}) {
 // ------------------------------------------------------------------ the run
 
 /** A new run (one session). */
-export function newRun ({ focus = '', pcIds = [], minutes = 240, prepId = '', startedAt = Date.now() } = {}) {
-  return { id: uid(), startedAt, endedAt: 0, focus: str(focus, 600), pcIds: pcIds.map(String), minutes: Number(minutes) || 240, prepId: str(prepId, 40), outline: null, log: [], where: '', scene: '', met: [], done: {}, rolled: [], recap: '', journalId: '', pocket: [] }
+export function newRun ({ focus = '', plan = '', pcIds = [], minutes = 240, prepId = '', startedAt = Date.now() } = {}) {
+  return { id: uid(), startedAt, endedAt: 0, focus: str(focus, 600), plan: str(plan, 8000), pcIds: pcIds.map(String), minutes: Number(minutes) || 240, prepId: str(prepId, 40), outline: null, log: [], where: '', scene: '', met: [], done: {}, rolled: [], recap: '', journalId: '', pocket: [] }
 }
 
 export function normalizeRun (r = {}) {
@@ -606,6 +606,7 @@ export function normalizeRun (r = {}) {
     startedAt: Number(r.startedAt) || 0,
     endedAt: Number(r.endedAt) || 0,
     focus: str(r.focus, 600),
+    plan: str(r.plan, 8000),
     pcIds: arr(r.pcIds, 12).map(String),
     minutes: Number(r.minutes) || 240,
     prepId: str(r.prepId, 40),

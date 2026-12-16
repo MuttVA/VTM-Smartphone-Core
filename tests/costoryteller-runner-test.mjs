@@ -178,3 +178,11 @@ console.log('costoryteller-runner-test: all passed')
   assert.equal(R.thinkingFor('quick'), 'none'); assert.equal(R.thinkingFor('normal'), 'low'); assert.equal(R.thinkingFor('deep'), null); assert.equal(R.thinkingFor('x'), 'low')
   console.log('thinkingFor ok')
 }
+{
+  // 1.8.0: a plan agreed in Talk goes into the outline request and survives saving
+  const u = R.outlineRequest({ focus: 'the domain race', plan: 'Open at the Lucky Seven. Quinn calls at midnight.' })
+  assert.match(u, /WHAT THE STORYTELLER PLANNED FOR TONIGHT/); assert.match(u, /Quinn calls at midnight/)
+  assert.doesNotMatch(R.outlineRequest({ focus: 'x' }), /PLANNED FOR TONIGHT/)
+  assert.equal(R.normalizeRun(R.newRun({ plan: 'Open at the Lucky Seven.' })).plan, 'Open at the Lucky Seven.')
+  console.log('plan ok')
+}
