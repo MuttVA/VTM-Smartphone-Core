@@ -47,7 +47,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.2 |
 | vtm-chronicle-phone-feed (Nightfeed) | 0.17.2 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.7 |
-| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.3.3 |
+| vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.6.2 |
 | vtm-chronicle-phone-messages | 0.14.4 |
@@ -316,6 +316,7 @@ Dead Drop 0.3.0 (Poorly's ask): job talk moved out of Messages into each job's o
 is deleted in `resolve`, `remove`, `expireDawn`, and swept by `burn` on the lead GM's ready. Read marks
 are per user in localStorage. 0.2.6's Messages group offers and `groupId`/`offerGroup` are no longer used
 (fields kept in normalizeJob for old data). 0.3.2: pitch moves into the chat (job page shows a peek); `📍 address` lines are tappable (rules `pinnedAddress`), `store.findAddress` geocodes via Maps v2/geo2.js, `locate()` fills a missing spot on offer and in `burn`, which also seeds old jobs' pitch and places missing crew pins. Tests: 121 pass. Not tried in Foundry.
+0.4.0: official-app look (Signal + DoorDash, Poorly's pick; mockups in project files build/deaddrop-redesign). Player view rewritten around `dd-*` classes: Chats list, job sheet over `scripts/minimap.js` (Maps' MapLibre night style, drawn fallback; distance from phone `getLocation`), slide to take, Rep. Tokens at the end of jobs.css restyle the Storyteller side. Fixed `unreadIn(jobId, null)` crash. Tests: 122 pass.
 
 ## What changed recently (2026-12-09): Dead Drop icon
 

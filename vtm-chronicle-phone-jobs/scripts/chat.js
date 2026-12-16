@@ -5,7 +5,8 @@
  */
 
 import { MODULE_ID, chatOf, chatMembers, chatOpen, request, appName, actorName, faceOf, findAddress } from './store.js'
-import { pinnedAddress, hasSpot } from './rules.js'
+import { pinnedAddress, hasSpot, money, payLine } from './rules.js'
+import { miniMapHtml } from './minimap.js'
 import { esc, mugshot } from './player-view.js'
 
 // ---- read marks (per user, this browser)
@@ -20,7 +21,7 @@ export function markRead (jobId) {
 /** Lines in a job's chat after this user last looked, not said by `mine` (their characters, or null for the GM). */
 export function unreadIn (jobId, mine = []) {
   const since = Number(readMarks()[jobId]) || 0
-  return chatOf(jobId).filter(l => l.at > since && !(l.by ? mine.includes(l.by) : mine === null)).length
+  return chatOf(jobId).filter(l => l.at > since && !(l.by ? (Array.isArray(mine) && mine.includes(l.by)) : mine === null)).length
 }
 
 /** A message's text, with a "📍 address" made tappable (opens the map there). */
@@ -36,7 +37,8 @@ function textHtml (text) {
 function locCard (job) {
   const p = job.place
   if (!p || (!hasSpot(p) && (!p.label || p.label === 'Somewhere in town'))) return ''
-  return `<button type="button" class="hj-loc-card" data-loc="${esc(p.label)}"><i class="fa-solid fa-location-dot"></i><span><b>${esc(p.label)}</b><small>${p.area ? `${esc(p.area)} · ` : ''}Open in Maps</small></span><i class="fa-solid fa-chevron-right"></i></button>`
+  // 0.4: a map preview on top, like a shared location in a real messenger.
+  return `<button type="button" class="hj-loc-card" data-loc="${esc(p.label)}">${hasSpot(p) ? miniMapHtml({ spot: p, cls: 'is-bubble' }) : ''}<span class="hj-loc-t"><i class="fa-solid fa-location-dot"></i><span><b>${esc(p.label)}</b><small>${p.area ? `${esc(p.area)} · ` : ''}Tap for directions</small></span></span></button>`
 }
 
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -54,22 +56,27 @@ export function chatScreen (job, me, state) {
     const mine = me === null ? !l.by : l.by === me
     const name = l.by ? actorName(l.by) : job.giverName
     const face = l.by ? mugshot({ giverName: name, giverActorId: l.by, giverImg: faceOf(l.by) }, 'is-s') : mugshot(job, 'is-s')
-    return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${textHtml(l.text)}</p>${l.loc && !pinnedAddress(l.text) ? locCard(job) : ''}<time>${clock(l.at)}</time></div></li>`
+    return `<li class="hj-msg${mine ? ' is-mine' : ''}">${mine ? '' : face}<div class="hj-msg-body">${mine ? '' : `<b>${esc(name.split(' ')[0])}</b>`}<p>${textHtml(l.text)}</p>${l.loc ? locCard(job) : ''}<time>${clock(l.at)}</time></div></li>`
   }
   const body = !open
     ? `<div class="hj-burned"><i class="fa-solid fa-fire"></i><p>This chat deleted itself.</p></div>`
-    : `<div class="hj-e2e"><i class="fa-solid fa-lock"></i> End-to-end encrypted. Deletes itself when the job ends.</div>
+    : `<div class="hj-e2e"><i class="fa-solid fa-lock"></i> Messages disappear when the job ends</div>
       <ul class="hj-msgs">${lines.length ? lines.map(bubble).join('') : '<li class="hj-msg is-sys"><span>No messages yet.</span></li>'}</ul>`
-  const who = crew.map(id => actorName(id).split(' ')[0]).join(', ')
+  const who = crew.map(id => (me !== null && id === me ? 'you' : actorName(id).split(' ')[0])).join(', ')
+  const STATUS = { offered: 'Offer', active: 'Running', done: 'Paid', failed: 'Blown', cancelled: 'Called off', expired: 'Went cold' }
+  const doneSteps = job.steps.filter(s => s.done).length
+  const pinned = `<button class="hj-chat-pin" data-chat="job"><span class="hj-chat-pin-i"><i class="fa-solid fa-location-dot"></i></span><span class="hj-chat-pin-t"><b>${esc(job.pay.cash ? money(job.pay.cash) : payLine(job))} · ${esc(STATUS[job.status] ?? '')}</b><small>${esc(job.place?.label ?? job.title)}${job.status === 'active' && job.steps.length ? ` · ${doneSteps} of ${job.steps.length} steps done` : ''}</small></span><span class="hj-chat-pin-go">Job <i class="fa-solid fa-chevron-right"></i></span></button>`
   return `<header class="hj-head is-chat"><button class="hj-icon-btn" data-chat="back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
-      ${mugshot(job, 'is-s')}<span class="hj-chat-title"><b>${esc(job.giverName)}</b><small><i class="fa-solid fa-lock"></i> ${esc(job.title)}${who ? ` · ${esc(who)}` : ''}</small></span></header>
+      ${mugshot(job, 'is-s')}<span class="hj-chat-title"><b>${esc(job.giverName)}</b><small>${esc(job.title)}${who ? ` · ${esc(who)}` : ''}</small></span></header>
+    ${open ? pinned : ''}
     <div class="hj-body hj-chat-body">${body}</div>
-    ${open && member ? `<form class="hj-chat-bar" autocomplete="off"><textarea class="hj-chat-in" rows="1" placeholder="${me === null ? `As ${esc(job.giverName.split(' ')[0])}…` : 'Message'}" maxlength="1000">${esc(state.chatDraft ?? '')}</textarea><button type="submit" class="hj-chat-send" aria-label="Send"${state.chatBusy ? ' disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button></form>` : ''}`
+    ${open && member ? `<form class="hj-chat-bar" autocomplete="off"><textarea class="hj-chat-in" rows="1" placeholder="${me === null ? `As ${esc(job.giverName.split(' ')[0])}…` : 'Encrypted message'}" maxlength="1000">${esc(state.chatDraft ?? '')}</textarea><button type="submit" class="hj-chat-send" aria-label="Send"${state.chatBusy ? ' disabled' : ''}><i class="fa-solid fa-arrow-up"></i></button></form>` : ''}`
 }
 
 /** Wires the chat. back() leaves it. */
-export function bindChat (root, job, me, state, { back, rerender, openApp }) {
+export function bindChat (root, job, me, state, { back, rerender, openApp, job: toJob }) {
   root.querySelector('[data-chat="back"]')?.addEventListener('click', back)
+  root.querySelector('[data-chat="job"]')?.addEventListener('click', () => (toJob ?? back)())
   // 0.3.2: a location in the chat opens Maps on that spot (the job's own spot, else the address looked up).
   root.querySelectorAll('[data-loc]').forEach(b => b.addEventListener('click', async () => {
     if (!game.modules.get('vtm-chronicle-phone-map')?.active) return ui.notifications.info(`${appName()}: the Maps app is off.`)

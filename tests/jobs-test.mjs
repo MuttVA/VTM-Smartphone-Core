@@ -271,6 +271,9 @@ const sayNotes = notes.slice(-3)
 ok(sayNotes.some(n => n.user === 'u1' && n.params?.chat && n.body === 'Encrypted message') && sayNotes.some(n => n.user === 'gm' && n.body === 'On my way.') && !sayNotes.some(n => n.user === 'u2'), 'the others are buzzed (players without the text), the speaker is not')
 res = await S.request('say', { jobId: pj, text: 'Good. Quiet now.' })
 ok(res.status === 'ok' && pchat().at(-1).by === null, 'the Storyteller speaks as the giver')
+globalThis.localStorage = { getItem: () => null, setItem () {} }
+const CH = await import('../vtm-chronicle-phone-jobs/scripts/chat.js')
+ok(CH.unreadIn(pj, null) === 1 && CH.unreadIn(pj, ['a1']) === 4, 'unread: the Storyteller sees player lines as new, a player sees everyone else\'s')
 ok((await S.request('say', { jobId: pj, actorId: 'spc', text: 'hi' })).status === 'error', 'someone not in the chat cannot post in it')
 ok((await S.request('say', { jobId: pj, actorId: 'a1', text: '   ' })).status === 'error', 'an empty message is refused')
 const depBefore = deposits.length
