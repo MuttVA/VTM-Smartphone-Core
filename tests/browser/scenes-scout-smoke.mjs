@@ -251,6 +251,12 @@ try {
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.avoid")), "people, snow");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-prompt.png` });
 
+  // 0.18.0: on ready the world got the camera-first vibes once (7 of them), and the boxes hold the Default one
+  assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.promptSet")), 2);
+  assert.equal(await c.evaluate(() => (SETTINGS.get("vtm-chronicle-scout.vibes") ?? []).length), 7);
+  assert.ok((await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.houseStyle"))).startsWith("A real night photograph"));
+  await c.evaluate(() => SETTINGS.set("vtm-chronicle-scout.vibes", []));
+
   // 0.10.0: vibes: save the two boxes under a name, load them back, see when they've been edited, delete
   await c.fill('[name="houseStyle"]', "Gritty noir, wet streets");
   await c.fill('[name="avoid"]', "people, daylight");
@@ -291,7 +297,7 @@ try {
   const n0 = await c.locator(".sc-card").count();
   await c.click('[data-action="generate"]');
   await c.waitForFunction((n) => document.querySelectorAll(".sc-card").length === n + 1, n0, { timeout: 10000 });
-  assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /^OpenRouter · 1920×1080/);
+  assert.match(await c.locator(".sc-card .sc-sub").first().textContent(), /^OpenRouter · gemini-3-pro-image · 1920×1080/);
   assert.equal(await c.evaluate(() => SETTINGS.get("vtm-chronicle-scout.orKey")), "", "the Forge's key is not copied into Scout's settings");
   if (SHOTS) await c.screenshot({ path: `${SHOTS}/scout-openrouter.png` });
 
@@ -322,6 +328,8 @@ try {
   await c.waitForFunction(() => document.querySelectorAll(".sc-card .sc-ai").length > 3, null, { timeout: 8000 });
   const firstAi = await c.locator(".sc-card").first().locator(".sc-ai").textContent();
   assert.match(firstAi, /8\/10/, "a picture the AI likes comes first");
+  // 0.18.0: with no words of its own, Generate is guided by the web photo the AI look liked best
+  await c.waitForFunction(() => [...document.querySelectorAll(".sc-gen .sc-refs")].some((e) => e.textContent.includes("Built from a real photo")), null, { timeout: 5000 });
   const lastCard = c.locator(".sc-card").last();
   assert.match(await lastCard.locator(".sc-ai").textContent(), /2\/10 · a news still/);
   assert.ok(await lastCard.evaluate((el) => el.classList.contains("is-avoided")), "turned down: dimmed");
@@ -336,7 +344,7 @@ try {
   const fixed = c.locator(".sc-card").first();
   assert.notEqual(await fixed.getAttribute("data-id"), photoId);
   assert.match(await fixed.locator(".sc-title").textContent(), /\(fixed up\)$/);
-  assert.match(await fixed.locator(".sc-sub").textContent(), /^unorouter\.com · 1920×1080/, "says which service made it, not 'openrouter'");
+  assert.match(await fixed.locator(".sc-sub").textContent(), /^unorouter\.com · gemini-nano-banana-2\.1 · 1920×1080/, "says which service made it, not 'openrouter'");
   assert.equal(await c.locator(".sc-card").nth(1).getAttribute("data-id"), photoId, "the original stays, just after");
   await fixed.locator('[data-action="revise"]').dispatchEvent("click");
   const reviseBox = fixed.locator("[data-revise-for]");

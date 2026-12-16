@@ -8,6 +8,7 @@
  */
 
 import { insertRanked, rankCompare, readLines, pushRecent, saveTarget, queueLine, libraryTags, avoidList, aiSummary, AI_REJECT, upgradeAim, upgradeLabel, sendToScoutHref, inboxNew } from './scout-rules.js'
+import { PROMPT_SET, upgradeVibes } from './vibes.js'
 
 const MODULE_ID = 'vtm-chronicle-scout'
 const CORE_ID = 'vtm-chronicle-core'
@@ -144,6 +145,9 @@ function forgeConnection () {
 }
 const OPENROUTER = 'https://openrouter.ai/api/v1'
 const viaOpenRouter = model => String(model || '').startsWith('or:')
+const NB3 = 'or:google/gemini-nano-banana-3' // 0.18.0: the default once the service has it
+/** A model id as a short name for a card: 'or:google/gemini-nano-banana-3' -> 'gemini-nano-banana-3'. */
+const modelName = m => String(m || '').replace(/^or:/, '').split('/').pop()
 const ALL_SOURCES = ['brave', 'wikimedia', 'openverse', 'pexels', 'unsplash', 'flickr', 'mapillary']
 
 /**
@@ -281,7 +285,7 @@ class SceneScout extends ApplicationV2 {
   jobs = []
   queueRun = { done: 0, total: 0, running: false }
 
-  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'orKey', 'orSize', 'aiLook', 'visionModel', 'autoUpgrade'].map(k => [k, setting(k)]))
+  opts = Object.fromEntries(['city', 'sourcesOff', 'upscale', 'widen', 'genModel2', 'saveTo', 'smartQueries', 'saveFolder', 'houseStyle', 'avoid', 'lookup', 'placeRef', 'orKey', 'orSize', 'aiLook', 'visionModel', 'autoUpgrade'].map(k => [k, setting(k)]))
 
   async _prepareContext () { return {} }
 
@@ -427,6 +431,7 @@ class SceneScout extends ApplicationV2 {
       widen: v('widen')?.value || 'crop',
       genModel2: v('genModel2')?.value || 'nano_banana_2_1',
       lookup: !!v('lookup')?.checked,
+      placeRef: !!v('placeRef')?.checked,
       orKey: (v('orKey')?.value ?? this.opts.orKey ?? '').trim(),
       orSize: v('orSize')?.value || this.opts.orSize || '2K',
       aiLook: v('aiLook') && !v('aiLook').disabled ? !!v('aiLook').checked : this.opts.aiLook, // a greyed-out box (no AI service yet) changes nothing
@@ -445,6 +450,7 @@ class SceneScout extends ApplicationV2 {
     for (const [k, val] of Object.entries(sets)) {
       if (this.opts[k] === val) continue
       this.opts[k] = val
+      if (k === 'genModel2' && !setting('modelBumped')) game.settings.set(MODULE_ID, 'modelBumped', true).catch(() => {}) // the GM picked a model: never switch it for them
       if (k !== 'city' || game.user.isGM) game.settings.set(MODULE_ID, k, val).catch(err => console.warn(MODULE_ID, err))
     }
   }
@@ -478,6 +484,7 @@ class SceneScout extends ApplicationV2 {
 
   #html () {
     this.#loadAiModels()
+    if (this.state.health?.ok && this.#orReady() && this.#onOpenRouter()) this.#bumpModel()
     const s = this.state
     const h = s.health
     const forgeOn = !!game.modules.get(FORGE_ID)?.api?.isConfigured?.()
@@ -546,6 +553,7 @@ class SceneScout extends ApplicationV2 {
         <div class="sc-genrow">
           ${forgeOn ? `<button class="vtmc-btn vtmc-btn--ghost" data-action="expand" ${s.busy ? 'disabled' : ''} title="The Forge AI turns your search words (or this text) into a detailed location description you can edit"><i class="fa-solid fa-feather"></i> Write it out with Forge AI</button>` : ''}
           ${s.refs.length ? `<span class="sc-refs">Matching the look of: ${s.refs.map(r => `<img src="${esc(r.thumb?.startsWith('/cache/') ? helperUrl() + r.thumb : r.thumb)}" title="${esc(r.title)}">`).join('')} <a data-action="clearRefs">clear</a></span>` : '<span class="sc-hint">Tip: press the palette button on any picture you like to make new generations match its look.</span>'}
+          ${(() => { const g = this.#placeGuide((s.genText || s.scenario || '').trim()); return g ? `<span class="sc-refs" title="Generate keeps this place's real buildings and layout, and your words set the time, light and mood. Turn it off under Options.">Built from a real photo: <img src="${esc(g.thumb?.startsWith('/cache/') ? helperUrl() + g.thumb : g.thumb)}"></span>` : '' })()}
         </div>
       </details>
       <details class="sc-opts" data-block="opts" data-open="openOpts" ${s.openOpts ? 'open' : ''}>
@@ -582,6 +590,9 @@ class SceneScout extends ApplicationV2 {
               ${opt('seedream_v5_pro', this.opts.genModel2, 'Seedream 5.0 Pro')}
               ${opt('soul_location', this.opts.genModel2, 'Soul Location (cheap, 2K, generic)')}
               <optgroup label="${esc(this.#serviceName())} (pay per picture, no credits)">
+                ${opt(NB3, this.opts.genModel2, `Nano Banana 3 via ${this.#serviceName()} (newest, most real${this.#onOpenRouter() ? '; ~$0.05 at 2K, ~$0.11 at 4K' : ''})`)}
+                ${opt('or:openai/gpt-image-2.6-sunburst', this.opts.genModel2, `GPT Image 2.6 Sunburst via ${this.#serviceName()} (top ranked, slow${this.#onOpenRouter() ? ', ~$0.21' : ''})`)}
+                ${opt('or:openai/gpt-image-2.6-flare', this.opts.genModel2, `GPT Image 2.6 Flare via ${this.#serviceName()} (fast)`)}
                 ${opt('or:google/gemini-nano-banana-2.1', this.opts.genModel2, `Nano Banana 2.1 via ${this.#serviceName()}${this.#onOpenRouter() ? ' (~$0.05 at 2K, ~$0.08 at 4K)' : ''}`)}
                 ${opt('or:google/gemini-3-pro-image', this.opts.genModel2, `Nano Banana Pro via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.13 at 2K, $0.24 at 4K)' : ''}`)}
                 ${opt('or:google/gemini-3.1-flash-image', this.opts.genModel2, `Nano Banana 2 via ${this.#serviceName()}${this.#onOpenRouter() ? ' ($0.10 at 2K, $0.15 at 4K)' : ''}`)}
@@ -602,6 +613,7 @@ class SceneScout extends ApplicationV2 {
             <span class="sc-keyrow"><input class="vtmc-input" name="mlyKey" type="password" autocomplete="off" placeholder="${h?.keys?.mapillary ? 'saved in the helper' : 'MLY|…'}"><button type="button" class="vtmc-btn vtmc-btn--ghost" data-action="saveMlyKey" ${h?.ok ? '' : 'disabled'}>${h?.keys?.mapillary ? 'Replace' : 'Save'}</button></span>
           </label>
           <label class="sc-inline" title="Nano Banana 2.1 only: it searches for real photos of the place before drawing it"><input type="checkbox" name="lookup" data-opt ${this.opts.lookup ? 'checked' : ''}> Look up real photos of the place first</label>
+          <label class="sc-inline" title="Generate sends the best real photo of the place from your search (the named place, or a picture the AI look rated 8 or more) as a guide, so the building and street come out as they really are. Your words still set the time, light and mood."><input type="checkbox" name="placeRef" data-opt ${this.opts.placeRef ? 'checked' : ''}> Guide Generate with a real photo of the place</label>
           <label>When I press Save
             <select class="vtmc-input" name="saveTo" data-opt>
               ${theaterOn() ? opt('theater', this.opts.saveTo, "Make it Mind's Theater's backdrop (and add it to its Library)") : ''}
@@ -672,7 +684,7 @@ class SceneScout extends ApplicationV2 {
       </div>
       <div class="sc-meta">
         <div class="sc-title" title="${esc(c.prompt || c.title)}">${esc(c.title)}</div>
-        <div class="sc-sub">${esc(c.source === 'openrouter' ? (c.credit || 'AI') : c.source)} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
+        <div class="sc-sub">${esc(c.source === 'openrouter' ? (c.credit || 'AI') : c.source)}${c.model ? ` · ${esc(modelName(c.model))}` : ''}${c.guide ? ' · <span title="Made from a real photo of the place">from a real photo</span>' : ''} · ${esc(c.width)}×${esc(c.height)}${c.license ? ' · ' + esc(c.license) : ''}${c.page ? ` · <a href="${esc(c.page)}" target="_blank" rel="noopener">page</a>` : ''}</div>
         <div class="sc-tags">${tags}</div>
         <div class="sc-actions">
           <input class="vtmc-input sc-name" type="text" data-name-for="${esc(c.id)}" value="${esc(name)}" title="Scene name">
@@ -829,9 +841,37 @@ class SceneScout extends ApplicationV2 {
     if (this.aiModels !== undefined || this.#onOpenRouter() || !this.#orBase() || !this.state.health?.ok) return
     this.aiModels = null
     helper('/aimodels', { orBase: this.#orBase(), orKey: this.#orKey() }, { timeout: 30000 })
-      .then(r => { this.aiModels = r; this.render() })
+      .then(r => { this.aiModels = r; this.#bumpModel(); this.render() })
       .catch(err => { console.warn(MODULE_ID, 'AI service models', err); this.aiModels = { models: [] } })
   }
+  /** 0.18.0: move to Nano Banana 3 once, when the service has it (OpenRouter does; a proxy only if its list shows it). */
+  #bumpModel () {
+    if (setting('modelBumped') || this.opts.genModel2 === NB3) return
+    const listed = this.#onOpenRouter() || (this.aiModels?.models ?? []).some(m => /nano-?banana-?3/i.test(m))
+    if (!listed) return
+    this.opts.genModel2 = NB3
+    game.settings.set(MODULE_ID, 'genModel2', NB3).catch(err => console.warn(MODULE_ID, err))
+    game.settings.set(MODULE_ID, 'modelBumped', true).catch(err => console.warn(MODULE_ID, err))
+    toast(`Scene Scout now makes pictures with Nano Banana 3 on ${this.#serviceName()}. Change it under Options → Generate with.`)
+  }
+
+  /** 0.18.0: a real photo of the place to guide Generate: a search result of the named place when the description names it,
+   * else the web photo the AI look liked best when the description is the search itself. Null when there is none. */
+  #placeGuide (text) {
+    if (!setting('placeRef') || this.state.refs.length >= 3) return null
+    const web = this.state.candidates.filter(c => !['openrouter', 'higgsfield'].includes(c.source) && c.full && !c.avoided && !this.state.refs.some(r => r.full === c.full))
+    const t = String(text || '').toLowerCase()
+    const name = String(this.state.place?.name || '').toLowerCase()
+    const best = list => list.sort((a, b) => (b.ai?.fit ?? 5) - (a.ai?.fit ?? 5) || (b.score ?? 0) - (a.score ?? 0))[0] || null
+    if (name && t.includes(name)) {
+      const hit = best(web.filter(c => (c.place ?? 0) >= 1 && (c.ai?.fit ?? 5) > AI_REJECT))
+      if (hit) return hit
+    }
+    const q = String(this.state.lastQuery || this.state.scenario || '').trim().toLowerCase()
+    if (q && (t === q || t.startsWith(q))) return best(web.filter(c => (c.ai?.fit ?? 0) >= 8))
+    return null
+  }
+
   #canGenerate () { return viaOpenRouter(this.opts.genModel2) ? this.#orReady() : !!this.state.health?.higgsfield }
   #made (candidate) {
     if (candidate?.cost != null) toast(`Made with ${candidate.credit || 'OpenRouter'} for $${Number(candidate.cost).toFixed(3)}.`)
@@ -846,7 +886,8 @@ class SceneScout extends ApplicationV2 {
     this.render()
     let made = null
     try {
-      const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text })
+      const guide = this.#placeGuide(text)
+      const { candidate } = await helper('/generate', { ...this.#genBody(), mode: 'new', prompt: text, ...(guide ? { placeRef: { full: guide.full } } : {}) })
       this.state.candidates.unshift(candidate)
       ui16()?.sound?.('success')
       this.#made(candidate)
@@ -1469,6 +1510,9 @@ Hooks.once('init', () => {
   reg('houseStyle', { scope: 'world', type: String, default: '' })
   reg('avoid', { scope: 'world', type: String, default: '' })
   reg('vibes', { scope: 'world', type: Array, default: [] }) // 0.10.0: [{ name, always, never }]
+  reg('promptSet', { scope: 'world', type: Number, default: 0 }) // 0.18.0: which built-in vibe set the world has had
+  reg('placeRef', { scope: 'client', type: Boolean, default: true }) // 0.18.0: send a real photo of the place with Generate
+  reg('modelBumped', { scope: 'client', type: Boolean, default: false }) // 0.18.0: moved to Nano Banana 3 once
   reg('saveTo', { scope: 'client', type: String, default: 'theater' })
   reg('smartQueries', { scope: 'client', type: Boolean, default: false })
   reg('recent', { scope: 'client', type: Array, default: [] })
@@ -1562,7 +1606,20 @@ Hooks.once('ready', () => {
     repairScenes
   }
   if (game.user.isGM) setTimeout(() => repairScenes().catch(err => console.warn(MODULE_ID, err)), 3000)
+  if (game.user.isGM) upgradePrompts().catch(err => console.warn(MODULE_ID, 'vibe upgrade failed', err))
 })
+
+/** 0.18.0: once per world, the short camera-first vibes replace the long ones (kept as "Old · <name>"), and the boxes take the new version of the vibe they held. */
+async function upgradePrompts () {
+  if ((Number(game.settings.get(MODULE_ID, 'promptSet')) || 0) >= PROMPT_SET) return
+  const r = upgradeVibes(game.settings.get(MODULE_ID, 'vibes'), game.settings.get(MODULE_ID, 'houseStyle'), game.settings.get(MODULE_ID, 'avoid'))
+  await game.settings.set(MODULE_ID, 'vibes', r.vibes)
+  await game.settings.set(MODULE_ID, 'houseStyle', r.houseStyle)
+  await game.settings.set(MODULE_ID, 'avoid', r.avoid)
+  await game.settings.set(MODULE_ID, 'promptSet', PROMPT_SET)
+  if (app) { app.opts.houseStyle = r.houseStyle; app.opts.avoid = r.avoid; app.state.vibe = r.vibe; if (app.rendered) app.render() }
+  ui.notifications.info(`Scene Scout: new camera-style vibes are in (now using "${r.vibe}"). Your old ones are kept as "Old · …" in the vibe list.`)
+}
 
 // Scene Scout's button sits in its own row under the Scenes tab header. Foundry's own Create Scene /
 // Create Folder buttons are left exactly as they are.
