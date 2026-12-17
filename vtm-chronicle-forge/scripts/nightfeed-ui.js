@@ -1,5 +1,5 @@
 /**
- * VtM Chronicle Suite — Forge: the "Twitter account" fold-out (0.41.0; called Nightfeed until 0.60.2)
+ * VtM Chronicle Suite — Forge: the "Twitter account" fold-out (0.41.0; called Nightfeed until 0.61.1)
  *
  * Shown under the Character brief on the Profile tab and the Create tab's SPC
  * mode, only while the Nightfeed phone app is active. It asks how the new
