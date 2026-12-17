@@ -52,7 +52,7 @@ export const AREA_GROUPS = [
       {
         id: 'twitter',
         label: 'Twitter',
-        hint: 'Nightfeed',
+        hint: 'was Nightfeed',
         subs: {
           'twitter.city': 'City posts and the city feed',
           'twitter.replies': 'Replies and fans (the crowd)',

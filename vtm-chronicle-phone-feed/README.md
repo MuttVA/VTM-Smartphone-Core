@@ -646,3 +646,15 @@ With Forge 0.50.0, every Twitter request names its part (`FEED_AREAS` in `script
 ## Kept out of the Chronicle (0.17.2, 2026-12-16)
 
 Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.
+
+## Every detail of the setup note (0.18.0, 2026-12-17)
+
+Poorly asked that every detail of an SPC's Twitter setup note is carried out exactly: specific tweets, specific followers, stalkers, trolls, haters and fans in the replies, and how many people usually reply. Before, the note only went to the AI as a hint, comments came from random crowd people (0 to 2 per old tweet), and the numbers were the AI's guess.
+
+- New AI job **Reading the setup note** (`setupplan`, Settings → AI prompts, area `background.brief` so no style preset) turns the note into exact settings (`scripts/setup-plan.js`). `readNotes()` reads plain numbers, private/verified, quoted tweets and @handles without the AI and fills whatever the AI left out.
+- Applied directly: followers, following (`crowdFollowing`), private, verified, handle and bio when the note gives them; the note's number of past tweets wins over the size picked; every named tweet is in the history (quoted words kept word for word, `pinned` sets the profile's pinned tweet), its own likes / retweets / replies / views.
+- Named people reply as often as the note says (every tweet, often, sometimes, once), on old tweets and on every new tweet (fan waves), in their own voice. A person whose name or handle matches an actor replies from that actor's account and follows the character for real.
+- Usual replies / likes / retweets per tweet follow the note on old and new tweets. Up to 40 replies are stored per old tweet and 20 land one by one on a new one; the rest show in the reply count (`crowd.moreReplies`).
+- Notes can be up to 4,000 characters (was 1,500). Long histories are written 20 tweets per request.
+- Every "Nightfeed" label in the GM's windows, settings and default AI prompts now says Twitter (the photo look keeps its name). Saved custom prompts are left as they are.
+- Tests: `tests/twitter-setup-plan-test.mjs` (41), `tests/browser/twitter-setup-smoke.mjs` (24). Not tried in real Foundry yet.

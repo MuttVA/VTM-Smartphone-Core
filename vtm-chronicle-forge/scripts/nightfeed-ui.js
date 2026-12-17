@@ -1,5 +1,5 @@
 /**
- * VtM Chronicle Suite — Forge: the "Nightfeed account" fold-out (0.41.0)
+ * VtM Chronicle Suite — Forge: the "Twitter account" fold-out (0.41.0; called Nightfeed until 0.60.2)
  *
  * Shown under the Character brief on the Profile tab and the Create tab's SPC
  * mode, only while the Nightfeed phone app is active. It asks how the new
@@ -37,7 +37,7 @@ export function feedFlags (nf) {
     [FEED_ID]: {
       setup: {
         mode: FEED_MODES[nf.mode] ? nf.mode : 'auto',
-        notes: String(nf.notes ?? '').trim().slice(0, 1500),
+        notes: String(nf.notes ?? '').trim().slice(0, 4000),
         history: FEED_HISTORY[nf.history] ? nf.history : 'some'
       }
     }
@@ -57,11 +57,11 @@ export function nightfeedPanel (nf, { busy = false } = {}) {
   const modes = Object.entries(FEED_MODES).map(([id, label]) => `<button type="button" class="vtm-forge-brief-tone ${nf.mode === id ? 'on' : ''}" data-nf-mode="${id}" ${dis}>${esc(label)}</button>`).join('')
   const sizes = Object.entries(FEED_HISTORY).map(([id, label]) => `<option value="${id}" ${nf.history === id ? 'selected' : ''}>${esc(label)}</option>`).join('')
   return `<details class="vtm-forge-brief vtm-forge-nightfeed" data-nf-fold ${nf.open ? 'open' : ''}>
-    <summary><i class="fa-solid fa-moon"></i> Nightfeed account <span class="vtm-forge-quiet">${esc(summary(nf))}</span></summary>
-    <p class="vtm-forge-hint">How they show up on the phone's social app. When the actor is created, Nightfeed writes their handle, bio and followers and the past posts you ask for, so their profile isn't empty. Photos in old posts show blurred.</p>
+    <summary><i class="fa-brands fa-twitter"></i> Twitter account <span class="vtm-forge-quiet">${esc(summary(nf))}</span></summary>
+    <p class="vtm-forge-hint">How they show up on the phone's Twitter. When the actor is created, Twitter carries out every detail in this note: follower and following counts, private or verified, the tweets you name (quote them for exact words), the people who reply (fans, stalkers, trolls, haters, by @handle or name, and how often) and how many people usually like, retweet and reply. The AI writes the rest. Photos in old tweets show blurred.</p>
     <div class="vtm-forge-brief-tones">${modes}</div>
-    <label class="vtm-forge-brief-field"><span>How is their Nightfeed set up?</span>
-      <textarea data-nf-notes rows="3" maxlength="1500" placeholder="e.g. A private finsta with about 300 followers: blurry casino photos, posts only after midnight, never shows their face." ${dis}>${esc(nf.notes)}</textarea>
+    <label class="vtm-forge-brief-field"><span>How is their Twitter set up?</span>
+      <textarea data-nf-notes rows="4" maxlength="4000" placeholder="e.g. 40K followers, follows about 900. Pinned tweet: &quot;guest list closes at midnight&quot;. A stalker, @desertrose92, replies to almost every tweet. 30-50 people reply to each tweet." ${dis}>${esc(nf.notes)}</textarea>
     </label>
     <label class="vtm-forge-inline"><i class="fa-solid fa-clock-rotate-left"></i> Past posts <select data-nf-history ${dis}>${sizes}</select></label>
   </details>`

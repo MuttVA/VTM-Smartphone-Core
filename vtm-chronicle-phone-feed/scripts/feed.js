@@ -31,10 +31,11 @@ import {
   TIERS, AUTO_VERIFIED_TIER, tierIndex, nextTier, tierProgress, compact,
   WAVE_MS, planWave, boostTarget, flopTarget, planFans, ease, trendingTags
 } from './fame.js'
-import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost, writeXRewrite, readPostScreenshot } from './forge-link.js'
+import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityReaction, writeFanComments, syncMemory, writeNpcSocial, writeHistory, writeSetupPlan, writeLiveChat, writeDmReplies, writeDeal, writeExposure, writeReaction, writeHunterPost, writeXRewrite, readPostScreenshot } from './forge-link.js'
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
+import { normalizePlan, readNotes, mergePlans, historyCountFor, historyLines, peopleLines, placeTweets, castSpread, repliesFor, tweetNumbers, castForNewTweet, castLine, describeCast, inRange, MAX_LIVE_REPLIES } from './setup-plan.js'
 import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
@@ -396,17 +397,28 @@ function crowdReply (member, text, created, extra = {}) {
   }
 }
 
-/** Fan comments for a wave: who, what and when (0-1 through the wave). */
-function planCrowdFans (post, likes, { thirsty = false } = {}) {
-  const count = fanCount(likes)
-  if (!count) return []
-  const members = crowdFor(post, count, { mood: thirsty ? 'thirsty' : '' })
+/**
+ * Fan comments for a wave: who, what and when (0-1 through the wave).
+ * 0.18: on an account set up with a note, the people it names reply as often as it says, and the
+ * number of replies follows the note (any past MAX_LIVE_REPLIES are added to the count at the end).
+ */
+function planCrowdFans (post, likes, { thirsty = false, plan = null, crowdOn = true } = {}) {
+  const cast = plan && !post.history ? castForNewTweet(plan) : []
+  const wanted = plan?.replies ? inRange(plan.replies) : null
+  let count = wanted !== null ? Math.max(0, Math.min(MAX_LIVE_REPLIES, wanted) - cast.length) : (crowdOn ? fanCount(likes) : 0)
+  const extra = wanted !== null ? Math.max(0, wanted - cast.length - count) : 0
+  const members = count ? crowdFor(post, count, { mood: thirsty ? 'thirsty' : '' }) : []
   const used = new Set()
-  return members.map(m => {
+  const at = () => Number((0.1 + Math.random() * 0.85).toFixed(2))
+  const fans = members.map(m => {
     let text = lineFor(m, { text: post.text ?? '', news: post.kind === 'news', used })
     if (thirsty && m.persona === 'thirsty' && Math.random() < 0.6) text = pick(THIRSTY_LINES)
-    return { at: Number((0.1 + Math.random() * 0.85).toFixed(2)), crowdId: m.id, handle: m.handle, text, posted: false }
-  }).sort((a, b) => a.at - b.at)
+    return { at: at(), crowdId: m.id, handle: m.handle, text, posted: false }
+  })
+  for (const p of cast) fans.push({ at: at(), cast: p.handle, name: p.name, handle: p.handle, text: castLine(p, Math.floor(Math.random() * 8)), posted: false })
+  fans.sort((a, b) => a.at - b.at)
+  if (extra) fans.extra = extra
+  return fans
 }
 
 /** What a crowd comment, chat line or post shows for its author. */
@@ -1234,7 +1246,7 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
   const reel = !hidden && post.reel ? reelView(post) : null
   const slides = reel ? 0 : images.length + ghosts.length
   const plainRepost = !!post.repostOf && !post.text && !slides && !reel
-  const views = Math.round((crowd.likes ?? 0) * (post.viewsFactor ?? 9)) + realLikes * 4 + replies.length * 3
+  const views = Math.round((crowd.likes ?? 0) * (post.viewsFactor ?? 9)) + realLikes * 4 + (replies.length + Math.max(0, Number(crowd.moreReplies) || 0)) * 3
   const mine = isMine(post, identity)
   const burst = (bursts.get(post.id) ?? 0) > Date.now()
   return {
@@ -1281,7 +1293,8 @@ function buildPostView (post, { identity, myKey, screen, isGM, saved, profilePin
     saved: !!saved?.[post.id],
     isLive: !!post.crowd && !post.crowd.done,
     isFresh: Date.now() - (post.created ?? 0) < 4000,
-    replyCount: replies.length,
+    // 0.18: plus the replies a setup note asked for beyond the ones stored
+    replyCount: replies.length + (hidden ? 0 : Math.max(0, Number(crowd.moreReplies) || 0)),
     expanded: screen.expanded.has(post.id),
     replies: replies.map(r => ({
       id: r.id,
@@ -1357,7 +1370,7 @@ function engagementOf (post) {
   return Object.values(post.likes ?? {}).filter(Boolean).length + (post.crowd?.likes ?? 0)
 }
 
-const replyCountOf = post => Object.values(post.replies ?? {}).filter(r => r && !r.deleted).length
+const replyCountOf = post => Object.values(post.replies ?? {}).filter(r => r && !r.deleted).length + Math.max(0, Number(post.crowd?.moreReplies) || 0)
 
 /** Same sum the post footer shows as views. */
 function viewsOf (post) {
@@ -3354,7 +3367,14 @@ async function aiFanPass (postId) {
       isNews: post.kind === 'news',
       followers: compact(key ? followerCount(key) : 0),
       // 0.15: who is commenting, so each line is in that person's voice
-      commenters: pending.map(f => crowdMember(f.crowdId)).map((m, i) => m ? describeMember(m) : `@${pending[i].handle}`)
+      commenters: pending.map(f => {
+        if (f.cast) {
+          const person = planOf(key)?.people.find(p => p.handle === f.cast)
+          return person ? describeCast(person) : `@${f.handle}`
+        }
+        const m = crowdMember(f.crowdId)
+        return m ? describeMember(m) : `@${f.handle}`
+      })
     }, pending.length)
     if (!lines.length) return
     // Re-read: the wave may have moved on while the AI was writing.
@@ -3445,22 +3465,96 @@ async function runSocialQueue () {
   }
 }
 
-/** Without the AI: a plain account, its size taken from the notes when they say ("about 3K followers"). */
+/** Without the AI: a plain account; the plan (read from the note) sets whatever the note says. */
 function builtInSocial (actor, setup) {
   const stored = getProfiles()[actor.id] ?? {}
-  const notes = setup.notes.toLowerCase()
-  const m = notes.match(/(\d+(?:[.,]\d+)?)\s*(k|m)?\s*(?:followers|follows|fans)/)
-  const followers = m
-    ? Math.round(parseFloat(m[1].replace(',', '.')) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1))
-    : stored.social && stored.social !== 'none' ? followerCount(actor.id) : Math.round(150 + Math.random() * 2400)
-  // An account that already exists keeps its handle and bio; only the AI rewrites those.
+  const followers = stored.social && stored.social !== 'none' ? followerCount(actor.id) : Math.round(150 + Math.random() * 2400)
+  // An account that already exists keeps its handle and bio; only the AI or the note rewrites those.
   return {
     hasAccount: true,
     handle: stored.handle || slugHandle(actor.name),
     bio: stored.bio ?? '',
     followers,
-    private: /\b(private|locked|finsta)\b/.test(notes) || (!notes && !!stored.private),
+    private: !setup.notes && !!stored.private,
     style: ''
+  }
+}
+
+/**
+ * 0.18: the setup note as exact settings (setup-plan.js): the AI's reading with
+ * readNotes() filling what it missed, or readNotes() alone without the AI.
+ */
+async function planSetup (actor, setup, ai) {
+  const notes = setup.notes
+  if (!notes) return normalizePlan({})
+  const read = readNotes(notes)
+  if (!ai) return read
+  try {
+    const raw = await writeSetupPlan(actor.name, notes)
+    return raw ? mergePlans(raw, read) : read
+  } catch (err) {
+    console.warn(`${MODULE_ID} | reading the setup note with the AI failed; using what it says plainly`, err)
+    return read
+  }
+}
+
+/** The setup plan stored on an account (from the last time it was set up). */
+const planOf = key => {
+  const raw = key ? getProfiles()[key]?.setupPlan : null
+  return raw ? normalizePlan(raw) : null
+}
+
+/** An actor in the world for a named person in a setup note (same name or same handle), if there is one. */
+function castActor (person, ownerId) {
+  if (!person) return null
+  const name = person.name.toLowerCase()
+  const profiles = getProfiles()
+  return game.actors.find(a => a.id !== ownerId && (a.name.toLowerCase() === name || (profiles[a.id]?.handle && profiles[a.id].handle === person.handle))) ?? null
+}
+
+/** A reply from a person the setup note names: their actor's account when they have one, otherwise their own handle. */
+function castReply (person, text, created, ownerId) {
+  const actor = castActor(person, ownerId)
+  const label = created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created)
+  if (actor) return { ...spcReply(actor.id, text, created), chronicleLabel: label, cast: person.handle }
+  return {
+    id: foundry.utils.randomID(),
+    authorUserId: null,
+    authorActorId: null,
+    authorName: null,
+    persona: { name: person.name, handle: person.handle, avatar: '' },
+    crowd: true,
+    cast: person.handle,
+    text: String(text ?? '').trim().slice(0, MAX_LEN),
+    created,
+    chronicleLabel: label,
+    deleted: false
+  }
+}
+
+/** Account-level changes from the plan: counts, private, verified, handle, bio, and named actors as real followers. */
+function planAccountChanges (actorId, plan, social) {
+  const ch = {}
+  if (plan.following !== null) ch[`profiles.${actorId}.crowdFollowing`] = plan.following
+  if (plan.verified !== null) ch[`profiles.${actorId}.verified`] = plan.verified
+  for (const person of plan.people) {
+    if (!['fan', 'stalker', 'friend', 'follower', 'ex'].includes(person.role)) continue
+    const actor = castActor(person, actorId)
+    if (actor) ch[`profiles.${actorId}.followers.${actor.id}`] = true
+  }
+  ch[`profiles.${actorId}.setupPlan`] = plan
+  return ch
+}
+
+/** The account the AI (or the built-in one) suggested, with the note's own details put over it. */
+function applyPlanToSocial (social, plan) {
+  return {
+    ...social,
+    hasAccount: true,
+    handle: plan.handle || social.handle,
+    bio: plan.bio || social.bio,
+    followers: plan.followers ?? social.followers,
+    private: plan.private ?? social.private
   }
 }
 
@@ -3474,7 +3568,10 @@ async function buildAccount (actor, setup) {
   }
   const brief = npcBrief(actor)
   const ai = forgeReady()
-  const social = ai ? await writeNpcSocial(brief, setup) : builtInSocial(actor, setup)
+  const plan = await planSetup(actor, setup, ai)
+  let social = ai ? await writeNpcSocial(brief, setup) : builtInSocial(actor, setup)
+  // A note that sets up an account (any detail at all) means they have one
+  if (setup.notes && setup.mode !== 'none') social = applyPlanToSocial(social, plan)
   if (!social.hasAccount) {
     await writeStore({ [`profiles.${actorId}.social`]: 'none' }, { quiet: true })
     await clearHistory(actorId)
@@ -3482,8 +3579,10 @@ async function buildAccount (actor, setup) {
     return
   }
   const handle = social.handle || slugHandle(actor.name)
-  const real = realFollowerKeys(getProfiles()[actorId]).length
+  const planChanges = planAccountChanges(actorId, plan, social)
+  const real = new Set([...realFollowerKeys(getProfiles()[actorId]), ...Object.keys(planChanges).filter(k => k.startsWith(`profiles.${actorId}.followers.`)).map(k => k.split('.').pop())]).size
   await writeStore({
+    ...planChanges,
     [`profiles.${actorId}.social`]: ai ? 'forge' : 'builtin',
     [`profiles.${actorId}.bio`]: social.bio,
     [`profiles.${actorId}.handle`]: handle,
@@ -3491,7 +3590,7 @@ async function buildAccount (actor, setup) {
     [`profiles.${actorId}.private`]: !!social.private,
     [`profiles.${actorId}.style`]: social.style
   }, { quiet: true })
-  const posts = await writeAccountHistory(actor, setup, { handle, bio: social.bio, followers: social.followers, style: social.style, brief, ai })
+  const posts = await writeAccountHistory(actor, setup, { handle, bio: social.bio, followers: social.followers, style: social.style, brief, ai, plan })
   ui.notifications.info(posts
     ? L('Npc.CreatedHistory', { name: actor.name, handle, count: compact(social.followers), posts })
     : L('Npc.Created', { name: actor.name, handle, count: compact(social.followers) }))
@@ -3501,29 +3600,49 @@ async function buildAccount (actor, setup) {
 async function rewriteHistory (actor, setup) {
   const stored = getProfiles()[actor.id] ?? {}
   const handle = stored.handle || slugHandle(actor.name)
+  const ai = forgeReady()
+  // The note may have changed since the account was made: read it again
+  const plan = await planSetup(actor, setup, ai)
+  await writeStore(planAccountChanges(actor.id, plan, null), { quiet: true })
   const posts = await writeAccountHistory(actor, { ...setup, history: setup.history === 'none' ? 'some' : setup.history }, {
-    handle, bio: stored.bio ?? '', followers: followerCount(actor.id), style: stored.style ?? '', brief: npcBrief(actor), ai: forgeReady()
+    handle, bio: stored.bio ?? '', followers: followerCount(actor.id), style: stored.style ?? '', brief: npcBrief(actor), ai, plan
   })
   ui.notifications.info(L('Npc.HistoryDone', { name: actor.name, posts }))
 }
 
 /** Writes (or replaces) an account's history. Returns how many posts it has now. */
-async function writeAccountHistory (actor, setup, { handle, bio, followers, style, brief, ai }) {
-  const count = HISTORY_SIZES[setup.history] ?? 0
+async function writeAccountHistory (actor, setup, { handle, bio, followers, style, brief, ai, plan = normalizePlan({}) }) {
+  // 0.18: the note's own number of tweets wins over the size picked, and every tweet it names is written
+  const count = historyCountFor(plan, HISTORY_SIZES[setup.history] ?? 0)
   if (!count) {
     await clearHistory(actor.id)
     return 0
   }
   let raw = []
   if (ai) {
-    try {
-      raw = await writeHistory({ name: actor.name, handle, bio, followers: compact(followers), style, character: brief }, count, setup)
-    } catch (err) {
-      console.warn(`${MODULE_ID} | AI post history for ${actor.name} failed; using built-in posts`, err)
+    const account = { name: actor.name, handle, bio, followers: compact(followers), style, character: brief }
+    // At most 20 a request, so a long history comes back whole
+    for (let round = 0; raw.length < count && round < 5; round++) {
+      const want = Math.min(20, count - raw.length)
+      const extra = round === 0
+        ? historyLines(plan)
+        : [
+            plan.people.length ? `People who show up in their replies (use exactly these handles):\n${peopleLines(plan)}` : '',
+            `These older tweets are already written; don't repeat them. Write ${want} more from further back, "daysAgo" above ${Math.max(...raw.map(r => Number(r.daysAgo) || 0), 1)}:`,
+            raw.slice(-12).map(r => `- ${String(r.text ?? '').slice(0, 100)}`).join('\n')
+          ].filter(Boolean).join('\n')
+      try {
+        const got = await writeHistory(account, want, setup, extra)
+        if (!got.length) break
+        raw.push(...got)
+      } catch (err) {
+        console.warn(`${MODULE_ID} | AI post history for ${actor.name} failed${raw.length ? ' partway' : '; using built-in posts'}`, err)
+        break
+      }
     }
   }
   if (!raw.length) raw = fallbackHistory(count, actor.id)
-  return storeHistory(actor, raw, followers)
+  return storeHistory(actor, placeTweets(raw, plan, count), followers, plan)
 }
 
 /** The chronicle's date for a moment in the past (with the calendar module), for an old post's label. */
@@ -3545,20 +3664,52 @@ async function clearHistory (actorId) {
   if (old.length) await writeStore(Object.fromEntries(old.map(p => [`posts.-=${p.id}`, null])), { quiet: true })
 }
 
-async function storeHistory (actor, raw, followers) {
+async function storeHistory (actor, raw, followers, plan = normalizePlan({})) {
   await clearHistory(actor.id)
   const planned = planHistory(raw, { followers, seed: actor.id, dayMs: DAY_MS })
   if (!planned.length) return 0
   const changes = {}
-  for (const h of planned) {
+  // 0.18: the people the note names, spread over the tweets as often as it says
+  const spread = castSpread(planned, plan)
+  const people = new Map(plan.people.map(p => [p.handle, p]))
+  const lineCount = new Map()
+  const lineOf = handle => {
+    const k = lineCount.get(handle) ?? 0
+    lineCount.set(handle, k + 1)
+    return castLine(people.get(handle) ?? { role: 'other', lines: [] }, k)
+  }
+  let pinnedId = null
+  for (const [index, h] of planned.entries()) {
     const id = foundry.utils.randomID()
     const replies = {}
-    const who = crowdFor({ text: h.text }, h.comments.length)
-    h.comments.forEach((text, i) => {
-      const created = h.created + (i + 1) * (10 + Math.random() * 50) * 60000
-      const reply = crowdReply(who[i] ?? null, text, created, { chronicleLabel: chronicleDateAt(created) })
+    const nums = tweetNumbers(h, plan)
+    if (nums.likes !== null) h.likes = nums.likes
+    if (nums.retweets !== null) h.reposts = nums.retweets
+    const castHere = new Set([...spread].filter(([, set]) => set.has(index)).map(([handle]) => handle))
+    const { replies: list, more } = repliesFor(h, plan, castHere, nums.replies, lineOf)
+    // Strangers (no handle) come from the city crowd, in their own voices
+    const strangers = list.filter(r => !r.handle)
+    const who = crowdFor({ text: h.text }, strangers.length)
+    const used = new Set()
+    let s = 0
+    // Replies arrive over the hours after the tweet, most of them early
+    const span = Math.min(18, 2 + list.length * 0.4) * 3600000
+    list.forEach((r, i) => {
+      const created = Math.round(h.created + 5 * 60000 + span * ((i + 1) / (list.length + 1)) ** 1.6)
+      let reply
+      if (r.handle) {
+        // A person the note names (or a handle it gives for one reply) keeps that handle
+        reply = castReply(people.get(r.handle) ?? { name: r.handle, handle: r.handle, role: 'other', lines: [] }, r.text, created, actor.id)
+      } else {
+        const m = who[s++] ?? null
+        const text = r.text || (m ? lineFor(m, { text: h.text, used }) : pick(FAN_FILLER))
+        reply = crowdReply(m, text, created)
+      }
+      reply.chronicleLabel = chronicleDateAt(created)
       replies[reply.id] = reply
     })
+    if (h.pinned && !pinnedId) pinnedId = id
+    const tweet = h.ref ? plan.tweets.find(t => t.ref === h.ref) : null
     changes[`posts.${id}`] = {
       id,
       authorUserId: game.user.id,
@@ -3577,7 +3728,10 @@ async function storeHistory (actor, raw, followers) {
       repostOf: null,
       created: h.created,
       chronicleLabel: chronicleDateAt(h.created),
-      viewsFactor: Math.round((6 + Math.random() * 8) * (h.video ? REEL_VIEWS : 1) * 10) / 10,
+      // A view count the note gave for this tweet is matched through the factor
+      viewsFactor: tweet?.views && h.likes > 0
+        ? Math.max(0.1, Math.round(((tweet.views - list.length * 3 - more * 3) / h.likes) * 100) / 100)
+        : Math.round((6 + Math.random() * 8) * (h.video ? REEL_VIEWS : 1) * 10) / 10,
       likes: {},
       replies,
       pinned: false,
@@ -3586,12 +3740,17 @@ async function storeHistory (actor, raw, followers) {
       deleted: false,
       // Written history: shown on the profile and in search, never in the home feed or as news.
       history: true,
-      crowd: { likes: h.likes, reposts: h.reposts, followers: 0, done: true }
+      crowd: { likes: h.likes, reposts: h.reposts, followers: 0, done: true, ...(more ? { moreReplies: more } : {}) }
     }
   }
+  // The tweet the note pins stays at the top of their profile
+  if (pinnedId) changes[`profiles.${actor.id}.pinnedPost`] = pinnedId
   await writeStore(changes, { quiet: true })
   return planned.length
 }
+
+/** A few plain replies for when a stranger can't be found in the crowd. */
+const FAN_FILLER = ['real', 'lol', 'facts', 'this', '👀', 'ok but why is this so true', 'saving this']
 
 /** Forge just made an SPC or character: give them a Nightfeed account (once per batch of copies). */
 function onActorCreated (actor) {
@@ -4191,9 +4350,13 @@ function waveRecord (post, target, duration, extraFans = true) {
   // Nightfeed 0.11: a character's photo (or an After Dark post) draws a thirstier crowd.
   // 0.15: the commenters come from the city crowd, picked for what the post is about.
   const thirsty = thirstyOn() && post.kind !== 'news' && !!(post.spicy || (imagesOf(post).length && isPlayerKey(profileKeyOf(post))))
-  const fans = extraFans && fansOn() && !post.repostOf
-    ? planCrowdFans(post, Math.max(0, target.likes - current.likes), { thirsty })
+  // 0.18: an account set up with a note brings its named people and reply counts even with fan comments off
+  const plan = post.history ? null : planOf(profileKeyOf(post))
+  const planned = plan && (plan.people.length || plan.replies)
+  const fans = extraFans && (fansOn() || planned) && !post.repostOf
+    ? planCrowdFans(post, Math.max(0, target.likes - current.likes), { thirsty, plan: planned ? plan : null, crowdOn: fansOn() })
     : []
+  const replyExtra = fans.extra ?? 0
   // Some of the new audience votes in the poll, if there is one.
   let pollTarget = post.crowd?.pollTarget ?? null
   if (post.poll?.options?.length) {
@@ -4209,7 +4372,8 @@ function waveRecord (post, target, duration, extraFans = true) {
     target,
     start: Date.now(),
     duration,
-    fans,
+    fans: [...fans],
+    ...(replyExtra ? { replyExtra } : {}),
     ...(pollTarget ? { pollTarget } : {}),
     done: false
   }
@@ -4257,6 +4421,9 @@ async function crowdTick () {
       changes[`posts.${post.id}.chronicleLabel`] = now - post.created < 10 * 60 * 1000 ? chronicleStamp() : chronicleStampAt(post.created)
       if (!post.crowd && now - (post.created ?? 0) > WAVE_WINDOW_MS) {
         const n = settledNumbers(key ? followerCount(key) : 500)
+        const plan = planOf(key)
+        if (plan?.likes) n.likes = inRange(plan.likes)
+        if (plan?.retweets) n.reposts = inRange(plan.retweets)
         changes[`posts.${post.id}.crowd`] = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
         continue
       }
@@ -4265,6 +4432,11 @@ async function crowdTick () {
     if (!post.crowd) {
       if (now - (post.created ?? 0) > WAVE_WINDOW_MS || post.scrubbed) continue
       const target = planWave(post, key ? followerCount(key) : 0, growth())
+      // 0.18: the likes and retweets the setup note says this account usually gets
+      const plan = !post.repostOf && !post.history ? planOf(key) : null
+      if (plan?.likes) target.likes = inRange(plan.likes)
+      if (plan?.retweets) target.reposts = inRange(plan.retweets)
+      else if (plan?.likes) target.reposts = Math.round(target.likes * (0.02 + Math.random() * 0.06))
       // A reel travels further than a post.
       if (post.reel) for (const k of ['likes', 'reposts', 'followers']) target[k] = Math.round((target[k] ?? 0) * REEL_REACH)
       const duration = WAVE_MS.min + Math.random() * (WAVE_MS.max - WAVE_MS.min)
@@ -4322,7 +4494,10 @@ async function crowdTick () {
       if (fan.posted || fan.at > fraction) continue
       fansLanded = true
       const member = crowdMember(fan.crowdId)
-      const reply = member
+      const person = fan.cast ? (planOf(key)?.people.find(p => p.handle === fan.cast) ?? { name: fan.name || fan.handle, handle: fan.handle, role: 'other', lines: [] }) : null
+      const reply = person
+        ? castReply(person, fan.text, now, key)
+        : member
         ? crowdReply(member, fan.text, now)
         : { id: foundry.utils.randomID(), authorUserId: null, authorActorId: null, authorName: null, persona: { name: fan.handle, handle: fan.handle, avatar: '' }, crowd: true, text: fan.text, created: now, chronicleLabel: chronicleStamp(), deleted: false }
       changes[`posts.${post.id}.replies.${reply.id}`] = reply
@@ -4332,6 +4507,11 @@ async function crowdTick () {
 
     if (fraction >= 1) {
       changes[`posts.${post.id}.crowd.done`] = true
+      // Replies past what lands one by one (a setup note's big reply counts) join the count now
+      if (crowd.replyExtra) {
+        changes[`posts.${post.id}.crowd.moreReplies`] = (Number(crowd.moreReplies) || 0) + crowd.replyExtra
+        changes[`posts.${post.id}.crowd.replyExtra`] = 0
+      }
       if (key && !key.startsWith('p_') && !post.exposure) finished.set(key, finished.get(key) || !!post.reel)
     }
   }

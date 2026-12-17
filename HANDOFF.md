@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.60.1 |
+| vtm-chronicle-forge | 0.60.2 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.1 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.2 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.2 |
-| vtm-chronicle-phone-feed (Nightfeed) | 0.17.2 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.18.0 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.7 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-17): Twitter 0.18.0 setup note carried out exactly + Forge 0.60.2
+
+Poorly asked that every detail of an SPC's Twitter setup note is done accurately (named tweets, named fans/stalkers/trolls/haters in replies, reply counts). New `vtm-chronicle-phone-feed/scripts/setup-plan.js` + AI job `setupplan` turn the note into a plan stored at `profiles.<actorId>.setupPlan`; feed.js applies it to the account, the written history and every later fan wave. "Nightfeed" labels say Twitter. Branch `claude/project-thread-y5t07f`. Untested in Foundry; existing accounts change only when the GM presses Rewrite account on the sheet's Twitter button.
 
 ## What changed recently (2026-12-16): Core 0.9.1 SPC picker re-reads the folder
 

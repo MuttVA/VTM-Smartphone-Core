@@ -240,9 +240,9 @@ export function readBlueprint (json, ctx = {}) {
   let nightfeed = null
   if (nf0) {
     nightfeed = {}
-    if (nf0.mode != null) { if (FEED_MODES.includes(lower(nf0.mode))) nightfeed.mode = lower(nf0.mode); else warnings.push(`Nightfeed mode "${str(nf0.mode, 20)}" isn't auto, yes or none; left as it is.`) }
-    if (nf0.history != null) { if (FEED_HISTORY.includes(lower(nf0.history))) nightfeed.history = lower(nf0.history); else warnings.push(`Nightfeed history "${str(nf0.history, 20)}" isn't none, few, some or lots; left as it is.`) }
-    if (str(nf0.notes)) nightfeed.notes = str(nf0.notes, 1000)
+    if (nf0.mode != null) { if (FEED_MODES.includes(lower(nf0.mode))) nightfeed.mode = lower(nf0.mode); else warnings.push(`Twitter mode "${str(nf0.mode, 20)}" isn't auto, yes or none; left as it is.`) }
+    if (nf0.history != null) { if (FEED_HISTORY.includes(lower(nf0.history))) nightfeed.history = lower(nf0.history); else warnings.push(`Twitter history "${str(nf0.history, 20)}" isn't none, few, some or lots; left as it is.`) }
+    if (str(nf0.notes)) nightfeed.notes = str(nf0.notes, 4000)
   }
 
   // ---- assets
@@ -345,7 +345,7 @@ export function applyBlueprint (state, data, { tab, mode = 'replace', tieChoices
   // Nightfeed: only the keys the blueprint gives
   if (data.nightfeed) {
     state.nightfeed = { ...(merge ? state.nightfeed ?? newNightfeed() : newNightfeed()), ...data.nightfeed, open: true }
-    changed.push('Nightfeed')
+    changed.push('Twitter account')
   } else if (!merge) state.nightfeed = newNightfeed()
 
   // creation, mechanics and metadata ride on the tab as its blueprint

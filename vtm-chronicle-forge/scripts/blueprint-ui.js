@@ -96,7 +96,7 @@ export function importCard (app, tab, state) {
     ['Character brief', `${s.briefFields} field${s.briefFields === 1 ? '' : 's'} (${s.must} Must, ${s.lean} Lean), ${s.tones} tone${s.tones === 1 ? '' : 's'}, ${s.ties} tie${s.ties === 1 ? '' : 's'}${s.unresolvedTies ? ` (${s.unresolvedTies} not found)` : ''}, ${s.notesWords} words of notes`],
     ['Mechanics', `${esc(s.mechanics)}${s.skipsSheetStep ? ' <span class="vtm-forge-found">complete: the AI only writes the prose</span>' : ''}`],
     ['XP', esc(s.xp)],
-    ['Nightfeed', esc(s.nightfeed)],
+    ['Twitter account', esc(s.nightfeed)],
     ['Portrait', s.portrait ? `${esc(s.portrait)}${imp.portraitMissing ? ' <span class="vtm-forge-new">not found</span>' : ''}${state.editActorId && !r.data.assets.replacePortrait ? ' <span class="vtm-forge-quiet">(kept off: editing an actor keeps its portrait unless the blueprint says replacePortrait)</span>' : ''}` : 'None']
   ].map(([k, v]) => `<tr><th>${k}</th><td>${k === 'Name' ? esc(v) : v}</td></tr>`).join('')
   const warnings = [...r.warnings, ...(imp.portraitMissing ? [`The portrait "${s.portrait}" wasn't found in Foundry's data folder.`] : [])]

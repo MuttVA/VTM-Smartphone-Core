@@ -148,8 +148,8 @@ const characterLines = npc => Object.entries(npc)
  * prompt has that placeholder, otherwise added at the end (an older custom
  * prompt still follows the setup).
  */
-function withSetup (id, vars, setup) {
-  const line = setupLine(setup)
+function withSetup (id, vars, setup, extra = '') {
+  const line = setupLine(setup, extra)
   const hasSlot = promptText(id, promptOverrides()).includes('{setup}')
   const prompt = build(id, { ...vars, setup: hasSlot ? line : '' })
   return !hasSlot && line ? `${prompt}\n\n${line}` : prompt
@@ -184,7 +184,7 @@ export async function writeNpcSocial (npc, setup = null) {
  * @param {object} [setup]
  * @returns {Promise<{text: string, photo: string, location: string, daysAgo: number, comments: string[]}[]>}
  */
-export async function writeHistory (account, count, setup = null) {
+export async function writeHistory (account, count, setup = null, extra = '') {
   const api = forgeApi()
   if (!api || count < 1) return []
   const prompt = withSetup('history', {
@@ -195,9 +195,21 @@ export async function writeHistory (account, count, setup = null) {
     style: account.style || '(decide from who they are)',
     character: characterLines(account.character ?? {}),
     count
-  }, setup)
-  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('history'), area: 'twitter.spc', timeout: 120000 })
+  }, setup, extra)
+  // 0.18: a longer wait, for long lists with replies (feed.js asks for 20 at a time)
+  const reply = await api.ask(prompt, { system: sys(), json: true, temperature: 1, withMemory: mem('history'), area: 'twitter.spc', timeout: 180000 })
   return Array.isArray(reply?.posts) ? reply.posts.slice(0, count) : []
+}
+
+/**
+ * 0.18: the Storyteller's setup note as exact settings (numbers, people, tweets), see setup-plan.js.
+ * @returns {Promise<object|null>} the AI's plan, not yet normalized
+ */
+export async function writeSetupPlan (name, notes) {
+  const api = forgeApi()
+  if (!api || !String(notes ?? '').trim()) return null
+  const reply = await api.ask(build('setupplan', { name, notes }), { system: sys(), json: true, temperature: 0.2, withMemory: mem('setupplan'), area: 'background.brief', timeout: 90000 })
+  return reply && typeof reply === 'object' ? reply : null
 }
 
 /**
@@ -292,7 +304,7 @@ export async function writeHunterPost (details) {
 }
 
 /** 0.17.0: which instruction-preset area each prompt writes for (Forge 0.50.0, preset-areas.js). */
-export const FEED_AREAS = { city: 'twitter.city', fans: 'twitter.replies', memory: 'background.digest', npc: 'twitter.spc', history: 'twitter.spc', live: 'twitter.live', dm: 'twitter.dm', deal: 'twitter.deal', exposure: 'twitter.exposure', react: 'twitter.react', hunter: 'twitter.exposure', cityfeed: 'twitter.city', castimage: 'twitter.accounts', xrewrite: 'twitter.rewrite', xshot: 'background.screenshot', voice: 'twitter' }
+export const FEED_AREAS = { city: 'twitter.city', fans: 'twitter.replies', memory: 'background.digest', npc: 'twitter.spc', history: 'twitter.spc', live: 'twitter.live', dm: 'twitter.dm', deal: 'twitter.deal', exposure: 'twitter.exposure', react: 'twitter.react', hunter: 'twitter.exposure', cityfeed: 'twitter.city', castimage: 'twitter.accounts', xrewrite: 'twitter.rewrite', xshot: 'background.screenshot', setupplan: 'background.brief', voice: 'twitter' }
 
 /** For the prompt editor's "Try it": sends one job's prompt as written right now. */
 export async function tryPrompt (id, text, vars, voiceText, withMemory = false) {

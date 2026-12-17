@@ -1,5 +1,5 @@
 /**
- * Nightfeed — the AI prompts, and the GM's own versions of them.
+ * Twitter (module id vtm-chronicle-phone-feed, once called Nightfeed) — the AI prompts, and the GM's own versions of them.
  *
  * Every AI job has a default prompt the GM can replace in Settings ("AI
  * prompts"). A prompt can use {placeholders}, which are filled in with the
@@ -104,9 +104,17 @@ export const JOBS = [
       bio: 'their public bio',
       followers: 'their follower count',
       style: 'how they post, from their account',
-      setup: 'how you said their account is set up (empty when you didn\'t say)',
+      setup: 'how you said their account is set up, with the tweets and people it names (empty when you didn\'t say)',
       character: 'the character\'s details from the Forge, one per line',
       count: 'how many posts to write'
+    }
+  },
+  {
+    id: 'setupplan',
+    icon: 'fa-solid fa-list-check',
+    vars: {
+      name: 'the character\'s name',
+      notes: 'your setup note, word for word'
     }
   },
   {
@@ -152,7 +160,7 @@ export const JOBS = [
     icon: 'fa-solid fa-image-portrait',
     vars: {
       notes: 'what you typed about this picture, or the actor\'s name and notes (may be empty)',
-      voices: 'the kinds of account Nightfeed knows, one per line',
+      voices: 'the kinds of account Twitter knows, one per line',
       count: 'how many first posts to write'
     }
   },
@@ -240,7 +248,7 @@ Write the stranger's post about it, mentioning @{handle}. It's an ordinary morta
   npc: `A character in the chronicle:
 {character}
 
-Decide how this character presents on the city's social network, "Nightfeed".
+Decide how this character presents on the city's social network, "Twitter".
 - Many Kindred avoid social media entirely (old, paranoid, or careful about the Masquerade); others use a mortal-facing persona. Mortals usually have an account. Decide what fits this character.
 - The bio is what strangers see: public-facing, in the character's own voice or their persona's, at most 150 characters. Never reveal supernatural secrets in it.
 - The handle is lowercase letters and digits only, at most 20 characters.
@@ -248,7 +256,7 @@ Decide how this character presents on the city's social network, "Nightfeed".
 - "style" says in one sentence how and what they post: how often, photos or words, the mood. "private" is true only for a locked account that approves its followers.
 {setup}`,
 
-  history: `{name} (@{handle}) has had an account on the city's social network, "Nightfeed", for a while.
+  history: `{name} (@{handle}) has had an account on the city's social network, "Twitter", for a while.
 About them:
 {character}
 Public bio: {bio}
@@ -262,9 +270,24 @@ Write their {count} most recent posts from before tonight, newest first, spread 
 - A post may instead be a short video (a reel): describe it in "video" the same way and leave "photo" empty. Only if this person would post videos.
 - Never reveal anything supernatural. Kindred keep their mortal-facing mask: no daylight photos, no mirrors, nothing that would give them away.
 - "daysAgo" is how many days before tonight it was posted (1 or more), growing down the list.
-- "comments" holds 0 to 2 short comments strangers left on it.`,
+- "comments" holds up to 4 short replies left on it, each with the "handle" of who wrote it. When the setup names people (fans, stalkers, trolls, haters, friends), put their replies under the tweets they would answer, in their own voice, with their exact handle. Leave "handle" empty for a stranger.
+- A tweet the setup asks for keeps its "ref" (T1, T2...). Leave "ref" empty on the others.`,
+  setupplan: `The Storyteller wrote a note on how {name}'s account on the city's social network, "Twitter", is set up. Turn it into exact settings, so every detail in it can be carried out. Copy what the note says. Never invent a detail it doesn't give: use null, "" or [] instead.
 
-  react: `{name} (@{handle}) is a character in the chronicle with an account on the city's social network, "Nightfeed".
+The note:
+"""
+{notes}
+"""
+
+- handle and bio: only when the note gives them (handle without the @).
+- followers and following: numbers, when the note gives them ("about 20K followers" is 20000). private and verified: true or false, only when the note says.
+- historyCount: how many past tweets the note asks for, when it says.
+- replies, likes and retweets: how many people usually reply to, like or retweet one of their tweets, as {"min":..,"max":..}, when the note says ("30 to 50 replies" is min 30 max 50; "around 200 likes" is min 160 max 240; "one or two replies" is min 1 max 2).
+- people: every specific person the note names or describes who follows, replies to, stalks, trolls, hates, fans over, flirts with or argues with them. For each: name; handle (invent a fitting one only when the note gives none); role (fan, stalker, troll, hater, friend, rival, ex, follower, bot or other); how (what they do, in the note's words); share (how many of their tweets this person replies under, 0 to 1: "every tweet" is 1, "most" 0.7, "often" 0.6, "sometimes" 0.3, "once" 0); lines (4 short sample replies in this person's voice; the note's own words first when it quotes them).
+- tweets: every specific tweet the note asks for. "text" is the exact words when the note quotes them, otherwise "" with "about" saying what it is about. Give photo, video, location, daysAgo and pinned only when the note says. Give its own likes, retweets, replies and views only when the note gives numbers for that tweet. "comments" are the replies the note wants under that tweet: {"handle": the person's handle (one of the people above when it's them), "text": their exact words, or "" when the note doesn't give them}.
+- rest: anything else in the note about how they post (tone, topics, times, rules), in the note's words.`,
+
+  react: `{name} (@{handle}) is a character in the chronicle with an account on the city's social network, "Twitter".
 About them:
 {character}
 Public bio: {bio}
@@ -281,7 +304,7 @@ Comments so far:
 - At most 160 characters. Hashtags and emoji only if they'd use them.
 - Kindred never say anything supernatural in public. They hint, tease, warn or flirt.`,
 
-  hunter: `A hunter is quietly watching {target} on the city's social network, "Nightfeed", through a harmless-looking account: {persona} ({bio}).
+  hunter: `A hunter is quietly watching {target} on the city's social network, "Twitter", through a harmless-looking account: {persona} ({bio}).
 {target} often posts from: {place}
 Their latest posts:
 {recent}
@@ -291,7 +314,7 @@ Write the hunter's next move, stage "{stage}":
 - contact: a reply to {target} that starts with their @handle: friendly on the surface, but it shows the hunter has noticed something (their hours, their places, that they never change).
 At most 200 characters. Sound like an ordinary local, never like a hunter. Never name vampires.`,
 
-  cityfeed: `Write {count} posts for the city's social network, "Nightfeed", going up {when}. They fill the timeline the way the feed of a big crime-sandbox game's city does: a satirical, sun-bleached, neon-lit {city} full of ordinary people, outlets and brands living their own lives.
+  cityfeed: `Write {count} posts for the city's social network, "Twitter", going up {when}. They fill the timeline the way the feed of a big crime-sandbox game's city does: a satirical, sun-bleached, neon-lit {city} full of ordinary people, outlets and brands living their own lives.
 Use only these accounts, each in its own voice (copy the handle exactly). Spread the posts over many different accounts; no account more than twice:
 {accounts}
 {heat}
@@ -302,7 +325,7 @@ Use only these accounts, each in its own voice (copy the handle exactly). Spread
 - "location" is a real neighbourhood or road, or an invented venue, or empty.
 - Each post at most 240 characters. Hashtags and emoji only when that account would use them.`,
 
-  castimage: `Look at the attached picture of a person (or character). Invent who they are on {city}'s social network, "Nightfeed", from what the picture shows: their look, style, setting and mood.
+  castimage: `Look at the attached picture of a person (or character). Invent who they are on {city}'s social network, "Twitter", from what the picture shows: their look, style, setting and mood.
 {notes}
 Pick the kind of account that fits best (copy the id exactly):
 {voices}
@@ -313,7 +336,7 @@ Pick the kind of account that fits best (copy the id exactly):
 - "looks" describes the picture in one sentence, so later posts can mention their style.
 - Write their {count} first posts in that voice; about half have a photo described in a few words.`,
 
-  xrewrite: `The Storyteller picked a real post from X (Twitter) to bring into {city}'s in-world social network, "Nightfeed". Rewrite it as a post by one of these accounts, in that account's own voice (copy the handle exactly):
+  xrewrite: `The Storyteller picked a real post from X to bring into {city}'s in-world social network, "Twitter". Rewrite it as a post by one of these accounts, in that account's own voice (copy the handle exactly):
 {accounts}
 
 The real post:
@@ -332,7 +355,7 @@ The real post:
 - "photo" is where the post's own photo or video frame sits in the screenshot, as fractions of the screenshot's width and height (x and y of the top-left corner, then width and height, 0 to 1), or null when there is none. Not the profile picture.
 - "avatar" is where the author's round profile picture sits, the same way, or null.`,
 
-  memory: `Below is what has been happening on the city's social network ("Nightfeed") in this chronicle.
+  memory: `Below is what has been happening on the city's social network ("Twitter") in this chronicle.
 
 {digest}
 
@@ -349,7 +372,8 @@ export const FORMATS = {
   deal: 'Reply with JSON only: {"brand":"Brand Name","product":"what they want promoted, a short phrase","pitch":"the first DM","catch":"the complication, one or two sentences"}',
   exposure: 'Reply with JSON only: {"name":"Display Name","handle":"handlewithoutat","text":"the post"}',
   npc: 'Reply with JSON only: {"hasAccount":true,"handle":"...","bio":"...","followers":1234,"private":false,"style":"..."}',
-  history: 'Reply with JSON only: {"posts":[{"text":"...","photo":"","video":"","location":"","daysAgo":2,"comments":["..."]}]}',
+  history: 'Reply with JSON only: {"posts":[{"ref":"","text":"...","photo":"","video":"","location":"","daysAgo":2,"comments":[{"handle":"","text":"..."}]}]}',
+  setupplan: 'Reply with JSON only: {"handle":"","bio":"","followers":null,"following":null,"private":null,"verified":null,"historyCount":null,"replies":null,"likes":null,"retweets":null,"people":[{"name":"","handle":"","role":"fan","how":"","share":0.5,"lines":["..."]}],"tweets":[{"text":"","about":"","photo":"","video":"","location":"","daysAgo":null,"pinned":false,"likes":null,"retweets":null,"replies":null,"views":null,"comments":[{"handle":"","text":""}]}],"rest":""}',
   react: 'Reply with JSON only: {"text":"..."}',
   hunter: 'Reply with JSON only: {"text":"..."}',
   cityfeed: 'Reply with JSON only: {"posts":[{"handle":"handlewithoutat","text":"the post","photo":"","location":""}]}',
@@ -374,6 +398,7 @@ export const MEMORY_DEFAULTS = {
   exposure: true,
   npc: true,
   history: true,
+  setupplan: false,
   react: false,
   hunter: true,
   cityfeed: true,
@@ -426,6 +451,10 @@ export const SAMPLES = {
     setup: '',
     character: 'type: mortal\nconcept: club promoter\npersonality: loud, generous, always on her phone',
     count: 6
+  },
+  setupplan: {
+    name: 'Ines Okafor',
+    notes: 'Busy promoter account, about 20K followers, follows ~900. Pinned tweet: "guest list closes at midnight. no exceptions". A stalker, @desertrose92, replies to almost every tweet with creepy compliments. Her ex Marco (@marcolv) leaves passive-aggressive replies sometimes. 30-50 people reply to each tweet.'
   },
   react: {
     name: 'Ines Okafor',

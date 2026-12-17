@@ -13,7 +13,7 @@
 /** How many past posts each history size writes. */
 export const HISTORY_SIZES = { none: 0, few: 6, some: 12, lots: 24 }
 export const SETUP_MODES = ['auto', 'yes', 'none']
-export const NOTES_MAX = 1500
+export const NOTES_MAX = 4000
 
 /** A setup from anywhere (a flag, a form, a macro), with every field present and valid. */
 export function normalizeSetup (raw) {
@@ -32,12 +32,13 @@ export const setupIsExplicit = raw => {
 }
 
 /** The line added to the account and history prompts. Empty when the Storyteller said nothing. */
-export function setupLine (raw) {
+export function setupLine (raw, extra = '') {
   const s = normalizeSetup(raw)
   const parts = []
   if (s.mode === 'yes') parts.push('They definitely have an account.')
   if (s.notes) parts.push(s.notes)
-  return parts.length ? `How the Storyteller wants this account set up (follow it; it wins over anything above): ${parts.join(' ')}` : ''
+  const head = parts.length ? `How the Storyteller wants this account set up (follow every detail exactly; it wins over anything above): ${parts.join(' ')}` : ''
+  return [head, String(extra ?? '').trim()].filter(Boolean).join('\n')
 }
 
 // ------------------------------------------------------------------ randomness
@@ -120,8 +121,8 @@ export function pastEngagement (followers, hasPhoto, rnd = Math.random) {
  * Turns the AI's (or the built-in) list into post records' main fields,
  * dated before `now` and oldest last. Nothing Foundry-specific: feed.js adds
  * the author and the ids.
- * @param {object[]} raw - [{text, photo, video, location, daysAgo, comments}]
- * @returns {{text: string, photo: string, video: string, location: string, created: number, comments: string[], likes: number, reposts: number}[]}
+ * @param {object[]} raw - [{text, photo, video, location, daysAgo, comments, ref, pinned}]; a comment is "text" or {handle, text}
+ * @returns {{text: string, photo: string, video: string, location: string, created: number, comments: {handle: string, text: string}[], likes: number, reposts: number, ref: string, pinned: boolean}[]}
  */
 export function planHistory (raw, { followers = 0, now = Date.now(), dayMs = 86400000, seed = '' } = {}) {
   const rnd = seeded(`${seed}|${raw?.length ?? 0}`)
@@ -144,9 +145,17 @@ export function planHistory (raw, { followers = 0, now = Date.now(), dayMs = 864
       video,
       location: String(p?.location ?? '').trim().slice(0, 60),
       created: Math.round(now - days * dayMs - hours * 3600000),
-      comments: (Array.isArray(p?.comments) ? p.comments : []).map(c => String(c ?? '').trim().slice(0, 140)).filter(Boolean).slice(0, 3),
+      // 0.18: a comment can name who left it ({handle, text}), so the people in the setup note show up
+      comments: (Array.isArray(p?.comments) ? p.comments : [])
+        .map(c => c && typeof c === 'object'
+          ? { handle: String(c.handle ?? '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_.]+/g, '').slice(0, 24), text: String(c.text ?? '').trim().slice(0, 200) }
+          : { handle: '', text: String(c ?? '').trim().slice(0, 200) })
+        .filter(c => c.text)
+        .slice(0, 20),
       likes,
-      reposts
+      reposts,
+      ref: String(p?.ref ?? '').trim().toUpperCase().slice(0, 6),
+      pinned: p?.pinned === true
     })
   }
   return out

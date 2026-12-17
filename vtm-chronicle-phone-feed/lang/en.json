@@ -14,7 +14,7 @@
       "Breaking": "Breaking news",
       "AttachImage": "Attach image",
       "RemoveImage": "Remove image",
-      "NoIdentity": "You need an assigned character to post on Nightfeed.",
+      "NoIdentity": "You need an assigned character to post on Twitter.",
       "TooLong": "Posts are limited to {max} characters.",
       "QuotePlaceholder": "Add a comment, or just repost…",
       "CancelQuote": "Cancel repost",
@@ -94,8 +94,8 @@
       "Offer": "{name}: paid partnership offer"
     },
     "errors": {
-      "PhoneMissing": "VtM Chronicle Suite — Phone: Nightfeed requires the vtm-chronicle-phone module to be installed and enabled.",
-      "NoStore": "Nightfeed isn't ready yet. A GM needs to log in once so the feed can be set up."
+      "PhoneMissing": "VtM Chronicle Suite — Phone: Twitter requires the vtm-chronicle-phone module to be installed and enabled.",
+      "NoStore": "Twitter isn't ready yet. A GM needs to log in once so the feed can be set up."
     },
     "Tabs": {
       "all": "For you",
@@ -167,7 +167,7 @@
       "Tier4": "Celebrity",
       "Next": "{count} followers to {tier}",
       "Top": "As famous as it gets",
-      "NotifyTitle": "You're {tier} on Nightfeed",
+      "NotifyTitle": "You're {tier} on Twitter",
       "NotifyBody": "{count} followers and counting."
     },
     "Gm": {
@@ -180,7 +180,7 @@
     },
     "Settings": {
       "Growth": {
-        "Name": "Nightfeed: audience growth",
+        "Name": "Twitter: audience growth",
         "Hint": "How quickly the simulated city likes, reposts and follows. Faster suits chronicles where fame is a main thread.",
         "Slow": "Slow",
         "Normal": "Normal",
@@ -188,16 +188,16 @@
         "Wild": "Wild"
       },
       "FanComments": {
-        "Name": "Nightfeed: fan comments",
+        "Name": "Twitter: fan comments",
         "Hint": "Let throwaway city accounts leave short comments on posts as they get attention."
       },
       "AiFans": {
-        "Name": "Nightfeed: AI fan comments",
+        "Name": "Twitter: AI fan comments",
         "Hint": "When Forge's AI connection is set up, fan comments on posts and the chat on live streams are written by the AI instead of using built-in lines. Runs in the GM's browser."
       },
       "NpcSocials": {
-        "Name": "Nightfeed: accounts for Forge characters",
-        "Hint": "When Forge creates an SPC or character, they get a Nightfeed account: the AI decides whether they'd be on it and writes their handle, public bio, follower count and past posts. A Nightfeed setup filled in on the Forge always counts, even with this off. Copies made in one batch share one account decision."
+        "Name": "Twitter: accounts for Forge characters",
+        "Hint": "When Forge creates an SPC or character, they get a Twitter account: the AI decides whether they'd be on it and writes their handle, public bio, follower count and past posts. A Twitter setup filled in on the Forge always counts, even with this off. Copies made in one batch share one account decision."
       },
       "BrandDeals": {
         "Name": "Brand deals",
@@ -208,12 +208,12 @@
         "Hint": "Now and then, after a post by a character with 5K+ followers, a stranger posts something they shouldn't have noticed (a 4 AM photo, a location, a face that hasn't aged). Off: only when the GM sends one."
       },
       "AiCity": {
-        "Name": "Nightfeed: AI brand deals and exposure posts",
+        "Name": "Twitter: AI brand deals and exposure posts",
         "Hint": "When Forge's AI connection is set up, brand offers and the strangers' exposure posts are written by the AI to fit each character, instead of using built-in lines. Falls back to the built-in lines if the AI fails."
       },
       "AskOnNewSpc": {
-        "Name": "Nightfeed: ask when I make an SPC",
-        "Hint": "When the GM creates an SPC by hand (not through the Forge), a small window asks how their Nightfeed account is set up. Any character sheet's moon button opens the same window later."
+        "Name": "Twitter: ask when I make an SPC",
+        "Hint": "When the GM creates an SPC by hand (not through the Forge), a small window asks how their Twitter account is set up. Any character sheet's moon button opens the same window later."
       },
       "npcReactions": {
         "Name": "SPCs react to player posts",
@@ -232,14 +232,14 @@
         "Hint": "When the Watchlist is at 3 or more, a character with exposure incidents may pick up a hunter: a harmless-looking account that follows them, likes their old posts, turns up where they post and finally makes contact. Only the GM sees who the hunter is. You can always start one by hand from a profile's GM tools."
       },
       "AfterDark": {
-        "Name": "Nightfeed: After Dark posts",
+        "Name": "Twitter: After Dark posts",
         "Hint": "The city's night-life accounts (gossip pages, dancers, promoters, bartenders) post thirst traps and gossip on their own while a GM is logged in. Photos are always shown blurred. Suggestive, never explicit.",
         "Off": "Off",
         "Slow": "Now and then (about every 25 minutes)",
         "Lively": "Lively (about every 10 minutes)"
       },
       "ThirstyFans": {
-        "Name": "Nightfeed: thirsty comments",
+        "Name": "Twitter: thirsty comments",
         "Hint": "Photos posted by player characters (and After Dark posts) get flirtier fan comments from the crowd."
       },
       "CityPulse": {
@@ -287,12 +287,12 @@
       "Empty": "The AI didn't return any posts. Try again or describe the event in more detail."
     },
     "Npc": {
-      "Write": "Nightfeed account setup",
-      "Created": "Nightfeed: {name} now posts as @{handle} ({count} followers).",
-      "NoAccount": "Nightfeed: {name} stays off social media.",
-      "Failed": "Nightfeed couldn't write an account for {name}. See the console.",
-      "CreatedHistory": "Nightfeed: {name} now posts as @{handle} ({count} followers), with {posts} past posts.",
-      "HistoryDone": "Nightfeed: {name} has {posts} past posts."
+      "Write": "Twitter account setup",
+      "Created": "Twitter: {name} now posts as @{handle} ({count} followers).",
+      "NoAccount": "Twitter: {name} stays off social media.",
+      "Failed": "Twitter couldn't write an account for {name}. See the console.",
+      "CreatedHistory": "Twitter: {name} now posts as @{handle} ({count} followers), with {posts} past posts.",
+      "HistoryDone": "Twitter: {name} has {posts} past posts."
     },
     "Nav": {
       "Back": "Back",
@@ -455,12 +455,12 @@
       "Close": "Close phone"
     },
     "Ai": {
-      "Writing": "Nightfeed: the AI is writing it…"
+      "Writing": "Twitter: the AI is writing it…"
     },
     "Prompts": {
-      "Title": "Nightfeed AI prompts",
+      "Title": "Twitter AI prompts",
       "Open": "Edit AI prompts",
-      "Hint": "Rewrite what the AI is told for every Nightfeed job: the city's voice, reactions, fan comments, live chat, DM replies, brand deals, exposure posts, NPC accounts and the memory summary.",
+      "Hint": "Rewrite what the AI is told for every Twitter job: the city's voice, reactions, fan comments, live chat, DM replies, brand deals, exposure posts, NPC accounts and the memory summary.",
       "Edit": "Edit the AI prompts",
       "Edited": "Edited",
       "Insert": "Insert:",
@@ -474,7 +474,7 @@
       "Try": "Try it",
       "NoAi": "Needs the Forge with an AI connection set up.",
       "Save": "Save prompts",
-      "Saved": "Nightfeed AI prompts saved.",
+      "Saved": "Twitter AI prompts saved.",
       "Job": {
         "voice": {
           "Label": "The city's voice",
@@ -506,11 +506,15 @@
         },
         "npc": {
           "Label": "NPC accounts",
-          "Hint": "The Nightfeed account (or none) for a character the Forge creates or you set up from a sheet: handle, bio, followers and how they post."
+          "Hint": "The Twitter account (or none) for a character the Forge creates or you set up from a sheet: handle, bio, followers and how they post."
         },
         "memory": {
           "Label": "Memory summary",
           "Hint": "The summary of the feed saved to the Forge's Chronicle Memory."
+        },
+        "setupplan": {
+          "Label": "Reading the setup note",
+          "Hint": "Turns your Twitter setup note into exact settings before the account is written: follower and following counts, private, verified, how many people usually reply, like and retweet, every named person (fan, stalker, troll, hater...) and every tweet you ask for. Each of those is then applied as written, on old tweets and new ones."
         },
         "history": {
           "Label": "Post history",
@@ -594,16 +598,16 @@
       "TitleOther": "Their week"
     },
     "Setup": {
-      "Title": "Nightfeed account",
-      "SheetButton": "Nightfeed account",
-      "ModeLabel": "Are they on Nightfeed?",
+      "Title": "Twitter account",
+      "SheetButton": "Twitter account",
+      "ModeLabel": "Are they on Twitter?",
       "Mode": {
         "auto": "Let the AI decide",
         "yes": "Has an account",
         "none": "Stays off it"
       },
-      "NotesLabel": "How is their Nightfeed set up? (optional)",
-      "NotesPlaceholder": "e.g. A private finsta with about 300 followers: blurry casino photos, posts only after midnight, never shows their face. Or: a polished promoter account, 40K followers, posts every night from the clubs.",
+      "NotesLabel": "How is their Twitter set up? (optional)",
+      "NotesPlaceholder": "e.g. A promoter account, 40K followers, follows about 900. Pinned tweet: \"guest list closes at midnight. no exceptions\". A stalker, @desertrose92, replies to almost every tweet. Her ex Marco (@marcolv) leaves passive-aggressive replies sometimes. 30-50 people reply to each tweet, 200-400 likes.",
       "HistoryLabel": "Past posts",
       "History": {
         "none": "None",
@@ -611,8 +615,8 @@
         "some": "Some (12)",
         "lots": "Lots (24)"
       },
-      "HintAi": "The AI writes their handle, bio, follower count and past posts from this note and their sheet. Photos show as blurred placeholders.",
-      "HintNoAi": "No AI connection, so they get a plain account and built-in posts. Set up the Forge to have them written for this character.",
+      "HintAi": "Every detail in this note is carried out: follower and following counts, private or verified, the tweets you name (quote them for exact words, and say pinned), the people who reply (fans, stalkers, trolls, haters, by @handle or name, and how often), and how many people usually like, retweet and reply. The named people keep replying to new tweets too. The AI writes the rest from the note and their sheet. Photos show as blurred placeholders.",
+      "HintNoAi": "No AI connection, so they get built-in posts. Numbers (followers, following, replies, likes, retweets), private, verified, quoted tweets and @handles in the note are still applied. Set up the Forge to have the rest written for this character.",
       "DontAsk": "Don't ask when I make an SPC",
       "Skip": "Skip",
       "Cancel": "Cancel",
@@ -697,7 +701,7 @@
       "Accounts": "City accounts"
     },
     "CityApp": {
-      "Title": "Nightfeed: City accounts",
+      "Title": "Twitter: City accounts",
       "Open": "Open City accounts",
       "Hint": "The accounts the city posts from, their pictures and personalities, Fill the feed, and scheduled posts.",
       "TabAccounts": "Accounts",
@@ -803,7 +807,7 @@
       "MakingN": "Making account {n} of {count}…",
       "Made": "New accounts: {names}",
       "Failed": "That didn't work: {error}",
-      "ImageAiFailed": "Nightfeed: the AI couldn't read that picture ({error}). The account was made with the picture; fill in the rest. Your Forge model may not accept images."
+      "ImageAiFailed": "Twitter: the AI couldn't read that picture ({error}). The account was made with the picture; fill in the rest. Your Forge model may not accept images."
     },
     "XQueue": {
       "Tab": "From X",
