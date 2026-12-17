@@ -155,6 +155,29 @@ try {
   ok(hist.filter(p => p !== bacc).every(p => countReplies(p) >= 3 && countReplies(p) <= 5), 'others: 3-5 replies')
   ok(!hist.some(p => Object.values(p.replies).some(r => r.persona?.handle === 'randomguy')), 'made-up handles from the AI become crowd people')
 
+  // ---- 0.19: a tweet with exact replies from named characters, and its numbers
+  const pid = await page.evaluate(() => game.modules.get('vtm-chronicle-phone-feed').api.post({
+    by: '@luckylou', text: 'SHE JUST HIT $186K AT THE PALOMA', minutesAgo: 24, video: 'royal flush jackpot on a video poker screen', videoSeconds: 23,
+    likes: 284, retweets: 91, replyCount: 37,
+    replies: '@SundayFunday: I CAME HERE FOR CHICKEN WINGS LMAOOOO\nMarisol Vega: THAT\'S MY GIRL 🍾🍾🍾\nDominic: @darrenbuiltdifferent ain\'t this Sunday??'
+  }))
+  await settle(page, 300)
+  f = await flags()
+  const jp = f.posts[pid]
+  const rs = Object.values(jp.replies).sort((a, b) => a.created - b.created)
+  ok(jp.authorActorId === 'a3' && Math.abs(Date.now() - 24 * 60000 - jp.created) < 5000 && jp.reel?.secs === 23, 'posted by the character found by @handle, 24 minutes ago, with a 0:23 video')
+  ok(rs.length === 3 && rs[0].persona?.handle === 'sundayfunday' && rs[0].text === 'I CAME HERE FOR CHICKEN WINGS LMAOOOO', 'reply 1 word for word, from the handle typed')
+  ok(rs[1].authorActorId === 'a2' && rs[1].text === "THAT'S MY GIRL 🍾🍾🍾", 'reply 2 from Marisol by full name')
+  ok(rs[2].authorActorId === 'a1' && rs[2].text.startsWith('@darrenbuiltdifferent'), 'reply 3 from Dominic by first name')
+  ok(jp.crowd.done && jp.crowd.likes === 284 && jp.crowd.reposts === 91 && 3 + jp.crowd.moreReplies === 37, 'exact numbers, and the crowd stays out')
+  await settle(page, 11000)
+  f = await flags()
+  ok(Object.values(f.posts[pid].replies).length === 3, 'no crowd replies added after a tick')
+  // the window on a tweet
+  await page.evaluate(id => game.modules.get('vtm-chronicle-phone-feed').api.addReplies(id, [{ by: 'Lucky Lou', text: 'luck is a skill' }], { likes: 300 }), pid)
+  f = await flags()
+  ok(Object.values(f.posts[pid].replies).length === 4 && f.posts[pid].crowd.likes === 300 && 4 + f.posts[pid].crowd.moreReplies === 37, 'more replies later keep the total')
+
   assert.deepEqual(errors, [], 'no page errors')
   console.log(`twitter setup smoke: ${passed} checks passed`)
 } catch (err) {

@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.9.1 (branch claude/project-thread-xyebl9) |
 | vtm-chronicle-phone-contacts | 0.15.2 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.2 |
-| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.18.0 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.19.0 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.7 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-17): Twitter 0.19.0 Write the replies
+
+GM tweet menu → Write the replies… (who: words lines from characters by name/@handle, exact likes/retweets/reply total); `api.post({by, replies, likes, retweets, replyCount, minutesAgo, video})` and `api.addReplies`. Branch `claude/project-thread-y5t07f`.
 
 ## What changed recently (2026-12-17): Twitter 0.18.0 setup note carried out exactly + Forge 0.61.1
 

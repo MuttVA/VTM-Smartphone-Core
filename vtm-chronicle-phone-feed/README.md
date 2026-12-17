@@ -658,3 +658,9 @@ Poorly asked that every detail of an SPC's Twitter setup note is carried out exa
 - Notes can be up to 4,000 characters (was 1,500). Long histories are written 20 tweets per request.
 - Every "Nightfeed" label in the GM's windows, settings and default AI prompts now says Twitter (the photo look keeps its name). Saved custom prompts are left as they are.
 - Tests: `tests/twitter-setup-plan-test.mjs` (41), `tests/browser/twitter-setup-smoke.mjs` (24). Not tried in real Foundry yet.
+
+## Write the replies (0.19.0, 2026-12-17)
+
+Poorly wanted a tweet with exact replies from their own characters. GM: any tweet's ••• menu → **Write the replies…**: one line per reply (`who: words`, in order), where who is a character's name, first name or Twitter @handle, or a city account; anyone else posts under the handle typed. Optional likes, retweets and "replies in all" (the rest show in the count), and a tick to stop the crowd adding its own. Replies written there count as the GM's (no SPC auto-answers).
+
+Macros: `api.post({ by, text, minutesAgo, video, videoSeconds, likes, retweets, replyCount, replies })` posts it all at once (`by` = character name/@handle or city account; `replies` = "who: words" lines or `[{by, text}]`), and `api.addReplies(postId, replies, { likes, retweets, replyCount, settle })` adds to an existing tweet. Tests: 7 more checks in `tests/browser/twitter-setup-smoke.mjs`.

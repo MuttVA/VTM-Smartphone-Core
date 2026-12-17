@@ -3154,6 +3154,9 @@ function wireFeed (contentEl, context, screen, identity) {
         return post && patchPost(id, { deleted: true })
       case 'boost':
         return post && boostPost(id)
+      case 'gm-replies':
+        screen.menuFor = null
+        return post && openReplyWriter(id)
       case 'flop':
         return post && flopPost(id)
       case 'breach': {
@@ -5162,14 +5165,158 @@ function cityAccountFor (raw) {
   return all.find(a => a.name.toLowerCase() === n) ?? all.find(a => a.handle === flat) ?? all.find(a => a.name.toLowerCase().replace(/[^a-z0-9]+/g, '') === flat) ?? null
 }
 
-async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false, photos = null, spicy = false } = {}) {
+// ------------------------------------------------------------------ written replies (0.19)
+
+/**
+ * Who a name or @handle is: a character (by their Twitter handle, full name or a first name
+ * only one character has), a city account, or else a plain account with that handle.
+ * @returns {{actorId?: string, name: string, persona?: object}|null}
+ */
+function whoIs (raw) {
+  const bare = String(raw ?? '').trim().replace(/^@+/, '').trim()
+  if (!bare) return null
+  const low = bare.toLowerCase()
+  const flat = low.replace(/[^a-z0-9]+/g, '')
+  const profiles = getProfiles()
+  const actors = [...game.actors]
+  const byFirst = actors.filter(a => a.name.toLowerCase().split(/\s+/)[0] === low)
+  const actor = actors.find(a => profiles[a.id]?.handle && profiles[a.id].handle.toLowerCase() === flat) ??
+    actors.find(a => a.name.toLowerCase() === low) ??
+    actors.find(a => a.name.toLowerCase().replace(/[^a-z0-9]+/g, '') === flat) ??
+    (byFirst.length === 1 ? byFirst[0] : null)
+  if (actor) return { actorId: actor.id, name: actor.name }
+  const city = cityAccountFor(bare)
+  if (city) return { name: city.name, persona: { name: city.name, handle: city.handle, avatar: city.avatar || '' } }
+  const own = profiles[`p_${flat}`]
+  return { name: own?.name || bare, persona: { name: own?.name || bare, handle: flat || 'anon', avatar: own?.pfp || own?.avatar || '' } }
+}
+
+/** A reply written by the Storyteller, as whoever `who` is. */
+function writtenReply (who, text, created) {
+  return {
+    id: foundry.utils.randomID(),
+    authorUserId: game.user.id,
+    authorActorId: who.actorId ?? null,
+    authorName: who.actorId ? who.name : null,
+    persona: who.actorId ? null : who.persona,
+    // npc: written by the GM, so no SPC auto-answers it as if a player said it
+    npc: true,
+    text: String(text ?? '').trim().slice(0, MAX_LEN),
+    created,
+    chronicleLabel: created >= Date.now() - 60000 ? chronicleStamp() : chronicleStampAt(created),
+    deleted: false
+  }
+}
+
+/** "@SundayFunday: I CAME HERE FOR CHICKEN WINGS" lines (or {by, text} objects) -> [{by, text}]. */
+function replyLines (input) {
+  if (Array.isArray(input)) return input.map(r => typeof r === 'string' ? replyLines(r)[0] : r).filter(r => r?.by && String(r.text ?? '').trim())
+  return String(input ?? '').split(/\r?\n/).map(l => l.match(/^\s*(@?[^:\n]{1,60}?)\s*:\s*(.+)$/)).filter(Boolean).map(m => ({ by: m[1].trim(), text: m[2].trim() }))
+}
+
+/**
+ * GM: adds replies, in order, from the characters or accounts named, and can set the tweet's
+ * numbers (likes, retweets, how many people replied in all). `settle` stops the crowd adding its own.
+ * @returns {Promise<{added: number, who: string[]}>}
+ */
+async function addReplies (postId, replies, { likes = null, retweets = null, replyCount = null, settle = true } = {}) {
+  if (!game.user.isGM) throw new Error(`${MODULE_ID} | adding replies is GM-only`)
+  const post = getPost(postId)
+  if (!post) throw new Error(`${MODULE_ID} | No post ${postId}`)
+  const list = replyLines(replies)
+  const changes = {}
+  const now = Date.now()
+  const from = Math.min(now - 60000, (post.created ?? now) + 60000)
+  const step = list.length > 1 ? (now - from) / list.length : 0
+  const who = []
+  list.forEach((r, i) => {
+    const w = whoIs(r.by)
+    if (!w) return
+    const reply = writtenReply(w, r.text, Math.round(from + step * (i + 1)))
+    changes[`posts.${postId}.replies.${reply.id}`] = reply
+    who.push(w.actorId ? w.name : `@${w.persona.handle}`)
+  })
+  const num = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v)))
+  const L2 = num(likes)
+  const R2 = num(retweets)
+  const C2 = num(replyCount)
+  const realLikes = Object.values(post.likes ?? {}).filter(Boolean).length
+  const realRts = getAllPosts().filter(p => p.repostOf === post.id && !p.deleted).length
+  const stored = Object.values(post.replies ?? {}).filter(r => r && !r.deleted).length + who.length
+  if (settle || L2 !== null || R2 !== null || C2 !== null) {
+    const c = post.crowd ?? {}
+    changes[`posts.${postId}.crowd`] = {
+      ...c,
+      likes: L2 !== null ? Math.max(0, L2 - realLikes) : (c.likes ?? 0),
+      reposts: R2 !== null ? Math.max(0, R2 - realRts) : (c.reposts ?? 0),
+      followers: c.followers ?? 0,
+      // a new written reply takes the place of one of the counted ones, so the total holds
+      moreReplies: C2 !== null ? Math.max(0, C2 - stored) : Math.max(0, (c.moreReplies ?? 0) - who.length),
+      fans: settle ? [] : (c.fans ?? []),
+      npcs: settle ? [] : (c.npcs ?? []),
+      replyExtra: 0,
+      done: settle ? true : (c.done ?? false)
+    }
+  }
+  await writeStore(changes)
+  return { added: who.length, who }
+}
+
+/** GM: the "Write the replies" window on a tweet. */
+async function openReplyWriter (postId) {
+  const Dialog = foundry.applications?.api?.DialogV2
+  const post = getPost(postId)
+  if (!Dialog || !post || !game.user.isGM) return
+  const realLikes = Object.values(post.likes ?? {}).filter(Boolean).length
+  const choice = await Dialog.wait({
+    window: { title: L('Replies.Title'), icon: 'fa-regular fa-comments' },
+    classes: ['vtmc-window', 'nf-hl-app'],
+    position: { width: 460 },
+    content: `<div class="nf-setup">
+      <p class="nf-setup-hint"><i class="fa-solid fa-circle-info"></i> ${L('Replies.Hint')}</p>
+      <label class="nf-setup-field"><span>${L('Replies.Lines')}</span><textarea name="lines" rows="7" placeholder="${esc(L('Replies.Placeholder'))}"></textarea></label>
+      <div class="nf-setup-row" style="display:flex;gap:8px">
+        <label class="nf-setup-field"><span>${L('Replies.Likes')}</span><input type="number" min="0" name="likes" placeholder="${(post.crowd?.likes ?? 0) + realLikes}"></label>
+        <label class="nf-setup-field"><span>${L('Replies.Retweets')}</span><input type="number" min="0" name="retweets" placeholder="${post.crowd?.reposts ?? 0}"></label>
+        <label class="nf-setup-field"><span>${L('Replies.Count')}</span><input type="number" min="0" name="replyCount" placeholder="${replyCountOf(post)}"></label>
+      </div>
+      <label class="nf-setup-check"><input type="checkbox" name="settle" checked> ${L('Replies.Settle')}</label>
+    </div>`,
+    buttons: [
+      { action: 'cancel', label: L('Setup.Cancel'), icon: 'fa-solid fa-xmark', callback: () => null },
+      {
+        action: 'ok',
+        label: L('Replies.Go'),
+        icon: 'fa-solid fa-check',
+        default: true,
+        callback: (event, button) => {
+          const el = button.form?.elements ?? {}
+          return { lines: el.lines?.value ?? '', likes: el.likes?.value, retweets: el.retweets?.value, replyCount: el.replyCount?.value, settle: !!el.settle?.checked }
+        }
+      }
+    ],
+    rejectClose: false
+  }).catch(() => null)
+  if (!choice) return
+  const res = await addReplies(postId, choice.lines, choice)
+  ui.notifications.info(res.added ? L('Replies.Done', { n: res.added, who: res.who.join(', ') }) : L('Replies.DoneNumbers'))
+}
+
+async function apiPost ({ text = '', image = null, images = null, persona = null, actorId = null, breaking = false, breach = false, location = '', sponsored = false, photos = null, spicy = false, by = null, minutesAgo = 0, video = '', videoSeconds = null, replies = null, likes = null, retweets = null, replyCount = null } = {}) {
+  // 0.19: `by` names the author (a character's name or @handle, or a city account)
+  if (by && !actorId && !persona) {
+    const w = whoIs(by)
+    if (w?.actorId) actorId = w.actorId
+    else if (w) persona = w.persona
+  }
   images = (images ?? (image ? [image] : [])).filter(Boolean).slice(0, MAX_IMAGES)
   image = images[0] ?? null
   if (!game.user.isGM) throw new Error(`${MODULE_ID} | api.post() is GM-only`)
   text = String(text ?? '').trim().slice(0, MAX_LEN)
   // Nightfeed 0.11: described photos (drawn blurred, like an account's history) for the After Dark cast.
   photos = (Array.isArray(photos) ? photos : []).map(d => String(d ?? '').trim().slice(0, 200)).filter(Boolean).slice(0, MAX_IMAGES)
-  if (!text && !image && !photos.length) return null
+  video = String(video ?? '').trim().slice(0, 120)
+  if (!text && !image && !photos.length && !video) return null
   const actor = actorId ? game.actors.get(actorId) : null
   if (actorId && !actor) throw new Error(`${MODULE_ID} | No Actor with id ${actorId}`)
   // 0.17.1: a persona named like one of the city accounts (its name, or @handle) posts AS that account
@@ -5188,9 +5335,19 @@ async function apiPost ({ text = '', image = null, images = null, persona = null
     ...(photos.length ? { photos } : {}),
     ...(spicy ? { spicy: true } : {})
   }
+  const ago = Math.max(0, Number(minutesAgo) || 0)
+  if (ago) {
+    post.created = Date.now() - ago * 60000
+    post.chronicleLabel = chronicleStampAt(post.created)
+  }
+  if (video) post.reel = { desc: video, video: null, secs: Number(videoSeconds) > 0 ? Math.round(Number(videoSeconds)) : reelSeconds(video, post.id) }
+  // Numbers given: the tweet is settled now, so the crowd doesn't start its own wave on it
+  const fixed = [likes, retweets, replyCount].some(v => v !== null && v !== undefined && v !== '')
+  if (fixed) post.crowd = { likes: 0, reposts: 0, followers: 0, done: true }
   knownPostIds.add(post.id)
   if (!await writeStore({ [`posts.${post.id}`]: post })) return null
   if (breach) await applyBreach(post)
+  if (replies || fixed) await addReplies(post.id, replies ?? [], { likes, retweets, replyCount, settle: fixed })
   return post.id
 }
 
@@ -5588,6 +5745,12 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     getStories: () => getAllStories().filter(s => storyLive(s)),
     getActivity: key => buildActivity(key),
     post: apiPost,
+    /**
+     * 0.19 GM: replies in order from named characters or accounts, and the tweet's numbers.
+     * replies: [{by: 'Sunday Love' | '@sundayfunday', text}] or "who: text" lines.
+     */
+    addReplies: (postId, replies, opts = {}) => addReplies(postId, replies, opts),
+    openReplyWriter: postId => openReplyWriter(postId),
     getProfile: key => buildProfile(key),
     setFollowers,
     boost: boostPost,

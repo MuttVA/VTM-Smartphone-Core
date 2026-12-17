@@ -170,6 +170,20 @@
       "NotifyTitle": "You're {tier} on Twitter",
       "NotifyBody": "{count} followers and counting."
     },
+    "Replies": {
+      "Open": "Write the replies…",
+      "Title": "Write the replies",
+      "Hint": "One reply per line, in order: who, a colon, then the words. Who can be a character's name or Twitter @handle, or a city account; anyone else posts under the handle you type. Leave a number blank to keep it.",
+      "Lines": "Replies",
+      "Placeholder": "@sundayfunday: I CAME HERE FOR CHICKEN WINGS LMAOOOO\nMarquee Vegas: THAT'S MY GIRL 🍾🍾🍾\nCody: @darrenbuiltdifferent ain't this Sunday??",
+      "Likes": "Likes",
+      "Retweets": "Retweets",
+      "Count": "Replies in all",
+      "Settle": "Stop the crowd adding its own likes and replies",
+      "Go": "Add",
+      "Done": "Twitter: {n} replies added ({who}).",
+      "DoneNumbers": "Twitter: numbers updated."
+    },
     "Gm": {
       "Boost": "Boost: this post blew up",
       "Flop": "Flop: the city scrolls past",
