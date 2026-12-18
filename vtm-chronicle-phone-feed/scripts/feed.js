@@ -44,6 +44,7 @@ import { TOPICS, buildCrowd, pickCommenters, lineFor, describe as describeMember
 import { CAST, thirstTrap, gossipPost, blindItem, THIRSTY_LINES } from './after-dark.js'
 import { VOICES, VOICE_IDS, mergeRoster, normalizeAccount, pickAccount, voicePost, planTimes, settledNumbers, slug as citySlug } from './city-voices.js'
 import { CityManager } from './city-manager.js'
+import { seededCityFollows, defaultCrowdFollowing, crowdFollowSample } from './follows.js'
 import { registerXQueueSetting, makeXQueue, findHelper as findScoutHelper } from './x-queue.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
@@ -491,7 +492,9 @@ function realFollowerKeys (profile) {
 
 function followerCount (key) {
   const profile = getProfiles()[key]
-  return Math.max(0, Math.round(profile?.crowdFollowers ?? 0)) + realFollowerKeys(profile).length
+  // 0.20.0: a city account that hasn't posted yet still has its roster audience.
+  const crowd = profile?.crowdFollowers ?? (key?.startsWith('p_') ? cityOfKey(key)?.followers : 0) ?? 0
+  return Math.max(0, Math.round(crowd)) + realFollowerKeys(profile).length
 }
 
 function isVerified (key) {
@@ -501,13 +504,84 @@ function isVerified (key) {
   return tierIndex(followerCount(key)) >= AUTO_VERIFIED_TIER
 }
 
+// 0.20.0: every account follows a believable handful of city accounts (seeded, never
+// saved) plus everyday people from the crowd. Unfollowing a seeded one is remembered.
+let seedFollowCache = { at: 0, roster: null, byKey: new Map() }
+function seedRoster () {
+  const now = Date.now()
+  if (!seedFollowCache.roster || now - seedFollowCache.at > 1500) {
+    let roster = []
+    try { roster = getRoster() } catch { roster = [] }
+    seedFollowCache = { at: now, roster, byKey: new Map() }
+  }
+  return seedFollowCache.roster
+}
+
+const hasOwnFollowing = stored => stored?.crowdFollowing !== undefined && stored?.crowdFollowing !== null && stored?.crowdFollowing !== '' && Number.isFinite(Number(stored.crowdFollowing))
+
+/** A people-list card for a city account that hasn't posted yet (name and picture from the roster). */
+function cityPeopleCard (key) {
+  const acc = cityOfKey(key)
+  if (!acc || getProfiles()[key]?.name) return null
+  return { key, name: acc.name, handle: acc.handle, avatar: acc.avatar || null, initials: initialsOf(acc.name), verified: !!acc.verified || isVerified(key), followersLabel: compact(followerCount(key)) }
+}
+
+/** The city account behind a `p_<handle>` key, or null. */
+function cityOfKey (key) {
+  if (!key?.startsWith('p_')) return null
+  const h = key.slice(2)
+  return seedRoster().find(a => a.handle === h) ?? null
+}
+
+/** The city accounts this account follows without anyone pressing Follow. */
+function seededFollowKeys (key) {
+  if (!key || key.startsWith('crowd:')) return []
+  const roster = seedRoster()
+  if (seedFollowCache.byKey.has(key)) return seedFollowCache.byKey.get(key)
+  const stored = getProfiles()[key]
+  let keys = []
+  // Accounts kept off social media, hunters, deal brands and accounts set to follow nobody don't follow the city.
+  const none = hasOwnFollowing(stored) && Number(stored.crowdFollowing) === 0
+  if (stored?.social !== 'none' && !stored?.hunter && !stored?.brand && !none) {
+    const own = cityOfKey(key)
+    keys = seededCityFollows(key, roster, own ? own.voice : null)
+  }
+  seedFollowCache.byKey.set(key, keys)
+  return keys
+}
+
 function isFollowing (followerKey, targetKey) {
-  return !!getProfiles()[targetKey]?.followers?.[followerKey]
+  if (!followerKey || !targetKey) return false
+  const profiles = getProfiles()
+  if (profiles[targetKey]?.followers?.[followerKey]) return true
+  if (profiles[followerKey]?.unfollowed?.[targetKey]) return false
+  return seededFollowKeys(followerKey).includes(targetKey)
 }
 
 function followingKeys (key) {
   if (!key) return []
-  return Object.entries(getProfiles()).filter(([, p]) => p?.followers?.[key]).map(([k]) => k)
+  const profiles = getProfiles()
+  const real = Object.entries(profiles).filter(([, p]) => p?.followers?.[key]).map(([k]) => k)
+  const gone = profiles[key]?.unfollowed ?? {}
+  const seeded = seededFollowKeys(key).filter(k => !gone[k] && !real.includes(k))
+  return [...real, ...seeded]
+}
+
+/** How many everyday people (not named accounts) this account follows. */
+function crowdFollowingOf (key) {
+  const stored = getProfiles()[key] ?? {}
+  // A number from the setup note or an X import keeps the total it gave (seeded city follows count toward it).
+  if (hasOwnFollowing(stored)) {
+    const gone = stored.unfollowed ?? {}
+    const seeded = seededFollowKeys(key).filter(k => !gone[k]).length
+    return Math.max(0, Math.round(Number(stored.crowdFollowing)) - seeded)
+  }
+  const city = cityOfKey(key)
+  return defaultCrowdFollowing(key, { followers: followerCount(key), voice: city?.voice ?? null, brand: !!stored.brand })
+}
+
+function followingCount (key) {
+  return followingKeys(key).length + crowdFollowingOf(key)
 }
 
 /** Everything a profile page shows, merged from the stored profile and the author's latest post. */
@@ -517,7 +591,8 @@ function buildProfile (key) {
   const latest = posts.slice().sort((a, b) => b.created - a.created)[0]
   let author
   if (key.startsWith('p_')) {
-    author = latest ? authorOf(latest) : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.pfp || stored.avatar || null }
+    const acc = stored.name ? null : cityOfKey(key)
+    author = latest ? authorOf(latest) : acc ? { name: acc.name, handle: acc.handle, initials: initialsOf(acc.name), avatar: stored.pfp || acc.avatar || null } : { name: stored.name || key.slice(2), handle: key.slice(2), initials: initialsOf(stored.name || key.slice(2)), avatar: stored.pfp || stored.avatar || null }
   } else {
     author = authorOf({ authorActorId: key, authorName: latest?.authorName })
   }
@@ -528,13 +603,13 @@ function buildProfile (key) {
     key,
     ...author,
     verified: isVerified(key),
-    bio: stored.bio ?? '',
-    banner: stored.banner ?? '',
+    bio: stored.bio ?? (key.startsWith('p_') ? cityOfKey(key)?.bio ?? '' : ''),
+    banner: stored.banner ?? (key.startsWith('p_') ? cityOfKey(key)?.banner ?? '' : ''),
     followers,
     followersLabel: compact(followers),
-    following: followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0)),
-    // 0.14.2: an account brought in from X shows its real following count
-    followingLabel: compact(followingKeys(key).length + Math.max(0, Math.round(stored.crowdFollowing ?? 0))),
+    following: followingCount(key),
+    // 0.14.2: an account brought in from X shows its real following count; 0.20.0: nobody follows zero people
+    followingLabel: compact(followingCount(key)),
     postCount: posts.filter(p => !p.scrubbed).length,
     tier,
     tierLabel: L(`Fame.Tier${tier}`),
@@ -1680,10 +1755,18 @@ async function renderFeed (contentEl, context) {
       const keys = screen.peopleKind === 'followers' ? realFollowerKeys(getProfiles()[key]) : followingKeys(key)
       data.peopleTitle = L(`Profile.${screen.peopleKind === 'followers' ? 'Followers' : 'FollowingCount'}`)
       data.owner = accountOf(key, cache)
-      data.crowdNote = screen.peopleKind === 'followers' && (getProfiles()[key]?.crowdFollowers ?? 0) > 0
-        ? L('Profile.CrowdNote', { n: compact(getProfiles()[key].crowdFollowers) })
+      const crowdFans = Math.max(0, followerCount(key) - realFollowerKeys(getProfiles()[key]).length)
+      data.crowdNote = screen.peopleKind === 'followers' && crowdFans > 0
+        ? L('Profile.CrowdNote', { n: compact(crowdFans) })
         : ''
-      data.people = keys.map(k => ({ ...accountOf(k, cache), following: !!myKey && isFollowing(myKey, k), canFollow: !!myKey && k !== myKey }))
+      data.people = keys.map(k => ({ ...(cityPeopleCard(k) ?? accountOf(k, cache)), following: !!myKey && isFollowing(myKey, k), canFollow: !!myKey && k !== myKey }))
+      // 0.20.0: the everyday people they follow, as faces from the city crowd, the rest as a count.
+      if (screen.peopleKind === 'following') {
+        const extra = crowdFollowingOf(key)
+        const shown = crowdFollowSample(key, getCrowd(), extra)
+        data.crowdPeople = shown.map(m => ({ id: m.id, name: m.name, handle: m.handle, avatar: m.img || '', initials: crowdInitials(m.name), hue: m.hue, followersLabel: compact(m.followers) }))
+        data.crowdNote = extra > shown.length ? L('Profile.CrowdNote', { n: compact(extra - shown.length) }) : ''
+      }
       break
     }
     case 'person': {
@@ -2748,7 +2831,8 @@ function wireFeed (contentEl, context, screen, identity) {
           return writeStore({ [`profiles.${target}.requests.${myKey}`]: hasRequested(myKey, target) ? false : Date.now() })
         }
         if (!now) coreUi()?.sound?.('success')
-        return writeStore({ [`profiles.${target}.followers.${myKey}`]: now ? false : Date.now(), [`profiles.${target}.requests.${myKey}`]: false })
+        // 0.20.0: an unfollowed city account stays unfollowed (it was followed from the seed).
+        return writeStore({ [`profiles.${target}.followers.${myKey}`]: now ? false : Date.now(), [`profiles.${target}.requests.${myKey}`]: false, [`profiles.${myKey}.unfollowed.${target}`]: now })
       }
       case 'edit-profile':
         captureDrafts(contentEl, screen)

@@ -530,8 +530,22 @@
 
   {{else if is.people}}
     {{!-- ===================== Followers / following --}}
+    {{#if crowdPeople}}
+    {{#each people}}{{> nf-account-row this}}{{/each}}
+    {{#each crowdPeople}}
+    <div class="nf-account nf-account--crowd">
+      <button type="button" class="nf-avatar nf-avatar--crowd" style="--hue: {{hue}}" data-action="crowd" data-id="{{id}}">{{#if avatar}}<img src="{{avatar}}" alt="">{{else}}<span>{{initials}}</span>{{/if}}</button>
+      <button type="button" class="nf-account-name" data-action="crowd" data-id="{{id}}">
+        <strong>{{name}}</strong>
+        <span>@{{handle}}{{#unless @root.xLook}} · {{followersLabel}} {{localize "vtm-chronicle-phone-feed.Profile.FollowersLower"}}{{/unless}}</span>
+      </button>
+    </div>
+    {{/each}}
+    {{#if crowdNote}}<p class="nf-subtle">{{crowdNote}}</p>{{/if}}
+    {{else}}
     {{#if crowdNote}}<p class="nf-subtle">{{crowdNote}}</p>{{/if}}
     {{#each people}}{{> nf-account-row this}}{{else}}<p class="nf-empty">{{localize "vtm-chronicle-phone-feed.Profile.NoPeople"}}</p>{{/each}}
+    {{/if}}
 
   {{else if is.person}}
     {{!-- ===================== A crowd member (0.15) --}}

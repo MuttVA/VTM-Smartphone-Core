@@ -190,6 +190,23 @@ try {
     await settle(page, 400)
     ok(await page.locator(`${F} .nf-post[data-id="x3"]`).count() === 1, 'the News tab shows the news')
   }
+  // 0.20.0: nobody follows zero people
+  if (LOOK !== 'photo') {
+    await page.evaluate(() => PHONE.mainView.openApp('vtm-chronicle-phone-feed', { profile: 'p_clubvelvet' }))
+    await settle(page, 600)
+    const followingText = await page.locator(`${F} [data-action="people"][data-kind="following"] strong`).innerText()
+    ok(followingText !== '0' && followingText.length > 0, `the profile follows people (${followingText})`)
+    await page.click(`${F} [data-action="people"][data-kind="following"]`)
+    await settle(page, 600)
+    const cityRows = await page.locator(`${F} .nf-account [data-action="profile"][data-key^="p_"]`).count()
+    const crowdRows = await page.locator(`${F} .nf-account--crowd`).count()
+    ok(cityRows > 0, `Following lists city accounts (${cityRows})`)
+    ok(crowdRows > 0, `Following lists people from the crowd (${crowdRows})`)
+    if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-following.png` })
+    await page.locator(`${F} .nf-account--crowd [data-action="crowd"]`).first().click()
+    await settle(page, 500)
+    ok(await page.locator(`${F} .nf-person`).count() === 1, 'a followed crowd face opens their page')
+  }
   assert.deepEqual(errors, [], 'no page errors')
   console.log(`x look smoke: ${passed} checks passed`)
 } catch (err) {

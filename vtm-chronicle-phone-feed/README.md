@@ -664,3 +664,12 @@ Poorly asked that every detail of an SPC's Twitter setup note is carried out exa
 Poorly wanted a tweet with exact replies from their own characters. GM: any tweet's ••• menu → **Write the replies…**: one line per reply (`who: words`, in order), where who is a character's name, first name or Twitter @handle, or a city account; anyone else posts under the handle typed. Optional likes, retweets and "replies in all" (the rest show in the count), and a tick to stop the crowd adding its own. Replies written there count as the GM's (no SPC auto-answers).
 
 Macros: `api.post({ by, text, minutesAgo, video, videoSeconds, likes, retweets, replyCount, replies })` posts it all at once (`by` = character name/@handle or city account; `replies` = "who: words" lines or `[{by, text}]`), and `api.addReplies(postId, replies, { likes, retweets, replyCount, settle })` adds to an existing tweet. Tests: 7 more checks in `tests/browser/twitter-setup-smoke.mjs`.
+
+## Realistic follows (0.20.0, 2026-12-18)
+
+Poorly: accounts had nobody under Following. Now every account follows people, worked out from a seed so it is the same on every client and nothing is saved (`scripts/follows.js`, pure):
+- A handful of the city's accounts that fit it (most people follow the news and scanner pages; news follows news, brands follow almost nobody). These count as real follows everywhere: the Follow button says Following, their tweets show in the Following tab. Unfollowing one is remembered (`profiles.<key>.unfollowed.<target>`).
+- Tens to hundreds of everyday people (big accounts more, brands few), shown in the Following list as up to 30 faces from the city crowd (tap one for their page) and "Plus N people from around the city".
+- A following number from the setup note or an X import still sets the total. A note that says they follow nobody means nobody.
+- City accounts that haven't tweeted yet now show their roster name, picture, bio and followers on their profile.
+- Tests: `tests/twitter-follows-test.mjs` (21), 4 more checks in `tests/browser/x-look-smoke.mjs`. Not tried in real Foundry yet.

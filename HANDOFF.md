@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.10.0 |
 | vtm-chronicle-phone-contacts | 0.16.0 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.3 |
-| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.19.0 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.0 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.8 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -72,6 +72,10 @@ does not read it (it reads the installed compendiums in Foundry).
 ## What changed recently (2026-12-18): Forge 0.63.0 Import coterie
 
 Poorly asked to import a coterie "so that they exist in the world now": not character sheets, just them (members, their thing, history). Chose light characters for members not in the world yet. Register tab, **Import coterie**: a coterie file (`vtm-chronicle-forge/docs/coterie-file.md`, example JSON beside it) or a pasted write-up sorted by one AI call (`sortWriteUp`, area forge.register, `usePreset: false, motifs: false`, temperature 0.1). One click makes the Coteries group + Domain + roles + visibility, a Register record, a Forge Lore journal (word for word), a Memory section "Coterie: <name>", light SPCs (no dots, flag `vtm-chronicle-forge.light`, folder named for the coterie), the haven in Airbnb held by the group, and members' phone blocks (reuses phone-world applyPhone). Undo per import (Register journal flag `coterieImports`). Code: `scripts/coterie-plan.js` (pure), `coterie-world.js`, `coterie-import-ui.js`; small changes in `register-tab.js`, `world-cast.js` (clan from the light flag), `ai.js` (motifs option), `forge.js` (api). Test: `tests/forge-coterie-import-test.mjs` (64, stand-in documents). Branch `claude/project-thread-y7lqjo`. Untested in Foundry.
+
+## What changed recently (2026-12-18): Twitter 0.20.0 realistic follows
+
+Poorly: accounts had nobody under Following. `vtm-chronicle-phone-feed/scripts/follows.js` (pure, seeded by account key, never saved) gives every account a handful of fitting city accounts (real follows for isFollowing/followingKeys, so the Following tab and Follow button agree; unfollow stored at `profiles.<key>.unfollowed.<target>`) plus a crowd count shown as up to 30 crowd faces + "Plus N". Explicit `crowdFollowing` (setup note, X import) still sets the total. Branch `claude/project-thread-mquckn`. Untested in Foundry.
 
 ## What changed recently (2026-12-18): Forge 0.62.0 Phone & city
 
