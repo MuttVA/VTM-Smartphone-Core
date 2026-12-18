@@ -226,7 +226,7 @@ export function withMotifRule (messages) {
   return out
 }
 
-export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '', usePreset = true } = {}) {
+export async function chat (messages, { json = true, temperature = 0.85, timeout = 180000, stream = false, onProgress, area = '', usePreset = true, motifs = true } = {}) {
   const conn = getConnection(area)
   const { baseUrl, apiKey, model, maxTokens } = conn
   if (!baseUrl || !model) throw new Error('Set up the AI connection first (the Connection tab).')
@@ -240,7 +240,8 @@ export async function chat (messages, { json = true, temperature = 0.85, timeout
   const reasoningMaxTokens = pr.maxTokens ?? conn.reasoningMaxTokens
   if (preset) messages = applyPreset(messages, preset)
   // 0.55.0: the "Keep out of the writing" list reaches every request, not only SPCs and profiles
-  messages = withMotifRule(messages)
+  // 0.63.0 motifs: false only for the coterie import's sort, which must keep the Storyteller's words
+  if (motifs) messages = withMotifRule(messages)
   rememberSent(area, messages)
   logSent(area, preset, messages)
   const sampling = presetSampling(preset)

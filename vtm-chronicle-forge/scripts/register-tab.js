@@ -28,13 +28,14 @@ import { loreSystemPrompt, buildLoreRequest } from './prompts-lore.js'
 import { normalizeLore } from './spec-lore.js'
 import { createLoreJournal, createCoterieFromLore } from './build-lore.js'
 import { coteriesAvailable } from './memory.js'
+import { drawImport, bindImport } from './coterie-import-ui.js'
 import { buildPatchRevision, lastJson, applyPatch, compactHistory } from './polish.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')
 
 export function newRegisterState () {
-  return { view: 'orgs', selected: '', search: '', note: '', busy: false, gen: null, member: null, gapKind: '', showDismissed: false }
+  return { view: 'orgs', selected: '', search: '', note: '', busy: false, gen: null, imp: null, member: null, gapKind: '', showDismissed: false }
 }
 
 const pip = o => `<span class="vtm-forge-pip ${o.standing > 0 ? 'good' : o.standing < 0 ? 'bad' : ''}" title="${esc(standingName(o.standing))}"></span>`
@@ -74,10 +75,11 @@ function drawOrgs (rs, orgs, boons) {
     <aside class="vtm-forge-reg-list">
       <div class="vtm-forge-row"><input type="search" data-rf="search" value="${esc(rs.search)}" placeholder="Find by name (Enter opens, Esc clears)"><button type="button" data-ract="new" title="A new, empty organization"><i class="fa-solid fa-plus"></i></button></div>
       <button type="button" class="vtm-forge-primary vtm-forge-reg-gen" data-ract="gen-new" ${isConfigured() ? '' : 'disabled title="Set up the AI connection first"'}><i class="fa-solid fa-wand-magic-sparkles"></i> Generate organization</button>
+      <button type="button" class="vtm-forge-reg-gen" data-ract="imp-open" title="Bring in a coterie you wrote (a coterie file or a write-up): the group, its story and its members, no stats"><i class="fa-solid fa-people-group"></i> Import coterie</button>
       ${list || '<p class="vtm-forge-quiet">No organizations yet. Adopt one below, or add your own with +. Organizations and coteries you make in the Lore tab can be adopted here.</p>'}
       ${adopt}
     </aside>
-    <section class="vtm-forge-reg-dossier" ${sel && !rs.gen ? `data-drop-org="${sel.id}"` : ''}>${rs.gen ? drawWriter(rs, orgs) : sel ? dossier(sel, boons, orgs, rs) : '<p class="vtm-forge-quiet">Choose an organization on the left, or Generate one.</p>'}</section>
+    <section class="vtm-forge-reg-dossier" ${sel && !rs.gen && !rs.imp ? `data-drop-org="${sel.id}"` : ''}>${rs.imp ? drawImport(rs) : rs.gen ? drawWriter(rs, orgs) : sel ? dossier(sel, boons, orgs, rs) : '<p class="vtm-forge-quiet">Choose an organization on the left, or Generate one.</p>'}</section>
   </div>`
 }
 
@@ -365,6 +367,7 @@ export function bindRegister (app, root, on) {
     rs.selected = n.dataset.org
     rs.note = ''
     rs.gen = null
+    rs.imp = null
     rs.member = null
     redraw()
   })
@@ -495,7 +498,9 @@ export function bindRegister (app, root, on) {
     takeDraft(s, extractJson(reply))
     s.history = [...messages, { role: 'assistant', content: reply }]
   })
-  on('[data-ract="gen-new"]', () => { rs.selected = ''; openGen('new') })
+  on('[data-ract="gen-new"]', () => { rs.selected = ''; rs.imp = null; openGen('new') })
+  // 0.63.0: Import coterie
+  bindImport(root, on, rs, redraw)
   on('[data-ract="gen-fleshout"]', () => openGen('fleshout', rs.selected))
   on('[data-ract="gen-regen"]', () => openGen('regenerate', rs.selected))
   on('[data-ract="gen-back"]', () => { rs.gen = null; redraw() })

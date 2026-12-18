@@ -30,6 +30,8 @@ import { SPC_TYPES, TIER_GUIDE, normalizeSpc } from './spec-spc.js'
 import { feedFlags, newNightfeed } from './nightfeed-ui.js'
 import { openPhoneSetup } from './phone-ui.js'
 import { applyPhone, undoPhone, phoneSetupOf } from './phone-world.js'
+import { readCoterieFile } from './coterie-plan.js'
+import { importCoterie, undoImport, getImports } from './coterie-world.js'
 import { readPhoneBlock } from './phone-plan.js'
 import { openRevise, addReviseButton } from './revise-app.js'
 import { startConversion } from './profile-tab.js'
@@ -339,6 +341,21 @@ Hooks.once(`${CORE_ID}.ready`, () => {
     undoPhoneSetup: (actorOrId) => undoPhone(typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId),
     /** 0.62.0: the last phone setup kept on a character ({ plan, made, done, at }), or null. */
     phoneSetupOf: (actorOrId) => phoneSetupOf(typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId),
+    /**
+     * 0.63.0 (GM): bring a coterie into the world from a coterie file (docs/coterie-file.md): the group, the Register
+     * record, the journal, a Memory section, members (light characters for new ones), haven and phones. No AI.
+     * Resolves to { lines, importId }; throws on a file that can't be used.
+     */
+    async importCoterie (file) {
+      const { plan, errors } = readCoterieFile(typeof file === 'string' ? JSON.parse(file) : file)
+      if (!plan) throw new Error(errors.join(' '))
+      const { lines, record } = await importCoterie(plan)
+      return { lines, importId: record.id }
+    },
+    /** 0.63.0 (GM): take an import back out. Resolves to the lines of what was undone. */
+    undoCoterieImport: id => undoImport(id),
+    /** 0.63.0: every import kept for Undo, newest first: [{ id, name, at, made }]. */
+    coterieImports: () => getImports(),
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without
      * spending a request. mode: 'spc' | 'power' | 'feature' | 'gear'; raw: the JSON object.

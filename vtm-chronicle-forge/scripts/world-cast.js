@@ -95,7 +95,7 @@ export function castEntry (a, { pcIds = new Set(), groupsOf = {}, moduleId = 'vt
   const story = pc || f.generated || bioPlain.length + plain(gmHtml).length >= 60 || headers.concept || headers.ambition
   if (!story) return null
 
-  const clan = sheet.clan || spec.vampire?.clan || (a.items ?? []).find(i => i.type === 'clan')?.name || ''
+  const clan = sheet.clan || spec.vampire?.clan || (a.items ?? []).find(i => i.type === 'clan')?.name || f.light?.clan || ''
   const kind = sheet.charType || (a.type === 'spc' ? sys.spcType : a.type) || ''
   const sect = sheet.sect || ''
   const concept = f.title || spec.title || sheet.concept || headers.concept || ''

@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.62.0 |
+| vtm-chronicle-forge | 0.63.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -67,6 +67,11 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+
+## What changed recently (2026-12-18): Forge 0.63.0 Import coterie
+
+Poorly asked to import a coterie "so that they exist in the world now": not character sheets, just them (members, their thing, history). Chose light characters for members not in the world yet. Register tab, **Import coterie**: a coterie file (`vtm-chronicle-forge/docs/coterie-file.md`, example JSON beside it) or a pasted write-up sorted by one AI call (`sortWriteUp`, area forge.register, `usePreset: false, motifs: false`, temperature 0.1). One click makes the Coteries group + Domain + roles + visibility, a Register record, a Forge Lore journal (word for word), a Memory section "Coterie: <name>", light SPCs (no dots, flag `vtm-chronicle-forge.light`, folder named for the coterie), the haven in Airbnb held by the group, and members' phone blocks (reuses phone-world applyPhone). Undo per import (Register journal flag `coterieImports`). Code: `scripts/coterie-plan.js` (pure), `coterie-world.js`, `coterie-import-ui.js`; small changes in `register-tab.js`, `world-cast.js` (clan from the light flag), `ai.js` (motifs option), `forge.js` (api). Test: `tests/forge-coterie-import-test.mjs` (64, stand-in documents). Branch `claude/project-thread-y7lqjo`. Untested in Foundry.
 
 ## What changed recently (2026-12-18): Forge 0.62.0 Phone & city
 

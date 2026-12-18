@@ -1,0 +1,111 @@
+{
+  "format": "vtm-forge-coterie",
+  "schemaVersion": 1,
+  "coterie": {
+    "name": "The Neon Saints",
+    "aliases": [
+      "the Saints"
+    ],
+    "type": "coterie",
+    "summary": "Anarch fixers who run the after-hours economy on Fremont.",
+    "thing": "They sell anything that can't be bought in daylight: blood bags, clean IDs, quiet rooms.",
+    "publicFace": "A bail-bonds office and a 24-hour pawn shop.",
+    "goals": "Own every favor on Fremont before the Prince notices.",
+    "structure": "Rosa decides; everyone else has one job.",
+    "territory": "Fremont Street east of Las Vegas Boulevard.",
+    "history": "They came together in 2016 after the Baron of Fremont was staked.",
+    "customs": "Nobody feeds inside the pawn shop.",
+    "notes": [
+      {
+        "title": "Calling card",
+        "text": "A saint candle left burning where a job was done."
+      }
+    ],
+    "secrets": "Rosa sold the Baron out.",
+    "hooks": [
+      "A candle turns up at a crime scene they had nothing to do with."
+    ],
+    "currentMoves": [
+      "Buy the debts of the Golden Calf's pit bosses"
+    ],
+    "standing": "Noticed",
+    "allies": [
+      {
+        "name": "The Rack Rats",
+        "note": "Share feeding grounds"
+      }
+    ],
+    "rivals": [
+      {
+        "name": "The Court of Sand",
+        "note": "The Prince's people want Fremont back"
+      }
+    ],
+    "resources": [
+      {
+        "name": "Lucky Seven Pawn",
+        "note": "Open all night"
+      }
+    ],
+    "domain": {
+      "sect": "Anarch",
+      "territoryName": "East Fremont",
+      "rack": "Tourists at the Fremont canopy after 2 AM",
+      "threats": [
+        {
+          "name": "Metro vice squad",
+          "status": "Monitoring"
+        }
+      ]
+    },
+    "haven": {
+      "name": "The Saints' loft",
+      "where": "520 Fremont St, Las Vegas",
+      "tenure": "rent",
+      "rent": 2200,
+      "livesHere": true,
+      "havenText": "Above the pawn shop. Steel shutters."
+    },
+    "seenBy": "gm"
+  },
+  "members": [
+    {
+      "name": "Rosa Valdez",
+      "role": "Leader",
+      "kind": "vampire",
+      "clan": "Brujah",
+      "concept": "Ex-union organizer",
+      "sire": "Unknown",
+      "generation": 11,
+      "ambition": "Rule Fremont",
+      "desire": "Get the pawn shop's debts paid tonight",
+      "appearance": "Fifties, silver braid, work boots.",
+      "bio": "Organized casino workers in the 90s. Embraced on a picket line.",
+      "secrets": "Sold out the Baron.",
+      "portrait": "",
+      "ties": [
+        {
+          "name": "Eli Park",
+          "relation": "protege",
+          "note": "She trusts him more than she should."
+        }
+      ]
+    },
+    {
+      "name": "Eli Park",
+      "role": "Fixer",
+      "kind": "ghoul",
+      "concept": "Pawn shop clerk",
+      "bio": "Knows a price for everything.",
+      "phone": {
+        "number": "(702) 555-0177",
+        "contacts": [
+          {
+            "who": "Rosa Valdez",
+            "as": "Boss"
+          }
+        ]
+      }
+    }
+  ]
+}
