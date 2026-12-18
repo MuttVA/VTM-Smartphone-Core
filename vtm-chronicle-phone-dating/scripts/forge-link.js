@@ -78,9 +78,12 @@ export async function draftReply (actor, candId) {
   const me = myProfile(actor)
   const R = RESONANCE_INFO[prof.resonance] ?? RESONANCE_INFO.none
   const chat = m.msgs.slice(-14).map(x => `${x.from === 'me' ? me.name || 'Them' : prof.name}: ${x.text}`).join('\n') || '(nothing yet)'
+  // 0.6.3: a profile a Forge character plays: the chat stays in their voice, without giving them away
+  const who = prof.actorId ? game.actors.get(prof.actorId) : null
+  const behind = who ? `\nWho is really behind this profile (never say it, never hint at anything supernatural): ${who.name}. ${characterSketch(who)}` : ''
   const date = m.date ? `\nThey have ${m.status === 'dateSet' ? 'agreed to meet' : 'been asked to meet'} at ${m.date.place}${m.date.when ? `, ${m.date.when}` : ''}.` : ''
   const prompt = `You are ${prof.name}, ${prof.age}, ${prof.job} in ${prof.area || chronicleCity()}. Bio: "${prof.bio}".
-Your mood right now: ${R.emotion}. How keen you are on this person (0-100): ${sec.interest}.${sec.secret ? `\nSomething true about you that you would not say outright: ${sec.secret}` : ''}${date}
+Your mood right now: ${R.emotion}. How keen you are on this person (0-100): ${sec.interest}.${sec.secret ? `\nSomething true about you that you would not say outright: ${sec.secret}` : ''}${behind}${date}
 You matched with ${me.name || 'someone'}${me.bio ? ` (their bio: "${me.bio}")` : ''}.
 The chat so far:
 ${chat}
@@ -89,6 +92,14 @@ Write ${prof.name}'s next message: one or two short texts' worth, casual, lower 
 Return {"text": "..."}`
   const reply = await api.ask(prompt, { system: system(), json: true, temperature: 0.95, withMemory: false, timeout: 45000, area: 'bleedr.chat' })
   return String(reply?.text ?? '').trim().slice(0, 600)
+}
+
+/** A few plain lines about a character from their sheet (the Forge's concept and description), for the voice. */
+function characterSketch (actor) {
+  const sys = actor?.system ?? {}
+  const strip = v => String(v ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const bits = [sys.concept, sys.headers?.concept, sys.biography, sys.description, sys.bio].map(strip).filter(Boolean)
+  return bits.join(' ').slice(0, 500)
 }
 
 export const FORGE_MODULE = FORGE_ID

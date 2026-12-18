@@ -2073,6 +2073,16 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     /** 0.9 (GM): tap a line (`by` is who's listening, for your eyes only), or take the tap off. */
     tap: (actorId, by = '') => (game.user.isGM ? updateLine(actorId, { tapped: true, by: String(by ?? '') }) : Promise.resolve()),
     untap: (actorId) => (game.user.isGM ? updateLine(actorId, { tapped: false }) : Promise.resolve()),
+    /** 0.10 (GM): hide or show a character's caller ID (the Lines tab's "No caller ID"). */
+    setHideId: (actorId, hide = true) => (game.user.isGM ? updateLine(actorId, { hideId: !!hide }) : Promise.resolve()),
+    /** 0.10: whether a character's calls show "No caller ID". */
+    hidesId: (actorId) => !!getLines()[actorId]?.hideId,
+    /** 0.10 (GM): take a character's number away (Calls hands them a fresh one on the next load). The Forge's Undo uses it. */
+    clearNumber: async (actorId) => {
+      if (!game.user.isGM || !actorId) return
+      const journal = await ensureStoreJournal()
+      if (journal && getNumbers()[actorId]) await journal.update({ [`flags.${MODULE_ID}.numbers.-=${actorId}`]: null })
+    },
     isTapped: (actorId) => !!getLines()[actorId]?.tapped,
     /** 0.9 (GM): the wiretap log, newest first. */
     tapLog: () => Object.values(getTapLog()).sort((a, b) => b.at - a.at)

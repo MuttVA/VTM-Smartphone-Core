@@ -20,6 +20,8 @@ import { ITEM_KINDS } from './spec-item.js'
 import { startEditSpc } from './create-tab.js'
 import { startEditProfile, startConversion } from './profile-tab.js'
 import { openRevise } from './revise-app.js'
+import { openPhoneSetup } from './phone-ui.js'
+import { anyPhoneAppOn, phoneSetupOf } from './phone-world.js'
 import { LORE_KINDS } from './spec-lore.js'
 import { saveLoreToMemory, markLoreSavedToMemory } from './build-lore.js'
 import { saveRecapToMemory, markRecapSavedToMemory } from './build-session.js'
@@ -71,6 +73,9 @@ export function drawRoster (app) {
   const editButton = (a, meta) => generated(a) && a.getFlag(MODULE_ID, meta.editKind === 'spc' ? 'spec' : 'sheet')
     ? `<button type="button" data-act="edit-${meta.editKind}" data-id="${a.id}" title="Pull this character back into ${meta.editKind === 'spc' ? 'Create' : 'Profile'} to revise it"><i class="fa-solid fa-pen-to-square"></i></button>`
     : ''
+  // 0.62.0: Phone & city (number, contacts, pins, Airbnb, Tinder) with Undo
+  const phoneOn = anyPhoneAppOn()
+  const phoneButton = a => (phoneOn ? `<button type="button" data-act="phone-actor" data-id="${a.id}" class="${phoneSetupOf(a) ? 'vtm-forge-on' : ''}" title="${phoneSetupOf(a) ? 'Phone & city: set up by the Forge (open to add more or undo)' : 'Phone & city: their number, who has them saved, map pins, Airbnb places, a Tinder profile'}"><i class="fa-solid fa-mobile-screen-button"></i></button>` : '')
   // 0.51.0: Revise (new concept or fine-tune, side by side, with undo) for every character
   const reviseButton = a => `<button type="button" data-act="revise-actor" data-id="${a.id}" title="Revise: rewrite the concept or fine-tune stats, powers and bio, with a side-by-side preview and undo"><i class="fa-solid fa-feather-pointed"></i></button>`
 
@@ -85,7 +90,7 @@ export function drawRoster (app) {
         <img src="${esc(a.img)}" alt="">
         <div class="vtm-forge-npc-text"><strong>${esc(a.name)}</strong><small>${esc(meta.label)}${generated(a) ? ' · <span class="vtm-forge-ai">Forge</span>' : ''}</small></div>
         <button type="button" data-act="open-actor" data-id="${a.id}" title="Open the sheet"><i class="fa-solid fa-file-lines"></i></button>
-        ${editButton(a, meta)}${reviseButton(a)}${a.type === 'spc' && !a.getFlag(MODULE_ID, 'convertedTo') ? `<button type="button" data-act="convert-actor" data-id="${a.id}" title="Make a full profile: a complete sheet and book profile from this Quick SPC, taking over all its links"><i class="fa-solid fa-arrow-up-right-dots"></i></button>` : ''}
+        ${editButton(a, meta)}${reviseButton(a)}${phoneButton(a)}${a.type === 'spc' && !a.getFlag(MODULE_ID, 'convertedTo') ? `<button type="button" data-act="convert-actor" data-id="${a.id}" title="Make a full profile: a complete sheet and book profile from this Quick SPC, taking over all its links"><i class="fa-solid fa-arrow-up-right-dots"></i></button>` : ''}
         ${meta.clonable ? `<button type="button" data-act="copy-toggle" data-id="${a.id}" title="Make more of this SPC"><i class="fa-solid fa-clone"></i></button>` : ''}
         <button type="button" data-act="delete-actor" data-id="${a.id}" title="Delete this character"><i class="fa-solid fa-trash"></i></button>
       </li>${rs.copyFor === a.id ? `<li class="vtm-forge-copyform"><label class="vtm-forge-inline">Make <input type="number" name="copyCount" min="1" max="50" value="${rs.copyCount}"> more of ${esc(a.name)}</label><button type="button" class="vtm-forge-primary" data-act="copy-go" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make copies</button><button type="button" data-act="copy-toggle" data-id="${a.id}">Cancel</button></li>` : ''}`
@@ -149,6 +154,7 @@ export function bindRoster (app, root, on, val) {
   }
 
   on('[data-act="revise-actor"]', (e, n) => { const a = game.actors.get(n.dataset.id); if (a) openRevise(a) })
+  on('[data-act="phone-actor"]', (e, n) => { const a = game.actors.get(n.dataset.id); if (a) openPhoneSetup(a) })
   // 0.53.0: Quick SPC -> full character, on the Profile tab
   on('[data-act="convert-actor"]', async (e, n) => {
     const a = game.actors.get(n.dataset.id)

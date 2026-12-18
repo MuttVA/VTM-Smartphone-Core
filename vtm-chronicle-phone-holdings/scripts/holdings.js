@@ -131,7 +131,7 @@ Hooks.once('ready', () => {
     /** GM: a raid, robbery or shakedown on a place. { propId, why, closeFor } */
     hit: (spec) => request('stHit', spec),
     /** GM: hand a listing to a character or coterie. tenure own | rent | mortgage | squat; bills: put its bills on Lifestyle. */
-    grant: (listingId, ownerId, { sheet = true, tenure = 'own', bills = false } = {}) => request('stGrant', { listingId, ownerId, sheet, tenure, bills }),
+    grant: (listingId, ownerId, { sheet = true, tenure = 'own', bills = false, quiet = false } = {}) => request('stGrant', { listingId, ownerId, sheet, tenure, bills, quiet }),
     /** The coterie's haven (a place it holds that someone lives in), or null. Coteries shows it as the coterie's Haven. */
     havenFor: (coterieId) => havenFor(coterieId),
     /** Change a place's haven side: { sleepers: [actorId], traits: [{kind, name, dots, note}], havenText, ownerNotes }. */
@@ -145,7 +145,9 @@ Hooks.once('ready', () => {
     /** 0.4.6, GM: add or replace a listing ({ name, type: haven|front|club|blood, area, address, blurb, price, rent, rentEvery, haven, herd, host, hidden }). Returns { status, id }. */
     saveListing: (listing) => request('stSaveListing', { listing }),
     /** 0.4.6, GM: delete a listing. */
-    deleteListing: (listingId) => request('stDeleteListing', { listingId })
+    deleteListing: (listingId) => request('stDeleteListing', { listingId }),
+    /** 0.4.8, GM: take a place away. quiet: no notice to the owner (the Forge's Undo). */
+    remove: (propId, { why = '', quiet = false } = {}) => request('stRemove', { propId, why, quiet })
   }
   if (!game.modules.get('vtm-chronicle-phone')?.active) ui.notifications.error('Holdings needs the VtM Chronicle Phone module.')
 })

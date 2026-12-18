@@ -19,6 +19,7 @@ A full example is in [`character-blueprint.example.json`](character-blueprint.ex
   "creation": {},
   "mechanics": {},
   "nightfeed": {},
+  "phone": {},
   "assets": {}
 }
 ```
@@ -91,6 +92,36 @@ The other generator's block (for example `spc` in a Profile blueprint) is left o
 ## `nightfeed`
 
 `mode` (`auto`, `yes`, `none`), `history` (`none`, `few`, `some`, `lots`), `notes`. This fills the Nightfeed account fold-out. Nightfeed itself writes the account when the actor is created, as before. No account is made at import.
+
+## `phone` (Forge 0.62.0)
+
+What the phone apps know about the character the moment the actor is created: their number, who already has them saved, map pins, places they hold on Airbnb and a Tinder profile. It fills the **Phone & city** fold-out on the Create and Profile tabs. Only what you write here is set up. Nothing is invented, and nothing is texted, rung or sent to a player. Each part needs its app to be on; a part whose app is off is skipped and listed as skipped.
+
+For a character that already exists, use the phone button on the Forge **Roster** (it opens the same form with a **Set up** button). The **Undo the setup** button there takes back everything the Forge made.
+
+```json
+"phone": {
+  "number": "(702) 555-0142",
+  "hideCallerId": false,
+  "contacts": [
+    { "who": "Delphine Okafor", "as": "Marco (Golden Calf)", "title": "pit boss", "note": "Owes her for 2019.", "favorite": true }
+  ],
+  "places": [
+    { "label": "Golden Calf back room", "where": "Golden Calf Casino, Fremont Street", "kind": "business", "show": "everyone", "note": "Invite only" }
+  ],
+  "airbnb": [
+    { "name": "Marco's condo", "type": "haven", "tenure": "rent", "where": "200 W Sahara Ave, Las Vegas", "rent": 1800, "livesHere": true, "havenText": "A gun safe behind the wardrobe." }
+  ],
+  "tinder": { "name": "Marc", "age": 49, "job": "Hospitality", "bio": "Old Vegas.", "intent": "Drinks, then we'll see", "for": ["Delphine Okafor"], "secret": "Reports every date back." }
+}
+```
+
+- **Calls.** `number`: 7 or 10 digits, any punctuation. Leave it out and Calls hands them a random number as before. `hideCallerId: true` makes their calls show "No caller ID" (`unlisted` means the same).
+- **Contacts.** `contacts`: one entry per character who already has them saved. `who` is that character's name (full name, or a first name only one character has). `as` is the name it's saved under (default: their real name). `title` and `note` show on the contact card. `favorite: true` stars them, in Calls too. A player character's entry goes into their player's phone.
+- **Nocturne Maps.** `places`: pins. `where` is an address or place name, found with the map's own search, or the label of a pin that's already on the map. `kind` is one of pin, elysium, feeding, haven, heat, seen, business, nightlife, transit, watched, danger, kill. `show` is `gm` (only you, the default), `everyone`, or `coterie` (the coterie picked on the tab, else a coterie they're in).
+- **Airbnb.** `airbnb` (or `holdings`): places they hold. `type`: haven, front, club or blood. `tenure`: own, rent, mortgage or squat. Also `where`, `area`, `blurb`, `haven` and `herd` dots (0-5), `price`, `rent`. If an Airbnb listing of that name exists and nobody holds it, that listing is used. Otherwise a new one is made, kept off the market. A haven has them sleeping there (`livesHere: false` to change that). `havenText` is what the haven is like inside. Airbnb puts its own pin on the map, so don't list the same place under `places` as well. No bills are added, and no Backgrounds are added to the sheet (the Forge already wrote those).
+- **Tinder.** `tinder`: a profile on the deck that this character plays. Use it for bait, a cover, or a hunter's lure. `name` (default: their first name), `age`, `job`, `area`, `bio`, `intent`, `opener`, `prompts` `[{ "q", "a" }]` (up to 3), `photo` (default: their portrait), `resonance`, `interest` (0-100), `difficulty` (1-9), `secret` (only you see it), `for` (the characters it's shown to; leave it out for everyone), `hidden: true` (kept off the deck). AI replies speak in that character's voice without giving them away.
+- Setting up a second time keeps what's already there and adds the rest. A Quick SPC made with copies gets the setup on the first actor only.
 
 ## `assets`
 

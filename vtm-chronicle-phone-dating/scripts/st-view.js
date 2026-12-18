@@ -77,7 +77,7 @@ function rosterHtml (state) {
       const sec = secretOf(p.id)
       const tag = p.gone ? 'Dead' : p.active === false ? 'Hidden' : p.forActors.length ? `For ${p.forActors.map(id => game.actors.get(id)?.name ?? '?').join(', ')}` : 'Everyone'
       return `<li><button class="nc-row${p.gone || p.active === false ? ' gone' : ''}" data-st="edit" data-id="${esc(p.id)}">${photoHtml(p, 'nc-avatar')}
-        <span class="nc-row-main"><strong>${esc(p.name)}, ${esc(p.age)}</strong><span><b class="nc-res" style="--res:${R.color}">${esc(R.label)}${p.intensity !== 'fleeting' && p.intensity !== 'none' ? ` · ${esc(INTENSITY_INFO[p.intensity].label)}` : ''}</b> ${esc(p.job)}</span></span>
+        <span class="nc-row-main"><strong>${esc(p.name)}, ${esc(p.age)}</strong>${p.actorId && game.actors.get(p.actorId) ? ` <span class="nc-row-actor" title="Played by this character (set up in the Forge)"><i class="fa-solid fa-masks-theater"></i> ${esc(game.actors.get(p.actorId).name)}</span>` : ''}<span><b class="nc-res" style="--res:${R.color}">${esc(R.label)}${p.intensity !== 'fleeting' && p.intensity !== 'none' ? ` · ${esc(INTENSITY_INFO[p.intensity].label)}` : ''}</b> ${esc(p.job)}</span></span>
         <span class="nc-row-side nc-row-tag">${esc(tag)}<br>${sec.replyMode === 'gm' ? 'GM answers' : `${sec.interest}% keen`}</span></button></li>`
     }).join('')}</ul>` : `<div class="nc-empty"><i class="fa-solid fa-address-book"></i><strong>No profiles yet</strong><span>Add one, roll a random one${forge ? ', or have the Forge write a few' : ''}. Players only see who you put here.</span></div>`}`
 }

@@ -927,7 +927,7 @@ const OPS = {
   },
 
   /** Hand a listing to a character or coterie with no offer (free, owned outright, no bills unless asked). */
-  async stGrant ({ listingId, ownerId, sheet = true, tenure = 'own', bills = false }) {
+  async stGrant ({ listingId, ownerId, sheet = true, tenure = 'own', bills = false, quiet = false }) {
     const state = getState()
     const listing = state.listings.find(l => l.id === listingId)
     if (!listing || !game.actors.get(ownerId) || state.props.some(p => p.listingId === listing.id)) return { status: 'error' }
@@ -938,19 +938,22 @@ const OPS = {
     state.requests = state.requests.filter(r => r.listingId !== listing.id)
     logLine(state, `${ownerName(ownerId)} was given ${prop.name}`)
     await saveState(state)
-    await notify(ownerId, 'Keys', `${prop.name} is yours now.`, { propId: prop.id })
+    // 0.4.8: quiet = the Forge setting up a new character's places (no "Keys" notice)
+    if (!quiet) await notify(ownerId, 'Keys', `${prop.name} is yours now.`, { propId: prop.id })
     wire('holdings.granted', { title: `${ownerName(ownerId)} now holds ${prop.name}`, actorId: ownerId, location: locOf(prop), data: { propId: prop.id } })
     return { status: 'ok', propId: prop.id }
   },
 
   /** Take a place away (lost, seized, burned down, evicted). Sheet items, bills and the pin go with it. */
-  async stRemove ({ propId, why = '', how = 'lost' }) {
+  async stRemove ({ propId, why = '', how = 'lost', quiet = false }) {
     const state = getState()
     const idx = state.props.findIndex(p => p.id === propId)
     if (idx < 0) return { status: 'error' }
     const prop = await letGo(state, idx, how)
     logLine(state, `${ownerName(prop.ownerId)} lost ${prop.name}`)
     await saveState(state)
+    // 0.4.8: the Forge's Undo takes a place back without telling anyone
+    if (quiet) return { status: 'ok' }
     await notify(prop.ownerId, prop.name, why ? `Gone. ${why}` : 'It isn\'t yours anymore.')
     wire('holdings.lost', { title: `${ownerName(prop.ownerId)} lost ${prop.name}`, detail: why, actorId: prop.ownerId, severity: 'warn', data: { propId, how } })
     return { status: 'ok' }

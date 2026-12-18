@@ -29,6 +29,7 @@ import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } fro
 import { addMembers } from './register-world.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
+import { newPhone, phonePanel, bindPhone, setupNewActor, phoneDoneHtml, openPhoneSetup } from './phone-ui.js'
 import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachments, portraitForAi, portraitLine, describeFromPortrait } from './portrait.js'
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
 import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
@@ -47,7 +48,7 @@ export function newCreateState () {
   return {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
-    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null,
+    created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), phone: newPhone(), joinOrg: null,
     blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
   }
 }
@@ -57,7 +58,7 @@ export function startSpc (cs, { request, spcType, coterieId }) {
   resetResults(cs)
   cs.rulesSince = 0
   cs.rulesCheck = null
-  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
+  Object.assign(cs, { mode: 'spc', request, spcType, tier: '', coterieId: coterieId ?? '', qty: 1, vocab: null, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', autostart: true, brief: newBrief(), nightfeed: newNightfeed(), phone: newPhone(), joinOrg: null, blueprint: null, lockConflicts: [], lockAck: false })
 }
 
 /**
@@ -146,7 +147,8 @@ function createdCard (cs) {
       <h3><i class="fa-solid fa-circle-check"></i> ${c.edited ? `Saved changes to ${esc(a.name)}` : `${esc(a.name)} is in your world`}</h3>
       <p>${c.edited ? 'Updated in place.' : 'Created in the <strong>Forge</strong> actors folder.'}${c.group.length ? ` Also made: ${c.group.map(g => esc(g.name)).join(', ')}.` : ''}</p>
       <div class="vtm-forge-row"><label class="vtm-forge-inline">Make <input type="number" name="more" min="1" max="50" value="${cs.more}"> more of them</label><button type="button" data-act="more" data-id="${a.id}"><i class="fa-solid fa-clone"></i> Make more</button><span class="vtm-forge-quiet">Each is its own actor with identical stats, numbered.</span></div>
-      <div class="vtm-forge-row"><button type="button" data-act="open-actor" data-id="${a.id}"><i class="fa-solid fa-file-lines"></i> Open sheet</button><button type="button" data-act="another">Make another</button></div>
+      ${c.phone?.length ? `<h4><i class="fa-solid fa-mobile-screen-button"></i> Phone &amp; city</h4>${phoneDoneHtml(c.phone)}` : ''}
+      <div class="vtm-forge-row"><button type="button" data-act="open-actor" data-id="${a.id}"><i class="fa-solid fa-file-lines"></i> Open sheet</button>${c.edited ? '' : `<button type="button" data-act="phone-setup" data-id="${a.id}" title="Their number, who has them saved, map pins, Airbnb places and Tinder profile; Undo is here too"><i class="fa-solid fa-mobile-screen-button"></i> Phone setup</button>`}<button type="button" data-act="another">Make another</button></div>
     </section>`
   }
   return `<section class="vtm-forge-card vtm-forge-done">
@@ -190,6 +192,7 @@ export function drawCreate (app, info) {
       ${cs.mode === 'spc' ? briefPanel(cs.brief, cs.spcType, { busy: !!cs.busy, kind: 'SPC' }) : ''}
       ${cs.mode === 'spc' ? motifsPanel({ busy: !!cs.busy }) : ''}
       ${cs.mode === 'spc' && !cs.editActorId ? nightfeedPanel(cs.nightfeed ??= newNightfeed(), { busy: !!cs.busy }) : ''}
+      ${cs.mode === 'spc' && !cs.editActorId ? phonePanel(cs.phone ??= newPhone(), { busy: !!cs.busy }) : ''}
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait (or pick one below) and leave the description blank to build the SPC from the image alone. The image becomes their portrait unless you choose another.</p>' : ''}
       ${cs.mode === 'spc' && !cs.prepared ? portraitPanel(cs, { busy: !!cs.busy, compact: true }) : ''}
@@ -302,6 +305,8 @@ export function bindCreate (app, root, on, val) {
     }
   }, on, val, redraw)
   bindNightfeed(() => (cs.nightfeed ??= newNightfeed()), on, redraw)
+  bindPhone(() => (cs.phone ??= newPhone()), on, redraw)
+  on('[data-act="phone-setup"]', (e, n) => openPhoneSetup(game.actors.get(n.dataset.id)))
   bindPortrait(cs, on, redraw)
   restoreGallery(root, cs)
   bindStyle(on, redraw)
@@ -515,6 +520,9 @@ export function bindCreate (app, root, on, val) {
           const { actor, group } = await commitSpc(cs.prepared, { ...meta, qty: cs.qty, flags: feedFlags(cs.nightfeed) })
           cs.created = { kind: 'spc', actor, group }
           for (const a of [actor, ...group]) await stampActor(a, cs)
+          // 0.62.0: Phone & city (number, contacts, pins, Airbnb, Tinder) for the first one only
+          cs.created.phone = await setupNewActor(actor, cs.phone, { coterieId: cs.coterieId })
+          if (cs.created.phone.length && group.length) cs.created.phone.push({ ok: false, app: 'calls', text: `Only ${actor.name} got the phone setup; the copies have their own numbers and nothing else.` })
           if (cs.rulesSince) await keepRules([actor, ...group], rulesSummary({ since: cs.rulesSince, check: cs.rulesCheck }))
           // 0.40.0: a new member made from the Register joins its organization, with their rank
           if (cs.joinOrg) {
@@ -546,6 +554,7 @@ export function bindCreate (app, root, on, val) {
     cs.qty = 1
     cs.attachments = []
     cs.editActorId = ''
+    cs.phone = newPhone()
     cs.blueprint = null
     cs.lockConflicts = []
     cs.lockAck = false

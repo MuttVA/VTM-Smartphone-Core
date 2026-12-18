@@ -28,6 +28,9 @@ import { registerCastJournal, castOfWorld, syncCastJournal, setCastFlags } from 
 import { STANCES } from './world-cast.js'
 import { SPC_TYPES, TIER_GUIDE, normalizeSpc } from './spec-spc.js'
 import { feedFlags, newNightfeed } from './nightfeed-ui.js'
+import { openPhoneSetup } from './phone-ui.js'
+import { applyPhone, undoPhone, phoneSetupOf } from './phone-world.js'
+import { readPhoneBlock } from './phone-plan.js'
 import { openRevise, addReviseButton } from './revise-app.js'
 import { startConversion } from './profile-tab.js'
 import { withLibrary } from './library-menu.js'
@@ -272,8 +275,9 @@ Hooks.once(`${CORE_ID}.ready`, () => {
      * makes numbered copies, as the Create tab does. Returns { actor, copies }.
      *   await api.quickSpc({ request: 'bouncer at the Neon Saint', spcType: 'ghoul', stance: 'enemy' })
      * 0.41.0: nightfeed { mode: 'auto'|'yes'|'none', notes, history: 'none'|'few'|'some'|'lots' } sets up their Nightfeed account.
+     * 0.62.0: phone: a blueprint "phone" block (number, hideCallerId, contacts, places, airbnb, tinder), set up on the first actor.
      */
-    async quickSpc ({ request, spcType = '', tier = '', depth = 'quick', stance = '', place = '', qty = 1, nightfeed = null } = {}) {
+    async quickSpc ({ request, spcType = '', tier = '', depth = 'quick', stance = '', place = '', qty = 1, nightfeed = null, phone = null } = {}) {
       if (!game.user.isGM) throw new Error('The Forge is GM-only.')
       if (!isConfigured()) throw new Error('Set up the AI connection first (Forge → Connection tab).')
       if (!String(request ?? '').trim()) throw new Error('Describe the character first.')
@@ -311,9 +315,30 @@ Hooks.once(`${CORE_ID}.ready`, () => {
         }
       }
       await keepRules([actor, ...copies], rules)
+      const plan = phone ? readPhoneBlock(phone).plan : null
+      const phoneDone = actor && plan ? (await applyPhone(actor, plan)).lines : []
       // 0.56.0: rules = which presets wrote it and what the banned-phrase check found (one line)
-      return { actor, copies, rules: rulesLine(rules) }
+      return { actor, copies, rules: rulesLine(rules), phone: phoneDone }
     },
+    /**
+     * 0.62.0 (GM): set up a character on the phone apps from a blueprint "phone" block: Calls number and
+     * caller ID, who has them in Contacts, Nocturne Maps pins, Airbnb places, a Tinder profile. With no
+     * block, opens the Phone setup window. Resolves to [{ ok, app, text }] (one per thing done or skipped).
+     *   await api.phoneSetup(actor, { number: '702-555-0142', contacts: [{ who: 'Vincent Graves', as: 'Marco' }] })
+     */
+    async phoneSetup (actorOrId, block = null) {
+      const actor = typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId
+      if (!actor) throw new Error('No such character.')
+      if (!block) { openPhoneSetup(actor); return [] }
+      const warnings = []
+      const plan = readPhoneBlock(block, warnings).plan
+      if (!plan) return warnings.map(text => ({ ok: false, app: 'calls', text }))
+      return [...(await applyPhone(actor, plan)).lines, ...warnings.map(text => ({ ok: false, app: 'calls', text }))]
+    },
+    /** 0.62.0 (GM): take back what phoneSetup made for a character. Resolves to the lines of what was undone. */
+    undoPhoneSetup: (actorOrId) => undoPhone(typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId),
+    /** 0.62.0: the last phone setup kept on a character ({ plan, made, done, at }), or null. */
+    phoneSetupOf: (actorOrId) => phoneSetupOf(typeof actorOrId === 'string' ? game.actors.get(actorOrId) : actorOrId),
     /**
      * Build documents from a hand-written spec, exactly as if the AI had returned it, without
      * spending a request. mode: 'spc' | 'power' | 'feature' | 'gear'; raw: the JSON object.

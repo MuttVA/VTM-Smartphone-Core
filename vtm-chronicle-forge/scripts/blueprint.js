@@ -6,7 +6,7 @@
  *
  * A blueprint is a versioned JSON file that fills the Create tab (SPC) or the
  * Profile tab: the settings, the description, every Character brief field with
- * its Must/Lean, tones, ties, avoid, notes, Nightfeed, creation requirements
+ * its Must/Lean, tones, ties, avoid, notes, Nightfeed, Phone & city (0.62.0), creation requirements
  * (XP), mechanics (guided, or EXACT and locked: see blueprint-lock.js) and a
  * portrait path. The full format is in docs/character-blueprint.md, with an
  * example beside it.
@@ -18,6 +18,7 @@
 import { BRIEF_FIELDS, TONES, TIE_ROLES, NOTES_MAX, newBrief, briefFieldId } from './brief.js'
 import { lockCount, lockedText, sheetIsComplete, sheetGaps, SHEET_SCHEMA, SPC_SCHEMA } from './blueprint-lock.js'
 import { FOCUS } from './style.js'
+import { readPhoneBlock, phoneSummary, phoneBlock, mergePhone, newPhone } from './phone-plan.js'
 
 const listKeys = schema => Object.entries(schema).filter(([, s]) => s.kind === 'list' || s.kind === 'map').map(([k]) => k)
 const SHEET_KEYS = listKeys(SHEET_SCHEMA)
@@ -245,6 +246,9 @@ export function readBlueprint (json, ctx = {}) {
     if (str(nf0.notes)) nightfeed.notes = str(nf0.notes, 4000)
   }
 
+  // ---- phone & city (0.62.0): Calls, Contacts, Maps, Airbnb, Tinder
+  const phone = readPhoneBlock(json.phone, warnings).plan
+
   // ---- assets
   const a = isObj(json.assets) ? json.assets : {}
   const assets = {}
@@ -255,7 +259,7 @@ export function readBlueprint (json, ctx = {}) {
   }
   if (a.replacePortrait === true) assets.replacePortrait = true
 
-  const data = { schemaVersion: BLUEPRINT_VERSION, format: BLUEPRINT_FORMAT, generator, metadata, settings, request, brief: { fields, lean, tones, ties, avoid, notes }, creation, mechanics, nightfeed, assets }
+  const data = { schemaVersion: BLUEPRINT_VERSION, format: BLUEPRINT_FORMAT, generator, metadata, settings, request, brief: { fields, lean, tones, ties, avoid, notes }, creation, mechanics, nightfeed, phone, assets }
   const summary = summarize(data, ctx)
   return { ok: true, errors, warnings, data, summary }
 }
@@ -282,6 +286,7 @@ export function summarize (data, ctx = {}) {
     skipsSheetStep: data.generator === 'profile' && mech.mode === 'exact' && mech.complete !== false && !!ctx.vocab && sheetIsComplete(mech.block, ctx.vocab) && !sheetGaps(mech.block).length,
     xp: data.creation.startingXP != null || data.creation.xpLog?.length ? `${data.creation.startingXP ?? '?'} XP${data.creation.xpLog?.length ? `, ${data.creation.xpLog.length} advancement${data.creation.xpLog.length === 1 ? '' : 's'} logged (${data.creation.xpLog.reduce((s, x) => s + x.cost, 0)} spent)` : ''}` : 'None',
     nightfeed: data.nightfeed ? [data.nightfeed.mode && `mode ${data.nightfeed.mode}`, data.nightfeed.history && `${data.nightfeed.history} history`, data.nightfeed.notes && 'a note'].filter(Boolean).join(', ') || 'Empty' : 'Not set',
+    phone: phoneSummary(data.phone),
     portrait: data.assets.portrait || ''
   }
 }
@@ -347,6 +352,12 @@ export function applyBlueprint (state, data, { tab, mode = 'replace', tieChoices
     state.nightfeed = { ...(merge ? state.nightfeed ?? newNightfeed() : newNightfeed()), ...data.nightfeed, open: true }
     changed.push('Twitter account')
   } else if (!merge) state.nightfeed = newNightfeed()
+
+  // 0.62.0: Phone & city: replace takes the blueprint's plan (or none); merge adds to the tab's
+  if (data.phone) {
+    state.phone = { ...(merge ? mergePhone(state.phone, data.phone) : { ...newPhone(), ...data.phone }), jsonDraft: null, jsonError: '', open: true }
+    changed.push('phone & city')
+  } else if (!merge) state.phone = newPhone()
 
   // creation, mechanics and metadata ride on the tab as its blueprint
   const prev = merge ? state.blueprint : null
@@ -432,6 +443,7 @@ export function exportBlueprint (state, tab, { generated = null, lockGenerated =
     creation: { ...(bp.creation ?? {}) },
     mechanics,
     nightfeed: nf ? { mode: nf.mode, history: nf.history, notes: String(nf.notes ?? '').trim() } : { mode: 'auto', history: 'some', notes: '' },
+    phone: phoneBlock(state.phone),
     assets: state.portraitPath ? { portrait: state.portraitPath } : {}
   }
 }

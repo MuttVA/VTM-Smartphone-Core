@@ -1661,3 +1661,22 @@ body.vtmc-ui .vtm-forge-brief-tone.on { border-color: var(--vtmc-line-accent); c
 .vtm-forge-revise-history ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .vtm-forge-revise-history li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vtm-forge-own { border-left: 2px solid #c9a227; padding-left: 8px; margin-bottom: 6px; }
+
+/* ---------- Phone & city (0.62.0) ---------- */
+.vtm-forge-phone { margin-top: 6px; }
+.vtm-forge-phone > summary > i { color: #3ddc97; }
+.vtm-forge-phone-calls { flex-wrap: wrap; gap: 10px; margin: 6px 0; }
+.vtm-forge-phone-calls input[type="text"] { width: 150px; }
+.vtm-forge-phone-list, .vtm-forge-phone-done { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vtm-forge-phone-list li, .vtm-forge-phone-done li { display: flex; align-items: baseline; gap: 6px; line-height: 1.35; }
+.vtm-forge-phone-list li > i, .vtm-forge-phone-done li > i { width: 1.1em; text-align: center; flex: none; opacity: 0.85; }
+.vtm-forge-phone-done i.fa-circle-check { color: var(--vtmc-success, #4caf6e); }
+.vtm-forge-phone-done li.is-skipped { opacity: 0.8; }
+.vtm-forge-phone-done li.is-skipped i.fa-circle-exclamation { color: #d9a400; }
+.vtm-forge-phone-list .vtm-forge-quiet-btn { margin-left: auto; flex: none; width: 22px; height: 20px; line-height: 1; padding: 0; background: none; border: none; opacity: 0.6; cursor: pointer; }
+.vtm-forge-phone-list .vtm-forge-quiet-btn:hover { opacity: 1; }
+.vtm-forge-phone-json { margin-top: 6px; }
+.vtm-forge-phone-json textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: monospace; font-size: 12px; }
+.vtm-forge-phone-body { display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box; }
+.vtm-forge-phone-body h4 { margin: 6px 0 0; }
+button.vtm-forge-on > i.fa-mobile-screen-button { color: #3ddc97; }

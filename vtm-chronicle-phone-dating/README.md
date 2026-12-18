@@ -117,3 +117,7 @@ With Forge 0.50.0, Bleedr's AI requests name their area (Bleedr: profiles, chat 
 ## Kept out of the Chronicle (0.6.2, 2026-12-16)
 
 Characters kept out of the Chronicle (Core 0.9.0, Actors right-click menu) are skipped everywhere in this module: lists, pickers, rolls and sheet buttons.
+
+## Profiles played by a character (0.6.3, 2026-12-18)
+
+The Forge's Phone & city setup (Forge 0.62.0) can put a profile on the deck that one of your characters plays. The profile keeps `actorId`; your roster shows the character's name beside it, and AI replies are written in that character's voice without giving them away. Not yet tried in Foundry.

@@ -97,6 +97,7 @@ export function importCard (app, tab, state) {
     ['Mechanics', `${esc(s.mechanics)}${s.skipsSheetStep ? ' <span class="vtm-forge-found">complete: the AI only writes the prose</span>' : ''}`],
     ['XP', esc(s.xp)],
     ['Twitter account', esc(s.nightfeed)],
+    ['Phone & city', esc(s.phone)],
     ['Portrait', s.portrait ? `${esc(s.portrait)}${imp.portraitMissing ? ' <span class="vtm-forge-new">not found</span>' : ''}${state.editActorId && !r.data.assets.replacePortrait ? ' <span class="vtm-forge-quiet">(kept off: editing an actor keeps its portrait unless the blueprint says replacePortrait)</span>' : ''}` : 'None']
   ].map(([k, v]) => `<tr><th>${k}</th><td>${k === 'Name' ? esc(v) : v}</td></tr>`).join('')
   const warnings = [...r.warnings, ...(imp.portraitMissing ? [`The portrait "${s.portrait}" wasn't found in Foundry's data folder.`] : [])]

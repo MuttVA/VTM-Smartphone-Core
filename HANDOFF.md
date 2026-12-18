@@ -1,6 +1,6 @@
 # Handoff: VtM Chronicle Suite (read this first)
 
-State as of **2026-12-16**. Written so a fresh Claude (or person) can pick up
+State as of **2026-12-18**. Written so a fresh Claude (or person) can pick up
 without the earlier conversations.
 
 ## The short version
@@ -36,17 +36,17 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.61.1 |
+| vtm-chronicle-forge | 0.62.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
 | vtm-chronicle-phone-bank | 0.4.3 |
 | vtm-chronicle-phone-calendar | 0.6.1 |
-| vtm-chronicle-phone-calls | 0.9.1 (branch claude/project-thread-xyebl9) |
-| vtm-chronicle-phone-contacts | 0.15.2 |
-| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.2 |
+| vtm-chronicle-phone-calls | 0.10.0 |
+| vtm-chronicle-phone-contacts | 0.16.0 |
+| vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.3 |
 | vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.19.0 |
-| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.7 |
+| vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.8 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
 | vtm-chronicle-phone-map (Nocturne Maps) | 1.6.2 |
@@ -67,6 +67,10 @@ repo went private 2026-12-09). If the repo ever goes public again, re-run withou
 first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
+
+## What changed recently (2026-12-18): Forge 0.62.0 Phone & city
+
+Poorly asked for the Quick SPC / Profile blueprint JSON and the Forge to hook into the other phone apps, and chose Calls, Contacts, Nocturne Maps, Airbnb and Tinder, with only what the JSON spells out being set up (no AI "auto" filling). New blueprint `phone` block + **Phone & city** fold-out (Create SPC + Profile) + Roster phone button (Phone setup window with Set up / Undo). Code: `vtm-chronicle-forge/scripts/phone-plan.js` (pure), `phone-world.js` (calls each app's api, keeps actor flag `vtm-chronicle-forge.phone` {plan, made, done, at} for re-runs and Undo), `phone-ui.js`. Small API additions: Calls 0.10.0 (setHideId, hidesId, clearNumber), Contacts 0.16.0 (addContact, removeContact, phonesOf), Holdings 0.4.8 (grant quiet, remove), Tinder 0.6.3 (profile `actorId`, AI replies in that character's voice). Not done on purpose: Bank, Dead Drop, Messages, Calendar, Coteries (offered, not picked); no Revise fold-out (the Roster window covers existing characters). Test: `tests/forge-phone-setup-test.mjs` (mocked apps). Branch `claude/project-thread-k0ndl5`. Untested in Foundry.
 
 ## What changed recently (2026-12-17): Twitter 0.19.0 Write the replies
 

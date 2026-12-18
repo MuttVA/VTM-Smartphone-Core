@@ -109,6 +109,7 @@ Players' changes go over the module socket to the lead GM, so the module needs `
 
 ## Changelog
 
+- 0.4.8 (2026-12-18): for the Forge's Phone & city setup: `grant(listingId, ownerId, { …, quiet })` hands a place over without the "Keys" notice, and new `remove(propId, { why, quiet })` takes one back (the Forge's Undo). Not yet tried in Foundry.
 - 0.4.6 (2026-12-15): API `saveListing(listing)` (returns `{ status, id }`) and `deleteListing(listingId)`, so the Co-Storyteller can make Airbnb listings (hidden until you show them) and undo them. Not yet tried in Foundry.
 - 0.4.5 (2026-12-09): the "Brought in from the character sheet. Edit it to set where it is." note on an imported haven goes away by itself once the place has a map spot, an address or an area (old saves clean up on load). Not yet tried in Foundry.
 - 0.4.4 (2026-12-09): **Where it is** takes a typed address as well as a tap on the map (Storyteller's

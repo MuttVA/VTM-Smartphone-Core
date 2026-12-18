@@ -19,16 +19,25 @@
   "brief": {
     "fields": {
       "name": "Marco Bellini",
-      "heritage": { "value": "Italian-American, third-generation Vegas", "lean": true },
+      "heritage": {
+        "value": "Italian-American, third-generation Vegas",
+        "lean": true
+      },
       "gender": "a man who looks about 50",
       "look": "silver crew cut, pinkie ring, a vest that never wrinkles",
       "role": "pit boss and back-room enforcer at the Golden Calf",
       "turf": "the Golden Calf's back room",
       "concept": "the house's memory: never forgets a face or a debt",
       "temperament": "courteous, patient, then suddenly not",
-      "ambition": { "value": "to be Embraced before his hands start to shake", "lean": true }
+      "ambition": {
+        "value": "to be Embraced before his hands start to shake",
+        "lean": true
+      }
     },
-    "tones": ["menacing", "weary"],
+    "tones": [
+      "menacing",
+      "weary"
+    ],
     "ties": [],
     "avoid": "No dead wife. Don't make him a mob boss.",
     "notes": "He has worked the same casino since 1979 and remembers every owner it has had."
@@ -37,16 +46,82 @@
   "mechanics": {
     "mode": "guided",
     "spc": {
-      "standardPools": { "physical": 4, "social": 5, "mental": 4 },
+      "standardPools": {
+        "physical": 4,
+        "social": 5,
+        "mental": 4
+      },
       "exceptionalPools": [
-        { "skill": "insight", "value": 7 },
-        { "skill": "intimidation", "value": 6 }
+        {
+          "skill": "insight",
+          "value": 7
+        },
+        {
+          "skill": "intimidation",
+          "value": 6
+        }
       ],
       "disciplines": [
-        { "discipline": "auspex", "dots": 1, "powers": [ { "name": "Heightened Senses", "level": 1 } ] }
+        {
+          "discipline": "auspex",
+          "dots": 1,
+          "powers": [
+            {
+              "name": "Heightened Senses",
+              "level": 1
+            }
+          ]
+        }
       ]
     }
   },
-  "nightfeed": { "mode": "none", "history": "none", "notes": "" },
+  "nightfeed": {
+    "mode": "none",
+    "history": "none",
+    "notes": ""
+  },
+  "phone": {
+    "number": "(702) 555-0142",
+    "hideCallerId": false,
+    "contacts": [
+      {
+        "who": "Delphine Okafor",
+        "as": "Marco (Golden Calf)",
+        "title": "pit boss",
+        "note": "Spots cheats for her. Owes her for 2019.",
+        "favorite": true
+      }
+    ],
+    "places": [
+      {
+        "label": "Golden Calf back room",
+        "where": "Golden Calf Casino, Fremont Street",
+        "kind": "business",
+        "show": "everyone",
+        "note": "High-stakes table, invite only"
+      }
+    ],
+    "airbnb": [
+      {
+        "name": "Marco's condo",
+        "type": "haven",
+        "tenure": "rent",
+        "where": "200 W Sahara Ave, Las Vegas",
+        "area": "Sahara",
+        "rent": 1800,
+        "livesHere": true,
+        "havenText": "Blackout curtains he never needed until now. A gun safe behind the wardrobe."
+      }
+    ],
+    "tinder": {
+      "name": "Marc",
+      "age": 49,
+      "job": "Hospitality",
+      "area": "Downtown",
+      "bio": "Old Vegas. I know where the good tables are.",
+      "intent": "Drinks, then we'll see",
+      "secret": "Reports every date back to his domitor."
+    }
+  },
   "assets": {}
 }

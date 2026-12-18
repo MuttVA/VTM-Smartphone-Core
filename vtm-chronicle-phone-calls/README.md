@@ -145,6 +145,7 @@ Chronicle Wire as `call.tapped`.
 
 ## Changelog
 
+- **0.10.0** (2026-12-18): API for the Forge's Phone & city setup: `api.setHideId(actorId, hide)`, `api.hidesId(actorId)` and `api.clearNumber(actorId)` (GM). Not yet tried in Foundry.
 - **0.9.0** (2026-12-07): phone numbers for every character, a keypad
   that really dials them, numbers nobody has ring the Storyteller (answer
   as anyone and keep the number, or "not in service"), caller ID shows an

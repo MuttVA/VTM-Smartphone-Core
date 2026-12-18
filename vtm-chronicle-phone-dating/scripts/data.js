@@ -263,6 +263,8 @@ export function normalizeProfile (p = {}) {
     intensity: normIntensity(p.intensity),
     distance: clamp(p.distance || 0, 0, 99),
     forActors: Array.isArray(p.forActors) ? p.forActors.map(String).slice(0, 20) : [],
+    // 0.6.3: the character behind the profile (an SPC made in the Forge), shown to the Storyteller only
+    actorId: p.actorId ? String(p.actorId).slice(0, 40) : '',
     active: p.active !== false,
     gone: !!p.gone,
     createdAt: Number(p.createdAt) || Date.now()

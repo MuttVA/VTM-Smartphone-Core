@@ -175,6 +175,69 @@ async function setFavorite (identity, actorId, on) {
   if (isActive(CALLS_ID)) await write(CALLS_ID)
 }
 
+// ------------------------------------------------ other modules (0.16)
+
+/**
+ * Whose Contacts list stands for a character's phone: the players who play them (their User,
+ * which is what a player's own phone reads), else the character itself (a GM-run NPC phone).
+ * Returns [{ ref: 'user:<id>' | 'actor:<id>', doc }].
+ */
+function phonesOf (actorId) {
+  const actor = game.actors.get(actorId)
+  if (!actor) return []
+  const players = game.users.filter(u => !u.isGM && u.character?.id === actor.id)
+  const owners = players.length ? players : game.users.filter(u => !u.isGM && actor.testUserPermission?.(u, 'OWNER'))
+  if (owners.length) return owners.map(u => ({ ref: `user:${u.id}`, doc: u }))
+  return [{ ref: `actor:${actor.id}`, doc: actor }]
+}
+
+const identityOf = (ref) => {
+  const [kind, id] = String(ref ?? '').split(':')
+  return kind === 'user' ? game.users.get(id) : kind === 'actor' ? game.actors.get(id) : null
+}
+
+/**
+ * GM: save `contact.actorId` in `ownerActorId`'s phone, as if they had added it themselves.
+ * contact: { actorId, name, titles: [], notes, favorite }. A phone that already has them only
+ * gets the fields given. Returns [{ ref, contactId, added }] (one per phone written).
+ */
+async function addContact (ownerActorId, contact = {}) {
+  if (!game.user.isGM || !contact.actorId || !game.actors.get(contact.actorId)) return []
+  const out = []
+  for (const { ref, doc } of phonesOf(ownerActorId)) {
+    const list = getContacts(doc).slice()
+    const name = String(contact.name ?? '').trim().slice(0, 60) || game.actors.get(contact.actorId).name
+    const titles = (Array.isArray(contact.titles) ? contact.titles : []).map(t => String(t ?? '').trim().slice(0, 60)).filter(Boolean)
+    const notes = String(contact.notes ?? '').trim().slice(0, 600)
+    let row = list.find(c => c.actorId === contact.actorId)
+    const added = !row
+    if (row) {
+      if (contact.name) row.name = name
+      if (titles.length) row.titles = titles
+      if (notes) row.notes = row.notes && !row.notes.includes(notes) ? `${row.notes}\n${notes}` : notes
+    } else {
+      row = { id: foundry.utils.randomID(), name, actorId: contact.actorId, img: '', ...(titles.length ? { titles } : {}), ...(notes ? { notes } : {}) }
+      list.push(row)
+    }
+    await setContacts(list, doc)
+    if (contact.favorite) await setFavorite(doc, contact.actorId, true)
+    out.push({ ref, contactId: row.id, added })
+  }
+  return out
+}
+
+/** GM: take a contact back out of a phone (`ref` from addContact). */
+async function removeContact (ref, contactId) {
+  const doc = identityOf(ref)
+  if (!game.user.isGM || !doc) return false
+  const list = getContacts(doc)
+  const row = list.find(c => c.id === contactId)
+  if (!row) return false
+  await setContacts(list.filter(c => c.id !== contactId), doc)
+  await setFavorite(doc, row.actorId, false)
+  return true
+}
+
 // ---------------------------------------------------------------- recents
 
 function storeFlag (moduleId, marker, key) {
@@ -1008,7 +1071,7 @@ Hooks.once('vtm-chronicle-phone.ready', (phone) => {
     restoreState: restoreContactsState
   })
 
-  game.modules.get(MODULE_ID).api = { getContactOverride, getSelfNickname, getFavoriteIds }
+  game.modules.get(MODULE_ID).api = { getContactOverride, getSelfNickname, getFavoriteIds, phonesOf, addContact, removeContact }
 
   game.modules.get('vtm-chronicle-core')?.api?.registerModule(MODULE_ID, { title: 'Phone: Contacts' })
   console.log(`${MODULE_ID} | Registered with the phone`)

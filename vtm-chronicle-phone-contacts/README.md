@@ -96,6 +96,7 @@ version won't show correctly — just delete and re-add them.
 
 ## Changelog
 
+- **0.16.0** (2026-12-18): API for the Forge's Phone & city setup (GM): `api.addContact(ownerActorId, { actorId, name, titles, notes, favorite })` saves a character in another character's phone (a player character's goes into their player's list), `api.removeContact(ref, contactId)`, `api.phonesOf(actorId)`. Not yet tried in Foundry.
 - **0.15.1** (2026-12-02): the GM's contact photo picker has the suite's SPC portraits drawer (through the phone's picture sheet, Phone 0.34; on older phones Core 0.7's drawer directly).
 - **0.15.0** (2026-12-02): sideways phone (Phone 0.32+): the list on the left, the open contact's card on the right. Turning keeps
   the search, the tab, the open card and anything half-typed (notes, an edit). Upright is unchanged.
