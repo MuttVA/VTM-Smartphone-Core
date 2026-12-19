@@ -79,7 +79,7 @@ try {
     await JournalEntry.create({ name: 'Nightfeed', flags: { 'vtm-chronicle-phone-feed': { isFeedStore: true, posts: {
       x1: { id: 'x1', authorActorId: 'a2', text: 'Anyone else hear the sirens on Fremont? Third night in a row. #vegas', created: now - 5 * 60000, likes: {}, replies: {}, crowd: { likes: 812, reposts: 40, done: true } },
       x2: { id: 'x2', authorUserId: 'G1', persona: { name: 'Club Velvet', handle: 'clubvelvet', avatar: '' }, text: 'Doors at 11. Dress code is black. 🖤', images: ['/tests/browser/pics/street.png'], image: '/tests/browser/pics/street.png', created: now - 40 * 60000, likes: {}, replies: {}, crowd: { likes: 2300, reposts: 120, done: true } },
-      x4: { id: 'x4', authorUserId: 'G1', persona: { name: 'Roxy Vane', handle: 'roxyvane', avatar: '' }, text: 'Three looks from last night. Pick one.', images: ['/tests/browser/pics/street.png', '/tests/browser/pics/street.png', '/tests/browser/pics/street.png'], image: '/tests/browser/pics/street.png', created: now - 90 * 60000, likes: {}, replies: { r1: { id: 'r1', authorUserId: 'G1', persona: { name: 'Kenji', handle: 'kenji702' }, text: 'the second one, no question', created: now - 80 * 60000 } }, crowd: { likes: 512, reposts: 12, done: true } },
+      x4: { id: 'x4', authorUserId: 'G1', persona: { name: 'Roxy Vane', handle: 'roxyvane', avatar: '' }, text: 'Three looks from last night. Pick one.', images: ['/tests/browser/pics/street.png', '/tests/browser/pics/street.png', '/tests/browser/pics/street.png'], image: '/tests/browser/pics/street.png', created: now - 90 * 60000, likes: {}, replies: { r1: { id: 'r1', authorUserId: 'G1', persona: { name: 'Kenji', handle: 'kenji702' }, text: 'the second one, no question', created: now - 80 * 60000 }, r2: { id: 'r2', crowd: true, persona: { name: 'marisolvega', handle: 'marisolvega', avatar: '' }, text: 'the first one babe', created: now - 70 * 60000 } }, crowd: { likes: 512, reposts: 12, done: true } },
       x3: { id: 'x3', authorUserId: 'G1', persona: { name: 'Neon Valley News', handle: 'neonvalleynews', avatar: '' }, kind: 'news', text: 'BREAKING: Power out across parts of Paradise after a transformer fire near Tropicana.', created: now - 2 * 3600000, likes: {}, replies: {}, crowd: { likes: 15400, reposts: 2200, done: true } }
     }, stories: {}, threads: {} } } })
     await game.modules.get('vtm-chronicle-phone-feed').api.fillFeed({ count: 6, hours: 3, source: 'builtin' })
@@ -144,7 +144,9 @@ try {
     await settle(page, 500)
     ok(await page.locator(`${F} .vtm-feed[data-view="tweet"] .nf-post--focus`).count() === 1, 'reply opens the tweet page')
     ok(await page.locator(`${F} .nf-post--focus .nf-focus-time`).count() === 1, 'the tweet page shows its full time and views')
-    ok(await page.locator(`${F} .nf-post--focus .nf-reply`).count() === 1, 'its replies are listed under it')
+    ok(await page.locator(`${F} .nf-post--focus .nf-reply`).count() === 2, 'its replies are listed under it')
+    // 0.20.3: a reply under a character's handle is that character: their picture, and it opens their profile
+    ok(await page.locator(`${F} .nf-post--focus .nf-reply [data-action="profile"][data-key="a2"] img`).count() === 1, 'a reply as @marisolvega shows Marisol\'s own account and picture')
     if (SHOTS) await page.locator(F).screenshot({ path: `${SHOTS}/look-tweet.png` })
     await page.click(`${F} [data-action="back"]`)
     await settle(page, 400)

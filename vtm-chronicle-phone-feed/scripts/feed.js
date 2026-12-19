@@ -441,7 +441,47 @@ function crowdAuthor (entry) {
   }
 }
 
+/**
+ * 0.20.3: every real account by its handle: characters (their Twitter handle, the handle their setup note
+ * gave, or their name) and the city's accounts. Poorly: a reply written as "@icarusburns" should be
+ * Icarus's own account, picture and profile, not a stranger with initials. Rebuilt at most once a second.
+ */
+let handleIndex = { at: 0, map: new Map() }
+function accountKeyForHandle (handle) {
+  const h = slugHandle(handle)
+  if (!handle || h === 'anon') return null
+  if (Date.now() - handleIndex.at > 1000) {
+    const map = new Map()
+    const profiles = getProfiles()
+    for (const [key, prof] of Object.entries(profiles)) {
+      if (key.startsWith('p_')) { if (prof?.city || prof?.name) map.set(slugHandle(prof.handle || key.slice(2)), key); continue }
+      const actor = game.actors?.get(key)
+      if (!actor || prof?.social === 'none') continue
+      for (const name of [prof?.setupPlan?.handle, slugHandle(actor.name)]) if (name && !map.has(slugHandle(name))) map.set(slugHandle(name), key)
+    }
+    // Characters without a profile yet, by name
+    for (const actor of game.actors ?? []) {
+      const h2 = slugHandle(actor.name)
+      if (!map.has(h2) && profiles[actor.id]?.social !== 'none' && !actor.flags?.['vtm-chronicle-core']?.keptOut) map.set(h2, actor.id)
+    }
+    // A character's own Twitter handle wins over anyone else's name
+    for (const [key, prof] of Object.entries(profiles)) if (!key.startsWith('p_') && prof?.handle && game.actors?.get(key)) map.set(slugHandle(prof.handle), key)
+    try { for (const acc of getRoster()) if (acc?.handle && !map.has(slugHandle(acc.handle))) map.set(slugHandle(acc.handle), `p_${acc.handle}`) } catch (err) { /* roster not ready */ }
+    handleIndex = { at: Date.now(), map }
+  }
+  return handleIndex.map.get(h) ?? null
+}
+
 function authorOf (entry) {
+  // 0.20.3: a reply or post under a handle that belongs to a real account shows (and opens) that account
+  if (!entry.authorActorId) {
+    const handle = entry.persona?.handle ?? (entry.crowdId ? null : entry.handle)
+    const key = handle ? accountKeyForHandle(handle) : null
+    // (a GM persona's own post keeps its own page; only a stranger's reply is moved onto a city account)
+    if (key && key !== profileKeyOf(entry) && (!key.startsWith('p_') || entry.crowd === true)) {
+      return key.startsWith('p_') ? { ...accountOf(key), isFan: false, crowdId: null } : authorOf({ authorActorId: key })
+    }
+  }
   if (entry.crowd === true && (entry.crowdId || entry.persona || entry.handle)) return crowdAuthor(entry)
   if (entry.persona) {
     const key = profileKeyOf(entry)
@@ -3597,6 +3637,8 @@ function castActor (person, ownerId) {
   if (!person) return null
   const name = person.name.toLowerCase()
   const profiles = getProfiles()
+  const byHandle = accountKeyForHandle(person.handle)
+  if (byHandle && !byHandle.startsWith('p_')) return game.actors.get(byHandle) ?? null
   return game.actors.find(a => a.id !== ownerId && (a.name.toLowerCase() === name || (profiles[a.id]?.handle && profiles[a.id].handle === person.handle))) ?? null
 }
 

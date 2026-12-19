@@ -674,6 +674,10 @@ Poorly: accounts had nobody under Following. Now every account follows people, w
 - City accounts that haven't tweeted yet now show their roster name, picture, bio and followers on their profile.
 - Tests: `tests/twitter-follows-test.mjs` (21), 4 more checks in `tests/browser/x-look-smoke.mjs`. Not tried in real Foundry yet.
 
+## Smart handles (0.20.3, 2026-12-19)
+
+Poorly: a reply written automatically as an SPC's handle (Icarus answering under his own tweet as @icarusburns) showed initials and went nowhere. Now any reply or post under a handle that belongs to a real account shows that account: a character's Twitter handle, the handle their setup note gave, or their name (no spaces), and the city's accounts. It uses their picture and name, and tapping it opens their profile. This works at display time, so old replies are fixed too. New replies the setup note writes under a character's handle (the account's own owner included) are written as that character. Crowd faces keep their own pages, and characters kept out of the Chronicle are skipped. Test: one more check in tests/browser/x-look-smoke.mjs.
+
 ## Usual numbers by kind of post (0.20.2, 2026-12-19)
 
 Poorly asked whether Icarus's setup said he usually gets about 39K likes. It didn't: 38,742 likes, 6,183 retweets and 1,207 replies were the numbers of his one pinned 2023 tweet, and the note gave usual likes per kind of post (jokes 15-90 ... fire 2000-8000). The setup plan had saved the pinned tweet's numbers as the account's usual ones.

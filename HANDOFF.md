@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.10.0 |
 | vtm-chronicle-phone-contacts | 0.16.0 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.3 |
-| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.2 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.3 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.8 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-19): Twitter 0.20.3 smart handles
+
+Poorly: an auto-written reply under an SPC's handle should be that SPC's real account with their picture. feed.js `accountKeyForHandle` (index rebuilt at most once a second: profile handles, setupPlan handles, actor-name slugs, city accounts) used in `authorOf` (non-actor entries; city accounts only for crowd replies) and `castActor` (owner included). x-look-smoke check added. Untested in Foundry.
 
 ## What changed recently (2026-12-19): Twitter 0.20.2 usual numbers by kind of post
 
