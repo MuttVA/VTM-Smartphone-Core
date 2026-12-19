@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.65.0 (0.64.0 live) |
+| vtm-chronicle-forge | 0.65.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -69,9 +69,9 @@ first, then open the Markdown file it names. Refresh with
 does not read it (it reads the installed compendiums in Foundry).
 
 
-## What changed recently (2026-12-18): Forge 0.65.0 profiles follow the blueprint (branch only)
+## What changed recently (2026-12-18): Forge 0.65.0 profiles follow the blueprint
 
-Built from a ChatGPT review of the Icarus profile that Poorly pasted. Offered to Poorly on a card ("Build all seven" recommended, "Accuracy fixes only", "Wait for blueprint 11"); built on the branch while the card was open. Not copied live or merged to master until Poorly picks. `style.js OPEN_GAPS` (sheet, SPC and profile prompts; brief notes no longer say "fill the gaps"); brief `include` (Must include box, blueprint `include`/`mustInclude`, actor flag `include`, checked by `arrival.js includeInstruction` in profile-tab checkInclude and Revise); profile field `manner` (third MASK AND MIEN bullet, in tighten, motif check, Revise lock group); relationships cap 10 with new counts; statNote cap 2500, required for custom powers, out of word count and tighten; scheme variety and no abstract summary lines; `patch.js mergeProfilePatch` (keepAll for automatic passes, off for the Storyteller's own revision) fixes the whispers wipe. Tier words raised. Tests: `tests/forge-profile-canon-test.mjs` (+ blueprint, profile-book tests, snapshots). Untested in Foundry.
+Built from a ChatGPT review of the Icarus profile that Poorly pasted. Offered to Poorly on a card ("Build all seven" recommended, "Accuracy fixes only", "Wait for blueprint 11"); built on the branch while the card was open; Poorly picked "Build all seven" (2026-12-19 01:43Z), then copied live (md5) and master. Backup Data/modules/_vtm-backup-20261219-forge-0.64.0.tar. `style.js OPEN_GAPS` (sheet, SPC and profile prompts; brief notes no longer say "fill the gaps"); brief `include` (Must include box, blueprint `include`/`mustInclude`, actor flag `include`, checked by `arrival.js includeInstruction` in profile-tab checkInclude and Revise); profile field `manner` (third MASK AND MIEN bullet, in tighten, motif check, Revise lock group); relationships cap 10 with new counts; statNote cap 2500, required for custom powers, out of word count and tighten; scheme variety and no abstract summary lines; `patch.js mergeProfilePatch` (keepAll for automatic passes, off for the Storyteller's own revision) fixes the whispers wipe. Tier words raised. Tests: `tests/forge-profile-canon-test.mjs` (+ blueprint, profile-book tests, snapshots). Untested in Foundry.
 
 ## What changed recently (2026-12-18): Forge 0.64.0 how they came to the city
 
