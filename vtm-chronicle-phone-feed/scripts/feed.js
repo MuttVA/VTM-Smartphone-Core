@@ -35,7 +35,7 @@ import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityRe
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
-import { normalizePlan, readNotes, mergePlans, historyCountFor, historyLines, peopleLines, placeTweets, castSpread, repliesFor, tweetNumbers, castForNewTweet, castLine, describeCast, inRange, MAX_LIVE_REPLIES } from './setup-plan.js'
+import { normalizePlan, readNotes, mergePlans, historyCountFor, historyLines, peopleLines, placeTweets, castSpread, repliesFor, tweetNumbers, castForNewTweet, castLine, describeCast, inRange, usualCount, spreadNumbers, respreadPosts, MAX_LIVE_REPLIES } from './setup-plan.js'
 import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
@@ -405,7 +405,7 @@ function crowdReply (member, text, created, extra = {}) {
  */
 function planCrowdFans (post, likes, { thirsty = false, plan = null, crowdOn = true } = {}) {
   const cast = plan && !post.history ? castForNewTweet(plan) : []
-  const wanted = plan?.replies ? inRange(plan.replies) : null
+  const wanted = plan?.replies ? usualCount(plan.replies) : null
   let count = wanted !== null ? Math.max(0, Math.min(MAX_LIVE_REPLIES, wanted) - cast.length) : (crowdOn ? fanCount(likes) : 0)
   const extra = wanted !== null ? Math.max(0, wanted - cast.length - count) : 0
   const members = count ? crowdFor(post, count, { mood: thirsty ? 'thirsty' : '' }) : []
@@ -4509,8 +4509,9 @@ async function crowdTick () {
       if (!post.crowd && now - (post.created ?? 0) > WAVE_WINDOW_MS) {
         const n = settledNumbers(key ? followerCount(key) : 500)
         const plan = planOf(key)
-        if (plan?.likes) n.likes = inRange(plan.likes)
-        if (plan?.retweets) n.reposts = inRange(plan.retweets)
+        const u = spreadNumbers({ likes: plan?.likes, retweets: plan?.retweets })
+        if (u.likes !== null) n.likes = u.likes
+        if (u.retweets !== null) n.reposts = u.retweets
         changes[`posts.${post.id}.crowd`] = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
         continue
       }
@@ -4521,8 +4522,9 @@ async function crowdTick () {
       const target = planWave(post, key ? followerCount(key) : 0, growth())
       // 0.18: the likes and retweets the setup note says this account usually gets
       const plan = !post.repostOf && !post.history ? planOf(key) : null
-      if (plan?.likes) target.likes = inRange(plan.likes)
-      if (plan?.retweets) target.reposts = inRange(plan.retweets)
+      const u = spreadNumbers({ likes: plan?.likes, retweets: plan?.retweets })
+      if (u.likes !== null) target.likes = u.likes
+      if (u.retweets !== null) target.reposts = u.retweets
       else if (plan?.likes) target.reposts = Math.round(target.likes * (0.02 + Math.random() * 0.06))
       // A reel travels further than a post.
       if (post.reel) for (const k of ['likes', 'reposts', 'followers']) target[k] = Math.round((target[k] ?? 0) * REEL_REACH)
@@ -5892,6 +5894,19 @@ Hooks.once('ready', () => {
   // 0.15: each world gets its own city crowd
   if (isActiveGM() && !crowdState().seed) {
     saveCrowd({ seed: 1 + Math.floor(Math.random() * 2 ** 31) }).catch(err => console.warn(`${MODULE_ID} | city crowd`, err))
+  }
+  // 0.20.1: old tweets that all came out with the very same numbers are spread out once
+  if (isActiveGM()) {
+    try {
+      const fix = respreadPosts(getAllPostsRaw(), { keyOf: profileKeyOf, planFor: key => getProfiles()[key]?.setupPlan ?? null })
+      const changes = {}
+      for (const [id, n] of Object.entries(fix)) {
+        changes[`posts.${id}.crowd.likes`] = n.likes
+        changes[`posts.${id}.crowd.reposts`] = n.reposts
+        changes[`posts.${id}.crowd.moreReplies`] = n.moreReplies
+      }
+      if (Object.keys(changes).length) writeStore(changes, { quiet: true }).then(() => console.log(`${MODULE_ID} | spread out the numbers on ${Object.keys(fix).length} old tweets`)).catch(err => console.warn(`${MODULE_ID} | spreading tweet numbers`, err))
+    } catch (err) { console.warn(`${MODULE_ID} | spreading tweet numbers`, err) }
   }
   // 0.13.2: the suite's portrait picker badges faces the city accounts already wear
   try {

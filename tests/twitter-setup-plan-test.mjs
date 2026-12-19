@@ -67,7 +67,7 @@ tw.comments = [{ handle: 'marcolv', text: 'cute' }]
 const res3 = S.repliesFor({ ref: tw.ref, comments: [] }, m, new Set(), 2, () => 'x')
 ok(res3.replies[0].handle === 'marcolv' && res3.replies[0].text === 'cute' && res3.replies.length === 2, 'a reply the note asks for on a tweet, word for word')
 const n = S.tweetNumbers({ ref: '' }, { likes: { min: 5, max: 5 }, replies: { min: 3, max: 3 } })
-ok(n.likes === 5 && n.replies === 3 && n.retweets === null, 'usual numbers')
+ok(n.likes >= 1 && n.likes <= 17 && n.replies >= 0 && n.replies <= 11 && n.retweets === null, 'usual numbers (0.20.1: around the usual figure, not exactly it)')
 
 // new tweets
 ok(S.castForNewTweet(m, () => 0.5).map(p => p.handle).join() === 'desertrose92', 'share decides who replies to a new tweet')

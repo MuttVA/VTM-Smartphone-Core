@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.10.0 |
 | vtm-chronicle-phone-contacts | 0.16.0 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.3 |
-| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.0 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.1 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.8 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-19): Twitter 0.20.1 numbers that vary
+
+Poorly: all of Icarus's tweets had the exact same stats (1,207 / 6.2K / 39K). A single "usual" figure from the setup note was applied to every tweet (inRange of min = max). `setup-plan.js usualCount/spreadNumbers/swing` spread it per tweet; `respreadPosts` runs once on the active GM's ready to fix old identical history tweets. Test `tests/twitter-spread-numbers-test.mjs`; twitter-setup-plan-test updated.
 
 ## What changed recently (2026-12-19): Forge 0.67.0 ask before inventing
 

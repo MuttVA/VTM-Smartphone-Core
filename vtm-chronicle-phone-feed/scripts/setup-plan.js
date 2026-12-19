@@ -68,6 +68,24 @@ export function inRange (range, rnd = Math.random) {
   return Math.round(range.min + (range.max - range.min) * rnd())
 }
 
+/**
+ * 0.20.1: a tweet's share of the account's usual numbers. One figure ("39K likes") is what a typical
+ * tweet gets, not every tweet: Poorly saw every one of Icarus's old tweets on exactly 1,207 replies,
+ * 6.2K retweets and 39K likes. Most land below the usual figure, a few well above. A range the note
+ * gives ("30-50 replies") is kept as given.
+ */
+export function usualCount (range, rnd = Math.random) {
+  if (!range) return null
+  if (range.min !== range.max) return inRange(range, rnd)
+  return Math.max(0, Math.round(range.min * swing(rnd)))
+}
+
+/** A skewed multiplier around 1 (about 0.2-3x): sum of three draws, so the middle is most likely. */
+export function swing (rnd = Math.random) {
+  const z = (rnd() + rnd() + rnd() - 1.5) / 0.5 // roughly -3..3, centred
+  return Math.min(3, Math.max(0.2, Math.exp(z * 0.55)))
+}
+
 /** A person from the plan, cleaned. */
 function normalizePerson (raw, i) {
   if (!raw || typeof raw !== 'object') return null
@@ -386,14 +404,29 @@ export function repliesFor (post, plan, castHere, target, lineOf) {
   return { replies: out, more: Math.max(0, total - stored) }
 }
 
+/**
+ * 0.20.1: the usual likes/retweets/replies for one tweet, moving together (a tweet that does well gets
+ * more of all three), each with a little noise of its own. null where the note gives no figure.
+ */
+export function spreadNumbers ({ likes, retweets, replies }, rnd = Math.random) {
+  const f = swing(rnd)
+  const one = range => {
+    if (!range) return null
+    if (range.min !== range.max) return inRange(range, rnd)
+    return Math.max(0, Math.round(range.min * f * (0.85 + rnd() * 0.3)))
+  }
+  return { likes: one(likes), retweets: one(retweets), replies: one(replies) }
+}
+
 /** Likes, retweets and reply count for an old tweet: the tweet's own numbers, else the note's usual ones, else null. */
 export function tweetNumbers (post, plan, rnd = Math.random) {
   const p = normalizePlan(plan)
   const tweet = post.ref ? p.tweets.find(t => t.ref === post.ref) : null
   return {
-    likes: tweet?.likes ?? inRange(p.likes, rnd),
-    retweets: tweet?.retweets ?? inRange(p.retweets, rnd),
-    replies: tweet?.replies ?? inRange(p.replies, rnd)
+    ...spreadNumbers({ likes: p.likes, retweets: p.retweets, replies: p.replies }, rnd),
+    ...(tweet?.likes != null ? { likes: tweet.likes } : {}),
+    ...(tweet?.retweets != null ? { retweets: tweet.retweets } : {}),
+    ...(tweet?.replies != null ? { replies: tweet.replies } : {})
   }
 }
 
@@ -427,3 +460,35 @@ export function castLine (person, k = 0) {
 
 /** A short line about a named person, for the fan comments prompt. */
 export const describeCast = person => `@${person.handle} (${person.name}): their ${person.role}${person.how ? `. ${person.how}` : ''}${person.lines.length ? `. Sounds like: "${person.lines.slice(0, 2).join('" / "')}"` : ''}`
+
+/**
+ * 0.20.1: repair for old tweets written before usualCount: when three or more of one account's old
+ * (history) tweets carry the very same likes, spread them out the way new ones are. A tweet the plan
+ * gives its own numbers keeps them. Returns { [postId]: { likes, reposts, moreReplies } }. Pure.
+ */
+export function respreadPosts (posts, { keyOf = p => p.authorActorId ?? p.persona?.handle ?? '', planFor = () => null } = {}, rnd = Math.random) {
+  const groups = new Map()
+  for (const p of posts ?? []) {
+    if (!p?.history || !p.crowd || p.deleted) continue
+    const key = keyOf(p) ?? ''
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  const out = {}
+  for (const [key, list] of groups) {
+    const counts = new Map()
+    for (const p of list) counts.set(p.crowd.likes, (counts.get(p.crowd.likes) ?? 0) + 1)
+    const plan = normalizePlan(planFor(key) ?? {})
+    for (const p of list) {
+      if ((counts.get(p.crowd.likes) ?? 0) < 3 || !(p.crowd.likes > 0)) continue
+      const own = p.ref ? plan.tweets.find(t => t.ref === p.ref) : null
+      if (own && (own.likes != null || own.retweets != null || own.replies != null)) continue
+      const f = swing(rnd)
+      const n = (v) => Math.max(0, Math.round((v ?? 0) * f * (0.85 + rnd() * 0.3)))
+      const stored = Object.keys(p.replies ?? {}).length
+      const total = stored + (p.crowd.moreReplies ?? 0)
+      out[p.id] = { likes: n(p.crowd.likes), reposts: n(p.crowd.reposts), moreReplies: Math.max(0, n(total) - stored) }
+    }
+  }
+  return out
+}

@@ -673,3 +673,7 @@ Poorly: accounts had nobody under Following. Now every account follows people, w
 - A following number from the setup note or an X import still sets the total. A note that says they follow nobody means nobody.
 - City accounts that haven't tweeted yet now show their roster name, picture, bio and followers on their profile.
 - Tests: `tests/twitter-follows-test.mjs` (21), 4 more checks in `tests/browser/x-look-smoke.mjs`. Not tried in real Foundry yet.
+
+## Numbers that vary (0.20.1, 2026-12-18)
+
+Poorly saw every one of Icarus's old tweets on exactly 1,207 replies, 6.2K retweets and 39K likes. A setup note (or the setup plan) that gives one figure ("39K likes") now means a typical tweet: each tweet gets its own share (`usualCount` / `spreadNumbers` in setup-plan.js, about 0.2x-3x, most near the figure, likes, retweets and replies moving together). A range ("30-50 replies") is still kept as given, and a tweet the note gives its own numbers keeps them exactly. This covers old tweets, scheduled posts and new tweets' engagement waves. On the GM's next load, old tweets of one account that share the same likes (three or more) are spread out once (`respreadPosts`); views follow likes. Test: tests/twitter-spread-numbers-test.mjs.
