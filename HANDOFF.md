@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.66.0 |
+| vtm-chronicle-forge | 0.67.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-19): Forge 0.67.0 ask before inventing
+
+Poorly: "if a json or profile doesn't come with certain names or info then it should pause generating and notify me, and I can choose whether I want to give it that context in boxes or let it make it up itself." `scripts/gaps-ask.js` (gapQuestionMessages, parseGapQuestions, gapAnswersBlock, gapKey, gapsPanel). Profile tab: always (checkbox "Ask me about missing details first", ps.askGaps); Create tab: only for a blueprint SPC. One check per request (gapKey of the base request); answers ride in fullRequest / the SPC request. Test `tests/forge-gaps-ask-test.mjs`. Untested in Foundry.
 
 ## What changed recently (2026-12-19): Forge 0.66.0 custom powers are made
 

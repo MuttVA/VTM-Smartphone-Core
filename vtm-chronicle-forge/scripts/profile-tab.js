@@ -31,6 +31,7 @@ import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
 import { arrivalInstruction, includeInstruction, customPowerCheck } from './arrival.js'
+import { gapQuestionMessages, parseGapQuestions, gapAnswersBlock, gapKey, gapsPanel } from './gaps-ask.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief, includeLines } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
@@ -57,7 +58,9 @@ export function newProfileState () {
     request: '', detail: 'major', charType: 'vampire', ageClass: '', powerTier: 'average', coterieId: '', scope: 'auto',
     busy: '', error: '', note: '', prepared: null, vocab: null, sheetHistory: [], profileHistory: [], sheetRaw: null, profileRaw: null, prompt: '', place: '', results: [],
     attachments: [], parked: [], autostart: false, editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', statEdit: '', brief: newBrief(), nightfeed: newNightfeed(), phone: newPhone(),
-    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS, convertFrom: '', convertName: ''
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS, convertFrom: '', convertName: '',
+    // 0.67.0: ask about missing names and facts before writing
+    askGaps: true, gapsFor: '', gapsPending: false, gapQuestions: [], gapAnswers: {}
   }
 }
 
@@ -280,7 +283,9 @@ export function drawProfile (app) {
       ${ps.editActorId ? '' : phonePanel(ps.phone ??= newPhone(), { busy: !!ps.busy })}
       ${attachRow(ps, !!ps.busy)}
       ${ps.prepared ? '' : portraitPanel(ps, { busy: !!ps.busy, compact: true })}
-      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button></div>
+      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${ps.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${ps.prepared ? 'Start over' : 'Generate'}</button>
+        <label class="vtm-forge-inline" title="Before writing, list the names and facts the request doesn't give and pause so you can fill them in or let the Forge make them up"><input type="checkbox" data-gaps-ask ${ps.askGaps === false ? '' : 'checked'} ${disabled}> Ask me about missing details first</label></div>
+      ${gapsPanel(ps)}
       ${ps.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(ps.busy)}</p>` : ''}
       ${ps.error ? `<p class="vtm-forge-error">${esc(ps.error)}</p>` : ''}
       ${ps.note ? `<p class="vtm-forge-note"><i class="fa-solid fa-circle-info"></i> ${esc(ps.note)}</p>` : ''}
@@ -308,8 +313,16 @@ async function run (app, label, work) {
   await app.draw()
 }
 
-/** What was typed plus the Character brief: the request every step sends. */
-const fullRequest = ps => [requestWithBrief(ps.request, ps.brief, ps.charType) || (ps.blueprint ? 'Create the character the blueprint below describes.' : ''), blueprintRequestText(ps.blueprint, 'profile')].filter(Boolean).join('\n\n')
+/** What was typed plus the Character brief (before any answers to the missing-details questions). */
+const baseRequest = ps => [requestWithBrief(ps.request, ps.brief, ps.charType) || (ps.blueprint ? 'Create the character the blueprint below describes.' : ''), blueprintRequestText(ps.blueprint, 'profile')].filter(Boolean).join('\n\n')
+
+/** The request every step sends: the base request plus the Storyteller's answers (0.67.0), when they are for this request. */
+const fullRequest = ps => {
+  const base = baseRequest(ps)
+  const answers = ps.gapsFor && ps.gapsFor === gapKey(base) ? gapAnswersBlock(ps.gapQuestions, ps.gapAnswers) : ''
+  return [base, answers].filter(Boolean).join('\n\n')
+}
+
 
 /** 0.44.0: a blueprint's exact mechanics, written over a sheet (the AI's reply, or a hand edit's base). */
 const lockSheetRaw = (ps, raw) => {
@@ -557,6 +570,25 @@ export function bindProfile (app, root, on, val) {
       ps.error = 'Describe the character, or fill in the Character brief, first.'
       return redraw()
     }
+    // 0.67.0: pause and ask about missing names and facts (once per request)
+    const key = gapKey(baseRequest(ps))
+    if (ps.askGaps !== false && ps.gapsFor !== key) {
+      let ready = false
+      return run(app, 'Checking which names and facts the request leaves out…', async () => {
+        ps.gapQuestions = []
+        ps.gapAnswers = {}
+        try {
+          const reply = await chat(gapQuestionMessages(baseRequest(ps), { city: chronicleCity() }), { area: 'forge.profile.sheet', usePreset: false, motifs: false, temperature: 0.2, timeout: 120000 })
+          ps.gapQuestions = parseGapQuestions(extractJson(reply))
+        } catch (err) {
+          console.error(`${MODULE_ID} | missing-details check`, err)
+        }
+        ps.gapsFor = key
+        ps.gapsPending = ps.gapQuestions.length > 0
+        ready = !ps.gapsPending
+      }).then(() => (ready ? generate() : null))
+    }
+    ps.gapsPending = false
     return run(app, 'Step 1 of 2: designing the character sheet…', async () => {
       reset(ps)
       // 0.56.0: everything sent from here on is this draft's, for the Rules used readout
@@ -629,6 +661,11 @@ export function bindProfile (app, root, on, val) {
     })
   }
   on('[data-act="generate"]', generate)
+  on('[data-gaps-ask]', (e, n) => { ps.askGaps = n.checked }, 'change')
+  on('[data-gap]', (e, n) => { (ps.gapAnswers[n.dataset.gap] ??= {}).value = n.value }, 'input')
+  on('[data-gap-choice]', (e, n) => { (ps.gapAnswers[n.dataset.gapChoice] ??= {}).choice = n.value }, 'change')
+  on('[data-act="gaps-go"]', () => generate())
+  on('[data-act="gaps-cancel"]', () => { ps.gapsPending = false; ps.gapsFor = ''; redraw() })
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="write-profile"]', () => run(app, 'Writing the profile…', async () => {

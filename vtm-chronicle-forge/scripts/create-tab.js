@@ -32,6 +32,10 @@ import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightf
 import { newPhone, phonePanel, bindPhone, setupNewActor, phoneDoneHtml, openPhoneSetup } from './phone-ui.js'
 import { portraitPanel, bindPortrait, restoreGallery, resolvePortrait, aiAttachments, portraitForAi, portraitLine, describeFromPortrait } from './portrait.js'
 import { blueprintRequestText, lockedBlock } from './blueprint.js'
+import { gapQuestionMessages, parseGapQuestions, gapAnswersBlock, gapKey, gapsPanel } from './gaps-ask.js'
+
+/** 0.67.0: what was typed plus the brief and blueprint, before any answers to the missing-details questions. */
+const spcBaseRequest = cs => [requestWithBrief(cs.request, cs.brief, cs.spcType) || (cs.blueprint ? 'Create the SPC the blueprint below describes.' : ''), blueprintRequestText(cs.blueprint, 'create')].filter(Boolean).join('\n\n')
 import { mergeLocked, lockConflicts, SPC_SCHEMA } from './blueprint-lock.js'
 import { blueprintBar, importCard, lockPanel, lockBlocks, bindBlueprint, stampActor } from './blueprint-ui.js'
 import { DEFAULT_FOCUS, motifRewriteInstruction, spcMotifHits, styleCheck } from './style.js'
@@ -49,7 +53,9 @@ export function newCreateState () {
     mode: 'spc', request: '', spcType: '', tier: '', kind: '', discipline: '', level: '', count: 1, coterieId: '',
     busy: '', error: '', history: [], prepared: null, vocab: null, kept: new Set(), qty: 1, addTo: '', prompt: '', place: '',
     created: null, more: 3, showContext: false, attachments: [], editActorId: '', portraitPath: '', portraitOff: false, portraitChanged: false, currentImg: '', depth: 'standard', note: '', calibrated: [], brief: newBrief(), nightfeed: newNightfeed(), phone: newPhone(), joinOrg: null,
-    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS
+    blueprint: null, lockConflicts: [], lockAck: false, focus: DEFAULT_FOCUS,
+    // 0.67.0: with a blueprint, ask about missing names and facts before writing
+    askGaps: true, gapsFor: '', gapsPending: false, gapQuestions: [], gapAnswers: {}
   }
 }
 
@@ -196,7 +202,9 @@ export function drawCreate (app, info) {
       ${attachRow(cs, !!cs.busy)}
       ${cs.mode === 'spc' ? '<p class="vtm-forge-quiet">Attach a portrait (or pick one below) and leave the description blank to build the SPC from the image alone. The image becomes their portrait unless you choose another.</p>' : ''}
       ${cs.mode === 'spc' && !cs.prepared ? portraitPanel(cs, { busy: !!cs.busy, compact: true }) : ''}
-      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button></div>
+      <div class="vtm-forge-row"><button type="button" class="vtm-forge-primary" data-act="generate" ${cs.busy || !configured ? 'disabled' : ''}><i class="fa-solid fa-wand-magic-sparkles"></i> ${cs.prepared ? 'Start over' : 'Generate'}</button>
+        ${cs.mode === 'spc' && cs.blueprint ? `<label class="vtm-forge-inline" title="Before writing, list the names and facts the blueprint doesn't give and pause so you can fill them in or let the Forge make them up"><input type="checkbox" data-gaps-ask ${cs.askGaps === false ? '' : 'checked'} ${cs.busy ? 'disabled' : ''}> Ask me about missing details first</label>` : ''}</div>
+      ${cs.mode === 'spc' ? gapsPanel(cs) : ''}
       ${cs.note && !cs.busy ? `<p class="vtm-forge-hint">${esc(cs.note)}</p>` : ''}
       ${cs.mode === 'spc' && cs.prepared && cs.rulesSince && !cs.busy ? rulesUsedHtml(rulesSummary({ since: cs.rulesSince, check: cs.rulesCheck })) : ''}
       ${cs.busy ? `<p class="vtm-forge-status"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(cs.busy)}</p>` : ''}
@@ -339,6 +347,27 @@ export function bindCreate (app, root, on, val) {
         return redraw()
       }
     }
+    // 0.67.0: a blueprint SPC pauses to ask about missing names and facts (once per request)
+    if (cs.mode === 'spc' && cs.blueprint && cs.askGaps !== false) {
+      const key = gapKey(spcBaseRequest(cs))
+      if (cs.gapsFor !== key) {
+        let ready = false
+        return run(app, 'Checking which names and facts the blueprint leaves out…', async () => {
+          cs.gapQuestions = []
+          cs.gapAnswers = {}
+          try {
+            const reply = await chat(gapQuestionMessages(spcBaseRequest(cs), { city: chronicleCity() }), { area: areaOf(cs), usePreset: false, motifs: false, temperature: 0.2, timeout: 120000 })
+            cs.gapQuestions = parseGapQuestions(extractJson(reply))
+          } catch (err) {
+            console.error(`${MODULE_ID} | missing-details check`, err)
+          }
+          cs.gapsFor = key
+          cs.gapsPending = cs.gapQuestions.length > 0
+          ready = !cs.gapsPending
+        }).then(() => (ready ? generate() : null))
+      }
+    }
+    cs.gapsPending = false
     return run(app, `Writing the ${MODES[cs.mode].label}…`, async () => {
       // 0.56.0: everything sent from here on is this draft's, for the Rules used readout
       cs.rulesSince = Date.now()
@@ -346,7 +375,7 @@ export function bindCreate (app, root, on, val) {
       const vocab = await withLibrary(liveVocab())
       const c = getConnection()
       const disciplineName = cs.mode === 'power' ? vocab.disciplines.find(d => d.id === cs.discipline)?.name ?? '' : ''
-      const request = cs.mode === 'spc' ? [requestWithBrief(cs.request, cs.brief, cs.spcType) || (cs.blueprint ? 'Create the SPC the blueprint below describes.' : ''), blueprintRequestText(cs.blueprint, 'create')].filter(Boolean).join('\n\n') : cs.request
+      const request = cs.mode === 'spc' ? [spcBaseRequest(cs), cs.gapsFor === gapKey(spcBaseRequest(cs)) ? gapAnswersBlock(cs.gapQuestions, cs.gapAnswers) : ''].filter(Boolean).join('\n\n') : cs.request
       const about = [cs.request, cs.mode === 'spc' ? `${cs.spcType} ${cs.tier}\n${briefAbout(cs.brief, cs.spcType)}` : [MODES[cs.mode].label, disciplineName, cs.level ? `level ${cs.level}` : ''].filter(Boolean).join(' ')].join('\n')
       const { text: base } = await requestContext({ about, place: coterieBlock(cs.coterieId), notes: c.notes })
       // 0.52.0: the people and places the request names, with their sheets, journals, bonds, map pins and property records
@@ -438,6 +467,11 @@ export function bindCreate (app, root, on, val) {
   }
 
   on('[data-act="generate"]', generate)
+  on('[data-gaps-ask]', (e, n) => { cs.askGaps = n.checked }, 'change')
+  on('[data-gap]', (e, n) => { (cs.gapAnswers[n.dataset.gap] ??= {}).value = n.value }, 'input')
+  on('[data-gap-choice]', (e, n) => { (cs.gapAnswers[n.dataset.gapChoice] ??= {}).choice = n.value }, 'change')
+  on('[data-act="gaps-go"]', () => generate())
+  on('[data-act="gaps-cancel"]', () => { cs.gapsPending = false; cs.gapsFor = ''; redraw() })
   on('[data-act="regenerate"]', generate)
 
   on('[data-act="revise"]', () => {
