@@ -30,7 +30,7 @@ import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
-import { arrivalInstruction, includeInstruction } from './arrival.js'
+import { arrivalInstruction, includeInstruction, customPowerCheck } from './arrival.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief, includeLines } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
@@ -591,6 +591,16 @@ export function bindProfile (app, root, on, val) {
           const sent = await aiAttachments(ps)
           const messages = [{ role: 'system', content: sheetSystemPrompt(ps.vocab, ps.powerTier) }, { role: 'user', content: withAttachments(sent.portrait ? `${sheetUser}\n\nThe first attached image is this character's portrait: their apparent age, look and bearing should fit it.` : sheetUser, sent.attachments) }]
           ;({ sheet } = await fetchSheet(app, ps, messages))
+          // 0.66.0: custom powers and Blood Sorcery paths named in the request must be on the sheet as powers
+          const powerCheck = customPowerCheck(fullRequest(ps))
+          if (powerCheck) {
+            ps.busy = 'Making sure every custom power is on the sheet…'
+            await app.draw()
+            try {
+              const r = await fetchSheet(app, ps, [...ps.sheetHistory, { role: 'user', content: buildSheetPatch(powerCheck) }], { patch: true })
+              if (r.changed) sheet = r.sheet
+            } catch (err) { console.error(`${MODULE_ID} |`, err) }
+          }
           // 0.51.0: a complete blueprint sheet with gaps (powerless Disciplines, bare Backgrounds, lumped gear) is filled in by the AI, its locked values kept
           if (gaps.length) ps.note = `The blueprint's sheet was missing ${gaps.join(', ')}, so the AI filled those in; every locked value was kept.`
           // 0.48.0: a name the request gave wins over any other the AI chose

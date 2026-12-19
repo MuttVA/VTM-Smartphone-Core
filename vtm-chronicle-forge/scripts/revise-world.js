@@ -16,7 +16,7 @@ import { MODULE_ID } from './ai.js'
 import { normalizeSheet } from './spec-sheet.js'
 import { normalizeSpc } from './spec-spc.js'
 import { normalizeProfile, profileBlocks, blocksToHtml } from './spec-profile.js'
-import { resolveSheetItems, buildProfileActor } from './build-profile.js'
+import { resolveSheetItems, buildProfileActor, saveCustomPowers } from './build-profile.js'
 import { resolveSpcItems, buildActorData } from './build-spc.js'
 import { ensureFolder, zeroDropped } from './build-item.js'
 import { mergeEntry } from './blueprint-lock.js'
@@ -300,6 +300,8 @@ export async function saveRevision (actor, info, { sheet, profile, spec, take, v
   await actor.update(update)
   if (plan.update.length) await actor.updateEmbeddedDocuments('Item', plan.update)
   if (plan.create.length) await actor.createEmbeddedDocuments('Item', plan.create)
+  // 0.66.0: new custom powers are also filed under Items › Forge Custom Powers › <Discipline>
+  if (info.kind !== 'spc') await saveCustomPowers(plan.create, vocab)
 
   let journal = info.journal
   if (info.kind === 'sheet' && profile) {

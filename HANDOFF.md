@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.65.0 |
+| vtm-chronicle-forge | 0.66.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-19): Forge 0.66.0 custom powers are made
+
+Poorly: "Make it so that any custom powers/abilities are actually straight up created, and sorted under the correct Discipline." `style.js CUSTOM_POWERS` rule in the sheet and SPC prompts (paths under Blood Sorcery via library path powers, techniques under their main Discipline + amalgam, full system, on top of one-per-dot); `arrival.js customPowerCheck` (sheet patch after the Profile sheet step when the request names a technique/path/homebrew); `build-profile.js customPowers/customPowerFolder/saveCustomPowers` files Forge-written powers as world Items in Forge Custom Powers › <Discipline> (create, update, Revise via revise-world). Test `tests/forge-custom-powers-test.mjs`. Untested in Foundry.
 
 ## What changed recently (2026-12-18): Forge 0.65.0 profiles follow the blueprint
 

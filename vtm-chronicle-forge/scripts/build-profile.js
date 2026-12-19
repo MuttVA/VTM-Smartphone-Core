@@ -190,7 +190,45 @@ export async function buildProfileActor (sheet, profile, { vocab, resolved, fold
 export async function createProfileActor (sheet, profile, options) {
   const folder = await ensureFolder('Actor', 'Forge', '#7a5a14')
   const data = await buildProfileActor(sheet, profile, { ...options, folder, img: options?.img || 'icons/svg/mystery-man.svg' })
+  await saveCustomPowers(data.items, options?.vocab)
   return Actor.create(data)
+}
+
+// ------------------------------------------------------------ custom powers
+
+/** 0.66.0: the powers the Forge wrote itself (no library or compendium match): [item data]. Pure. */
+export const customPowers = items => (items ?? []).filter(i => i?.type === 'power' && i.flags?.[MODULE_ID]?.generated && i.flags?.[MODULE_ID]?.kind === 'power')
+
+/** "Forge Custom Powers" › <Discipline>: where a custom power is filed. Pure. */
+export const customPowerFolder = (item, vocab) => vocab?.disciplines?.find(d => d.id === item?.system?.discipline)?.name || item?.system?.discipline || 'Other'
+
+/**
+ * 0.66.0: every custom power (Pyrophilia, a homebrew technique, a power the library lacks) is also
+ * made as a world Item in Items › Forge Custom Powers › <its Discipline>, so it can be reused, given
+ * to other characters, or edited. One copy per name and Discipline; an existing one is left alone.
+ */
+export async function saveCustomPowers (items, vocab) {
+  const list = customPowers(items)
+  if (!list.length || typeof Folder === 'undefined') return []
+  const made = []
+  try {
+    const root = await ensureFolder('Item', 'Forge Custom Powers', '#7a1a3a')
+    for (const item of list) {
+      const sub = customPowerFolder(item, vocab)
+      let folder = game.folders.find(f => f.type === 'Item' && f.name === sub && (f.folder?.id ?? f.folder) === root)
+      if (!folder) folder = await Folder.create({ name: sub, type: 'Item', folder: root })
+      const have = game.items.find(i => i.type === 'power' && i.name === item.name && i.system?.discipline === item.system?.discipline)
+      if (have) continue
+      const data = foundry.utils.deepClone(item)
+      delete data._id
+      data.folder = folder.id
+      data.flags[MODULE_ID] = { ...data.flags[MODULE_ID], customPower: true }
+      made.push(await Item.create(data))
+    }
+  } catch (err) {
+    console.warn(`${MODULE_ID} | saving custom powers`, err)
+  }
+  return made
 }
 
 /**
@@ -208,6 +246,7 @@ export async function createProfileActor (sheet, profile, options) {
 export async function updateProfileActor (actor, sheet, profile, options = {}) {
   if (sheet.actorType !== actor.type) throw new Error(`Can't change ${actor.name} from a ${actor.type} to a ${sheet.actorType} — Foundry doesn't allow an actor's type to change after creation. Create a new actor instead.`)
   const data = await buildProfileActor(sheet, profile, options)
+  await saveCustomPowers(data.items, options?.vocab)
   const currentItemIds = Array.from(actor.items, i => i.id)
   if (currentItemIds.length) await actor.deleteEmbeddedDocuments('Item', currentItemIds)
   await actor.update({

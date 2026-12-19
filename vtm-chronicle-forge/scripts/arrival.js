@@ -9,6 +9,7 @@
  */
 
 import { chronicleCity } from './chronicle.js'
+import { CUSTOM_POWERS } from './style.js'
 
 const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December'
 
@@ -68,4 +69,16 @@ export function includeInstruction (lines) {
   const list = (lines ?? []).map(x => String(x ?? '').trim()).filter(Boolean)
   if (!list.length) return ''
   return `Check the profile against each MUST INCLUDE detail below. Where one is missing, or only hinted at, add it plainly in the field where it belongs: looks in mien; habits, humor, temper and behavior in manner; history in mortalDays or nights; custom powers and techniques in statNote with a one-line system; a hook in schemes. Keep each detail as the Storyteller wrote it, add no new facts around it, and change nothing that is already there. Send back only the fields you changed, each complete (a list field as its complete list). If every detail is already clearly present, reply {}.\nMUST INCLUDE:\n${list.map(x => `- ${x}`).join('\n')}`
+}
+
+// a request that names a custom power, a technique or a Blood Sorcery path
+const POWER_CUE = /\b(technique|custom (power|ability|discipline)|homebrew|signature (power|ability|move)|personal (power|ability)|path of \w+|blood sorcery|thaumaturgy|ritual|unique power)\b/i
+
+/**
+ * 0.66.0: the sheet patch that puts every custom power the request names on the sheet, under its
+ * Discipline ('' when the request names none, so ordinary characters cost no extra call).
+ */
+export function customPowerCheck (request) {
+  if (!POWER_CUE.test(String(request ?? ''))) return ''
+  return `Check the sheet against the request for custom powers. ${CUSTOM_POWERS} If a named custom power, technique or Blood Sorcery path is missing from "disciplines", or is there without a full "system", add it (send the complete "disciplines" list). If every one is already there, reply {}.`
 }
