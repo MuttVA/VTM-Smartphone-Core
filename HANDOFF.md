@@ -45,7 +45,7 @@ without the earlier conversations.
 | vtm-chronicle-phone-calls | 0.10.0 |
 | vtm-chronicle-phone-contacts | 0.16.0 |
 | vtm-chronicle-phone-dating (Tinder, was Bleedr) | 0.6.3 |
-| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.1 |
+| vtm-chronicle-phone-feed (Twitter, was Nightfeed) | 0.20.2 |
 | vtm-chronicle-phone-holdings (Holdings, shown as Airbnb) | 0.4.8 |
 | vtm-chronicle-phone-jobs (Dead Drop, was Hustle) | 0.4.0 |
 | vtm-chronicle-phone-lifestyle (Lifestyle) | 0.2.2 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-19): Twitter 0.20.2 usual numbers by kind of post
+
+Icarus's note gave 38,742 / 6,183 / 1,207 for ONE pinned tweet and usual likes per kind of post; the setup plan saved the pinned numbers as account-wide usual numbers. setup-plan.js: `normalizePlan` drops usual figures equal to a named tweet's own, `rangeFor` skips an exact figure next to a quoted/pinned tweet, new `kinds` + `readKinds`, `kindFor`, `usualFor`, `renumberByKind` (runs once on the active GM's ready, after reading kinds from the actor's note into old plans). setupplan + history prompts updated. Test `tests/twitter-kinds-test.mjs`. Untested in Foundry.
 
 ## What changed recently (2026-12-19): Twitter 0.20.1 numbers that vary
 

@@ -130,6 +130,16 @@ function normalizeTweet (raw, i) {
   }
 }
 
+/** 0.20.2: one kind of post and its usual numbers ("Jokes 15-90 likes"). */
+export const MAX_KINDS = 12
+function normalizeKind (raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const label = str(raw.label ?? raw.kind ?? raw.about, 40)
+  const likes = normalizeRange(raw.likes)
+  if (!label || !likes) return null
+  return { label, likes, retweets: normalizeRange(raw.retweets ?? raw.reposts), replies: normalizeRange(raw.replies) }
+}
+
 /** A plan from the AI or readNotes(), with every field present and valid. */
 export function normalizePlan (raw) {
   const r = raw && typeof raw === 'object' ? raw : {}
@@ -145,6 +155,19 @@ export function normalizePlan (raw) {
   let pinned = false
   for (const t of tweets) { if (t.pinned && pinned) t.pinned = false; pinned ||= t.pinned }
   const hc = num(r.historyCount)
+  const kinds = []
+  for (const k of Array.isArray(r.kinds) ? r.kinds : []) {
+    const kind = normalizeKind(k)
+    if (kind && !kinds.some(x => squash(x.label) === squash(kind.label))) kinds.push(kind)
+    if (kinds.length >= MAX_KINDS) break
+  }
+  // 0.20.2: one named tweet's own numbers are never the account's usual numbers. Icarus's note gave
+  // 38,742 likes for his one pinned 2023 tweet, and every tweet he had came out near 39K.
+  const usual = (field, ownKey) => {
+    const range = normalizeRange(r[field] ?? (field === 'retweets' ? r.reposts : undefined))
+    if (range && range.min === range.max && tweets.some(t => t[ownKey] !== null && t[ownKey] === range.min)) return null
+    return range
+  }
   return {
     handle: handleOf(r.handle).replace(/[^a-z0-9]/g, '').slice(0, 20),
     bio: str(r.bio, 160),
@@ -153,9 +176,10 @@ export function normalizePlan (raw) {
     private: bool(r.private),
     verified: bool(r.verified),
     historyCount: hc === null ? null : Math.min(MAX_HISTORY, hc),
-    replies: normalizeRange(r.replies),
-    likes: normalizeRange(r.likes),
-    retweets: normalizeRange(r.retweets ?? r.reposts),
+    replies: usual('replies', 'replies'),
+    likes: usual('likes', 'likes'),
+    retweets: usual('retweets', 'retweets'),
+    kinds,
     people,
     tweets,
     rest: str(r.rest, 1500)
@@ -166,7 +190,7 @@ export function normalizePlan (raw) {
 export const planHasDetail = plan => {
   const p = normalizePlan(plan)
   return !!(p.handle || p.bio || p.followers !== null || p.following !== null || p.private !== null || p.verified !== null ||
-    p.historyCount !== null || p.replies || p.likes || p.retweets || p.people.length || p.tweets.length)
+    p.historyCount !== null || p.replies || p.likes || p.retweets || p.kinds.length || p.people.length || p.tweets.length)
 }
 
 // ------------------------------------------------------------------ reading the note without the AI
@@ -176,8 +200,10 @@ const SPAN = `${COUNT}(?:\\s*(?:-|–|to)\\s*${COUNT})?`
 
 /** A range for "30-50 replies", "around 200 likes", "about 1.2K retweets"; null when the note doesn't say. */
 function rangeFor (text, words) {
-  const re = new RegExp(`(?:about|around|roughly|usually|typically|~)?\\s*${SPAN}\\s*(?:people\\s*)?(?:${words})`, 'i')
-  const m = text.match(re)
+  const re = new RegExp(`(?:about|around|roughly|usually|typically|~)?\\s*${SPAN}\\s*(?:people\\s*)?(?:${words})`, 'gi')
+  // 0.20.2: one exact figure right after a quoted or pinned tweet is that tweet's, not the usual number.
+  // A range ("30-50") or a hedged figure ("usually 200") is always the usual number.
+  const m = [...text.matchAll(re)].find(x => x[2] || /about|around|roughly|usually|typically|~/i.test(x[0]) || !ONE_TWEET.test(sentenceAt(text, x.index + x[0].search(/\d/))))
   if (!m) return null
   const a = toNumber(m[1])
   const b = m[2] ? toNumber(m[2]) : a
@@ -185,6 +211,49 @@ function rangeFor (text, words) {
   // "around 200" is a little either side; an exact range stays as given
   if (!m[2] && /(about|around|roughly|~)\s*$/i.test(text.slice(0, m.index + m[0].indexOf(m[1])))) return { min: Math.round(a * 0.8), max: Math.round(a * 1.2) }
   return { min: Math.round(Math.min(a, b)), max: Math.round(Math.max(a, b)) }
+}
+
+const ONE_TWEET = /["“”]|\bpinned\b|\bpins\b|\b(this|that|one) (quote )?(tweet|post|clip|video)\b|\bwent viral\b|\bbreakout\b/i
+/** The sentence around a position in the note, with the one before it (a tweet's numbers often follow it). */
+function sentenceAt (text, at) {
+  const stop = s => Math.max(s.lastIndexOf('. '), s.lastIndexOf('\n'), s.lastIndexOf('! '), s.lastIndexOf('? '))
+  const before = text.slice(0, at)
+  const own = stop(before)
+  const start = own < 0 ? 0 : stop(before.slice(0, own)) + 1
+  const rest = text.slice(at)
+  const end = rest.search(/[.!?](\s|$)|\n/)
+  return text.slice(start, end < 0 ? text.length : at + end)
+}
+
+/**
+ * 0.20.2: usual likes by kind of post, as a note lists them: "Usual likes. Jokes 15–90, flyers 30–120,
+ * bike alone 100–350, fire 2000–8000." Also "jokes get 15-90 likes; fire posts 2K-8K".
+ */
+export function readKinds (text) {
+  const kinds = []
+  const src = String(text ?? '')
+  for (const block of src.matchAll(/(?:usual(?:ly)?|typical(?:ly)?|average)[^.\n]{0,40}?likes?\b[.:\s-]*([^\n]{0,600})/gi)) {
+    for (const m of block[1].matchAll(new RegExp(`(?:^|[,;]\\s*|\\band\\s+)([a-z][a-z' /&-]{1,30}?)\\s*(?:posts?\\s*)?(?:get\\s*|:\\s*)?${SPAN}(?:\\s*likes?)?(?=\\s*(?:[,;.]|and\\b|$))`, 'gi'))) {
+      const a = toNumber(m[2])
+      const b = m[3] ? toNumber(m[3]) : a
+      if (!Number.isFinite(a)) continue
+      const kind = normalizeKind({ label: m[1].trim(), likes: { min: Math.min(a, b), max: Math.max(a, b) } })
+      if (kind && !kinds.some(k => squash(k.label) === squash(kind.label))) kinds.push(kind)
+    }
+    if (kinds.length) break
+  }
+  // "jokes usually get 15-90 likes", "fire posts get 2K-8K likes"
+  if (!kinds.length) {
+    for (const m of src.matchAll(new RegExp(`\\b([a-z][a-z' /&-]{1,30}?)\\s+(?:posts?\\s+)?(?:usually\\s+|typically\\s+|tend to\\s+)?get\\s+(?:about\\s+|around\\s+)?${SPAN}\\s*likes?\\b`, 'gi'))) {
+      const a = toNumber(m[2])
+      const b = m[3] ? toNumber(m[3]) : a
+      if (!Number.isFinite(a) || !m[3]) continue
+      const label = m[1].trim().split(/\s+/).filter(w => !/^(and|his|her|their|the|while|but|usually)$/i.test(w)).slice(-2).join(' ')
+      const kind = normalizeKind({ label, likes: { min: Math.min(a, b), max: Math.max(a, b) } })
+      if (kind && !kinds.some(k => squash(k.label) === squash(kind.label))) kinds.push(kind)
+    }
+  }
+  return kinds.slice(0, MAX_KINDS)
 }
 
 const ROLE_WORDS = [
@@ -212,6 +281,9 @@ export function readNotes (notes) {
   plan.replies = rangeFor(text, 'replies|comments|people repl\\w*|repl(?:y|ies) (?:to|on) each')
   plan.likes = rangeFor(text, 'likes|hearts')
   plan.retweets = rangeFor(text, 'retweets|reposts|rts\\b')
+  plan.kinds = readKinds(text)
+  // A "usual likes" list by kind is not one account-wide figure
+  if (plan.kinds.length && plan.likes && plan.kinds.some(k => k.likes.min === plan.likes.min && k.likes.max === plan.likes.max)) plan.likes = null
   const hist = text.match(/(\d{1,3})\s*(?:past|old|older|previous|earlier)?\s*(?:tweets|posts)\b/i)
   if (hist) plan.historyCount = Number(hist[1])
 
@@ -243,6 +315,7 @@ export function mergePlans (ai, read) {
   const out = { ...a }
   for (const k of ['handle', 'bio', 'rest']) if (!out[k]) out[k] = b[k]
   for (const k of ['followers', 'following', 'private', 'verified', 'historyCount', 'replies', 'likes', 'retweets']) if (out[k] === null) out[k] = b[k]
+  if (!out.kinds.length) out.kinds = b.kinds
   const people = [...a.people]
   for (const p of b.people) if (!people.some(x => x.handle === p.handle)) people.push(p)
   out.people = people.slice(0, MAX_PEOPLE)
@@ -286,6 +359,9 @@ export function historyLines (plan) {
       if (asked.length) bits.push(`replies wanted: ${asked.map(c => `${c.handle ? `@${c.handle}` : 'someone'}${c.text ? ` says "${c.text}"` : ''}`).join('; ')}`)
       out.push(`- ${t.ref}: ${bits.join(' · ')}`)
     }
+  }
+  if (p.kinds.length) {
+    out.push(`Their usual likes depend on the kind of post: ${p.kinds.map(k => `${k.label} ${k.likes.min}-${k.likes.max}`).join(', ')}. Write a believable mix, mostly the everyday kinds and only a few of the rare big ones, and give each tweet a "kind" naming one of: ${p.kinds.map(k => k.label).join(', ')}.`)
   }
   if (p.people.length) {
     out.push('People who show up in their replies (use exactly these handles in "comments", in each person\'s own voice and manner):')
@@ -418,12 +494,102 @@ export function spreadNumbers ({ likes, retweets, replies }, rnd = Math.random) 
   return { likes: one(likes), retweets: one(retweets), replies: one(replies) }
 }
 
+// ------------------------------------------------------------------ 0.20.2: usual numbers by kind of post
+
+/** Words a kind's label stands for, so "bike" finds "motorcycle" and "fire" finds "flame". */
+const KIND_WORDS = {
+  joke: /\b(lol|lmao|joke|funny|bit)\b/i,
+  flyer: /\b(flyer|poster|show|gig|tonight|doors|lineup|venue|set|tickets?)\b/i,
+  bike: /\b(bike|motorcycle|motorbike|harley|chopper|ride|riding|engine|throttle)\b/i,
+  gear: /\b(gear|amp|pedal|strings?|cable|rig|helmet|gloves?|boots|jacket|tools?|parts?)\b/i,
+  mask: /\b(mask|masked)\b/i,
+  bass: /\b(bass|bassline|groove|riff|fretboard)\b/i,
+  fire: /\b(fire|flames?|flaming|burn\w*|torch|lighter|poi|chain|spark\w*)\b/i,
+  selfie: /\b(selfie|mirror|face)\b/i,
+  food: /\b(food|eat\w*|dinner|taco|burger|coffee)\b/i,
+  car: /\b(car|cars|ride|drive|driving)\b/i,
+  music: /\b(music|song|track|album|playlist|band)\b/i
+}
+const KIND_STOP = /^(alone|only|just|the|a|an|and|of|his|her|their|posts?|tweets?|ones?|shots?|stuff|things?|pics?)$/i
+const PICTURE = /^(photos?|pictures?|images?|videos?|clips?|reels?)$/i
+const stem = w => w.toLowerCase().replace(/(es|s)$/, '').replace(/^masked$/, 'mask')
+
+/** The kind of post an old or new tweet is, from the plan's kinds: its own "kind", else its words and picture. */
+export function kindFor (post, plan) {
+  const kinds = normalizePlan(plan).kinds
+  if (!kinds.length) return null
+  const own = squash(post?.topic ?? post?.kindOf ?? '')
+  if (own) {
+    const hit = kinds.find(k => squash(k.label) === own) ?? kinds.find(k => squash(k.label).includes(own) || own.includes(squash(k.label)))
+    if (hit) return hit
+  }
+  const photo = [post?.photo, ...(post?.photos ?? []), post?.video, post?.reel?.desc].filter(Boolean).join(' ')
+  const hay = `${post?.text ?? ''} ${photo}`
+  let best = null
+  let bestScore = 0
+  for (const k of kinds) {
+    const words = k.label.split(/[\s/&,-]+/).filter(w => w && !KIND_STOP.test(w))
+    if (!words.length) continue
+    let score = 0
+    let all = true
+    for (const w of words) {
+      if (PICTURE.test(w)) { if (photo) score += 0.5; else all = false; continue }
+      const re = KIND_WORDS[stem(w)] ?? new RegExp(`\\b${stem(w).replace(/[^a-z0-9]/g, '')}`, 'i')
+      // What the picture shows says more about the post than a word in the text
+      if (photo && re.test(photo)) score += 1.25
+      else if (re.test(hay)) score += 1
+      else all = false
+    }
+    if (all && score > bestScore) { best = k; bestScore = score }
+  }
+  if (best) return best
+  // Nothing matched: a plain text tweet is the account's most ordinary kind
+  return [...kinds].sort((a, b) => a.likes.min - b.likes.min)[0]
+}
+
+/** How many retweets and replies come with each like, from the tweets the note gives numbers for. */
+function ratios (p) {
+  const own = p.tweets.filter(t => t.likes > 0)
+  const avg = (key, dflt) => {
+    const list = own.filter(t => t[key] !== null).map(t => t[key] / t.likes)
+    return list.length ? list.reduce((a, b) => a + b, 0) / list.length : dflt
+  }
+  return { retweets: avg('retweets', 0.06), replies: avg('replies', 0.03) }
+}
+
+/** A like count inside a kind's range: low numbers more often, and now and then a tweet that takes off. */
+function kindLikes (range, rnd) {
+  const lo = Math.max(1, range.min)
+  let n = lo * (Math.max(lo, range.max) / lo) ** rnd()
+  if (rnd() < 0.05) n = range.max * (1.3 + rnd() * 1.2)
+  return Math.round(n)
+}
+
+/**
+ * The usual likes/retweets/replies for one tweet. With kinds in the plan, by the tweet's kind (retweets and
+ * replies follow the likes); otherwise the account-wide figures, spread. null where the note gives no figure.
+ */
+export function usualFor (post, plan, rnd = Math.random, { likes: fixed = null } = {}) {
+  const p = normalizePlan(plan)
+  const kind = kindFor(post, p)
+  if (!kind) return spreadNumbers({ likes: p.likes, retweets: p.retweets, replies: p.replies }, rnd)
+  const likes = fixed ?? kindLikes(kind.likes, rnd)
+  const r = ratios(p)
+  const noise = () => 0.6 + rnd() * 0.8
+  return {
+    likes,
+    retweets: kind.retweets ? inRange(kind.retweets, rnd) : Math.round(likes * r.retweets * noise()),
+    replies: kind.replies ? inRange(kind.replies, rnd) : p.replies ? usualCount(p.replies, rnd) : Math.round(likes * r.replies * noise()),
+    kind: kind.label
+  }
+}
+
 /** Likes, retweets and reply count for an old tweet: the tweet's own numbers, else the note's usual ones, else null. */
 export function tweetNumbers (post, plan, rnd = Math.random) {
   const p = normalizePlan(plan)
   const tweet = post.ref ? p.tweets.find(t => t.ref === post.ref) : null
   return {
-    ...spreadNumbers({ likes: p.likes, retweets: p.retweets, replies: p.replies }, rnd),
+    ...usualFor(post, p, rnd),
     ...(tweet?.likes != null ? { likes: tweet.likes } : {}),
     ...(tweet?.retweets != null ? { retweets: tweet.retweets } : {}),
     ...(tweet?.replies != null ? { replies: tweet.replies } : {})
@@ -479,10 +645,11 @@ export function respreadPosts (posts, { keyOf = p => p.authorActorId ?? p.person
     const counts = new Map()
     for (const p of list) counts.set(p.crowd.likes, (counts.get(p.crowd.likes) ?? 0) + 1)
     const plan = normalizePlan(planFor(key) ?? {})
+    // 0.20.2: an account with usual numbers by kind is renumbered by renumberByKind() instead
+    if (plan.kinds.length) continue
     for (const p of list) {
       if ((counts.get(p.crowd.likes) ?? 0) < 3 || !(p.crowd.likes > 0)) continue
-      const own = p.ref ? plan.tweets.find(t => t.ref === p.ref) : null
-      if (own && (own.likes != null || own.retweets != null || own.replies != null)) continue
+      if (ownTweet(p, plan)) continue
       const f = swing(rnd)
       const n = (v) => Math.max(0, Math.round((v ?? 0) * f * (0.85 + rnd() * 0.3)))
       const stored = Object.keys(p.replies ?? {}).length
@@ -491,4 +658,35 @@ export function respreadPosts (posts, { keyOf = p => p.authorActorId ?? p.person
     }
   }
   return out
+}
+
+/**
+ * 0.20.2: renumbers an account's old tweets by kind of post, once, when its plan lists usual numbers by
+ * kind. A tweet the plan gives its own numbers keeps them. Returns { [postId]: { likes, reposts, moreReplies, topic } }. Pure.
+ */
+export function renumberByKind (posts, { keyOf = p => p.authorActorId ?? '', planFor = () => null } = {}, rnd = Math.random) {
+  const out = {}
+  for (const p of posts ?? []) {
+    if (!p?.history || !p.crowd || p.deleted || p.crowd.byKind) continue
+    const plan = normalizePlan(planFor(keyOf(p) ?? '') ?? {})
+    if (!plan.kinds.length) continue
+    if (ownTweet(p, plan)) continue
+    const n = usualFor(p, plan, rnd)
+    // Strangers' replies past the new count go; replies from named people and characters stay
+    const replies = Object.values(p.replies ?? {}).filter(r => r && !r.deleted).sort((a, b) => (a.created ?? 0) - (b.created ?? 0))
+    const keep = replies.filter(r => r.cast || r.authorActorId)
+    const strangers = replies.filter(r => !(r.cast || r.authorActorId))
+    const room = Math.max(0, Math.min(MAX_STORED_REPLIES, n.replies) - keep.length)
+    const drop = strangers.slice(room).map(r => r.id)
+    const stored = keep.length + Math.min(room, strangers.length)
+    out[p.id] = { likes: n.likes, reposts: n.retweets, moreReplies: Math.max(0, n.replies - stored), topic: n.kind, drop }
+  }
+  return out
+}
+
+/** The named tweet in the plan this stored tweet is, when the plan gives it its own numbers. */
+function ownTweet (post, plan) {
+  const text = squash(post.text)
+  const t = plan.tweets.find(t => (post.ref && t.ref === post.ref) || (text && t.text && (squash(t.text) === text || (squash(t.text).length > 12 && text.includes(squash(t.text))))))
+  return t && (t.likes != null || t.retweets != null || t.replies != null) ? t : null
 }

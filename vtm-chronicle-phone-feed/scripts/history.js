@@ -155,6 +155,7 @@ export function planHistory (raw, { followers = 0, now = Date.now(), dayMs = 864
       likes,
       reposts,
       ref: String(p?.ref ?? '').trim().toUpperCase().slice(0, 6),
+      topic: String(p?.kind ?? '').trim().slice(0, 40),
       pinned: p?.pinned === true
     })
   }

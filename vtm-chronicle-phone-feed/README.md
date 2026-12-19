@@ -674,6 +674,15 @@ Poorly: accounts had nobody under Following. Now every account follows people, w
 - City accounts that haven't tweeted yet now show their roster name, picture, bio and followers on their profile.
 - Tests: `tests/twitter-follows-test.mjs` (21), 4 more checks in `tests/browser/x-look-smoke.mjs`. Not tried in real Foundry yet.
 
+## Usual numbers by kind of post (0.20.2, 2026-12-19)
+
+Poorly asked whether Icarus's setup said he usually gets about 39K likes. It didn't: 38,742 likes, 6,183 retweets and 1,207 replies were the numbers of his one pinned 2023 tweet, and the note gave usual likes per kind of post (jokes 15-90 ... fire 2000-8000). The setup plan had saved the pinned tweet's numbers as the account's usual ones.
+- A named tweet's own numbers are never the account's usual numbers: the setupplan prompt says so, the note reader skips one exact figure right after a quoted or pinned tweet, and `normalizePlan` drops a usual figure that equals a named tweet's own number (this also cleans plans already saved).
+- New `kinds` in the plan (`[{label, likes, retweets, replies}]`), from the AI or `readKinds()` ("Usual likes. Jokes 15-90, flyers 30-120, ..."). `kindFor` picks a tweet's kind from the AI's "kind" tag, else its words and picture (plain text = the most everyday kind); `usualFor` gives likes in that range (low more often, rarely a tweet that takes off), with retweets and replies following the likes at the ratios of the note's named tweets. Used for old tweets, scheduled posts, new tweets' waves and their reply counts.
+- The history prompt lists the kinds and asks for a believable mix, each tweet tagged with "kind" (stored as `topic`).
+- On the GM's next load: saved plans without kinds read them from the actor's note, and those accounts' old tweets are renumbered by kind once (`renumberByKind`, `crowd.byKind`). Strangers' stored replies past the new count are removed; named people's and characters' replies stay. Tweets with their own numbers keep them.
+- Test: tests/twitter-kinds-test.mjs (26). Not tried in real Foundry yet.
+
 ## Numbers that vary (0.20.1, 2026-12-18)
 
 Poorly saw every one of Icarus's old tweets on exactly 1,207 replies, 6.2K retweets and 39K likes. A setup note (or the setup plan) that gives one figure ("39K likes") now means a typical tweet: each tweet gets its own share (`usualCount` / `spreadNumbers` in setup-plan.js, about 0.2x-3x, most near the figure, likes, retweets and replies moving together). A range ("30-50 replies") is still kept as given, and a tweet the note gives its own numbers keeps them exactly. This covers old tweets, scheduled posts and new tweets' engagement waves. On the GM's next load, old tweets of one account that share the same likes (three or more) are spread out once (`respreadPosts`); views follow likes. Test: tests/twitter-spread-numbers-test.mjs.

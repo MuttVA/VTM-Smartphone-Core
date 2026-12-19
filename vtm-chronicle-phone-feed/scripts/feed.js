@@ -35,7 +35,7 @@ import { forgeApi, forgeReady, writeCityFeed, writeAccountFromImage, writeCityRe
 import { planReactions, reactLine, replyDelayMs, mentions, threadLines, placeSlug, matchPin, nearCity, usualPlaces, HUNTER_STAGES, hunterDelay, hunterPersona, hunterText, reelSeconds, clock, REEL_REACH, REEL_VIEWS, REEL_EXPOSURE } from './social.js'
 import { HISTORY_SIZES, normalizeSetup, setupIsExplicit, photoStyle, planHistory, fallbackHistory, shortAge, plural } from './history.js'
 import { openSetupWindow, addSheetButton } from './setup-ui.js'
-import { normalizePlan, readNotes, mergePlans, historyCountFor, historyLines, peopleLines, placeTweets, castSpread, repliesFor, tweetNumbers, castForNewTweet, castLine, describeCast, inRange, usualCount, spreadNumbers, respreadPosts, MAX_LIVE_REPLIES } from './setup-plan.js'
+import { normalizePlan, readNotes, mergePlans, historyCountFor, historyLines, peopleLines, placeTweets, castSpread, repliesFor, tweetNumbers, castForNewTweet, castLine, describeCast, inRange, usualCount, usualFor, respreadPosts, renumberByKind, readKinds, MAX_LIVE_REPLIES } from './setup-plan.js'
 import { PromptEditor, openPromptEditor } from './prompt-editor.js'
 import { BADGES, earnedBadges, weekStats, DAY_MS } from './insights.js'
 import { planDeal, dealPitch, money, EXPOSURE, exposureText, breachHeat, liveLine, liveAudience, pick } from './city-life.js'
@@ -405,7 +405,8 @@ function crowdReply (member, text, created, extra = {}) {
  */
 function planCrowdFans (post, likes, { thirsty = false, plan = null, crowdOn = true } = {}) {
   const cast = plan && !post.history ? castForNewTweet(plan) : []
-  const wanted = plan?.replies ? usualCount(plan.replies) : null
+  // 0.20.2: with usual numbers by kind of post, the replies follow this tweet's likes
+  const wanted = plan?.kinds?.length ? usualFor(post, plan, Math.random, { likes: Math.max(0, likes) }).replies : plan?.replies ? usualCount(plan.replies) : null
   let count = wanted !== null ? Math.max(0, Math.min(MAX_LIVE_REPLIES, wanted) - cast.length) : (crowdOn ? fanCount(likes) : 0)
   const extra = wanted !== null ? Math.max(0, wanted - cast.length - count) : 0
   const members = count ? crowdFor(post, count, { mood: thirsty ? 'thirsty' : '' }) : []
@@ -3827,7 +3828,9 @@ async function storeHistory (actor, raw, followers, plan = normalizePlan({})) {
       deleted: false,
       // Written history: shown on the profile and in search, never in the home feed or as news.
       history: true,
-      crowd: { likes: h.likes, reposts: h.reposts, followers: 0, done: true, ...(more ? { moreReplies: more } : {}) }
+      ...(h.ref ? { ref: h.ref } : {}),
+      ...(nums.kind ? { topic: nums.kind } : {}),
+      crowd: { likes: h.likes, reposts: h.reposts, followers: 0, done: true, ...(nums.kind ? { byKind: true } : {}), ...(more ? { moreReplies: more } : {}) }
     }
   }
   // The tweet the note pins stays at the top of their profile
@@ -4439,7 +4442,7 @@ function waveRecord (post, target, duration, extraFans = true) {
   const thirsty = thirstyOn() && post.kind !== 'news' && !!(post.spicy || (imagesOf(post).length && isPlayerKey(profileKeyOf(post))))
   // 0.18: an account set up with a note brings its named people and reply counts even with fan comments off
   const plan = post.history ? null : planOf(profileKeyOf(post))
-  const planned = plan && (plan.people.length || plan.replies)
+  const planned = plan && (plan.people.length || plan.replies || plan.kinds.length)
   const fans = extraFans && (fansOn() || planned) && !post.repostOf
     ? planCrowdFans(post, Math.max(0, target.likes - current.likes), { thirsty, plan: planned ? plan : null, crowdOn: fansOn() })
     : []
@@ -4509,7 +4512,7 @@ async function crowdTick () {
       if (!post.crowd && now - (post.created ?? 0) > WAVE_WINDOW_MS) {
         const n = settledNumbers(key ? followerCount(key) : 500)
         const plan = planOf(key)
-        const u = spreadNumbers({ likes: plan?.likes, retweets: plan?.retweets })
+        const u = plan ? usualFor(post, plan) : { likes: null, retweets: null }
         if (u.likes !== null) n.likes = u.likes
         if (u.retweets !== null) n.reposts = u.retweets
         changes[`posts.${post.id}.crowd`] = { likes: n.likes, reposts: n.reposts, followers: 0, done: true }
@@ -4522,10 +4525,10 @@ async function crowdTick () {
       const target = planWave(post, key ? followerCount(key) : 0, growth())
       // 0.18: the likes and retweets the setup note says this account usually gets
       const plan = !post.repostOf && !post.history ? planOf(key) : null
-      const u = spreadNumbers({ likes: plan?.likes, retweets: plan?.retweets })
+      const u = plan ? usualFor(post, plan) : { likes: null, retweets: null }
       if (u.likes !== null) target.likes = u.likes
       if (u.retweets !== null) target.reposts = u.retweets
-      else if (plan?.likes) target.reposts = Math.round(target.likes * (0.02 + Math.random() * 0.06))
+      else if (u.likes !== null) target.reposts = Math.round(target.likes * (0.02 + Math.random() * 0.06))
       // A reel travels further than a post.
       if (post.reel) for (const k of ['likes', 'reposts', 'followers']) target[k] = Math.round((target[k] ?? 0) * REEL_REACH)
       const duration = WAVE_MS.min + Math.random() * (WAVE_MS.max - WAVE_MS.min)
@@ -5896,9 +5899,36 @@ Hooks.once('ready', () => {
     saveCrowd({ seed: 1 + Math.floor(Math.random() * 2 ** 31) }).catch(err => console.warn(`${MODULE_ID} | city crowd`, err))
   }
   // 0.20.1: old tweets that all came out with the very same numbers are spread out once
+  // 0.20.2: plans saved before kinds existed get the note's usual likes by kind of post (and lose a
+  // usual figure that was really one tweet's), then those accounts' old tweets are renumbered by kind
   if (isActiveGM()) {
     try {
-      const fix = respreadPosts(getAllPostsRaw(), { keyOf: profileKeyOf, planFor: key => getProfiles()[key]?.setupPlan ?? null })
+      const plans = {}
+      const planChanges = {}
+      for (const [key, prof] of Object.entries(getProfiles())) {
+        if (!prof?.setupPlan) continue
+        const raw = prof.setupPlan
+        const plan = normalizePlan(raw)
+        const notes = setupOf(game.actors.get(key))?.notes
+        if (!plan.kinds.length && !raw.kindsRead && notes) {
+          plan.kinds = readKinds(notes)
+          planChanges[`profiles.${key}.setupPlan`] = { ...plan, kindsRead: true }
+        } else if (['likes', 'retweets', 'replies'].some(k => !!raw[k] !== !!plan[k])) {
+          planChanges[`profiles.${key}.setupPlan`] = { ...plan, ...(raw.kindsRead ? { kindsRead: true } : {}) }
+        }
+        plans[key] = plan
+      }
+      const byKind = renumberByKind(getAllPostsRaw(), { keyOf: profileKeyOf, planFor: key => plans[key] ?? null })
+      for (const [id, n] of Object.entries(byKind)) {
+        planChanges[`posts.${id}.crowd.likes`] = n.likes
+        planChanges[`posts.${id}.crowd.reposts`] = n.reposts
+        planChanges[`posts.${id}.crowd.moreReplies`] = n.moreReplies
+        planChanges[`posts.${id}.crowd.byKind`] = true
+        planChanges[`posts.${id}.topic`] = n.topic
+        for (const rid of n.drop) planChanges[`posts.${id}.replies.-=${rid}`] = null
+      }
+      if (Object.keys(planChanges).length) writeStore(planChanges, { quiet: true }).then(() => console.log(`${MODULE_ID} | usual numbers by kind of post: ${Object.keys(byKind).length} old tweets renumbered`)).catch(err => console.warn(`${MODULE_ID} | numbers by kind`, err))
+      const fix = respreadPosts(getAllPostsRaw(), { keyOf: profileKeyOf, planFor: key => plans[key] ?? getProfiles()[key]?.setupPlan ?? null })
       const changes = {}
       for (const [id, n] of Object.entries(fix)) {
         changes[`posts.${id}.crowd.likes`] = n.likes
