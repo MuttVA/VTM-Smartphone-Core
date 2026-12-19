@@ -36,7 +36,7 @@ without the earlier conversations.
 | vtm-chronicle-costoryteller | 1.9.1 |
 | vtm-chronicle-coteries | 0.4.8 |
 | vtm-chronicle-export | 0.2.1 |
-| vtm-chronicle-forge | 0.63.0 |
+| vtm-chronicle-forge | 0.64.0 |
 | vtm-chronicle-heat (Heat) | 0.1.2 |
 | vtm-chronicle-nightdesk | 0.6.4 |
 | vtm-chronicle-phone | 0.36.1 |
@@ -68,6 +68,10 @@ first, then open the Markdown file it names. Refresh with
 `tools/library-export/export_vampire.py` after a new library import. The Forge
 does not read it (it reads the installed compendiums in Foundry).
 
+
+## What changed recently (2026-12-18): Forge 0.64.0 how they came to the city
+
+Poorly: the Icarus profile was born in Texas with no mention of moving to Vegas. The profile prompt asked for the birthplace but never for the move. Now the Mortal Days and Kindred Nights briefs require when, why and how an outsider came to the chronicle city, and `scripts/arrival.js` (pure: arrivalGap/arrivalInstruction) checks it after every Profile tab write (profile-tab.js checkArrival in autoTighten) and every Revise (revise-app.js); a miss gets one patch of mortalDays/nights only, and checkProfile warns if it is still missing. Test: `tests/forge-arrival-test.mjs`; profile-system snapshots updated. Also found, NOT fixed yet (awaiting Poorly's go): the profile's follow-up patch passes (people check, tighten, motif rewrite) can wipe a list such as whispers when the AI sends back only the edited entry (mergePatch replaces the whole array; entries without a title are dropped), which likely gave Icarus 0 whispers. Untested in Foundry.
 
 ## What changed recently (2026-12-18): Forge 0.63.0 Import coterie
 

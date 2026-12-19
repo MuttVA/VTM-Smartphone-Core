@@ -30,6 +30,7 @@ import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
+import { arrivalInstruction } from './arrival.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
@@ -397,6 +398,7 @@ const freshProfileMessages = async (ps, sheet, context) => {
  */
 async function autoTighten (app, ps) {
   await checkPeople(app, ps)
+  await checkArrival(app, ps)
   await tightenOnce(app, ps)
   await rewriteMotifs(app, ps)
 }
@@ -415,6 +417,23 @@ async function checkPeople (app, ps) {
   await app.draw()
   try {
     const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(block) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+  }
+}
+
+/**
+ * 0.64.0: born outside the chronicle's city but never brought to it (Icarus: Abilene, Texas, then
+ * simply in Las Vegas). One short patch adds when, why and how they came; mortalDays/nights only.
+ */
+async function checkArrival (app, ps) {
+  const instruction = arrivalInstruction(ps.prepared?.profile)
+  if (!instruction) return
+  ps.busy = `Adding how they came to ${chronicleCity()}…`
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction) }], { patch: true })
     if (r.changed) ps.prepared.profile = r.profile
   } catch (err) {
     console.error(`${MODULE_ID} |`, err)

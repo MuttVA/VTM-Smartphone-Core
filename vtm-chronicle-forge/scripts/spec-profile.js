@@ -15,6 +15,8 @@
 
 import { traitLines, bookStatLines, CHAR_TYPES } from './spec-sheet.js'
 import { squash, clip } from './vocab.js'
+import { chronicleCity } from './chronicle.js'
+import { arrivalGap } from './arrival.js'
 
 /**
  * Importance tiers, calibrated against the character entries of a published V5 city sourcebook:
@@ -225,6 +227,8 @@ export function checkProfile (profile, sheet, tier = 'major') {
   if (!profile.canonConnections.length) w.push('No canon connections were listed — your rules require at least one anchor to existing canon.')
   if (!profile.newLore.length) w.push('No new lore was listed — your rules require it to be labelled as a proposal.')
   if (profile.whispers.some(x => !x.explanation)) w.push('A whisper has no truth-ledger explanation.')
+  // 0.64.0
+  if (arrivalGap(profile)) w.push(`Born outside ${chronicleCity()}, but the profile never says when or why they came to ${chronicleCity()}.`)
 
   const words = wordCount(profile)
   const floor = Math.round(WORD_TARGET[detail][0] * 0.65)

@@ -30,6 +30,8 @@ import {
 } from './revise.js'
 import { readCharacter, saveRevision, listRevisions, undoRevision } from './revise-world.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
+import { chronicleCity } from './chronicle.js'
+import { arrivalInstruction } from './arrival.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
 
@@ -428,6 +430,24 @@ class ReviseApp extends ApplicationV2 {
         } catch (err) {
           console.error(`${MODULE_ID} |`, err)
           warnings.push('Could not check what the profile says about other characters; read those parts yourself.')
+        }
+      }
+      // 0.64.0: born outside the city but never brought to it
+      const arrival = arrivalInstruction(profile)
+      if (arrival) {
+        this.st.busy = `Adding how they came to ${chronicleCity()}…`
+        await this.render()
+        try {
+          const pj = JSON.stringify(profile)
+          const patch = extractJson(await this.ask([
+            { role: 'system', content: profileSystemPrompt(tier) },
+            { role: 'user', content: `Here is the locked character sheet and the profile to check:\n${sheetForProse(after, vocab)}\n\nProfile:\n${pj}` },
+            { role: 'assistant', content: pj },
+            { role: 'user', content: buildProfilePatch(arrival) }
+          ], { area: 'forge.profile.prose', timeout: 240000 }))
+          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergePatch(profile, patch))
+        } catch (err) {
+          console.error(`${MODULE_ID} |`, err)
         }
       }
       const cleaned = await this.cleanProfile(profile, st.mode === 'fine' ? info.profile : null, after, tier, vocab)
