@@ -116,8 +116,11 @@ export const TIE_ROLES = {
 
 export const NOTES_MAX = 20000
 
+/** 0.65.0: the "must include" details, one per line. */
+export const includeLines = brief => String(brief?.include ?? '').split(/\r?\n/).map(x => x.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean)
+
 export function newBrief () {
-  return { open: false, fields: {}, lean: {}, tones: [], ties: [], avoid: '', notes: '' }
+  return { open: false, fields: {}, lean: {}, tones: [], ties: [], avoid: '', include: '', notes: '' }
 }
 
 /** Whether a field shows for this character type ('' = any type, so everything shows). */
@@ -142,9 +145,10 @@ export function briefCount (brief, charType = '') {
     tones: (brief.tones ?? []).length,
     ties: (brief.ties ?? []).filter(t => t?.name).length,
     notes: clean(brief.notes).split(' ').filter(Boolean).length,
-    avoid: !!clean(brief.avoid)
+    avoid: !!clean(brief.avoid),
+    include: includeLines(brief).length
   }
-  c.any = !!(c.fields || c.tones || c.ties || c.notes || c.avoid)
+  c.any = !!(c.fields || c.tones || c.ties || c.notes || c.avoid || c.include)
   return c
 }
 
@@ -178,8 +182,10 @@ export function briefText (brief, charType = '') {
   if (ties.length) out.push('TIES TO PEOPLE ALREADY IN THE WORLD (use these exact names; what their own sheets say about them stays true; write each tie into the sheet where it belongs, such as the sire or a Touchstone, and into the relationships):', ...ties.map(t => `- ${tieLine(t)}`))
   const avoid = clean(brief.avoid)
   if (avoid) out.push(`AVOID (leave these out entirely, and do not swap in a near-copy): ${avoid}`)
+  const include = includeLines(brief)
+  if (include.length) out.push('MUST INCLUDE (each of these details must come through clearly in the writing, in the section where it fits; it is checked after writing):', ...include.map(x => `- ${x}`))
   const notes = notesText(brief.notes)
-  if (notes) out.push('BACKGROUND NOTES (the Storyteller\'s own lore, ideas and bullet points for this character; treat them as canon: build the history, schemes, relationships and rumors on them, expand them into finished prose in the book\'s voice, and never contradict them. Where they leave gaps, fill them to fit. Do not paste them back as a list.)', notes)
+  if (notes) out.push('BACKGROUND NOTES (the Storyteller\'s own lore, ideas and bullet points for this character; treat them as canon: build the history, schemes, relationships and rumors on them, expand them into finished prose in the book\'s voice, and never contradict them. Where they leave gaps, follow the OPEN QUESTIONS rule: add ordinary texture only, never new named people, birthplaces, dates, owners, contracts or past events. Do not paste them back as a list.)', notes)
   return out.join('\n')
 }
 

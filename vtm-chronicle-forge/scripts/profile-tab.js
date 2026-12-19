@@ -23,16 +23,16 @@ import { statRows, statPatch, statValue } from './stat-edit.js'
 import { conversionStart, moveActorLinks } from './convert-world.js'
 import { resolveSheetItems, createProfileActor, createProfileJournal, profileMarkdown, updateProfileActor } from './build-profile.js'
 import { mark } from './preview-spc.js'
-import { mergePatch, patchIsEmpty, patchedFields } from './patch.js'
+import { mergePatch, mergeProfilePatch, patchIsEmpty, patchedFields } from './patch.js'
 import { castMembers, castRequestText } from './cast.js'
 import { startSpc } from './create-tab.js'
 import { withAttachments } from './attachments.js'
 import { attachRow, bindAttach } from './attach-ui.js'
 import { takeRealNames, settleRealNames, namesBlock, usedOffered, keepsGivenName } from './names.js'
 import { chronicleCity } from './chronicle.js'
-import { arrivalInstruction } from './arrival.js'
+import { arrivalInstruction, includeInstruction } from './arrival.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
-import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief } from './brief.js'
+import { newBrief, requestWithBrief, requestForNames, briefAbout, hasBrief, includeLines } from './brief.js'
 import { briefPanel, bindBrief } from './brief-ui.js'
 import { newNightfeed, nightfeedPanel, bindNightfeed, feedFlags } from './nightfeed-ui.js'
 import { newPhone, phonePanel, bindPhone, setupNewActor, phoneDoneText, openPhoneSetup } from './phone-ui.js'
@@ -366,11 +366,12 @@ async function fetchSheet (app, ps, messages, { patch = false } = {}) {
 }
 
 /** Step 2: ask for the prose against the locked sheet (or, with `patch`, only the changed fields). Returns { profile, changed, fields }. */
-async function fetchProfile (app, ps, messages, { patch = false } = {}) {
+async function fetchProfile (app, ps, messages, { patch = false, keepAll = true } = {}) {
   const reply = await ask(app, ps, messages, PROFILE_TIMEOUT, 'forge.profile.prose')
   const obj = extractJson(reply)
   const changed = !patch || !patchIsEmpty(obj)
-  ps.profileRaw = patch ? mergePatch(ps.profileRaw, obj) : obj
+  // 0.65.0: lists stay whole (an automatic pass can no longer wipe the whispers)
+  ps.profileRaw = patch ? mergeProfilePatch(ps.profileRaw, obj, { keepAll }) : obj
   ps.profileHistory = [...messages, { role: 'assistant', content: reply }]
   return { profile: normalizeProfile(ps.profileRaw), changed, fields: patch ? patchedFields(obj) : [] }
 }
@@ -400,6 +401,7 @@ async function autoTighten (app, ps) {
   await checkPeople(app, ps)
   await checkArrival(app, ps)
   await tightenOnce(app, ps)
+  await checkInclude(app, ps)
   await rewriteMotifs(app, ps)
 }
 
@@ -431,6 +433,20 @@ async function checkArrival (app, ps) {
   const instruction = arrivalInstruction(ps.prepared?.profile)
   if (!instruction) return
   ps.busy = `Adding how they came to ${chronicleCity()}…`
+  await app.draw()
+  try {
+    const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction) }], { patch: true })
+    if (r.changed) ps.prepared.profile = r.profile
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err)
+  }
+}
+
+/** 0.65.0: the brief's "must include" details, added where they are missing. */
+async function checkInclude (app, ps) {
+  const instruction = includeInstruction(includeLines(ps.brief))
+  if (!instruction || !ps.prepared?.profile) return
+  ps.busy = 'Checking the must-include details…'
   await app.draw()
   try {
     const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction) }], { patch: true })
@@ -635,7 +651,7 @@ export function bindProfile (app, root, on, val) {
       if (hasProfile) {
         ps.busy = 'Updating only the affected parts of the profile…'
         await app.draw()
-        const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction, sheetJson) }], { patch: true })
+        const r = await fetchProfile(app, ps, [...ps.profileHistory, { role: 'user', content: buildProfilePatch(instruction, sheetJson) }], { patch: true, keepAll: false })
         if (r.changed) {
           ps.prepared.profile = r.profile
           await autoTighten(app, ps)

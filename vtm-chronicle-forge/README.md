@@ -1289,3 +1289,16 @@ Poorly asked for a way to bring a whole coterie into the world as it is written:
 ## How they came to the city (0.64.0, 2026-12-18)
 
 Poorly's Icarus profile was born outside Abilene, Texas, and then simply was in Las Vegas; the move was only implied. The profile prompt now says that a character born or raised outside the chronicle's city must have when, why and how they came there stated plainly, with the year (Mortal Days if they came as a mortal, Kindred Nights if after the Embrace). After every Profile tab write and every Revise of a profile, `arrival.js` checks the birth sentence: if it names a place outside the city and no sentence in Mortal Days or Kindred Nights brings them to the city (by its name, "Vegas" counts), one short patch adds it (only mortalDays/nights, area forge.profile.prose). If it is still missing, the preview shows a warning. Tests: tests/forge-arrival-test.mjs; profile system prompt snapshots updated. Not yet tried in Foundry.
+
+## Profiles follow the blueprint (0.65.0, 2026-12-18)
+
+Built from a review of the Icarus profile that Poorly pasted (written by ChatGPT): invented canon, a flat personality, missing signature details, crowded relationships and a lost custom power. Changes:
+- **Open questions stay open.** When a request gives the character's history, the sheet, SPC and profile prompts no longer add new named people (a sire, parents, promoters), birthplaces, exact dates, owners, leases, contracts or deals; a sire left unnamed stays unnamed. Ideas go to New lore. Background notes no longer say "fill the gaps".
+- **Must include** (brief box, blueprint `include` / `mustInclude`): details that must come through. Checked after every Profile write (one patch call) and in Revise (saved on the actor as flag `include`).
+- **Manner**: a third bullet under MASK AND MIEN for how the character talks, jokes, flirts and behaves. Mien is longer and says how others see them. The quote is one short line in their voice.
+- **Relationships**: up to 10 (Prince 5-10, Major 4-8), one person per bullet, nobody repeated from Thralls and Tools.
+- **Stat note**: up to 2,500 characters, required for custom powers and techniques with a one-line system; no longer counted or tightened.
+- **Schemes** must cover different kinds of trouble; facts are stated once; no abstract summary lines.
+- **Whispers fix**: clean-up passes (people check, tighten, banned words, move, must-include) merge list entries by title or place (`mergeProfilePatch`) and can never empty a list; a Storyteller's own revision can still remove entries.
+- Tier word targets raised for the new parts (Prince 3,000-3,500, Major 2,400-2,950, Notable 1,800-2,150, Minor 1,450-1,700).
+Tests: tests/forge-profile-canon-test.mjs, forge-blueprint-test.mjs, forge-profile-book-test.mjs; prompt snapshots updated. Not yet tried in Foundry.

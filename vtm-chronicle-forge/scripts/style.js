@@ -35,6 +35,13 @@ const FOCUS_LINES = {
 /** The focus line for a request ('' for balanced, which is the Forge's older behaviour). */
 export const focusLine = focus => FOCUS_LINES[FOCUS[focus] ? focus : DEFAULT_FOCUS]
 
+/**
+ * 0.65.0 OPEN QUESTIONS: the Icarus profile named his sire (a Real Names pick), invented a birthplace,
+ * parents' jobs, an Embrace month, a founding year, a leaseholder and a booking deal, all of which the
+ * blueprint had left open on purpose. The notes used to say "where they leave gaps, fill them to fit".
+ */
+export const OPEN_GAPS = 'OPEN QUESTIONS STAY OPEN: when the request gives the character\'s history (a brief, blueprint, canon or background notes), those are the facts. Do not add what it leaves out: no new named people (a sire, parents, lovers, employers, promoters), birthplaces or hometowns, months or exact dates beyond what it gives, owners, leaseholders, contracts, debts, deals, bookings or past events. Say less instead: "his sire", "a circus family", "in 2016". A sire or domitor the request leaves unnamed stays unnamed, on the sheet too. Ordinary texture is fine (habits, food, the route they drive, how a room looks). If an invented fact would really help the Storyteller, propose it in newLore where there is one, never state it as fact in the entry. Only a short request with no history (a one-line concept) leaves such details to you.'
+
 export const SCENARIO_RULE = 'Never invent facts about events, operations, trials or plots that the chronicle memory or the request already names: who planned, ran, staffed, funded or guarded them, where they happen, how the character came to be in them, or who reports to whom. Use only what you are given about them. Where the entry needs more, keep it vague, or propose it plainly in newLore. Established characters do only what the memory says they do; never hand them new actions, subordinates or schemes to make a plot work.'
 
 /**
@@ -197,7 +204,7 @@ export function profileMotifHits (profile, motifs) {
     if (hits.length) out.push({ field, label, hits })
   }
   for (const k of ['epitaph', 'quote', 'mortalTitle', 'nightsTitle']) check(k, k, profile[k], false)
-  for (const k of ['mortalDays', 'nights', 'mask', 'mien', 'presentation', 'firstAppearance', 'escalation', 'portrayal', 'breakingPoint']) check(k, k, profile[k])
+  for (const k of ['mortalDays', 'nights', 'mask', 'mien', 'manner', 'presentation', 'firstAppearance', 'escalation', 'portrayal', 'breakingPoint']) check(k, k, profile[k])
   ;(profile.sampleLines ?? []).forEach((l, i) => check('sampleLines', `sampleLines[${i}]`, l, false))
   ;(profile.schemes ?? []).forEach((s, i) => check('schemes', `schemes[${i}] ("${s.title}")`, `${s.title} ${s.text}`))
   ;(profile.domain ?? []).forEach((d, i) => check('domain', `domain[${i}] ("${d.name}")`, `${d.name} ${d.text}`))

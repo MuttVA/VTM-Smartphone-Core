@@ -21,6 +21,7 @@ import { coteriesList } from './memory.js'
 import { liveVocab } from './vocab.js'
 import { people } from './brief-ui.js'
 import { newNightfeed } from './nightfeed-ui.js'
+import { includeLines } from './brief.js'
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ''))
 const TAB_LABEL = { create: 'Create', profile: 'Profile' }
@@ -137,7 +138,11 @@ export function lockPanel (state, { busy = false } = {}) {
 /** Save the blueprint's record on a newly created or saved actor (metadata, creation rules and XP, mechanics mode). */
 export async function stampActor (actor, state) {
   const bp = state.blueprint
-  if (!actor || !bp) return
+  if (!actor) return
+  // 0.65.0: the brief's must-include details, so Revise checks them too
+  const include = includeLines(state.brief)
+  if (include.length) { try { await actor.setFlag(MODULE_ID, 'include', include) } catch (err) { console.warn(`${MODULE_ID} | must-include flag`, err) } }
+  if (!bp) return
   try {
     await actor.setFlag(MODULE_ID, 'blueprint', { metadata: bp.metadata ?? {}, creation: bp.creation ?? {}, mechanicsMode: bp.mechanics?.mode ?? 'guided', locked: bp.mechanics?.block ? lockCount(bp.mechanics.block) : 0, conflictsAccepted: state.lockConflicts ?? [] })
   } catch (err) { console.warn(`${MODULE_ID} | blueprint: stamping the actor`, err) }

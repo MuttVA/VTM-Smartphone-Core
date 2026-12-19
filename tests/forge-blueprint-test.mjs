@@ -157,5 +157,13 @@ ok(BP.looseMatches('Dahlia "Dolly" du Pont', folks).map(p => p.id).join() === 'd
 ok(BP.looseMatches('Sal', folks).map(p => p.id).join() === 's1', 'a short name finds the one actor holding it')
 ok(!BP.looseMatches('Nobody Here', folks).length, 'no match stays unresolved')
 
+// 0.65.0: must-include details
+ok(ex.data.brief.include.split('\n').length === 2 && /fingertip flame/.test(ex.data.brief.include), 'example blueprint include read')
+const inc = { brief: B.newBrief() }
+BP.applyBlueprint(inc, ex.data, { tab: 'profile', mode: 'replace' })
+ok(inc.brief.include === ex.data.brief.include, 'include applied to the form')
+BP.applyBlueprint(inc, ex.data, { tab: 'profile', mode: 'merge' })
+ok(inc.brief.include.split('\n').length === 2, 'merge does not double include lines')
+ok(BP.readBlueprint({ schemaVersion: 1, brief: { mustInclude: 'Motorcycle' } }, ctx).data.brief.include === 'Motorcycle', 'mustInclude alias')
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

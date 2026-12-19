@@ -56,7 +56,7 @@ export const PROFILE_SECTIONS = [
   { id: 'p.holdings', label: 'Domain and tools', fields: ['domain', 'tools'] },
   { id: 'p.relationships', label: 'Relationships', fields: ['relationships'] },
   { id: 'p.whispers', label: 'Whispers', fields: ['whispers'] },
-  { id: 'p.mask', label: 'Mask, Mien, presentation', fields: ['mask', 'mien', 'presentation'] },
+  { id: 'p.mask', label: 'Mask, Mien, manner, presentation', fields: ['mask', 'mien', 'manner', 'presentation'] },
   { id: 'p.play', label: 'Playing them', fields: ['firstAppearance', 'escalation', 'portrayal', 'sampleLines', 'breakingPoint', 'statNote'] },
   { id: 'p.knowledge', label: 'Who knows what', fields: ['knowledge'] },
   { id: 'p.cast', label: 'Cast and new lore', fields: ['cast', 'canonConnections', 'newLore'] },

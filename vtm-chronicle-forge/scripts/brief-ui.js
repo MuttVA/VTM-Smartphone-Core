@@ -32,6 +32,7 @@ function summaryLine (c) {
     c.tones && `${c.tones} tone${c.tones === 1 ? '' : 's'}`,
     c.ties && `${c.ties} tie${c.ties === 1 ? '' : 's'}`,
     c.avoid && 'an avoid list',
+    c.include && `${c.include} must-include detail${c.include === 1 ? '' : 's'}`,
     c.notes && `${c.notes.toLocaleString()} words of notes`
   ].filter(Boolean).join(', ')
 }
@@ -89,6 +90,7 @@ export function briefPanel (brief, charType = '', { busy = false, kind = 'charac
     <fieldset class="vtm-forge-brief-group"><legend><i class="fa-solid fa-scroll"></i> Background notes, lore and ideas</legend>
       <textarea data-brief-notes rows="8" maxlength="${NOTES_MAX}" placeholder="As much as you like: history, bullet points, scenes you want them to have been part of, how they talk, rumors, lore of the city they touch. All of it is treated as canon and woven into the profile." ${dis}>${esc(brief.notes)}</textarea>
       <label class="vtm-forge-brief-field"><span>Avoid</span><input type="text" data-brief-avoid value="${esc(brief.avoid)}" placeholder="e.g. no tragic dead spouse, not another ex-cop, no Dominate" ${dis}></label>
+      <label class="vtm-forge-brief-field"><span>Must include</span><textarea data-brief-include rows="3" placeholder="One per line. Details that must come through, checked after writing. e.g. Lights his cigarettes with a blue flame from his fingertip" ${dis}>${esc(brief.include ?? '')}</textarea></label>
     </fieldset>
     ${c.any ? `<div class="vtm-forge-row"><button type="button" data-act="brief-clear" ${dis}><i class="fa-solid fa-eraser"></i> Clear the brief</button></div>` : ''}
     ${lists}
@@ -183,6 +185,7 @@ export function bindBrief ({ get, set, getType = () => '', setType = null }, on,
   })
   on('[data-brief-notes]', (e, n) => { get().notes = n.value }, 'input')
   on('[data-brief-avoid]', (e, n) => { get().avoid = n.value }, 'input')
+  on('[data-brief-include]', (e, n) => { get().include = n.value }, 'input')
   on('[data-act="brief-add-tie"]', () => {
     const id = val('briefTiePerson')
     const who = people().find(p => p.id === id)

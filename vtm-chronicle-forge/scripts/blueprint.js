@@ -142,7 +142,7 @@ export function readBlueprint (json, ctx = {}) {
   const lean = {}
   const fieldSrc = { ...(isObj(b0.fields) ? b0.fields : {}) }
   // also accept brief fields at the top of "brief" ({ "brief": { "clan": "Toreador" } })
-  for (const [k, v] of Object.entries(b0)) if (!['fields', 'lean', 'tones', 'ties', 'avoid', 'notes', 'must'].includes(k) && briefFieldId(k)) fieldSrc[k] ??= v
+  for (const [k, v] of Object.entries(b0)) if (!['fields', 'lean', 'tones', 'ties', 'avoid', 'notes', 'must', 'include', 'mustInclude', 'must_include'].includes(k) && briefFieldId(k)) fieldSrc[k] ??= v
   for (const [k, v] of Object.entries(fieldSrc)) {
     const id = briefFieldId(k)
     if (!id) { warnings.push(`Brief field "${str(k, 40)}" isn't one the Forge has; its text was added to the notes.`); continue }
@@ -160,6 +160,8 @@ export function readBlueprint (json, ctx = {}) {
   }
   const unknownTones = (Array.isArray(b0.tones) ? b0.tones : []).filter(t => str(t) && !TONES.includes(lower(t)))
   const avoid = lines(b0.avoid).join('; ')
+  // 0.65.0: details that must come through in the writing, checked after it is written
+  const include = lines(b0.include ?? b0.mustInclude ?? b0.must_include ?? json.include ?? json.mustInclude).join('\n')
 
   // character prose and canon become clearly marked notes, so the AI treats them as canon
   const c = isObj(json.character) ? json.character : {}
@@ -259,7 +261,7 @@ export function readBlueprint (json, ctx = {}) {
   }
   if (a.replacePortrait === true) assets.replacePortrait = true
 
-  const data = { schemaVersion: BLUEPRINT_VERSION, format: BLUEPRINT_FORMAT, generator, metadata, settings, request, brief: { fields, lean, tones, ties, avoid, notes }, creation, mechanics, nightfeed, phone, assets }
+  const data = { schemaVersion: BLUEPRINT_VERSION, format: BLUEPRINT_FORMAT, generator, metadata, settings, request, brief: { fields, lean, tones, ties, avoid, include, notes }, creation, mechanics, nightfeed, phone, assets }
   const summary = summarize(data, ctx)
   return { ok: true, errors, warnings, data, summary }
 }
@@ -338,6 +340,11 @@ export function applyBlueprint (state, data, { tab, mode = 'replace', tieChoices
     const have = String(b.avoid ?? '').trim()
     b.avoid = merge && have ? (have.toLowerCase().includes(data.brief.avoid.toLowerCase()) ? have : `${have}; ${data.brief.avoid}`) : data.brief.avoid
   }
+  if (data.brief.include) {
+    const have = String(b.include ?? '').trim()
+    const add = data.brief.include.split('\n').filter(x => !merge || !have.toLowerCase().includes(x.toLowerCase()))
+    b.include = merge && have ? [have, ...add].filter(Boolean).join('\n') : data.brief.include
+  }
   if (data.brief.notes) {
     const have = String(b.notes ?? '').trim()
     b.notes = merge && have ? (have.includes(data.brief.notes) ? have : `${have}\n\n${data.brief.notes}`.slice(0, NOTES_MAX)) : data.brief.notes
@@ -345,7 +352,7 @@ export function applyBlueprint (state, data, { tab, mode = 'replace', tieChoices
   b.open = true
   state.brief = b
   const nb = Object.keys(data.brief.fields).length + data.brief.tones.length + data.brief.ties.length
-  if (nb || data.brief.notes || data.brief.avoid) changed.push('character brief')
+  if (nb || data.brief.notes || data.brief.avoid || data.brief.include) changed.push('character brief')
 
   // Nightfeed: only the keys the blueprint gives
   if (data.nightfeed) {
@@ -438,6 +445,7 @@ export function exportBlueprint (state, tab, { generated = null, lockGenerated =
       tones: [...(b.tones ?? [])],
       ties: (b.ties ?? []).map(t => ({ actorId: t.actorId || '', name: t.name, role: t.role, note: t.note || '', ...(t.unresolved ? { unresolved: true } : {}) })),
       avoid: String(b.avoid ?? '').trim(),
+      ...(String(b.include ?? '').trim() ? { include: String(b.include).trim().split('\n').map(x => x.trim()).filter(Boolean) } : {}),
       notes: String(b.notes ?? '').trim()
     },
     creation: { ...(bp.creation ?? {}) },

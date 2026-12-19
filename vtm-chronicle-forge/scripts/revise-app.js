@@ -19,7 +19,7 @@ import { buildPatchRevision } from './polish.js'
 import { CHAR_TYPES, POWER_TIERS, normalizeSheet, checkSheet } from './spec-sheet.js'
 import { SPC_TYPES, normalizeSpc } from './spec-spc.js'
 import { DETAIL, profileTier, normalizeProfile } from './spec-profile.js'
-import { mergePatch, patchIsEmpty } from './patch.js'
+import { mergePatch, mergeProfilePatch, patchIsEmpty } from './patch.js'
 import { getMotifs } from './style-ui.js'
 import { DEFAULT_FOCUS, spcMotifHits, changedProfileMotifHits, styleCheck, motifRewriteInstruction } from './style.js'
 import { rulesSummary, rulesUsedHtml, keepRules } from './rules-ui.js'
@@ -31,7 +31,7 @@ import {
 import { readCharacter, saveRevision, listRevisions, undoRevision } from './revise-world.js'
 import { worldFactsFor, worldFixInstruction } from './places-facts.js'
 import { chronicleCity } from './chronicle.js'
-import { arrivalInstruction } from './arrival.js'
+import { arrivalInstruction, includeInstruction } from './arrival.js'
 // Core 0.9.0: actors kept out of the Chronicle (another chronicle's characters) are invisible to the suite.
 const chronicleActors = () => (game.actors?.contents ?? [...(game.actors ?? [])]).filter(a => !a.flags?.['vtm-chronicle-core']?.keptOut)
 
@@ -408,7 +408,7 @@ class ReviseApp extends ApplicationV2 {
           { role: 'user', content: buildProfilePatch(extras, sheetRows.some(r => r.changed) ? sheetForProse(after, vocab) : '') }
         ]
         const patch = extractJson(await this.ask(messages, { area: 'forge.profile.prose', timeout: 300000 }))
-        profile = patchIsEmpty(patch) ? info.profile : normalizeProfile(mergePatch(info.profile, patch))
+        profile = patchIsEmpty(patch) ? info.profile : normalizeProfile(mergeProfilePatch(info.profile, patch, { keepAll: false }))
       } else {
         const user = buildProfileRequest({ request: extras, detail: tier, sheetJson: sheetForProse(after, vocab), context: ctx, focus: DEFAULT_FOCUS, motifs: getMotifs('forge.profile.prose') })
         profile = normalizeProfile(extractJson(await this.ask([{ role: 'system', content: profileSystemPrompt(tier) }, { role: 'user', content: user }], { area: 'forge.profile.prose', timeout: 300000 })))
@@ -426,16 +426,16 @@ class ReviseApp extends ApplicationV2 {
             { role: 'assistant', content: pj },
             { role: 'user', content: buildProfilePatch(check) }
           ], { area: 'forge.profile.prose', timeout: 240000 }))
-          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergePatch(profile, patch))
+          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergeProfilePatch(profile, patch))
         } catch (err) {
           console.error(`${MODULE_ID} |`, err)
           warnings.push('Could not check what the profile says about other characters; read those parts yourself.')
         }
       }
-      // 0.64.0: born outside the city but never brought to it
-      const arrival = arrivalInstruction(profile)
+      // 0.64.0: born outside the city but never brought to it; 0.65.0: and the must-include details
+      const arrival = [arrivalInstruction(profile), includeInstruction(this.actor.getFlag?.(MODULE_ID, 'include'))].filter(Boolean).join('\n\n')
       if (arrival) {
-        this.st.busy = `Adding how they came to ${chronicleCity()}…`
+        this.st.busy = 'Checking the move to the city and the must-include details…'
         await this.render()
         try {
           const pj = JSON.stringify(profile)
@@ -445,7 +445,7 @@ class ReviseApp extends ApplicationV2 {
             { role: 'assistant', content: pj },
             { role: 'user', content: buildProfilePatch(arrival) }
           ], { area: 'forge.profile.prose', timeout: 240000 }))
-          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergePatch(profile, patch))
+          if (!patchIsEmpty(patch)) profile = normalizeProfile(mergeProfilePatch(profile, patch))
         } catch (err) {
           console.error(`${MODULE_ID} |`, err)
         }
@@ -522,7 +522,7 @@ class ReviseApp extends ApplicationV2 {
         { role: 'assistant', content: pj },
         { role: 'user', content: buildProfilePatch(motifRewriteInstruction(hits, motifs)) }
       ], { area: 'forge.profile.prose', timeout: 240000 }))
-      if (!patchIsEmpty(patch)) out = normalizeProfile(mergePatch(profile, patch))
+      if (!patchIsEmpty(patch)) out = normalizeProfile(mergeProfilePatch(profile, patch))
     } catch (err) { console.error(`${MODULE_ID} |`, err) }
     const left = changedProfileMotifHits(out, before, motifs)
     return { profile: out, check: styleCheck(hits, left), left }

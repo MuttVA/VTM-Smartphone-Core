@@ -29,14 +29,15 @@ const sheet = SS.normalizeSheet(raw, vocab, { charType: 'vampire', powerTier: 's
 // --- tiers
 const T = SP.PROFILE_TIERS
 ok(Object.keys(T).join() === 'prince,major,notable,minor', 'four importance tiers, longest first')
-ok(T.prince.words.join() === '2600,3000' && T.major.words.join() === '2000,2500' && T.notable.words.join() === '1600,1900' && T.minor.words.join() === '1300,1500', 'each tier about 200 words above the book scale')
+// 0.65.0: each tier raised again for the Manner bullet, a fuller Mien and more relationships
+ok(T.prince.words.join() === '3000,3500' && T.major.words.join() === '2400,2950' && T.notable.words.join() === '1800,2150' && T.minor.words.join() === '1450,1700', 'tier totals (book scale + 200, + manner/mien/relationships)')
 ok(SP.profileTier('full') === 'major' && SP.profileTier('supporting') === 'minor' && SP.profileTier('prince') === 'prince' && SP.profileTier(undefined) === 'major', 'old detail levels map onto tiers')
 const mid = t => {
   const b = T[t].budget
   const c = T[t].counts
   const m = r => { const [lo, hi] = r.split('-').map(Number); return (lo + hi) / 2 }
   const avg = ([lo, hi]) => (lo + hi) / 2
-  return m(b.mortalDays) + m(b.nights) + m(b.scheme) * avg(c.schemes) + m(b.domain) * avg(c.domain) + m(b.tool) * avg(c.tools) + m(b.relationship) * avg(c.relationships) + m(b.whisper) * avg(c.whispers) + m(b.mask) + m(b.mien)
+  return m(b.mortalDays) + m(b.nights) + m(b.scheme) * avg(c.schemes) + m(b.domain) * avg(c.domain) + m(b.tool) * avg(c.tools) + m(b.relationship) * avg(c.relationships) + m(b.whisper) * avg(c.whispers) + m(b.mask) + m(b.mien) + m(b.manner)
 }
 for (const t of Object.keys(T)) ok(Math.abs(mid(t) - (T[t].words[0] + T[t].words[1]) / 2) < T[t].words[1] * 0.15, `${t}: the section budgets add up to about the tier total (${Math.round(mid(t))})`)
 

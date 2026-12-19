@@ -57,5 +57,15 @@ export function arrivalGap (profile, city = chronicleCity()) {
 export function arrivalInstruction (profile, city = chronicleCity()) {
   const born = arrivalGap(profile, city)
   if (!born) return ''
-  return `The profile places their birth outside ${city} ("${born.length > 240 ? `${born.slice(0, 240)}…` : born}"), but never says when or why they came to ${city}; it is only implied. Add one to three plain sentences that state it as a fact: the year, why they came (work, family, a booking, a sire, running from something) and how they ended up staying. Put it in mortalDays if they came as a mortal, or in nights if they came after the Embrace, where it falls in the order of events, and name ${city} in it. Fit it to everything the profile already says (and the sheet); do not change any other fact, name or field. Send back only the field(s) you changed, each as its complete new text.`
+  return `The profile places their birth outside ${city} ("${born.length > 240 ? `${born.slice(0, 240)}…` : born}"), but never says when or why they came to ${city}; it is only implied. Add one to three plain sentences that state it as a fact: the year, why they came (work, family, a booking, a sire, running from something) and how they ended up staying. Put it in mortalDays if they came as a mortal, or in nights if they came after the Embrace, where it falls in the order of events, and name ${city} in it. Fit it to everything the profile already says (and the sheet). Where the request and notes do not say why they came, keep it plain and add no new named people, places, dates or deals (OPEN QUESTIONS). Do not change any other fact, name or field. Send back only the field(s) you changed, each as its complete new text.`
+}
+
+/**
+ * 0.65.0: the brief's "must include" details (the cigarette lit from a fingertip flame, a signature
+ * technique...). One patch call after writing: the AI adds any that is missing or only hinted at.
+ */
+export function includeInstruction (lines) {
+  const list = (lines ?? []).map(x => String(x ?? '').trim()).filter(Boolean)
+  if (!list.length) return ''
+  return `Check the profile against each MUST INCLUDE detail below. Where one is missing, or only hinted at, add it plainly in the field where it belongs: looks in mien; habits, humor, temper and behavior in manner; history in mortalDays or nights; custom powers and techniques in statNote with a one-line system; a hook in schemes. Keep each detail as the Storyteller wrote it, add no new facts around it, and change nothing that is already there. Send back only the fields you changed, each complete (a list field as its complete list). If every detail is already clearly present, reply {}.\nMUST INCLUDE:\n${list.map(x => `- ${x}`).join('\n')}`
 }

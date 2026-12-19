@@ -31,29 +31,29 @@ export const PROFILE_TIERS = {
   prince: {
     label: 'Prince or Archon (longest)',
     who: "the city's ruler or a figure of that weight: a Prince, a Baron of the whole city, an Archon or a Justicar",
-    words: [2600, 3000],
-    budget: { mortalDays: '500-600', nights: '550-650', scheme: '60-100', domain: '80-120', tool: '60-100', relationship: '60-100', whisper: '35-55', mask: '60-100', mien: '50-90', note: '30-60', utility: '50-90' },
-    counts: { schemes: [5, 7], domain: [2, 3], tools: [2, 3], relationships: [4, 6], whispers: [4, 5] }
+    words: [3000, 3500],
+    budget: { mortalDays: '500-600', nights: '550-650', scheme: '60-100', domain: '80-120', tool: '60-100', relationship: '50-80', whisper: '35-55', mask: '60-100', mien: '110-160', manner: '160-230', note: '30-60', utility: '50-90' },
+    counts: { schemes: [5, 7], domain: [2, 3], tools: [2, 3], relationships: [5, 10], whispers: [4, 5] }
   },
   major: {
     label: 'Major (Primogen, Sheriff, faction head)',
     who: 'a pillar of the city: a Primogen, Seneschal, Sheriff, Keeper, Baron, Anarch leader or the head of a faction',
-    words: [2000, 2500],
-    budget: { mortalDays: '380-480', nights: '450-550', scheme: '60-90', domain: '70-110', tool: '60-90', relationship: '60-90', whisper: '35-55', mask: '50-90', mien: '50-80', note: '30-50', utility: '40-80' },
-    counts: { schemes: [4, 5], domain: [2, 3], tools: [2, 3], relationships: [3, 5], whispers: [3, 5] }
+    words: [2400, 2950],
+    budget: { mortalDays: '380-480', nights: '450-550', scheme: '60-90', domain: '70-110', tool: '60-90', relationship: '50-80', whisper: '35-55', mask: '50-90', mien: '100-150', manner: '140-200', note: '30-50', utility: '40-80' },
+    counts: { schemes: [4, 5], domain: [2, 3], tools: [2, 3], relationships: [4, 8], whispers: [3, 5] }
   },
   notable: {
     label: 'Notable (named power player)',
     who: 'a named player the coterie will deal with: a Harpy, Whip, Scourge, broker, rival or rising neonate',
-    words: [1600, 1900],
-    budget: { mortalDays: '300-380', nights: '340-420', scheme: '55-80', domain: '70-100', tool: '55-80', relationship: '55-85', whisper: '30-50', mask: '50-80', mien: '40-70', note: '25-45', utility: '40-70' },
+    words: [1800, 2150],
+    budget: { mortalDays: '300-380', nights: '340-420', scheme: '55-80', domain: '70-100', tool: '55-80', relationship: '55-85', whisper: '30-50', mask: '50-80', mien: '70-110', manner: '100-150', note: '25-45', utility: '40-70' },
     counts: { schemes: [3, 4], domain: [1, 2], tools: [1, 2], relationships: [3, 4], whispers: [3, 4] }
   },
   minor: {
     label: 'Minor (shortest full entry)',
     who: 'a secondary member of the cast who still gets a full entry: a lieutenant, a childe, a fixer, an outsider',
-    words: [1300, 1500],
-    budget: { mortalDays: '230-290', nights: '270-330', scheme: '50-75', domain: '60-90', tool: '50-75', relationship: '50-80', whisper: '30-45', mask: '40-70', mien: '40-60', note: '25-40', utility: '30-60' },
+    words: [1450, 1700],
+    budget: { mortalDays: '230-290', nights: '270-330', scheme: '50-75', domain: '60-90', tool: '50-75', relationship: '50-80', whisper: '30-45', mask: '40-70', mien: '60-90', manner: '80-120', note: '25-40', utility: '30-60' },
     counts: { schemes: [2, 3], domain: [1, 1], tools: [1, 2], relationships: [2, 3], whispers: [2, 3] }
   }
 }
@@ -150,7 +150,7 @@ export function normalizeProfile (raw) {
     schemes: named(raw.schemes, 8, [['title', 'name', 160], ['text', 'description', 2000]]),
     domain: named(raw.domain, 3, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
     tools: named(raw.tools, 5, [['name', 'title', 160], ['rating', null, 160], ['text', 'description', 2000]]),
-    relationships: list(raw.relationships).slice(0, 6).map(normalizeRelationship).filter(r => r.name),
+    relationships: list(raw.relationships).slice(0, 10).map(normalizeRelationship).filter(r => r.name),
     whispers: list(raw.whispers).slice(0, 5).map(w => ({
       title: str(w?.title ?? w?.name, 160),
       text: prose(w?.text ?? w?.rumor, 1000),
@@ -161,7 +161,10 @@ export function normalizeProfile (raw) {
     })).filter(w => w.title),
     mask: prose(raw.mask, 2400),
     mien: prose(raw.mien, 2400),
-    statNote: prose(raw.statNote ?? raw.note, 600),
+    // 0.65.0: how they behave with people, the third bullet of MASK AND MIEN
+    manner: prose(raw.manner ?? raw.personality, 3000),
+    // 0.65.0: 600 -> 2500 so custom powers and techniques fit
+    statNote: prose(raw.statNote ?? raw.note, 2500),
     presentation: prose(raw.presentation, 1800),
     canonConnections: strings(raw.canonConnections, 400).slice(0, 12),
     newLore: strings(raw.newLore, 400).slice(0, 12),
@@ -191,7 +194,8 @@ export function normalizeProfile (raw) {
 
 // ---------------------------------------------------------------- checks
 
-const PROSE_FIELDS = ['mortalDays', 'nights', 'mask', 'mien', 'statNote']
+// 0.65.0: the stat note no longer counts (custom powers must not be tightened away); manner does
+const PROSE_FIELDS = ['mortalDays', 'nights', 'mask', 'mien', 'manner']
 
 export function wordCount (profile) {
   const parts = [...PROSE_FIELDS.map(f => profile[f]), ...profile.schemes.map(s => s.text), ...profile.domain.map(d => d.text), ...profile.tools.map(t => t.text), ...profile.relationships.map(r => r.text), ...profile.whispers.map(w => w.text)]
@@ -288,9 +292,9 @@ export function profileBlocks (sheet, profile, vocab, { stOnly = true, stats = t
   if (profile.domain.length) b.push(h3('DOMAIN AND HAVEN'), ...profile.domain.map(d => li(`${d.name}${d.rating ? ` (${d.rating})` : ''}`, d.text, false)))
   if (profile.tools.length) b.push(h3('THRALLS AND TOOLS'), ...profile.tools.map(t => li(`${t.name}${t.rating ? ` (${t.rating})` : ''}`, t.text, false)))
   if (profile.relationships.length) b.push(h3(isKindred ? 'KINDRED RELATIONSHIPS' : 'RELATIONSHIPS'), ...profile.relationships.map(r => li(relationshipLabel(r), r.text, false)))
-  if (profile.mask || profile.mien) {
+  if (profile.mask || profile.mien || profile.manner) {
     b.push(h3('MASK AND MIEN'))
-    for (const text of [profile.mask, profile.mien]) if (text) b.push({ type: 'li', label: '', text, sep: false })
+    for (const text of [profile.mask, profile.mien, profile.manner]) if (text) b.push({ type: 'li', label: '', text, sep: false })
   }
   if (profile.whispers.length) b.push(h3('WHISPERS'), ...profile.whispers.map(w => li(w.title, w.text)))
   if (stats) {

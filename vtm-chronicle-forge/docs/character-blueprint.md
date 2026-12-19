@@ -53,6 +53,7 @@ You can also split settings per generator: `"settings": { "create": {...}, "prof
   - If two or more actors share the name, the preview asks which one you mean.
   - If no one matches, the tie is kept and marked **not found in this world**. The AI still gets the name.
 - `avoid`: a string or a list.
+- `include` (also `mustInclude`): a list of details that must come through in the writing, such as a signature habit, a look, a custom technique. They show on the form as **Must include** (one per line). After the profile is written, the Forge checks them and has the AI add any that are missing. Revise checks them too.
 - `notes`: a string or a list of lines. These are the background notes, treated as canon.
 
 A field the brief doesn't have is not lost: its `label: value` goes into the notes.
@@ -142,6 +143,9 @@ The AI writes the most about whatever the blueprint mentions most. These habits 
 - **Keep the scenario out of Avoid.** "Do not predetermine the outcome of The Buy-In" still puts The Buy-In in front of the AI again. Prefer "No fixed outcome for his current situation."
 - **Use `settings.focus`.** Use `"life"` (the default) for a sourcebook entry. Use `"situation"` only when you want the entry centred on the scenario.
 - **Ban motifs on the form, not only in the blueprint.** Words like ledger, audit, catalogue or "XP ledger" anywhere in the blueprint are picked up as imagery. Write "XP spent" instead. Put any words you never want used in **Keep out of the writing** on the Create or Profile tab, where Forge checks for them and has the AI rewrite any passage that slips.
+- **Leave things open on purpose (0.65.0).** When a blueprint gives a character's history, the Forge no longer fills its gaps with new named people, birthplaces, exact dates, owners, leases, contracts or deals. A sire you don't name stays unnamed. Say what you want invented; ideas the AI has go to the Storyteller-only New lore list.
+- **Put personality in `personality` and signature habits in `include`.** The profile now has a **Manner** bullet under Mask and Mien for how the character talks, jokes, flirts and behaves, and the quote is one short line in their voice.
+- **Name custom powers.** Custom techniques and Blood Sorcery paths in the request or notes are written into the stat note with a one-line system (up to about 350 words).
 - **Ask for invention only where you want it.** "Invent his sire" is fine. Pair it with what the sire must *not* be tied to, such as "not involved in the Buy-In".
 
 ## Replace or merge
